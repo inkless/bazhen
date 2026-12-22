@@ -8,7 +8,7 @@ import { agentBody, wireCard, wireId } from "./agent.fixture.ts";
 const { mount, unmount } = mounted();
 afterEach(unmount);
 
-const STARTING = wireCard({ state: "starting", terminalId: null });
+const STARTING = wireCard({ state: "starting", terminalId: null, terminalState: null });
 
 function screen() {
   const page = mount();

@@ -62,20 +62,14 @@ export const noTerminalYet = (state: AgentState): NoTerminal =>
     : { title: "No terminal yet.", next: "It opens here once Bazhen has one for it." };
 
 /**
- * Whether a starting agent's terminal runs yet. The view doesn't say, so this goes by `signal`,
- * which the daemon takes for a starting agent only once its terminal runs.
- */
-const runsWhileStarting = ({ commands }: ReadAgent["card"]) => commands.includes("signal");
-
-/**
  * The terminal to open for an agent, if any. One still starting has it from when it runs, as only
  * the person can answer a trust or login dialog that holds it there. Before that the daemon
  * refuses its stream for good.
  */
 export function openTerminal(card: ReadAgent["card"]): { id: string; generation: number } | null {
-  const { state, terminalId, generation } = card;
+  const { state, terminalId, terminalState, generation } = card;
   if (terminalId === null || generation === null) return null;
-  if (state === "starting" && !runsWhileStarting(card)) return null;
+  if (state === "starting" && terminalState !== "running") return null;
   return { id: terminalId, generation };
 }
 

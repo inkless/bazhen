@@ -63,7 +63,9 @@ describe("AgentPanel", () => {
   });
 
   it("offers no command for an agent with no generation to name", () => {
-    panel(agentBody({ card: wireCard({ generation: null, terminalId: null }) }));
+    panel(
+      agentBody({ card: wireCard({ generation: null, terminalId: null, terminalState: null }) }),
+    );
     expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages none"]);
   });
 

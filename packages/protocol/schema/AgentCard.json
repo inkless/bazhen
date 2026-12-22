@@ -316,6 +316,26 @@
         "null"
       ]
     },
+    "terminalState": {
+      "anyOf": [
+        {
+          "enum": [
+            "creating",
+            "running",
+            "exited",
+            "unknown",
+            "lost",
+            "closing",
+            "closed",
+            "failed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "theme": {
       "enum": [
         "light",
@@ -343,6 +363,7 @@
     "cwd",
     "state",
     "terminalId",
+    "terminalState",
     "generation",
     "externalRef",
     "exit",

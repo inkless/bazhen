@@ -18,6 +18,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -169,8 +170,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "exited",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "exited",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "signalled",
@@ -280,6 +282,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": null,
@@ -377,6 +380,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -472,6 +476,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -566,8 +571,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "starting",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "creating",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -674,6 +680,7 @@
             "cwd": "/w",
             "state": "running",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -780,8 +787,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "unknown",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "unknown",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -861,8 +869,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "lost",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "lost",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -942,8 +951,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "closing",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "closing",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -1023,8 +1033,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "closed",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "closed",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -1104,8 +1115,9 @@
             "project": "p",
             "cwd": "/w",
             "state": "failed",
-            "terminalId": null,
-            "generation": null,
+            "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "failed",
+            "generation": 3,
             "externalRef": null,
             "exit": {
               "type": "unknown"
@@ -1186,6 +1198,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1301,6 +1314,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1416,6 +1430,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1531,6 +1546,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1646,6 +1662,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1761,6 +1778,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1879,6 +1897,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1997,6 +2016,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2115,6 +2135,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2236,6 +2257,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2352,6 +2374,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2467,6 +2490,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2579,6 +2603,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2690,6 +2715,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2781,6 +2807,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2872,6 +2899,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2963,6 +2991,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3054,6 +3083,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3145,6 +3175,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3202,6 +3233,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3259,6 +3291,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3316,6 +3349,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3373,6 +3407,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3430,6 +3465,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3487,6 +3523,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3547,6 +3584,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3607,6 +3645,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3816,6 +3855,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -3956,6 +3996,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": null,
@@ -4084,6 +4125,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4203,6 +4245,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4325,6 +4368,7 @@
             "cwd": "/w",
             "state": "starting",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4465,6 +4509,7 @@
             "cwd": "/w",
             "state": "running",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4605,6 +4650,7 @@
             "cwd": "/w",
             "state": "unknown",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4713,6 +4759,7 @@
             "cwd": "/w",
             "state": "lost",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4821,6 +4868,7 @@
             "cwd": "/w",
             "state": "closing",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -4929,6 +4977,7 @@
             "cwd": "/w",
             "state": "closed",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -5037,6 +5086,7 @@
             "cwd": "/w",
             "state": "failed",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -5145,6 +5195,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5308,6 +5359,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5471,6 +5523,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5634,6 +5687,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5797,6 +5851,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5960,6 +6015,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6126,6 +6182,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6292,6 +6349,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6458,6 +6516,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6627,6 +6686,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6788,6 +6848,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6948,6 +7009,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7102,6 +7164,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7255,6 +7318,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7385,6 +7449,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7515,6 +7580,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7645,6 +7711,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7775,6 +7842,7 @@
             "cwd": "/work",
             "state": "running",
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "terminalState": "running",
             "generation": 3,
             "externalRef": {
               "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7905,6 +7973,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -7980,6 +8049,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8055,6 +8125,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8130,6 +8201,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8205,6 +8277,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8280,6 +8353,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8355,6 +8429,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {
@@ -8433,6 +8508,7 @@
             "cwd": "/w",
             "state": "exited",
             "terminalId": null,
+            "terminalState": null,
             "generation": null,
             "externalRef": null,
             "exit": {

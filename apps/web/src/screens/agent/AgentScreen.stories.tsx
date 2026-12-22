@@ -69,7 +69,12 @@ export const Lost = () => (
   <Shown
     serve={() => ({
       body: agentBody({
-        card: wireCard({ state: "lost", terminalId: null, commands: ["close", "relaunch"] }),
+        card: wireCard({
+          state: "lost",
+          terminalId: null,
+          terminalState: null,
+          commands: ["close", "relaunch"],
+        }),
       }),
     })}
   />

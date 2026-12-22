@@ -104,6 +104,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   cwd: "/home/ada/src/lark",
   state: "running",
   terminalId: wireId("term", 1),
+  terminalState: "running",
   generation: 3,
   externalRef: null,
   exit: null,

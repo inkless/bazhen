@@ -24,6 +24,7 @@ const CARD = {
   cwd: "/srv",
   state: "running",
   terminalId: wireId("term", 1),
+  terminalState: "running",
   generation: 3,
   externalRef: null,
   exit: null,

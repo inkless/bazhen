@@ -131,16 +131,17 @@ pub(crate) fn agents(
     view: &SnapshotView,
     agents: &dyn AgentView,
 ) -> Result<Vec<Agent>, SnapshotError> {
-    agents_where(db, view, agents, "ORDER BY a.created_event_id", (), None)
+    let found = agents_where(db, view, agents, "ORDER BY a.created_event_id", (), None)?;
+    Ok(found.into_iter().map(|(agent, _)| agent).collect())
 }
 
-/// The agent `id`, ended or not; none if the store has no such agent.
+/// The agent `id`, ended or not, and its terminal's state; none if the store has no such agent.
 pub(crate) fn agent_of(
     db: &rusqlite::Connection,
     view: &SnapshotView,
     agents: &dyn AgentView,
     id: &str,
-) -> Result<Option<Agent>, SnapshotError> {
+) -> Result<Option<(Agent, Option<TerminalState>)>, SnapshotError> {
     Ok(agents_where(db, view, agents, "WHERE a.id = ?1", [id], Some(id))?.pop())
 }
 
@@ -151,7 +152,7 @@ fn agents_where(
     which: &str,
     params: impl rusqlite::Params,
     only: Option<&str>,
-) -> Result<Vec<Agent>, SnapshotError> {
+) -> Result<Vec<(Agent, Option<TerminalState>)>, SnapshotError> {
     let mut statement = db.prepare(&AGENT_ROWS.replace("{}", which))?;
     let rows = statement
         .query_map(params, |row| {
@@ -234,7 +235,7 @@ fn agent(
     labels: BTreeMap<LabelWord, LabelWord>,
     view: &SnapshotView,
     agents: &dyn AgentView,
-) -> Result<Agent, SnapshotError> {
+) -> Result<(Agent, Option<TerminalState>), SnapshotError> {
     let state: AgentState = word(row.state)?;
     let harness: HarnessId = word(row.harness)?;
     let role: Option<Role> = row.role.map(word).transpose()?;
@@ -285,7 +286,7 @@ fn agent(
     let start_requested_at = row
         .start_requested_at
         .filter(|_| start_unsettled(state, terminal_state));
-    Ok(Agent {
+    let agent = Agent {
         name: row.name,
         environment_id: word(row.environment)?,
         harness,
@@ -322,7 +323,8 @@ fn agent(
         last_started_at: row.last_started_at,
         external_ref,
         id,
-    })
+    };
+    Ok((agent, terminal_state))
 }
 
 /// A note as a headline: its first line, cut to one line of a list between two graphemes.
