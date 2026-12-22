@@ -2,7 +2,7 @@
 // daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket. The proof of
 // concept's and the new app's share their plugins, and each is held to all of it.
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
@@ -16,8 +16,8 @@ type Plugin = import("../apps/poc/node_modules/vite/dist/node/index.js").Plugin;
 
 /** Each web app's dev server, by its folder, with the variable its config reads its port from. */
 const APPS = [
-  { server: "the web dev server", app: "poc", portVariable: "BAZHEN_WEB_PORT" },
-  { server: "the new app's dev server", app: "web", portVariable: "BAZHEN_APP_PORT" },
+  { server: "the web dev server", app: "web", portVariable: "BAZHEN_WEB_PORT" },
+  { server: "the proof of concept's dev server", app: "poc", portVariable: "BAZHEN_POC_PORT" },
 ] as const;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
@@ -32,6 +32,7 @@ const isVite = (module: unknown): module is Vite =>
   typeof module === "object" &&
   module !== null &&
   "createServer" in module &&
+  "resolveConfig" in module &&
   "createLogger" in module;
 
 /**
@@ -180,6 +181,58 @@ async function ready(port: number, stderr: () => string) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
+
+const makefile = readFileSync(new URL("../Makefile", import.meta.url), "utf8");
+
+/** The recipe lines of the Makefile's `rule`. */
+function recipe(rule: string): string {
+  const lines = makefile.split("\n");
+  const at = lines.findIndex((line) => line.startsWith(`${rule}:`));
+  if (at < 0) throw new Error(`the Makefile has no ${rule}`);
+  const after = lines.slice(at + 1);
+  return after
+    .slice(
+      0,
+      after.findIndex((line) => !line.startsWith("\t")),
+    )
+    .join("\n");
+}
+
+/** The apps `make dev` starts a dev server of, by their folders. */
+const startedApps = () =>
+  recipe("dev")
+    .split(/\s+/)
+    .filter((word) => word.endsWith("-dev"))
+    .flatMap((rule) => [...recipe(rule).matchAll(/cd apps\/(\w+) /g)].map((m) => m[1]));
+
+/** The dev servers' ports `make daemon-dev` has the daemon trust with none named. */
+const trustedPorts = () =>
+  [...recipe("daemon-dev").matchAll(/BAZHEN_\w+_PORT:-(\d+)/g)].map((m) => Number(m[1]));
+
+/** The port `app`'s dev server listens on with neither variable set. */
+async function defaultPort(app: string): Promise<number> {
+  const before = setEnv(Object.fromEntries(APPS.map((a) => [a.portVariable, undefined])));
+  try {
+    const root = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url));
+    const loaded: unknown = await import(join(root, "node_modules/vite/dist/node/index.js"));
+    if (!isVite(loaded)) throw new Error(`${app}'s vite isn't Vite's Node API`);
+    const configFile = join(root, "vite.config.ts");
+    return (await loaded.resolveConfig({ root, configFile }, "serve")).server.port;
+  } finally {
+    setEnv(before);
+  }
+}
+
+describe("make dev with no variables set", () => {
+  it("starts the one app whose port its daemon trusts", async () => {
+    const ports = { web: await defaultPort("web"), poc: await defaultPort("poc") };
+    expect({ started: startedApps(), trusted: trustedPorts(), ports }).toEqual({
+      started: ["web"],
+      trusted: [ports.web],
+      ports: { web: 7901, poc: 7903 },
+    });
+  });
+});
 
 describe.each(APPS)("$server", ({ app, portVariable }) => {
   const web = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url));

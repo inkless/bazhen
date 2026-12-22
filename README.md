@@ -298,11 +298,12 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
 `BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
 (`~/.local/share/bazhen/notebook`). `BAZHEN_PORT` overrides the daemon's port.
-`BAZHEN_WEB_PORT` and `BAZHEN_APP_PORT` name the web dev servers' ports, whose pages may act: the
+`BAZHEN_WEB_PORT` and `BAZHEN_POC_PORT` name the web dev servers' ports, whose pages may act: the
 daemon admits their loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only
-when set, and never as a Host. `make dev` sets `BAZHEN_WEB_PORT` to 7901, for the proof of
-concept's. To work on the new app, run `BAZHEN_APP_PORT=7903 make dev` and `make web-app-dev` beside
-it. `BAZHEN_APP_PORT` goes once the daemon serves the new app.
+when set, and never as a Host. `make dev` and `make daemon-dev` set `BAZHEN_WEB_PORT` to 7901,
+where `make web-app-dev` serves the new app (`apps/web`). Nothing sets `BAZHEN_POC_PORT`: to work on
+the proof of concept (`apps/poc`), run `BAZHEN_POC_PORT=7903 make daemon-dev` and `make web-dev`
+beside it. `BAZHEN_POC_PORT` goes when the proof of concept is deleted.
 `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
 the one your settings pick, unless its launch names one (`--permission-mode`, or More… in the web
 form).

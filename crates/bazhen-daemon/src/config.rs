@@ -34,13 +34,13 @@ pub struct ConfigFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub port: u16,
-    /// `BAZHEN_WEB_PORT`: the proof of concept's dev server's port, whose pages may act. Only
-    /// `make dev` sets it.
+    /// `BAZHEN_WEB_PORT`: the web app's dev server's port, whose pages may act. Only
+    /// `make daemon-dev` sets it.
     pub web_port: Option<u16>,
-    /// `BAZHEN_APP_PORT`: the new web app's dev server's port, whose pages may act beside the
-    /// proof of concept's. Only `make dev` sets it. It goes once the daemon serves the new app and
-    /// the proof of concept is deleted, when one dev server is left.
-    pub app_port: Option<u16>,
+    /// `BAZHEN_POC_PORT`: the proof of concept's dev server's port, whose pages may act beside the
+    /// web app's. Nothing sets it but whoever works on the proof of concept, and it goes when that
+    /// is deleted.
+    pub poc_port: Option<u16>,
     /// `notebook.path`, from the file only; [`paths::resolve`] ranks it below the flag and
     /// `BAZHEN_NOTEBOOK`.
     pub notebook: Option<String>,
@@ -77,7 +77,7 @@ impl Config {
     /// The ports of the dev servers whose pages may act: each that is set.
     #[must_use]
     pub fn dev_servers(&self) -> Vec<u16> {
-        [self.web_port, self.app_port]
+        [self.web_port, self.poc_port]
             .into_iter()
             .flatten()
             .collect()
@@ -296,7 +296,7 @@ pub fn resolve_config(
         .or(file.port)
         .unwrap_or(DEFAULT_PORT);
     let web_port = port_from_env(env, "BAZHEN_WEB_PORT")?;
-    let app_port = port_from_env(env, "BAZHEN_APP_PORT")?;
+    let poc_port = port_from_env(env, "BAZHEN_POC_PORT")?;
     let listen = from_env(env, "BAZHEN_WEB_LISTEN", schema::listen)?
         .or(file.listen)
         .unwrap_or(Listen::Loopback);
@@ -314,7 +314,7 @@ pub fn resolve_config(
     Ok(Config {
         port,
         web_port,
-        app_port,
+        poc_port,
         notebook: file.notebook.clone(),
         env_rules: EnvRules {
             deny: file.env_deny.clone().unwrap_or_default(),
@@ -565,16 +565,16 @@ mod tests {
 
     #[test]
     fn admits_a_dev_servers_port_only_from_its_variable_and_none_when_unset_or_empty() {
-        let only = |web: &'static str, app: &'static str| {
+        let only = |web: &'static str, poc: &'static str| {
             move |name: &str| match name {
                 "BAZHEN_WEB_PORT" => Some(web.to_owned()),
-                "BAZHEN_APP_PORT" => Some(app.to_owned()),
+                "BAZHEN_POC_PORT" => Some(poc.to_owned()),
                 _ => None,
             }
         };
         let dev = |env: &dyn Fn(&str) -> Option<String>| {
             let config = resolve_config(&FileConfig::default(), env).unwrap();
-            (config.web_port, config.app_port, config.dev_servers())
+            (config.web_port, config.poc_port, config.dev_servers())
         };
         assert_eq!(
             [
@@ -602,10 +602,10 @@ mod tests {
         };
         assert_eq!(
             [
-                refused("BAZHEN_APP_PORT", "web"),
-                refused("BAZHEN_APP_PORT", "0"),
-                refused("BAZHEN_APP_PORT", "65536"),
-                refused("BAZHEN_APP_PORT", "7903.5"),
+                refused("BAZHEN_POC_PORT", "web"),
+                refused("BAZHEN_POC_PORT", "0"),
+                refused("BAZHEN_POC_PORT", "65536"),
+                refused("BAZHEN_POC_PORT", "7903.5"),
                 refused("BAZHEN_WEB_PORT", "7901x"),
                 refused("BAZHEN_WEB_PORT", "-1"),
             ],

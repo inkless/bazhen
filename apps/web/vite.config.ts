@@ -15,8 +15,8 @@ import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 // cache of its own: vite refuses to start one that would share another's.
 const cacheDir = process.env.BAZHEN_APP_CACHE_DIR || undefined;
 
-// Beside the proof of concept's dev server, on 7901, and the gallery's, on 7902.
-const port = Number(process.env.BAZHEN_APP_PORT ?? 7903);
+// Beside the gallery's, on 7902, and the proof of concept's dev server, on 7903.
+const port = Number(process.env.BAZHEN_WEB_PORT ?? 7901);
 
 /** In `--mode gallery`, `/` has no page, and is the URL vite prints. */
 const galleryHome = (): Plugin => ({
@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     optimizeLocales.vite({ locales: ["en-US"] }),
-    closeOnSigint("bazhen app dev server"),
+    closeOnSigint("bazhen web dev server"),
     loopbackOnly(port),
     quietClosedSockets(),
     protocolIdentity(),

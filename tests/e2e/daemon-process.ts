@@ -22,7 +22,7 @@ export interface DaemonSetup {
   readonly home: string;
   readonly daemonPort: number;
   /** The proof of concept's dev server's port, when one runs beside the daemon. */
-  readonly webPort?: number;
+  readonly pocPort?: number;
   readonly appPort: number;
 }
 
@@ -34,7 +34,7 @@ export function daemonEnv({
   runtime,
   home,
   daemonPort,
-  webPort,
+  pocPort,
   appPort,
 }: DaemonSetup): Record<string, string> {
   // Private, as a daemon's home is.
@@ -45,8 +45,8 @@ export function daemonEnv({
     ...loginEnv(),
     BAZHEN_HOME: home,
     BAZHEN_PORT: String(daemonPort),
-    ...(webPort === undefined ? {} : { BAZHEN_WEB_PORT: String(webPort) }),
-    BAZHEN_APP_PORT: String(appPort),
+    ...(pocPort === undefined ? {} : { BAZHEN_POC_PORT: String(pocPort) }),
+    BAZHEN_WEB_PORT: String(appPort),
     // With no external origin, "auto" asks no browser to pair; the suite pairs, as a phone would.
     BAZHEN_PAIRING: "always",
     // A `claude` that runs a program a spec queued as the next agent, or else Claude Code.

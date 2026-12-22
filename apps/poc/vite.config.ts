@@ -10,7 +10,8 @@ import {
 } from "../../scripts/vite-plugins.ts";
 import { webPublicDir } from "../../scripts/web-public.ts";
 
-const port = Number(process.env.BAZHEN_WEB_PORT ?? 7901);
+// Beside the web app's dev server, on 7901, and the gallery's, on 7902.
+const port = Number(process.env.BAZHEN_POC_PORT ?? 7903);
 
 export default defineConfig({
   publicDir: webPublicDir,
@@ -19,7 +20,7 @@ export default defineConfig({
   plugins: [
     react(),
     optimizeLocales.vite({ locales: ["en-US"] }),
-    closeOnSigint("bazhen web dev server"),
+    closeOnSigint("bazhen proof-of-concept dev server"),
     loopbackOnly(port),
     quietClosedSockets(),
     protocolIdentity(),

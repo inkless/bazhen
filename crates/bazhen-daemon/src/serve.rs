@@ -1106,7 +1106,7 @@ mod tests {
     fn lets_the_pages_of_the_dev_servers_the_config_names_act_and_no_others() {
         let env = |name: &str| match name {
             "BAZHEN_WEB_PORT" => Some("7901".to_owned()),
-            "BAZHEN_APP_PORT" => Some("7903".to_owned()),
+            "BAZHEN_POC_PORT" => Some("7903".to_owned()),
             _ => None,
         };
         let mut configured = startup(Path::new("/nowhere"));
