@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { StartPhase } from "@bazhen/protocol/web";
 import { act, createElement, useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
@@ -10,7 +10,11 @@ import { shellBody, shellsBody, wireShell } from "../shells/shells.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const ID = wireId("agent", 4);
 const STARTED = { agentId: ID, terminalId: null, eventIds: [] };
@@ -181,6 +185,43 @@ const pickRole = (key: string) =>
       .find((input) => input.value === key)
       ?.click(),
   );
+
+/** Lays the role list out, `height` tall over rows of 50px; `resize` changes that and says so. */
+function layRoles(height: number) {
+  const size = { height };
+  const watched = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #seen: () => void;
+      readonly #mine = new Set<Element>();
+      constructor(seen: () => void) {
+        this.#seen = seen;
+      }
+      observe(element: Element) {
+        if (!element.matches(".start-agent-role-list")) return;
+        this.#mine.add(element);
+        watched.set(element, this.#seen);
+        this.#seen();
+      }
+      disconnect() {
+        for (const element of this.#mine) watched.delete(element);
+      }
+    },
+  );
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.matches(".start-agent-role-list")) return new DOMRect(0, 0, 500, size.height);
+    const row = [...document.querySelectorAll(".start-agent-role")].indexOf(this);
+    return new DOMRect(0, row * 50 - (this.parentElement?.scrollTop ?? 0), 500, 50);
+  });
+  return {
+    resize: (to: number) => {
+      size.height = to;
+      for (const seen of watched.values()) seen();
+    },
+    scrolled: () => document.querySelector(".start-agent-role-list")?.scrollTop,
+  };
+}
 
 /** Answers the shells view with `rows`. */
 function list(fake: ReturnType<typeof open>["fake"], ...rows: ReturnType<typeof at>[]) {
@@ -458,6 +499,24 @@ describe("StartAgent", () => {
       "~/typed",
       ["false", null],
     ]);
+  });
+
+  it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
+    const { resize, scrolled } = layRoles(150);
+    open(() => STARTED);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const whole = scrolled();
+    resize(100);
+    const shrunk = scrolled();
+    pickRole("worker");
+    const shown = scrolled();
+    pickRole("lead");
+    expect({ whole, shrunk, shown, up: scrolled() }).toEqual({
+      whole: 0,
+      shrunk: 50,
+      shown: 50,
+      up: 0,
+    });
   });
 
   it("starts in the project chosen, by its whole name, as a Worker", async () => {
