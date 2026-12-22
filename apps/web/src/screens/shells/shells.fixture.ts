@@ -1,4 +1,4 @@
-import type { ShellListRow, ViewBody } from "@bazhen/protocol/web";
+import type { ShellListRow, ShellRow, ViewBody } from "@bazhen/protocol/web";
 import type { ShellFolderRow, ShellLineRow } from "./folders.ts";
 import type { OpenShell } from "./notice.ts";
 import type { ShellDetailsProps } from "./ShellDetails.tsx";
@@ -91,4 +91,27 @@ export const shellsBody = (
 ): ViewBody => ({
   fields: { shellCount },
   lists: { folders: foldersOf(rows).map((f) => ({ ...f, label: "folder" })), shells: [...rows] },
+});
+
+/** The body of the view of one shell at its prompt, or of what `over` makes of it. */
+export const shellBody = (n: number, over: Partial<ShellRow> = {}): ViewBody => ({
+  fields: {},
+  lists: {
+    shell: [
+      {
+        ...openShell(),
+        id: wireId("term", n),
+        attachCommand: null,
+        commands: [],
+        creatingSince: undefined,
+        currentCwd: null,
+        environmentId: wireId("env", 1),
+        foreground: null,
+        generation: 3,
+        lastCommand: null,
+        name: null,
+        ...over,
+      } satisfies ShellRow,
+    ],
+  },
 });

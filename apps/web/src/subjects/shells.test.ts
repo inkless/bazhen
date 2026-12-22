@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
-import { type ShellActions, type Shells, useShellActions, useShells } from "./shells.ts";
+import { type ShellActions, type Shells, useShell, useShellActions, useShells } from "./shells.ts";
 import { fakeSubjects } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -85,6 +85,19 @@ describe("useShells", () => {
     act(() => fake.changes(1, [{ op: "put", list: "shells", row: row(2, "two, again") }]));
     const after = shellsOf(seen)?.shells;
     expect(after?.map((shell, i) => shell === before?.[i])).toEqual([true, false]);
+  });
+});
+
+describe("useShell", () => {
+  it("gives null for a shell that has closed, and an error for one it can't read", () => {
+    const { fake, seen } = mount(() => useShell(wireId("term", 1)));
+    act(() => fake.view(1, { fields: {}, lists: { shell: [{ id: "x" }] } }));
+    act(() => fake.gone(1, "not_found"));
+    expect(seen).toEqual([
+      { status: "loading" },
+      { status: "error", error: expect.objectContaining({ code: null, retryable: false }) },
+      { status: "ready", data: null, stale: false },
+    ]);
   });
 });
 

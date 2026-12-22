@@ -7,6 +7,7 @@ import type { Host } from "./host/host.ts";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
+import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
@@ -38,7 +39,7 @@ const SCREENS: Screens = {
     ...notYet("Agents"),
     details: () => <EmptyState title="An agent's details aren't here yet." />,
   },
-  shell: notYet("Shells"),
+  shell: { centre: (route) => route.name === "shell" && <ShellPage id={route.id} /> },
   tasks: notYet("Tasks"),
   task: notYet("Tasks"),
   settings: notYet("Settings"),

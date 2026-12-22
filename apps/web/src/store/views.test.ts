@@ -144,6 +144,15 @@ const noop = () => undefined;
 const NEEDS = viewRef("needs_you", {});
 const V = viewRef("v", {});
 
+/** What a store holds of a view the daemon closed for `reason`. */
+function goneFor(reason: GoneReason) {
+  const fake = fakeClient();
+  const stores = createViewStores(fake.client, fake.env);
+  stores.watch(NEEDS, topics.body, noop);
+  fake.gone(1, reason);
+  return stores.body(NEEDS);
+}
+
 describe("createViewStores", () => {
   it("opens one subscription for a view's readers, whatever the order of its args, and closes it after the last", () => {
     const fake = fakeClient();
@@ -514,11 +523,23 @@ describe("createViewStores", () => {
       afterAChange: FIRST_REOPEN_MS,
       agent: {
         status: "error",
-        error: { code: null, message: "what this view shows no longer exists", retryable: false },
+        error: {
+          code: "not_found",
+          message: "what this view shows no longer exists",
+          retryable: false,
+        },
         data: BODY,
       },
       reopened: 0,
     });
+  });
+
+  it("gives the daemon's code for a view that names nothing, and none for one gone otherwise", () => {
+    expect([goneFor("not_found"), goneFor("bad_args"), goneFor("too_large")]).toMatchObject([
+      { error: { code: "not_found" } },
+      { error: { code: "invalid_request" } },
+      { error: { code: null } },
+    ]);
   });
 });
 

@@ -30,6 +30,17 @@ export function navigate(route: Route, { replace = false }: { replace?: boolean 
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/**
+ * `navigate` for an answer that is yet to come: it goes only if the page is still where it was
+ * when this was called, so nobody who has gone elsewhere since is taken away from there.
+ */
+export function navigateFromHere(): (route: Route) => void {
+  const from = currentPath();
+  return (route) => {
+    if (currentPath() === from) navigate(route);
+  };
+}
+
 /** A click the page should take in place: the main button, with no key that opens elsewhere. */
 const inPlace = (e: MouseEvent) =>
   e.button === 0 && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;

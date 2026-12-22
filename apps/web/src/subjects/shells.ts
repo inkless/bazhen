@@ -3,6 +3,7 @@ import {
   ShellFolder,
   ShellListFields,
   ShellListRow,
+  ShellRow,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo } from "react";
@@ -11,7 +12,7 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
-export type { ShellFolder, ShellListRow };
+export type { ShellFolder, ShellListRow, ShellRow };
 
 /** The open shells, agents' among them: the newest, as many as asked for, by folder. */
 export interface Shells {
@@ -44,6 +45,42 @@ export function useShells(shown: number): Async<Shells> {
     useMemo(() => viewRef(VIEW, { shown }), [shown]),
     select,
   );
+}
+
+const ONE = "shell";
+const oneReader = rowReader(ONE, ShellRow);
+
+const UNREADABLE = {
+  code: null,
+  message: "This page can't read this shell; Bazhen may be another build. Reload the page.",
+  retryable: false,
+};
+
+/**
+ * One shell, open or failed, an agent's or not; null once it is closed, or if
+ * none ever had `id`. An `id` no shell could have is an `invalid_request`.
+ */
+export function useShell(id: string): Async<ShellRow | null> {
+  const read = oneReader(useStores());
+  const select = useCallback(
+    (body: ViewBody) => (body.lists.shell ?? []).flatMap((raw) => read(raw) ?? [])[0],
+    [read],
+  );
+  const live = useView(
+    useMemo(() => viewRef(ONE, { id }), [id]),
+    select,
+  );
+  if (live.status === "loading") return live;
+  if (live.status === "error") {
+    const { code } = live.error;
+    if (code === "not_found") return { status: "ready", data: null, stale: false };
+    const { error, data } = live;
+    return data === undefined ? { status: "error", error } : { status: "error", error, data };
+  }
+  const { data, stale } = live;
+  return data === undefined
+    ? { status: "error", error: UNREADABLE }
+    : { status: "ready", data, stale };
 }
 
 /** A shell as the person saw it: one since restarted refuses what is asked of it. */
