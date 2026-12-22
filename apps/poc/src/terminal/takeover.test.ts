@@ -102,8 +102,8 @@ function pointer(type: string, at: Spot, pointerType: string, on?: FakeElement) 
 }
 
 /** The mouse press the browser makes of a click or a tap at `at`. */
-const press = (at: Spot, on?: FakeElement) =>
-  fire(host, "mousedown", { clientX: at.x, clientY: at.y }, on);
+const press = (at: Spot, on?: FakeElement, button = 0) =>
+  fire(host, "mousedown", { clientX: at.x, clientY: at.y, button }, on);
 
 /** A finger down at one spot and up at another. */
 function touch(down: Spot, up: Spot) {
@@ -202,7 +202,7 @@ describe("a touch", () => {
 describe("the mouse press a click or a tap makes", () => {
   it("focuses the terminal from where its screen isn't, and keeps focus from going elsewhere", () => {
     const event = press(LAST_CONTENT);
-    expect([focused, event.defaultPrevented]).toEqual([1, true]);
+    expect([focused, engaged, event.defaultPrevented]).toEqual([1, 0, true]);
   });
 
   it("focuses from the content alone, leaving a press on a scrollbar to the browser", () => {
@@ -221,10 +221,15 @@ describe("the mouse press a click or a tap makes", () => {
     expect(focused).toBe(1);
   });
 
+  it("leaves a middle or a right press to the browser", () => {
+    const presses = [1, 2].map((button) => press(CONTENT, undefined, button));
+    expect([focused, ...presses.map((e) => e.defaultPrevented)]).toEqual([0, false, false]);
+  });
+
   it("leaves alone a press the terminal's screen has already taken", () => {
     const taken = new Event("mousedown", { cancelable: true });
     taken.preventDefault();
-    host.dispatchEvent(Object.assign(taken, { clientX: CONTENT.x, clientY: CONTENT.y }));
+    host.dispatchEvent(Object.assign(taken, { clientX: CONTENT.x, clientY: CONTENT.y, button: 0 }));
     expect(focused).toBe(0);
     press(CONTENT);
     expect(focused).toBe(1);

@@ -21,9 +21,10 @@ type Surface = EventTarget &
  * tap: a phone watching a laptop scrolls without taking the lease, which would reflow the TUI to
  * the phone's width.
  *
- * Calls `focus` for a mouse press on the view that xterm.js didn't take: it takes only those on its
- * own screen, and a tap's press comes after its touch engaged, when the terminal may already have
- * shrunk to this view's size and left the finger over none of it. Returns the teardown.
+ * Calls `focus` for a primary mouse press on the view that xterm.js didn't take: it takes only
+ * those on its own screen, and a tap's press comes after its touch engaged, when the terminal may
+ * already have shrunk to this view's size and left the finger over none of it. Returns the
+ * teardown.
  */
 export function attachTakeover(
   element: Surface,
@@ -52,7 +53,7 @@ export function attachTakeover(
   };
   const cancel = () => (touchStart = null);
   const pressed = (event: MouseEvent) => {
-    if (event.defaultPrevented || onScrollbar(event)) return;
+    if (event.button !== 0 || event.defaultPrevented || onScrollbar(event)) return;
     // The browser would otherwise move focus to whatever around the view can take it.
     event.preventDefault();
     focus();
