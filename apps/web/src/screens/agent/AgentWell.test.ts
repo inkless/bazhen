@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { AgentHead } from "./AgentHead.tsx";
+import { Terminal } from "../../terminal/Terminal.tsx";
 import { AgentWell } from "./AgentWell.tsx";
+import { AgentHead } from "./AgentHead.tsx";
 import { agentSummary } from "./agent.fixture.ts";
 import { clear, draw } from "./page.fixture.ts";
 
@@ -28,10 +29,29 @@ describe("AgentWell", () => {
     const well = draw(AgentWell, {
       agent: agentSummary({ state: "lost" }),
       theme: "light",
+      terminal: { id: "term_1", generation: 3 },
     }).box.querySelector('[data-terminal="light"]');
     expect([
       well?.querySelector("h1")?.textContent,
       well?.querySelector(".agent-well-title")?.textContent,
     ]).toEqual(["lark-3, lost", "Lost its terminal."]);
+  });
+
+  it("says so for one that runs but has no terminal yet", () => {
+    const { box } = draw(AgentWell, { agent: agentSummary(), theme: "dark", terminal: null });
+    expect(box.querySelector(".agent-well-title")?.textContent).toBe("No terminal yet.");
+  });
+
+  it("draws a starting agent's terminal, as only there can a dialog holding it be answered", () => {
+    // Called, not mounted: a terminal's screen can't open in this environment.
+    const { type, props } = AgentWell({
+      agent: agentSummary({ state: "starting" }),
+      theme: "dark",
+      terminal: { id: "term_1", generation: 3 },
+    });
+    expect([type, props]).toEqual([
+      Terminal,
+      expect.objectContaining({ terminalId: "term_1", generation: 3, kind: "agent" }),
+    ]);
   });
 });

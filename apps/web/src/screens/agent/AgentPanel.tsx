@@ -1,0 +1,79 @@
+import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { type ShellRow, useAgent } from "../../subjects/agent.ts";
+import { ended } from "../fleet/line.ts";
+import { useClock } from "../live.ts";
+import { AgentDetails } from "./AgentDetails.tsx";
+import { type ReadAgent, isMissing } from "./agent.ts";
+import type { LinkedShell } from "./CloseAgent.tsx";
+import { useAgentCommands } from "./commands.ts";
+
+/** How often how long it has run moves on. */
+const TICK_MS = 30_000;
+
+/** A shell as the close names it: by its name, or by the label of one that was given none. */
+const linkedShell = ({ id, name, label, state, foreground }: ShellRow): LinkedShell => ({
+  id,
+  state,
+  program: foreground?.command ?? null,
+  label: name === null || name === "" ? label : name,
+});
+
+/** Details for the agent of `id`, live. `now` pins the clock its times are counted to. */
+export function AgentPanel({ id, now }: { id: string; now?: number }) {
+  const live = useAgent(id);
+  if (live.status === "loading") return <Skeleton label="Loading the agent's details" />;
+  const card = live.data?.card ?? null;
+  if (live.data === undefined || card === null) return <EmptyState title="No details to show." />;
+  const problem = live.status === "error" ? live.error : null;
+  return (
+    <>
+      {problem !== null && <ErrorState message={problem.message} />}
+      <Panel
+        agent={{ ...live.data, card }}
+        now={now}
+        gone={problem !== null && isMissing(problem.code)}
+      />
+    </>
+  );
+}
+
+type PanelProps = {
+  agent: ReadAgent;
+  now: number | undefined;
+  /** The daemon has it no more, so nothing can be asked of it. */
+  gone: boolean;
+};
+
+function Panel({ agent, now, gone }: PanelProps) {
+  const { card, live, shells, shellCount, messages, messageCount } = agent;
+  const clock = useClock(TICK_MS, now);
+  const { onRename, ...commands } = useAgentCommands(card, shells);
+  const { launchedBy, generation } = card;
+  return (
+    <AgentDetails
+      agent={{
+        name: card.name,
+        state: card.state,
+        harness: card.harness,
+        model: live?.usage?.model ?? card.model,
+        role: card.role,
+        startedBy: launchedBy === null ? null : { id: launchedBy, label: "Another agent" },
+        contextUsedPercent: live?.usage?.contextUsedPercent ?? null,
+        lastStartedAt: card.lastStartedAt,
+        cwd: card.cwd,
+      }}
+      now={clock}
+      onRename={gone || ended(card.state) ? undefined : onRename}
+      shells={shells.filter(({ state }) => state !== "closing").map(linkedShell)}
+      unlisted={Math.max(0, (shellCount ?? 0) - shells.length)}
+      // Every command names the generation it was seen at, so none can be sent without one.
+      commands={gone || generation === null ? [] : card.commands}
+      resumable={card.resumable}
+      messages={messages}
+      messageCount={messageCount ?? messages.length}
+      {...commands}
+    />
+  );
+}

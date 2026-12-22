@@ -1,4 +1,4 @@
-import type { AgentState, TerminalState } from "@bazhen/protocol/web";
+import type { AgentState, BusyShell, TerminalState } from "@bazhen/protocol/web";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { useState } from "react";
 
@@ -14,29 +14,47 @@ export type LinkedShell = {
 /** What a close was confirmed with: only the programs the dialog showed may be ended by it. */
 export type CloseRequest = {
   keepShells: string[];
-  confirmedBusy: { terminalId: string; program: string }[];
+  confirmedBusy: BusyShell[];
 };
 
 export type CloseAgentProps = {
   agent: { name: string; state: AgentState };
   shells: readonly LinkedShell[];
+  /** How many more it has than `shells` lists. */
+  unlisted: number;
+  /** What refused closes found running that they didn't confirm, in any of its shells. */
+  found: readonly BusyShell[];
   isDisabled: boolean;
   onClose: (request: CloseRequest) => void;
 };
 
 /**
  * Closes an agent, asking first and naming the shells that close with it, each of which can be
- * kept. It confirms what ran in them as the dialog opened, so a program started since is refused
+ * kept. It confirms what ran in them as the dialog opened, and what a refused close found, so a program started since is refused
  * by the daemon rather than ended unseen. A lost agent, whose terminal is gone, is removed.
  */
-export function CloseAgent({ agent, shells, isDisabled, onClose }: CloseAgentProps) {
+export function CloseAgent({
+  agent,
+  shells,
+  unlisted,
+  found,
+  isDisabled,
+  onClose,
+}: CloseAgentProps) {
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<ReadonlyMap<string, string>>(new Map());
+  const [others, setOthers] = useState<readonly string[]>([]);
   const removing = agent.state === "lost";
   const opened = () => {
     setKeep(new Set());
     setShown(
-      new Map(shells.flatMap((s) => (s.program === null ? [] : [[s.id, s.program] as const]))),
+      new Map([
+        ...shells.flatMap((s) => (s.program === null ? [] : [[s.id, s.program] as const])),
+        ...found.map((b) => [b.terminalId, b.program] as const),
+      ]),
+    );
+    setOthers(
+      found.filter((b) => !shells.some((s) => s.id === b.terminalId)).map((b) => b.program),
     );
   };
   const close = () =>
@@ -89,6 +107,12 @@ export function CloseAgent({ agent, shells, isDisabled, onClose }: CloseAgentPro
                 </label>
               ))}
             </fieldset>
+          )}
+          {unlisted > 0 && <p>{`${unlisted} more of its shells close too.`}</p>}
+          {others.length > 0 && (
+            <p className="agent-close-others">
+              {`Running in shells not listed here, and ending with them: ${others.join(", ")}.`}
+            </p>
           )}
         </>
       }

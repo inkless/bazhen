@@ -1,4 +1,5 @@
 import type { AgentState, HarnessId, Role } from "@bazhen/protocol/web";
+import type { AgentDetail } from "../../subjects/agent.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, its name, and where and as what it works. */
@@ -31,7 +32,7 @@ export function subtitleOf(agent: AgentSummary): string {
 export type NoTerminal = { title: string; next: string };
 
 const NO_TERMINAL: Readonly<Record<AgentState, NoTerminal | null>> = {
-  starting: { title: "Starting.", next: "Its terminal opens here once it runs." },
+  starting: null,
   running: null,
   exited: null,
   unknown: null,
@@ -46,3 +47,49 @@ const NO_TERMINAL: Readonly<Record<AgentState, NoTerminal | null>> = {
 
 /** The words in place of the terminal of an agent in `state`, or null where it has one. */
 export const withoutTerminal = (state: AgentState): NoTerminal | null => NO_TERMINAL[state];
+
+/** Whether `code` says the daemon has no agent of the id asked for, or takes it for no id at all. */
+export const isMissing = (code: string | null) =>
+  code === "not_found" || code === "invalid_request";
+
+/** An agent whose own row this build could read. */
+export type ReadAgent = AgentDetail & { card: NonNullable<AgentDetail["card"]> };
+
+/** What is said for an agent in `state` that may have a terminal, but whose terminal isn't there yet. */
+export const noTerminalYet = (state: AgentState): NoTerminal =>
+  state === "starting"
+    ? { title: "Starting.", next: "Its terminal opens here once it runs." }
+    : { title: "No terminal yet.", next: "It opens here once Bazhen has one for it." };
+
+/**
+ * Whether a starting agent's terminal runs yet. The view doesn't say, so this goes by `signal`,
+ * which the daemon takes for a starting agent only once its terminal runs.
+ */
+const runsWhileStarting = ({ commands }: ReadAgent["card"]) => commands.includes("signal");
+
+/**
+ * The terminal to open for an agent, if any. One still starting has it from when it runs, as only
+ * the person can answer a trust or login dialog that holds it there. Before that the daemon
+ * refuses its stream for good.
+ */
+export function openTerminal(card: ReadAgent["card"]): { id: string; generation: number } | null {
+  const { state, terminalId, generation } = card;
+  if (terminalId === null || generation === null) return null;
+  if (state === "starting" && !runsWhileStarting(card)) return null;
+  return { id: terminalId, generation };
+}
+
+/** What the head says of an agent its view shows. */
+export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
+  const { name, state, role, project, cwd, harness } = card;
+  return {
+    name,
+    state,
+    role,
+    cwd,
+    harness,
+    project: project === "" ? null : project,
+    activity: live?.activity?.value ?? null,
+    needsYou: (attentionCount ?? 0) > 0,
+  };
+}

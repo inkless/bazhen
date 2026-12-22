@@ -4,6 +4,8 @@ import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
 import type { Host } from "./host/host.ts";
+import { AgentPanel } from "./screens/agent/AgentPanel.tsx";
+import { AgentScreen } from "./screens/agent/AgentScreen.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
@@ -36,8 +38,8 @@ const notYet = (what: string) => ({
 const SCREENS: Screens = {
   "needs-you": { centre: () => <NeedsYouScreen /> },
   agent: {
-    ...notYet("Agents"),
-    details: () => <EmptyState title="An agent's details aren't here yet." />,
+    centre: (route) => route.name === "agent" && <AgentScreen key={route.id} id={route.id} />,
+    details: (route) => route.name === "agent" && <AgentPanel key={route.id} id={route.id} />,
   },
   shell: { centre: (route) => route.name === "shell" && <ShellPage id={route.id} /> },
   tasks: notYet("Tasks"),

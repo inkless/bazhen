@@ -123,7 +123,8 @@
 }
 
 /* A program's command line can be long and unbroken. */
-.agent-close-shells label span {
+.agent-close-shells label span,
+.agent-close-others {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }

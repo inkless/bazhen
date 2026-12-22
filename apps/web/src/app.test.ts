@@ -80,8 +80,12 @@ function openPage(path: string) {
   roots.push(root);
   act(() => root.render(createElement(app.Page)));
   const centre = () => container.querySelector("main .empty-state")?.textContent ?? "";
-  return { root, badges: host.badges, centre };
+  return { root, badges: host.badges, centre, sent: fake.sent };
 }
+
+/** The args of each open of `view`. */
+const opensOf = (sent: ReturnType<typeof fakeStores>["sent"], view: string) =>
+  sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.args] : []));
 
 describe("the page", () => {
   beforeEach(() => document.body.replaceChildren());
@@ -92,6 +96,12 @@ describe("the page", () => {
     act(() => navigate({ name: "task", id: "t1" }));
     shown.push(centre());
     expect(shown).toEqual(["Settings aren't here yet.", "Tasks aren't here yet."]);
+  });
+
+  it("reads the agent its address names, once for its screen and its Details", () => {
+    const { sent } = openPage("/agents/agent_1");
+    act(() => navigate({ name: "agent", id: "agent_2" }));
+    expect(opensOf(sent, "agent")).toEqual([{ id: "agent_1" }, { id: "agent_2" }]);
   });
 
   it("runs Needs you's signals once, across every move", () => {
