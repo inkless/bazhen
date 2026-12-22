@@ -1,5 +1,5 @@
 import { type AppAction, DEFAULT_BINDINGS } from "../keys/table.ts";
-import type { GoToAgent, GoToShell, GoToSources } from "./sources.ts";
+import type { GoToAgent, GoToProject, GoToShell, GoToSources } from "./sources.ts";
 
 /** An agent at work in project lark, or what `over` makes of it. */
 export function goToAgent(id: string, over: Partial<GoToAgent> = {}): GoToAgent {
@@ -23,6 +23,11 @@ export function goToShell(id: string, over: Partial<GoToShell> = {}): GoToShell 
     state: "running",
     ...over,
   };
+}
+
+/** A project with `agents` live agents. */
+export function goToProject(name: string, agents: number): GoToProject {
+  return { id: `project_${name}`, name, agents: Array.from({ length: agents }, () => null) };
 }
 
 const ALL_ACTIONS: readonly AppAction[] = [
@@ -53,6 +58,7 @@ export function goToSources(over: Partial<GoToSources> = {}): GoToSources {
         linkedAgentId: "agent_lark-worker",
       }),
     ],
+    projects: [],
     actions: new Set(ALL_ACTIONS),
     bindings: DEFAULT_BINDINGS,
     ...over,
