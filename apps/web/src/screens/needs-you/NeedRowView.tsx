@@ -43,6 +43,9 @@ const KEYS: Readonly<Record<string, readonly Action[]>> = {
 /** The keys that act on the row focus is on or in. */
 export const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(KEYS));
 
+/** The presses that land where a pointer is; a key's or a screen reader's goes where focus is. */
+const POINTED: ReadonlySet<string> = new Set(["mouse", "touch", "pen"]);
+
 /** What a refusal says when it carries no words of the daemon's. */
 const FAILED = "That didn't go through.";
 
@@ -175,9 +178,18 @@ function Note({ row }: { row: NeedRow }) {
  * try again that can't do it twice, and the row offers its actions again. The row itself takes
  * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
  * and R press its buttons while focus is on it or in it, but for its reply's form; a held key's
- * repeats press nothing, as the next row may have focus by then.
+ * repeats press nothing, as the next row may have focus by then. A click or tap presses nothing
+ * while `early` says the row has only just moved.
  */
-export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRow; now: number }) {
+export const NeedRowView = memo(function NeedRowView({
+  row,
+  now,
+  early,
+}: {
+  row: NeedRow;
+  now: number;
+  early: (id: string) => boolean;
+}) {
   const actions = useNeedActions();
   const { act, pending, label } = useAttempt(row, actions);
   const [replying, setReplying] = useState(false);
@@ -220,12 +232,16 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
         notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
       ),
   };
+  const onPress = (action: Action) => (event: { pointerType: string }) => {
+    if (POINTED.has(event.pointerType) && early(row.id)) return;
+    press[action]();
+  };
   const button = (action: Exclude<Action, "reply">) => (
     <Button
       variant={variantOf(action)}
       isPending={pending && label === NAMES[action]}
       isDisabled={pending && label !== NAMES[action]}
-      onPress={press[action]}
+      onPress={onPress(action)}
     >
       {NAMES[action]}
     </Button>
@@ -276,7 +292,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
           {offers("allow") && button("allow")}
           {offers("deny") && button("deny")}
           {offers("reply") && !replying && (
-            <Button variant={variantOf("reply")} isDisabled={pending} onPress={press.reply}>
+            <Button variant={variantOf("reply")} isDisabled={pending} onPress={onPress("reply")}>
               {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
             </Button>
           )}

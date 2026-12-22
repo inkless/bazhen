@@ -52,6 +52,9 @@ test("lists what needs the person in the daemon's order, each with only its acti
   await expect(row("Which database?")).toContainText("Answer it in the agent's terminal.");
 
   await row("release-one").getByRole("button", { name: "Allow" }).click();
+  await expect(row("release-one")).toHaveCount(0);
+  // A card that has just moved up takes no click for half a second.
+  await page.waitForTimeout(500);
   await row("release-two").getByRole("button", { name: "Deny" }).click();
   expect([await allowed.decision, await denied.decision]).toEqual(["allow", "deny"]);
   await expect(row("ship release-")).toHaveCount(0);
@@ -112,6 +115,38 @@ test("answers approvals by A and D, going on to the next as each closes", async 
   await expect(row(second?.id)).toHaveCount(0);
 });
 
+test("answers no card that has just moved under the pointer by the second click of a double click", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const raised = [
+    await raiseApproval(home, agentId, "ship twice-one"),
+    await raiseApproval(home, agentId, "ship twice-two"),
+  ];
+  const order = (await openNeeds(home)).map(({ id }) => id);
+  const [first, second] = raised.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
+  await page.goto(appPage("/needs-you"));
+  const card = (id: string | undefined) => page.locator(`[data-need="${id}"]`);
+  const allow = (id: string | undefined) => card(id).getByRole("button", { name: "Allow" });
+  await expect(allow(second?.id)).toBeVisible();
+  const at = await allow(first?.id).boundingBox();
+  if (at === null) throw new Error("no Allow to click");
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  await page.mouse.click(x, y);
+  // Polled each frame: an expect's retries could see the card gone only after the wait is over.
+  await page.waitForFunction(`!document.querySelector('[data-need="${first?.id}"]')`, undefined, {
+    polling: "raf",
+  });
+  expect(await allow(second?.id).boundingBox()).toEqual(at);
+  await page.mouse.click(x, y);
+  // Once it has been in place a while the card answers, and by what is pressed then.
+  await page.waitForTimeout(500);
+  await card(second?.id).getByRole("button", { name: "Deny" }).click();
+  expect([await first?.decision, await second?.decision]).toEqual(["allow", "deny"]);
+});
+
 test("shows a paired browser the command an approval asks to run, as its owner is shown it", async ({
   page,
 }) => {
@@ -151,8 +186,9 @@ test("says the daemon's refusal of an answer in a toast, and gives the row its a
   const home = daemonHome();
   const agentId = await launch(page, uniqueName("needs"));
   const line = await routeViews(page);
-  await page.goto(appPage("/needs-you"));
+  // Raised first: a card that arrives on a loaded page takes no click for half a second.
   const approval = await raiseApproval(home, agentId, "ship deploy");
+  await page.goto(appPage("/needs-you"));
   const row = page
     .getByRole("list", { name: "Open" })
     .getByRole("listitem")
