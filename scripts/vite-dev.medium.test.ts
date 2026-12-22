@@ -2,7 +2,9 @@
 // daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket. The proof of
 // concept's and the new app's share their plugins, and each is held to all of it.
 
+import { mkdtempSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +37,7 @@ const isVite = (module: unknown): module is Vite =>
 /**
  * Turns dependency pre-bundling off, after every plugin has asked for its own (arrays given to
  * `createServer` would be merged with theirs). No check here needs it, and a build can outlive
- * `close()`, still writing to the cache `make dev` shares.
+ * `close()`, still writing to its cache as teardown removes it.
  */
 const noPrebundling: Plugin = {
   name: "test:no-prebundling",
@@ -217,6 +219,7 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
       socket.destroy();
     });
   });
+  const cache = mkdtempSync(join(tmpdir(), "bz-vite-cache-"));
   let port = 0;
   let server: DevServer | undefined;
   let runnerEnv: Record<string, string | undefined> = {};
@@ -239,13 +242,16 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     logger.error = (msg) => {
       stderr += `${msg}\n`;
     };
-    // The config reads its port as it loads, so each port tried is a dev server of its own.
+    // The repository's own config, but a cache of the test's own: a `make dev` running alongside
+    // uses the default one. The config reads its port as it loads, so each port tried is a dev
+    // server of its own.
     for (let tried = 1; ; tried++) {
       port = await freePort();
       setEnv({ [portVariable]: String(port) });
       const started = await createDevServer({
         root: web,
         configFile: join(web, "vite.config.ts"),
+        cacheDir: cache,
         clearScreen: false,
         customLogger: logger,
         plugins: [noPrebundling],
@@ -273,6 +279,7 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     await Promise.race([stopping, new Promise((resolve) => setTimeout(resolve, STOP_MS))]);
     setEnv(runnerEnv);
     await new Promise((resolve) => daemon.close(resolve));
+    rmSync(cache, { recursive: true, force: true });
   }, STOP_MS + 5000);
 
   it("refuses another host's requests before they reach the source or the daemon", async () => {
