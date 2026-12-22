@@ -1,0 +1,23 @@
+{
+  "$id": "AssignmentsFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "assignmentCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "openTasks": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "openTasks",
+    "assignmentCount"
+  ],
+  "type": "object"
+}

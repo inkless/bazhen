@@ -83,7 +83,9 @@ fn keeps_its_largest_body_within_a_layer_views_budget_showing_the_first_and_coun
     let past = ASSIGNMENTS_SHOWN + 1;
     sql(&f, move |db| {
         for n in 0..past {
-            let task = format!("task_{n:032x}");
+            // An id's body, of the one length every body has, unique to `n`.
+            let body = format!("{n:012x}7000a{n:015x}");
+            let task = format!("task_{body}");
             db.execute(
                 "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id,
                    created_by) VALUES (?, ?, '', 'open', 1, 1, 'human')",
@@ -93,9 +95,9 @@ fn keeps_its_largest_body_within_a_layer_views_budget_showing_the_first_and_coun
                 "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
                    created_event_id, updated_event_id) VALUES (?, ?, ?, ?, 'active', 1, 1)",
                 (
-                    format!("asgn_{n:032x}"),
+                    format!("asgn_{body}"),
                     &task,
-                    format!("agent_{n:032x}"),
+                    format!("agent_{body}"),
                     "r".repeat(32),
                 ),
             )?;

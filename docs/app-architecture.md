@@ -151,7 +151,8 @@ so its rows carry ids, and a subject joins them to a core view's rows, as an age
 assignment to the fleet's agent. A pass reads it in a snapshot of its own, so it may be a commit
 apart from a core view the same pass builds. A pass runs when an event commits, so a write a
 layer's view reads records an event, or the view waits for the pass's tick. Its body's types live
-in the layer's crate, and the schema xtask will publish them with the protocol's.
+in the layer's crate, and the schema xtask publishes them with the protocol's, refusing a name both
+define.
 
 **The views connection.**
 

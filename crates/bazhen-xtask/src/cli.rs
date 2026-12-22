@@ -544,7 +544,7 @@ mod tests {
                 Some(String::new())
             } else {
                 Some(
-                    r#"{"$defs":{},"x-bazhen-events":{},"x-bazhen-semantics":{"revision":1}}"#
+                    r#"{"$defs":{},"x-bazhen-events":{},"x-bazhen-messages":[],"x-bazhen-semantics":{"revision":1}}"#
                         .to_owned(),
                 )
             })

@@ -63,6 +63,12 @@ export type AssignmentEndedReason = z.infer<typeof AssignmentEndedReason>;
 export const AssignmentState = z.enum(["active", "ended"]);
 export type AssignmentState = z.infer<typeof AssignmentState>;
 
+export const AssignmentsArgs = z.object({});
+export type AssignmentsArgs = z.infer<typeof AssignmentsArgs>;
+
+export const AssignmentsFields = z.object({ assignmentCount: z.number().int().min(0).max(9007199254740991), openTasks: z.number().int().min(0).max(9007199254740991) });
+export type AssignmentsFields = z.infer<typeof AssignmentsFields>;
+
 export const AttachmentEndReason = z.enum(["client_closed", "terminal_closed", "attach_failed", "daemon_restart", "disconnected", "evicted_slow", "timed_out", "replaced"]);
 export type AttachmentEndReason = z.infer<typeof AttachmentEndReason>;
 
@@ -435,6 +441,9 @@ export type StopResponse = z.infer<typeof StopResponse>;
 export const StoreHealth = z.object({ unreadable: z.string() });
 export type StoreHealth = z.infer<typeof StoreHealth>;
 
+export const TaskAssignmentRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), title: z.string() });
+export type TaskAssignmentRow = z.infer<typeof TaskAssignmentRow>;
+
 export const TaskBrief = z.string().min(1).max(20000);
 export type TaskBrief = z.infer<typeof TaskBrief>;
 
@@ -536,6 +545,9 @@ export type AssignTaskResponse = z.infer<typeof AssignTaskResponse>;
 
 export const Assignment = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), endReason: AssignmentEndReason.nullable(), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), parentAssignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), role: Role, state: AssignmentState, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type Assignment = z.infer<typeof Assignment>;
+
+export const AssignmentsLists = z.object({ assignments: z.array(TaskAssignmentRow).max(200) });
+export type AssignmentsLists = z.infer<typeof AssignmentsLists>;
 
 export const BroadcastMessageRequest = z.object({ body: MessageBody, idempotencyKey: IdempotencyKey });
 export type BroadcastMessageRequest = z.infer<typeof BroadcastMessageRequest>;
@@ -794,6 +806,9 @@ export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
 
 export const AssignTaskRequest = z.object({ agentId: AgentRef, idempotencyKey: IdempotencyKey, role: Role });
 export type AssignTaskRequest = z.infer<typeof AssignTaskRequest>;
+
+export const AssignmentsView = z.object({ fields: AssignmentsFields, lists: AssignmentsLists });
+export type AssignmentsView = z.infer<typeof AssignmentsView>;
 
 export const Attention = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), closeReason: AttentionCloseReason.nullable(), detail: ApprovalDetail.nullable().default(null), id: z.string().regex(new RegExp("^attn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: AttentionKind, messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), openedAt: Timestamp, state: AttentionState, summary: z.string(), taskId: z.string().nullable() });
 export type Attention = z.infer<typeof Attention>;

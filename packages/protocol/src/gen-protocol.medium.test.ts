@@ -4,22 +4,26 @@ import * as generated from "./gen/protocol.ts";
 
 declare global {
   interface ImportMeta {
-    /** Vite's, which vitest runs: the text of each file `pattern` matches, by its path. */
+    /** Vite's, which vitest runs: the text of each file a pattern matches, by its path. */
     glob(
-      pattern: string,
+      pattern: string | readonly string[],
       options: { query: "?raw"; import: "default"; eager: true },
     ): Record<string, unknown>;
   }
 }
 
 /**
- * The text of each API fixture, by its file's name, as `cargo xtask schema` writes it, which its
- * `--check` holds the committed folder to. Imported as text, which keeps a lone surrogate's escape
- * that a JSON module refuses.
+ * The text of each API fixture, the core's and the work layer's views', by its file's name, as
+ * `cargo xtask schema` writes it, which its `--check` holds the committed folders to. Imported as
+ * text, which keeps a lone surrogate's escape that a JSON module refuses.
  */
 const files = new Map(
   Object.entries(
-    import.meta.glob("../fixtures/api/*.json", { query: "?raw", import: "default", eager: true }),
+    import.meta.glob(["../fixtures/api/*.json", "../fixtures/work/*.json"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
   ).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1), z.string().parse(text)]),
 );
 

@@ -2,16 +2,17 @@
 //! it shows of its own rows, joined to the core's by their ids in the app.
 
 use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text, view_args};
+use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use serde::{Deserialize, Serialize};
 
 /// The view of the assignments in force: who holds which task, in what role.
-pub(crate) const ASSIGNMENTS: &str = "work.assignments";
+pub const ASSIGNMENTS: &str = "work.assignments";
 
 /// The most assignments the view shows; its count has them all.
-pub(crate) const ASSIGNMENTS_SHOWN: usize = 200;
+pub const ASSIGNMENTS_SHOWN: usize = 200;
 
 /// How long a task's title may be in a row, in bytes as JSON writes it.
-pub(crate) const TITLE_MAX_BYTES: usize = 200;
+pub const TITLE_MAX_BYTES: usize = 200;
 
 /// The views the layer serves.
 pub(crate) const VIEWS: &[LayerView] = &[LayerView {
@@ -22,43 +23,61 @@ pub(crate) const VIEWS: &[LayerView] = &[LayerView {
 
 /// The `work.assignments` view's args: it takes none.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-pub(crate) struct AssignmentsArgs {}
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AssignmentsArgs {}
 
 /// The `work.assignments` view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct AssignmentsView {
-    pub(crate) fields: AssignmentsFields,
-    pub(crate) lists: AssignmentsLists,
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AssignmentsView {
+    pub fields: AssignmentsFields,
+    pub lists: AssignmentsLists,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AssignmentsFields {
+pub struct AssignmentsFields {
     /// How many tasks are open, assigned or not.
-    pub(crate) open_tasks: u64,
+    pub open_tasks: u64,
     /// How many assignments are in force, all of them, of which `assignments` shows the first
     /// [`ASSIGNMENTS_SHOWN`].
-    pub(crate) assignment_count: u64,
+    pub assignment_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct AssignmentsLists {
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AssignmentsLists {
     /// The assignments in force, by agent, then by when each was given.
-    pub(crate) assignments: Vec<TaskAssignmentRow>,
+    #[cfg_attr(feature = "schema", schemars(length(max = ASSIGNMENTS_SHOWN)))]
+    pub assignments: Vec<TaskAssignmentRow>,
 }
 
 /// An assignment in force: an agent holding a task in a role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TaskAssignmentRow {
+pub struct TaskAssignmentRow {
     /// The assignment's id.
-    pub(crate) id: String,
-    pub(crate) agent_id: String,
-    pub(crate) task_id: String,
+    pub id: AssignmentId,
+    pub agent_id: AgentId,
+    pub task_id: TaskId,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
-    pub(crate) title: String,
+    pub title: String,
     /// The role the agent holds the task in.
-    pub(crate) role: String,
+    pub role: String,
+}
+
+/// The id in column `at` of `row`, or a conversion error if what is stored there isn't one.
+fn id_at<K: Kind>(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Id<K>> {
+    let text: String = row.get(at)?;
+    Id::parse(&text).ok_or_else(|| {
+        rusqlite::Error::FromSqlConversionFailure(
+            at,
+            rusqlite::types::Type::Text,
+            "not an id".into(),
+        )
+    })
 }
 
 /// The assignments in force, read through the layer's gate.
@@ -83,9 +102,9 @@ fn assignments(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::V
         [shown],
         |row| {
             Ok(TaskAssignmentRow {
-                id: row.get(0)?,
-                agent_id: row.get(1)?,
-                task_id: row.get(2)?,
+                id: id_at(row, 0)?,
+                agent_id: id_at(row, 1)?,
+                task_id: id_at(row, 2)?,
                 title: row_text(&row.get::<_, String>(3)?, TITLE_MAX_BYTES),
                 role: row.get(4)?,
             })

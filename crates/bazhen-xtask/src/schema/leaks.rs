@@ -1,5 +1,5 @@
 //! Whether a feature only tests turn on can reach a crate the workspace ships. The protocol
-//! crates derive their schemas under a `schema` feature, and the daemon builds the parts a
+//! crates, and the work layer for its views, derive their schemas under a `schema` feature, and the daemon builds the parts a
 //! layer's tests build it from under a `testing` feature, that only tests turn on, by a
 //! dev-dependency; a normal or build dependency that turned one on would build it into every
 //! binary, since a whole-workspace `cargo build` unifies features across its members.
@@ -16,10 +16,10 @@ pub(crate) struct Guard {
     pub(crate) turns_on: Option<(&'static str, &'static str)>,
 }
 
-/// Schemars, which the protocol crates' schema derives need.
+/// Schemars, which the schema derives of the protocol crates and of the work layer's views need.
 pub(crate) const SCHEMA: Guard = Guard {
     feature: "schema",
-    declarers: &["bazhen-protocol", "bazhen-holder-proto"],
+    declarers: &["bazhen-protocol", "bazhen-holder-proto", "bazhen-work"],
     builds: Some("schemars"),
     turns_on: None,
 };
@@ -132,9 +132,12 @@ fn in_manifest(package: &Value, guard: &Guard) -> Result<Vec<String>, String> {
         .collect();
     let mut found = Vec::new();
     if features.contains_key(feature) && !declarer {
+        let declarers = match guard.declarers {
+            [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            all => all.join(""),
+        };
         found.push(format!(
-            "{name} declares a `{feature}` feature, which only {} may",
-            guard.declarers.join(" and ")
+            "{name} declares a `{feature}` feature, which only {declarers} may"
         ));
     }
     for (own, enables) in features {
@@ -407,14 +410,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_a_schema_feature_declared_outside_the_protocol_crates() {
+    fn finds_a_schema_feature_declared_outside_the_crates_that_publish_a_schema() {
         let mut packages = clean();
         packages.push(member("bazhen-core", &json!({ "schema": [] }), &json!([])));
         assert_eq!(
             found(&packages),
             vec![
-                "bazhen-core declares a `schema` feature, which only bazhen-protocol and \
-                 bazhen-holder-proto may"
+                "bazhen-core declares a `schema` feature, which only bazhen-protocol, \
+                 bazhen-holder-proto and bazhen-work may"
                     .to_owned()
             ]
         );

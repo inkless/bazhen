@@ -1,0 +1,44 @@
+{
+  "$id": "AssignmentsLists",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "assignments": {
+      "items": {
+        "properties": {
+          "agentId": {
+            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "taskId": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agentId",
+          "taskId",
+          "title",
+          "role"
+        ],
+        "type": "object"
+      },
+      "maxItems": 200,
+      "type": "array"
+    }
+  },
+  "required": [
+    "assignments"
+  ],
+  "type": "object"
+}

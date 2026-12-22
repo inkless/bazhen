@@ -25,6 +25,11 @@ mod telling;
 mod testing;
 mod views;
 
+pub use views::{
+    ASSIGNMENTS, ASSIGNMENTS_SHOWN, AssignmentsArgs, AssignmentsFields, AssignmentsLists,
+    AssignmentsView, TITLE_MAX_BYTES, TaskAssignmentRow,
+};
+
 use bazhen_daemon::layer::Layer;
 
 /// The work layer, as the daemon's binary hands it to the core.
