@@ -1,5 +1,6 @@
 import type { ShellFolderRow, ShellLineRow } from "./folders.ts";
 import type { OpenShell } from "./notice.ts";
+import type { ShellDetailsProps } from "./ShellDetails.tsx";
 
 /** The clock the fixtures' times are counted to. */
 export const NOW = Date.parse("2026-12-20T10:05:00Z");
@@ -42,6 +43,21 @@ export const openShell = (over: Partial<OpenShell> = {}): OpenShell => ({
   needsRestart: null,
   retypeable: false,
   failure: null,
+  ...over,
+});
+
+/** A standalone shell at its prompt as Details reads it, or what `over` makes of it. */
+export const shellDetails = (
+  over: Partial<ShellDetailsProps["shell"]> = {},
+): ShellDetailsProps["shell"] => ({
+  label: "larkspur",
+  name: null,
+  state: "running",
+  program: null,
+  cwd: "/home/dev/src/larkspur",
+  currentCwd: "/home/dev/src/larkspur",
+  openedAt: ago(10_800),
+  agent: null,
   ...over,
 });
 

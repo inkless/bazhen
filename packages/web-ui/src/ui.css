@@ -398,6 +398,8 @@ pre {
   min-width: 0;
   min-height: 0;
   padding: var(--space-16);
+  /* A path or a program's name with nowhere to break wraps, and isn't cut. */
+  overflow-wrap: anywhere;
   outline: none;
 }
 
