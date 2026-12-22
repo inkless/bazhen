@@ -9,7 +9,8 @@ concept, in `apps/poc`; the app described here is written fresh beside it (§10)
 says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
-once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`.
+once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
+rail lists the open shells (`screens/shells/RailShells.tsx`).
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -136,7 +137,7 @@ reopens every view with a new generation, and each whole body replaces what was 
 ## 4. Subjects and views
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
-`useShells()`, later `useTasks(project)`; only `useNeedsYou()` and
+`useShells()`, later `useTasks(project)`; only `useNeedsYou()`, `useShells()` and
 `useKeys()`, the person's app keys, are built, and the rest are _(planned)_. Each returns an `Async`
 (§8) of a view-shaped value, with selectors for one row (`useFleetRow(id)`). A subject picks its view and args, adds the
 actions (send, interrupt, answer), joins two views where a screen shows both, and is what a story

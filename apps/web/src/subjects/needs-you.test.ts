@@ -113,6 +113,17 @@ describe("useNeedsYou", () => {
     ]);
   });
 
+  it("gives no closed count for one it can't read, and logs it", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    act(() => fake.view(1, { ...BODY, fields: { closedCount: "4" } }));
+    expect([seen.at(-1), fake.logged]).toEqual([
+      expect.objectContaining({ data: { closedCount: null, open: BODY.lists.open, closed: [] } }),
+      ["the fields of needs_you couldn't be read"],
+    ]);
+  });
+
   it("leaves out a row it can't read, and logs it", () => {
     const { fake, render } = mount();
     const seen: Async<NeedsYou>[] = [];

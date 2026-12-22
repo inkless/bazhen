@@ -4,7 +4,7 @@ import { memo, useId, useMemo } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
-import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
+import { OFFER_LABELS, type ListOffer, shellStanding } from "./standing.ts";
 import "./shells.css";
 
 export type ShellLineProps = {
@@ -15,7 +15,7 @@ export type ShellLineProps = {
   closedAt?: number | undefined;
   /** An action on it is on its way, so another can't be sent. */
   pending?: boolean;
-  onOffer: (id: string, offer: ShellOffer) => void;
+  onOffer: (id: string, offer: ListOffer) => void;
 };
 
 /** One shell in the rail: a link to it and, when it can't be used, why and what can be done. */
@@ -28,6 +28,7 @@ export const ShellLine = memo(function ShellLine({
 }: ShellLineProps) {
   const id = useId();
   const { lamp, word, notice, offers } = shellStanding(shell, now, closedAt);
+  const offered = offers.filter((offer) => offer !== "try-again");
   return (
     <>
       <div className="shell-line">
@@ -43,7 +44,7 @@ export const ShellLine = memo(function ShellLine({
       {notice !== null && (
         <div className="shell-line-notice" role="group" aria-labelledby={id}>
           <p>{notice}</p>
-          {offers.map((offer) => (
+          {offered.map((offer) => (
             <Button
               key={offer}
               size="sm"
@@ -64,8 +65,8 @@ export type ShellListProps = {
   folders: readonly ShellFolderRow[];
   /** The shells the view shows, agents' among them. */
   shells: readonly ShellLineRow[];
-  /** How many shells are open in all, shown or not. */
-  shellCount: number;
+  /** How many shells are open in all, shown or not; null when that can't be read. */
+  shellCount: number | null;
   now: number;
   /** When this page sent each shell's close. */
   closedAt?: ReadonlyMap<string, number>;
@@ -95,7 +96,7 @@ export function ShellList({
   const id = useId();
   const groups = useMemo(() => standaloneGroups(folders, shells), [folders, shells]);
   const count = groups.reduce((sum, group) => sum + group.shells.length, 0);
-  const more = shells.length < shellCount;
+  const more = shellCount === null || shells.length < shellCount;
   return (
     <section className="shell-list" aria-labelledby={id}>
       <header className="shell-list-head">
@@ -128,7 +129,9 @@ export function ShellList({
       {more && (
         <div className="shell-list-more">
           <p>
-            {`From the newest ${shells.length} of ${shellCount} open shells, agents' included.`}
+            {shellCount === null
+              ? "More shells may be open: how many are can't be read."
+              : `From the newest ${shells.length} of ${shellCount} open shells, agents' included.`}
           </p>
           {onShowMore !== undefined && (
             <Button size="sm" onPress={onShowMore}>

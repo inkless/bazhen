@@ -377,6 +377,12 @@ describe("NeedsYouScreen", () => {
     expect([before, text(".needs-you-closed")]).toEqual([["45 closed.Show closed"], []]);
   });
 
+  it("still offers the closed rows when how many there are can't be read", () => {
+    const { fake, sub, text } = screen();
+    act(() => fake.view(sub(1), { ...needsBody([]), fields: { closedCount: "45" } }));
+    expect(text(".needs-you-closed")).toEqual(["How many are closed can't be read.Show closed"]);
+  });
+
   it("hides the closed rows again, asking the view for none", async () => {
     const { fake, sub, press, text } = screen();
     act(() => fake.view(sub(1), needsBody([], [], 2)));

@@ -2,11 +2,12 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
+import { useClock, useShown } from "../live.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import "./needs-you.css";
 
@@ -15,28 +16,6 @@ export const CLOSED_STEP = 20;
 
 /** How often "how long it waited" moves on, which is as fine as it reads. */
 const TICK_MS = 30_000;
-
-/** The time, moved on every half minute; `fixed` pins it, for a test or a story. */
-function useClock(fixed: number | undefined): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (fixed !== undefined) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS);
-    return () => clearInterval(timer);
-  }, [fixed]);
-  return fixed ?? now;
-}
-
-/**
- * What needs the person as the subject gives it, or, while a larger view of it loads after
- * "Show closed", what the smaller one showed: asking for closed rows doesn't blank the screen.
- */
-function useShown(needs: ReturnType<typeof useNeedsYou>): NeedsYou | undefined {
-  const [last, setLast] = useState<NeedsYou | undefined>(undefined);
-  if (needs.status === "loading") return last;
-  if (needs.data !== undefined && needs.data !== last) setLast(needs.data);
-  return needs.data;
-}
 
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
@@ -66,7 +45,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
-  const clock = useClock(now);
+  const clock = useClock(TICK_MS, now);
 
   return (
     <section className="needs-you" aria-labelledby="needs-you-heading">
@@ -117,7 +96,8 @@ function Closed({
   ask: (closed: number) => void;
 }) {
   if (needs.closedCount === 0) return null;
-  const more = asked > 0 && needs.closed.length < needs.closedCount && needs.closed.length >= asked;
+  const { closedCount: count, closed } = needs;
+  const more = asked > 0 && (count === null || closed.length < count) && closed.length >= asked;
   return (
     <>
       {asked > 0 && (
@@ -128,7 +108,7 @@ function Closed({
         </ul>
       )}
       <div className="needs-you-closed">
-        <span>{`${needs.closedCount} closed.`}</span>
+        <span>{count === null ? "How many are closed can't be read." : `${count} closed.`}</span>
         <Button onPress={() => ask(asked === 0 ? CLOSED_STEP : 0)}>
           {asked === 0 ? "Show closed" : "Hide closed"}
         </Button>

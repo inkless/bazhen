@@ -1,0 +1,89 @@
+import {
+  ShellCommandResponse,
+  ShellFolder,
+  ShellListFields,
+  ShellListRow,
+  type ViewBody,
+} from "@bazhen/protocol/web";
+import { useCallback, useMemo } from "react";
+import type { Async } from "../store/async.ts";
+import { useStores, useView } from "../store/hooks.ts";
+import { viewRef } from "../store/views.ts";
+import { fieldsReader, rowReader } from "./rows.ts";
+
+export type { ShellFolder, ShellListRow };
+
+/** The open shells, agents' among them: the newest, as many as asked for, by folder. */
+export interface Shells {
+  readonly folders: readonly ShellFolder[];
+  readonly shells: readonly ShellListRow[];
+  /** How many are open in all, shown or not; null when this build can't read it. */
+  readonly shellCount: number | null;
+}
+
+const VIEW = "shells";
+const shellReader = rowReader(VIEW, ShellListRow);
+const countReader = fieldsReader(VIEW, ShellListFields);
+const folderReader = rowReader(VIEW, ShellFolder);
+
+/** The open shells, the newest `shown` of them, rendering again on each change; rows keep their identity. */
+export function useShells(shown: number): Async<Shells> {
+  const stores = useStores();
+  const shell = shellReader(stores);
+  const folder = folderReader(stores);
+  const fields = countReader(stores);
+  const select = useCallback(
+    (body: ViewBody): Shells => ({
+      folders: (body.lists.folders ?? []).flatMap((raw) => folder(raw) ?? []),
+      shells: (body.lists.shells ?? []).flatMap((raw) => shell(raw) ?? []),
+      shellCount: fields(body.fields)?.shellCount ?? null,
+    }),
+    [shell, folder, fields],
+  );
+  return useView(
+    useMemo(() => viewRef(VIEW, { shown }), [shown]),
+    select,
+  );
+}
+
+/** A shell as the person saw it: one since restarted refuses what is asked of it. */
+export type SeenShell = Pick<ShellListRow, "id" | "generation">;
+
+/**
+ * What the person can do to shells. Each posts once under the key given, which a try again gives
+ * again so it can't happen twice, and rejects with a ProblemError; the view says what came of it.
+ */
+export interface ShellActions {
+  newKey(): string;
+  /** Opens a standalone shell in `cwd`, or in the home folder, and gives its id. */
+  open(key: string, cwd?: string): Promise<string>;
+  /** Closes a shell. `force` records one that is closing as closed, though it may still run. */
+  close(shell: SeenShell, key: string, force?: boolean): Promise<void>;
+  /** Puts a new shell in a lost one's place, and gives the new one's id. */
+  restart(shell: SeenShell, key: string, retype?: boolean): Promise<string>;
+}
+
+export function useShellActions(): ShellActions {
+  const { client } = useStores();
+  return useMemo(() => {
+    const post = async (path: string, body: object, key: string) => {
+      const done = await client.act(path, body, key, ShellCommandResponse);
+      return done.terminalId;
+    };
+    const command = ({ id }: SeenShell, verb: string) =>
+      `/v1/shells/${encodeURIComponent(id)}/${verb}`;
+    return {
+      newKey: () => client.newKey(),
+      open: (key, cwd) => post("/v1/shells", cwd === undefined ? {} : { cwd }, key),
+      close: async (shell, key, force = false) => {
+        const { generation } = shell;
+        await post(command(shell, "close"), force ? { generation, force } : { generation }, key);
+      },
+      restart: (shell, key, retype = false) => {
+        const { generation } = shell;
+        const body = retype ? { generation, retype } : { generation };
+        return post(command(shell, "restart"), body, key);
+      },
+    };
+  }, [client]);
+}

@@ -38,7 +38,7 @@ function draw(shells: ShellLineRow[], over: Partial<ShellListProps> = {}) {
 }
 
 /** What the list says of the shells it doesn't show, with `shellCount` open and one shown. */
-const unshown = (shellCount: number) =>
+const unshown = (shellCount: number | null) =>
   draw([shellRow("a")], { shellCount }).container.querySelector(".shell-list-more p")?.textContent;
 
 describe("ShellList", () => {
@@ -100,5 +100,23 @@ describe("ShellList", () => {
       undefined,
       "From the newest 1 of 130 open shells, agents' included.",
     ]);
+  });
+
+  it("says so when how many are open can't be read, and still offers more", () => {
+    const { asked, press } = draw([shellRow("a")], {
+      shellCount: null,
+      onShowMore: () => asked.push("more"),
+    });
+    press("Show more");
+    expect([asked, unshown(null)]).toEqual([
+      ["more"],
+      "More shells may be open: how many are can't be read.",
+    ]);
+  });
+
+  it("offers no Try again, as a row's folder is only one to show", () => {
+    const { container } = draw([shellRow("a", { state: "failed" })]);
+    const offered = [...container.querySelectorAll(".shell-line-notice button")];
+    expect(offered.map((button) => button.textContent)).toEqual(["Dismiss"]);
   });
 });
