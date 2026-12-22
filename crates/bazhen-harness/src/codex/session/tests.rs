@@ -226,6 +226,15 @@ fn codexs_server_is_the_one_its_cli_starts_in_the_users_codex_home() {
 }
 
 #[test]
+fn codexs_start_installs_its_server_until_the_users_codex_home_selects_a_package() {
+    let install = session(&served(&[])).endpoint().install;
+    assert_eq!(
+        install.map(|install| install.done),
+        Some("/home/u/.codex/packages/app-server-daemon/current".to_owned())
+    );
+}
+
+#[test]
 fn the_handshake_initializes_and_names_the_servers_version() {
     let codex = served(&[]);
     let mut s = session(&codex);

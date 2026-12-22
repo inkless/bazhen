@@ -373,6 +373,19 @@ pub trait Session: Send {
 pub struct Endpoint {
     pub address: String,
     pub start: Vec<String>,
+    /// What `start` installs before the server's first start, for a harness whose command does.
+    pub install: Option<Install>,
+}
+
+/// An install that a harness's start command makes before it starts the server, once.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Install {
+    /// The path that is there, if only as a broken link, once nothing is left to install.
+    pub done: String,
+    /// How long a start that installs first may take, the server's own start included.
+    pub within: Duration,
+    /// What it is doing, as it follows "while".
+    pub doing: String,
 }
 
 /// A running agent, the session it is bound to, and the launch it was last started with, which
