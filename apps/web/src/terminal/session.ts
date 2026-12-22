@@ -20,6 +20,7 @@ import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
+import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
 import { attachScrollInput } from "./scroll-input.ts";
@@ -72,7 +73,10 @@ export interface Session {
   press(key: BarKey): void;
   /** Holds Ctrl for the next key sent, or lets it go. */
   holdCtrl(on: boolean): void;
-  /** Whether it is on the page: only then does it hold a WebGL context, which a page has few of. */
+  /**
+   * Whether it is on the page: only then can it drive, and hold a WebGL context, which a page has
+   * few of.
+   */
   shown(now: boolean): void;
   close(): void;
 }
@@ -151,6 +155,12 @@ export function openSession(
     });
   const room = followRoom(env, (size) => stream?.resize(size));
   room.measured(first);
+  const holdsFocus = () => holdsTerminalFocus(term, document.activeElement);
+  const presence = trackPresence(
+    () => stream,
+    () => term.modes.sendFocusMode,
+    holdsFocus,
+  );
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
       room.attached(status.kind === "attached");
@@ -176,6 +186,7 @@ export function openSession(
       });
       events.geometry(size);
     },
+    hiding: () => presence.hiding(),
     notice: (message) => events.notice(message),
   });
 
@@ -188,6 +199,10 @@ export function openSession(
   /** Sends what the person did, which was what Ctrl was held for, unless it couldn't be sent. */
   const send = (bytes: Uint8Array<ArrayBuffer>) => {
     scroll.stopGlide();
+    // Focus that came while the view didn't drive went unreported, so the program is told of it now.
+    if (term.modes.sendFocusMode && holdsFocus() && stream.take()) {
+      presence.report(FOCUS_IN);
+    }
     if (stream.type(bytes)) holdCtrl(false);
   };
   /**
@@ -200,7 +215,7 @@ export function openSession(
   };
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
     if (isDeliberate(data)) send(ctrl ? encoder.encode(withCtrl(data)) : bytes);
-    else stream.report(bytes);
+    else presence.report(data, bytes);
   };
   const typed = term.onData((data) => pass(data, encoder.encode(data)));
   // Only X10 mouse reports come this way, a character for each byte.
@@ -217,7 +232,6 @@ export function openSession(
     event.preventDefault();
     return false;
   });
-  const holdsFocus = () => holdsTerminalFocus(term, document.activeElement);
   const releaseF6 = keepF6(
     { window },
     holdsFocus,
@@ -290,6 +304,7 @@ export function openSession(
       press(barBytes(key, { keyMap, ctrl, appCursor: term.modes.applicationCursorKeysMode })),
     holdCtrl,
     shown(now) {
+      presence.shown(now);
       scroll.stopGlide();
       holdCtrl(false);
       dropRenderer();

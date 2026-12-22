@@ -51,13 +51,16 @@ function Shown({
   const [streams] = useState(() => fakeStreams(scene));
   const [terminalId, setTerminalId] = useState("term_story");
   const [generation, setGeneration] = useState(1);
-  // A browser test shows another terminal in its place, or starts another program in it.
+  const [guards, setGuards] = useState(guardsClose);
+  // A browser test shows another terminal in its place, starts another program in it, or changes
+  // whether it guards closes, which hides it and shows it again at once.
   useEffect(() => {
     Reflect.set(globalThis, "storyShows", setTerminalId);
     Reflect.set(globalThis, "storyRestarts", () => setGeneration((n) => n + 1));
+    Reflect.set(globalThis, "storyGuards", () => setGuards((is) => !is));
   }, []);
   return (
-    <GuardsCloseContext value={guardsClose()}>
+    <GuardsCloseContext value={guards}>
       <StreamsContext value={streams}>
         <div style={{ display: "flex", height: "20rem" }}>
           <Terminal

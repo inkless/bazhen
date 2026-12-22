@@ -171,6 +171,61 @@ test("looking at, clicking and focusing a shell another view drives leave it dri
   expect(sent().filter((type) => type === "engage")).toHaveLength(1);
 });
 
+/** Hides the page or shows it, as a switch of tabs does: headless, every tab says it is visible. */
+const background = (page: Page, hidden: boolean) =>
+  page.evaluate(`
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "${hidden ? "hidden" : "visible"}",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  `);
+
+/** Goes to a screen in the page as it is, keeping the terminals it holds. */
+const goInPage = (page: Page, path: string) => page.locator(`a[href$="${path}"]`).first().click();
+
+for (const { how, hide, show } of [
+  {
+    how: "swapped for another shell",
+    hide: (page: Page, _id: string, other: string) => goInPage(page, `/shells/${other}`),
+    show: (page: Page, id: string) => goInPage(page, `/shells/${id}`),
+  },
+  {
+    how: "on a page in the background",
+    hide: (page: Page) => background(page, true),
+    show: (page: Page) => background(page, false),
+  },
+]) {
+  test(`a shell's terminal ${how} gives up the lease and leaves the size alone until it is shown and typed in`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const other = await shell(page);
+    const program = await probe(page);
+    const watching = await secondView(page, program.id, "key-probe ready");
+    const grid = await terminalGrid(watching, program.id);
+
+    const driving = program.mark();
+    await hide(page, program.id, other);
+    await expect(watching.locator(".terminal-head-driven")).toHaveCount(0);
+    await expect.poll(() => program.received(driving)).toBe(hex("\x1b[O"));
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await show(page, program.id);
+    await expect(size(page)).toContainText(String(grid).replace("x", "×"));
+    // Longer than a new size has to hold before the page passes it on.
+    await page.waitForTimeout(500);
+    expect(await terminalGrid(watching, program.id)).toBe(grid);
+
+    const since = program.mark();
+    await input(page).focus();
+    await page.keyboard.press("y");
+    await expect(size(page)).toContainText("this window");
+    await expect(watching.locator(".terminal-head-driven")).toHaveText(DRIVEN);
+    await expect.poll(() => program.received(since)).toMatch(new RegExp(`${hex("\x1b[Iy")}$`));
+    await expect.poll(() => terminalGrid(watching, program.id)).not.toBe(grid);
+  });
+}
+
 /** Opens the shell on a phone, whose swipes stop where the finger lifts, and says what it sends. */
 async function phoneView(browser: Browser, id: string) {
   const context = await browser.newContext({

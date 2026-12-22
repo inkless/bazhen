@@ -17,6 +17,8 @@ const WATCHING = { kind: "attached", driving: false, driven: null, late: false }
 const HELLO = { type: "hello", protocolId: PAGE, mode: "interactive", ...SIZE };
 const ENGAGE = { type: "engage" };
 const PING = { type: "ping" };
+const HIDDEN = { type: "shown", shown: false };
+const SHOWN = { type: "shown", shown: true };
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -45,6 +47,7 @@ function view(closesOn: (status: StreamStatus) => boolean = () => false) {
     snapshot: (historyLines) => drawn.push({ historyLines }),
     output: (output) => drawn.push(new TextDecoder().decode(output)),
     geometry: (size) => drawn.push(size),
+    hiding: () => void stream.report(bytes("blur")),
     notice: (message) => drawn.push({ message }),
   });
   const say = (...frames: StreamServerFrame[]) => {
@@ -164,6 +167,109 @@ describe("a terminal's lease", () => {
       false,
       true,
       [ENGAGE, "a", "focus"],
+    ]);
+  });
+});
+
+describe("a terminal's view that nobody can see", () => {
+  it("says so once as it leaves the page, and once as it is back", () => {
+    const { stream, attach, sent } = view();
+    attach();
+    for (const onPage of [true, false, false, true, true]) stream.show(onPage);
+    expect(sent()).toEqual([HIDDEN, SHOWN]);
+  });
+
+  it("says so when its page goes to the background, and when it comes back", () => {
+    const { fake, attach, sent } = view();
+    attach();
+    fake.show(false);
+    const hidden = sent();
+    fake.show(true);
+    expect([hidden, sent()]).toEqual([[HIDDEN], [HIDDEN, SHOWN]]);
+  });
+
+  it("stays hidden until both it and its page are back", () => {
+    const { fake, stream, attach, sent } = view();
+    attach();
+    stream.show(false);
+    fake.show(false);
+    fake.show(true);
+    const offPage = sent();
+    stream.show(true);
+    expect([offPage, sent()]).toEqual([[HIDDEN], [HIDDEN, SHOWN]]);
+  });
+
+  it("says so again once it has reattached, and not before", () => {
+    const { fake, attach, sent } = view();
+    attach();
+    fake.show(false);
+    fake.last().events.close(1006);
+    fake.advance(FIRST_REATTACH_MS);
+    fake.last().events.open();
+    const attaching = sent();
+    fake.last().sent.length = 0;
+    attach();
+    expect([attaching, sent()]).toEqual([[], [HIDDEN]]);
+  });
+
+  it("drives no more at once, and asks for the lease before the first key after it is shown", () => {
+    const { fake, stream, attach, say, sent, status } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(true, 2));
+    fake.show(false);
+    const hidden = status();
+    fake.show(true);
+    stream.type(bytes("b"));
+    expect([hidden, sent()]).toEqual([WATCHING, [ENGAGE, "a", "blur", HIDDEN, SHOWN, ENGAGE, "b"]]);
+  });
+
+  it("sends what it reports as it is hidden first, while it still drives", () => {
+    const { fake, stream, attach, say, sent } = view();
+    attach();
+    stream.type(bytes("a"));
+    say(lease(true, 2));
+    fake.show(false);
+    expect(sent().slice(2)).toEqual(["blur", HIDDEN]);
+  });
+
+  // The daemon grants the ask before it reads what follows it, so the report comes from the driver.
+  it("sends what it reports as it is hidden while its ask for the lease is on its way", () => {
+    const { fake, stream, attach, sent } = view();
+    attach();
+    stream.type(bytes("a"));
+    fake.show(false);
+    expect(sent()).toEqual([ENGAGE, "a", "blur", HIDDEN]);
+  });
+
+  it("isn't taken to drive by the grant of an ask it made before it was hidden", () => {
+    const { fake, stream, attach, say, sent, status } = view();
+    attach();
+    stream.type(bytes("a"));
+    fake.show(false);
+    fake.show(true);
+    say(lease(true, 2));
+    const granted = status();
+    stream.type(bytes("b"));
+    say(lease(false, 2), lease(true, 3));
+    expect([granted, sent(), status()]).toEqual([
+      WATCHING,
+      [ENGAGE, "a", "blur", HIDDEN, SHOWN, ENGAGE, "b"],
+      DRIVING,
+    ]);
+  });
+});
+
+describe("a terminal's lease asked for ahead of a key", () => {
+  it("is asked for once, with what is reported next before the key", () => {
+    const { stream, attach, sent } = view();
+    attach();
+    const asked = [stream.take(), stream.take()];
+    stream.report(bytes("focus"));
+    stream.type(bytes("a"));
+    expect([asked, sent()]).toEqual([
+      [true, false],
+      [ENGAGE, "focus", "a"],
     ]);
   });
 });

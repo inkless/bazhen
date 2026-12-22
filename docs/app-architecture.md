@@ -348,7 +348,10 @@ it is open and shown, until any view drives: a page measures again as its font a
 remembers that a size was set (`sized`), so no later view does this, across the daemon's restarts
 too.
 A view nobody can see says so (`shown`): it gives up the lease, leaves the size alone, and takes the
-lease again only by typing once shown. Each attachment starts out shown.
+lease again only by typing once shown. Each attachment starts out shown. In the web app that is a
+terminal kept once hidden, and every terminal of a page in the background. A program that asked for
+focus reports is told it has focus just before the key that takes the lease, as a view that doesn't
+drive can't report it.
 A view that doesn't drive scales the grid to a readable floor, then pans after the cursor. The
 lease is the terminal widget's own state; no store, subject or route carries it.
 
