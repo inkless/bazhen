@@ -5,7 +5,7 @@
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
     LaunchAgentResponse, PastSessionsResponse, PermissionMode, RelaunchAgentRequest,
-    RespawnAgentRequest, Signal, SignalAgentRequest, StateSnapshot,
+    RespawnAgentRequest, Signal, SignalAgentRequest, StartDetail, StateSnapshot,
 };
 use bazhen_protocol::names::{
     MODEL_NAME_RULE, ModelName, PAST_SESSION_ID_RULE, PastSessionId, Role,
@@ -68,10 +68,17 @@ enum Said {
 }
 
 impl Said {
-    fn starting(label: &str, id: &str, json: Option<String>) -> Self {
+    /// The agent starting still, `starting` saying what its start is doing if it is known.
+    fn starting(
+        label: &str,
+        id: &str,
+        starting: Option<&StartDetail>,
+        json: Option<String>,
+    ) -> Self {
+        let doing = starting.map_or_else(String::new, |s| format!(", {}", printable(&s.doing)));
         Self::Starting {
             said: format!(
-                "{label} is starting still: bazhen agents wait {id} running waits for it"
+                "{label} is starting still{doing}: bazhen agents wait {id} running waits for it"
             ),
             json,
         }
@@ -268,7 +275,7 @@ fn unanswered(
     let label = label(agent);
     if agent.start_requested_at.is_some() {
         let json = json.then(|| pretty(agent)).transpose()?;
-        return Ok(Said::starting(&label, id, json));
+        return Ok(Said::starting(&label, id, agent.starting.as_ref(), json));
     }
     // Sent again with its key, a command that took is answered as it was, and one that didn't
     // is refused, as the agent has moved on. At the generation it was sent at, a start that
@@ -415,7 +422,15 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     let json = p.has("json").then(|| pretty(&r)).transpose()?;
     // Until its start settles, a launch's only event is `agent.launched`.
     if cut && r.event_ids.len() < 2 {
-        return Ok(Said::starting(&label, r.agent_id.as_str(), json));
+        let id = r.agent_id.as_str();
+        // The launch's answer doesn't say what it is doing; a daemon that can't be asked leaves
+        // it unsaid.
+        let state: Option<StateSnapshot> = daemon.get("/v1/state", CALL).ok();
+        let starting = state
+            .as_ref()
+            .and_then(|state| find(state, id).ok())
+            .and_then(|agent| agent.starting.as_ref());
+        return Ok(Said::starting(&label, id, starting, json));
     }
     Ok(Said::Done(
         json.unwrap_or_else(|| format!("launched {label}")),

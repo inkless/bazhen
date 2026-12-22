@@ -10,7 +10,15 @@ export type TaskLists = { readonly [K in keyof TasksLists]: readonly TasksLists[
 /** What a task's row says of an agent holding it: the fleet view's row. */
 export type TaskAgent = Pick<
   AgentListRow,
-  "id" | "name" | "state" | "activity" | "needsYou" | "headline" | "stateChangedAt" | "project"
+  | "id"
+  | "name"
+  | "state"
+  | "startPhase"
+  | "activity"
+  | "needsYou"
+  | "headline"
+  | "stateChangedAt"
+  | "project"
 >;
 
 export type SectionId = "needs" | "progress" | "available" | "finished";

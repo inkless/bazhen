@@ -1,12 +1,12 @@
 //! `agents`: the live agents, grouped by environment and project, and the latest ended ones, as
-//! many of each as the app asks. It reads only what a list of agents draws: no harness is asked anything,
-//! so no transcript is read, however many agents there are.
+//! many of each as the app asks. It reads only what a list of agents draws: the daemon is asked only
+//! what a start is doing, so no transcript is read, however many agents there are.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use bazhen_protocol::agents::{AgentState, START_OVERDUE_AFTER_MS};
+use bazhen_protocol::agents::{AgentState, HarnessId, START_OVERDUE_AFTER_MS};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_protocol::views::{
@@ -16,7 +16,7 @@ use bazhen_protocol::views::{
 use sha2::{Digest as _, Sha256};
 
 use super::ViewError;
-use crate::agent_snapshot::headline;
+use crate::agent_snapshot::{AgentView, headline};
 use crate::agents::{ENDED, word};
 use crate::events::Reads;
 use crate::terminals::start_unsettled;
@@ -78,15 +78,19 @@ struct Listed {
 
 impl Reads<'_> {
     /// The `agents` view: the `live` live agents that need the human or moved last, and the
-    /// latest `ended` ended ones.
+    /// latest `ended` ended ones. `agents` says what a start is doing, which none leaves unsaid.
     ///
     /// # Errors
     ///
     /// A stored row that doesn't read as the protocol's.
-    pub fn agent_list(self, args: AgentListArgs) -> Result<AgentListView, ViewError> {
+    pub fn agent_list(
+        self,
+        args: AgentListArgs,
+        agents: Option<&dyn AgentView>,
+    ) -> Result<AgentListView, ViewError> {
         let shells = self.shell_counts()?;
-        let live = self.list_rows(LIVE, [args.live], &shells)?;
-        let ended = self.list_rows(LATEST_ENDED, [args.ended], &shells)?;
+        let live = self.list_rows(LIVE, [args.live], &shells, agents)?;
+        let ended = self.list_rows(LATEST_ENDED, [args.ended], &shells, agents)?;
         let (ended_count, live_count): (i64, i64) = self.0.query_row(
             "SELECT count(*) FILTER (WHERE state IN ('closed', 'failed')),
                     count(*) FILTER (WHERE state NOT IN ('closed', 'failed'))
@@ -167,6 +171,7 @@ impl Reads<'_> {
         which: &str,
         params: impl rusqlite::Params,
         shells: &HashMap<String, ShellCount>,
+        agents: Option<&dyn AgentView>,
     ) -> Result<Vec<Listed>, ViewError> {
         let mut statement = self.0.prepare(&AGENTS.replace("{}", which))?;
         let rows = statement
@@ -190,7 +195,9 @@ impl Reads<'_> {
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        rows.into_iter().map(|row| row.listed(shells)).collect()
+        rows.into_iter()
+            .map(|row| row.listed(shells, agents))
+            .collect()
     }
 
     fn shell_counts(self) -> Result<HashMap<String, ShellCount>, ViewError> {
@@ -230,9 +237,18 @@ struct Columns {
 }
 
 impl Columns {
-    fn listed(self, shells: &HashMap<String, ShellCount>) -> Result<Listed, ViewError> {
+    fn listed(
+        self,
+        shells: &HashMap<String, ShellCount>,
+        agents: Option<&dyn AgentView>,
+    ) -> Result<Listed, ViewError> {
         let state: AgentState = word(self.state)?;
         let terminal_state: Option<TerminalState> = self.terminal_state.map(word).transpose()?;
+        let harness: HarnessId = word(self.harness)?;
+        let start_phase = agents
+            .filter(|_| start_unsettled(state, terminal_state))
+            .and_then(|agents| agents.starting(harness))
+            .map(|starting| starting.phase);
         let start_overdue_at = self
             .start_requested_at
             .filter(|_| start_unsettled(state, terminal_state))
@@ -261,11 +277,12 @@ impl Columns {
                 id,
                 name: self.name,
                 project,
-                harness: word(self.harness)?,
+                harness,
                 state,
                 activity: self.activity.map(word).transpose()?,
                 needs_you: self.needs_you,
                 start_overdue_at,
+                start_phase,
                 headline,
                 state_changed_at: self.state_changed_at,
                 context_used_percent: self.context_used_percent,

@@ -66,6 +66,10 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": {
+          "phase": "installing",
+          "doing": "installing Codex's server into its home"
+        },
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -123,6 +127,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -615,6 +620,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -686,6 +692,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -757,6 +764,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -828,6 +836,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -899,6 +908,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -970,6 +980,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -1005,6 +1016,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1040,6 +1052,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1075,6 +1088,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1110,6 +1124,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1145,6 +1160,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1180,6 +1196,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1215,6 +1232,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1250,6 +1268,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1285,6 +1304,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1320,6 +1340,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null
       }
     }
@@ -1391,6 +1412,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -1462,6 +1484,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -1533,6 +1556,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -1604,6 +1628,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z"
       }
     }
@@ -2012,6 +2037,13 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": {
+          "phase": "installing",
+          "doing": "installing Codex's server into its home",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "fieldFromANewerDaemon": {
           "any": [1]
@@ -2094,6 +2126,7 @@
         },
         "role": null,
         "promptChanged": false,
+        "starting": null,
         "startRequestedAt": null,
         "fieldFromANewerDaemon": {
           "any": [1]
@@ -2385,6 +2418,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": "2026-11-16T12:00:00.000Z"
       }
@@ -2457,6 +2491,7 @@
         },
         "role": "reviewer",
         "promptChanged": true,
+        "starting": null,
         "startRequestedAt": "2026-11-16T12:00:00.000Z",
         "lastStartedAt": null
       }

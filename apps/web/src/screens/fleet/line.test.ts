@@ -10,7 +10,7 @@ describe("lampOf", () => {
   it("shows a running agent by what its harness last reported", () => {
     expect(
       ActivityValue.options.map((activity) =>
-        lampOf({ state: "running", activity, needsYou: false }),
+        lampOf({ state: "running", activity, needsYou: false, startPhase: null }),
       ),
     ).toEqual([
       { lamp: "working", word: "working" },
@@ -25,15 +25,19 @@ describe("lampOf", () => {
   });
 
   it("shows a running agent its harness hasn't reported on as idle", () => {
-    expect(lampOf({ state: "running", activity: null, needsYou: false })).toEqual({
-      lamp: "idle",
-      word: "idle",
-    });
+    expect(lampOf({ state: "running", activity: null, needsYou: false, startPhase: null })).toEqual(
+      {
+        lamp: "idle",
+        word: "idle",
+      },
+    );
   });
 
   it("shows an agent that isn't running by its state, whatever it last reported", () => {
     expect(
-      AgentState.options.map((state) => lampOf({ state, activity: "working", needsYou: false })),
+      AgentState.options.map((state) =>
+        lampOf({ state, activity: "working", needsYou: false, startPhase: null }),
+      ),
     ).toEqual([
       { lamp: "starting", word: "starting" },
       { lamp: "working", word: "working" },
@@ -46,9 +50,24 @@ describe("lampOf", () => {
     ]);
   });
 
+  it("shows a starting agent as installing while its start is, unless it needs you", () => {
+    const line = { activity: null, startPhase: "installing" } as const;
+    expect([
+      lampOf({ ...line, state: "starting", needsYou: false }),
+      lampOf({ ...line, state: "starting", needsYou: true }),
+      lampOf({ ...line, state: "running", needsYou: false }),
+    ]).toEqual([
+      { lamp: "starting", word: "installing" },
+      { lamp: "needs-you", word: "needs you" },
+      { lamp: "idle", word: "idle" },
+    ]);
+  });
+
   it("shows an agent that needs you as that, whatever its report, until it has ended", () => {
     expect(
-      AgentState.options.map((state) => lampOf({ state, activity: "working", needsYou: true })),
+      AgentState.options.map((state) =>
+        lampOf({ state, activity: "working", needsYou: true, startPhase: null }),
+      ),
     ).toEqual([
       { lamp: "needs-you", word: "needs you" },
       { lamp: "needs-you", word: "needs you" },
@@ -64,7 +83,7 @@ describe("lampOf", () => {
 
 describe("an agent that has gone", () => {
   it("shows that it has ended, whatever it last reported or waited on", () => {
-    const gone = { state: "ended", activity: "working", needsYou: true } as const;
+    const gone = { state: "ended", activity: "working", needsYou: true, startPhase: null } as const;
     expect([lampOf(gone), ended(gone.state)]).toEqual([{ lamp: "idle", word: "ended" }, true]);
   });
 });

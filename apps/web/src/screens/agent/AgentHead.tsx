@@ -6,7 +6,7 @@ export type AgentHeadProps = { agent: AgentSummary } & Pick<TerminalHeadProps, "
 
 /** The strip over an agent's terminal: its lamp, its name, and where and as what it works. */
 export function AgentHead({ agent, driven = null }: AgentHeadProps) {
-  const { lamp, word } = lampOf(agent);
+  const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   return (
     <TerminalHead
       lamp={lamp}

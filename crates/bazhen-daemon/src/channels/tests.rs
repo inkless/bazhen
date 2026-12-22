@@ -474,7 +474,7 @@ impl Fixture {
             .codex_home
             .join("app-server-control/app-server-control.sock");
         let listener = UnixListener::bind(&socket).unwrap();
-        let commands = Arc::new(Commands::new(crate::env::Env::new()));
+        let commands: Arc<dyn RunPort> = Arc::new(Commands::new(crate::env::Env::new()));
         start_retrying(
             &self.shared,
             &commands,
@@ -3045,4 +3045,84 @@ fn looks_up_the_sessions_a_connection_resumed_in_one_writer_job() {
     };
     let (one, three) = (jobs(&["t-1"]), jobs(&["t-1", "t-2", "t-3"]));
     assert_eq!(three, one);
+}
+
+/// A command that starts a server, running until a permit lets it end.
+struct HeldStart(tokio::sync::Semaphore);
+
+impl RunPort for HeldStart {
+    fn run<'a>(
+        &'a self,
+        _: &'a [String],
+        _: Duration,
+    ) -> bazhen_harness::BoxFuture<'a, Result<bazhen_harness::Output, bazhen_harness::RunError>>
+    {
+        Box::pin(async move {
+            let _end = self.0.acquire().await;
+            Err(bazhen_harness::RunError {
+                message: "no room".to_owned(),
+            })
+        })
+    }
+}
+
+#[test]
+fn shows_a_start_installing_in_the_views_while_its_command_runs_nudging_them_at_each_change() {
+    let f = fixture();
+    let seen = runtime().block_on(async {
+        set_now(&f, "state = 'starting'").await;
+        let agent = f.agent.as_str().to_owned();
+        f.shared
+            .store
+            .run(move |store| {
+                store.write(|w| {
+                    w.connection().execute(
+                        "UPDATE terminals SET state = 'creating' WHERE id =
+                           (SELECT terminal_id FROM agent_sessions WHERE id = ?1)",
+                        [agent],
+                    )
+                })
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let held = Arc::new(HeldStart(tokio::sync::Semaphore::new(0)));
+        let run = Arc::clone(&held) as Arc<dyn RunPort>;
+        let nudge = &f.shared.hooks.approvals.nudge;
+        nudge.was_nudged();
+        // The agent is bound, so the channel starts its server at once, and none listens.
+        start_retrying(&f.shared, &run, &f.tracker, &f.stop, FIRST_RETRY);
+        tokio::time::timeout(SETTLES, nudge.nudged())
+            .await
+            .expect("a nudge as it began");
+        let during = start_phases(&f);
+        held.0.add_permits(1);
+        tokio::time::timeout(SETTLES, nudge.nudged())
+            .await
+            .expect("a nudge as it ended");
+        (during, start_phases(&f))
+    });
+    let installing = json!("installing");
+    assert_eq!(
+        seen,
+        ([installing.clone(), installing], [Value::Null, Value::Null])
+    );
+}
+
+/// The start's phase as the fleet's row and the agent's page say it.
+fn start_phases(f: &Fixture) -> [Value; 2] {
+    let reader = f.shared.store.reader().unwrap();
+    let inputs = crate::views::Inputs::of(&f.shared);
+    let id = json!({ "id": f.agent.as_str() });
+    [
+        ("agents", json!({}), "agents", "/startPhase"),
+        ("agent", id, "agent", "/starting/phase"),
+    ]
+    .map(|(view, args, list, at)| {
+        let body = crate::views::built(&reader, view, &inputs, &args).unwrap();
+        json!(body)["lists"][list][0]
+            .pointer(at)
+            .cloned()
+            .unwrap_or_default()
+    })
 }

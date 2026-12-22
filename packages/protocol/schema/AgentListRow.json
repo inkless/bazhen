@@ -118,6 +118,21 @@
         }
       ]
     },
+    "startPhase": {
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "const": "installing",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "state": {
       "enum": [
         "starting",
@@ -147,6 +162,7 @@
     "needsYou",
     "shells",
     "startOverdueAt",
+    "startPhase",
     "headline",
     "stateChangedAt",
     "contextUsedPercent",

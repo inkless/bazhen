@@ -50,11 +50,15 @@ pub(crate) fn list_agents(s: &StateSnapshot, now_ms: i64) -> String {
                 });
             format!("{} {age}{reset}", activity.value.as_str())
         });
+        let state = match &a.starting {
+            Some(starting) => format!("{} ({})", a.state.as_str(), starting.phase.as_str()),
+            None => a.state.as_str().to_owned(),
+        };
         let fields = [
             a.name.as_str(),
             a.id.as_str(),
             a.harness.as_str(),
-            a.state.as_str(),
+            state.as_str(),
             signal.as_str(),
             a.project.as_str(),
             a.cwd.as_str(),

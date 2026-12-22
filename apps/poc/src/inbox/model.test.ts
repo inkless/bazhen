@@ -71,6 +71,7 @@ const agentNamed = (agent: Agent["id"], name: string, state: AgentState): Agent 
   promptChanged: false,
   labels: {},
   startRequestedAt: null,
+  starting: null,
   lastStartedAt: null,
   model: null,
   permissionMode: null,

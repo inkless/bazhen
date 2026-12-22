@@ -10,6 +10,7 @@ export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent 
   activity: "working",
   needsYou: false,
   headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
+  startPhase: null,
   stateChangedAt: ago(240),
   project: "lark",
   ...over,

@@ -360,6 +360,34 @@
           ],
           "default": null
         },
+        "starting": {
+          "anyOf": [
+            {
+              "properties": {
+                "doing": {
+                  "type": "string"
+                },
+                "phase": {
+                  "oneOf": [
+                    {
+                      "const": "installing",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "phase",
+                "doing"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "state": {
           "enum": [
             "starting",

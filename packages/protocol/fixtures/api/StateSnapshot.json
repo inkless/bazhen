@@ -82,6 +82,10 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home"
+          },
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -125,6 +129,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -438,6 +443,10 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home"
+          },
           "lastStartedAt": null
         },
         {
@@ -473,6 +482,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -515,6 +525,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -868,6 +879,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -992,6 +1004,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1077,6 +1090,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -1626,6 +1640,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -1712,6 +1727,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -1798,6 +1814,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -1884,6 +1901,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -1970,6 +1988,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2056,6 +2075,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2142,6 +2162,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2228,6 +2249,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2314,6 +2336,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2400,6 +2423,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2489,6 +2513,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2574,6 +2599,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2663,6 +2689,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2748,6 +2775,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -2837,6 +2865,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2922,6 +2951,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3011,6 +3041,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3096,6 +3127,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3185,6 +3217,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3270,6 +3303,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3359,6 +3393,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3444,6 +3479,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3533,6 +3569,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3618,6 +3655,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3707,6 +3745,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3792,6 +3831,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -3881,6 +3921,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -3966,6 +4007,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4055,6 +4097,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -4140,6 +4183,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4229,6 +4273,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -4314,6 +4359,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4403,6 +4449,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -4488,6 +4535,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4577,6 +4625,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -4662,6 +4711,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4751,6 +4801,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -4836,6 +4887,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -4925,6 +4977,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5010,6 +5063,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -5099,6 +5153,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5184,6 +5239,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -5273,6 +5329,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5358,6 +5415,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -5447,6 +5505,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5532,6 +5591,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -5621,6 +5681,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5706,6 +5767,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -5795,6 +5857,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -5880,6 +5943,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -9397,6 +9461,15 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
@@ -9471,6 +9544,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null,
           "fieldFromANewerDaemon": {
             "any": [
@@ -9884,6 +9958,10 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home"
+          },
           "lastStartedAt": null
         },
         {
@@ -9919,6 +9997,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -9961,6 +10040,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -10308,6 +10388,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -10482,6 +10563,15 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
@@ -10577,6 +10667,10 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home"
+          },
           "lastStartedAt": null
         }
       ],
@@ -11155,6 +11249,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "lastStartedAt": "2026-11-16T12:00:00.000Z"
         },
@@ -11199,6 +11294,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -11543,6 +11639,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -11578,6 +11675,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -11620,6 +11718,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -12014,6 +12113,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "lastStartedAt": null
         },
@@ -12058,6 +12158,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -12374,6 +12475,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -12409,6 +12511,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -12451,6 +12554,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -12813,6 +12917,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "lastStartedAt": "2026-11-16T12:00:00.000Z"
         },
@@ -12857,6 +12962,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -13264,6 +13370,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -13299,6 +13406,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -13341,6 +13449,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -13805,6 +13914,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -13848,6 +13958,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -14200,6 +14311,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -14235,6 +14347,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -14277,6 +14390,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -14721,6 +14835,15 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
@@ -14795,6 +14918,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null,
           "fieldFromANewerDaemon": {
             "any": [
@@ -15282,6 +15406,10 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": {
+            "phase": "installing",
+            "doing": "installing Codex's server into its home"
+          },
           "lastStartedAt": null
         },
         {
@@ -15317,6 +15445,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -15359,6 +15488,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -15758,6 +15888,7 @@
           },
           "role": "reviewer",
           "promptChanged": true,
+          "starting": null,
           "startRequestedAt": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -15801,6 +15932,7 @@
           },
           "role": null,
           "promptChanged": false,
+          "starting": null,
           "startRequestedAt": null
         }
       ],
@@ -16116,6 +16248,7 @@
           "labels": {},
           "promptChanged": true,
           "startRequestedAt": "2026-11-16T12:00:00.000Z",
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -16151,6 +16284,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         },
         {
@@ -16193,6 +16327,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16548,6 +16683,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16636,6 +16772,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16724,6 +16861,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16812,6 +16950,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16900,6 +17039,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -16988,6 +17128,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -17083,6 +17224,7 @@
           },
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],
@@ -17172,6 +17314,7 @@
           "labels": {},
           "promptChanged": false,
           "startRequestedAt": null,
+          "starting": null,
           "lastStartedAt": null
         }
       ],

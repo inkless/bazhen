@@ -13,6 +13,7 @@ export const agentSummary = (over: Partial<AgentSummary> = {}): AgentSummary => 
   project: "lark",
   cwd: "/home/ada/src/lark",
   harness: "claude-code",
+  starting: null,
   ...over,
 });
 
@@ -124,6 +125,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   labels: {},
   promptChanged: false,
   startRequestedAt: null,
+  starting: null,
   lastStartedAt: ago(7200),
   ...over,
 });

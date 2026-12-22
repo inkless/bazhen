@@ -1,4 +1,10 @@
-import type { ActivityValue, AgentListRow, AgentState, Role } from "@bazhen/protocol/web";
+import type {
+  ActivityValue,
+  AgentListRow,
+  AgentState,
+  Role,
+  StartPhase,
+} from "@bazhen/protocol/web";
 import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
 
 /** One agent as its fleet line shows it: the part of the fleet view's row it reads. */
@@ -10,6 +16,7 @@ export type FleetLine = Pick<
   | "needsYou"
   | "role"
   | "headline"
+  | "startPhase"
   | "stateChangedAt"
   | "contextUsedPercent"
 > & { state: LineState };
@@ -33,6 +40,10 @@ const BY_STATE: Readonly<Record<Exclude<LineState, "running">, Lamped>> = {
   ended: { lamp: "idle", word: "ended" },
 };
 
+const BY_PHASE: Readonly<Record<StartPhase, Lamped>> = {
+  installing: { lamp: "starting", word: "installing" },
+};
+
 const NEEDS_YOU: Lamped = { lamp: "needs-you", word: "needs you" };
 
 const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
@@ -49,10 +60,14 @@ const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
 /**
  * What the line's lamp shows, and the word beside it. An ended agent shows its end, as nothing it
  * waits on can be answered; then something waiting on the owner outranks everything; then the
- * agent's life (starting, lost, …); then, while it runs, what its harness last reported.
+ * agent's life (starting, and what that start is doing; lost, …); then, while it runs, what its
+ * harness last reported.
  */
-export function lampOf(line: Pick<FleetLine, "state" | "activity" | "needsYou">): Lamped {
+export function lampOf(
+  line: Pick<FleetLine, "state" | "activity" | "needsYou" | "startPhase">,
+): Lamped {
   if (line.needsYou && !ended(line.state)) return NEEDS_YOU;
+  if (line.state === "starting" && line.startPhase !== null) return BY_PHASE[line.startPhase];
   if (line.state !== "running") return BY_STATE[line.state];
   return BY_ACTIVITY[line.activity ?? "unknown"];
 }

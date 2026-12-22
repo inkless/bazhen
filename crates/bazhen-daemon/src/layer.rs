@@ -3750,7 +3750,7 @@ mod tests {
             .reader()
             .unwrap()
             .reads()
-            .agent_list(bazhen_protocol::views::AgentListArgs::default())
+            .agent_list(bazhen_protocol::views::AgentListArgs::default(), None)
             .unwrap()
             .lists
             .agents;

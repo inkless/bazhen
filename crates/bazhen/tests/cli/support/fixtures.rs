@@ -88,6 +88,7 @@ pub(crate) fn agent(id: &str, name: &str, over: Value) -> Value {
             "promptChanged": false,
             "labels": {},
             "startRequestedAt": null,
+            "starting": null,
             "lastStartedAt": null,
         }),
         over,
