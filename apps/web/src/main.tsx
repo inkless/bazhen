@@ -39,8 +39,12 @@ const browserEnv = (): ClientEnv => ({
 
 startPageFaces();
 
-const client = createClient(browserEnv());
-const app = createApp(client, browserHost(window));
+const env = browserEnv();
+const client = createClient(env);
+const app = createApp(client, browserHost(window), {
+  ...env,
+  cutOff: () => client.checkPairing(),
+});
 client.start();
 window.addEventListener("pagehide", () => app.dispose());
 

@@ -1,0 +1,93 @@
+import { type StreamServerFrame, parseJson } from "@bazhen/protocol/web";
+import type { StreamEnv } from "../client/terminal-stream.ts";
+
+const PROTOCOL = "a-story";
+const ATTACHMENT = "att_0123456789ab7000800000000000000a";
+
+/** What a fake daemon does with the one terminal it holds. */
+export interface Scene {
+  /** What is on the terminal's screen as a view attaches. */
+  readonly screen: string;
+  /** The terminal's grid, its driver's; without it, the size the view says hello with. */
+  readonly grid?: { readonly cols: number; readonly rows: number };
+  /** The device of another view that drives; without it, this view drives from the start. */
+  readonly drivenFrom?: string;
+  /** What comes after the view has attached: its socket lost for good, or a last frame. */
+  readonly after?: "lost" | StreamServerFrame;
+}
+
+const typeOf = (data: string): unknown => Reflect.get(Object(parseJson(data)), "type");
+
+/**
+ * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
+ * lease, and what a driver types with its echo. A test reads what a view sent the program, and
+ * when it asked for the lease, from `storySent`.
+ */
+export function fakeStreams(scene: Scene): StreamEnv {
+  let opened = 0;
+  const sent: string[] = [];
+  return {
+    socket(_, events) {
+      Reflect.set(globalThis, "storySent", sent);
+      const say = (...frames: StreamServerFrame[]) => {
+        for (const frame of frames) events.message(JSON.stringify(frame));
+      };
+      let driver = scene.drivenFrom === undefined;
+      let epoch = 1;
+      const lease = (): StreamServerFrame => ({
+        type: "lease",
+        driver,
+        epoch,
+        driven: !driver,
+        ...(driver ? {} : { driverDevice: scene.drivenFrom }),
+      });
+      const greet = (hello: unknown) => {
+        const { cols, rows } = scene.grid ?? {
+          cols: Number(Reflect.get(Object(hello), "cols")),
+          rows: Number(Reflect.get(Object(hello), "rows")),
+        };
+        say(
+          { type: "snapshot_start", historyLines: 500 },
+          { type: "geometry", cols, rows },
+          lease(),
+        );
+        events.message(new TextEncoder().encode(scene.screen));
+        say(
+          { type: "snapshot_end" },
+          { type: "attached", attachmentId: ATTACHMENT, resumeToken: "again" },
+        );
+        if (scene.after === "lost") events.close(1006);
+        else if (scene.after !== undefined) say(scene.after);
+      };
+      // Only the first socket opens: one that was lost is lost for good.
+      if (opened++ === 0) queueMicrotask(() => events.open());
+      return {
+        send(data) {
+          if (typeof data !== "string") {
+            sent.push(new TextDecoder().decode(data));
+            if (driver) events.message(new Uint8Array(data));
+            return;
+          }
+          const type = typeOf(data);
+          if (type === "hello") greet(parseJson(data));
+          else if (type === "ping") say({ type: "pong" });
+          else if (type === "engage") {
+            sent.push("<engage>");
+            driver = true;
+            epoch += 1;
+            say(lease());
+          }
+        },
+        close: () => undefined,
+      };
+    },
+    setTimeout: (run, ms) => window.setTimeout(run, ms),
+    clearTimeout: (timer) => window.clearTimeout(timer),
+    visible: () => true,
+    onVisibility: () => () => undefined,
+    onOnline: () => () => undefined,
+    cutOff: () => undefined,
+    protocol: PROTOCOL,
+    log: () => undefined,
+  };
+}

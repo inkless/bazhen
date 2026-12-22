@@ -1,0 +1,259 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal as Xterm } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { MAX_ROWS, type TuiTheme } from "@bazhen/protocol/web";
+import { terminalFontFamily } from "@bazhen/web-ui/font.ts";
+import {
+  type GridSize,
+  type StreamEnv,
+  type StreamStatus,
+  type TerminalStream,
+  openTerminalStream,
+} from "../client/terminal-stream.ts";
+import { isDeliberate } from "./deliberate.ts";
+import { keepF6, xtermPlatform } from "./f6.ts";
+import { holdsTerminalFocus } from "./focus.ts";
+import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
+import { type KeyMap, matchKey } from "./keymap.ts";
+import { swallowAnswered } from "./queries.ts";
+import { followRoom } from "./room.ts";
+import { attachScrollInput } from "./scroll-input.ts";
+import { scrollbackFor, startSnapshot } from "./snapshot.ts";
+import { terminalTheme } from "./theme.ts";
+import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
+
+const FONT_PX = 13;
+/** On a touch screen, where a phone has few columns to give. */
+const TOUCH_FONT_PX = 12;
+
+const MAX_COLS = 1000;
+/** The daemon refuses a view of fewer. */
+const MIN_CELLS = 2;
+
+export interface SessionOptions {
+  readonly terminalId: string;
+  readonly kind: TerminalKind;
+  /** The terminal set its program was started for, which it is drawn in whatever the page's. */
+  readonly theme: TuiTheme;
+  readonly keyMap: KeyMap;
+  /** Settles when a font the terminal opened without has arrived; null if it opened with it. */
+  readonly lateFont: Promise<void> | null;
+}
+
+export interface SessionEvents {
+  status(status: StreamStatus): void;
+  geometry(size: GridSize): void;
+  notice(message: string): void;
+}
+
+/** Draws a terminal in `host` and sends what is typed in it. Returns the teardown. */
+export function openSession(
+  host: HTMLElement,
+  env: StreamEnv,
+  { terminalId, kind, theme, keyMap, lateFont }: SessionOptions,
+  events: SessionEvents,
+): () => void {
+  const fontFamily = terminalFontFamily(null);
+  const term = new Xterm({
+    theme: terminalTheme(theme),
+    fontFamily,
+    fontSize: isTouch() ? TOUCH_FONT_PX : FONT_PX,
+    // Bold is weight, not colour: bright white in light, or bright black in dark, is another
+    // colour a program didn't ask for.
+    drawBoldTextInBrightColors: false,
+    allowProposedApi: true,
+    cursorBlink: true,
+    scrollback: scrollbackFor(null),
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = "11";
+  term.open(host);
+  notAFormField(term);
+  loadRenderer(term);
+  swallowAnswered(term.parser);
+  const screen = host.querySelector(".xterm-screen");
+  const releaseInput = screen === null ? () => {} : keepInputAtCursor(term, screen, watchSize);
+
+  const measure = (): GridSize | null => {
+    const room = fit.proposeDimensions();
+    // NaN where the host has no size, under a `display: none` ancestor, say.
+    if (room === undefined || !Number.isInteger(room.cols) || !Number.isInteger(room.rows)) {
+      return null;
+    }
+    return {
+      cols: Math.max(MIN_CELLS, Math.min(MAX_COLS, room.cols)),
+      rows: Math.max(MIN_CELLS, Math.min(MAX_ROWS, room.rows)),
+    };
+  };
+  const first = measure() ?? { cols: term.cols, rows: term.rows };
+  term.resize(first.cols, first.rows);
+  /** Until the daemon says what size the terminal is, the grid is the size of the view's room. */
+  let mirrored = false;
+
+  let stream: TerminalStream | null = null;
+  let closed = false;
+  /** Runs `step` at its place in the stream, unless the view has closed by then. */
+  const inTurn = (step: () => void) =>
+    term.write("", () => {
+      if (!closed) step();
+    });
+  const room = followRoom(env, (size) => stream?.resize(size));
+  room.measured(first);
+  stream = openTerminalStream(env, terminalId, first, {
+    status(status) {
+      room.attached(status.kind === "attached");
+      events.status(status);
+    },
+    // Written in turn with the output, so each applies at its own place in the stream.
+    snapshot: (historyLines) => inTurn(() => startSnapshot(term, historyLines)),
+    output: (bytes) => term.write(bytes),
+    geometry(size) {
+      mirrored = true;
+      inTurn(() => term.resize(size.cols, size.rows));
+      events.geometry(size);
+    },
+    notice: (message) => events.notice(message),
+  });
+
+  const encoder = new TextEncoder();
+  /**
+   * Sends a key the person pressed that xterm.js didn't encode, which scrolls to the bottom as
+   * one it did would.
+   */
+  const press = (text: string) => {
+    if (term.options.scrollOnUserInput === true) term.scrollToBottom();
+    stream.type(encoder.encode(text));
+  };
+  const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
+    if (isDeliberate(data)) stream.type(bytes);
+    else stream.report(bytes);
+  };
+  const typed = term.onData((data) => pass(data, encoder.encode(data)));
+  // Only X10 mouse reports come this way, a character for each byte.
+  const binary = term.onBinary((data) =>
+    pass(
+      data,
+      Uint8Array.from(data, (c) => c.charCodeAt(0)),
+    ),
+  );
+  term.attachCustomKeyEventHandler((event) => {
+    const text = matchKey(event, keyMap);
+    if (text === null) return true;
+    press(text);
+    event.preventDefault();
+    return false;
+  });
+  const releaseF6 = keepF6(
+    { window },
+    () => holdsTerminalFocus(term, document.activeElement),
+    () => keyMap,
+    () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
+    press,
+  );
+
+  const refit = () => {
+    const size = measure();
+    if (size === null) return;
+    if (!mirrored) term.resize(size.cols, size.rows);
+    room.measured(size);
+  };
+  const unwatch = watchSize(host, refit);
+  void lateFont?.then(() => {
+    if (closed) return;
+    remeasure(term, fontFamily);
+    refit();
+  });
+  const unscroll = attachScrollInput(
+    host,
+    term,
+    () =>
+      wheelAction({
+        mouseTracking: term.modes.mouseTrackingMode !== "none",
+        alternate: onAlternateScreen(term),
+        kind,
+      }),
+    (bytes) => stream.report(bytes),
+  );
+  const unexpose = exposeForTests(terminalId, term);
+
+  return () => {
+    closed = true;
+    unexpose();
+    unwatch();
+    unscroll();
+    room.stop();
+    releaseF6();
+    releaseInput();
+    typed.dispose();
+    binary.dispose();
+    stream.close();
+    term.element?.remove();
+    // xterm.js goes on parsing what it was given on a later timer: it is disposed after the last.
+    term.write("", () => term.dispose());
+  };
+}
+
+/**
+ * Measures the cell and draws every glyph again, for a font that arrived after the terminal
+ * opened. xterm.js measures only when its family changes, and the WebGL renderer would keep the
+ * glyphs it drew in the fallback font, so the family is changed and changed back.
+ */
+function remeasure(term: Xterm, family: string): void {
+  term.options.fontFamily = "monospace";
+  term.options.fontFamily = family;
+  term.clearTextureAtlas();
+}
+
+const isTouch = () => matchMedia("(pointer: coarse)").matches;
+
+/**
+ * WebGL where it draws correctly, xterm.js's DOM renderer otherwise. Under phone emulation WebGL
+ * drew every glyph about twice too large while the DOM renderer was right, so a touch-first
+ * device gets the DOM renderer.
+ */
+function loadRenderer(term: Xterm): void {
+  if (isTouch()) return;
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    term.loadAddon(webgl);
+  } catch {
+    // No WebGL in this browser: the DOM renderer is already drawing.
+  }
+}
+
+/**
+ * xterm.js types through a hidden textarea, which iOS takes for a form field and offers to fill
+ * with passwords, cards and addresses, and to correct and capitalise. xterm.js turns off
+ * correction and spell checking; this turns off the rest a page can.
+ */
+function notAFormField(term: Xterm): void {
+  const field = term.textarea;
+  if (field === undefined) return;
+  field.autocomplete = "off";
+  field.autocapitalize = "none";
+  field.setAttribute("autocorrect", "off");
+  field.spellcheck = false;
+}
+
+/** For browser tests: each open terminal's screen as text and its grid, whichever renderer draws. */
+function exposeForTests(terminalId: string, term: Xterm): () => void {
+  const views: Record<string, unknown> = Reflect.get(globalThis, "bazhenViews") ?? {};
+  Reflect.set(globalThis, "bazhenViews", views);
+  const buffer = term.buffer;
+  const mine = {
+    screen: () =>
+      Array.from({ length: buffer.active.length }, (_, y) =>
+        buffer.active.getLine(y)?.translateToString(true),
+      ).join("\n"),
+    grid: () => `${term.cols}x${term.rows}`,
+  };
+  views[terminalId] = mine;
+  return () => {
+    if (views[terminalId] === mine) delete views[terminalId];
+  };
+}

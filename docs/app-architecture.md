@@ -76,14 +76,16 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
   size, and never mounts its own overlay root.
 - **`terminal/`** is a widget with its own socket, so it is the one module besides `store/` that
   imports `client/`, and only its terminal-stream part. Screens use its interface and never import
-  xterm.js, so the engine can be swapped without touching them. Only visible terminals hold a
+  xterm.js, so the engine can be swapped without touching them. `<Terminal>` fills its parent, and
+  hands its screen who drives through `head`, as a node to place. Only visible terminals hold a
   WebGL context: recent hidden ones keep their buffer without one, and older ones are disposed
   and re-created from the holder's snapshot when shown, so Chromium's cap of about 16 contexts
-  doesn't matter. Its fit must leave room for the shell's banner, which sticks at the head of the
-  centre while the daemon can't be reached (§8).
+  doesn't matter. The shell's banner takes room from it exactly while the daemon can't be reached
+  (§8), so a size is passed on only while attached, once it has held: a restart resizes no program.
 - **`@bazhen/web-ui`** is the only importer of React Aria and React Stately, and imports nothing
   of an app: the theme's storage is passed in.
-- **`src/app.tsx`**, beside the folders, builds the app from a client and a host (`createApp`).
+- **`src/app.tsx`**, beside the folders, builds the app from a client, a host and what its
+  terminals open their streams with (`createApp`).
   Only the entry, `src/main.tsx`, and tests import it; the rest take what it builds through their
   layer's hooks.
 

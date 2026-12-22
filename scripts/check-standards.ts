@@ -239,8 +239,8 @@ export function offTokenLines(
 
 /** A terminal set's scope, which `TerminalView` puts on its host. */
 const TERMINAL_SCOPE = /\[data-terminal(?![\w-])|\.terminal-host(?![\w-])/;
-/** The terminal's own code, which draws in whichever set it is given. */
-const TERMINAL_DIR = "apps/poc/src/terminal/";
+/** The terminals' own code, which draws in whichever set it is given. */
+const TERMINAL_DIRS = ["apps/poc/src/terminal/", "apps/web/src/terminal/"];
 
 /** The tokens a stylesheet declares only in a terminal set's scope, `[data-terminal="…"]`. */
 export function terminalTokens(css: string): Set<string> {
@@ -309,7 +309,7 @@ function checkWebTokens(): void {
           "defines, adding it to design/tokens/ if none fits (docs/standards/ui.md).",
       );
     }
-    if (file.startsWith(TERMINAL_DIR)) continue;
+    if (TERMINAL_DIRS.some((dir) => file.startsWith(dir))) continue;
     for (const { line, text } of terminalTokenStrays(source, kind, terminal)) {
       failures.push(
         `${file}:${line}: \`${text}\` names a terminal colour outside the terminal, where no ` +

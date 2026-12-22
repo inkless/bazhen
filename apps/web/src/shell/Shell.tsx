@@ -14,6 +14,7 @@ import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState }
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
+import { inTerminal } from "../terminal/focus.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { GoTo } from "./go-to/GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
@@ -47,13 +48,12 @@ function NeedsYouCount() {
 
 /**
  * Sizes the page to the part of the window the user sees, as shell.css reads it, so a soft
- * keyboard shortens the page rather than covering its bottom. No screen holds a terminal yet, so
- * focus is never in one.
+ * keyboard shortens the page rather than covering its bottom.
  */
 function useAppViewport(): void {
   useEffect(() => {
     const root = document.documentElement;
-    const focus = { events: document, inTerminal: () => false };
+    const focus = { events: document, inTerminal: () => inTerminal(document.activeElement) };
     const stop = followViewport(window, focus, (viewport) => {
       root.style.setProperty("--app-top", `${viewport.top}px`);
       root.style.setProperty("--app-height", `${viewport.height}px`);

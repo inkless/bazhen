@@ -218,6 +218,23 @@ describe("createClient's views socket", () => {
     expect(said).toEqual(["unpaired"]);
   });
 
+  it("asks only once while the socket is down whether the browser is still paired", async () => {
+    const fake = fakePage();
+    const client = createClient(fake.env);
+    let told = 0;
+    client.onUnpaired(() => told++);
+    client.start();
+    fake.last().events.open();
+    fake.last().events.close(AWAY);
+    await settle();
+    fake.page.routes.set("/v1/health", unpaired);
+    client.checkPairing();
+    await settle();
+    client.checkPairing();
+    await settle();
+    expect(told).toBe(1);
+  });
+
   it("sends visibility as the page is shown or hidden, and as a heartbeat while it is shown", () => {
     const fake = fakePage();
     const client = createClient(fake.env);

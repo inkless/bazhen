@@ -7,6 +7,10 @@
   "dependencies": {
     "@bazhen/protocol": "workspace:*",
     "@bazhen/web-ui": "workspace:*",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -15,6 +19,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "@xterm/headless": "6.0.0",
     "fast-check": "4.11.0",
     "happy-dom": "21.0.4",
     "vite": "8.4.0"
