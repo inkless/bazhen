@@ -4,8 +4,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type Project, useProjects } from "./project.tsx";
-import { navigate, useRoute } from "./router.tsx";
+import { type Project, useProjects, useSwitchProject } from "./project.tsx";
 import "./project-switcher.css";
 
 const agentsWord = ({ agents }: Project) => (agents.length === 1 ? " agent" : " agents");
@@ -29,8 +28,8 @@ export interface ProjectSwitcherProps {
 
 /** The current project, and the way to another. It draws nothing while no project is known. */
 export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
-  const { projects, current, pick } = useProjects();
-  const route = useRoute();
+  const { projects, current } = useProjects();
+  const switchTo = useSwitchProject(opensAgent);
   const button = useRef<HTMLButtonElement>(null);
   const [isOpen, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
@@ -48,11 +47,7 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
     if (project === undefined) return;
     flushSync(() => setOpen(false));
     button.current?.focus();
-    pick(project.id);
-    const [first] = project.agents;
-    if (!opensAgent || route?.name !== "agent" || first === undefined) return;
-    if (project.agents.every(({ id }) => id !== route.id))
-      navigate({ name: "agent", id: first.id });
+    switchTo(project);
   };
 
   return (

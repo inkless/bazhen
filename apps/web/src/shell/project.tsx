@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { useHost } from "../host/hooks.ts";
 import { type AgentListRow, type Fleet, useFleet } from "../subjects/fleet.ts";
-import { useRoute } from "./router.tsx";
+import { navigate, useRoute } from "./router.tsx";
 
 /** One project of one environment, with its live agents in the fleet's order. */
 export interface Project {
@@ -55,6 +55,21 @@ export function useProjects(): Projects {
   const projects = use(ProjectsContext);
   if (projects === null) throw new Error("useProjects was used outside a ProjectsProvider");
   return projects;
+}
+
+/**
+ * Makes a project current, the same from wherever the person picks it. Where `opensAgent`, a pick
+ * on the page of another project's agent opens the picked project's first one in its place.
+ */
+export function useSwitchProject(opensAgent: boolean): (project: Project) => void {
+  const { pick } = useProjects();
+  const route = useRoute();
+  return ({ id, agents }) => {
+    pick(id);
+    const [first] = agents;
+    if (!opensAgent || route?.name !== "agent" || first === undefined) return;
+    if (agents.every((agent) => agent.id !== route.id)) navigate({ name: "agent", id: first.id });
+  };
 }
 
 /**
