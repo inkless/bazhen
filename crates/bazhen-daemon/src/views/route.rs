@@ -545,6 +545,48 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_get_of_the_shells_shown_in_steps_of_twenty_up_to_two_hundred() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()));
+        let router = crate::testing::connected(socket_router(shared));
+        let answers: Vec<(u16, Value, Value)> = runtime().block_on(async {
+            let mut answers = Vec::new();
+            for uri in [
+                "/v1/views/shells",
+                "/v1/views/shells?shown=200",
+                "/v1/views/shells?shown=30",
+                "/v1/views/shells?shown=220",
+            ] {
+                let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+                let response = router.clone().oneshot(request).await.unwrap();
+                let status = response.status().as_u16();
+                let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                    .await
+                    .unwrap();
+                let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                answers.push((
+                    status,
+                    body["body"]["fields"]["shellCount"].clone(),
+                    body["error"].clone(),
+                ));
+            }
+            answers
+        });
+        let refused = |status, error: &str| (status, Value::Null, json!(error));
+        assert_eq!(
+            answers,
+            [
+                (200, json!(0), Value::Null),
+                (200, json!(0), Value::Null),
+                refused(400, "invalid_request"),
+                refused(400, "invalid_request"),
+            ]
+        );
+    }
+
+    #[test]
     fn answers_a_get_of_an_agent_it_has_and_not_found_for_one_it_never_had() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));

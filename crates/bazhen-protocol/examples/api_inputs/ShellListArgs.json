@@ -1,0 +1,21 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "shown": 60
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {}
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "shown": 60,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

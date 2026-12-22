@@ -1,0 +1,1833 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "shellCount": 27
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 27
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "fields": {
+        "shellCount": 1
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 1
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "fields": {
+        "shellCount": 0
+      },
+      "lists": {
+        "folders": [],
+        "shells": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 0
+      },
+      "lists": {
+        "folders": [],
+        "shells": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "shellCount": 27,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ],
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 27
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": false,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": true,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w/sub",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          },
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "linkedAgentId": null,
+            "name": null,
+            "label": "w",
+            "busy": false,
+            "cwd": "/w",
+            "currentCwd": "/w",
+            "needsRestart": false,
+            "openedAt": "2026-11-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "shellCount": 1,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ],
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 1
+      },
+      "lists": {
+        "folders": [
+          {
+            "id": "dir_d1bb8ca354673cd5",
+            "label": "w",
+            "shellIds": [
+              "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+            ]
+          }
+        ],
+        "shells": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "label": "build · make",
+            "busy": true,
+            "cwd": "/w",
+            "currentCwd": null,
+            "needsRestart": true,
+            "openedAt": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 3, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "shellCount": 0,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "folders": [],
+        "shells": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "shellCount": 0
+      },
+      "lists": {
+        "folders": [],
+        "shells": []
+      }
+    }
+  }
+]
