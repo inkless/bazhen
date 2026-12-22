@@ -301,7 +301,8 @@ describe("primitives", () => {
 
   it("names none for a colour of its own, or for an alias that ends at one", () => {
     const { theme } = primitivesWith({
-      own: { $value: colour(0.4, "#484848") },
+      // Black's own value, which only following the alias tells from black.
+      own: { $value: colour(0, "#000000") },
       link: { $value: "{color.own}" },
     });
     expect(theme).toEqual(primitivesWith().theme);

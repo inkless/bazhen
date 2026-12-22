@@ -75,7 +75,9 @@ describe("primitiveReaders", () => {
       "packages/web-ui/src/Button.tsx",
       "packages/web-ui/src/token-values.ts",
     ];
-    expect(readers(files)).toEqual(files);
+    const path = "@bazhen/web-ui/tokens.generated.primitives.json";
+    const forms = [reads, `export { default } from "${path}";\n`, `void import("${path}");\n`];
+    expect(forms.map((form) => readers(files, form))).toEqual(forms.map(() => files));
   });
 
   it("allows a design system story to read them, and any file to mention them in a comment", () => {
