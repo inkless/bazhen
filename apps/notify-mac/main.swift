@@ -11,12 +11,12 @@
 // Status mode (`--status`): says on stdout whether macOS lets it notify, without asking, and exits.
 // Response mode (neither): macOS relaunches the bundle when a notification is clicked after the
 // instance that posted it has exited; the click is handled the same way.
-// `--self-test`: checks the parser and the inbox URL, prints what failed, and exits.
+// `--self-test`: checks the parser and the Needs you URL, prints what failed, and exits.
 //
 // What it says is one line, which the daemon reads from the file `open --stdout` gives it: its
 // exit, through `open`, says nothing of it.
 //
-// A click opens the daemon's inbox on this machine, built here from the daemon's port: a
+// A click opens the daemon's Needs you page on this machine, built here from the daemon's port: a
 // notification carries only that port, so nothing in one can make the app open anything else.
 
 import Cocoa
@@ -46,7 +46,7 @@ func parseOptions(_ argv: [String]) -> Options {
         case ("--body", let v?): options.body = v
         case ("--port", let v?):
             let port = Int(v)
-            options.port = port.flatMap(inboxURL) == nil ? nil : port
+            options.port = port.flatMap(needsYouURL) == nil ? nil : port
         case ("--timeout", let v?): options.timeout = TimeInterval(v) ?? options.timeout
         case ("--self-test", _):
             options.selfTest = true
@@ -65,10 +65,10 @@ func parseOptions(_ argv: [String]) -> Options {
     return options
 }
 
-/** The daemon's inbox on this machine, on `port`; nil for a port that can't be one. */
-func inboxURL(_ port: Int) -> URL? {
+/** The daemon's Needs you page on this machine, on `port`; nil for a port that can't be one. */
+func needsYouURL(_ port: Int) -> URL? {
     guard (1...65_535).contains(port) else { return nil }
-    return URL(string: "http://127.0.0.1:\(port)/#/inbox")
+    return URL(string: "http://127.0.0.1:\(port)/needs-you")
 }
 
 /** Each check the parser and the URL must pass; the names of those that failed. */
@@ -86,9 +86,9 @@ func selfTest() -> [String] {
         ("a flag with no value is ignored", argv(["--title"]).title == nil),
         ("a port that isn't a number is dropped", argv(["--port", "7900?x=1"]).port == nil),
         ("a port out of range is dropped", argv(["--port", "70000"]).port == nil),
-        ("the inbox is the daemon's own, on its port",
-         inboxURL(7900)?.absoluteString == "http://127.0.0.1:7900/#/inbox"),
-        ("no URL for port 0", inboxURL(0) == nil),
+        ("the Needs you page is the daemon's own, on its port",
+         needsYouURL(7900)?.absoluteString == "http://127.0.0.1:7900/needs-you"),
+        ("no URL for port 0", needsYouURL(0) == nil),
         ("self-test is read", argv(["--self-test"]).selfTest),
         ("status is read on its own",
          argv(["--status", "--title", "t"]).status && argv(["--status", "--title", "t"]).title == "t"),
@@ -154,7 +154,7 @@ final class Delegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterD
     ) {
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
            let port = response.notification.request.content.userInfo["port"] as? Int,
-           let url = inboxURL(port) {
+           let url = needsYouURL(port) {
             NSWorkspace.shared.open(url)
         }
         completionHandler()

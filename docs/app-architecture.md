@@ -244,7 +244,7 @@ offers `bazhen start` in a terminal. From a good capture it strips what the GUI 
 add (`ELECTRON_*`, `NODE_OPTIONS`, `CHROME_*`, an AppImage's variables) and starts the daemon by
 absolute path under it. Otherwise the app and its daemon could resolve two homes.
 
-**Where the page comes from** _(planned; today the daemon serves the build from `apps/poc/dist`
+**Where the page comes from** _(planned; today the daemon serves the build from `apps/web/dist`
 on disk, `crates/bazhen-daemon/src/web.rs`)_. The daemon carries the built page in its binary and serves it; the
 desktop app opens `http://127.0.0.1:<port>/`. The page's version is the daemon's, there is nothing
 on disk to tamper with, and the page is same-origin with the API, as a tab is. A daemon built in a

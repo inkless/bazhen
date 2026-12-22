@@ -130,7 +130,6 @@ build: ## The hook, daemon, CLI, holder, types and web client, the dependencies 
 	$(MAKE) build-holder-release
 	$(MAKE) typecheck
 	$(MAKE) web-build
-	$(MAKE) web-app-build
 
 .PHONY: typecheck
 typecheck: ## Type-check sources, tests and scripts
@@ -418,23 +417,19 @@ web-dev: ## The proof of concept's dev server
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
 .PHONY: web-build
-web-build: ## The web client's build
-	cd apps/poc && exec node_modules/.bin/vite build $(value ARGS)
-	exec chmod -R g-w,o-w apps/poc/dist
+web-build: ## The web app's build, in apps/web/dist
+	cd apps/web && exec node_modules/.bin/vite build $(value ARGS)
+	exec chmod -R g-w,o-w apps/web/dist
 
 .PHONY: web-preview
-web-preview: ## Serve the web client's build
-	cd apps/poc && exec node_modules/.bin/vite preview $(value ARGS)
+web-preview: ## Serve the web app's build
+	cd apps/web && exec node_modules/.bin/vite preview $(value ARGS)
 
 # The new web app's, on BAZHEN_WEB_PORT (7901), whose pages daemon-dev's daemon admits. On no
 # terminal's input, as web-dev is.
 .PHONY: web-app-dev
 web-app-dev: ## The new web app's dev server
 	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
-
-.PHONY: web-app-build
-web-app-build: ## The new web app's build, in apps/web/dist
-	cd apps/web && exec node_modules/.bin/vite build $(value ARGS)
 
 # The gallery's own build, kept out of apps/web/dist: the app's build is for the daemon to serve to
 # other machines, and a dev page must not ship in it.

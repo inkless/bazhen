@@ -407,7 +407,7 @@ jobs:
       - run: pnpm --filter @bazhen/e2e-tests exec playwright install --with-deps chromium
       # The suites drive the new app through its dev server, so a production build that breaks
       # would land unseen: build it here, where every change that reaches the client runs.
-      - run: make web-app-build
+      - run: make web-build
       # Under the job's limit, so the upload below still gets its turn when a run hangs.
       # Playwright stops at what the deadline leaves after the builds, less a reserve for its
       # teardown and report, so a hang ends with a report rather than at this limit.

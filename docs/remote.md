@@ -61,7 +61,8 @@ Set `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) on the daemon host whe
   its loopback.
 
 Then pair the browser once. On the daemon host, run `bazhen devices pair`, and enter the code it
-prints on the page at `http://127.0.0.1:7900`. The code works once, for 5 minutes. A browser paired
+prints on the page at `http://127.0.0.1:7900` (the web app has no form for it yet, so only a browser
+already paired gets in). The code works once, for 5 minutes. A browser paired
 over plain HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices`
 lists paired browsers and `bazhen devices revoke <id>` ends one.
 
