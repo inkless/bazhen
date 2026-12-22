@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
@@ -36,7 +36,10 @@ const ended: EndedAgents = {
 };
 
 /** Draws the list, and draws it again with what `show` changes. */
-function draw(props: Pick<FleetListProps, "groups" | "agents"> & Partial<FleetListProps>) {
+function draw(
+  props: Pick<FleetListProps, "groups" | "agents"> & Partial<FleetListProps>,
+  head: ReactNode = null,
+) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
@@ -46,7 +49,7 @@ function draw(props: Pick<FleetListProps, "groups" | "agents"> & Partial<FleetLi
       root.render(
         createElement(
           RailLists,
-          null,
+          { head },
           createElement(FleetList, { ...all, ended, onOpen, onRename, ...props, ...over }),
         ),
       ),
@@ -156,6 +159,19 @@ describe("FleetList", () => {
       [-1, -1, 0],
       2,
     ]);
+  });
+
+  it("keeps what the shell puts in its head, whether or not an order waits there", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { show, texts, point } = draw(
+      { groups: [group("lark", "a", "b")], agents: [a, b] },
+      createElement("output", null, "Keys"),
+    );
+    const seen = [texts(".fleet-list-head output")];
+    point("pointerover");
+    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    seen.push(texts(".fleet-list-head :is(button, output)"));
+    expect(seen).toEqual([["Keys"], ["1 update held while you look · Re-sort", "Keys"]]);
   });
 
   it("holds its order while the rail is pointed at, until Re-sort, which gives focus to a line", () => {

@@ -14,7 +14,7 @@
   padding: var(--space-12) var(--space-6) var(--space-4);
 }
 
-.fleet-list-head .button {
+.fleet-list-head .button-primary {
   border-radius: var(--radius-pill);
 }
 

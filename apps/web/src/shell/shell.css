@@ -89,17 +89,34 @@ body {
   display: flex;
   grid-column: 1 / -1;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-8);
   padding-inline: 14px;
   border-block-end: 1px solid var(--color-border);
   white-space: nowrap;
 }
 
+.bz-shell-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 5px);
+  gap: 2px;
+}
+
+.bz-shell-mark > span {
+  block-size: 5px;
+  background: var(--color-text);
+}
+
+.bz-shell-mark > :nth-child(5) {
+  background: none;
+}
+
+.bz-shell-mark > :nth-child(6) {
+  background: var(--color-tone-attention-solid);
+}
+
 .bz-shell-name {
-  margin-inline-end: auto;
-  font: var(--typography-title);
-  letter-spacing: var(--typography-title-letter-spacing);
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
 }
 
 /* A medium window at its narrowest has no room for it beside the key hints. */
@@ -111,6 +128,7 @@ body {
 .bz-shell-top-link {
   display: inline-flex;
   align-items: center;
+  margin-inline-start: auto;
   gap: var(--space-10);
   box-sizing: border-box;
   min-block-size: var(--size-control);
@@ -132,10 +150,12 @@ body {
   background: var(--color-surface-selected);
 }
 
+/* The room Re-sort's two lines take beside it, so that showing them moves no line. */
 .bz-shell-rail-keys {
   display: flex;
-  justify-content: flex-end;
-  padding: var(--space-4) var(--space-8);
+  align-items: center;
+  min-block-size: 34px;
+  margin-inline-start: auto;
 }
 
 .bz-shell-bar {

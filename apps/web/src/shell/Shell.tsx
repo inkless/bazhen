@@ -2,16 +2,26 @@ import "@bazhen/web-ui/tokens.generated.css";
 import "@bazhen/web-ui/ui.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
+import { canonical, isApple } from "@bazhen/web-ui/keys.ts";
 import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
@@ -109,18 +119,63 @@ function useHintFor() {
 }
 
 /**
- * What the rail holds: the way to Needs you, with its count; `top`, what the top bar holds where
- * it can't be reached; and the app's `lists`, which scroll.
+ * What the rail holds: the way to Needs you, with its count; `tasks`, the way there where
+ * no top bar has it; and the app's `lists`, which scroll, `head` in the first one's head.
  */
-function RailBody({ lists, top }: { lists: ReactNode; top?: ReactNode }) {
+function RailBody({
+  lists,
+  tasks,
+  head,
+}: {
+  lists: ReactNode;
+  tasks?: ReactNode;
+  head?: ReactNode;
+}) {
   return (
     <>
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
-      {top}
-      <RailLists>{lists}</RailLists>
+      {tasks}
+      <RailLists head={head}>{lists}</RailLists>
     </>
+  );
+}
+
+/** The mockup's mark: a square of squares, its centre open and one lit. */
+function Mark() {
+  return (
+    <span aria-hidden="true" className="bz-shell-mark">
+      {Array.from({ length: 9 }, (_, i) => (
+        <span key={i} />
+      ))}
+    </span>
+  );
+}
+
+/** The top bar's way to Tasks, its key drawn and read out as the buttons' beside it are. */
+function TasksLink() {
+  const { kbd } = useHintFor()("tasks");
+  const id = useId();
+  const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
+  return (
+    <RouteLink
+      to={{ name: "tasks" }}
+      className="bz-shell-top-link"
+      describedBy={hint === undefined ? undefined : id}
+    >
+      Tasks
+      {hint !== undefined && (
+        <>
+          <span aria-hidden="true">
+            <Kbd chord={hint} />
+          </span>
+          <span id={id} hidden>
+            {chordLabel(hint, isApple(navigator.userAgent)).spoken}
+          </span>
+        </>
+      )}
+    </RouteLink>
   );
 }
 
@@ -134,18 +189,11 @@ interface TopBarProps {
 /** The bar over the regions, at every size but compact: the ways to Tasks, Go to and the keys. */
 function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
-  const { kbd: tasksKey } = hintFor("tasks");
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
+      <Mark />
       <span className="bz-shell-name">bazhen</span>
-      <RouteLink to={{ name: "tasks" }} className="bz-shell-top-link">
-        Tasks
-        {tasksKey !== undefined && (
-          <span aria-hidden="true">
-            <Kbd chord={tasksKey} />
-          </span>
-        )}
-      </RouteLink>
+      <TasksLink />
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
         Go to
       </Button>
@@ -536,7 +584,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
             >
               <RailBody
                 lists={rail}
-                top={
+                tasks={
                   <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
                     Tasks
                   </RouteLink>
@@ -596,13 +644,13 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
     >
       <RailBody
         lists={rail}
-        top={
+        head={
           railInDrawer && (
-            <div className="bz-shell-rail-keys">
+            <span className="bz-shell-rail-keys">
               <Button size="sm" onPress={openKeysFromDrawer}>
                 Keys
               </Button>
-            </div>
+            </span>
           )
         }
       />

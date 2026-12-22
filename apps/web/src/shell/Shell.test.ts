@@ -3,6 +3,7 @@ import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { useRailHead } from "./RailLists.tsx";
 import { RAIL_STOP } from "./rail-stop.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
@@ -176,7 +177,20 @@ const controls = (selector: string) =>
     element.tagName === "A" ? (element.firstChild?.textContent ?? "").trim() : said(element),
   );
 
+/** What `element` is described by, as a screen reader says it after its name. */
+const described = (element: Element) =>
+  document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
+
+/** A list that draws what the shell gives its head, as the agents' does. */
+const Headed = () => createElement("header", null, useRailHead());
+
 describe("the shell's top bar", () => {
+  it("reads out the key to Tasks as it draws it, as the buttons beside it do", () => {
+    openShell("/settings");
+    const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
+    expect(all.map(described)).toEqual(["Control Shift O", "Control Shift K", "Control Shift /"]);
+  });
+
   it("holds Tasks, Go to and Keys at every size but compact, which has no bar", () => {
     openShell("/settings");
     const found = [1280, 1000, 700, 390].map((width) => {
@@ -189,15 +203,15 @@ describe("the shell's top bar", () => {
 
   it("leaves the rail beside the centre only Needs you", () => {
     resize(1280, 800);
-    openShell("/settings");
+    openShell("/settings", SCREENS, createElement(Headed));
     expect(controls(".bz-shell-rail")).toEqual(["Needs you"]);
   });
 
-  it("keeps a Keys button in the drawer, which covers the bar", () => {
+  it("gives the drawer's list a Keys button for its head, as the drawer covers the bar", () => {
     resize(700, 800);
-    const { container } = openShell("/settings");
+    const { container } = openShell("/settings", SCREENS, createElement(Headed));
     act(() => press(container, ".bz-shell-strip button", "Fleet"));
-    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Keys"]);
+    expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
   });
 
   it("leaves Tasks in a compact window's Fleet tab, with no bar to hold it", () => {
@@ -583,7 +597,7 @@ describe("the shell's keys", () => {
 
   it("leaves focus on the strip's Fleet button for the list opened from the drawer to give back", () => {
     resize(700, 800);
-    const { container } = openShell("/tasks");
+    const { container } = openShell("/tasks", SCREENS, createElement(Headed));
     act(() => press(container, ".bz-shell-strip button", "Fleet"));
     act(() => press(document.body, ".bz-shell-rail button", "Keys"));
     expect([said(document.activeElement), sheets()]).toEqual(["Fleet", ["Keyboard shortcuts"]]);
