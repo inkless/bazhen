@@ -2,16 +2,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  /* Room for a field's focus ring, which the dialog's scrolling body would cut. */
-  padding: var(--space-4);
 }
 
 .start-agent-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.start-agent-label,
+.start-agent-roles > legend {
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
 .start-agent-field input {
@@ -161,8 +164,6 @@
 
 .start-agent-roles > legend {
   padding: 0 0 var(--space-4);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
 }
 
 .start-agent-role-list {

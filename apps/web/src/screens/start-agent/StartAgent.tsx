@@ -429,7 +429,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         {project.folder === undefined ? (
           <>
             <label className="start-agent-field">
-              Directory
+              <span className="start-agent-label">Directory</span>
               <input
                 autoFocus={takesFocus}
                 className="start-agent-path"
@@ -476,7 +476,9 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           </div>
         )}
         <div className="start-agent-field">
-          <span aria-hidden="true">Harness</span>
+          <span aria-hidden="true" className="start-agent-label">
+            Harness
+          </span>
           <SegmentedControl
             mode="radio"
             label="Harness"
@@ -487,7 +489,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         </div>
         <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
         <label className="start-agent-field">
-          Name
+          <span className="start-agent-label">Name</span>
           <input
             value={name}
             placeholder={defaultName ?? "Chosen for you"}
