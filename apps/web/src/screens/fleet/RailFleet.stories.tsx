@@ -1,5 +1,6 @@
 import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
+import { ProjectsProvider } from "../../shell/project.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
@@ -11,7 +12,9 @@ export default { title: "Rail fleet", component: RailFleet } satisfies StoryMeta
 const Rail = ({ serve }: { serve?: Serve }) => (
   <FakeApp {...(serve === undefined ? {} : { serve })}>
     <Surface>
-      <RailFleet now={NOW} />
+      <ProjectsProvider>
+        <RailFleet now={NOW} />
+      </ProjectsProvider>
     </Surface>
   </FakeApp>
 );
@@ -43,7 +46,7 @@ const serving =
   (body: ReturnType<typeof fleetBody>): Serve =>
   ({ view }) => ({ body: view === "agents" ? body : TASKS });
 
-/** Two projects: a lead by its name, workers by their tasks, one waiting on the person. */
+/** The first of two projects: a lead by its name, workers by their tasks, one waiting on the person. */
 export const Listed = () => <Rail serve={serving(fleetBody(AGENTS, ENDED))} />;
 
 /** The ended agents, shown on request under the live ones. */

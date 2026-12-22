@@ -119,8 +119,11 @@ body {
   letter-spacing: var(--typography-heading-letter-spacing);
 }
 
-/* A medium window at its narrowest has no room for it beside the key hints. */
-.bz-shell[data-size="medium"] .bz-shell-name {
+/* A medium window at its narrowest has no room for these beside the project; the hints are still
+   read out, and in the shortcut list. */
+.bz-shell[data-size="medium"]
+  .bz-shell-top
+  :is(.bz-shell-name, .button-kbd, .bz-shell-top-link > [aria-hidden]) {
   display: none;
 }
 

@@ -5273,11 +5273,11 @@
           "error",
           {
             "name": "localStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "name": "sessionStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "name": "innerWidth",
@@ -5308,11 +5308,11 @@
           "error",
           {
             "property": "localStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "property": "sessionStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "property": "innerWidth",
@@ -5351,22 +5351,22 @@
           "error",
           {
             "name": "localStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "name": "sessionStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           }
         ],
         "no-restricted-properties": [
           "error",
           {
             "property": "localStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           },
           {
             "property": "sessionStorage",
-            "message": "apps/web/src reaches storage only through one device-storage module of its own: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
+            "message": "Reach storage only through the host's storage, which apps/web/src/host/device-storage.ts makes: with site data blocked, even reading it throws, and a throw while rendering takes the whole page down."
           }
         ]
       }
@@ -5402,7 +5402,8 @@
     },
     {
       "files": [
-        "apps/poc/src/storage.ts"
+        "apps/poc/src/storage.ts",
+        "apps/web/src/host/device-storage.ts"
       ],
       "rules": {
         "no-restricted-globals": "off",

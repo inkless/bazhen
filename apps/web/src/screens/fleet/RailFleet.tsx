@@ -1,6 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
+import { useProjects } from "../../shell/project.tsx";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet, useTaskTitles } from "../../subjects/fleet.ts";
 import { useRenameAgent } from "../agent/rename-request.ts";
@@ -16,7 +17,7 @@ const NONE: readonly AgentListRow[] = [];
 
 const openAgent = (id: string) => navigate({ name: "agent", id });
 
-/** The rail's agents, live. `now` pins the clock their ages are counted to. */
+/** The current project's agents in the rail, live. `now` pins the clock their ages are counted to. */
 export function RailFleet({ now }: { now?: number }) {
   const live = useFleet();
   const fleet = live.status === "loading" ? undefined : live.data;
@@ -25,10 +26,12 @@ export function RailFleet({ now }: { now?: number }) {
   // read as theirs, which the page then holds once.
   const past = useFleet(asked === 0 ? undefined : { live: 0, ended: asked });
   const ended = useShown(past)?.ended ?? NONE;
+  const { current: project } = useProjects();
+  const agents = project?.agents ?? NONE;
   const titles = useTaskTitles();
   const route = useRoute();
   const rename = useRenameAgent();
-  const clock = useClock(paceOf([...(fleet?.agents ?? NONE), ...ended]), now);
+  const clock = useClock(paceOf([...agents, ...ended]), now);
   if (fleet === undefined) {
     return live.status === "error" ? (
       <ErrorState message={live.error.message} />
@@ -45,9 +48,12 @@ export function RailFleet({ now }: { now?: number }) {
   return (
     <>
       {live.status === "error" && <ErrorState message={live.error.message} />}
+      {/* Drawn afresh for another project, so nothing held or being renamed of the last one stays. */}
       <FleetList
-        groups={fleet.groups}
-        agents={fleet.agents}
+        key={project?.id}
+        project={project?.name}
+        agents={agents}
+        read={fleet.agents.length}
         liveCount={fleet.liveCount}
         titles={titles}
         now={clock}

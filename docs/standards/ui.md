@@ -21,7 +21,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element      | `make lint` (`bazhen/icon-only`), review for the rest                           |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                        | review                                                                          |
 | The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script              | review                                                                          |
-| The page reaches storage only through `deviceStorage` (`apps/poc/src/storage.ts`)                | `make lint` (`scripts/lint-config.ts`)                                          |
+| Storage is reached only by `apps/poc/src/storage.ts` or `apps/web/src/host/device-storage.ts`    | `make lint` (`scripts/lint-config.ts`)                                          |
 
 ## Tokens
 
@@ -621,7 +621,8 @@ LAN on a current OS.
 
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
-settings only through `deviceStorage` (`apps/poc/src/storage.ts`): a read that fails finds
+settings only through one module, `deviceStorage` (`apps/poc/src/storage.ts`), or in `apps/web`
+the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
 nothing, and a write that fails lasts until the page reloads. `index.html`'s theme script, which
 runs before any module, guards its own read.
 

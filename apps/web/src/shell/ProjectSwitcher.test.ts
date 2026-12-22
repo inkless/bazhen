@@ -1,0 +1,163 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../host/host.fixture.ts";
+import { HostContext } from "../host/hooks.ts";
+import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { ProjectsProvider } from "./project.tsx";
+import { type Groups, projectsBody } from "./projects.fixture.ts";
+import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
+import { navigate } from "./router.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+  window.history.replaceState(null, "", "/");
+});
+
+const FLEET: Groups = [
+  ["lark", [1, 2]],
+  ["Fern", [3, 4]],
+];
+
+const dialog = () => document.querySelector("[role=dialog]");
+const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
+const names = () => rows().map((row) => row.textContent.trim());
+
+/** The switcher over `groups`, agent 2 waiting on the person, on agent 1's page, and what a person does with it. */
+function open(groups = FLEET, opensAgent = true) {
+  act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
+  const fake = fakeSubjects();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  roots.push(root);
+  const switcher = createElement(ProjectSwitcher, { opensAgent });
+  const projects = createElement(ProjectsProvider, null, switcher);
+  const page = createElement(fake.Provide, null, projects);
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  act(() => fake.view(1, projectsBody(groups, [2])));
+  const button = () => container.querySelector<HTMLElement>("button");
+  return {
+    label: () => button()?.textContent.trim(),
+    focused: () => document.activeElement === button(),
+    press: () => act(() => button()?.click()),
+    pick: (name: string) =>
+      act(() =>
+        rows()
+          .find((row) => row.textContent.startsWith(name))
+          ?.click(),
+      ),
+    filter: (text: string) =>
+      act(() => {
+        const field = document.querySelector<HTMLInputElement>("[role=dialog] input");
+        const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+        own?.set?.call(field, text);
+        field?.dispatchEvent(new Event("input", { bubbles: true }));
+      }),
+    enter: () =>
+      act(() => document.querySelector<HTMLFormElement>("[role=dialog] form")?.requestSubmit()),
+  };
+}
+
+/** Focus moves into the dialog, and back out of it, a frame after it opens or closes. */
+const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
+const at = (n: number) => `/agents/${wireId("agent", n)}`;
+
+describe("the project switcher", () => {
+  it("draws nothing while no agent has run", () => {
+    expect(open([]).label()).toBeUndefined();
+  });
+
+  it("says each project's agents and how many need the person, marking the current one", () => {
+    const { label, press } = open();
+    press();
+    const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
+    expect([label(), names(), marked.length, marked[0]?.textContent.trim()]).toEqual([
+      "Project: lark 2 agents 1 needs you",
+      ["lark 2 agents 1 needs you", "Fern 2 agents"],
+      1,
+      "lark 2 agents 1 needs you",
+    ]);
+  });
+
+  it("opens the picked project's first agent in place of the one open, and closes", () => {
+    const { label, focused, press, pick } = open();
+    press();
+    pick("Fern");
+    expect([label(), window.location.pathname, dialog(), focused()]).toEqual([
+      "Project: Fern 2 agents",
+      at(3),
+      null,
+      true,
+    ]);
+  });
+
+  it("keeps the agent open when its own project is picked", () => {
+    const { press, pick } = open();
+    act(() => navigate({ name: "agent", id: wireId("agent", 2) }));
+    press();
+    pick("lark");
+    expect([window.location.pathname, dialog()]).toEqual([at(2), null]);
+  });
+
+  it("stays on a page of no agent", () => {
+    const { label, press, pick } = open();
+    act(() => navigate({ name: "tasks" }));
+    press();
+    pick("Fern");
+    expect([label(), window.location.pathname]).toEqual(["Project: Fern 2 agents", "/tasks"]);
+  });
+
+  it("stays on the agent open where a pick opens none", () => {
+    const { label, press, pick } = open(FLEET, false);
+    press();
+    pick("Fern");
+    expect([label(), window.location.pathname]).toEqual(["Project: Fern 2 agents", at(1)]);
+  });
+
+  it("narrows to the names that hold what is typed, in any case, and Enter picks the first", () => {
+    const { label, press, filter, enter } = open();
+    press();
+    filter("wren");
+    const seen: unknown[] = [names(), document.querySelector(".project-none")?.textContent];
+    enter();
+    seen.push(label());
+    filter(" fE");
+    seen.push(names());
+    enter();
+    expect([...seen, label()]).toEqual([
+      [],
+      "No project matches.",
+      "Project: lark 2 agents 1 needs you",
+      ["Fern 2 agents"],
+      "Project: Fern 2 agents",
+    ]);
+  });
+
+  it("closes on Esc, and gives focus back to its button", async () => {
+    const { focused, press } = open();
+    press();
+    await frame();
+    const seen = [document.activeElement?.closest("[role=dialog]") === dialog(), focused()];
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement?.dispatchEvent(esc);
+    });
+    await frame();
+    expect([...seen, dialog(), focused()]).toEqual([true, false, null, true]);
+  });
+
+  it("opens with every project again after one was filtered for", () => {
+    const { press, filter, enter } = open();
+    press();
+    filter("fern");
+    enter();
+    press();
+    expect(names()).toHaveLength(2);
+  });
+});

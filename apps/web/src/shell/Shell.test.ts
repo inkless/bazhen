@@ -2,6 +2,8 @@
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../host/host.fixture.ts";
+import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { useRailHead } from "./RailLists.tsx";
 import { RAIL_STOP } from "./rail-stop.ts";
@@ -56,14 +58,53 @@ function openShell(path: string, screens = SCREENS, rail?: ReactNode) {
   const root = createRoot(container);
   roots.push(root);
   const fake = fakeSubjects();
-  act(() =>
-    root.render(createElement(fake.Provide, null, createElement(Shell, { screens, rail }))),
-  );
+  const page = createElement(fake.Provide, null, createElement(Shell, { screens, rail }));
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
     (container.querySelector("main output") ?? container.querySelector("main .empty-state"))
       ?.textContent ?? "";
   return { centre, entries, container, fake };
+}
+
+/** The fleet view's body with one agent live. */
+const ONE_AGENT = {
+  fields: { liveCount: 1, endedCount: 0 },
+  lists: {
+    groups: [
+      {
+        id: "grp_lark",
+        environmentId: wireId("env", 1),
+        project: "lark",
+        agentIds: [wireId("agent", 1)],
+      },
+    ],
+    agents: [
+      {
+        id: wireId("agent", 1),
+        label: "lark-3",
+        name: "lark-3",
+        project: "lark",
+        harness: "claude-code",
+        state: "running",
+        activity: null,
+        needsYou: false,
+        shells: { total: 0, busy: 0 },
+        startOverdueAt: null,
+        headline: null,
+        stateChangedAt: "2026-12-20T10:00:00.000Z",
+        contextUsedPercent: null,
+        role: null,
+      },
+    ],
+    ended: [],
+  },
+};
+
+/** Answers the agents view `fake` was asked for with one agent. */
+function listOneAgent(fake: ReturnType<typeof fakeSubjects>) {
+  const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
+  for (const { sub } of opened) act(() => fake.view(sub, ONE_AGENT));
 }
 
 describe("the shell", () => {
@@ -199,6 +240,27 @@ describe("the shell's top bar", () => {
     });
     const all = ["Tasks", "Go to", "Keys"];
     expect(found).toEqual([all, all, all, []]);
+  });
+
+  it("has the project switcher at every size, in the bar or at the head of the Fleet tab", () => {
+    const { container, fake } = openShell("/settings");
+    listOneAgent(fake);
+    const switchers = () =>
+      [...container.querySelectorAll(".project-switcher button")].map(
+        (button) => button.closest(".bz-shell-top, .bz-shell-rail")?.className,
+      );
+    const found = [1280, 1000, 700].map((width) => {
+      act(() => resize(width, 844));
+      return switchers();
+    });
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    expect([...found, switchers()]).toEqual([
+      ["bz-shell-top"],
+      ["bz-shell-top"],
+      ["bz-shell-top"],
+      ["bz-shell-rail"],
+    ]);
   });
 
   it("leaves the rail beside the centre only Needs you", () => {
@@ -448,33 +510,6 @@ function pick(label: string) {
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
-/** The fleet view's body with one agent live. */
-const ONE_AGENT = {
-  fields: { liveCount: 1, endedCount: 0 },
-  lists: {
-    groups: [],
-    agents: [
-      {
-        id: wireId("agent", 1),
-        label: "lark-3",
-        name: "lark-3",
-        project: "lark",
-        harness: "claude-code",
-        state: "running",
-        activity: null,
-        needsYou: false,
-        shells: { total: 0, busy: 0 },
-        startOverdueAt: null,
-        headline: null,
-        stateChangedAt: "2026-12-20T10:00:00.000Z",
-        contextUsedPercent: null,
-        role: null,
-      },
-    ],
-    ended: [],
-  },
-};
-
 describe("the shell's keys", () => {
   it("goes to Needs you on Mod+I", () => {
     openShell("/tasks");
@@ -563,8 +598,7 @@ describe("the shell's keys", () => {
     resize(1280, 800);
     const { fake } = openShell("/tasks");
     chord("KeyB", "B");
-    const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
-    for (const { sub } of opened) act(() => fake.view(sub, ONE_AGENT));
+    listOneAgent(fake);
     chord("ArrowDown", "ArrowDown");
     expect(window.location.pathname).toBe(`/agents/${wireId("agent", 1)}`);
   });

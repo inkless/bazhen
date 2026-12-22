@@ -34,6 +34,8 @@ import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { NOTHING_SERVED } from "./keys/bindings.ts";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
+import { ProjectsProvider } from "./project.tsx";
+import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
@@ -119,20 +121,24 @@ function useHintFor() {
 }
 
 /**
- * What the rail holds: the way to Needs you, with its count; `tasks`, the way there where
- * no top bar has it; and the app's `lists`, which scroll, `head` in the first one's head.
+ * What the rail holds: the way to Needs you, with its count; `projects` and `tasks`, the
+ * switcher and the way to Tasks where no top bar has them; and the app's `lists`, which scroll,
+ * `head` in the first one's head.
  */
 function RailBody({
   lists,
+  projects,
   tasks,
   head,
 }: {
   lists: ReactNode;
+  projects?: ReactNode;
   tasks?: ReactNode;
   head?: ReactNode;
 }) {
   return (
     <>
+      {projects}
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
@@ -186,13 +192,14 @@ interface TopBarProps {
   readonly openKeys: () => void;
 }
 
-/** The bar over the regions, at every size but compact: the ways to Tasks, Go to and the keys. */
+/** The bar over the regions, at every size but compact: the project, Tasks, Go to and the keys. */
 function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       <Mark />
       <span className="bz-shell-name">bazhen</span>
+      <ProjectSwitcher opensAgent />
       <TasksLink />
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
         Go to
@@ -257,8 +264,10 @@ export function Shell({ screens, rail, reload = reloadPage }: ShellProps) {
     <OverlayRoot container={OVERLAYS}>
       <ToastsProvider>
         <AppKeysProvider served={served}>
-          <AgentKeys />
-          <Frame screens={screens} rail={rail} reload={reload} />
+          <ProjectsProvider>
+            <AgentKeys />
+            <Frame screens={screens} rail={rail} reload={reload} />
+          </ProjectsProvider>
         </AppKeysProvider>
       </ToastsProvider>
     </OverlayRoot>
@@ -584,6 +593,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
             >
               <RailBody
                 lists={rail}
+                projects={<ProjectSwitcher opensAgent={false} />}
                 tasks={
                   <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
                     Tasks

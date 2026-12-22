@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
+import { RailLists } from "../../shell/RailLists.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { NOW, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
@@ -23,9 +25,16 @@ function type(field: HTMLInputElement | null, text: string) {
   field?.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** A button that makes `fern` the current project, outside the rail's lists. */
+const PickFern = () => {
+  const { pick } = useProjects();
+  return createElement("button", { onClick: () => pick("group_fern") }, "Pick fern");
+};
+
 function rail(answer?: (path: string) => unknown) {
   const page = mount(answer);
-  page.render(createElement(RailFleet, { now: NOW }));
+  const lists = createElement(RailLists, null, createElement(RailFleet, { now: NOW }));
+  page.render(createElement(ProjectsProvider, null, lists, createElement(PickFern)));
   /** The subscriptions opened of `view`, each with its args. */
   const opens = (view: string) =>
     page.fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s] : []));
@@ -41,8 +50,18 @@ function rail(answer?: (path: string) => unknown) {
   const titles = () =>
     [...page.element.querySelectorAll(".agent-line-title")].map((e) => e.textContent);
   const buttons = () =>
-    [...page.element.querySelectorAll("button:not(.agent-line-open)")].map((e) => e.textContent);
-  return { ...page, opens, acts, sub, press, titles, buttons };
+    [...page.element.querySelectorAll(".fleet-list button:not(.agent-line-open)")].map(
+      (e) => e.textContent,
+    );
+  /** Moves a mouse over the rail's lists. */
+  const point = () =>
+    act(
+      () =>
+        void page.element
+          .querySelector(".bz-shell-fleet")
+          ?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })),
+    );
+  return { ...page, opens, acts, sub, press, titles, buttons, point };
 }
 
 /** `n` ended agents, "lark-1" first. */
@@ -70,6 +89,43 @@ describe("RailFleet", () => {
     expect([before, titles()]).toEqual([
       ["lark-2", "lark-1"],
       ["lark-2", "Merge the log"],
+    ]);
+  });
+
+  it("lists only the current project's agents, and draws another's as it is picked", async () => {
+    const { fake, sub, press, titles, element } = rail();
+    const fern = wireAgent(3, { label: "fern-3", project: "fern" });
+    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), fern, wireAgent(2)])));
+    const head = () => element.querySelector(".fleet-list-head")?.textContent;
+    const seen = [head(), titles()];
+    await press("Pick fern");
+    expect([...seen, head(), titles()]).toEqual([
+      "lark2 agents",
+      ["lark-1", "lark-2"],
+      "fern1 agent",
+      ["fern-3"],
+    ]);
+  });
+
+  it("holds no order for a change in another project, and drops what it held as one is picked", async () => {
+    const { fake, sub, press, titles, buttons, point } = rail();
+    const [one, two] = [wireAgent(1), wireAgent(2)];
+    const three = wireAgent(3, { label: "fern-3", project: "fern" });
+    const four = wireAgent(4, { label: "fern-4", project: "fern" });
+    const show = (...agents: (typeof one)[]) =>
+      act(() => fake.view(sub("agents"), fleetBody(agents)));
+    show(one, two, three);
+    point();
+    show(one, two, four, three);
+    const seen = [buttons()];
+    show(two, one, four, three);
+    seen.push(buttons());
+    await press("Pick fern");
+    expect([...seen, titles(), buttons()]).toEqual([
+      [],
+      ["1 update held while you look · Re-sort"],
+      ["fern-4", "fern-3"],
+      [],
     ]);
   });
 

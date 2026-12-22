@@ -228,8 +228,9 @@ export type Override = {
 type Restriction = ["error", { patterns: Pattern[] }];
 
 const STORAGES = ["localStorage", "sessionStorage"];
-/** The one module in the web app that reaches the browser's storage. */
+/** The one module in each web app that reaches the browser's storage. */
 export const DEVICE_STORAGE = "apps/poc/src/storage.ts";
+export const WEB_APP_DEVICE_STORAGE = "apps/web/src/host/device-storage.ts";
 
 const WEB_APP_SOURCES = "apps/web/src";
 /** The web's source: what the page runs, its apps' and its design system's. */
@@ -237,7 +238,7 @@ const WEB_SOURCES = ["apps/poc/src", WEB_APP_SOURCES, "packages/web-ui/src"];
 const STORAGE_WHY =
   "with site data blocked, even reading it throws, and a throw while rendering takes the whole page down.";
 const STORAGE_MESSAGE = `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: ${STORAGE_WHY}`;
-const WEB_APP_STORAGE_MESSAGE = `${WEB_APP_SOURCES} reaches storage only through one device-storage module of its own: ${STORAGE_WHY}`;
+const WEB_APP_STORAGE_MESSAGE = `Reach storage only through the host's storage, which ${WEB_APP_DEVICE_STORAGE} makes: ${STORAGE_WHY}`;
 
 /** The window's size, and the desktop app's bridge, as globals and as properties of anything. */
 const SIZE_GLOBALS = [
@@ -572,7 +573,7 @@ function overrides(): Override[] {
       ];
     }),
     {
-      files: [DEVICE_STORAGE],
+      files: [DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE],
       rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
     },
     // The window's size only where the app decides layout; the files that may read it come after.

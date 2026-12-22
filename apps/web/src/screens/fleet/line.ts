@@ -17,8 +17,8 @@ export type FleetLine = Pick<
 /** An agent's state, or that it has ended with how not known yet. */
 export type LineState = AgentState | "ended";
 
-/** A line with what renaming its agent needs. */
-export type FleetRow = FleetLine & Pick<AgentListRow, "name" | "harness">;
+/** A line with its agent's project, and what renaming it needs. */
+export type FleetRow = FleetLine & Pick<AgentListRow, "name" | "harness" | "project">;
 
 export type Lamped = { lamp: LampState; word: string };
 

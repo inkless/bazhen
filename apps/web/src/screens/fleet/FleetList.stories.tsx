@@ -13,8 +13,9 @@ const ENDED = { count: 0, asked: 0, lines: [], loading: false, problem: null, on
 
 const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
   <FleetList
-    groups={[{ id: "lark", project: "lark", agentIds: agents.map(({ id }) => id) }]}
+    project="lark"
     agents={agents}
+    read={agents.length}
     liveCount={agents.length}
     ended={ENDED}
     titles={TITLES}
