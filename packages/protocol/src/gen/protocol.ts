@@ -963,7 +963,7 @@ export type ShellPage = z.infer<typeof ShellPage>;
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });
 export type StateSnapshot = z.infer<typeof StateSnapshot>;
 
-export const WaitResponse = z.object({ agent: Agent.optional(), replyId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), said: z.string(), shell: Shell.optional(), task: Task.optional(), verdict: WaitVerdict });
+export const WaitResponse = z.object({ agent: Agent.optional(), replyId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), said: z.string(), shell: Shell.optional(), verdict: WaitVerdict });
 export type WaitResponse = z.infer<typeof WaitResponse>;
 
 export const AgentPage = z.object({ fields: AgentPageFields, lists: AgentPageLists });

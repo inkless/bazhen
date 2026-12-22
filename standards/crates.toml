@@ -454,16 +454,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 ]
 "bazhen-core".why = """\
   tasks, assignments and the built-in roles' rules, which move to the work layer"""
-"bazhen-daemon".names = [
-  "assignment",
-  "HANDOFF",
-  "Handoff",
-  "notebook",
-  "project",
-  "role",
-  "task",
-  "tasks",
-]
+"bazhen-daemon".names = ["assignment", "HANDOFF", "Handoff", "notebook", "project", "role", "tasks"]
 "bazhen-daemon".why = """\
   task commands and their mail, delegation, escalation, handoffs, the fleet prompt, roles and an \
   agent's project, which move to the work layer"""
@@ -520,7 +511,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "single_per_task",
   "subtasks",
   "Task",
-  "task",
   "TASK_BRIEF_MAX_CHARS",
   "task_events",
   "task_id",

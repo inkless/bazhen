@@ -11,7 +11,6 @@ use serde_json::{Map, Value};
 use crate::agents::Agent;
 use crate::ids::{AgentId, MessageId, TaskId, TerminalId};
 use crate::shells::Shell;
-use crate::tasks::Task;
 
 /// What an agent is waited on to be: a lifecycle state; `ended`, closed or failed; `ready`, its
 /// harness up, as `running` says; or `idle`, its harness reporting an ended turn that came after
@@ -422,8 +421,8 @@ pub enum WaitVerdict {
 }
 
 /// Where the condition stands, `said` as one line for a person, with what it is on as the
-/// caller's `/v1/state` shows it: the agent (for a reply, its message's recipient), the shell or
-/// the task.
+/// caller's `/v1/state` shows it: the agent (for a reply, its message's recipient) or the shell.
+/// A layer's wait carries neither: its subject's id is in `said`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "WaitResponse", rename_all = "camelCase")]
@@ -436,9 +435,6 @@ pub struct WaitResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "Shell"))]
     pub shell: Option<Shell>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "Task"))]
-    pub task: Option<Task>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "MessageId"))]
     pub reply_id: Option<MessageId>,

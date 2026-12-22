@@ -352,14 +352,13 @@ fn layer_answer(
     judged: Result<LayerJudged, WaitRefused>,
     unknown: bool,
 ) -> Result<Judged<WaitResponse>, Unjudged> {
-    let answer = |done, verdict, said: String, task| Judged {
+    let answer = |done, verdict, said: String| Judged {
         done,
         value: WaitResponse {
             verdict,
             said,
             agent: None,
             shell: None,
-            task,
             reply_id: None,
         },
     };
@@ -371,7 +370,6 @@ fn layer_answer(
             said,
             subject,
             named,
-            task,
         }) => {
             if subject
                 .as_deref()
@@ -386,9 +384,9 @@ fn layer_answer(
                 (subject, _) => format!("{}: {said}", subject.unwrap_or(on)),
             };
             Ok(match verdict {
-                LayerVerdict::Met => answer(true, WaitVerdict::Met, said, task),
-                LayerVerdict::Never => answer(true, WaitVerdict::Never, said, task),
-                LayerVerdict::Pending => answer(false, WaitVerdict::Pending, said, task),
+                LayerVerdict::Met => answer(true, WaitVerdict::Met, said),
+                LayerVerdict::Never => answer(true, WaitVerdict::Never, said),
+                LayerVerdict::Pending => answer(false, WaitVerdict::Pending, said),
             })
         }
         Err(WaitRefused::Invalid(said)) => {
@@ -400,12 +398,9 @@ fn layer_answer(
         Err(WaitRefused::Unknown(said)) if unknown => {
             refused(StatusCode::NOT_FOUND, ErrorCode::NotFound, said)
         }
-        Err(WaitRefused::Unknown(said)) => Ok(answer(
-            true,
-            WaitVerdict::Never,
-            format!("{on}: {said}"),
-            None,
-        )),
+        Err(WaitRefused::Unknown(said)) => {
+            Ok(answer(true, WaitVerdict::Never, format!("{on}: {said}")))
+        }
         Err(WaitRefused::Failed(said)) => Err(Unjudged::Failed(format!("{on}: {said}"))),
     }
 }

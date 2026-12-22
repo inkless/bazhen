@@ -627,50 +627,22 @@
     "name": "example 9",
     "wire": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
-      }
+      "said": "t is open"
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
-      }
+      "said": "t is open"
     }
   },
   {
     "name": "example 10",
     "wire": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     }
   },
   {
@@ -4515,75 +4487,33 @@
     "name": "task.state = \"open\"",
     "wire": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     }
   },
   {
     "name": "task.state = \"done\"",
     "wire": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     }
   },
   {
     "name": "task.state = \"cancelled\"",
     "wire": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "cancelled",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "cancelled",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     }
   },
   {
@@ -5324,18 +5254,6 @@
     "wire": {
       "verdict": "pending",
       "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "fieldFromANewerDaemon": {
-          "any": [
-            1
-          ]
-        }
-      },
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -5344,14 +5262,7 @@
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "title": "t",
-        "state": "open",
-        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
-      }
+      "said": "t is open"
     }
   },
   {
@@ -5359,18 +5270,6 @@
     "wire": {
       "verdict": "pending",
       "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null,
-        "fieldFromANewerDaemon": {
-          "any": [
-            1
-          ]
-        }
-      },
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -5379,14 +5278,7 @@
     },
     "parsed": {
       "verdict": "pending",
-      "said": "t is open",
-      "task": {
-        "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-        "title": "t",
-        "state": "done",
-        "ownerAgentId": null,
-        "parentTaskId": null
-      }
+      "said": "t is open"
     }
   },
   {
