@@ -493,7 +493,7 @@ impl AttentionKind {
     ];
 
     /// The kinds the core raises: every known kind but `escalation` and `task_done`, which the
-    /// work layer raises, and which the wire keeps until the core drops them.
+    /// work layer raises, and which leave the wire with the POC.
     pub const CORE: [Self; 5] = [
         Self::Approval,
         Self::Question,
