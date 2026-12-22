@@ -4,6 +4,7 @@ import type { Browser, Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, terminalGrid, test } from "./page.ts";
+import { closeOpenedShells, input, shell } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
 // The new app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
@@ -11,55 +12,14 @@ import { routeStreams } from "./streams.ts";
 
 const WORK = workDir();
 const PROBE = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
-/** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
-const PROMPT = /[$#%>][\s\u00a0]*$/m;
 /** The device every test's browser is paired as. */
 const DRIVEN = /^Driven from e2e · \d+×\d+$/;
 
 const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 const well = (page: Page) => page.locator(".terminal-well");
-const input = (page: Page) => page.getByRole("textbox", { name: "Terminal input" });
 const size = (page: Page) => page.locator(".terminal-size");
 
-/**
- * Posts to the daemon's API, and answers its body. It sends the page's Origin, as a browser does: a
- * paired browser's action without one is refused.
- */
-async function post(page: Page, path: string, body: object): Promise<object> {
-  const res = await page.request.post(appPage(path), {
-    headers: { origin: new URL(appPage()).origin },
-    data: { idempotencyKey: crypto.randomUUID(), ...body },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
-  return Object(await res.json());
-}
-
-/** The shells this file opened, closed after each test so the run's other suites see their own. */
-const opened: string[] = [];
-
-test.afterEach(async ({ page }) => {
-  const state: unknown = await (await page.request.get("/v1/state")).json();
-  const listed: unknown = Reflect.get(Object(state), "shells");
-  const mine = opened.splice(0);
-  for (const found of Array.isArray(listed) ? listed : []) {
-    const id = String(Reflect.get(Object(found), "id"));
-    if (!mine.includes(id)) continue;
-    await post(page, `/v1/shells/${id}/close`, {
-      generation: Reflect.get(Object(found), "generation"),
-      confirmBusy: true,
-    });
-  }
-});
-
-/** Opens the page of a new shell in the work directory, focuses its terminal, and answers its id. */
-async function shell(page: Page): Promise<string> {
-  const id = String(Reflect.get(await post(page, "/v1/shells", { cwd: WORK }), "terminalId"));
-  opened.push(id);
-  await page.goto(appPage(`/shells/${id}`));
-  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
-  await input(page).focus();
-  return id;
-}
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 async function run(page: Page, line: string): Promise<void> {
   await page.keyboard.type(line);
