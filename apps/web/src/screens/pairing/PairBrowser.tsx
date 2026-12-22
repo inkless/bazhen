@@ -1,12 +1,17 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 import { useAppViewport } from "../../shell/app-viewport.ts";
+import { useConnection } from "../../subjects/connection.ts";
 import { usePairing } from "../../subjects/pairing.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import "./pairing.css";
 
 /** The most the daemon takes of each field (`PairRequest`). */
 const LONGEST = { code: 32, name: 64 };
+
+/** Said by a form drawn again after its code was taken, as another code alone would go the same way. */
+const STILL_REFUSED =
+  "Bazhen took that code but still refuses this browser. Check that the browser keeps cookies for this address before you use another code.";
 
 /** Why the daemon didn't pair this browser, in words that say what to do next. */
 function whyNot(error: unknown): ReactNode {
@@ -34,11 +39,13 @@ function whyNot(error: unknown): ReactNode {
 export function PairBrowser() {
   useAppViewport();
   const pair = usePairing();
+  const { stillRefused } = useConnection();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<ReactNode>(null);
   const [pending, setPending] = useState(false);
   const id = useId();
+  const said = problem ?? (stillRefused && !pending ? STILL_REFUSED : null);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -68,7 +75,8 @@ export function PairBrowser() {
             required
             maxLength={LONGEST.code}
             readOnly={pending}
-            aria-describedby={problem === null ? undefined : `${id}-problem`}
+            aria-invalid={problem !== null}
+            aria-describedby={said === null ? undefined : `${id}-problem`}
             autoComplete="one-time-code"
             autoCapitalize="characters"
             autoCorrect="off"
@@ -87,9 +95,9 @@ export function PairBrowser() {
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        {problem !== null && (
+        {said !== null && (
           <p id={`${id}-problem`} className="pairing-problem" role="alert">
-            {problem}
+            {said}
           </p>
         )}
         <Button type="submit" variant="primary" isPending={pending}>

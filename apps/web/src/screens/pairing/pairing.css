@@ -43,6 +43,7 @@
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
   font-variant-ligatures: none;
+  white-space: nowrap;
 }
 
 .pairing-field {

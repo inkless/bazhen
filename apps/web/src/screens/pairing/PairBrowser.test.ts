@@ -21,10 +21,14 @@ function open(answer: () => unknown = () => PAIRED) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   act(() => root.render(createElement(fake.Provide, null, createElement(PairBrowser))));
-  return () => fake.sent.flatMap((sent) => (sent.type === "pair" ? [sent.body] : []));
+  const asked = () => fake.sent.flatMap((sent) => (sent.type === "pair" ? [sent.body] : []));
+  return { fake, asked };
 }
 
 const fields = () => [...document.querySelectorAll("input")];
+
+/** Whether the code field is marked wrong. */
+const marked = () => fields()[0]?.getAttribute("aria-invalid");
 
 /** Types `values` in the form's fields, in order, and submits it, letting the answer land. */
 async function submit(...values: string[]) {
@@ -52,11 +56,14 @@ const refuse = (code: string | null) => () => {
   throw Object.assign(new Error(WORDS), { problem: { code } });
 };
 
+const STILL_REFUSED =
+  "Bazhen took that code but still refuses this browser. Check that the browser keeps cookies for this address before you use another code.";
+
 const problem = () => document.querySelector("[role=alert]")?.textContent;
 
 describe("the pairing form", () => {
   it("sends the code and the device's name, leaving a blank name to the daemon", async () => {
-    const asked = open();
+    const { asked } = open();
     await submit("abcd-efgh", " Phone ");
     await submit("abcd-efgh", " ");
     expect(asked()).toEqual([{ code: "abcd-efgh", name: "Phone" }, { code: "abcd-efgh" }]);
@@ -84,8 +91,23 @@ describe("the pairing form", () => {
     expect(problem()).toBe(WORDS);
   });
 
+  it("marks the code wrong while it says why, and not before", async () => {
+    open(refuse("pairing_failed"));
+    const before = marked();
+    await submit("WRONG");
+    expect([before, marked()]).toEqual(["false", "true"]);
+  });
+
+  it("says a code was taken yet the browser is still refused, though drawn anew since", async () => {
+    const { fake } = open();
+    act(() => fake.unpair());
+    act(() => fake.pair());
+    act(() => fake.unpair());
+    expect(problem()).toBe(STILL_REFUSED);
+  });
+
   it("sends a code once while its answer is awaited", async () => {
-    const asked = open(() => new Promise(() => undefined));
+    const { asked } = open(() => new Promise(() => undefined));
     await submit("ABCD-EFGH");
     await submit("ABCD-EFGH");
     expect(asked()).toHaveLength(1);

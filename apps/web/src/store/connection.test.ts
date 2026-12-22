@@ -15,7 +15,11 @@ function steps(...say: ((fake: Fake) => void)[]) {
   return seen;
 }
 
-const at = (link: string, anotherBuild = false) => ({ link, anotherBuild });
+const at = (link: string, anotherBuild = false) => ({
+  link,
+  stillRefused: false,
+  anotherBuild,
+});
 
 describe("createConnection", () => {
   it("is connecting until the client first says, and unreached, not down, until it is first up", () => {
@@ -53,6 +57,26 @@ describe("createConnection", () => {
     expect([steps(...paired, (f) => f.up()), steps(...paired, (f) => f.down())]).toEqual([
       [at("up"), at("unpaired"), at("connecting"), at("up")],
       [at("up"), at("unpaired"), at("connecting"), at("unreached")],
+    ]);
+  });
+
+  it("says a browser is still refused when it paired and no socket opened since, until one does", () => {
+    const seen = steps(
+      (f) => f.unpair(),
+      (f) => f.pair(),
+      (f) => f.down(),
+      (f) => f.unpair(),
+      (f) => f.up(),
+      (f) => f.unpair(),
+    );
+    expect(seen.map(({ link, stillRefused }) => [link, stillRefused])).toEqual([
+      ["up", false],
+      ["unpaired", false],
+      ["connecting", false],
+      ["unreached", false],
+      ["unpaired", true],
+      ["up", false],
+      ["unpaired", false],
     ]);
   });
 
