@@ -7,13 +7,26 @@ import {
   type ShellActions,
   useCloseTimes,
   useShellActions,
+  useShellTries,
 } from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
-import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer } from "./standing.ts";
+import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 
 /** A shell, listed or open, as its offers act on it. */
-export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label" | "cwd"> & SeenShell;
+export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label"> & SeenShell;
+
+/** Says Try again found the shell no longer as the person saw it, so nothing was opened. */
+const CHANGED = Symbol("changed");
+
+/** The folder to try `shell` again in, if it is still the failed shell the person saw. */
+async function folderToRetry(actions: ShellActions, shell: OfferedShell): Promise<string> {
+  const read = await actions.read(shell.id);
+  const facts = { ...read, needsRestart: read.needsRestart !== null };
+  const { offers } = shellStanding(facts, Date.now());
+  if (read.generation !== shell.generation || !offers.includes("try-again")) throw CHANGED;
+  return read.cwd;
+}
 
 /** Asks the daemon for `offer` on `shell`. */
 async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer, key: string) {
@@ -29,61 +42,60 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
     case "restart-and-type":
       return goTo(await actions.restart(shell, key, offer === "restart-and-type"));
     case "try-again":
-      // Only the open shell's page offers this: its folder is whole, where a list row's may not be.
-      return goTo(await actions.open(key, shell.cwd));
+      // Never a row's folder: a list may cut it, which would name another folder.
+      return goTo(await actions.open(key, await folderToRetry(actions, shell)));
   }
 }
 
 /** Whether a close was taken, but nothing yet proves the shell ended: its row goes on to say so. */
 const unconfirmed = (error: unknown) => refusalOf(error).code === "server_unconfirmed";
 
-/** One try on a shell: in flight until `settled`, and then pending until the shell's row changes. */
-type Try = { shell: OfferedShell; state: "flying" | "landed" | "refused"; toast?: string };
-
 /**
- * Acts on the shells of a list, or on the open one, each once at a time. It gives the shells with
- * an action pending, when this page sent each close, and what to call on a press. A refusal is said
- * in a toast that stays until it is tried again, under the same key, or its shell goes while this
- * is drawn: one refused after the person has left its page is still theirs to read.
+ * Acts on the shells of a list, or on the open one, each once at a time wherever it is drawn. It
+ * gives the shells with an action pending, when this page sent each close, and what to call on a
+ * press. A refusal is said in a toast that stays until it is tried again, under the same key, or
+ * its shell goes while this is drawn: one refused after the person has left its page is still
+ * theirs to read.
  */
 export function useOffers(shells: readonly OfferedShell[]) {
   const actions = useShellActions();
   const { show, close } = useToast();
-  const [tries, setTries] = useState<ReadonlyMap<string, Try>>(new Map());
+  const { tries, take, land, drop } = useShellTries();
+  const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const { closedAt, keep, forget } = useCloseTimes();
-  const latest = useRef({ shells, tries });
+  const latest = useRef({ shells, said });
   useEffect(() => {
-    latest.current = { shells, tries };
-    for (const [id, { toast }] of tries) {
-      if (toast !== undefined && !shells.some((shell) => shell.id === id)) close(toast);
+    latest.current = { shells, said };
+    for (const [id, toast] of said) {
+      if (!shells.some((shell) => shell.id === id)) close(toast);
     }
-  }, [shells, tries, close]);
+  }, [shells, said, close]);
 
-  const flying = useRef(new Set<string>());
   const begin = useCallback(
     function start(shell: OfferedShell, offer: ShellOffer, key: string) {
       const { id, label } = shell;
-      if (flying.current.has(id)) return;
-      flying.current.add(id);
-      const settle = (next: Try) => {
-        if (next.state !== "flying") flying.current.delete(id);
-        setTries((all) => new Map(all).set(id, next));
-      };
-      const before = latest.current.tries.get(id)?.toast;
+      if (!take(id, shell)) return;
+      const before = latest.current.said.get(id);
       if (before !== undefined) close(before);
-      settle({ shell, state: "flying" });
       // Kept from the send, as the shell reads as closing before its close is answered.
       if (offer === "force-close") keep(id, Date.now(), CLOSES_WITHIN_MS);
       ask(actions, shell, offer, key).then(
         () => {
-          settle({ shell, state: "landed" });
+          land(id);
           // The failed one goes only once there is another, so a refusal loses nothing.
           if (offer === "try-again") start(shell, "dismiss", actions.newKey());
           if (offer === "force-close") show(`${label} was closed. Its start slot is free.`);
         },
         (error: unknown) => {
+          if (error === CHANGED) {
+            land(id);
+            show(`${label} was already restarted or changed, so no new shell was opened.`, {
+              failure: true,
+            });
+            return;
+          }
           if (offer === "force-close" && unconfirmed(error)) {
-            settle({ shell, state: "landed" });
+            land(id);
             return;
           }
           if (offer === "force-close") {
@@ -100,17 +112,21 @@ export function useOffers(shells: readonly OfferedShell[]) {
               },
             },
           });
-          settle({ shell, state: "refused", toast });
+          drop(id);
+          setSaid((all) => new Map(all).set(id, toast));
         },
       );
     },
-    [actions, show, close, keep, forget],
+    [actions, show, close, keep, forget, take, land, drop],
   );
 
   const pending = new Set(
-    [...tries].flatMap(([id, { shell, state }]) =>
-      state === "flying" || (state === "landed" && shells.includes(shell)) ? [id] : [],
-    ),
+    shells.flatMap(({ id, state, generation }) => {
+      const taken = tries.get(id);
+      if (taken === undefined) return [];
+      const unchanged = taken.seen.state === state && taken.seen.generation === generation;
+      return taken.flying || unchanged ? [id] : [];
+    }),
   );
   const onOffer = useCallback(
     (id: string, offer: ShellOffer) => {

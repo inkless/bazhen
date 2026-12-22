@@ -4,7 +4,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
-import { shellRow } from "./shells.fixture.ts";
+import { RailShells } from "./RailShells.tsx";
+import { ShellPage } from "./ShellPage.tsx";
+import {
+  NOW,
+  shellBody,
+  shellRead,
+  shellRow,
+  shellsBody,
+  wireId,
+  wireShell,
+} from "./shells.fixture.ts";
 import type { ShellOffer } from "./standing.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -44,10 +54,16 @@ function offering(row: OfferedShell, answer: (path: string) => unknown = done) {
   const press = (offer: ShellOffer) => act(async () => seen.at(-1)?.onOffer("s1", offer));
   const posts = () =>
     page.fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body, s.key]] : []));
+  /** Each read and action, in the order sent. */
+  const sent = () =>
+    page.fake.sent.flatMap((s) =>
+      s.type === "get" || s.type === "act" ? [`${s.type} ${s.path}`] : [],
+    );
   return {
     show,
     press,
     posts,
+    sent,
     pending: () => seen.at(-1)?.pending.has("s1"),
     last: () => seen.at(-1),
   };
@@ -63,6 +79,14 @@ const retry = () =>
       .find((b) => b.textContent === "Try again")
       ?.click();
   });
+
+/** Presses Try again in the part of the screen `where` names. */
+const tryIn = (where: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLButtonElement>(`${where} button`)]
+      .find((b) => b.textContent === "Try again")
+      ?.click(),
+  );
 
 describe("useOffers", () => {
   it("dismisses by force only a shell that is closing", async () => {
@@ -95,7 +119,8 @@ describe("useOffers", () => {
 
   it("dismisses a failed shell only once another is open in its folder", async () => {
     const opened = Promise.withResolvers<unknown>();
-    const { press, posts } = offering(shell("failed"), answers(opened.promise, done()));
+    const read = shellRead({ cwd: "/srv" });
+    const { press, posts } = offering(shell("failed"), answers(read, opened.promise, done()));
     await press("try-again");
     const before = posts().map(([path, body]) => [path, body]);
     await act(async () => opened.resolve(done()));
@@ -103,6 +128,77 @@ describe("useOffers", () => {
       [["/v1/shells", { cwd: "/srv" }]],
       ["/v1/shells", "/v1/shells/s1/close"],
     ]);
+  });
+
+  it("opens in the folder the daemon holds, and dismisses the generation the person saw", async () => {
+    const read = shellRead({ cwd: "/srv/whole" });
+    const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
+    await press("try-again");
+    expect(posts().map(([path, body]) => [path, body])).toEqual([
+      ["/v1/shells", { cwd: "/srv/whole" }],
+      ["/v1/shells/s1/close", { generation: 3 }],
+    ]);
+  });
+
+  it("is pending from Try again until the shell opens, and takes no second press", async () => {
+    const read = Promise.withResolvers<unknown>();
+    const opened = Promise.withResolvers<unknown>();
+    const replies = answers(read.promise, opened.promise, done());
+    const { press, sent, pending } = offering(shell("failed"), replies);
+    await press("try-again");
+    await press("try-again");
+    const reading = [pending(), sent().length];
+    await act(async () => read.resolve(shellRead()));
+    await press("try-again");
+    expect([reading, pending(), sent()]).toEqual([
+      [true, 1],
+      true,
+      ["get /v1/views/shell?id=s1", "act /v1/shells"],
+    ]);
+  });
+
+  it.each([
+    ["is refused", () => refused("not_found", "The shell is gone.")],
+    ["holds no shell", () => ({ at: 1, body: { fields: {}, lists: { shell: [] } } })],
+  ])("opens nothing when the folder's read %s, and tries under the same key", async (_, failed) => {
+    const replies = [failed, () => shellRead(), done, done];
+    const { press, posts } = offering(shell("failed"), () => replies.shift()?.());
+    await press("try-again");
+    const before = [posts().length, toasts()];
+    await retry();
+    expect([before, posts()[0]?.[2]]).toEqual([
+      [0, [expect.stringContaining("Try again didn't go through for larkspur.")]],
+      "key-1",
+    ]);
+  });
+
+  it.each([
+    ["a newer generation", { generation: 4 }],
+    ["it running", { state: "running", started: true }],
+  ] as const)("opens and dismisses nothing when the read shows %s", async (_, now) => {
+    const { show, press, posts, pending } = offering(shell("failed"), answers(shellRead(now)));
+    await press("try-again");
+    const before = [posts(), toasts(), pending()];
+    show([shell("running")]);
+    expect([before, pending()]).toEqual([
+      [[], [expect.stringContaining("larkspur was already restarted or changed")], true],
+      false,
+    ]);
+  });
+
+  it("takes one Try again between the shell's page and the rail", async () => {
+    const read = Promise.withResolvers<unknown>();
+    const { fake, render } = mount(() => read.promise);
+    render([
+      createElement(RailShells, { key: "rail", now: NOW }),
+      createElement(ShellPage, { key: "page", id: wireId("term", 1), now: NOW }),
+    ]);
+    const failed = { state: "failed", started: false } as const;
+    act(() => fake.view(1, shellsBody([wireShell(1, failed)])));
+    act(() => fake.view(2, shellBody(1, failed)));
+    await tryIn(".shell-notice-offers");
+    await tryIn(".shell-line-notice");
+    expect(fake.sent.filter((s) => s.type === "get")).toHaveLength(1);
   });
 
   it("posts once for two presses, and stays pending until the row changes", async () => {

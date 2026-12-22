@@ -4,7 +4,7 @@ import { memo, useId, useMemo } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
-import { OFFER_LABELS, type ListOffer, shellStanding } from "./standing.ts";
+import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 import "./shells.css";
 
 export type ShellLineProps = {
@@ -15,7 +15,7 @@ export type ShellLineProps = {
   closedAt?: number | undefined;
   /** An action on it is on its way, so another can't be sent. */
   pending?: boolean;
-  onOffer: (id: string, offer: ListOffer) => void;
+  onOffer: (id: string, offer: ShellOffer) => void;
 };
 
 /** One shell in the rail: a link to it and, when it can't be used, why and what can be done. */
@@ -28,7 +28,6 @@ export const ShellLine = memo(function ShellLine({
 }: ShellLineProps) {
   const id = useId();
   const { lamp, word, notice, offers } = shellStanding(shell, now, closedAt);
-  const offered = offers.filter((offer) => offer !== "try-again");
   return (
     <>
       <div className="shell-line">
@@ -44,7 +43,7 @@ export const ShellLine = memo(function ShellLine({
       {notice !== null && (
         <div className="shell-line-notice" role="group" aria-labelledby={id}>
           <p>{notice}</p>
-          {offered.map((offer) => (
+          {offers.map((offer) => (
             <Button
               key={offer}
               size="sm"

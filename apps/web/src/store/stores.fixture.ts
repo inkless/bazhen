@@ -3,12 +3,14 @@ import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import type { Stores } from "./hooks.ts";
+import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
 
-/** What a fake client was asked: a view opened or closed, or an action posted. */
+/** What a fake client was asked: a view opened or closed, a path read, or an action posted. */
 export type Sent =
   | ({ type: "open" } & ViewRequest)
   | { type: "close"; sub: number }
+  | { type: "get"; path: string }
   | { type: "act"; path: string; body: object; key: string };
 
 /** What a fake client answers a view's open with: its body, or why it's gone. */
@@ -33,8 +35,8 @@ const say = (listeners: Set<() => void>) => () => {
 
 /**
  * Stores over a client with no daemon, for the tests and stories of what sits above them: the
- * client records what it's asked, and hands its listeners the frames a test makes. An action
- * answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
+ * client records what it's asked, and hands its listeners the frames a test makes. A read or an
+ * action answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
  * view opened is answered as the daemon would, after the open: a story can make no frames.
  * `startsUp` false makes a client whose socket hasn't opened yet as the stores are made.
  */
@@ -51,7 +53,12 @@ export function fakeStores(
   const builds = new Set<() => void>();
   let keys = 0;
   const client: Client = {
-    get: () => Promise.reject(new Error("the fake client reads nothing")),
+    get: (path, schema) => {
+      sent.push({ type: "get", path });
+      return Promise.resolve()
+        .then(() => reply(path))
+        .then((made) => schema.parse(made));
+    },
     act: (path, body, key, schema) => {
       sent.push({ type: "act", path, body, key });
       return Promise.resolve()
@@ -104,7 +111,14 @@ export function fakeStores(
     log,
   });
   const connection = createConnection(client);
-  const stores: Stores = { client, views, connection, closeTimes: createCloseTimes(), log };
+  const stores: Stores = {
+    client,
+    views,
+    connection,
+    closeTimes: createCloseTimes(),
+    shellTries: createShellTries(),
+    log,
+  };
 
   return {
     client,

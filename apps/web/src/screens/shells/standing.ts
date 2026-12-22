@@ -13,12 +13,6 @@ export type ShellFacts = Pick<
 /** Something the person can do about a shell that isn't running. */
 export type ShellOffer = "force-close" | "try-again" | "dismiss" | "restart" | "restart-and-type";
 
-/**
- * What a list offers. A row's folder is one to show, not one to open a shell in: it may be cut, or
- * have a character changed, so Try again could open a shell in another folder.
- */
-export type ListOffer = Exclude<ShellOffer, "try-again">;
-
 /** The words on each offer's button. */
 export const OFFER_LABELS: Readonly<Record<ShellOffer, string>> = {
   "force-close": "Force close",

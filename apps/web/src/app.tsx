@@ -13,6 +13,7 @@ import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
+import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
@@ -64,7 +65,14 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
-  const stores: Stores = { client, views, connection, closeTimes: createCloseTimes(), log };
+  const stores: Stores = {
+    client,
+    views,
+    connection,
+    closeTimes: createCloseTimes(),
+    shellTries: createShellTries(),
+    log,
+  };
   const Root = ({ children }: { children?: ReactNode }) => (
     <HostContext value={host}>
       <StoresContext value={stores}>

@@ -5,7 +5,7 @@ import { mounted } from "../needs-you/needs.fixture.ts";
 import { useRoute } from "../../shell/router.tsx";
 import { RailShells } from "./RailShells.tsx";
 import { ShellPage } from "./ShellPage.tsx";
-import { NOW, ago, shellBody, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
+import { NOW, ago, shellBody, shellRead, shellsBody, wireId, wireShell } from "./shells.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -94,7 +94,7 @@ describe("ShellPage", () => {
   });
 
   it("keeps the word of a refused dismiss as it goes to the shell Try again opened", async () => {
-    const replies = [done(), Promise.reject(new Error("away")), done()];
+    const replies = [shellRead(), done(), Promise.reject(new Error("away")), done()];
     const { fake, posts } = page(() => replies.shift());
     act(() => fake.view(1, shellBody(1, { state: "failed", started: false })));
     await press("Try again");

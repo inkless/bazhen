@@ -114,9 +114,9 @@ describe("ShellList", () => {
     ]);
   });
 
-  it("offers no Try again, as a row's folder is only one to show", () => {
-    const { container } = draw([shellRow("a", { state: "failed" })]);
-    const offered = [...container.querySelectorAll(".shell-line-notice button")];
-    expect(offered.map((button) => button.textContent)).toEqual(["Dismiss"]);
+  it("offers Try again on a failed shell", () => {
+    const { asked, press } = draw([shellRow("a", { state: "failed" })]);
+    press("Try again");
+    expect(asked).toEqual([["a", "try-again"]]);
   });
 });
