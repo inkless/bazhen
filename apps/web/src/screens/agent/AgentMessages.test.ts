@@ -21,4 +21,15 @@ describe("AgentMessages", () => {
       ["Agent messages 14 · last 30s", ["From lark-lead30s", "To lark-rev10mNot accepted"]],
     ]);
   });
+
+  it("counts what it can't list, and says no time it can't read", () => {
+    const undated = MESSAGES.map((message) => ({ ...message, at: "soon" }));
+    const said = [[], undated].map(
+      (messages) =>
+        draw(AgentMessages, { messages, count: 14, now: NOW }).box.querySelector(
+          ".agent-messages-toggle",
+        )?.textContent,
+    );
+    expect(said).toEqual(["Agent messages 14", "Agent messages 14"]);
+  });
 });

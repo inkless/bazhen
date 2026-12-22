@@ -17,7 +17,7 @@ describe("AgentHead", () => {
     const agent = agentSummary();
     const said = [null, "Driven from Ada's phone"].map(
       (driven) =>
-        draw(AgentHead, { agent, driven }).box.querySelector(".agent-head-driven")?.textContent,
+        draw(AgentHead, { agent, driven }).box.querySelector(".terminal-head-driven")?.textContent,
     );
     expect(said).toEqual([undefined, "Driven from Ada's phone"]);
   });

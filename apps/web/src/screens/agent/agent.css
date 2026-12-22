@@ -1,56 +1,3 @@
-/* The mockup's terminal head: 48px, in the terminal's colours. */
-[data-terminal] .agent-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-10);
-  box-sizing: border-box;
-  block-size: 48px;
-  padding-inline: 14px var(--space-10);
-  border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
-  background: var(--color-terminal-head);
-  color: var(--color-terminal-text);
-}
-
-[data-terminal] .agent-head-name {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-terminal-bright);
-  font: var(--typography-body-bold);
-  letter-spacing: var(--typography-body-bold-letter-spacing);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Gives way before the name does. */
-[data-terminal] .agent-head-sub {
-  flex: 1 1000 0;
-  min-inline-size: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-terminal-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-terminal] .agent-head-driven {
-  flex: none;
-  color: var(--color-terminal-muted);
-  font: var(--typography-caption);
-  letter-spacing: var(--typography-caption-letter-spacing);
-  white-space: nowrap;
-}
-
-@media (width < 600px) {
-  [data-terminal] .agent-head {
-    gap: var(--space-6);
-  }
-}
-
 .agent-well[data-terminal] {
   display: flex;
   flex: 1;
@@ -126,8 +73,6 @@
   overflow-wrap: anywhere;
 }
 
-.agent-name,
-.agent-rename,
 .agent-actions {
   display: flex;
   flex-wrap: wrap;
@@ -140,30 +85,11 @@
   letter-spacing: var(--typography-body-bold-letter-spacing);
 }
 
-.agent-rename input {
-  box-sizing: border-box;
-  flex: 1 1 0;
-  min-inline-size: 110px;
-  max-inline-size: 240px;
-  block-size: var(--size-control);
-  font: var(--typography-code);
-  letter-spacing: var(--typography-code-letter-spacing);
-}
-
-.agent-rename-problem,
 .agent-note {
-  flex-basis: 100%;
   margin: 0;
+  color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-.agent-rename-problem {
-  color: var(--color-tone-danger-fg);
-}
-
-.agent-note {
-  color: var(--color-text-muted);
 }
 
 .agent-link {
@@ -194,6 +120,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
+}
+
+/* A program's command line can be long and unbroken. */
+.agent-close-shells label span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .agent-messages {

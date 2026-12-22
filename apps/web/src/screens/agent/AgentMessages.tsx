@@ -25,8 +25,9 @@ export type AgentMessagesProps = {
 export function AgentMessages({ messages, count, now }: AgentMessagesProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const last = messages[0];
-  const summary = last === undefined ? "none" : `${count} · last ${since(last.at, now)}`;
+  const last = messages[0] === undefined ? "" : since(messages[0].at, now);
+  const counted = count === 0 ? "none" : String(count);
+  const summary = last === "" ? counted : `${counted} · last ${last}`;
   return (
     <section className="agent-messages">
       <h3>
@@ -47,7 +48,7 @@ export function AgentMessages({ messages, count, now }: AgentMessagesProps) {
             What agents send each other through Bazhen. To talk to this agent, type in its terminal.
           </p>
           {messages.length === 0 ? (
-            <p>None yet.</p>
+            <p>{count === 0 ? "None yet." : "None of them can be shown."}</p>
           ) : (
             <ul>
               {messages.map((message) => (

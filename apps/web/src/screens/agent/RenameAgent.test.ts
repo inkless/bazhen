@@ -17,7 +17,7 @@ const renaming = (over: Partial<RenameAgentProps> = {}): RenameAgentProps => ({
 /** Types `name` in the rename's field and saves it, letting the answer land. */
 async function rename(name: string) {
   press("Rename");
-  const input = document.querySelector<HTMLInputElement>(".agent-rename input");
+  const input = document.querySelector<HTMLInputElement>(".rename input");
   act(() => {
     // Through the prototype, past React's own tracking of the value, as typing sets it.
     if (input !== null) Reflect.set(HTMLInputElement.prototype, "value", name, input);
@@ -29,36 +29,37 @@ async function rename(name: string) {
   });
 }
 
-const problem = () => document.querySelector(".agent-rename [role=alert]")?.textContent;
+const problem = () => document.querySelector(".rename [role=alert]")?.textContent;
 
 describe("RenameAgent", () => {
-  it("says beside the field why a name is refused, and keeps the field open", async () => {
-    draw(RenameAgent, renaming({ onRename: () => Promise.resolve("lark-4 is taken.") }));
-    await rename("lark-4");
-    expect(problem()).toBe("lark-4 is taken.");
-  });
-
-  it("asks nothing for a name no agent can have", async () => {
+  it.each([
+    ["one over the longest", "x".repeat(41)],
+    ["one shaped as an id", "agent_019a7b2c3d4e7f00a1b2c3d4e5f60718"],
+    ["one with a space", "not a name"],
+  ])("says the rule and asks nothing for a name no agent can have: %s", async (_, name) => {
     const asked: string[] = [];
     draw(
       RenameAgent,
       renaming({
-        onRename: (name) => {
-          asked.push(name);
+        onRename: (wanted) => {
+          asked.push(wanted);
           return Promise.resolve(null);
         },
       }),
     );
-    await rename("not a name");
-    expect([asked, typeof problem()]).toEqual([[], "string"]);
+    await rename(name);
+    expect([asked, problem()]).toEqual([[], expect.stringContaining("1 to 40")]);
   });
 
-  it("closes the field once renamed, giving focus back to Rename", async () => {
-    draw(RenameAgent, renaming());
-    await rename("lark-4");
-    expect([document.querySelector(".agent-rename"), document.activeElement?.textContent]).toEqual([
-      null,
-      "Rename",
+  it("warns of the session's old name only for Claude Code", () => {
+    const notes = (["claude-code", "codex"] as const).map((harness) => {
+      const { box } = draw(RenameAgent, renaming({ harness }));
+      act(() => box.querySelector("button")?.click());
+      return box.querySelector(".rename-note")?.textContent;
+    });
+    expect(notes).toEqual([
+      "Its Claude Code session keeps the old name until it next starts.",
+      undefined,
     ]);
   });
 });

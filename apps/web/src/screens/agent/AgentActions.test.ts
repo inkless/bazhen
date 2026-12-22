@@ -28,6 +28,16 @@ describe("AgentActions", () => {
     expect(seen).toEqual([false, true]);
   });
 
+  it("confirms nothing in a dialog left open once another command is on its way", () => {
+    const fresh: boolean[] = [];
+    const props = { commands: ["relaunch"] as const, onRelaunch: (f: boolean) => fresh.push(f) };
+    const { again } = draw(AgentActions, agentDetails({ ...props, resumable: false }));
+    press("Relaunch…");
+    again(agentDetails({ ...props, resumable: false, pending: true }));
+    press("Relaunch fresh");
+    expect(fresh).toEqual([]);
+  });
+
   it("asks for a fresh session only when the last can't be resumed", () => {
     const fresh: boolean[] = [];
     const props = { commands: ["relaunch"] as const, onRelaunch: (f: boolean) => fresh.push(f) };

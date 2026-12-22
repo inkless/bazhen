@@ -20,6 +20,11 @@ const REBASING = SHELLS.map((shell) =>
   shell.id === "term_git" ? { ...shell, program: "git rebase" } : shell,
 );
 
+/** The shells once the dev server's has been lost. */
+const LOST = SHELLS.map((shell) =>
+  shell.id === "term_dev" ? { ...shell, state: "lost" as const, program: null } : shell,
+);
+
 describe("CloseAgent", () => {
   it("confirms ending only the programs it showed as it opened", () => {
     const closed: CloseRequest[] = [];
@@ -40,5 +45,16 @@ describe("CloseAgent", () => {
     act(() => document.querySelector<HTMLElement>(".agent-close-shells input")?.click());
     press("Close agent");
     expect(closed).toEqual([{ keepShells: ["term_dev"], confirmedBusy: [] }]);
+  });
+
+  it("doesn't ask to keep a ticked shell that has ended since", () => {
+    const closed: CloseRequest[] = [];
+    const props = closing({ onClose: (request) => closed.push(request) });
+    const { again } = draw(CloseAgent, props);
+    press("Close…");
+    act(() => document.querySelector<HTMLElement>(".agent-close-shells input")?.click());
+    again({ ...props, shells: LOST });
+    press("Close agent");
+    expect(closed).toEqual([{ keepShells: [], confirmedBusy: [] }]);
   });
 });
