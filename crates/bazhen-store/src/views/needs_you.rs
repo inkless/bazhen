@@ -1,17 +1,21 @@
-//! `needs_you`: every open item and notice for the human, the most urgent first, and the latest
-//! closed ones, as many as the app asks: a step of 20 up to 200, which the protocol holds args to.
+//! `needs_you`: the open items and notices for the human, the most urgent first, as many as
+//! [`OPEN_SHOWN`], with how many there are in all, and the latest closed ones, as many as the app
+//! asks: a step of 20 up to 100, which the protocol holds args to.
 
 use std::cmp::Reverse;
 
 use bazhen_protocol::ids::{AgentId, AttentionId};
-use bazhen_protocol::mail::{AttentionAction, AttentionCloseReason, AttentionKind};
+use bazhen_protocol::mail::{
+    ApprovalDetail, ApprovalDetailField, AttentionAction, AttentionCloseReason, AttentionKind,
+};
 use bazhen_protocol::notices::{NoticeCloseReason, NoticeDevice};
 use bazhen_protocol::views::{
-    NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView,
+    DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES, DETAIL_TOOL_MAX_BYTES, NEED_SUMMARY_MAX_BYTES,
+    NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, OPEN_SHOWN,
     ROW_TEXT_MAX_BYTES, Tone, agent_label, agent_short_label, short_id,
 };
 
-use super::{ViewError, ViewerClass, cut};
+use super::{ViewError, ViewerClass, cut, cut_exact};
 use crate::agent_snapshot::kept_detail;
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
@@ -88,6 +92,15 @@ impl Reads<'_> {
             }
         }
         open.sort_by_key(|need| (need.urgency, Reverse(need.event)));
+        let open_count = open.len();
+        let mut openings: Vec<u64> = open
+            .iter()
+            .filter(|need| need.row.source == NeedSource::Attention)
+            .map(|need| need.row.opened_event)
+            .collect();
+        openings.sort_unstable_by_key(|event| Reverse(*event));
+        openings.truncate(OPEN_SHOWN);
+        open.truncate(OPEN_SHOWN);
         shut.sort_by_key(|need| Reverse(need.event));
         shut.truncate(usize::try_from(closed).unwrap_or(usize::MAX));
         let closed_count: i64 = self.0.query_row(
@@ -98,6 +111,8 @@ impl Reads<'_> {
         )?;
         Ok(NeedsYouView {
             fields: NeedsYouFields {
+                open_count: u64::try_from(open_count).unwrap_or(u64::MAX),
+                openings,
                 closed_count: u64::try_from(closed_count).unwrap_or(0),
             },
             lists: NeedsYouLists {
@@ -278,6 +293,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
         .close_reason
         .map(word::<AttentionCloseReason>)
         .transpose()?;
+    let (summary, summary_cut) = summary_of(row.summary);
     let close_text = (!row.open).then(|| reason.map_or("closed", item_closed).to_owned());
     Ok(Need {
         urgency,
@@ -299,16 +315,70 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
             agent_label: Some(agent_label),
             agent_short_label: Some(agent_short_label),
             project,
-            summary: row.summary,
+            summary,
+            summary_cut,
+            opened_event: u64::try_from(row.opened_event).unwrap_or(0),
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
             actions,
             reopenable: !row.open && needs::attention_reopens(reason),
-            detail: kept_detail(row.detail.as_deref()),
+            detail: row
+                .open
+                .then(|| kept_detail(row.detail.as_deref()))
+                .flatten()
+                .map(shown_detail),
             device: None,
         },
     })
+}
+
+/// `text` as a row's summary, and whether it is only the start of it.
+fn summary_of(text: String) -> (String, bool) {
+    match cut_exact(&text, NEED_SUMMARY_MAX_BYTES) {
+        Some(start) => (start.to_owned(), true),
+        None => (text, false),
+    }
+}
+
+/// `detail` with each field cut to what a row shows of it, and named in `cut` if it was.
+fn shown_detail(mut detail: ApprovalDetail) -> ApprovalDetail {
+    let ApprovalDetail {
+        tool,
+        command,
+        path,
+        cwd,
+        cut,
+    } = &mut detail;
+    let fields = [
+        (Some(tool), DETAIL_TOOL_MAX_BYTES, ApprovalDetailField::Tool),
+        (
+            command.as_mut(),
+            DETAIL_COMMAND_MAX_BYTES,
+            ApprovalDetailField::Command,
+        ),
+        (
+            path.as_mut(),
+            DETAIL_PATH_MAX_BYTES,
+            ApprovalDetailField::Path,
+        ),
+        (
+            cwd.as_mut(),
+            DETAIL_PATH_MAX_BYTES,
+            ApprovalDetailField::Cwd,
+        ),
+    ];
+    for (text, max, field) in fields {
+        let Some(text) = text else { continue };
+        let Some(kept) = cut_exact(text, max).map(str::len) else {
+            continue;
+        };
+        text.truncate(kept);
+        if !cut.contains(&field) {
+            cut.push(field);
+        }
+    }
+    detail
 }
 
 /// What a screen calls an agent the store no longer has.
@@ -385,6 +455,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             .transpose()?;
         Some(notice_closed(reason, row.from_a_shell).to_owned())
     };
+    let (summary, summary_cut) = summary_of(row.summary);
     let device = match row.device {
         Some((id, name, origin, address)) => Some(NoticeDevice {
             id: word(id)?,
@@ -411,7 +482,9 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             agent_label: None,
             agent_short_label: None,
             project: None,
-            summary: row.summary,
+            summary,
+            summary_cut,
+            opened_event: u64::try_from(row.opened_event).unwrap_or(0),
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,

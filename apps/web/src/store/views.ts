@@ -62,6 +62,9 @@ export interface ViewStores {
   watch(ref: ViewRef, topic: Topic, listener: () => void): () => void;
   /** The view's body as an `Async`: the same object until the view changes. */
   body(ref: ViewRef): Async<ViewBody>;
+  /** The event the view's body was read at, null before one comes; lower than before once the
+   * daemon's store is another. */
+  at(ref: ViewRef): number | null;
   /** A field's value, the same object until a change sets it. */
   field(ref: ViewRef, name: string): unknown;
   /** A row by its id, the same object until a change puts or drops it; found without a search. */
@@ -123,6 +126,8 @@ interface Entry {
   gen: number;
   readers: number;
   body: ViewBody | null;
+  /** The event `body` was read at. */
+  at: number | null;
   stale: boolean;
   problem: Problem | null;
   snapshot: Async<ViewBody>;
@@ -299,9 +304,10 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     wake(entry, [topics.body]);
   }
 
-  function whole(entry: Entry, body: ViewBody): void {
+  function whole(entry: Entry, body: ViewBody, at: number): void {
     if (!entry.changesFailed) entry.wait = FIRST_REOPEN_MS;
     entry.body = body;
+    entry.at = at;
     entry.stale = false;
     entry.problem = null;
     ({ rows: entry.rows, ids: entry.ids } = indexOf(body, Object.keys(body.lists)));
@@ -309,7 +315,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     wake(entry, "all");
   }
 
-  function changed(entry: Entry, ops: readonly ViewOp[]): void {
+  function changed(entry: Entry, ops: readonly ViewOp[], at: number): void {
     if (entry.body === null) {
       again(entry, "changes came before the view");
       return;
@@ -324,6 +330,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       return;
     }
     entry.body = after;
+    entry.at = at;
     entry.wait = FIRST_REOPEN_MS;
     entry.changesFailed = false;
     const touched = reindex(entry, ops, after);
@@ -353,8 +360,8 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       return;
     }
     if (frame.gen !== entry.gen) return;
-    if (frame.type === "view") whole(entry, frame.body);
-    else if (frame.type === "changes") changed(entry, frame.ops);
+    if (frame.type === "view") whole(entry, frame.body, frame.at);
+    else if (frame.type === "changes") changed(entry, frame.ops, frame.at);
     else gone(entry, frame.reason);
   }
 
@@ -383,6 +390,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       gen: 0,
       readers: 0,
       body: null,
+      at: null,
       stale: false,
       problem: null,
       snapshot: LOADING,
@@ -451,6 +459,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       };
     },
     body: (ref) => entries.get(ref.key)?.snapshot ?? (disposed ? DISPOSED : LOADING),
+    at: (ref) => entries.get(ref.key)?.at ?? null,
     field: (ref, name) => entries.get(ref.key)?.body?.fields[name],
     row: (ref, list, id) => entries.get(ref.key)?.rows.get(list)?.get(id),
     order: (ref, list) => {

@@ -12,14 +12,20 @@ import {
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
-import { useStores, useView } from "../store/hooks.ts";
+import { useStores, useView, useViewAt } from "../store/hooks.ts";
 import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
 
-/** What needs the person: the open rows, the closed ones asked for, and how many are closed. */
+/** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
+ * there are of each. */
 export interface NeedsYou {
+  /** Every open one, those past the rows in `open` too; the rows' own number when unreadable. */
+  readonly openCount: number;
+  /** The `openedEvent` of the attention items opened last, shown or not; the rows' own when
+   * unreadable. */
+  readonly openings: readonly number[];
   /** Null when this build can't read it. */
   readonly closedCount: number | null;
   readonly open: readonly NeedRow[];
@@ -34,14 +40,20 @@ const countReader = fieldsReader(VIEW, NeedsYouFields);
 
 function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFields>): NeedsYou {
   const rows = (list: string) => (body.lists[list] ?? []).flatMap((raw) => read(raw) ?? []);
+  const counts = fields(body.fields);
+  const open = rows("open");
   return {
-    closedCount: fields(body.fields)?.closedCount ?? null,
-    open: rows("open"),
+    openCount: counts?.openCount ?? open.length,
+    openings:
+      counts?.openings ??
+      open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
+    closedCount: counts?.closedCount ?? null,
+    open,
     closed: rows("closed"),
   };
 }
 
-/** The view, for `closed` closed rows besides every open one. */
+/** The view, for `closed` closed rows besides the open ones. */
 function useNeedsYouRef(closed: number): ViewRef {
   return useMemo(() => viewRef(VIEW, { closed }), [closed]);
 }
@@ -53,6 +65,11 @@ export function useNeedsYou(closed = 0): Async<NeedsYou> {
   const fields = countReader(stores);
   const select = useCallback((body: ViewBody) => needsYou(body, read, fields), [read, fields]);
   return useView(useNeedsYouRef(closed), select);
+}
+
+/** The event `useNeedsYou` of the same `closed` was read at: no opening in it is later. */
+export function useNeedsYouAt(closed = 0): number | null {
+  return useViewAt(useNeedsYouRef(closed));
 }
 
 /**

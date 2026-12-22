@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { NOTICE, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import type { NeedRow } from "../../subjects/needs-you.ts";
+import { NOTICE, mounted, needRow as aRow, needsBody } from "./needs.fixture.ts";
 import { NEEDS_YOU_ROUTE, NeedsYouSignals } from "./signals.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,15 +16,36 @@ function signals(shown = false) {
   page.host.page.shown = shown;
   page.render(createElement(NeedsYouSignals));
   const sub = page.fake.opened(1).sub;
+  let last = 0;
+  /** Shows the view as read at the event `at`. */
+  const showAt = (at: number, ...body: Parameters<typeof needsBody>) => {
+    last = at;
+    act(() => page.fake.view(sub, needsBody(...body), at));
+  };
   return {
     ...page,
+    showAt,
+    /** Shows each, read at its latest opening, or where the one before was if that is later. */
     show: (...bodies: Parameters<typeof needsBody>[]) => {
-      for (const body of bodies) act(() => page.fake.view(sub, needsBody(...body)));
+      for (const body of bodies) {
+        showAt(
+          Math.max(last, ...body[0].map((row) => row.openedEvent), ...(body[4] ?? [])),
+          ...body,
+        );
+      }
     },
   };
 }
 
+/** A row opened by the event its id's letter is in the alphabet, unless `over` says. */
+const needRow = (id: string, over: Partial<NeedRow> = {}) =>
+  aRow(id, { openedEvent: id.charCodeAt(0) - 96, ...over });
+
 const rows = (...ids: string[]) => ids.map((id) => needRow(id));
+
+/** Each notification `host` was told, as its title and body. */
+const told = (host: ReturnType<typeof signals>["host"]) =>
+  host.notified.map((n) => [n.title, n.body]);
 
 describe("NeedsYouSignals", () => {
   it("counts every open row, a notice's too, on the badge", () => {
@@ -56,6 +78,66 @@ describe("NeedsYouSignals", () => {
     const { show, host } = signals();
     show([[]], [[needRow("n", NOTICE)]]);
     expect(host.notified).toEqual([]);
+  });
+
+  it("counts on the badge what is open past the rows shown", () => {
+    const { show, host } = signals();
+    show([rows("a"), [], 0, 12]);
+    expect(host.badges).toEqual([12]);
+  });
+
+  it("doesn't notify of an item that came into view as another closed, though the newest", () => {
+    const { show, host } = signals();
+    show([rows("a", "b"), [], 0, 3, [3, 2, 1]], [rows("b", "c"), [], 0, 2, [3, 2]]);
+    expect(told(host)).toEqual([]);
+  });
+
+  it("notifies of a new item no row shows as another closes and an old one takes its row", () => {
+    const { show, host } = signals();
+    show([rows("b", "c"), [], 0, 3, [3, 2, 1]], [rows("c", "a"), [], 0, 3, [4, 3, 1]]);
+    expect(told(host)).toEqual([["Needs you", "1 more needs you"]]);
+  });
+
+  it("notifies by name of a new item shown, whatever the clock said as it opened", () => {
+    const { show, host } = signals();
+    const early = needRow("d", { openedAt: "2026-12-20T09:00:00Z", agentLabel: "early" });
+    const tied = needRow("e", { agentLabel: "tied" });
+    show(
+      [rows("b", "c"), [], 0, 3, [3, 2, 1]],
+      [[early, tied, needRow("b")], [], 0, 5, [5, 4, 3, 2, 1]],
+    );
+    expect(told(host)).toEqual([
+      ["early", "Approval: needs you"],
+      ["tied", "Approval: needs you"],
+    ]);
+  });
+
+  it("notifies of new items no row shows, by how many there are", () => {
+    const { show, host } = signals();
+    show(
+      [rows("a", "b")],
+      [rows("a", "b"), [], 0, 3, [3, 2, 1]],
+      [rows("a", "b"), [], 0, 5, [5, 4, 3, 2, 1]],
+    );
+    expect(told(host)).toEqual([
+      ["Needs you", "1 more needs you"],
+      ["Needs you", "2 more need you"],
+    ]);
+  });
+
+  it("doesn't notify of an item closed before the page loaded that opens again", () => {
+    const { showAt, host } = signals();
+    showAt(9, []);
+    showAt(10, [needRow("a")]);
+    expect(told(host)).toEqual([]);
+  });
+
+  it("notifies of what opens after the daemon's store is another, whose events start lower", () => {
+    const { showAt, host } = signals();
+    showAt(9, [needRow("h")]);
+    showAt(2, [needRow("b", { agentLabel: "there already" })]);
+    showAt(3, [needRow("b"), needRow("c", { agentLabel: "new" })]);
+    expect(told(host)).toEqual([["new", "Approval: needs you"]]);
   });
 
   it("clears the badge when it goes", () => {

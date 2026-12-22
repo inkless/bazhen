@@ -130,8 +130,15 @@
   font: inherit;
 }
 
-.need-note {
+.need-note,
+.need-cut {
   margin: 0;
+}
+
+.need-cut {
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  color: var(--color-tone-caution-fg);
 }
 
 .need-note code {

@@ -60,6 +60,11 @@ export function useViewBody(ref: ViewRef): Async<ViewBody> {
   return useTopic(ref, topics.body, (views) => views.body(ref));
 }
 
+/** The event the view's body was read at, null before one comes. */
+export function useViewAt(ref: ViewRef): number | null {
+  return useTopic(ref, topics.body, (views) => views.at(ref));
+}
+
 /**
  * The view's body as `select` makes it, rendering again on every change of the body. `select`
  * runs once a body, so it should be one function, not a new one each render.

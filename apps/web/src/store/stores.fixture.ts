@@ -131,8 +131,8 @@ export function fakeStores(
     /** Sends `body` whole for `sub`'s latest open. */
     gone: (sub: number, reason: GoneReason) =>
       tell({ type: "gone", sub, gen: opened(sub).gen, reason }),
-    view: (sub: number, body: ViewBody) =>
-      tell({ type: "view", sub, gen: opened(sub).gen, at: 1, body }),
+    view: (sub: number, body: ViewBody, at = 1) =>
+      tell({ type: "view", sub, gen: opened(sub).gen, at, body }),
     /** The socket opens again, as the client tells. */
     up: say(ups),
     /** The socket drops, as the client tells. */

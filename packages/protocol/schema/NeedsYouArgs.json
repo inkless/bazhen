@@ -5,7 +5,7 @@
     "closed": {
       "default": 0,
       "format": "uint32",
-      "maximum": 200,
+      "maximum": 100,
       "minimum": 0,
       "type": "integer",
       "x-bazhen-check": "listStep"

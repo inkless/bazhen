@@ -109,6 +109,21 @@ function Detail({ row }: { row: NeedRow }) {
   );
 }
 
+/** Where all of what a row is about can be read. No screen shows an undelivered message whole. */
+function whereWhole(kind: string): string {
+  if (kind === "approval")
+    return "This request is cut short here. Read all of it in the agent's terminal before you allow it.";
+  if (kind === "undeliverable")
+    return "This message is cut short here. Whoever sent it has all of it.";
+  return "This is cut short here. Read all of it in the agent's terminal.";
+}
+
+/** That the row doesn't show all of what it is about, so nobody allows what they haven't seen. */
+function CutShort({ row }: { row: NeedRow }) {
+  if (!row.summaryCut && (row.detail === null || row.detail.cut.length === 0)) return null;
+  return <p className="need-cut">{whereWhole(row.kind)}</p>;
+}
+
 /** The one thing worth saying about a row besides its actions, if there is one. */
 function Note({ row }: { row: NeedRow }) {
   if (row.answersInTerminal)
@@ -178,6 +193,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
       <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
       <Note row={row} />
+      <CutShort row={row} />
       {drawsAny && (
         <div className="need-actions">
           {offers("allow") && button("Allow", "allow", decide("allow"))}
