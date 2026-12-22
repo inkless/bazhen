@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { NOTICE, mounted, needRow, needsBody } from "./needs.fixture.ts";
 import { NEEDS_YOU_ROUTE, NeedsYouSignals } from "./signals.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -28,7 +28,7 @@ const rows = (...ids: string[]) => ids.map((id) => needRow(id));
 describe("NeedsYouSignals", () => {
   it("counts every open row, a notice's too, on the badge", () => {
     const { show, host } = signals();
-    show([[needRow("a"), needRow("n", { source: "notice", agentLabel: null })]], [[needRow("a")]]);
+    show([[needRow("a"), needRow("n", NOTICE)]], [[needRow("a")]]);
     expect(host.badges).toEqual([2, 1]);
   });
 
@@ -54,7 +54,7 @@ describe("NeedsYouSignals", () => {
 
   it("doesn't notify of a notice", () => {
     const { show, host } = signals();
-    show([[]], [[needRow("n", { source: "notice", agentLabel: null })]]);
+    show([[]], [[needRow("n", NOTICE)]]);
     expect(host.notified).toEqual([]);
   });
 

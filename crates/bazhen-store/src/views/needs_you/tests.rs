@@ -437,3 +437,73 @@ fn marks_only_an_open_approval_or_question_with_nothing_to_do_here_as_answered_i
         [false, true, true, false, false]
     );
 }
+
+#[test]
+fn gives_each_item_its_agent_s_project_cut_to_the_row_bound_and_labels_it_by_the_cut_one() {
+    let f = Fixture::new("projects");
+    let named = f.agent(1, Some("lead"), "running");
+    let nameless = f.agent(2, None, "running");
+    let long = format!("{}e\u{301}z", "x".repeat(199));
+    for (agent, project) in [(&named, "web"), (&nameless, long.as_str())] {
+        f.store
+            .db
+            .execute(
+                "UPDATE agent_sessions SET project = ?2 WHERE id = ?1",
+                (agent, project),
+            )
+            .unwrap();
+    }
+    let items = [
+        f.item(1, &named, "escalation", 1),
+        f.item(2, &nameless, "escalation", 2),
+    ];
+    let view = f.owner(0);
+    let cut = "x".repeat(199);
+    assert_eq!(
+        items
+            .iter()
+            .map(|id| {
+                let row = row(&view.lists.open, id);
+                (row.project.clone(), row.agent_label.clone())
+            })
+            .collect::<Vec<_>>(),
+        [
+            (Some("web".to_owned()), Some("lead".to_owned())),
+            (Some(cut.clone()), Some(format!("{cut} (000002)"))),
+        ]
+    );
+}
+
+#[test]
+fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_short_id() {
+    let f = Fixture::new("short-labels");
+    let live = f.agent(1, Some("lead"), "running");
+    let closed = f.agent(2, Some("lead"), "closed");
+    let unnamed = f.agent(3, None, "running");
+    f.sql("PRAGMA foreign_keys = OFF");
+    let items = [&live, &closed, &unnamed, &id("agent", 9)]
+        .into_iter()
+        .zip(1..)
+        .map(|(agent, n)| f.item(n, agent, "escalation", u32::from(n)))
+        .collect::<Vec<_>>();
+    let notice = f.notice(5, "device_paired", None, 5);
+    let view = f.owner(0);
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        items
+            .iter()
+            .chain([&notice])
+            .map(|id| {
+                let row = row(&view.lists.open, id);
+                (row.agent_short_label.clone(), row.project.clone())
+            })
+            .collect::<Vec<_>>(),
+        [
+            (some("lead"), some("p")),
+            (some("lead (000002)"), some("p")),
+            (some("000003"), some("p")),
+            (some("agent 000009"), None),
+            (None, None),
+        ]
+    );
+}

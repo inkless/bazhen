@@ -855,7 +855,7 @@ export type HolderHelloReply = z.infer<typeof HolderHelloReply>;
 export const KeysView = z.object({ fields: KeysFields, lists: KeysLists });
 export type KeysView = z.infer<typeof KeysView>;
 
-export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, source: NeedSource, summary: z.string(), tone: Tone });
+export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, project: z.string().nullable(), source: NeedSource, summary: z.string(), tone: Tone });
 export type NeedRow = z.infer<typeof NeedRow>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });

@@ -7,11 +7,11 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{AttentionAction, AttentionCloseReason, AttentionKind};
 use bazhen_protocol::notices::{NoticeCloseReason, NoticeDevice};
 use bazhen_protocol::views::{
-    NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, Tone,
-    agent_label,
+    NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView,
+    ROW_TEXT_MAX_BYTES, Tone, agent_label, agent_short_label, short_id,
 };
 
-use super::{ViewError, ViewerClass};
+use super::{ViewError, ViewerClass, cut};
 use crate::agent_snapshot::kept_detail;
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
@@ -156,13 +156,12 @@ impl Reads<'_> {
                     opened_event: row.get(12)?,
                     closed_at: row.get(13)?,
                     closed_event: row.get(14)?,
-                    agent_label: match row.get::<_, Option<String>>(15)? {
-                        Some(state) => Some(agent_label(
-                            &row.get::<_, String>(1)?,
-                            row.get::<_, Option<String>>(16)?.as_deref().unwrap_or(""),
-                            &row.get::<_, String>(17)?,
-                            ENDED.contains(&state.as_str()),
-                        )),
+                    agent: match row.get::<_, Option<String>>(15)? {
+                        Some(state) => Some(KnownAgent {
+                            name: row.get::<_, Option<String>>(16)?.unwrap_or_default(),
+                            project: row.get(17)?,
+                            ended: ENDED.contains(&state.as_str()),
+                        }),
                         None => None,
                     },
                     agent_state: row.get(15)?,
@@ -231,8 +230,15 @@ struct ItemRow {
     closed_at: String,
     closed_event: i64,
     agent_state: Option<String>,
-    /// What a screen calls its agent; none for an agent the store no longer has.
-    agent_label: Option<String>,
+    /// None for an agent the store no longer has.
+    agent: Option<KnownAgent>,
+}
+
+/// An item's agent, as the store has it.
+struct KnownAgent {
+    name: String,
+    project: String,
+    ended: bool,
 }
 
 fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Need, ViewError> {
@@ -254,9 +260,18 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
     } else {
         Vec::new()
     };
-    let agent_label = row
-        .agent_label
-        .unwrap_or_else(|| unknown_agent(agent_id.as_str()));
+    let id_text = agent_id.as_str();
+    let (agent_label, agent_short_label, project) = match row.agent {
+        Some(agent) => {
+            let project = cut(&agent.project, ROW_TEXT_MAX_BYTES);
+            (
+                agent_label(id_text, &agent.name, &project, agent.ended),
+                agent_short_label(id_text, &agent.name, agent.ended),
+                Some(project),
+            )
+        }
+        None => (unknown_agent(id_text), unknown_agent(id_text), None),
+    };
     let close_text = if row.open {
         None
     } else {
@@ -286,6 +301,8 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
             tone,
             agent_id: Some(agent_id),
             agent_label: Some(agent_label),
+            agent_short_label: Some(agent_short_label),
+            project,
             summary: row.summary,
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),
@@ -299,8 +316,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
 
 /// What a screen calls an agent the store no longer has.
 fn unknown_agent(id: &str) -> String {
-    let start = id.char_indices().rev().nth(5).map_or(0, |(at, _)| at);
-    format!("agent {}", id.get(start..).unwrap_or(id))
+    format!("agent {}", short_id(id))
 }
 
 /// How soon a kind of item wants the human, what a screen calls it and how it draws it: a core
@@ -391,6 +407,8 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             tone,
             agent_id: None,
             agent_label: None,
+            agent_short_label: None,
+            project: None,
             summary: row.summary,
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),

@@ -5,4 +5,4 @@
  * The SHA-256, in hex, of every file in packages/protocol/schema/, each `name\0content\0` in
  * name order.
  */
-export const PROTOCOL_ID = "857654407da02714e9768c4b0685c2ee99a62a0de6eed889e8f3e9949d2b52f6";
+export const PROTOCOL_ID = "a8275244ea93c3582d720543b0a5bd3d4c45dc1b8293fef3c4de4d33e45b3413";
