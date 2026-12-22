@@ -166,6 +166,11 @@
   text-overflow: ellipsis;
 }
 
+/* The head says it, wherever there is one. */
+[data-terminal] .terminal-size > .terminal-size-driven {
+  display: none;
+}
+
 [data-terminal] .terminal-size > .button {
   flex: none;
 }

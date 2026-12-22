@@ -115,6 +115,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
               Follow the cursor
             </Button>
           )}
+          {driven !== null && <span className="terminal-size-driven">{driven}</span>}
           {size !== null && <span>{size}</span>}
         </span>
       </div>

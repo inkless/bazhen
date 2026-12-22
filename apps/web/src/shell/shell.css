@@ -281,7 +281,9 @@ body {
 /* Typing into a terminal with the soft keyboard up, what is left of a compact window is the
    terminal's: its rows, its status, any alert and the key bar. `data-typing` is set with the
    page's height, so these go and the page shortens as one change. */
-:root[data-typing] .bz-shell[data-size="compact"] :is(.tab-list, .segmented, .terminal-head) {
+:root[data-typing]
+  .bz-shell[data-size="compact"]
+  :is(.tab-list, .tab-bar, .segmented, .terminal-head) {
   display: none;
 }
 
