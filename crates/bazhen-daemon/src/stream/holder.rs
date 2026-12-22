@@ -9,7 +9,9 @@ use bazhen_runtime_holder::{
     StreamError, StreamEvents,
 };
 
-use super::hub::{Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream};
+use super::hub::{
+    Applied, Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream,
+};
 use super::screen::Snapshot;
 use super::seam::Position;
 use crate::shells::RUNTIME;
@@ -94,7 +96,7 @@ impl Runtime for HolderStreams {
                     offset: attached.offset.get(),
                 },
             ),
-            size: attached.stream.size(),
+            size: attached.stream.size().0,
             // A holder that can't say has been open a while, so some view has most likely sized it.
             sized: attached.sized.unwrap_or(true),
             history_lines: attached.history_lines.get(),
@@ -107,8 +109,9 @@ impl Runtime for HolderStreams {
 impl TerminalStream for HolderStream {
     type Error = StreamError;
 
-    fn size(&self) -> Size {
-        HolderStream::size(self)
+    fn size(&self) -> Applied {
+        let (size, resizes) = HolderStream::size(self);
+        Applied { size, resizes }
     }
 
     fn write(&self, input: &[u8]) {

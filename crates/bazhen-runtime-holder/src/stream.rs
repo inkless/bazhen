@@ -974,6 +974,8 @@ impl View {
 #[derive(Debug)]
 struct ViewState {
     size: Size,
+    /// How many `StreamEvent::Resized` have been queued.
+    resizes: u64,
     exited: Option<Exited>,
 }
 
@@ -1002,9 +1004,12 @@ pub struct HolderStream {
 }
 
 impl HolderStream {
-    /// The terminal's size, as the stream last heard it.
-    pub fn size(&self) -> Size {
-        lock(&self.view.state).size
+    /// The terminal's size, as the stream last heard it, and how many `StreamEvent::Resized` the
+    /// stream has queued: a consumer that has taken fewer has yet to hear of a resize this size
+    /// includes.
+    pub fn size(&self) -> (Size, u64) {
+        let state = lock(&self.view.state);
+        (state.size, state.resizes)
     }
 
     /// The exit of the stream's process, until a respawn replaces it.
@@ -1116,7 +1121,11 @@ pub(crate) async fn attach(
     let history_lines = reader.hello().history_lines;
     let view = Arc::new(View {
         closed: AtomicBool::new(false),
-        state: Mutex::new(ViewState { size, exited: None }),
+        state: Mutex::new(ViewState {
+            size,
+            resizes: 0,
+            exited: None,
+        }),
         guard: Mutex::new(Some(guard)),
     });
     let (out, told) = mpsc::channel(EVENTS_QUEUED);
@@ -1421,7 +1430,10 @@ impl Pump {
                     cols: resized.cols,
                     rows: resized.rows,
                 };
-                lock(&self.view.state).size = size;
+                let mut state = lock(&self.view.state);
+                state.size = size;
+                state.resizes += 1;
+                drop(state);
                 self.push(StreamEvent::Resized(size));
                 return;
             }
@@ -2146,7 +2158,7 @@ mod tests {
             };
             reader.send(vec![Reply::Resized(resized), stats(barrier)]);
             tasks.join_next().await.unwrap().unwrap().unwrap();
-            assert_eq!(stream.size(), asked);
+            assert_eq!(stream.size(), (asked, 1));
             assert_eq!(next(&mut attached.events, 1).await, ["resized 90x35"]);
         });
     }
@@ -2557,7 +2569,7 @@ mod tests {
                 a.after = vec![data(0, "drawn")];
             });
             let mut attached = fixture.attach().await;
-            assert_eq!(attached.stream.size(), size(100, 40));
+            assert_eq!(attached.stream.size(), (size(100, 40), 0));
             assert_eq!(next(&mut attached.events, 1).await, ["data 0:0 drawn"]);
         });
     }

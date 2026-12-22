@@ -36,13 +36,21 @@ use super::seam::{Held, Position, held_bytes, seam};
 use super::view::{Behind, Outbox};
 use crate::failure::failure_detail;
 
+/// A terminal's size as its stream last knew it applied, and how many [`StreamEvent::Resized`]
+/// the stream has queued: a resize to the size a terminal already has changes only the count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Applied {
+    pub(crate) size: Size,
+    pub(crate) resizes: u64,
+}
+
 /// A terminal's stream, which every view of it shares.
 pub(crate) trait TerminalStream: Send + Sync + 'static {
     type Error: Display + Send + 'static;
 
-    /// The terminal's size, as the stream last knew it applied: what a snapshot taken now is
-    /// drawn at. Called under the terminal's lock, so it must not block.
-    fn size(&self) -> Size;
+    /// The size a snapshot taken now is drawn at. Called under the terminal's lock, so it must
+    /// not block.
+    fn size(&self) -> Applied;
 
     /// Input for the program. Called under the terminal's lock, so it must not block: it hands
     /// the input on to be written.
@@ -393,6 +401,8 @@ struct State {
     /// The view that gave the terminal its first size, until any view drives.
     first_sizer: Option<AttachmentId>,
     resizing: bool,
+    /// How many of the stream's [`StreamEvent::Resized`] the hub has taken.
+    resizes: u64,
     /// The latest size asked for while a resize runs.
     wanted: Option<Size>,
     opening: Option<Opening>,
@@ -841,6 +851,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 sized,
                 first_sizer: None,
                 resizing: false,
+                resizes: 0,
                 wanted: None,
                 opening: Some(Opening::new(snapshot, geometry)),
                 closed: false,
@@ -913,6 +924,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             }
             StreamEvent::Resized(size) => {
                 state.sized = true;
+                state.resizes += 1;
                 state.opening = None;
                 self.deliver(watched, &mut state, &Held::Geometry(size));
             }
@@ -1040,8 +1052,10 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
     }
 
     /// Takes a snapshot only once the terminal has the size the view is to be told: it waits out
-    /// a resize in flight, and takes another if the size moved while it was taken. Returns it,
-    /// the size it was drawn at, and how much of the view's output was held as it was asked for.
+    /// a resize in flight, and one applied whose event the hub has yet to take, which would be
+    /// held for the view as if it followed the snapshot. It takes another if the terminal was
+    /// resized while it was taken, even back to the size it had. Returns it, the size it was drawn
+    /// at, and how much of the view's output was held as it was asked for.
     async fn take_snapshot(
         &self,
         watched: &Watched<R::Stream>,
@@ -1053,10 +1067,10 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                     if state.view(id).is_none() {
                         return Some(Err(Taking::Gone));
                     }
-                    if state.resizing {
+                    let applied = watched.stream.size();
+                    if state.resizing || state.resizes != applied.resizes {
                         return None;
                     }
-                    let geometry = watched.stream.size();
                     let queued = state
                         .view(id)
                         .and_then(|v| v.queue.as_ref())
@@ -1065,12 +1079,12 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                     let cached = state
                         .opening
                         .take()
-                        .and_then(|opening| opening.usable(now, geometry));
-                    Some(Ok((geometry, queued, cached)))
+                        .and_then(|opening| opening.usable(now, applied.size));
+                    Some(Ok((applied, queued, cached)))
                 })
                 .await
                 .unwrap_or(Err(Taking::Gone));
-            let (geometry, queued, cached) = asked?;
+            let (applied, queued, cached) = asked?;
             let shown = match cached {
                 Some(shown) => shown,
                 None => watched
@@ -1080,8 +1094,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                     .map_err(|err| Taking::Failed(err.to_string()))?,
             };
             let state = watched.lock();
-            if watched.stream.size() == geometry && !state.resizing {
-                return Ok((shown, geometry, queued));
+            if watched.stream.size() == applied && !state.resizing {
+                return Ok((shown, applied.size, queued));
             }
         }
     }
@@ -1319,7 +1333,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let Some(next) = state.wanted.take() else {
             return;
         };
-        if state.sized && next == watched.stream.size() {
+        if state.sized && next == watched.stream.size().size {
             return;
         }
         state.resizing = true;
@@ -1677,6 +1691,8 @@ pub(crate) mod tests {
         /// How many streams were opened on it.
         attaches: usize,
         resizes: Vec<Size>,
+        /// How many resizes its streams have been told of.
+        resizes_told: u64,
         written: Vec<String>,
         closes: usize,
         /// Each open stream's events.
@@ -1688,6 +1704,8 @@ pub(crate) mod tests {
         held: Vec<Asked>,
         /// Resizes wait for a permit each while this is set.
         gate: Option<Arc<Semaphore>>,
+        /// Events queued wait for a permit each to be taken while this is set.
+        taking: Option<Arc<Semaphore>>,
         refuse_resizes: Option<String>,
         before_snapshot: Option<Hook>,
         during_snapshot: Option<Hook>,
@@ -1754,6 +1772,7 @@ pub(crate) mod tests {
         fn sized_elsewhere(&mut self, to: Size) {
             self.size = to;
             self.sized = true;
+            self.resizes_told += 1;
             self.tell(&StreamEvent::Resized(to));
         }
 
@@ -1786,6 +1805,7 @@ pub(crate) mod tests {
                 offset: 0,
                 attaches: 0,
                 resizes: Vec::new(),
+                resizes_told: 0,
                 written: Vec::new(),
                 closes: 0,
                 clients: Vec::new(),
@@ -1794,6 +1814,7 @@ pub(crate) mod tests {
                 holding: false,
                 held: Vec::new(),
                 gate: None,
+                taking: None,
                 refuse_resizes: None,
                 before_snapshot: None,
                 during_snapshot: None,
@@ -1935,6 +1956,13 @@ pub(crate) mod tests {
             gate
         }
 
+        /// Events stay queued from now on, each until a permit from what this returns.
+        fn hold_events(&self) -> Arc<Semaphore> {
+            let gate = Arc::new(Semaphore::new(0));
+            self.terminal().taking = Some(Arc::clone(&gate));
+            gate
+        }
+
         fn refuse_resizes(&self, why: &str) {
             self.terminal().refuse_resizes = Some(why.to_owned());
         }
@@ -1967,6 +1995,8 @@ pub(crate) mod tests {
     pub(crate) struct FakeStream {
         terminal: Fake,
         client: usize,
+        /// How many resizes streams had been told of before this one opened.
+        resizes_before: u64,
     }
 
     impl FakeStream {
@@ -1982,8 +2012,12 @@ pub(crate) mod tests {
     impl TerminalStream for FakeStream {
         type Error = String;
 
-        fn size(&self) -> Size {
-            self.terminal.terminal().size
+        fn size(&self) -> Applied {
+            let t = self.terminal.terminal();
+            Applied {
+                size: t.size,
+                resizes: t.resizes_told - self.resizes_before,
+            }
         }
 
         fn write(&self, input: &[u8]) {
@@ -2061,11 +2095,19 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) struct FakeEvents(mpsc::UnboundedReceiver<StreamEvent>);
+    pub(crate) struct FakeEvents {
+        terminal: Fake,
+        queued: mpsc::UnboundedReceiver<StreamEvent>,
+    }
 
     impl TerminalEvents for FakeEvents {
         async fn recv(&mut self) -> Option<StreamEvent> {
-            self.0.recv().await
+            let event = self.queued.recv().await;
+            let gate = self.terminal.terminal().taking.clone();
+            if let Some(gate) = gate {
+                gate.acquire().await.unwrap().forget();
+            }
+            event
         }
     }
 
@@ -2099,6 +2141,7 @@ pub(crate) mod tests {
             t.clients.push((client, tx));
             let snapshot = t.snapshot_now();
             let (drawn_at, sized) = (t.size, t.sized);
+            let resizes_before = t.resizes_told;
             if let Some(hook) = t.after_attach.take() {
                 hook(&mut t);
             }
@@ -2110,8 +2153,12 @@ pub(crate) mod tests {
                 stream: FakeStream {
                     terminal: self.clone(),
                     client,
+                    resizes_before,
                 },
-                events: FakeEvents(rx),
+                events: FakeEvents {
+                    terminal: self.clone(),
+                    queued: rx,
+                },
             }
         }
     }
@@ -5024,6 +5071,42 @@ pub(crate) mod tests {
                         vec!["resize 120x40".to_owned(), "snapshot".to_owned()],
                         Some(geometry(120, 40))
                     )
+                );
+            });
+        }
+
+        #[test]
+        fn tells_a_first_view_its_size_once_though_the_hub_takes_the_resize_after_it_is_applied() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let gate = h.rt.hold_events();
+                let (joined, first) = h.start(Ask::interactive().at(standard()));
+                settle().await;
+                let applied = h.rt.resizes();
+                let shown_early = first.frames();
+                gate.add_permits(Semaphore::MAX_PERMITS >> 1);
+                joined.await.unwrap().unwrap();
+                settle().await;
+                assert_eq!(
+                    (applied, shown_early, first.geometries()),
+                    (vec![standard()], vec![], vec![geometry(80, 24)])
+                );
+            });
+        }
+
+        #[test]
+        fn takes_another_snapshot_when_the_size_moves_and_returns_while_one_is_taken() {
+            runtime().block_on(async {
+                let h = H::new();
+                h.interactive().await;
+                h.rt.during_snapshot(|t| {
+                    t.sized_elsewhere(size(100, 30));
+                    t.sized_elsewhere(standard());
+                });
+                let late = h.interactive().await;
+                assert_eq!(
+                    (h.rt.snapshots_asked(), late.seen.geometries()),
+                    (2, vec![geometry(80, 24)])
                 );
             });
         }
