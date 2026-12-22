@@ -72,7 +72,9 @@ pub struct ShellListLists {
 }
 
 /// One shell, as a list of shells draws it. Its text is cut as [`super::ROW_TEXT_MAX_BYTES`]
-/// says: a folder here is one to show, not one to open a shell in.
+/// says: a folder here is one to show, not one to open a shell in. It has no label for its linked
+/// agent, which only [`super::ShellRow`] serves: one on every row would take a long list past its
+/// size.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ShellListRow", rename_all = "camelCase")]

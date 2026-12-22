@@ -951,6 +951,12 @@
                   "null"
                 ]
               },
+              "linkedAgentLabel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "name": {
                 "default": null,
                 "type": [
@@ -1041,6 +1047,7 @@
               "theme",
               "attachCommand",
               "commands",
+              "linkedAgentLabel",
               "label",
               "busy"
             ],

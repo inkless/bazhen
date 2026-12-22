@@ -100,6 +100,7 @@ export const shellBody = (n: number, over: Partial<ShellRow> = {}): ViewBody => 
     shell: [
       {
         ...openShell(),
+        linkedAgentLabel: null,
         id: wireId("term", n),
         attachCommand: null,
         commands: [],

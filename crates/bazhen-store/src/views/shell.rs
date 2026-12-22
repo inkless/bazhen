@@ -21,13 +21,15 @@ impl Reads<'_> {
         snapshot: &SnapshotView,
     ) -> Result<Option<ShellPage>, ViewError> {
         let shell = crate::terminals::shell_of(self.0, snapshot, args.id.as_str())?;
-        Ok(shell.map(|shell| {
-            let mut row = ShellRow::from(shell);
-            row.label = row_text(&row.label);
-            ShellPage {
-                fields: ShellPageFields {},
-                lists: ShellPageLists { shell: vec![row] },
-            }
+        let Some(shell) = shell else {
+            return Ok(None);
+        };
+        let agent = self.linked_label(&shell)?;
+        let mut row = ShellRow::new(shell, agent);
+        row.label = row_text(&row.label);
+        Ok(Some(ShellPage {
+            fields: ShellPageFields {},
+            lists: ShellPageLists { shell: vec![row] },
         }))
     }
 }

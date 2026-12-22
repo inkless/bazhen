@@ -2,6 +2,7 @@
 //! messages it sent or was sent, each list bounded so the page is too.
 
 use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::shells::Shell;
 use bazhen_protocol::views::{
     ATTENTION_SHOWN, AgentArgs, AgentCard, AgentPage, AgentPageFields, AgentPageLists,
     CARD_TEXT_MAX_BYTES, ObservedDirection, ObservedRow, SHELLS_SHOWN, ShellRow, agent_label,
@@ -84,10 +85,11 @@ impl Reads<'_> {
         if let Some(headline) = &mut card.headline {
             headline.text = cut(&headline.text, CARD_TEXT_MAX_BYTES);
         }
+        let own_label = self.label_of(&args.id)?;
         let mut shells: Vec<ShellRow> = crate::terminals::shells(self.0, sources.snapshot)?
             .into_iter()
             .filter(|shell| shell.linked_agent_id.as_ref() == Some(&args.id))
-            .map(shell_row)
+            .map(|shell| shell_row(shell, own_label.clone()))
             .collect();
         let shell_count = shells.len();
         shells.truncate(SHELLS_SHOWN);
@@ -139,6 +141,15 @@ impl Reads<'_> {
             .optional()
     }
 
+    /// What a row calls the agent `shell` is linked to; none if it is standalone, or the store has
+    /// no such agent.
+    pub(super) fn linked_label(self, shell: &Shell) -> rusqlite::Result<Option<String>> {
+        match &shell.linked_agent_id {
+            Some(agent) => self.label_of(agent),
+            None => Ok(None),
+        }
+    }
+
     fn observed(self, id: &str, shown: u32) -> Result<Vec<ObservedRow>, ViewError> {
         let mut statement = self.0.prepare(OBSERVED)?;
         let rows = statement
@@ -188,8 +199,8 @@ impl Reads<'_> {
 
 /// `shell` as a list shows it: what a person named or typed, and its folders, cut as
 /// [`row_text`] cuts. A cut folder is one to show, not one to open a shell in.
-pub(super) fn shell_row(shell: bazhen_protocol::shells::Shell) -> ShellRow {
-    let mut row = ShellRow::from(shell);
+fn shell_row(shell: Shell, linked_agent_label: Option<String>) -> ShellRow {
+    let mut row = ShellRow::new(shell, linked_agent_label);
     row.label = row_text(&row.label);
     row.shell.name = row.shell.name.as_deref().map(row_text);
     row.shell.last_command = row.shell.last_command.as_deref().map(row_text);

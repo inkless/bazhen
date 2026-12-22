@@ -155,6 +155,7 @@ export const wireShell = (
   openedAt: ago(3600),
   started: true,
   linkedAgentId: wireId("agent", 1),
+  linkedAgentLabel: "lark-worker",
   name: `shell ${n}`,
   foreground: command === null ? null : { command, since: ago(60) },
   theme: "dark",

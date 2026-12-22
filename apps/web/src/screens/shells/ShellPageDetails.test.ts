@@ -56,6 +56,16 @@ describe("ShellPageDetails", () => {
     ]);
   });
 
+  it("calls the linked agent's link what the view calls that agent", () => {
+    details({ linkedAgentId: wireId("agent", 2), linkedAgentLabel: "lark-lead" });
+    expect(document.querySelector("a")?.textContent).toBe("lark-lead");
+  });
+
+  it("links an agent the view has no label for all the same", () => {
+    details({ linkedAgentId: wireId("agent", 2), linkedAgentLabel: null });
+    expect(document.querySelector("a")?.textContent).toBe("The agent it was opened beside");
+  });
+
   it("asks again by the name of a program the daemon found running", async () => {
     const busy = [{ terminalId: ID, program: "vim" }];
     const { posts } = details({}, refused({ code: "busy", message: "vim is running", busy }));

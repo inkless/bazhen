@@ -19,14 +19,14 @@ type Props = {
 /** The Details of the shell `id` names, live: each shell's are its own, a name half typed too. */
 export const ShellPageDetails = (props: Props) => <OneShell key={props.id} {...props} />;
 
-/** The row as Details reads it. The view gives an agent's id alone, so its link says whose it is. */
+/** The row as Details reads it. */
 const detailsOf = (row: ShellRow): ShellDetailsProps["shell"] => ({
   ...row,
   program: row.foreground?.command ?? null,
   agent:
     row.linkedAgentId === null
       ? null
-      : { id: row.linkedAgentId, label: "The agent it was opened beside" },
+      : { id: row.linkedAgentId, label: row.linkedAgentLabel ?? "The agent it was opened beside" },
 });
 
 function OneShell({ id, now }: Props) {

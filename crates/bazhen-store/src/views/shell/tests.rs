@@ -1,5 +1,5 @@
 use bazhen_protocol::agents::CWD_MAX_BYTES;
-use bazhen_protocol::ids::TerminalId;
+use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::{COMMAND_LINE_MAX_BYTES, PROGRAM_NAME_MAX, SHELL_NAME_MAX_CHARS};
 use bazhen_protocol::views::{ShellArgs, ShellPage, ShellRow};
 
@@ -44,6 +44,57 @@ fn serves_the_shell_asked_for_alone_standalone_or_an_agents() {
             (standalone, "a".to_owned(), false),
             (linked, "b".to_owned(), true),
         ]
+    );
+}
+
+#[test]
+fn calls_a_shells_agent_what_a_row_calls_it_now() {
+    let f = Fixture::new("shell-agent");
+    let standalone = f.shell(1, "/w", "running", false);
+    let linked = f.shell(2, "/w", "running", true);
+    let lead = id("agent", 1);
+    let label = |shell: &str| row(&f, shell).linked_agent_label;
+
+    let mut labels = vec![label(&standalone), label(&linked)];
+    for change in [
+        "name = 'lead'".to_owned(),
+        "state = 'closed'".to_owned(),
+        format!("name = NULL, project = '{}'", "p".repeat(300)),
+    ] {
+        f.sql(&format!(
+            "UPDATE agent_sessions SET {change} WHERE id = '{lead}'"
+        ));
+        labels.push(label(&linked));
+    }
+
+    assert_eq!(
+        labels,
+        [
+            None,
+            Some("p (000001)".to_owned()),
+            Some("lead".to_owned()),
+            Some("lead (000001)".to_owned()),
+            Some(format!("{} (000001)", "p".repeat(200))),
+        ]
+    );
+}
+
+#[test]
+fn says_a_linked_agent_the_store_lacks_by_its_id_with_no_label() {
+    let f = Fixture::new("shell-agent-gone");
+    let shell = f.shell(1, "/w", "running", true);
+    let gone = id("agent", 9);
+    f.sql("PRAGMA foreign_keys = OFF");
+    f.sql(&format!("UPDATE terminals SET linked_agent_id = '{gone}'"));
+
+    let row = row(&f, &shell);
+
+    assert_eq!(
+        (
+            row.shell.linked_agent_id.as_ref().map(AgentId::as_str),
+            row.linked_agent_label.as_deref()
+        ),
+        (Some(gone.as_str()), None)
     );
 }
 
@@ -97,6 +148,10 @@ fn keeps_a_shell_with_every_field_at_its_longest_within_the_budget_named_or_not(
     let name = "\u{1f600}".repeat(SHELL_NAME_MAX_CHARS);
     for (n, name) in [(1, Some(name)), (2, None)] {
         let shell = f.shell(n, &folder, "lost", true);
+        f.sql(&format!(
+            "UPDATE agent_sessions SET project = '{}'",
+            "\"".repeat(2000)
+        ));
         f.store
             .db
             .execute(

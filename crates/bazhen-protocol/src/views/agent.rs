@@ -311,6 +311,13 @@ impl AgentCard {
 pub struct ShellRow {
     #[serde(flatten)]
     pub shell: Shell,
+    /// What to call the agent it is linked to, as [`super::agent_label`] says, its project first
+    /// cut to 200 bytes as JSON writes it. Null when it is standalone, and when the store has no
+    /// agent of `linkedAgentId`'s id. The `shell` view and an agent's page serve it; the `shells`
+    /// view's rows have no such key.
+    #[serde(rename = "linkedAgentLabel")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub linked_agent_label: Option<String>,
     /// Its name, else its folder's last part; then ` · ` and the program it runs, while it runs
     /// one.
     pub label: String,
@@ -331,8 +338,10 @@ impl fmt::Debug for ShellRow {
     }
 }
 
-impl From<Shell> for ShellRow {
-    fn from(shell: Shell) -> Self {
+impl ShellRow {
+    /// A shell, whose linked agent is called `linked_agent_label`, as a list draws it.
+    #[must_use]
+    pub fn new(shell: Shell, linked_agent_label: Option<String>) -> Self {
         let named = match shell.name.as_deref() {
             Some(name) if !name.is_empty() => name,
             _ => shell
@@ -347,7 +356,12 @@ impl From<Shell> for ShellRow {
             Some(foreground) => (format!("{named} · {}", foreground.command), true),
             None => (named.to_owned(), false),
         };
-        Self { shell, label, busy }
+        Self {
+            shell,
+            linked_agent_label,
+            label,
+            busy,
+        }
     }
 }
 

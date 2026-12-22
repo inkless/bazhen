@@ -101,6 +101,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -297,6 +298,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -414,6 +416,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -545,6 +548,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -658,6 +662,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -773,6 +778,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -868,6 +874,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -979,6 +986,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -1073,6 +1081,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -1185,6 +1194,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -1277,6 +1287,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1416,6 +1427,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -1515,6 +1527,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1652,6 +1665,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -1749,6 +1763,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1860,6 +1875,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -1931,6 +1947,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2042,6 +2059,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2113,6 +2131,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2224,6 +2243,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2295,6 +2315,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2406,6 +2427,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2477,6 +2499,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2588,6 +2611,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2699,6 +2723,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2850,6 +2875,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2961,6 +2987,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3112,6 +3139,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3223,6 +3251,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3374,6 +3403,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3485,6 +3515,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3636,6 +3667,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3747,6 +3779,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3898,6 +3931,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4009,6 +4043,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4163,6 +4198,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4274,6 +4310,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4426,6 +4463,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4537,6 +4575,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4691,6 +4730,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4802,6 +4842,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4959,6 +5000,7 @@
             "started": true,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -5070,6 +5112,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -5212,6 +5255,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -5323,6 +5367,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -5464,6 +5509,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -5575,6 +5621,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -5714,6 +5761,7 @@
             "started": false,
             "givesUpAt": "2026-11-16T12:02:00.000Z",
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -5825,6 +5873,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -5960,6 +6009,7 @@
             "started": false,
             "givesUpAt": null,
             "givenUp": true,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -8053,6 +8103,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -8289,6 +8340,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -8426,6 +8478,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -8587,6 +8640,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -8731,6 +8785,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -8866,6 +8921,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -8981,6 +9037,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -9112,6 +9169,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -9226,6 +9284,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -9363,6 +9422,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -9475,6 +9535,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -9649,6 +9710,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -9768,6 +9830,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -9940,6 +10003,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10057,6 +10121,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10193,6 +10258,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10284,6 +10350,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10420,6 +10487,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10511,6 +10579,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10647,6 +10716,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10738,6 +10808,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10874,6 +10945,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10965,6 +11037,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11101,6 +11174,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11267,6 +11341,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11443,6 +11518,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11609,6 +11685,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11785,6 +11862,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11951,6 +12029,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12127,6 +12206,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -12293,6 +12373,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12469,6 +12550,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -12635,6 +12717,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12811,6 +12894,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -12977,6 +13061,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13156,6 +13241,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -13322,6 +13408,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13499,6 +13586,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -13665,6 +13753,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13844,6 +13933,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -14010,6 +14100,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -14192,6 +14283,7 @@
             "started": true,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -14358,6 +14450,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -14520,6 +14613,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -14686,6 +14780,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -14847,6 +14942,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
+            "linkedAgentLabel": "larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -15013,6 +15109,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -15167,6 +15264,7 @@
             "started": false,
             "givesUpAt": "2026-11-16T12:02:00.000Z",
             "givenUp": false,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }
@@ -15333,6 +15431,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": [
@@ -15483,6 +15582,7 @@
             "started": false,
             "givesUpAt": null,
             "givenUp": true,
+            "linkedAgentLabel": null,
             "label": "w",
             "busy": false
           }

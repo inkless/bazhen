@@ -93,6 +93,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -213,6 +214,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close", "rename"],
@@ -328,6 +330,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -421,6 +424,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -517,6 +521,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -613,6 +618,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -721,6 +727,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -829,6 +836,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -911,6 +919,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -993,6 +1002,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1075,6 +1085,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1157,6 +1168,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1273,6 +1285,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1389,6 +1402,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1505,6 +1519,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1621,6 +1636,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1737,6 +1753,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1853,6 +1870,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1972,6 +1990,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2091,6 +2110,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2210,6 +2230,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2332,6 +2353,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -2449,6 +2471,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -2565,6 +2588,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close", "rename"],
@@ -2678,6 +2702,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close"],
@@ -3750,6 +3775,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3906,6 +3932,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close", "rename"],
@@ -4058,6 +4085,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -4175,6 +4203,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -4295,6 +4324,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "light",
             "attachCommand": null,
             "commands": [],
@@ -4418,6 +4448,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4559,6 +4590,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4700,6 +4732,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4809,6 +4842,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4918,6 +4952,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5027,6 +5062,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5136,6 +5172,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5300,6 +5337,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5464,6 +5502,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5628,6 +5667,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5792,6 +5832,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5956,6 +5997,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -6120,6 +6162,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -6287,6 +6330,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -6454,6 +6498,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -6621,6 +6666,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -6791,6 +6837,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -6953,6 +7000,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "linkedAgentLabel": "larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -7114,6 +7162,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close", "rename"],
@@ -7269,6 +7318,7 @@
             "generation": 0,
             "cwd": "/w",
             "linkedAgentId": null,
+            "linkedAgentLabel": null,
             "theme": "dark",
             "attachCommand": null,
             "commands": ["close"],
