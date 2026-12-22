@@ -86,6 +86,32 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });
 
+test("answers approvals by A and D, going on to the next as each closes", async ({ page }) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const raised = [
+    await raiseApproval(home, agentId, "ship by-key-one"),
+    await raiseApproval(home, agentId, "ship by-key-two"),
+  ];
+  const order = (await openNeeds(home)).map(({ id }) => id);
+  const [first, second] = raised.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+
+  await page.goto(appPage("/needs-you"));
+  const row = (id: string | undefined) => page.locator(`[data-need="${id}"]`);
+  await row(first?.id).focus();
+  await page.keyboard.press("a");
+  expect(await first?.decision).toBe("allow");
+  await expect(row(first?.id)).toHaveCount(0);
+  await expect(row(second?.id)).toBeFocused();
+  // Another key first, as for half a second a row given focus takes no answer.
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(row(second?.id)).toBeFocused();
+  await page.keyboard.press("d");
+  expect(await second?.decision).toBe("deny");
+  await expect(row(second?.id)).toHaveCount(0);
+});
+
 test("shows a paired browser the command an approval asks to run, as its owner is shown it", async ({
   page,
 }) => {

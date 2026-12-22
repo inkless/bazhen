@@ -419,6 +419,11 @@ the card, which only these keys focus: Tab still goes through its buttons. As th
 leaves, focus goes to the one that followed it (`apps/web/src/screens/needs-you/kept-focus.ts`), so
 the keys carry on from there.
 
+A key that acts on a row, as A, D and R do on a card in Needs you, runs the function its button
+runs, only with focus on the row or in it, and ignores a held key's repeats: they can approve a
+command, and the next row may have focus by the second. For the same reason a row given focus as
+another left takes none of these keys for half a second, so a double tap can't answer the next one.
+
 The new app's shortcut list shows a list's own keys after the app keys of their group, from a table
 of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
 and where it gives one of them to an app key, the list says the app takes it first.
