@@ -30,6 +30,8 @@ export type DialogProps = Opening & {
   headAction?: ReactNode;
   /** The row of buttons under the body. A button with `slot="close"` closes it as it acts. */
   actions?: ReactNode;
+  /** `wide` for a form whose rows need the room; either fills a narrower screen. */
+  width?: "regular" | "wide";
   /** `alertdialog` for one that asks before something happens, such as a confirm. */
   role?: "dialog" | "alertdialog";
   /**
@@ -51,6 +53,7 @@ export function Dialog({
   children,
   headAction,
   actions,
+  width = "regular",
   role = "dialog",
   isDismissable = true,
 }: DialogProps) {
@@ -63,7 +66,7 @@ export function Dialog({
       {...(trigger === undefined ? { isOpen, onOpenChange } : {})}
     >
       <KeepFocus />
-      <Modal className="modal">
+      <Modal className={width === "wide" ? "modal modal-wide" : "modal"}>
         <AriaDialog role={role} className="dialog">
           <div className="dialog-head">
             <Heading slot="title" className="dialog-title">

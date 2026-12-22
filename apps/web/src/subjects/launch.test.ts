@@ -49,6 +49,18 @@ describe("useLaunchActions", () => {
   });
 });
 
+describe("useDefaultName in a project", () => {
+  it("asks again for the same folder in another project", async () => {
+    const page = mount((project: string) => useDefaultName("~/lark", project, 5), named);
+    await page.draw("lark");
+    await page.draw("fern");
+    expect(page.posted().map((p) => p.body)).toEqual([
+      { cwd: "~/lark", project: "lark" },
+      { cwd: "~/lark", project: "fern" },
+    ]);
+  });
+});
+
 describe("mayHaveStarted", () => {
   it("holds for no answer and for one that couldn't tell, and for no refusal", () => {
     const codes = [null, "unavailable", "launch_failed", "conflict", "invalid_request"];
@@ -67,7 +79,7 @@ const noFolder = () => Promise.reject(new Error("no such folder"));
 
 describe("useDefaultName", () => {
   it("asks for the folder typed last alone, once it has stood", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, 5), named);
+    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), named);
     await page.draw("", "~/l", "~/lark");
     expect([page.posted().map((p) => p.body), page.seen.at(-1)]).toEqual([
       [{ cwd: "~/lark" }],
@@ -76,7 +88,7 @@ describe("useDefaultName", () => {
   });
 
   it("gives no name for a folder other than the one it was answered for", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, 5), named);
+    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), named);
     await page.draw("~/lark");
     const before = page.seen.length;
     await page.draw("");
@@ -84,7 +96,7 @@ describe("useDefaultName", () => {
   });
 
   it("gives no name for a folder the daemon refuses", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, 5), noFolder);
+    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), noFolder);
     await page.draw("~/nowhere");
     expect([page.posted().length, page.seen.at(-1)]).toEqual([1, null]);
   });

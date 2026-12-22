@@ -3,6 +3,8 @@ import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
+import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
 import { shellBody, shellsBody, wireShell } from "../shells/shells.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
@@ -18,32 +20,62 @@ const refused = (code: string | null, message: string) =>
 /** The dialog, open, and a button that opens it again. */
 function Page() {
   const [isOpen, setOpen] = useState(true);
-  return createElement(
-    "div",
-    null,
-    createElement("button", { type: "button", onClick: () => setOpen(true) }, "Again"),
-    createElement(StartAgent, {
-      isOpen,
-      onOpenChange: setOpen,
-      onStarted: (go) => {
-        setOpen(false);
-        go();
-      },
-    }),
-  );
+  const again = createElement("button", { type: "button", onClick: () => setOpen(true) }, "Again");
+  const dialog = createElement(StartAgent, {
+    isOpen,
+    onOpenChange: setOpen,
+    onStarted: (go) => {
+      setOpen(false);
+      go();
+    },
+  });
+  return createElement(ProjectsProvider, null, again, dialog);
 }
 
 const noAnswer = () => refused("invalid_request", "");
 
-/** Draws the page; each launch is answered by `reply`, and all else by `others`, given its path. */
-function open(reply: () => unknown, others: (path: string) => unknown = noAnswer) {
+const roleOf = (key: string, title: string) => ({
+  key,
+  title,
+  description: `What a ${key} does.`,
+  grants: [],
+  singlePerTask: false,
+  maxActiveTasks: null,
+  prompt: "",
+  source: "builtin",
+});
+const ROLES = {
+  roles: [roleOf("lead", "Lead"), roleOf("worker", "Worker")],
+  problems: [],
+  notices: [],
+};
+
+const LAUNCH = /^\/v1\/(?:roles\/[^/]+\/)?agents$/;
+
+/**
+ * Draws the page; each launch is answered by `reply`, the roles by `roles`, and all else by
+ * `others`, given its path.
+ */
+function open(
+  reply: () => unknown,
+  others: (path: string) => unknown = noAnswer,
+  roles: () => unknown = () => ROLES,
+) {
   window.history.replaceState(null, "", "/needs-you");
-  const page = mount((path) => (path === "/v1/agents" ? reply() : others(path)));
+  const answer = (path: string) => {
+    if (LAUNCH.test(path)) return reply();
+    return path === "/v1/roles" ? roles() : others(path);
+  };
+  const page = mount(answer);
   page.render(createElement(Page));
   const launches = () =>
-    page.fake.sent.flatMap((s) => (s.type === "act" && s.path === "/v1/agents" ? [s] : []));
+    page.fake.sent.flatMap((s) => (s.type === "act" && LAUNCH.test(s.path) ? [s] : []));
   return { launches, fake: page.fake };
 }
+
+/** The path of a view it read once. */
+const viewRead = (s: ReturnType<typeof open>["fake"]["sent"][number]) =>
+  s.type === "get" && s.path !== "/v1/roles" ? [s.path] : [];
 
 const field = (label: string) =>
   [...document.querySelectorAll("label")]
@@ -84,8 +116,51 @@ const wrong = (label: string) => {
 };
 const dialogs = () => document.querySelectorAll("[role=dialog]").length;
 
-/** Shell `n`, opened in `cwd` after those of a lower number. */
-const at = (n: number, cwd: string) => wireShell(n, { cwd, openedAt: `2026-12-20T10:0${n}:00Z` });
+/** Shell `n`, opened in `cwd` after those of a lower number, and agent `agent`'s if one is given. */
+const at = (n: number, cwd: string, agent?: number) =>
+  wireShell(n, {
+    cwd,
+    openedAt: `2026-12-20T10:0${n}:00Z`,
+    linkedAgentId: agent === undefined ? null : wireId("agent", agent),
+  });
+
+/** Answers the fleet's view with the live agents of `groups`. */
+function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
+  const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
+  for (const { sub } of asked) act(() => fake.view(sub, projectsBody(groups)));
+}
+
+/** What the agent whose view is at `path` says of its project, each agent in a folder of its own. */
+const cardAt = (project: string) => (path: string) => card(project, `/src/${path.slice(-1)}`);
+
+const card = (project: string, cwd = "/src/lark") => ({
+  at: 1,
+  body: { fields: {}, lists: { agent: [wireCard({ project, cwd })] } },
+});
+
+const projectRows = () => [
+  ...document.querySelectorAll<HTMLButtonElement>(".start-agent-projects li > button"),
+];
+
+/** Chooses the project whose row starts with `name`. */
+async function choose(name: string) {
+  await press("Project: ");
+  await act(async () => {
+    projectRows()
+      .find((row) => row.textContent.startsWith(name))
+      ?.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+const roles = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-role input")];
+const role = () => roles().find((input) => input.checked)?.value;
+const pickRole = (key: string) =>
+  act(() =>
+    roles()
+      .find((input) => input.value === key)
+      ?.click(),
+  );
 
 /** Answers the shells view with `rows`. */
 function list(fake: ReturnType<typeof open>["fake"], ...rows: ReturnType<typeof at>[]) {
@@ -163,10 +238,10 @@ describe("StartAgent", () => {
     );
     type("Directory", "~/src/lark");
     await press("Start");
-    expect([
-      fake.sent.filter((s) => s.type === "get").map((s) => s.path),
-      document.querySelector(".toast")?.textContent,
-    ]).toEqual([[`/v1/views/agent?id=${ID}`], expect.stringContaining("Started lark-4.")]);
+    expect([fake.sent.flatMap(viewRead), document.querySelector(".toast")?.textContent]).toEqual([
+      [`/v1/views/agent?id=${ID}`],
+      expect.stringContaining("Started lark-4."),
+    ]);
   });
 
   it("says why a start was refused, and keeps what was typed", async () => {
@@ -326,6 +401,213 @@ describe("StartAgent", () => {
       "~/typed",
       ["false", null],
     ]);
+  });
+
+  it("starts in the project chosen, by its whole name, as a Worker", async () => {
+    const { fake, launches } = open(() => STARTED, cardAt("lark, whole"));
+    fleet(fake, [["lark", [1, 2]]]);
+    await choose("lark");
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect(launches().map((l) => [l.path, l.body])).toEqual([
+      [
+        "/v1/roles/worker/agents",
+        { harness: "claude-code", cwd: "~/src/lark", project: "lark, whole" },
+      ],
+    ]);
+  });
+
+  it("starts in the folder a project's agents share, asking for none", async () => {
+    const { fake, launches } = open(
+      () => STARTED,
+      () => card("lark", "/src/shared"),
+    );
+    fleet(fake, [["lark", [1, 2]]]);
+    await choose("lark");
+    const shown = [document.querySelector(".start-agent-where p")?.textContent, field("Directory")];
+    await press("Start");
+    expect([shown, launches().map((l) => l.body)]).toEqual([
+      ["Starts in /src/shared", undefined],
+      [expect.objectContaining({ cwd: "/src/shared", project: "lark" })],
+    ]);
+  });
+
+  it("asks for a directory when not every agent of the project can be read", async () => {
+    const reads = [() => refused("not_found", "no such agent"), () => card("lark, whole")];
+    const { fake, launches } = open(
+      () => STARTED,
+      () => reads.shift()?.(),
+    );
+    fleet(fake, [["lark", [1, 2]]]);
+    await choose("lark");
+    expect(field("Directory")).toBeDefined();
+    type("Directory", "/src/typed");
+    await press("Start");
+    expect([alerts(), launches().map((l) => l.body)]).toEqual([
+      [],
+      [expect.objectContaining({ cwd: "/src/typed", project: "lark, whole" })],
+    ]);
+  });
+
+  it("lets the person change the folder a project's agents share", async () => {
+    const { fake, launches } = open(
+      () => STARTED,
+      () => card("lark", "/src/shared"),
+    );
+    fleet(fake, [["lark", [1]]]);
+    await choose("lark");
+    await press("Change");
+    const given = [field("Directory")?.value, document.activeElement === field("Directory")];
+    expect(field("Directory")).toBeDefined();
+    type("Directory", "/src/other");
+    await press("Start");
+    expect([given, launches().map((l) => l.body)]).toEqual([
+      ["/src/shared", true],
+      [expect.objectContaining({ cwd: "/src/other", project: "lark" })],
+    ]);
+  });
+
+  it("says a start in a role was refused of the start, not of Directory", async () => {
+    open(() => refused("invalid_request", "no role is defined as lead"));
+    await press("Solo");
+    pickRole("lead");
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect([alerts(), wrong("Directory")]).toEqual([
+      ["no role is defined as lead"],
+      ["false", null],
+    ]);
+  });
+
+  it("offers every role to an agent of no project, and starts it in the one picked", async () => {
+    const { launches } = open(() => STARTED);
+    await press("Solo");
+    const offered = roles().map((input) => [input.value, input.disabled]);
+    pickRole("lead");
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect([offered, launches().map((l) => [l.path, l.body])]).toEqual([
+      [
+        ["lead", false],
+        ["worker", false],
+        ["", false],
+      ],
+      [["/v1/roles/lead/agents", { harness: "claude-code", cwd: "~/src/lark" }]],
+    ]);
+  });
+
+  it("goes back to a project's own role, or Solo's, until the person picks one", async () => {
+    const { fake } = open(
+      () => STARTED,
+      () => card("lark"),
+    );
+    await press("Solo");
+    fleet(fake, [["lark", [1]]]);
+    const seen = [role()];
+    await choose("lark");
+    seen.push(role());
+    await choose("Solo");
+    seen.push(role());
+    pickRole("lead");
+    await choose("lark");
+    seen.push(role());
+    expect(seen).toEqual(["", "worker", "", "lead"]);
+  });
+
+  it("says why the roles can't be read, and still starts an agent of none", async () => {
+    const { launches } = open(
+      () => STARTED,
+      noAnswer,
+      () => refused("internal", "no config folder"),
+    );
+    await press("Solo");
+    const said = [alerts(), roles().length];
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect([...said, launches().map((l) => l.path)]).toEqual([
+      [expect.stringContaining("no config folder")],
+      1,
+      ["/v1/agents"],
+    ]);
+  });
+
+  it("can't start in a project until the roles are read", async () => {
+    const { fake } = open(
+      () => STARTED,
+      () => card("lark"),
+      () => new Promise(() => undefined),
+    );
+    fleet(fake, [["lark", [1]]]);
+    type("Directory", "~/src/lark");
+    const solo = button("Start")?.disabled;
+    await choose("lark");
+    expect([solo, button("Start")?.disabled]).toEqual([false, true]);
+  });
+
+  it("can't start in a project whose name can't be read whole, and says why", async () => {
+    const answers = [() => card("l".repeat(1024)), () => refused("not_found", "no such agent")];
+    const seen = [];
+    for (const answer of answers) {
+      const { fake } = open(() => STARTED, answer);
+      fleet(fake, [["lark", [1]]]);
+      type("Directory", "~/src/lark");
+      await choose("lark");
+      seen.push([alerts(), button("Start")?.disabled]);
+      unmount();
+    }
+    expect(seen).toEqual([
+      [[expect.stringContaining("too long")], true],
+      [[expect.stringContaining("no such agent")], true],
+    ]);
+  });
+
+  it("starts in the project chosen last, though an earlier one's name comes later", async () => {
+    const first = Promise.withResolvers<unknown>();
+    const names = [first.promise, card("fern")];
+    const { fake, launches } = open(
+      () => STARTED,
+      () => names.shift(),
+    );
+    fleet(fake, [
+      ["lark", [1]],
+      ["fern", [2]],
+    ]);
+    await choose("lark");
+    await choose("fern");
+    await act(async () => first.resolve(card("lark")));
+    await press("Start");
+    expect(launches().map((l) => l.body)).toEqual([expect.objectContaining({ project: "fern" })]);
+  });
+
+  it("leaves out agents of no name's project, and says why one with none live is off", async () => {
+    const { fake } = open(() => STARTED);
+    fleet(fake, [
+      ["lark", [1]],
+      ["", [2]],
+    ]);
+    fleet(fake, [
+      ["", [2]],
+      ["fern", [3]],
+    ]);
+    await press("Project: ");
+    const offered = projectRows().map((row) => [
+      row.textContent.trim(),
+      row.getAttribute("aria-disabled"),
+    ]);
+    expect(offered).toEqual([
+      ["Solo No project: pick a directory", null],
+      ["fern 1 agent running", null],
+      [expect.stringMatching(/^lark No live agent/), "true"],
+    ]);
+  });
+
+  it("offers a project the folders of its own agents alone", async () => {
+    const { fake } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1, 2]]]);
+    list(fake, at(1, "/src/lark", 1), at(2, "/src/other", 3), at(3, "/src/mine"));
+    const solo = recent();
+    await choose("lark");
+    expect([solo, recent()]).toEqual([["/src/mine", "/src/other", "/src/lark"], ["/src/lark"]]);
   });
 
   it("starts from an empty form each time it opens", async () => {

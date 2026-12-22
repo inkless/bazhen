@@ -28,6 +28,185 @@
   font-variant-ligatures: none;
 }
 
+.start-agent-project .button-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+
+.start-agent-project-name {
+  flex: 1;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The project list, under its button in the form, as the mockup has it. */
+.start-agent-projects {
+  overflow: hidden;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+}
+
+.start-agent-projects > input {
+  border: 0;
+  border-block-end: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: 0;
+  padding-inline: var(--space-12);
+}
+
+/* Inside its edge, as the list clips what is drawn past it. */
+.start-agent-projects :is(input, button):focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.start-agent-projects > ul {
+  overflow-y: auto;
+  max-block-size: 220px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.start-agent-projects > p {
+  margin: 0;
+  padding: var(--space-8) var(--space-12);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.start-agent-projects li + li {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.start-agent-projects li > button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-10);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--size-control);
+  padding: var(--space-8) var(--space-12);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.start-agent-projects li > button[aria-disabled] {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.start-agent-projects li > button:hover:not([aria-disabled]) {
+  background: var(--color-surface-hover);
+}
+
+.start-agent-projects li > button[aria-current] {
+  background: var(--color-surface-selected);
+  box-shadow: inset var(--stroke-selection) 0 0 var(--color-accent);
+}
+
+.start-agent-project-mark {
+  display: flex;
+  flex: none;
+  align-self: center;
+  inline-size: 16px;
+  color: var(--color-accent);
+}
+
+.start-agent-project-row {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.start-agent-project-note {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.start-agent-where {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.start-agent-where > p {
+  margin: 0;
+  min-inline-size: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.start-agent-folder {
+  font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
+}
+
+.start-agent-roles {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.start-agent-roles > legend {
+  padding: 0 0 var(--space-4);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.start-agent-role-list {
+  overflow: hidden;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-l);
+}
+
+/* The title beside its radio, and what the role does under the title. */
+.start-agent-role {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-8);
+  align-items: center;
+  padding: var(--space-8);
+  cursor: pointer;
+}
+
+.start-agent-role + .start-agent-role {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.start-agent-role:has(:checked) {
+  background: var(--color-surface-selected);
+  box-shadow: inset var(--stroke-selection) 0 0 var(--color-accent);
+}
+
+.start-agent-role input {
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.start-agent-role-title {
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.start-agent-role-description {
+  grid-column: 2;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
 .start-agent-problem,
 .start-agent-summary {
   margin: 0;

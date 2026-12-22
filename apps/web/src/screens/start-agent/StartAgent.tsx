@@ -3,6 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { type SubmitEvent, useId, useRef, useState } from "react";
+import { type Project, useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
 import type { Starting } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
@@ -11,6 +12,7 @@ import {
   mayHaveStarted,
   useDefaultName,
   useLaunchActions,
+  useRoles,
 } from "../../subjects/launch.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import {
@@ -22,6 +24,7 @@ import {
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { type ProjectChoice, ProjectField } from "./ProjectField.tsx";
 import "./start-agent.css";
 
 const HARNESSES = (["claude-code", "codex"] as const satisfies readonly HarnessId[]).map((id) => ({
@@ -55,12 +58,13 @@ interface Refused {
 }
 
 /**
- * The field a refusal of `launch` is about, which the daemon's code tells: of what this form sends,
- * only the folder can be invalid once the name is checked, and only a name taken conflicts.
+ * The field a refusal of `launch` is about, as near as the daemon's code tells: only a name taken
+ * conflicts, and once the name is checked only the folder can be invalid. Or the role, if one is
+ * asked for and has gone since the roles were read, so then it is said of the start as a whole.
  */
 function aboutOf(error: unknown, launch: AgentLaunch): About {
   const { code } = refusalOf(error);
-  if (code === "invalid_request") return "directory";
+  if (code === "invalid_request") return launch.role === undefined ? "directory" : null;
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
 
@@ -156,13 +160,22 @@ function useFolderPick(onPick: (cwd: string) => void) {
 interface RecentProps {
   readonly isDisabled: boolean;
   readonly picking: ReturnType<typeof useFolderPick>;
+  /** The project whose agents' folders alone are offered; undefined for Solo, which offers all. */
+  readonly project: Project | undefined;
 }
 
 /** Offers the folders known; none is chosen for the person. */
-function Recent({ isDisabled, picking }: RecentProps) {
+function Recent({ isDisabled, picking, project }: RecentProps) {
   const id = useId();
   const live = useShells(SHELLS_SHOWN);
-  const folders = live.status === "loading" ? [] : recentFolders(live.data?.shells ?? []);
+  const shells = (live.status === "loading" ? undefined : live.data?.shells) ?? [];
+  const folders = recentFolders(
+    project === undefined
+      ? shells
+      : shells.filter((shell) =>
+          project.agents.some(({ id: agent }) => agent === shell.linkedAgentId),
+        ),
+  );
   return (
     <>
       {folders.length > 0 && (
@@ -194,6 +207,128 @@ const Problem = ({ id, why }: { id: string; why: string | null }) =>
     </p>
   );
 
+/** The choice of no project, whose id no project has. */
+const SOLO: ProjectChoice = { id: "", name: "Solo", note: "No project: pick a directory" };
+
+/** What may be chosen: Solo, then the projects, those that can't be started in off. */
+const choicesOf = (projects: readonly Project[]): readonly ProjectChoice[] => [
+  SOLO,
+  ...projects
+    // A launch can't give an empty name, so Solo is the choice for the agents of none.
+    .filter(({ agents }) => agents[0]?.project !== "")
+    .map((project) => {
+      const { id, name, agents } = project;
+      // Its whole name, which a start has to give, is read from an agent of it.
+      if (agents.length === 0) {
+        return {
+          id,
+          name,
+          project,
+          isOff: true,
+          note: "No live agent, so none can be started in it",
+        };
+      }
+      return {
+        id,
+        name,
+        project,
+        note: `${agents.length} agent${agents.length === 1 ? "" : "s"} running`,
+      };
+    }),
+];
+
+/** What is chosen: a project's whole name and folder once read, or why it can't be started in. */
+interface Chosen {
+  readonly choice: ProjectChoice;
+  readonly status: "reading" | "ready" | "failed";
+  readonly name?: string;
+  /** Where it starts, if that is known and the person hasn't asked for another. */
+  readonly folder?: string | undefined;
+  readonly why?: string;
+}
+
+/** The project chosen, Solo at first, which is read as it is chosen. */
+function useProjectChoice() {
+  const actions = useLaunchActions();
+  const [chosen, setChosen] = useState<Chosen>({ choice: SOLO, status: "ready" });
+  const choose = (choice: ProjectChoice) => {
+    if (choice.project === undefined) {
+      setChosen({ choice, status: "ready" });
+      return;
+    }
+    const reading: Chosen = { choice, status: "reading" };
+    setChosen(reading);
+    /** Settles this choice's read, unless another choice has been made since. */
+    const land = (found: Omit<Chosen, "choice">) =>
+      setChosen((now) => (now === reading ? { choice, ...found } : now));
+    actions.projectOf(choice.project.agents.map(({ id }) => id)).then(
+      ({ name, folder }) =>
+        land(
+          name === null
+            ? { status: "failed", why: "Its name is too long to start an agent in." }
+            : { status: "ready", name, folder: folder ?? undefined },
+        ),
+      (error: unknown) =>
+        land({ status: "failed", why: `Couldn't read its name: ${failureOf(error)}` }),
+    );
+  };
+  /** Lets the person give another folder than the project's. */
+  const forgetFolder = () => setChosen((now) => ({ ...now, folder: undefined }));
+  return { ...chosen, isSolo: chosen.choice.id === SOLO.id, choose, forgetFolder };
+}
+
+/** The choice of no role, which no role's key can be. */
+const PLAIN = {
+  key: "",
+  title: "Plain",
+  description: "No role. For a quick question or another repo.",
+};
+
+/** The role an agent of a project starts in unless the person picks another. */
+const PROJECT_ROLE = "worker";
+
+/** The role picked, or else the default: Plain for Solo, and Worker for a project. */
+function useRoleChoice(isOpen: boolean, isSolo: boolean) {
+  const read = useRoles(isOpen);
+  const [picked, pick] = useState<string | null>(null);
+  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN];
+  const key = picked ?? (isSolo ? PLAIN.key : PROJECT_ROLE);
+  const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
+  const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
+  return { roles, role, why, pick };
+}
+
+interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
+  readonly id: string;
+  readonly isDisabled: boolean;
+}
+
+function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
+  return (
+    <>
+      <fieldset className="start-agent-roles" disabled={isDisabled}>
+        <legend>Role</legend>
+        <div className="start-agent-role-list">
+          {roles.map(({ key, title, description }) => (
+            <label key={key} className="start-agent-role">
+              <input
+                type="radio"
+                name={id}
+                value={key}
+                checked={key === role?.key}
+                onChange={() => pick(key)}
+              />
+              <span className="start-agent-role-title">{title}</span>{" "}
+              <span className="start-agent-role-description">{description}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Problem id={`${id}-problem`} why={why} />
+    </>
+  );
+}
+
 function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [directory, setDirectory] = useState("");
   const [harness, setHarness] = useState<HarnessId>("claude-code");
@@ -204,9 +339,16 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     setDirectory(picked);
     forgetRefusal();
   });
-  const cwd = directory.trim();
-  const canStart = cwd !== "" && picking.reading === null;
-  const defaultName = useDefaultName(isOpen ? cwd : "");
+  const { projects } = useProjects();
+  const project = useProjectChoice();
+  const cwd = project.folder ?? directory.trim();
+  /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
+  const [takesFocus, setTakesFocus] = useState(true);
+  const roleChoice = useRoleChoice(isOpen, project.isSolo);
+  const { role } = roleChoice;
+  const canStart =
+    cwd !== "" && picking.reading === null && project.status === "ready" && role !== null;
+  const defaultName = useDefaultName(isOpen && project.status === "ready" ? cwd : "", project.name);
   const id = useId();
   const refusalFor = (about: About) =>
     refused !== null && refused.about === about ? refused.why : null;
@@ -221,19 +363,31 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canStart) return;
+    const asked = {
+      harness,
+      cwd,
+      ...(project.name === undefined ? {} : { project: project.name }),
+      ...(role.key === PLAIN.key ? {} : { role: role.key }),
+    };
     if (name.trim() === "") {
-      start({ harness, cwd });
+      start(asked);
       return;
     }
     const checked = checkAgentName(name.trim());
     if ("problem" in checked) setNameProblem(checked.problem);
-    else start({ harness, cwd, name: checked.name });
+    else start({ ...asked, name: checked.name });
   };
 
-  const summary = [name.trim() || defaultName, harnessName(harness), cwd || "no directory yet"];
+  const summary = [
+    name.trim() || defaultName,
+    harnessName(harness),
+    role?.title,
+    cwd || "no directory yet",
+  ];
   return (
     <Dialog
       title="Start an agent"
+      width="wide"
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable={!pending}
@@ -258,26 +412,69 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       }
     >
       <form id={`${id}-form`} className="start-agent" onSubmit={submit} onChange={forgetRefusal}>
-        <label className="start-agent-field">
-          Directory
-          <input
-            autoFocus
-            className="start-agent-path"
-            value={directory}
-            placeholder="~/src/…"
-            readOnly={pending}
-            {...wrong("directory", directoryProblem)}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(event) => {
-              setDirectory(event.target.value);
-              picking.cancel();
-            }}
-          />
-        </label>
-        <Problem id={`${id}-directory`} why={directoryProblem} />
-        <Recent isDisabled={pending} picking={picking} />
+        <ProjectField
+          choices={choicesOf(projects)}
+          currentId={project.choice.id}
+          label={project.isSolo ? "Solo · no project" : project.choice.name}
+          describedBy={project.why === undefined ? undefined : `${id}-project`}
+          isDisabled={pending}
+          onChoose={(choice) => {
+            setTakesFocus(false);
+            picking.cancel();
+            forgetRefusal();
+            project.choose(choice);
+          }}
+        />
+        <Problem id={`${id}-project`} why={project.why ?? null} />
+        {project.folder === undefined ? (
+          <>
+            <label className="start-agent-field">
+              Directory
+              <input
+                autoFocus={takesFocus}
+                className="start-agent-path"
+                value={directory}
+                placeholder="~/src/…"
+                readOnly={pending}
+                {...wrong("directory", directoryProblem)}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => {
+                  setDirectory(event.target.value);
+                  picking.cancel();
+                }}
+              />
+            </label>
+            <Problem id={`${id}-directory`} why={directoryProblem} />
+            <Recent
+              isDisabled={pending}
+              picking={picking}
+              project={
+                projects.find((one) => one.id === project.choice.id) ?? project.choice.project
+              }
+            />
+          </>
+        ) : (
+          <div className="start-agent-where">
+            <p>
+              Starts in <span className="start-agent-folder">{project.folder}</span>
+            </p>
+            <Button
+              size="sm"
+              aria-label="Change the directory"
+              isDisabled={pending}
+              onPress={() => {
+                setDirectory(cwd);
+                setTakesFocus(true);
+                forgetRefusal();
+                project.forgetFolder();
+              }}
+            >
+              Change
+            </Button>
+          </div>
+        )}
         <div className="start-agent-field">
           <span aria-hidden="true">Harness</span>
           <SegmentedControl
@@ -288,6 +485,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             onSelect={setHarness}
           />
         </div>
+        <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
         <label className="start-agent-field">
           Name
           <input
