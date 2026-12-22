@@ -791,7 +791,16 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads a kernel counter file whole as text for count, which takes it only as a whole number; \
   parses nothing itself"""
 "crates/bazhen-host-guard/src/group.rs::read_out" = """\
-  copies at most OUTPUT_MAX bytes of a child's pipe into a buffer and drops the rest; parses \
+  copies at most the bytes its caller keeps of a child's pipe into a buffer and drops the rest; \
+  parses nothing"""
+"crates/bazhen-host-guard/src/group.rs::run_fed" = """\
+  hands the input its caller made to run; reads and parses nothing itself"""
+"crates/bazhen-host-guard/src/group.rs::run" = """\
+  hands its caller's input to feed and a child's pipes to read_out; parses nothing"""
+"crates/bazhen-host-guard/src/group.rs::feed" = """\
+  writes the input its caller made to a child's stdin; parses nothing"""
+"crates/bazhen-daemon/src/commands.rs::output" = """\
+  takes a run's streams as text through Ran::text and hands them on with its exit; parses \
   nothing"""
 "crates/bazhen-host-guard/src/notify.rs::Told::read" = """\
   reads at most TOLD_MAX bytes of Bazhen.app's stdout file and hands them to std's \

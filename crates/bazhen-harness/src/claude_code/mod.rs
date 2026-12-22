@@ -3,6 +3,7 @@
 //! hooks with the launch, beside the user's own, so nothing is written to the user's settings.
 
 mod hook;
+mod models;
 mod past;
 mod reply;
 #[cfg(test)]
@@ -13,8 +14,8 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, LaunchError, LaunchRequest,
-    LaunchSpec, Listen, MailRefusal, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
-    Report, Resolution, RunPort, Session, SessionRef, Waiting,
+    LaunchSpec, Listen, MailRefusal, Model, Outgoing, PastSession, Pending, PushPort, Pushed,
+    ReadySource, Report, Resolution, RunPort, Session, SessionRef, Waiting,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -468,6 +469,14 @@ impl Harness for ClaudeCode {
         _channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
         Box::pin(std::future::ready(Ok(self.past(cwd))))
+    }
+
+    fn models<'a>(
+        &'a self,
+        _channel: Option<&'a dyn ChannelPort>,
+        run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>> {
+        Box::pin(models::list(run))
     }
 
     /// The past session loaded into a session of the agent's own, its id picked as a launch's is.

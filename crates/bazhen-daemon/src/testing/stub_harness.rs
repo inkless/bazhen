@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bazhen_harness::{
     AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Evidence, Harness, HarnessDoctor,
     Harnesses, IngestContext, Ingested, LaunchError, LaunchRequest, LaunchSpec, Listen,
-    MailRefusal, Outgoing, PastSession, Pending, PushPort, Pushed, Report, Resolution, RunPort,
-    Session, SessionRef,
+    MailRefusal, Model, Outgoing, PastSession, Pending, PushPort, Pushed, Report, Resolution,
+    RunPort, Session, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRef, ExternalRefKind, HarnessId};
 use bazhen_protocol::shells::TuiTheme;
@@ -46,6 +46,8 @@ pub struct StubHarness {
     past: Vec<PastSession>,
     /// Each folder its past sessions were asked for, in order.
     pub(crate) pasts_asked: Arc<Mutex<Vec<String>>>,
+    /// What it answers when asked for its models, if it ever does.
+    offers: Option<Result<Vec<Model>, LaunchError>>,
     /// What each launch is refused with, if it is.
     refusal: Option<LaunchError>,
     /// What each resume is refused with, if it is.
@@ -95,6 +97,7 @@ impl StubHarness {
             resumes_asked: Arc::default(),
             forks: Arc::default(),
             past: Vec::new(),
+            offers: Some(Ok(Vec::new())),
             pasts_asked: Arc::default(),
             refusal: None,
             resume_refusal: None,
@@ -112,6 +115,24 @@ impl StubHarness {
     #[cfg(test)]
     pub(crate) fn with_past(self, past: Vec<PastSession>) -> Self {
         Self { past, ..self }
+    }
+
+    /// The same, answering `offers` when asked for its models.
+    #[cfg(test)]
+    pub(crate) fn offering(self, offers: Result<Vec<Model>, LaunchError>) -> Self {
+        Self {
+            offers: Some(offers),
+            ..self
+        }
+    }
+
+    /// The same, never answering when asked for its models.
+    #[cfg(test)]
+    pub(crate) fn silent_of_models(self) -> Self {
+        Self {
+            offers: None,
+            ..self
+        }
     }
 
     /// The same, binding its sessions by `kind` whatever harness it is served as.
@@ -281,6 +302,17 @@ impl Harness for StubHarness {
             .unwrap_or_else(PoisonError::into_inner)
             .push(cwd.to_owned());
         ready(Ok(self.past.clone()))
+    }
+
+    fn models<'a>(
+        &'a self,
+        _channel: Option<&'a dyn ChannelPort>,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>> {
+        match &self.offers {
+            Some(offers) => ready(offers.clone()),
+            None => Box::pin(std::future::pending()),
+        }
     }
 
     /// Copies the past session it is given into [`STUB_FORKED`], on the TUI's own flag.

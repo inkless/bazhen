@@ -6,7 +6,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal};
-use tokio::io::{AsyncRead, AsyncReadExt as _};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::process::{Child, Command};
 use tokio::time::{Instant, timeout, timeout_at};
 
@@ -92,10 +92,12 @@ pub enum Ended {
 /// dropped.
 pub const OUTPUT_MAX: usize = 64 * 1024;
 
-/// A kept run: how it ended, and the first `OUTPUT_MAX` bytes of each of its stdout and stderr.
+/// A kept run: how it ended, and the first bytes of each of its stdout and stderr, up to its cap.
 #[derive(Debug)]
 pub struct Ran {
     pub ended: Ended,
+    /// Whether its stdout ran past the cap, so what is kept isn't all of it.
+    pub cut: bool,
     pub(crate) stdout: Vec<u8>,
     pub(crate) stderr: Vec<u8>,
 }
@@ -123,7 +125,7 @@ impl Ran {
 /// where it couldn't read this process's ancestry, or the kill failed. The group is then left running. How the command itself ended is
 /// never an error.
 pub async fn run_bounded(command: Command, limit: Duration) -> Result<Ended, Error> {
-    Ok(run(command, limit, false).await?.ended)
+    Ok(run(command, limit, 0, None).await?.ended)
 }
 
 /// `run_bounded`, keeping the first `OUTPUT_MAX` bytes of the command's stdout and stderr.
@@ -132,12 +134,33 @@ pub async fn run_bounded(command: Command, limit: Duration) -> Result<Ended, Err
 ///
 /// `run_bounded`'s.
 pub async fn run_kept(command: Command, limit: Duration) -> Result<Ran, Error> {
-    run(command, limit, true).await
+    run(command, limit, OUTPUT_MAX, None).await
 }
 
-async fn run(mut command: Command, limit: Duration, keep: bool) -> Result<Ran, Error> {
+/// `run_kept`, with `input` and then its end on the command's stdin, keeping the first `keep`
+/// bytes of each of its stdout and stderr. The input is written while the output is read, so
+/// neither holds up the other, and a command that ends without reading it all is no failure.
+///
+/// # Errors
+///
+/// `run_bounded`'s.
+pub async fn run_fed(
+    command: Command,
+    input: &[u8],
+    keep: usize,
+    limit: Duration,
+) -> Result<Ran, Error> {
+    run(command, limit, keep, Some(input)).await
+}
+
+async fn run(
+    mut command: Command,
+    limit: Duration,
+    keep: usize,
+    input: Option<&[u8]>,
+) -> Result<Ran, Error> {
     command
-        .stdin(Stdio::null())
+        .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let start = Instant::now();
@@ -149,19 +172,23 @@ async fn run(mut command: Command, limit: Duration, keep: bool) -> Result<Ran, E
         Err(e) => {
             return Ok(Ran {
                 ended: Ended::Unstarted(e),
+                cut: false,
                 stdout,
                 stderr,
             });
         }
     };
+    let fed = feed(group.child.stdin.take(), input.unwrap_or_default());
     let out = group.child.stdout.take();
     let err = group.child.stderr.take();
     // The output is read to its end before the leader is waited for, so a leader that has exited
     // while a member of its group still holds the output is still unreaped when the deadline kills
     // that group.
-    let read = futures_util::future::join(
-        read_out(out, keep.then_some(&mut stdout)),
-        read_out(err, keep.then_some(&mut stderr)),
+    let mut cut = false;
+    let read = futures_util::future::join3(
+        fed,
+        async { cut = read_out(out, &mut stdout, keep).await },
+        read_out(err, &mut stderr, keep),
     );
     let ended = if timeout_at(deadline, read).await.is_err() {
         group.end().await?;
@@ -178,22 +205,32 @@ async fn run(mut command: Command, limit: Duration, keep: bool) -> Result<Ran, E
     };
     Ok(Ran {
         ended,
+        cut,
         stdout,
         stderr,
     })
 }
 
-/// Reads `pipe` to its end, keeping its first `OUTPUT_MAX` bytes in `into`, where there is one,
-/// and dropping the rest. A read that fails ends it.
-async fn read_out(pipe: Option<impl AsyncRead + Unpin>, mut into: Option<&mut Vec<u8>>) {
-    let Some(mut pipe) = pipe else { return };
-    let mut chunk = vec![0; 8192];
-    while let Ok(n @ 1..) = pipe.read(&mut chunk).await {
-        if let Some(into) = into.as_deref_mut() {
-            let room = OUTPUT_MAX.saturating_sub(into.len());
-            into.extend_from_slice(chunk.get(..n.min(room)).unwrap_or_default());
-        }
+/// Writes `input` to `pipe`, then closes it. A write that fails, as when the command has ended,
+/// ends it.
+async fn feed(pipe: Option<impl AsyncWrite + Unpin>, input: &[u8]) {
+    if let Some(mut pipe) = pipe {
+        let _ = pipe.write_all(input).await;
     }
+}
+
+/// Reads `pipe` to its end, keeping its first `keep` bytes in `into` and dropping the rest:
+/// whether any were dropped. A read that fails ends it.
+async fn read_out(pipe: Option<impl AsyncRead + Unpin>, into: &mut Vec<u8>, keep: usize) -> bool {
+    let Some(mut pipe) = pipe else { return false };
+    let mut chunk = vec![0; 8192];
+    let mut cut = false;
+    while let Ok(n @ 1..) = pipe.read(&mut chunk).await {
+        let room = keep.saturating_sub(into.len());
+        cut |= n > room;
+        into.extend_from_slice(chunk.get(..n.min(room)).unwrap_or_default());
+    }
+    cut
 }
 
 #[cfg(test)]
@@ -206,7 +243,7 @@ mod tests {
     use rustix::process::{Pid, Signal, WaitOptions};
     use tokio::process::Command;
 
-    use super::{Ended, OUTPUT_MAX, OwnGroup, Ran, run_bounded, run_kept};
+    use super::{Ended, OUTPUT_MAX, OwnGroup, Ran, run_bounded, run_fed, run_kept};
     use crate::{Error, Target, Unsafe, children_kept, keep_exited_children};
 
     fn block_on<F: Future>(future: F) -> F::Output {
@@ -304,6 +341,7 @@ mod tests {
     fn reads_what_a_run_kept_as_text_each_stream_its_own_and_bytes_not_utf8_replaced() {
         let ran = Ran {
             ended: Ended::TimedOut,
+            cut: false,
             stdout: b"out \xe2\x82".to_vec(),
             stderr: "err \u{20ac}".into(),
         };
@@ -311,6 +349,43 @@ mod tests {
             ran.text(),
             ("out \u{fffd}".to_owned(), "err \u{20ac}".to_owned())
         );
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn feeds_a_run_its_input_and_the_end_of_it_while_reading_what_it_prints() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        // More than a pipe holds each way, so writing it all before reading any would hang.
+        let input = vec![b'x'; 1_000_000];
+        let run = block_on(run_fed(
+            sh("cat"),
+            &input,
+            input.len(),
+            Duration::from_secs(10),
+        ))
+        .unwrap();
+        assert!(
+            matches!(&run.ended, Ended::Exited(s) if s.success()),
+            "{:?}",
+            run.ended
+        );
+        assert!(run.stdout == input && !run.cut);
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn says_a_run_was_cut_once_it_prints_past_its_cap_and_not_at_it() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let cut = |keep| {
+            let run = block_on(run_fed(
+                sh("printf four"),
+                b"",
+                keep,
+                Duration::from_secs(10),
+            ));
+            run.unwrap().cut
+        };
+        assert_eq!((cut(3), cut(4)), (true, false));
     }
 
     /// Past the cap the output is still read, so the command isn't held up writing it.

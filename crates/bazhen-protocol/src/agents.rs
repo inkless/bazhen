@@ -882,6 +882,30 @@ pub struct PastSessionsResponse {
     pub sessions: Vec<PastSession>,
 }
 
+/// A model a harness offers, as it lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HarnessModel", rename_all = "camelCase")]
+pub struct HarnessModel {
+    /// What a launch's `model` takes for it.
+    pub id: ModelName,
+    pub name: String,
+    /// What the harness says of it, or null.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub description: Option<String>,
+}
+
+/// `GET /v1/harnesses/:harness/models`: the models a launch on the harness may name, in its own
+/// order, as the user's settings leave them. It marks no default, as those settings may pick
+/// another than the harness would.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "HarnessModelsResponse", rename_all = "camelCase")]
+pub struct HarnessModelsResponse {
+    pub models: Vec<HarnessModel>,
+}
+
 /// `POST /v1/agents/:id/close`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1001,6 +1025,8 @@ crate::object::objects!(
     DefaultAgentNameResponse,
     PastSession,
     PastSessionsResponse,
+    HarnessModel,
+    HarnessModelsResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
     RelaunchAgentRequest,

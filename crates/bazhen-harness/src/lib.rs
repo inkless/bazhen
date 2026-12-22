@@ -11,6 +11,7 @@ mod deliver;
 mod detail;
 mod js;
 mod launch;
+mod models;
 mod past;
 #[cfg(test)]
 mod redaction;
@@ -25,6 +26,7 @@ pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
 };
 pub use launch::{Evidence, LaunchError, LaunchRequest, LaunchSpec, SessionRef};
+pub use models::Model;
 pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,
@@ -79,6 +81,14 @@ pub trait Harness: Send + Sync {
         cwd: &'a str,
         channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>>;
+    /// The models a launch may name, in the harness's own order, asked of the harness itself: over
+    /// `channel` for one with a server, or by running its CLI through `run`. It lists what the
+    /// user's own settings leave, whatever the folder.
+    fn models<'a>(
+        &'a self,
+        channel: Option<&'a dyn ChannelPort>,
+        run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>>;
     /// How to start the TUI on a copy of the past conversation `session`, which the agent holds
     /// alone: the original may be open somewhere Bazhen doesn't see, so it is never written to.
     fn fork<'a>(
@@ -256,6 +266,19 @@ pub trait RunPort: Send + Sync {
         argv: &'a [String],
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>>;
+    /// The same with `input`, then its end, on the command's stdin, failed if it prints more than
+    /// `keep` bytes. A port that gives its commands no input refuses it.
+    fn run_fed<'a>(
+        &'a self,
+        _argv: &'a [String],
+        _input: &'a str,
+        _keep: usize,
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(std::future::ready(Err(RunError {
+            message: "commands are given no input here".to_owned(),
+        })))
+    }
 }
 
 /// What a command printed, as UTF-8 with any other byte replaced, and how it ended: none when a

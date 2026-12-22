@@ -1305,3 +1305,115 @@ fn a_codex_agents_tools_are_the_verbs_a_claude_code_agent_runs_unasked() {
         );
     }
 }
+
+/// A CLI that answers every fed run with `answer`, keeping what it was asked.
+struct Fed {
+    answer: Result<crate::Output, crate::RunError>,
+    asked: Mutex<Vec<(Vec<String>, String)>>,
+}
+
+impl RunPort for Fed {
+    fn run<'a>(
+        &'a self,
+        _argv: &'a [String],
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<crate::Output, crate::RunError>> {
+        panic!("it is asked over its stdin")
+    }
+
+    fn run_fed<'a>(
+        &'a self,
+        argv: &'a [String],
+        input: &'a str,
+        _keep: usize,
+        _timeout: Duration,
+    ) -> BoxFuture<'a, Result<crate::Output, crate::RunError>> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((argv.to_vec(), input.to_owned()));
+        Box::pin(std::future::ready(self.answer.clone()))
+    }
+}
+
+fn fed(answer: Result<&str, &str>) -> Fed {
+    Fed {
+        answer: answer
+            .map(|stdout| crate::Output {
+                code: Some(0),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+            .map_err(|why| crate::RunError {
+                message: why.to_owned(),
+            }),
+        asked: Mutex::default(),
+    }
+}
+
+#[test]
+fn lists_the_models_its_cli_answers_with_but_its_default_running_no_hook_and_no_turn() {
+    let cli = fed(Ok(concat!(
+        r#"{"type":"system","subtype":"init"}"#,
+        "\nnot json\n",
+        r#"{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"commands":[],"models":["#,
+        r#"{"value":"default","displayName":"Default","description":"Recommended"},"#,
+        r#"{"value":"opus[1m]","displayName":"Opus","description":"Long sessions"},"#,
+        r#"{"displayName":"no value"},"#,
+        r#"{"value":"haiku"}]}}}"#,
+        "\n",
+    )));
+    let harness = ClaudeCode::new(deps(&[], None));
+    let listed = ready(harness.models(None, &cli)).unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|m| (m.id.as_str(), m.name.as_str(), m.description.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            ("opus[1m]", "Opus", Some("Long sessions")),
+            ("haiku", "haiku", None)
+        ]
+    );
+    let asked = cli.asked.lock().unwrap();
+    let [(argv, input)] = asked.as_slice() else {
+        panic!("{asked:?}")
+    };
+    assert!(
+        argv.windows(2)
+            .any(|w| w == ["--settings", r#"{"disableAllHooks":true}"#]),
+        "{argv:?}"
+    );
+    let sent: Vec<serde_json::Value> = input
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        sent.iter().map(|s| &s["type"]).collect::<Vec<_>>(),
+        ["control_request"],
+        "a user message would start a turn"
+    );
+}
+
+#[test]
+fn lists_no_models_from_a_cli_that_fails_or_answers_without_them() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let why = |answer| {
+        ready(harness.models(None, &fed(answer)))
+            .unwrap_err()
+            .to_string()
+    };
+    let refused = r#"{"type":"control_response","response":{"subtype":"error","request_id":"models","error":"no"}}"#;
+    assert_eq!(
+        [
+            why(Err("claude didn't end within 9s")),
+            why(Ok("")),
+            why(Ok(refused))
+        ],
+        [
+            "Claude Code didn't list its models: claude didn't end within 9s",
+            "Claude Code didn't list its models: its answer can't be read",
+            "Claude Code didn't list its models: its answer can't be read",
+        ]
+    );
+}

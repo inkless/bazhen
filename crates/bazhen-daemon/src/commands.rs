@@ -1,13 +1,14 @@
 //! The daemon's bounded run of a harness's own CLI ([`RunPort`]), such as the command that starts
 //! its server: the program and arguments the harness names, in the environment captured for
-//! agents, so it finds the harness the agents run. It runs with no stdin, in a process group of
-//! its own that is killed once the run outlives its timeout, and keeps the first
-//! [`bazhen_host_guard::OUTPUT_MAX`] bytes of each of its stdout and stderr; nothing runs through a shell.
+//! agents, so it finds the harness the agents run. It runs with no stdin but what its caller gives
+//! it, in a process group of its own that is killed once the run outlives its timeout, and keeps the
+//! first [`bazhen_host_guard::OUTPUT_MAX`] bytes of each of its stdout and stderr, or as many as its caller asks for;
+//! nothing runs through a shell.
 
 use std::time::Duration;
 
 use bazhen_harness::{BoxFuture, Output, RunError, RunPort};
-use bazhen_host_guard::{Ended, run_kept};
+use bazhen_host_guard::{Ended, Ran, run_fed, run_kept};
 use tokio::process::Command;
 
 use crate::env::Env;
@@ -30,6 +31,40 @@ impl Commands {
     pub(crate) fn new(env: Env) -> Self {
         Self { env }
     }
+
+    /// `argv`'s program, and the command it is in this environment.
+    fn command<'a>(&self, argv: &'a [String]) -> Result<(&'a str, Command), RunError> {
+        let Some((program, rest)) = argv.split_first() else {
+            return Err(refused("no command was named".to_owned()));
+        };
+        let mut command = Command::new(program);
+        command.args(rest).env_clear().envs(&self.env);
+        Ok((program, command))
+    }
+}
+
+/// What `program`'s run, given `timeout`, printed, or why it has no answer.
+fn output(
+    program: &str,
+    timeout: Duration,
+    ran: Result<Ran, bazhen_host_guard::Error>,
+) -> Result<Output, RunError> {
+    let ran = ran.map_err(|err| {
+        refused(format!(
+            "{program} ran past its {timeout:?}, and its group couldn't be ended: {err}"
+        ))
+    })?;
+    let (stdout, stderr) = ran.text();
+    match ran.ended {
+        Ended::Exited(status) => Ok(Output {
+            code: status.code(),
+            stdout,
+            stderr,
+        }),
+        Ended::TimedOut => Err(refused(format!("{program} didn't end within {timeout:?}"))),
+        Ended::Unstarted(err) => Err(refused(format!("{program} couldn't start: {err}"))),
+        Ended::Unwaited(err) => Err(refused(format!("{program} couldn't be waited for: {err}"))),
+    }
 }
 
 fn refused(message: String) -> RunError {
@@ -43,29 +78,30 @@ impl RunPort for Commands {
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
         Box::pin(async move {
-            let Some((program, rest)) = argv.split_first() else {
-                return Err(refused("no command was named".to_owned()));
-            };
-            let mut command = Command::new(program);
-            command.args(rest).env_clear().envs(&self.env);
-            let ran = run_kept(command, timeout).await.map_err(|err| {
-                refused(format!(
-                    "{program} ran past its {timeout:?}, and its group couldn't be ended: {err}"
-                ))
-            })?;
-            let (stdout, stderr) = ran.text();
-            match ran.ended {
-                Ended::Exited(status) => Ok(Output {
-                    code: status.code(),
-                    stdout,
-                    stderr,
-                }),
-                Ended::TimedOut => Err(refused(format!("{program} didn't end within {timeout:?}"))),
-                Ended::Unstarted(err) => Err(refused(format!("{program} couldn't start: {err}"))),
-                Ended::Unwaited(err) => {
-                    Err(refused(format!("{program} couldn't be waited for: {err}")))
-                }
+            let (program, command) = self.command(argv)?;
+            output(program, timeout, run_kept(command, timeout).await)
+        })
+    }
+
+    fn run_fed<'a>(
+        &'a self,
+        argv: &'a [String],
+        input: &'a str,
+        keep: usize,
+        timeout: Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        Box::pin(async move {
+            let (program, command) = self.command(argv)?;
+            let ran = run_fed(command, input.as_bytes(), keep, timeout).await;
+            if let Ok(Ran {
+                ended: Ended::Exited(_),
+                cut: true,
+                ..
+            }) = ran
+            {
+                return Err(refused(format!("{program} printed more than {keep} bytes")));
             }
+            output(program, timeout, ran)
         })
     }
 }
@@ -113,6 +149,24 @@ mod tests {
                 stdout: "out yes unset".to_owned(),
                 stderr: "err".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn hands_a_fed_command_its_input_and_refuses_an_answer_cut_short() {
+        let run = commands(&[("PATH", "/usr/bin:/bin")]);
+        let cat = argv(&["cat"]);
+        let fed = |keep| runtime().block_on(run.run_fed(&cat, "four", keep, LONG));
+        assert_eq!(
+            [fed(4), fed(3)],
+            [
+                Ok(Output {
+                    code: Some(0),
+                    stdout: "four".to_owned(),
+                    stderr: String::new(),
+                }),
+                Err(refused("cat printed more than 3 bytes".to_owned())),
+            ]
         );
     }
 

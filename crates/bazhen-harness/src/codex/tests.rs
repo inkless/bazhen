@@ -2555,3 +2555,105 @@ fn a_thread_with_the_tools_is_told_to_call_them_and_one_without_hears_nothing_of
         assert_eq!(text.contains("bazhen MCP server"), told, "{text}");
     }
 }
+
+fn codex_model(id: &str, extra: &Value) -> Value {
+    let mut model = json!({
+        "model": id, "id": "a preset", "displayName": id.to_uppercase(),
+        "description": "", "hidden": false, "isDefault": false,
+    });
+    model
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    model
+}
+
+#[test]
+fn lists_the_models_its_app_server_doesnt_hide() {
+    let server = Server::new(json!({ "model/list": { "data": [
+        codex_model("gpt-b", &json!({ "description": "Fast", "isDefault": true })),
+        codex_model("gpt-hidden", &json!({ "hidden": true })),
+        json!({ "displayName": "no id" }),
+        codex_model("gpt-a", &json!({})),
+    ], "nextCursor": null } }));
+    let listed = ready(harness().models(Some(&server), &Cli::new([]))).unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|m| (m.id.as_str(), m.name.as_str(), m.description.as_deref()))
+            .collect::<Vec<_>>(),
+        [("gpt-b", "GPT-B", Some("Fast")), ("gpt-a", "GPT-A", None)]
+    );
+}
+
+/// A server whose list has a model to a page, `pages` of them.
+struct Paged {
+    pages: usize,
+}
+
+impl ChannelPort for Paged {
+    fn request<'a>(
+        &'a self,
+        _method: &'a str,
+        params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        let at: usize = params["cursor"].as_str().map_or(0, |c| c.parse().unwrap());
+        let next = (at + 1 < self.pages).then(|| (at + 1).to_string());
+        Box::pin(std::future::ready(Ok(json!({
+            "data": [codex_model(&format!("gpt-{at}"), &json!({}))],
+            "nextCursor": next,
+        }))))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: std::time::Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
+    fn notify<'a>(
+        &'a self,
+        _method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+#[test]
+fn follows_its_model_list_across_pages_and_refuses_one_that_doesnt_end() {
+    let ids = |pages| {
+        ready(harness().models(Some(&Paged { pages }), &Cli::new([])))
+            .map(|models| models.iter().map(|m| m.id.as_str().to_owned()).collect())
+    };
+    assert_eq!(
+        ids(3),
+        Ok(["gpt-0", "gpt-1", "gpt-2"].map(str::to_owned).to_vec())
+    );
+    assert_eq!(
+        ids(1000),
+        Err(LaunchError::Unavailable(
+            "Codex didn't list its models: its list doesn't end".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn lists_no_models_without_its_app_server_or_from_an_answer_it_cant_read() {
+    let unreadable = Server::new(json!({ "model/list": { "models": [] } }));
+    let why = |channel: Option<&dyn ChannelPort>| {
+        ready(harness().models(channel, &Cli::new([])))
+            .unwrap_err()
+            .to_string()
+    };
+    assert_eq!(
+        [why(None), why(Some(&unreadable))],
+        [
+            "Codex's app-server isn't connected",
+            "Codex didn't list its models: its answer can't be read",
+        ]
+    );
+}
