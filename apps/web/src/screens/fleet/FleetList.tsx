@@ -41,7 +41,7 @@ export type FleetListProps = LineProps & {
   /** The project they are of; undefined when none is known. */
   project: string | undefined;
   agents: readonly FleetRow[];
-  /** How many of all projects' live agents were read, and how many are live; null when that can't be read. */
+  /** How many of all projects' live agents were read, of how many; null when that can't be read. */
   read: number;
   liveCount: number | null;
   ended: EndedAgents;

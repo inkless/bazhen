@@ -24,9 +24,10 @@ export type AgentLineProps = {
 /**
  * One agent in the fleet, at a glance: its lamp, what it works on, how long since it last said
  * something new, its headline, and how full its context is. Its button's label is the title it
- * shows, then the agent, its project and its state in words, so what a speech user reads off the line names it;
- * the button stretches over the whole line, and the headline and context are its description. The
- * context in words is hidden, as the meter is named on its own; a description still reads it.
+ * shows, then the agent, its project and its state in words, so what a speech user reads off the
+ * line names it; the button stretches over the whole line, and the headline and context are its
+ * description. The context in words is hidden, as the meter is named on its own; a description
+ * still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,

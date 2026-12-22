@@ -122,7 +122,8 @@ function useHintFor() {
 
 /**
  * What the rail holds: the way to Needs you, with its count; `projects` and `tasks`, the
- * switcher and the way to Tasks where no top bar has them; and the app's `lists`, which scroll, `head` in the first one's head.
+ * switcher and the way to Tasks where no top bar has them; and the app's `lists`, which scroll,
+ * `head` in the first one's head.
  */
 function RailBody({
   lists,
@@ -191,7 +192,7 @@ interface TopBarProps {
   readonly openKeys: () => void;
 }
 
-/** The bar over the regions, at every size but compact: the project, and the ways to Tasks, Go to and the keys. */
+/** The bar over the regions, at every size but compact: the project, Tasks, Go to and the keys. */
 function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
   return (
