@@ -12,6 +12,7 @@ import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
+import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
@@ -91,6 +92,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
         <NeedsYouSignals />
         <Shell
           screens={SCREENS}
+          startAgent={StartAgent}
           rail={
             <>
               <RailFleet />

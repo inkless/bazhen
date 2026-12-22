@@ -156,7 +156,9 @@ body {
 /* The room Re-sort's two lines take beside it, so that showing them moves no line. */
 .bz-shell-rail-keys {
   display: flex;
+  flex: none;
   align-items: center;
+  gap: var(--space-8);
   min-block-size: 34px;
   margin-inline-start: auto;
 }

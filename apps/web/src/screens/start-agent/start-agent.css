@@ -1,0 +1,68 @@
+.start-agent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  /* Room for a field's focus ring, which the dialog's scrolling body would cut. */
+  padding: var(--space-4);
+}
+
+.start-agent-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.start-agent-field input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: var(--size-control);
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+}
+
+/* A path, in the code face at a field's own size, as a phone zooms in on smaller text. */
+.start-agent-field .start-agent-path {
+  font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
+}
+
+.start-agent-problem,
+.start-agent-summary {
+  margin: 0;
+}
+
+.start-agent-problem {
+  color: var(--color-tone-danger-fg);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.start-agent-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.start-agent-recent .button {
+  max-inline-size: 100%;
+  text-align: start;
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  font-variant-ligatures: none;
+}
+
+/* Beside Start, and above it where the two don't fit on a line. */
+.start-agent-summary {
+  flex: 1 1 12rem;
+  align-self: center;
+  color: var(--color-text-muted);
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  font-variant-ligatures: none;
+}

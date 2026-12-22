@@ -26,6 +26,8 @@ export type Opening =
 export type DialogProps = Opening & {
   title: string;
   children: ReactNode;
+  /** A button beside the title, such as a form's Cancel; it stays in view as the body scrolls. */
+  headAction?: ReactNode;
   /** The row of buttons under the body. A button with `slot="close"` closes it as it acts. */
   actions?: ReactNode;
   /** `alertdialog` for one that asks before something happens, such as a confirm. */
@@ -47,11 +49,17 @@ export function Dialog({
   onOpenChange,
   title,
   children,
+  headAction,
   actions,
   role = "dialog",
   isDismissable = true,
 }: DialogProps) {
   const body = useScrollFocus();
+  const heading = (
+    <Heading slot="title" className="dialog-title">
+      {title}
+    </Heading>
+  );
   const overlay = (
     <ModalOverlay
       isDismissable={isDismissable && role !== "alertdialog"}
@@ -62,9 +70,14 @@ export function Dialog({
       <KeepFocus />
       <Modal className="modal">
         <AriaDialog role={role} className="dialog">
-          <Heading slot="title" className="dialog-title">
-            {title}
-          </Heading>
+          {headAction === undefined ? (
+            heading
+          ) : (
+            <div className="dialog-head">
+              {heading}
+              {headAction}
+            </div>
+          )}
           {/* An alertdialog is described by its body, so a reader hears what it asks about. */}
           <Text slot="description" elementType="div" className="dialog-body" {...body}>
             {children}

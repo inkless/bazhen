@@ -414,6 +414,18 @@ pre {
   letter-spacing: var(--typography-title-letter-spacing);
 }
 
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.dialog-head .dialog-title {
+  margin: 0;
+}
+
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;

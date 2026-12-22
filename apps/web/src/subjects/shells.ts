@@ -28,6 +28,9 @@ const shellReader = rowReader(VIEW, ShellListRow);
 const countReader = fieldsReader(VIEW, ShellListFields);
 const folderReader = rowReader(VIEW, ShellFolder);
 
+/** How many shells the page asks for at first; what reads them by it shares one view. */
+export const SHELLS_SHOWN = 100;
+
 /** The open shells, the newest `shown` of them, rendering again on each change; rows keep their identity. */
 export function useShells(shown: number): Async<Shells> {
   const stores = useStores();

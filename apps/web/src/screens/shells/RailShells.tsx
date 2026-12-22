@@ -3,14 +3,13 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
-import { useShellActions, useShells } from "../../subjects/shells.ts";
+import { SHELLS_SHOWN, useShellActions, useShells } from "../../subjects/shells.ts";
 import { useClock, useShown } from "../live.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { type OfferedShell, useOffers } from "./offers.ts";
 import { ShellList } from "./ShellList.tsx";
 
-/** How many shells the rail asks for at first, and the most the view shows. */
-const SHOWN = 100;
+/** The most the view shows. */
 const MOST_SHOWN = 200;
 
 /** How often ages move on, and how often a shell's wait does while one is opening or closing. */
@@ -21,7 +20,7 @@ const NONE: readonly OfferedShell[] = [];
 
 /** The rail's shells, live. `now` pins the clock its ages are counted to. */
 export function RailShells({ now }: { now?: number }) {
-  const [asked, setAsked] = useState(SHOWN);
+  const [asked, setAsked] = useState(SHELLS_SHOWN);
   const live = useShells(asked);
   const shown = useShown(live);
   const waiting = shown?.shells.some((s) => s.state === "creating" || s.state === "closing");
