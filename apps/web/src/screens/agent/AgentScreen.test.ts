@@ -16,7 +16,8 @@ function screen() {
   const gone = (reason: "not_found" | "bad_args" | "unavailable") =>
     act(() => page.fake.tell({ type: "gone", sub: 1, gen: page.fake.opened(1).gen, reason }));
   const text = (selector: string) => page.element.querySelector(selector)?.textContent;
-  return { ...page, gone, text };
+  const heading = () => page.element.querySelector("h1")?.getAttribute("aria-label");
+  return { ...page, gone, text, heading };
 }
 
 describe("AgentScreen", () => {
@@ -33,9 +34,9 @@ describe("AgentScreen", () => {
   );
 
   it("says what an open item makes of the agent, and what it waits for", () => {
-    const { fake, text } = screen();
+    const { fake, text, heading } = screen();
     act(() => fake.view(1, agentBody({ card: STARTING, fields: { attentionCount: 1 } })));
-    expect([text("h1"), text(".agent-well-title")]).toEqual(["lark-3, needs you", "Starting."]);
+    expect([heading(), text(".agent-well-title")]).toEqual(["lark-3, needs you", "Starting."]);
   });
 
   it("says so for an agent it can't read", () => {
@@ -49,10 +50,10 @@ describe("AgentScreen", () => {
   });
 
   it("keeps the agent drawn under why its view failed", () => {
-    const { fake, gone, text } = screen();
+    const { fake, gone, text, heading } = screen();
     act(() => fake.view(1, agentBody({ card: STARTING })));
     gone("unavailable");
-    expect([text(".error-state-message"), text("h1")]).toEqual([
+    expect([text(".error-state-message"), heading()]).toEqual([
       "the daemon can't build this view now",
       "lark-3, starting",
     ]);
