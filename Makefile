@@ -35,6 +35,11 @@ help: ## This menu
 check: ## Every gate, in order, all run though one is red: what CI runs and a pull request must pass
 	exec scripts/check.sh standards tokens-check schema-check rust-schema-check lint format-check typecheck lint-rust deny test-rust test test-medium test-bench -- $(value ARGS)
 
+# What it runs is crates/bazhen-xtask/src/check_pr.rs's to say, from the selection `affected` prints.
+.PHONY: check-pr
+check-pr: ## The gates CI would run for this branch's change, less those needing a sandbox: ARGS="--base <ref>" for a stacked branch
+	exec scripts/xtask.sh xtask check-pr $(value ARGS)
+
 # check less test-rust, in the halves CI runs as steps of their own: CI runs test-rust-all in its
 # place, the same nextest run with the ignored tests too. crates/bazhen-standards/src/make.rs
 # (CHECK_HALVES) holds the three to check's steps.

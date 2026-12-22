@@ -1,6 +1,7 @@
 #!/bin/sh
-# The runner of `make check` and `make test-api`: `scripts/check.sh <step>… -- <ARGS>` runs each
-# step as `make <step>`, in order, and runs the next one whether the last was green or red, so one
+# The runner of `make check`, `make check-pr` and `make test-api`: `scripts/check.sh <step>… --
+# <ARGS>` runs each step as `make <step>`, or, for a step given as one word `<target> <its ARGS>`,
+# as check-pr gives some, `make <target> ARGS=<its ARGS>`, in order, and runs the next one whether the last was green or red, so one
 # red step doesn't hide what the rest find. It ends with the steps that were red, and fails if any
 # was. `check`'s steps are the gates CI runs, which crates/bazhen-standards/src/make.rs holds.
 set -u
@@ -24,7 +25,10 @@ while [ "$index" -lt "$total" ]; do
   index=$((index + 1))
   echo "==> make $step"
   # A fresh MAKEFLAGS: make's -j jobserver doesn't reach this script, and the gates run in order.
-  if MAKEFLAGS=--no-print-directory make "$step"; then
+  target=${step%% *}
+  own=${step#"$target"}
+  own=${own# }
+  if MAKEFLAGS=--no-print-directory make "$target" ${own:+"ARGS=$own"}; then
     echo "==> $step: ok"
   else
     echo "==> $step: red (exit $?)"
