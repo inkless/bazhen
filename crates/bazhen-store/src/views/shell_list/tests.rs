@@ -3,22 +3,22 @@ use bazhen_protocol::views::{ShellListArgs, ShellListView};
 use crate::Store;
 use crate::testing::{TempDir, view};
 
-fn id(prefix: &str, n: u16) -> String {
+pub(crate) fn id(prefix: &str, n: u16) -> String {
     format!("{prefix}_0190000000007000800000000000{n:04}")
 }
 
 /// What the defaults show of a machine with many shells open.
-const BODY_BUDGET: usize = 64 << 10;
+pub(crate) const BODY_BUDGET: usize = 64 << 10;
 
 const BODY_SERVED_MAX: usize = 1 << 20;
 
-struct Fixture {
+pub(crate) struct Fixture {
     _dir: TempDir,
-    store: Store,
+    pub(crate) store: Store,
 }
 
 impl Fixture {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let dir = TempDir::new(name);
         let store = Store::open(&dir.db("shells.db")).unwrap();
         let fixture = Self { _dir: dir, store };
@@ -36,7 +36,7 @@ impl Fixture {
         fixture
     }
 
-    fn sql(&self, sql: &str) {
+    pub(crate) fn sql(&self, sql: &str) {
         self.store.db.execute_batch(sql).unwrap();
     }
 
@@ -52,7 +52,7 @@ impl Fixture {
         self.store.db.last_insert_rowid()
     }
 
-    fn shell(&self, n: u16, cwd: &str, state: &str, linked: bool) -> String {
+    pub(crate) fn shell(&self, n: u16, cwd: &str, state: &str, linked: bool) -> String {
         let shell = id("term", n);
         let event = self.event();
         let agent = linked.then(|| id("agent", 1));

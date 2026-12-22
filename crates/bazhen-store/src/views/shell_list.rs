@@ -107,4 +107,4 @@ fn folder_id(cwd: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

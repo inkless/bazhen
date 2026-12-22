@@ -1059,8 +1059,9 @@ pub(crate) fn environments(
         .collect()
 }
 
-/// What `shells` reads of each shell it lists: a failed one with why it failed, and a closing one
-/// with whether a holder was ever recorded for it and whether the daemon gave up opening it.
+/// What [`shells`] and [`shell_of`] read of each shell not closed, `{}` saying which and in what
+/// order: a failed one with why it failed, and a closing one with whether a holder was ever
+/// recorded for it and whether the daemon gave up opening it.
 const LISTED_SHELLS: &str =
     "SELECT id, environment_id, state, generation, cwd, linked_agent_id, name,
        coalesce(theme, 'dark'), foreground, runtime, restart_protocol, last_command,
@@ -1079,8 +1080,7 @@ const LISTED_SHELLS: &str =
          AND NOT EXISTS (SELECT 1 FROM agent_sessions
               WHERE id = terminals.linked_agent_id
                 AND state IN ('closing', 'closed', 'failed'))
-     FROM terminals WHERE kind = 'shell' AND state != 'closed'
-     ORDER BY created_event_id";
+     FROM terminals WHERE kind = 'shell' AND state != 'closed' {}";
 
 /// Every shell not yet closed, oldest first, with what can be done about it now: a failed one
 /// stays until the user closes it, with why it failed.
@@ -1088,9 +1088,27 @@ pub(crate) fn shells(
     db: &rusqlite::Connection,
     view: &SnapshotView,
 ) -> Result<Vec<Shell>, SnapshotError> {
-    let mut statement = db.prepare(LISTED_SHELLS)?;
+    shells_where(db, view, "ORDER BY created_event_id", ())
+}
+
+/// The shell `id`, as [`shells`] lists it; none if it is closed or the store has no such shell.
+pub(crate) fn shell_of(
+    db: &rusqlite::Connection,
+    view: &SnapshotView,
+    id: &str,
+) -> Result<Option<Shell>, SnapshotError> {
+    Ok(shells_where(db, view, "AND id = ?1", [id])?.pop())
+}
+
+fn shells_where(
+    db: &rusqlite::Connection,
+    view: &SnapshotView,
+    which: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<Shell>, SnapshotError> {
+    let mut statement = db.prepare(&LISTED_SHELLS.replace("{}", which))?;
     let rows = statement
-        .query_map((), |row| {
+        .query_map(params, |row| {
             Ok((
                 (
                     row.get::<_, String>(0)?,

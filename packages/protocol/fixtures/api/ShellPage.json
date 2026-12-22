@@ -1,0 +1,1159 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-12-20T10:01:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "commands": [
+              "close",
+              "rename",
+              "unlink"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur/web",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "build · make",
+            "busy": true
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-12-20T10:01:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "commands": [
+              "close",
+              "rename",
+              "unlink"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur/web",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "build · make",
+            "busy": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "light",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": false,
+            "givesUpAt": "2026-12-20T10:02:00.000Z",
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false,
+            "creatingSince": "2026-12-20T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "creating",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "light",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "creatingSince": "2026-12-20T10:00:00.000Z",
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": false,
+            "givesUpAt": "2026-12-20T10:02:00.000Z",
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 3",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": true,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": "pnpm dev --port 5173",
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": true,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": "pnpm dev --port 5173",
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 4",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": {
+              "reason": "open_rejected"
+            },
+            "started": false,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": {
+              "reason": "open_rejected"
+            },
+            "started": false,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 5",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 4242,
+              "served": false
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 4242,
+              "served": false
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 6",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closing",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 7",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "closed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 8",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "exited",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 9",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "unknown",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 10",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": {
+              "reason": "daemon_restart"
+            },
+            "started": false,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "failed",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": {
+              "reason": "daemon_restart"
+            },
+            "started": false,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 11",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": null,
+            "lastCommand": null,
+            "currentCwd": null,
+            "failure": null,
+            "started": null,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": null,
+            "lastCommand": null,
+            "currentCwd": null,
+            "failure": null,
+            "started": null,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 12",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": null,
+              "served": true
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": null,
+              "served": true
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 13",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 7
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur",
+            "failure": null,
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 14",
+    "wire": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "lost",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": null,
+            "name": null,
+            "foreground": null,
+            "theme": "dark",
+            "attachCommand": null,
+            "commands": [
+              "close",
+              "restart",
+              "rename"
+            ],
+            "retypeable": false,
+            "needsRestart": null,
+            "openedAt": null,
+            "lastCommand": null,
+            "currentCwd": null,
+            "failure": null,
+            "started": null,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "larkspur",
+            "busy": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-12-20T10:01:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "commands": [
+              "close",
+              "rename",
+              "unlink"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur/web",
+            "failure": {
+              "reason": "open_rejected",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "build · make",
+            "busy": true,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {},
+      "lists": {
+        "shell": [
+          {
+            "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "state": "running",
+            "generation": 1,
+            "cwd": "/home/dev/src/larkspur",
+            "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "name": "build",
+            "foreground": {
+              "command": "make",
+              "since": "2026-12-20T10:01:00.000Z"
+            },
+            "theme": "dark",
+            "attachCommand": "bazhen terminals attach term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "commands": [
+              "close",
+              "rename",
+              "unlink"
+            ],
+            "retypeable": false,
+            "needsRestart": {
+              "holderPid": 7,
+              "served": false
+            },
+            "openedAt": "2026-12-20T10:00:00.000Z",
+            "lastCommand": null,
+            "currentCwd": "/home/dev/src/larkspur/web",
+            "failure": {
+              "reason": "open_rejected"
+            },
+            "started": true,
+            "givesUpAt": null,
+            "givenUp": false,
+            "label": "build · make",
+            "busy": true
+          }
+        ]
+      }
+    }
+  }
+]

@@ -23,6 +23,7 @@ use crate::notices::NoticeDevice;
 
 mod agent;
 mod agent_list;
+mod shell;
 mod shell_list;
 
 pub use agent::{
@@ -40,6 +41,7 @@ pub use keys::{
     KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields,
     KeysLists, KeysView,
 };
+pub use shell::{SHELL, ShellArgs, ShellPage, ShellPageFields, ShellPageLists};
 pub use shell_list::{
     SHELL_LIST, SHELLS_LISTED, ShellFolder, ShellListArgs, ShellListFields, ShellListLists,
     ShellListRow, ShellListView,

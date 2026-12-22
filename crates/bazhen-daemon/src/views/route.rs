@@ -587,6 +587,89 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_get_of_an_open_shell_and_not_found_once_it_is_closed() {
+        use bazhen_protocol::events::{TerminalClosed, TerminalClosedReason, TerminalOpened};
+        use bazhen_store::{Actor, AppendError, TerminalChange};
+        let dir = TempDir::new("views-shell");
+        let path = dir.path().join("bazhen.db");
+        let mut store = Store::open(&path).unwrap();
+        let shell = store
+            .write(|w| -> Result<_, AppendError> {
+                let terminal = w.mint_terminal()?;
+                let environment_id = w.local_environment()?;
+                w.append(&NewEvent::Terminal {
+                    terminal: terminal.clone(),
+                    actor: Actor::User,
+                    change: TerminalChange::Opened(TerminalOpened {
+                        environment_id,
+                        cwd: "/w".to_owned(),
+                        linked_agent_id: None,
+                        theme: None,
+                        restart_of: None,
+                        runtime: Some("holder".to_owned()),
+                    }),
+                })?;
+                Ok(terminal)
+            })
+            .unwrap();
+        let (writer, thread) = crate::writer::start(store, &path).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), writer.clone());
+        let router = crate::testing::connected(socket_router(shared));
+        let id = shell.as_str().to_owned();
+        let get = async |query: String| {
+            let uri = format!("/v1/views/shell{query}");
+            let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
+            let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (
+                status,
+                body["body"]["lists"]["shell"][0]["id"].clone(),
+                body["error"].clone(),
+            )
+        };
+        let answers = runtime().block_on(async {
+            let open = get(format!("?id={id}")).await;
+            let no_id = get(String::new()).await;
+            let not_taken = get(format!("?id={id}&shown=20")).await;
+            writer
+                .run(move |store| {
+                    store.write(|w| {
+                        let closed = TerminalChange::Closed(TerminalClosed {
+                            reason: TerminalClosedReason::User,
+                        });
+                        for change in [TerminalChange::Closing, closed] {
+                            w.append(&NewEvent::Terminal {
+                                terminal: shell.clone(),
+                                actor: Actor::User,
+                                change,
+                            })?;
+                        }
+                        Ok::<_, AppendError>(())
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            [open, no_id, not_taken, get(format!("?id={id}")).await]
+        });
+        let refused = |status, error: &str| (status, Value::Null, json!(error));
+        assert_eq!(
+            answers,
+            [
+                (200, json!(id), Value::Null),
+                refused(400, "invalid_request"),
+                refused(400, "invalid_request"),
+                refused(404, "not_found"),
+            ]
+        );
+        thread.finish();
+    }
+
+    #[test]
     fn answers_a_get_of_an_agent_it_has_and_not_found_for_one_it_never_had() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));

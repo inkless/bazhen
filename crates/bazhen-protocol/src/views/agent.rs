@@ -283,9 +283,9 @@ impl From<Agent> for (AgentCard, AgentLive) {
 }
 
 /// A shell as a list draws it: the protocol's [`Shell`], with what to call it and whether it
-/// runs a program. Its name, its last command, its label and both its folders are cut as the
-/// `agents` view's [`super::ROW_TEXT_MAX_BYTES`] says: a folder to show, not one to open a shell
-/// in.
+/// runs a program. Its label is cut as the `agents` view's [`super::ROW_TEXT_MAX_BYTES`] says. On an
+/// agent's page so are its name, its last command and both its folders, each then one to show, not
+/// one to rename from or open a shell in; the `shell` view has them whole.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ShellRow")]

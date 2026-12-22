@@ -9,15 +9,13 @@ use std::sync::PoisonError;
 
 use bazhen_protocol::agents::CWD_MAX_BYTES;
 use bazhen_protocol::events::{TerminalCwdChanged, TerminalForegroundChanged};
+use bazhen_protocol::shells::PROGRAM_NAME_MAX;
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{Actor, NewEvent, ShellRow, TerminalChange};
 
 use super::{ShellError, Shells, locator_of, recorded};
 use crate::devices::whole;
 use crate::terminals::ShellForeground;
-
-/// The longest program name an event carries; a name is a word, never a command line.
-const COMMAND_MAX: usize = 200;
 
 impl Shells {
     /// One read of the running shells' foregrounds, recording what changed. A failure is said
@@ -83,7 +81,7 @@ impl Shells {
             let command = found
                 .command
                 .as_deref()
-                .map(|c| whole(c, COMMAND_MAX).to_owned());
+                .map(|c| whole(c, PROGRAM_NAME_MAX).to_owned());
             if cwd.is_none() && command == shell.foreground {
                 continue;
             }
