@@ -1789,7 +1789,7 @@ mod tests {
             self.input.lock().unwrap().clone()
         }
 
-        fn streams(self: &Arc<Self>) -> Streams {
+        fn behind_the_route(self: &Arc<Self>) -> Streams {
             Streams {
                 views: Arc::clone(self) as Arc<dyn Views>,
                 ..Served::running().streams
@@ -1830,7 +1830,7 @@ mod tests {
     }
 
     /// A view of `terminal()` that has said hello and is attached.
-    fn joined<'a>(streams: &'a Streams, how: &'a How) -> View<'a> {
+    fn view_past_its_hello<'a>(streams: &'a Streams, how: &'a How) -> View<'a> {
         let (own, _mine) = own_queue();
         let (outbox, inbox) = view::queue(MOST_UNSENT);
         View {
@@ -1855,9 +1855,9 @@ mod tests {
     #[test]
     fn tells_the_hub_whether_a_view_is_shown_once_it_is_attached_and_not_before() {
         let typed = Arc::new(Typed::default());
-        let streams = typed.streams();
+        let streams = typed.behind_the_route();
         let how = quiet();
-        let mut view = joined(&streams, &how);
+        let mut view = view_past_its_hello(&streams, &how);
         let attached = view.leaving.take();
         view.heard(Message::text(r#"{"type":"shown","shown":false}"#));
         let before = typed.shown.lock().unwrap().clone();
@@ -1874,9 +1874,9 @@ mod tests {
     #[test]
     fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
         let typed = Arc::new(Typed::default());
-        let streams = typed.streams();
+        let streams = typed.behind_the_route();
         let how = quiet();
-        let mut view = joined(&streams, &how);
+        let mut view = view_past_its_hello(&streams, &how);
         view.heard(Message::Binary(Bytes::from_static(b"\x1b")));
         let at_once = typed.typed();
         view.heard(Message::Binary(Bytes::from_static(b"x")));
