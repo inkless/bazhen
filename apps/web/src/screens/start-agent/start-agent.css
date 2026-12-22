@@ -249,6 +249,11 @@
   align-self: center;
 }
 
+/* Its own height beside a foot of two lines. */
+.start-agent-foot + .button {
+  align-self: center;
+}
+
 .start-agent-wait {
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);

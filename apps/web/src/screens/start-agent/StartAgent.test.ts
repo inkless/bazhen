@@ -131,11 +131,18 @@ function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
   for (const { sub } of asked) act(() => fake.view(sub, projectsBody(groups)));
 }
 
-/** Answers the fleet's view with one Codex agent starting, its start in `startPhase`. */
-function codexStarts(fake: ReturnType<typeof open>["fake"], startPhase: StartPhase | null) {
-  const { fields, lists } = projectsBody([["lark", [1]]]);
+/**
+ * Answers the fleet's view with one Codex agent starting in lark, its start in `startPhase`, and
+ * the live agents of `others`.
+ */
+function codexStarts(
+  fake: ReturnType<typeof open>["fake"],
+  startPhase: StartPhase | null,
+  others: Groups = [],
+) {
+  const { fields, lists } = projectsBody([["lark", [1]], ...others]);
   const starting = { harness: "codex", state: "starting", startPhase };
-  const agents = (lists["agents"] ?? []).map((row) => ({ ...row, ...starting }));
+  const agents = (lists["agents"] ?? []).map((row, i) => (i === 0 ? { ...row, ...starting } : row));
   const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of asked) act(() => fake.view(sub, { fields, lists: { ...lists, agents } }));
 }
@@ -318,6 +325,17 @@ describe("StartAgent", () => {
       "Codex is installing first. That happens once, and can take a few minutes.",
       "",
     ]);
+  });
+
+  it("says a start in one project waits on its harness's install for another's agent", async () => {
+    const { fake } = open(() => new Promise(() => undefined), cardAt("fern"));
+    codexStarts(fake, "installing", [["fern", [2]]]);
+    await choose("fern");
+    await act(async () =>
+      document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
+    );
+    await press("Start");
+    expect(waitsOn()).toContain("Codex is installing first.");
   });
 
   it("says nothing of an install by another harness than the one it starts", async () => {
