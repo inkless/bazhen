@@ -1267,6 +1267,37 @@ test("a grid larger than the view shrinks, pans after the cursor until panned by
   expect(await sentInStory(page)).toBe("");
 });
 
+test("a terminal larger than the view that nobody drives shrinks and pans to each end of its grid, and isn't taken over", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-undriven", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeVisible();
+  await expect(terminal.getByText("api", { exact: true })).toBeVisible();
+  expect(await fontIn(page)).toBe(10);
+  /** The edges of the grid that are in view. */
+  const edges = () =>
+    read(
+      page,
+      `(() => {
+        const box = document.querySelector(".terminal-host").getBoundingClientRect();
+        const grid = document.querySelector(".xterm-screen").getBoundingClientRect();
+        return {
+          top: grid.top >= box.top,
+          left: grid.left >= box.left,
+          bottom: grid.bottom <= box.bottom,
+          right: grid.right <= box.right,
+        };
+      })()`,
+    );
+  await read(page, "globalThis.storyPrints('\\x1b[H')");
+  await expect.poll(edges).toEqual({ top: true, left: true, bottom: false, right: false });
+  await read(page, "globalThis.storyPrints('\\x1b[30;120H')");
+  await expect.poll(edges).toEqual({ top: false, left: false, bottom: true, right: true });
+  expect(await sentInStory(page)).toBe("");
+});
+
 test("a view of a shrunk grid asks for the room it has in its own font, and draws in it once it drives", async ({
   page,
 }) => {

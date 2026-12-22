@@ -10,8 +10,8 @@ export interface Scene {
   readonly screen: string;
   /** The terminal's grid, its driver's; without it, the size the view says hello with. */
   readonly grid?: { readonly cols: number; readonly rows: number };
-  /** The device of another view that drives; without it, this view drives from the start. */
-  readonly drivenFrom?: string;
+  /** The device of another view that drives, or null when none does; without it, this view drives. */
+  readonly drivenFrom?: string | null;
   /** What comes after the view has attached: its socket lost for good, or a last frame. */
   readonly after?: "lost" | StreamServerFrame;
 }
@@ -49,13 +49,16 @@ export function fakeStreams(scene: Scene): StreamEnv {
       };
       let driver = scene.drivenFrom === undefined;
       let epoch = 1;
-      const lease = (): StreamServerFrame => ({
-        type: "lease",
-        driver,
-        epoch,
-        driven: !driver,
-        ...(driver ? {} : { driverDevice: scene.drivenFrom }),
-      });
+      const lease = (): StreamServerFrame => {
+        const from = driver ? null : (scene.drivenFrom ?? null);
+        return {
+          type: "lease",
+          driver,
+          epoch,
+          driven: from !== null,
+          ...(from === null ? {} : { driverDevice: from }),
+        };
+      };
       const greet = (hello: unknown) => {
         asked(path, hello);
         const { cols, rows } = scene.grid ?? {
