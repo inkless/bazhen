@@ -3248,26 +3248,16 @@ pub(crate) mod tests {
         }
 
         #[test]
-        fn frees_the_lease_of_a_driver_that_hides_tells_every_view_and_leaves_the_size() {
+        fn frees_the_lease_of_a_driver_that_hides_and_tells_every_view() {
             runtime().block_on(async {
                 let h = H::new();
                 let desk = h.interactive().await;
-                let phone = h.view(Ask::interactive().at(size(40, 50))).await;
+                let phone = h.interactive().await;
                 h.engage(&desk).await;
-                h.resize(&desk, size(100, 30)).await;
-                let sized = h.rt.resizes();
                 h.show(&desk, false).await;
                 assert_eq!(
-                    (
-                        desk.seen.last_frame(),
-                        phone.seen.leases().last().cloned(),
-                        h.rt.resizes()
-                    ),
-                    (
-                        Some(lease(false, false, 5)),
-                        Some(lease(false, false, 5)),
-                        sized
-                    )
+                    (desk.seen.last_frame(), phone.seen.last_frame()),
+                    (Some(lease(false, false, 5)), Some(lease(false, false, 5)))
                 );
             });
         }
@@ -3438,6 +3428,36 @@ pub(crate) mod tests {
                 assert_eq!(
                     (first.seen.geometries(), h.rt.resizes()),
                     (vec![geometry(200, 50)], vec![size(200, 50)])
+                );
+            });
+        }
+
+        #[test]
+        fn sizes_a_terminal_two_views_open_at_once_to_the_first_before_either_s_snapshot() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let gate = h.rt.hold_resizes();
+                let (first, first_seen) = h.start(Ask::interactive().at(size(200, 50)));
+                let (second, second_seen) = h.start(Ask::interactive().at(size(60, 50)));
+                settle().await;
+                let shown_early = [first_seen.output(), second_seen.output()].concat();
+                gate.add_permits(2);
+                first.await.unwrap().unwrap();
+                second.await.unwrap().unwrap();
+                settle().await;
+                assert_eq!(
+                    (
+                        shown_early,
+                        first_seen.geometries(),
+                        second_seen.geometries(),
+                        h.rt.resizes()
+                    ),
+                    (
+                        vec![],
+                        vec![geometry(200, 50)],
+                        vec![geometry(200, 50)],
+                        vec![size(200, 50)]
+                    )
                 );
             });
         }

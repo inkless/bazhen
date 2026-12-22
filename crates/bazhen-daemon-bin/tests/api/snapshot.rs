@@ -49,7 +49,7 @@ fn numbers(shown: &Shown) -> Vec<u32> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn redraws_a_scroll_region_whole_or_partial_after_a_taller_driver_joins_as_the_holder_has_it() {
+fn redraws_a_scroll_region_whole_or_partial_after_a_taller_view_takes_over_as_the_holder_has_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let small = Size { cols: 40, rows: 5 };

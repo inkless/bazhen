@@ -1777,13 +1777,23 @@ mod tests {
         });
     }
 
-    /// The views' hub, as far as what each view types.
+    /// The views' hub, as far as what each view types and whether it says it is shown.
     #[derive(Default)]
-    struct Typed(std::sync::Mutex<Vec<Vec<u8>>>);
+    struct Typed {
+        input: std::sync::Mutex<Vec<Vec<u8>>>,
+        shown: std::sync::Mutex<Vec<bool>>,
+    }
 
     impl Typed {
         fn typed(&self) -> Vec<Vec<u8>> {
-            self.0.lock().unwrap().clone()
+            self.input.lock().unwrap().clone()
+        }
+
+        fn streams(self: &Arc<Self>) -> Streams {
+            Streams {
+                views: Arc::clone(self) as Arc<dyn Views>,
+                ..Served::running().streams
+            }
         }
     }
 
@@ -1801,14 +1811,16 @@ mod tests {
         }
 
         fn write(&self, _: &TerminalId, _: &AttachmentId, input: &[u8]) {
-            self.0.lock().unwrap().push(input.to_vec());
+            self.input.lock().unwrap().push(input.to_vec());
         }
 
         fn engage(&self, _: &TerminalId, _: &AttachmentId) {}
 
         fn declare_epoch(&self, _: &TerminalId, _: &AttachmentId, _: u64) {}
 
-        fn show(&self, _: &TerminalId, _: &AttachmentId, _: bool) {}
+        fn show(&self, _: &TerminalId, _: &AttachmentId, shown: bool) {
+            self.shown.lock().unwrap().push(shown);
+        }
 
         fn resize(&self, _: &TerminalId, _: &AttachmentId, _: Size) {}
 
@@ -1817,20 +1829,13 @@ mod tests {
         fn close(&self) {}
     }
 
-    /// Read with nothing between: a frame held for more input, or for a timer, isn't typed yet.
-    #[test]
-    fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
-        let typed = Arc::new(Typed::default());
-        let streams = Streams {
-            views: Arc::clone(&typed) as Arc<dyn Views>,
-            ..Served::running().streams
-        };
-        let how = quiet();
+    /// A view of `terminal()` that has said hello and is attached.
+    fn joined<'a>(streams: &'a Streams, how: &'a How) -> View<'a> {
         let (own, _mine) = own_queue();
         let (outbox, inbox) = view::queue(MOST_UNSENT);
-        let mut view = View {
-            streams: &streams,
-            how: &how,
+        View {
+            streams,
+            how,
             terminal: terminal().to_string(),
             own,
             outbox: Some(outbox),
@@ -1844,7 +1849,34 @@ mod tests {
                 reason: LeaveReason::ClientClosed,
             }),
             closing: None,
-        };
+        }
+    }
+
+    #[test]
+    fn tells_the_hub_whether_a_view_is_shown_once_it_is_attached_and_not_before() {
+        let typed = Arc::new(Typed::default());
+        let streams = typed.streams();
+        let how = quiet();
+        let mut view = joined(&streams, &how);
+        let attached = view.leaving.take();
+        view.heard(Message::text(r#"{"type":"shown","shown":false}"#));
+        let before = typed.shown.lock().unwrap().clone();
+        view.leaving = attached;
+        view.heard(Message::text(r#"{"type":"shown","shown":false}"#));
+        view.heard(Message::text(r#"{"type":"shown","shown":true}"#));
+        assert_eq!(
+            (before, typed.shown.lock().unwrap().clone()),
+            (vec![], vec![false, true])
+        );
+    }
+
+    /// Read with nothing between: a frame held for more input, or for a timer, isn't typed yet.
+    #[test]
+    fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
+        let typed = Arc::new(Typed::default());
+        let streams = typed.streams();
+        let how = quiet();
+        let mut view = joined(&streams, &how);
         view.heard(Message::Binary(Bytes::from_static(b"\x1b")));
         let at_once = typed.typed();
         view.heard(Message::Binary(Bytes::from_static(b"x")));
