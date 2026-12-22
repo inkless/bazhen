@@ -1,13 +1,15 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { AgentLine } from "./AgentLine.tsx";
-import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
-import type { FleetLine } from "./line.ts";
+import { NOW, TASK, ago, fleetLine } from "./fleet.fixture.ts";
+import { type FleetLine, changedAt, since } from "./line.ts";
 import "./fleet.css";
 
 export default { title: "Agent line", component: AgentLine } satisfies StoryMeta;
 
+type Shown = FleetLine & { taskTitle?: string | undefined };
+
 /** Lines as the rail lists them, at the rail's width, on its surface. */
-function Rail({ lines, current }: { lines: FleetLine[]; current?: string }) {
+function Rail({ lines, current }: { lines: Shown[]; current?: string }) {
   return (
     <ul
       style={{
@@ -20,7 +22,12 @@ function Rail({ lines, current }: { lines: FleetLine[]; current?: string }) {
     >
       {lines.map((line) => (
         <li key={line.id}>
-          <AgentLine line={line} now={NOW} current={line.id === current} />
+          <AgentLine
+            line={line}
+            taskTitle={"taskTitle" in line ? line.taskTitle : TASK}
+            delta={since(changedAt(line), NOW)}
+            current={line.id === current}
+          />
         </li>
       ))}
     </ul>
@@ -80,23 +87,27 @@ export const Context = () => (
 export const Roles = () => (
   <Rail
     lines={[
-      fleetLine("lark-lead", {
-        role: "lead",
+      {
+        ...fleetLine("lark-lead", {
+          role: "lead",
+          headline: {
+            text: "Watching five tasks. One pull request is green and approved.",
+            at: ago(12),
+          },
+        }),
         taskTitle: "Sync and storage",
-        headline: {
-          text: "Watching five tasks. One pull request is green and approved.",
-          at: ago(12),
-        },
-      }),
+      },
       fleetLine("lark-rev", { role: "reviewer" }),
-      fleetLine("scratch", { role: null, taskTitle: undefined }),
-      fleetLine("lark-long", {
+      { ...fleetLine("scratch", { role: null }), taskTitle: undefined },
+      {
+        ...fleetLine("lark-long", {
+          headline: {
+            text: "Tried the three-way merge first; it loses a deletion when both sides moved the same block, so the step now replays the log in order and asks only on a true clash.",
+            at: ago(90),
+          },
+        }),
         taskTitle: "Conflicts between two devices' edits resolve without a reload or a prompt",
-        headline: {
-          text: "Tried the three-way merge first; it loses a deletion when both sides moved the same block, so the step now replays the log in order and asks only on a true clash.",
-          at: ago(90),
-        },
-      }),
+      },
     ]}
   />
 );

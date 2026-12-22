@@ -2,15 +2,18 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
-import { type FleetLine, changedAt, contextTone, ended, lampOf, roleMark, since } from "./line.ts";
+import { type FleetLine, contextTone, ended, lampOf, roleMark } from "./line.ts";
 
 export type AgentLineProps = {
   line: FleetLine;
-  /** The clock Δ is counted to. */
-  now: number;
+  /** The title of the task it works on, when it has one to show. */
+  taskTitle?: string | undefined;
+  /** How long since it last said something new, as `since` writes it. */
+  delta: string;
   /** The agent open in the centre. */
   current?: boolean;
-  onOpen?: () => void;
+  /** Opens the agent. One function for every line and draw, as a new one draws the line again. */
+  onOpen?: (id: string) => void;
 };
 
 /**
@@ -22,17 +25,17 @@ export type AgentLineProps = {
  */
 export const AgentLine = memo(function AgentLine({
   line,
-  now,
+  taskTitle: task,
+  delta,
   current = false,
   onOpen,
 }: AgentLineProps) {
   const id = useId();
   const { lamp, word } = lampOf(line);
   const role = roleMark(line.role);
-  const task = line.taskTitle;
   const context = line.contextUsedPercent;
-  const sub = [task === undefined ? null : line.name, role].filter((part) => part !== null);
-  const said = [task === undefined ? null : line.name, word].filter((part) => part !== null);
+  const sub = [task === undefined ? null : line.label, role].filter((part) => part !== null);
+  const said = [task === undefined ? null : line.label, word].filter((part) => part !== null);
   const described = [
     line.headline === null ? null : `${id}-headline`,
     context === null ? null : `${id}-context`,
@@ -52,12 +55,12 @@ export const AgentLine = memo(function AgentLine({
           className="agent-line-open"
           aria-current={current ? "page" : undefined}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
-          onClick={onOpen}
+          onClick={() => onOpen?.(line.id)}
         >
-          <span className="agent-line-title">{task ?? line.name}</span>
+          <span className="agent-line-title">{task ?? line.label}</span>
           <span className="visually-hidden">{`, ${said.join(", ")}`}</span>
         </button>
-        <span className="agent-line-delta">{since(changedAt(line), now)}</span>
+        <span className="agent-line-delta">{delta}</span>
       </span>
       {line.headline !== null && (
         <span className="agent-line-headline" id={`${id}-headline`}>

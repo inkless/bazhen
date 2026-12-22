@@ -1,6 +1,6 @@
 import { ActivityValue, AgentState } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { changedAt, contextTone, ended, lampOf, roleMark, since } from "./line.ts";
+import { changedAt, contextTone, ended, lampOf, paceOf, roleMark, since } from "./line.ts";
 
 const AT = "2026-12-20T10:00:00Z";
 const later = (seconds: number) => Date.parse(AT) + seconds * 1000;
@@ -142,5 +142,14 @@ describe("roleMark", () => {
       null,
       null,
     ]);
+  });
+});
+
+const changed = (seconds: number) => ({ headline: null, stateChangedAt: iso(seconds) });
+
+describe("paceOf", () => {
+  it("is a second while any age is counted in seconds, and half a minute once none is", () => {
+    const pace = paceOf([changed(0), changed(100)]);
+    expect([pace(later(100)), pace(later(159)), pace(later(160))]).toEqual([1000, 1000, 30_000]);
   });
 });

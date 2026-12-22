@@ -36,6 +36,14 @@ describe("useClock", () => {
     expect([...new Set(seen)]).toEqual([0, 1000, 1600]);
   });
 
+  it("moves on at the pace it is given for the time it stands at", () => {
+    const { seen } = draw(() => useClock((now) => 1000 + now));
+    act(() => void vi.advanceTimersByTime(1000));
+    act(() => void vi.advanceTimersByTime(2000));
+    act(() => void vi.advanceTimersByTime(3999));
+    expect([...new Set(seen)]).toEqual([0, 1000, 3000]);
+  });
+
   it("stays where it is pinned", () => {
     const { seen } = draw(() => useClock(1000, 7));
     act(() => void vi.advanceTimersByTime(5000));

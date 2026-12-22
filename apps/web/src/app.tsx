@@ -6,6 +6,7 @@ import { HostContext } from "./host/hooks.ts";
 import type { Host } from "./host/host.ts";
 import { AgentPanel } from "./screens/agent/AgentPanel.tsx";
 import { AgentScreen } from "./screens/agent/AgentScreen.tsx";
+import { RailFleet } from "./screens/fleet/RailFleet.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
@@ -87,7 +88,15 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     Page: () => (
       <Root>
         <NeedsYouSignals />
-        <Shell screens={SCREENS} rail={<RailShells />} />
+        <Shell
+          screens={SCREENS}
+          rail={
+            <>
+              <RailFleet />
+              <RailShells />
+            </>
+          }
+        />
       </Root>
     ),
     dispose: () => {

@@ -104,6 +104,12 @@ describe("the page", () => {
     expect(opensOf(sent, "agent")).toEqual([{ id: "agent_1" }, { id: "agent_2" }]);
   });
 
+  it("holds the live agents in the rail, read once, on every screen", () => {
+    const { sent } = openPage("/needs-you");
+    act(() => navigate({ name: "settings" }));
+    expect(opensOf(sent, "agents")).toEqual([{ live: 200, ended: 0 }]);
+  });
+
   it("runs Needs you's signals once, across every move", () => {
     const { root, badges } = openPage("/needs-you");
     act(() => navigate({ name: "settings" }));

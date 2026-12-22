@@ -1,24 +1,19 @@
-import type { ActivityValue, AgentState, Role } from "@bazhen/protocol/web";
+import type { ActivityValue, AgentListRow, AgentState, Role } from "@bazhen/protocol/web";
 import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
 
-/**
- * One agent as its fleet line shows it: the fleet view's row, with the task title the work layer
- * adds to it. Times are the protocol's timestamps.
- */
-export type FleetLine = {
-  id: string;
-  name: string;
-  state: AgentState;
-  activity: ActivityValue | null;
-  needsYou: boolean;
-  role: Role | null;
-  /** The work layer's, so absent where it has nothing to say of the agent. */
-  taskTitle?: string | undefined;
-  headline: { text: string; at: string } | null;
-  /** When what its lamp says last changed. */
-  stateChangedAt: string;
-  contextUsedPercent: number | null;
-};
+/** One agent as its fleet line shows it: the part of the fleet view's row it reads. */
+export type FleetLine = Pick<
+  AgentListRow,
+  | "id"
+  | "label"
+  | "state"
+  | "activity"
+  | "needsYou"
+  | "role"
+  | "headline"
+  | "stateChangedAt"
+  | "contextUsedPercent"
+>;
 
 export type Lamped = { lamp: LampState; word: string };
 
@@ -89,6 +84,15 @@ export function since(at: string, now: number): string {
   const days = Math.floor(hours / 24);
   return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
+
+/**
+ * How often the ages of `lines` move on, in ms: each second while one of them is counted in
+ * seconds, and otherwise as fine as minutes read.
+ */
+export const paceOf =
+  (lines: readonly Pick<FleetLine, "headline" | "stateChangedAt">[]) =>
+  (now: number): number =>
+    lines.some((line) => now - Date.parse(changedAt(line)) < 60_000) ? 1000 : 30_000;
 
 /** The context meter's tone: caution from 80% used, attention from 95%. */
 export function contextTone(percent: number): Tone {
