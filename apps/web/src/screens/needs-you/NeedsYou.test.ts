@@ -53,12 +53,6 @@ function typeInto(row: Element, value: string) {
   });
 }
 
-/** What focus is on, by its class and the open row it is, if it is one. */
-const focusAt = () => [
-  document.activeElement?.className,
-  document.activeElement?.getAttribute("data-need"),
-];
-
 /** The refusals the toasts say, leaving out one sliding away as it closes. */
 const refusals = () =>
   [...document.querySelectorAll(".toast:not([data-exiting]) [role=alert]")].map((e) =>
@@ -132,25 +126,14 @@ describe("NeedsYouScreen", () => {
     expect(paths).toEqual(["/", "/", `/agents/${second}`]);
   });
 
-  it("moves focus on as its row leaves: to the next, else the one before, else the scroll pane, unless it had gone", () => {
-    const { fake, sub, row, element } = screen();
-    const show = (...ids: string[]) =>
-      act(() => fake.view(sub(1), needsBody(ids.map((id) => needRow(id, { actions: ["allow"] })))));
-    show("a", "b", "c", "d");
-    act(() => row("d").focus());
-    act(() => row("d").blur());
-    show("a", "b", "c");
-    expect(element.contains(document.activeElement)).toBe(false);
-    act(() => buttonIn(row("b"), "Allow").focus());
-    const went = [["new", "a", "c"], ["new", "a"], []].map((ids) => {
-      show(...ids);
-      return focusAt();
-    });
-    expect(went).toEqual([
-      ["need", "c"],
-      ["need", "a"],
-      ["bz-scroll-pane", null],
-    ]);
+  it("carries on by J from the row that followed, as the one its button answered closes", () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b", "c"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => buttonIn(row("a"), "Allow").focus());
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    expect(document.activeElement).toBe(row("b"));
+    expect(pressKey("j")).toBe("c");
   });
 
   it("opens the agent of a row by its last button, and offers none for a row of no agent", async () => {
