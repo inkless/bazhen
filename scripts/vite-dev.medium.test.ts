@@ -2,9 +2,7 @@
 // daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket. The proof of
 // concept's and the new app's share their plugins, and each is held to all of it.
 
-import { mkdtempSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
+type Plugin = import("../apps/poc/node_modules/vite/dist/node/index.js").Plugin;
 
 /** Each web app's dev server, by its folder, with the variable its config reads its port from. */
 const APPS = [
@@ -32,6 +31,22 @@ const isVite = (module: unknown): module is Vite =>
   module !== null &&
   "createServer" in module &&
   "createLogger" in module;
+
+/**
+ * Turns dependency pre-bundling off, after every plugin has asked for its own (arrays given to
+ * `createServer` would be merged with theirs). No check here needs it, and a build can outlive
+ * `close()`, still writing to the cache `make dev` shares.
+ */
+const noPrebundling: Plugin = {
+  name: "test:no-prebundling",
+  enforce: "post",
+  configResolved({ environments }) {
+    for (const { optimizeDeps } of Object.values(environments)) {
+      optimizeDeps.noDiscovery = true;
+      optimizeDeps.include = [];
+    }
+  },
+};
 
 /**
  * The variables `make dev` runs the dev server with, which its config reads as it loads. The test
@@ -202,7 +217,6 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
       socket.destroy();
     });
   });
-  const cache = mkdtempSync(join(tmpdir(), "bz-vite-cache-"));
   let port = 0;
   let server: DevServer | undefined;
   let runnerEnv: Record<string, string | undefined> = {};
@@ -225,18 +239,16 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     logger.error = (msg) => {
       stderr += `${msg}\n`;
     };
-    // The repository's own config, but a dependency cache of the test's own: a `make dev` running
-    // alongside shares the default one, and would find its optimized dependencies swapped under
-    // it. The config reads its port as it loads, so each port tried is a dev server of its own.
+    // The config reads its port as it loads, so each port tried is a dev server of its own.
     for (let tried = 1; ; tried++) {
       port = await freePort();
       setEnv({ [portVariable]: String(port) });
       const started = await createDevServer({
         root: web,
         configFile: join(web, "vite.config.ts"),
-        cacheDir: cache,
         clearScreen: false,
         customLogger: logger,
+        plugins: [noPrebundling],
       });
       try {
         await started.listen();
@@ -248,6 +260,11 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
         if (!taken || tried === PORT_TRIES) throw error;
       }
     }
+    const optimizing = Object.values(server.environments).filter((e) => e.depsOptimizer);
+    if (optimizing.length > 0) {
+      const names = optimizing.map((e) => e.name).join(", ");
+      throw new Error(`dependency pre-bundling is still on (depsOptimizer in ${names})`);
+    }
     await ready(port, () => stderr);
   }, 40_000);
 
@@ -256,7 +273,6 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     await Promise.race([stopping, new Promise((resolve) => setTimeout(resolve, STOP_MS))]);
     setEnv(runnerEnv);
     await new Promise((resolve) => daemon.close(resolve));
-    rmSync(cache, { recursive: true, force: true });
   }, STOP_MS + 5000);
 
   it("refuses another host's requests before they reach the source or the daemon", async () => {
