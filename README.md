@@ -303,7 +303,9 @@ daemon admits their loopback origins (`http://127.0.0.1:<port>`, `http://localho
 when set, and never as a Host. `make dev` and `make daemon-dev` set `BAZHEN_WEB_PORT` to 7901,
 where `make web-app-dev` serves the new app (`apps/web`). Nothing sets `BAZHEN_POC_PORT`: to work on
 the proof of concept (`apps/poc`), run `BAZHEN_POC_PORT=7903 make daemon-dev` and `make web-dev`
-beside it. `BAZHEN_POC_PORT` goes when the proof of concept is deleted.
+beside it. `BAZHEN_POC_PORT` goes when the proof of concept is deleted. The daemon refuses to start
+when a dev server's port is its own or the other's. `BAZHEN_APP_PORT`, which named the new app's
+port, is gone: plain `make daemon-dev` admits the new app's pages.
 `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
 the one your settings pick, unless its launch names one (`--permission-mode`, or More… in the web
 form).
