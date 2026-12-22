@@ -68,14 +68,15 @@ impl Reads<'_> {
         sources: AgentSources<'_>,
     ) -> Result<Option<AgentPage>, ViewError> {
         let id = args.id.as_str();
-        let Some(agent) = agent_of(self.0, sources.snapshot, sources.agents, id)? else {
+        let Some((agent, terminal_state)) = agent_of(self.0, sources.snapshot, sources.agents, id)?
+        else {
             return Ok(None);
         };
         let launcher = match &agent.launched_by {
             Some(by) => self.label_of(by)?,
             None => None,
         };
-        let (mut card, live) = AgentCard::split(agent, launcher);
+        let (mut card, live) = AgentCard::split(agent, terminal_state, launcher);
         card.project = cut(&card.project, CARD_TEXT_MAX_BYTES);
         if let Some(external) = &mut card.external_ref {
             external.id = cut(&external.id, CARD_TEXT_MAX_BYTES);

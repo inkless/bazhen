@@ -13,7 +13,7 @@ use crate::agents::{
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
 use crate::names::{LabelWord, ModelName, Role};
-use crate::shells::{NeedsRestart, Shell, TuiTheme};
+use crate::shells::{NeedsRestart, Shell, TerminalState, TuiTheme};
 
 /// The view of one agent.
 pub const AGENT: &str = "agent";
@@ -107,6 +107,12 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<TerminalId>")
     )]
     pub terminal_id: Option<TerminalId>,
+    /// The state of the terminal `terminal_id` names; null when it has none.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<TerminalState>")
+    )]
+    pub terminal_state: Option<TerminalState>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u64>"))]
     pub generation: Option<u64>,
     #[cfg_attr(
@@ -214,10 +220,14 @@ impl fmt::Debug for AgentLive {
 }
 
 impl AgentCard {
-    /// An agent, whose launcher is called `launched_by_label`, split as its page shows it: the
-    /// card, and what changes as it works.
+    /// An agent, whose terminal is in `terminal_state` and whose launcher is called
+    /// `launched_by_label`, split as its page shows it: the card, and what changes as it works.
     #[must_use]
-    pub fn split(agent: Agent, launched_by_label: Option<String>) -> (Self, AgentLive) {
+    pub fn split(
+        agent: Agent,
+        terminal_state: Option<TerminalState>,
+        launched_by_label: Option<String>,
+    ) -> (Self, AgentLive) {
         let Agent {
             id,
             name,
@@ -265,6 +275,7 @@ impl AgentCard {
             cwd,
             state,
             terminal_id,
+            terminal_state,
             generation,
             external_ref,
             exit,

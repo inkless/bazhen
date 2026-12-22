@@ -34,15 +34,44 @@ describe("withoutTerminal", () => {
   });
 });
 
-/** The terminal opened for a starting agent that takes `commands`. */
-const starting = (commands: ("close" | "signal")[]) =>
-  openTerminal(wireCard({ state: "starting", commands }));
+const TERMINAL_STATES = [
+  null,
+  "creating",
+  "running",
+  "exited",
+  "unknown",
+  "lost",
+  "closing",
+  "closed",
+  "failed",
+] as const;
+
+/** The terminal states in which an agent, as `over` has it, has its terminal opened. */
+const openedIn = (over: Parameters<typeof wireCard>[0]) =>
+  TERMINAL_STATES.filter(
+    (terminalState) => openTerminal(wireCard({ ...over, terminalState })) !== null,
+  );
 
 describe("openTerminal", () => {
-  it("opens a starting agent's terminal from when it runs, for a dialog that holds it there", () => {
-    expect([starting(["close"]), starting(["close", "signal"])]).toEqual([
-      null,
-      { id: wireId("term", 1), generation: 3 },
-    ]);
+  it("opens a starting agent's terminal only while it runs, whatever commands it takes", () => {
+    expect([
+      openedIn({ state: "starting", commands: [] }),
+      openedIn({ state: "starting", commands: ["close", "signal"] }),
+    ]).toEqual([["running"], ["running"]]);
+  });
+
+  it.each(["running", "exited", "unknown", "lost", "closing", "closed", "failed"] as const)(
+    "gives the terminal of an agent that is %s, whatever that terminal's state",
+    (state) => {
+      expect(openedIn({ state, commands: [] })).toEqual(TERMINAL_STATES);
+    },
+  );
+
+  it("names the terminal and its generation, and none for an agent without one", () => {
+    expect([
+      openTerminal(wireCard()),
+      openTerminal(wireCard({ terminalId: null, terminalState: null })),
+      openTerminal(wireCard({ generation: null })),
+    ]).toEqual([{ id: wireId("term", 1), generation: 3 }, null, null]);
   });
 });

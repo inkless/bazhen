@@ -37,9 +37,9 @@ fn splits_an_agent_into_a_card_and_its_live_row_with_every_key_of_it_in_one_of_t
     }))
     .unwrap();
     let mut all = keys(&agent);
-    all.insert("launchedByLabel".to_owned());
+    all.extend(["launchedByLabel", "terminalState"].map(str::to_owned));
 
-    let (card, live) = AgentCard::split(agent, None);
+    let (card, live) = AgentCard::split(agent, None, None);
     let (card, live) = (keys(&card), keys(&live));
 
     assert_eq!(&card | &live, all);

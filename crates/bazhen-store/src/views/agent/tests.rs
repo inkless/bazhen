@@ -1,7 +1,7 @@
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::AttentionAction;
-use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::shells::{TerminalState, TuiTheme};
 use bazhen_protocol::views::{
     AgentArgs, AgentPage, CARD_TEXT_MAX_BYTES, ObservedDirection, ViewBody, ViewOp, diff,
 };
@@ -173,6 +173,36 @@ fn serves_an_ended_agent_as_it_ended_and_none_for_one_the_store_never_had() {
     assert_eq!(page.lists.agent[0].id.as_str(), ended);
     assert_eq!(page.lists.live[0].id.as_str(), ended);
     assert!(f.page_of(&id("agent", 2), 40).is_none());
+}
+
+#[test]
+fn says_its_terminals_state_now_and_none_for_an_agent_without_one() {
+    let f = Fixture::new("agent-terminal-state");
+    let agent = f.agent(1, "p", "starting");
+    let state = || f.page(&agent, 0).lists.agent[0].terminal_state;
+    let mut states = vec![state()];
+    let terminal = f.shell(1, &agent, "creating");
+    f.sql(&format!(
+        "UPDATE terminals SET kind = 'agent', linked_agent_id = NULL WHERE id = '{terminal}';
+         UPDATE agent_sessions SET terminal_id = '{terminal}' WHERE id = '{agent}'"
+    ));
+    states.push(state());
+    for next in ["running", "exited"] {
+        f.sql(&format!(
+            "UPDATE terminals SET state = '{next}' WHERE id = '{terminal}'"
+        ));
+        states.push(state());
+    }
+
+    assert_eq!(
+        states,
+        [
+            None,
+            Some(TerminalState::Creating),
+            Some(TerminalState::Running),
+            Some(TerminalState::Exited),
+        ]
+    );
 }
 
 #[test]
