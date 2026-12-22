@@ -1,12 +1,16 @@
-//! Prints the JSON Schema of the work layer's views: each view's args and body, with each type
-//! they name, under `$defs`, and their names under `x-bazhen-messages`. `cargo xtask schema`
-//! publishes them beside what bazhen-protocol's example `emit_schema` prints for the protocol,
-//! refusing a name the two both define.
+//! Prints the JSON Schema of the work layer's views and of its projects' requests: each view's
+//! args and body, and each request and answer, with each type they name, under `$defs`, and their
+//! names under `x-bazhen-messages`. `cargo xtask schema` publishes them beside what
+//! bazhen-protocol's example `emit_schema` prints for the protocol, refusing a name the two both define.
 
 use std::io::Write;
 use std::process::ExitCode;
 
-use bazhen_work::{AssignmentsArgs, AssignmentsView, TaskArgs, TaskPage, TasksArgs, TasksView};
+use bazhen_work::{
+    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, CreateProjectRequest,
+    ForgetProjectRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView, TaskArgs, TaskPage,
+    TasksArgs, TasksView,
+};
 use serde_json::{Value, json};
 
 fn schema() -> Result<Value, String> {
@@ -18,6 +22,12 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<TaskPage>(),
         generator.subschema_for::<TasksArgs>(),
         generator.subschema_for::<TasksView>(),
+        generator.subschema_for::<ProjectsArgs>(),
+        generator.subschema_for::<ProjectsView>(),
+        generator.subschema_for::<CreateProjectRequest>(),
+        generator.subschema_for::<ChangeProjectFolderRequest>(),
+        generator.subschema_for::<ForgetProjectRequest>(),
+        generator.subschema_for::<ProjectCommandResponse>(),
     ]
     .iter()
     .map(|schema| {

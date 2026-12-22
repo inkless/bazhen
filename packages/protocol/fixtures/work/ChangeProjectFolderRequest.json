@@ -1,0 +1,29 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "folder": "/w/other",
+      "idempotencyKey": "k-2"
+    },
+    "wire": {
+      "folder": "/w/other",
+      "idempotencyKey": "k-2"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "/w/other",
+      "idempotencyKey": "k-2"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "/w/other",
+      "idempotencyKey": "k-2"
+    }
+  }
+]

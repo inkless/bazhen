@@ -13,6 +13,7 @@ mod events;
 pub mod fuzzed;
 mod mail;
 mod migrations;
+mod projects;
 mod roles;
 mod state;
 mod store;
@@ -27,13 +28,19 @@ mod telling;
 mod testing;
 mod views;
 
+pub use projects::{
+    ChangeProjectFolderRequest, CreateProjectRequest, ForgetProjectRequest,
+    PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project, ProjectCommandResponse, ProjectId,
+};
 pub use views::{
     ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
     AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES,
     FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, NOTE_MAX_BYTES,
-    OpenBelowRow, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS, TITLE_MAX_BYTES,
-    TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskNoteRow, TaskPage,
-    TaskPageFields, TaskPageLists, TaskPastRow, TasksArgs, TasksFields, TasksLists, TasksView,
+    OpenBelowRow, PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields,
+    ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS,
+    TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskNoteRow,
+    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow, TasksArgs, TasksFields, TasksLists,
+    TasksView,
 };
 
 use bazhen_daemon::layer::Layer;

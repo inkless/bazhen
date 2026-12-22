@@ -92,6 +92,9 @@ const PAST_THE_GOLDEN: &[&str] = &[
     "terminal.cwd_changed",
     "attention.reopened",
     "notice.reopened",
+    "project.created",
+    "project.folder_changed",
+    "project.forgotten",
 ];
 
 /// The keys streamed since the golden was frozen, each event type's last, and each held to tests of

@@ -18,6 +18,7 @@ mod delegate;
 mod delegate_launch;
 mod edge;
 mod escalate;
+mod projects;
 mod routes;
 mod state;
 mod views;

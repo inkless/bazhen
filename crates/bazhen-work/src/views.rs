@@ -5,9 +5,13 @@ use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use serde::{Deserialize, Serialize};
 
+mod projects;
 mod task;
 mod tasks;
 
+pub use projects::{
+    PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
+};
 pub use task::{
     BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, OpenBelowRow, SubtaskRow, TASK,
     TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
@@ -36,6 +40,7 @@ pub(crate) const VIEWS: &[LayerView] = &[
     },
     task::VIEW,
     tasks::VIEW,
+    projects::VIEW,
 ];
 
 /// The `work.assignments` view's args: it takes none.

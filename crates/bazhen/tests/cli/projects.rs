@@ -1,0 +1,151 @@
+//! `bazhen projects`: list the projects, make one, give one another folder and forget one.
+
+use bazhen::bazhen_protocol::views::ViewResponse;
+use serde_json::{Value, json};
+
+use crate::support::{KEY, Res, Scene, masked};
+
+const P1: &str = "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c71";
+
+/// The daemon answering `route` with `events` for the project as it keeps it, whatever was asked.
+fn takes(s: &Scene, route: &str, events: &[u64]) -> Res<()> {
+    s.daemon.answer::<Value>(
+        route,
+        json!({ "projectId": P1, "name": "My app", "folder": "/kept", "eventIds": events }),
+    )?;
+    Ok(())
+}
+
+fn showing(s: &Scene, rows: &Value, count: usize) -> Res<()> {
+    s.daemon.answer::<ViewResponse>(
+        "GET /v1/views/work.projects",
+        json!({ "at": 5, "body": { "fields": { "projectCount": count }, "lists": { "projects": rows } } }),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn list_shows_each_project_with_its_id_and_folder_and_says_when_there_is_none() -> Res<()> {
+    let s = Scene::new()?;
+    let rows = json!([{ "id": P1, "name": "Bazhen", "folder": "/w/bazhen" }]);
+    showing(&s, &rows, 1)?;
+    let listed = s.bazhen(&["projects"])?;
+    let listed_json: Value =
+        serde_json::from_str(&s.bazhen(&["projects", "list", "--json"])?.stdout)?;
+    showing(&s, &json!([]), 0)?;
+    let none = s.bazhen(&["projects", "list"])?;
+    assert_eq!(
+        (listed.stdout, listed_json, none.stdout),
+        (
+            format!("Bazhen  {P1}  /w/bazhen\n"),
+            json!({ "projects": rows, "projectCount": 1 }),
+            "no projects\n".to_owned()
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn list_says_how_many_projects_there_are_when_the_view_shows_only_the_first() -> Res<()> {
+    let s = Scene::new()?;
+    let rows = json!([{ "id": P1, "name": "Bazhen", "folder": "/w/bazhen" }]);
+    showing(&s, &rows, 501)?;
+    let listed = s.bazhen(&["projects"])?;
+    let as_json: Value = serde_json::from_str(&s.bazhen(&["projects", "--json"])?.stdout)?;
+    assert_eq!(
+        (listed.stdout, &as_json["projectCount"]),
+        (
+            format!("Bazhen  {P1}  /w/bazhen\nthe first 1 of 501 projects\n"),
+            &json!(501)
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn add_sends_the_name_and_the_folder_made_absolute_or_under_tilde_for_the_daemon() -> Res<()> {
+    let s = Scene::new()?;
+    takes(&s, "POST /v1/projects", &[5])?;
+    let added = s.bazhen(&["projects", "add", " My app", "/w/x/../app"])?;
+    s.bazhen(&["projects", "add", "Home", "~/app"])?;
+    assert_eq!(
+        (added.code, added.stdout),
+        (0, format!("added My app as {P1}, starting in /kept\n"))
+    );
+    assert_eq!(
+        [
+            masked(&s.daemon.body("POST /v1/projects", 0)?),
+            masked(&s.daemon.body("POST /v1/projects", 1)?)
+        ],
+        [
+            json!({ "idempotencyKey": KEY, "name": " My app", "folder": "/w/app" }),
+            json!({ "idempotencyKey": KEY, "name": "Home", "folder": "~/app" })
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn folder_and_forget_name_the_project_in_the_path_and_say_what_changed() -> Res<()> {
+    let s = Scene::new()?;
+    let (folder, forget) = (
+        "POST /v1/projects/my%20APP/folder",
+        "POST /v1/projects/my%20APP/forget",
+    );
+    takes(&s, folder, &[6])?;
+    takes(&s, forget, &[7])?;
+    let moved = s.bazhen(&["projects", "folder", "my APP", "/w/b"])?;
+    takes(&s, folder, &[])?;
+    let same = s.bazhen(&["projects", "folder", "my APP", "/w/b"])?;
+    let after_forget = s.bazhen(&["projects", "forget", "my APP"])?;
+    assert_eq!(
+        [moved.stdout, same.stdout, after_forget.stdout],
+        [
+            "My app now starts in /kept\n",
+            "My app starts in /kept already\n",
+            "forgot My app\n"
+        ]
+    );
+    assert_eq!(
+        [
+            masked(&s.daemon.body(folder, 0)?),
+            masked(&s.daemon.body(forget, 0)?)
+        ],
+        [
+            json!({ "idempotencyKey": KEY, "folder": "/w/b" }),
+            json!({ "idempotencyKey": KEY })
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn refuses_a_missing_folder_a_word_too_many_and_an_option_it_hasnt_sending_nothing() -> Res<()> {
+    let s = Scene::new()?;
+    let refused: &[(&[&str], &str)] = &[
+        (&["projects", "add", "a"], "missing the project's folder"),
+        (&["projects", "folder"], "missing the project"),
+        (
+            &["projects", "add", "a", "/w", "b"],
+            "projects add takes no b",
+        ),
+        (
+            &["projects", "forget", "a", "b"],
+            "projects forget takes no b",
+        ),
+        (
+            &["projects", "forget", "a", "--force"],
+            "projects forget takes no --force",
+        ),
+    ];
+    for (argv, why) in refused {
+        let ran = s.bazhen(argv)?;
+        assert_eq!(
+            (ran.code, ran.stderr.lines().next()),
+            (2, Some(*why)),
+            "{argv:?}"
+        );
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}

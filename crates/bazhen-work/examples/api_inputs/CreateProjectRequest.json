@@ -1,0 +1,21 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-1",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

@@ -7086,5 +7086,145 @@
         }
       }
     }
+  },
+  {
+    "name": "a project made",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7001,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.created",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "name": "Bazhen",
+          "folder": "/w/bazhen"
+        }
+      }
+    }
+  },
+  {
+    "name": "a project made, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7001,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.created",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "name": "Bazhen",
+          "folder": "/w/bazhen",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7002,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.folder_changed",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "folder": "/w/other"
+        }
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7002,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.folder_changed",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "folder": "/w/other",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a project forgotten",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7003,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.forgotten",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {}
+      }
+    }
+  },
+  {
+    "name": "a project forgotten, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 7003,
+        "ts": "2026-12-22T12:00:00.000Z",
+        "type": "project.forgotten",
+        "entityType": "project",
+        "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "human",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

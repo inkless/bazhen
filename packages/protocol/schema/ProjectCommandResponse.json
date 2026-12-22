@@ -1,0 +1,31 @@
+{
+  "$id": "ProjectCommandResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "eventIds": {
+      "items": {
+        "format": "uint64",
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "folder": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "projectId": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "projectId",
+    "name",
+    "folder",
+    "eventIds"
+  ],
+  "type": "object"
+}

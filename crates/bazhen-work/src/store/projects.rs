@@ -1,0 +1,195 @@
+//! The projects' rows: made, given another folder and forgotten, each once per idempotency key
+//! and each recording its event.
+
+use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
+use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted};
+use bazhen_store::{AppendError, Gated, LayerEvent, OnceError, Recorded};
+use rusqlite::OptionalExtension;
+use serde::Serialize;
+
+use super::task_events::fields;
+use crate::projects::{ProjectCommandResponse, ProjectId};
+
+/// What the human asks of their projects, each folder already resolved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ProjectChange {
+    Create { name: String, folder: String },
+    SetFolder { project: String, folder: String },
+    Forget { project: String },
+}
+
+/// Why a change to the projects did nothing.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ProjectError {
+    /// The name is another project's, in any case: that project's, as it is written.
+    #[error("there is a project named {0} already")]
+    Taken(String),
+    #[error("no project {0}")]
+    NoProject(String),
+    #[error(transparent)]
+    Once(#[from] OnceError),
+    #[error(transparent)]
+    Append(#[from] AppendError),
+    #[error(transparent)]
+    Unavailable(#[from] Unavailable),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
+}
+
+/// A name as no other project's may be: in lower case.
+fn name_key(name: &str) -> String {
+    name.to_lowercase()
+}
+
+struct Found {
+    id: String,
+    name: String,
+    folder: String,
+}
+
+/// The project `reference` names, by its id or by its name in any case.
+fn find(gated: &Gated<'_>, reference: &str) -> rusqlite::Result<Option<Found>> {
+    gated
+        .query_row(
+            "SELECT id, name, folder FROM projects WHERE id = ? OR name_key = ?",
+            (reference, name_key(reference)),
+            |row| {
+                Ok(Found {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    folder: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+}
+
+fn append(
+    tx: &LayerTx<'_>,
+    kind: &'static str,
+    id: &str,
+    payload: &impl Serialize,
+) -> Result<Recorded, AppendError> {
+    tx.append(&LayerEvent {
+        kind,
+        entity_id: id.to_owned(),
+        payload: fields(payload)?,
+    })
+}
+
+/// What `request` first answered under `key`, if it was made before.
+///
+/// # Errors
+///
+/// [`ProjectError::Once`] for a key first used for another request.
+pub(crate) async fn answered(
+    acting: &ActingCore,
+    key: &str,
+    request: &str,
+) -> Result<Option<ProjectCommandResponse>, ProjectError> {
+    let (of, request) = (key.to_owned(), request.to_owned());
+    acting
+        .write(move |tx| tx.replay(&of, &request))
+        .await?
+        .map_err(|err| as_given(err.into(), key))
+}
+
+/// Makes `change` once for `key`, `request` being what a repeat of it must match.
+///
+/// # Errors
+///
+/// [`ProjectError`]; nothing is recorded then.
+pub(crate) async fn change(
+    acting: &ActingCore,
+    key: &str,
+    request: &str,
+    change: ProjectChange,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    acting
+        .once(key, request, move |tx| made(tx, &change))
+        .await?
+        .map_err(|err| as_given(err, key))
+}
+
+/// `err` naming the key as its caller gave it, not as the layer keeps it.
+fn as_given(err: ProjectError, key: &str) -> ProjectError {
+    match err {
+        ProjectError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key.to_owned()).into(),
+        err => err,
+    }
+}
+
+fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandResponse, ProjectError> {
+    match change {
+        ProjectChange::Create { name, folder } => create(tx, name, folder),
+        ProjectChange::SetFolder { project, folder } => set_folder(tx, project, folder),
+        ProjectChange::Forget { project } => forget(tx, project),
+    }
+}
+
+fn create(
+    tx: &LayerTx<'_>,
+    name: &str,
+    folder: &str,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    if let Some(taken) = find(tx, name)? {
+        return Err(ProjectError::Taken(taken.name));
+    }
+    let id: ProjectId = tx.mint()?;
+    let recorded = append(
+        tx,
+        "project.created",
+        id.as_str(),
+        &FolderNamed {
+            name: name.to_owned(),
+            folder: folder.to_owned(),
+        },
+    )?;
+    tx.execute(
+        "INSERT INTO projects (id, name, name_key, folder, created_at) VALUES (?, ?, ?, ?, ?)",
+        (id.as_str(), name, name_key(name), folder, recorded.ts),
+    )?;
+    Ok(ProjectCommandResponse {
+        project_id: id.as_str().to_owned(),
+        name: name.to_owned(),
+        folder: folder.to_owned(),
+        event_ids: vec![recorded.id],
+    })
+}
+
+fn set_folder(
+    tx: &LayerTx<'_>,
+    project: &str,
+    folder: &str,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let mut event_ids = Vec::new();
+    if found.folder != folder {
+        let changed = FolderChanged {
+            folder: folder.to_owned(),
+        };
+        event_ids.push(append(tx, "project.folder_changed", &found.id, &changed)?.id);
+        tx.execute(
+            "UPDATE projects SET folder = ? WHERE id = ?",
+            (folder, &found.id),
+        )?;
+    }
+    Ok(ProjectCommandResponse {
+        project_id: found.id,
+        name: found.name,
+        folder: folder.to_owned(),
+        event_ids,
+    })
+}
+
+fn forget(tx: &LayerTx<'_>, project: &str) -> Result<ProjectCommandResponse, ProjectError> {
+    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let recorded = append(tx, "project.forgotten", &found.id, &Noted {})?;
+    tx.execute("DELETE FROM projects WHERE id = ?", [&found.id])?;
+    Ok(ProjectCommandResponse {
+        project_id: found.id,
+        name: found.name,
+        folder: found.folder,
+        event_ids: vec![recorded.id],
+    })
+}

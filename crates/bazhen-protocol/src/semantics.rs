@@ -12,7 +12,7 @@
 //! way a client of the build before would misread.
 
 /// How many times the protocol has changed in a way its schema doesn't show.
-pub const REVISION: u32 = 6;
+pub const REVISION: u32 = 7;
 
 /// Why `REVISION` last moved.
-pub const REASON: &str = "POST /v1/needs/<id>/reopen opens again an attention item or a notice the human dismissed, and no other closed one, and a needs_you row says it would take it with reopenable; a build before answers the route 404.";
+pub const REASON: &str = "POST /v1/projects, /v1/projects/<id>/folder and /v1/projects/<id>/forget make, move and forget the projects work.projects shows; a build before answers each 404.";

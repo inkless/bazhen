@@ -685,6 +685,33 @@ fn is<T: DeserializeOwned>(value: &Value) -> Result<(), String> {
     T::deserialize(value).map(drop).map_err(|e| e.to_string())
 }
 
+/// The projects' requests as the work layer reads them, which this crate can't build; the
+/// black-box suite sends the CLI's to the daemon itself.
+mod projects {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub(super) struct Create {
+        idempotency_key: String,
+        name: String,
+        folder: String,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub(super) struct ChangeFolder {
+        idempotency_key: String,
+        folder: String,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub(super) struct Forget {
+        idempotency_key: String,
+    }
+}
+
 /// Each command's request body, by the type the daemon reads it as; `*` is one path segment. A
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
@@ -717,6 +744,9 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/agents/*/signal", is::<agents::SignalAgentRequest>),
     ("POST /v1/shells", is::<shells::OpenShellRequest>),
     ("POST /v1/shells/*/close", is::<shells::CloseShellRequest>),
+    ("POST /v1/projects", is::<projects::Create>),
+    ("POST /v1/projects/*/folder", is::<projects::ChangeFolder>),
+    ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
     ("POST /v1/messages/wait", is::<mail::WaitMessagesRequest>),
     ("POST /v1/waits", is::<waits::WaitRequest>),

@@ -20,6 +20,7 @@ pub mod mcp;
 mod out;
 mod paths;
 mod printers;
+mod projects;
 #[cfg(test)]
 mod redaction;
 pub mod reply;
@@ -150,6 +151,15 @@ shells list shows the shells neither closed nor failed, --all every one. A shell
 one open shell has, in any case. close --confirm-busy ends what runs in it; --force records
 closed a shell whose server can't be shown gone. wait exits as agents wait does.";
 
+pub(crate) const PROJECTS_USAGE: &str = "usage:
+  bazhen projects [list] [--json]
+  bazhen projects add <name> <folder> [--json]
+  bazhen projects folder <project> <folder> [--json]
+  bazhen projects forget <project> [--json]
+A project is a name to start agents under and the folder they start in. <project> is a project's
+name, in any case, or its id. folder gives it another folder. forget leaves its agents, its folder
+and what is in it as they are.";
+
 pub(crate) const EVENTS_USAGE: &str = "usage:
   bazhen events follow [--after <event>] [--json]
 events follow prints each event as it happens, after the event --after names if given, until
@@ -182,6 +192,7 @@ pub(crate) fn usage() -> String {
         INBOX_USAGE,
         ROLES_USAGE,
         SHELLS_USAGE,
+        PROJECTS_USAGE,
         EVENTS_USAGE,
         mcp::MCP_USAGE,
     ]
@@ -189,12 +200,13 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 9] = [
+const NAMESPACES: [(&str, &str); 10] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
     ("roles", ROLES_USAGE),
     ("shells", SHELLS_USAGE),
+    ("projects", PROJECTS_USAGE),
     ("events", EVENTS_USAGE),
     ("devices", DEVICES_USAGE),
     ("terminals", TERMINALS_USAGE),
@@ -208,6 +220,7 @@ enum Handler {
     Fleet(&'static str),
     Lifecycle,
     Shells,
+    Projects,
     Wait(waits::Noun),
     Follow,
     Attach,
@@ -227,8 +240,8 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair, Screen, Shells,
-        Start, Status, Stop, Wait,
+        Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair, Projects, Screen,
+        Shells, Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -255,6 +268,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("inbox", Some("escalate")) => (Fleet(INBOX_USAGE), 1),
         ("roles", None | Some("list")) => (Fleet(ROLES_USAGE), 0),
         ("shells", None | Some("list" | "open" | "close")) => (Shells, 0),
+        ("projects", None | Some("list" | "add" | "folder" | "forget")) => (Projects, 0),
         ("shells", Some("wait")) => (Wait(waits::Noun::Shell), 1),
         ("events", Some("follow")) => (Follow, 0),
         ("terminals", Some("attach")) => (Attach, 1),
@@ -390,6 +404,7 @@ fn dispatch(
         Handler::Fleet(usage_text) => tasks::run(v, daemon, now_ms, usage_text, out),
         Handler::Lifecycle => lifecycle::run(v, daemon, out),
         Handler::Shells => shells::run(v, daemon, out),
+        Handler::Projects => projects::run(v, daemon, out),
         Handler::Wait(noun) => waits::run(v, noun, daemon, out),
         Handler::Follow => events::run_follow(v, daemon, out),
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),

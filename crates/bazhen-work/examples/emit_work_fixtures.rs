@@ -13,7 +13,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bazhen_work::{AssignmentsArgs, AssignmentsView, TaskArgs, TaskPage, TasksArgs, TasksView};
+use bazhen_work::{
+    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, CreateProjectRequest,
+    ForgetProjectRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView, TaskArgs, TaskPage,
+    TasksArgs, TasksView,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -48,6 +52,30 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "TasksView",
         read: read::<TasksView>,
+    },
+    Message {
+        name: "ProjectsArgs",
+        read: read::<ProjectsArgs>,
+    },
+    Message {
+        name: "ProjectsView",
+        read: read::<ProjectsView>,
+    },
+    Message {
+        name: "CreateProjectRequest",
+        read: read::<CreateProjectRequest>,
+    },
+    Message {
+        name: "ChangeProjectFolderRequest",
+        read: read::<ChangeProjectFolderRequest>,
+    },
+    Message {
+        name: "ForgetProjectRequest",
+        read: read::<ForgetProjectRequest>,
+    },
+    Message {
+        name: "ProjectCommandResponse",
+        read: read::<ProjectCommandResponse>,
     },
 ];
 

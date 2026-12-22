@@ -1,0 +1,32 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "name": "Bazhen",
+      "folder": "/home/me/bazhen",
+      "eventIds": [7]
+    }
+  },
+  {
+    "name": "nothing changed",
+    "wire": {
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "name": "Bazhen",
+      "folder": "/home/me/bazhen",
+      "eventIds": []
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "name": "Bazhen",
+      "folder": "/home/me/bazhen",
+      "eventIds": [7],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

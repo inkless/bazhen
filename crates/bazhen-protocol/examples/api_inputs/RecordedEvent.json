@@ -4172,5 +4172,76 @@
         "permissionMode": "readOnly"
       }
     }
+  },
+  {
+    "name": "a project made",
+    "wire": {
+      "type": "project.created",
+      "payload": {
+        "name": "Bazhen",
+        "folder": "/w/bazhen"
+      }
+    }
+  },
+  {
+    "name": "a project made, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.created",
+      "payload": {
+        "name": "Bazhen",
+        "folder": "/w/bazhen",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed",
+    "wire": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other"
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a project forgotten",
+    "wire": {
+      "type": "project.forgotten",
+      "payload": {}
+    }
+  },
+  {
+    "name": "a project forgotten, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.forgotten",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

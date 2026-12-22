@@ -171,6 +171,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
 "crates/bazhen-work/src/tasks.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
 "crates/bazhen-hook/src/shell_report.rs::micros" = "shell_report"
@@ -503,6 +504,15 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/tasks.rs::create_task" = """\
   hands its body to tasks::asked, which the work layer's tasks target fuzzes; decodes nothing \
   itself"""
+"crates/bazhen-work/src/projects.rs::create" = """\
+  hands its body to edge::edge for CreateProjectRequest, which the work layer's projects target \
+  fuzzes; reads no path"""
+"crates/bazhen-work/src/projects.rs::change_folder" = """\
+  hands its body to edge::edge for ChangeProjectFolderRequest, which the work layer's projects target \
+  fuzzes; reads the path only as text, a project's id or name, for the store to look up"""
+"crates/bazhen-work/src/projects.rs::forget" = """\
+  hands its body to edge::edge for ForgetProjectRequest, which the work layer's projects target \
+  fuzzes; reads the path only as text, a project's id or name, for the store to look up"""
 "crates/bazhen-daemon/src/shell_routes.rs::parsed" = """\
   reads a request body only as serde_json's derive for the shell request it names, refusing \
   anything else whole"""

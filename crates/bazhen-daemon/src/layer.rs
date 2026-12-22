@@ -13,6 +13,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -263,6 +264,16 @@ impl<'a, 'c> ViewReads<'a, 'c> {
         read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
     ) -> rusqlite::Result<Vec<T>> {
         self.gated.query_map(sql, params, read)
+    }
+
+    /// As [`bazhen_store::CoreReads::group_id`]: what an app joins a row to a group of the `agents`
+    /// view by. It says nothing of whether the group has an agent.
+    ///
+    /// # Errors
+    ///
+    /// As [`bazhen_store::CoreReads::group_id`].
+    pub fn group_id(self, label: &str) -> rusqlite::Result<Option<String>> {
+        self.gated.reads().group_id(label)
     }
 }
 
@@ -855,6 +866,20 @@ impl RouteCore {
                 .agent()
                 .map_or(LayerActor::User, |agent| LayerActor::Agent(agent.clone())),
         }
+    }
+
+    /// The folder `asked` names, as a launch would start an agent in it: a leading `~` is the
+    /// daemon user's home, and anything else must be a full path to a directory that is there.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError::Refused`], as a launch refuses the folder, or [`LaunchError::Unavailable`].
+    pub async fn folder(&self, asked: String) -> Result<String, LaunchError<Infallible>> {
+        let agents = Arc::clone(self.handle.agents.get().ok_or(LaunchError::Unavailable)?);
+        self.blocking(move || agents.folder(&asked))
+            .await
+            .map_err(|_| LaunchError::Unavailable)?
+            .map_err(|err| LaunchError::Refused(Refused(err)))
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.

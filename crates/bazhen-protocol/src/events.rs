@@ -81,8 +81,8 @@ const fn registered(
     }
 }
 
-/// A task or assignment type, whose events name the human `human`, as the core's did.
-const fn of_tasks(
+/// A type of the work layer's, whose events name the human `human`, as the core's tasks did.
+const fn of_work(
     name: &'static str,
     entity: &'static str,
     streamed: &'static [&'static str],
@@ -253,30 +253,33 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("lease.granted", "terminal", &["attachmentId", "epoch"]),
 ];
 
-/// The event types the work layer records: its tasks and who works on them. The work layer
-/// registers them, not the core; they are here because a client is sent them as it is sent the
-/// core's. Only the work layer, through its `Layer.events`, this crate's schema and the readers
-/// of its fixtures, and test stand-ins for the work layer name them: the daemon's and the store's
-/// product code never does, so the core stays blind to which layer runs.
+/// The event types the work layer records: its tasks and who works on them, and its projects. The
+/// work layer registers them, not the core; they are here because a client is sent them as it is
+/// sent the core's. Only the work layer, through its `Layer.events`, this crate's schema and
+/// the readers of its fixtures, and test stand-ins for the work layer name them: the daemon's and
+/// the store's product code never does, so the core stays blind to which layer runs.
 pub const WORK_EVENT_KINDS: &[EventKind] = &[
-    of_tasks(
+    of_work(
         "task.created",
         "task",
         &["title", "ownerAgentId", "parentTaskId", "delegatedFrom"],
     ),
-    of_tasks("task.finished", "task", &["outcome"]),
-    of_tasks(
+    of_work("task.finished", "task", &["outcome"]),
+    of_work(
         "task.owner_changed",
         "task",
         &["ownerAgentId", "delegatedFrom"],
     ),
-    of_tasks("task.noted", "task", &["handoff", "role"]),
-    of_tasks(
+    of_work("task.noted", "task", &["handoff", "role"]),
+    of_work(
         "assignment.granted",
         "assignment",
         &["taskId", "agentId", "role", "parentAssignmentId"],
     ),
-    of_tasks("assignment.ended", "assignment", &["reason"]),
+    of_work("assignment.ended", "assignment", &["reason"]),
+    of_work("project.created", "project", &["name", "folder"]),
+    of_work("project.folder_changed", "project", &["folder"]),
+    of_work("project.forgotten", "project", &[]),
 ];
 
 /// The core's registered type named `name`.
@@ -666,11 +669,29 @@ pub struct TerminalRenamed {
 pub struct TerminalNoted {}
 
 /// The payload of `agent.lost`, `agent.respawn_requested`, `agent.closing`, `agent.closed`,
-/// `mailbox.emitted`, `mailbox.delivered` and `attention.reopened`, which is empty.
+/// `mailbox.emitted`, `mailbox.delivered`, `attention.reopened` and `project.forgotten`, which is
+/// empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Noted")]
 pub struct Noted {}
+
+/// The payload of `project.created`: its name and the folder its agents start in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "FolderNamed")]
+pub struct FolderNamed {
+    pub name: String,
+    pub folder: String,
+}
+
+/// The payload of `project.folder_changed`: the folder its agents start in from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "FolderChanged")]
+pub struct FolderChanged {
+    pub folder: String,
+}
 
 /// The payload of `attachment.started`: a view of a terminal, watching or driving it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -739,6 +760,8 @@ crate::object::objects!(
     TerminalRenamed,
     TerminalNoted,
     Noted,
+    FolderNamed,
+    FolderChanged,
     AttachmentStarted,
     AttachmentEnded,
     LeaseGranted,

@@ -50,6 +50,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "POST /v1/needs/<id>/reopen opens again an attention item or a notice the human dismissed, and no other closed one, and a needs_you row says it would take it with reopenable; a build before answers the route 404.",
-  "revision": 6
+  "reason": "POST /v1/projects, /v1/projects/<id>/folder and /v1/projects/<id>/forget make, move and forget the projects work.projects shows; a build before answers each 404.",
+  "revision": 7
 }

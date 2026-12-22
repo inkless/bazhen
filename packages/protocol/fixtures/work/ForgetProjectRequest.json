@@ -1,0 +1,25 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "idempotencyKey": "k-3"
+    },
+    "wire": {
+      "idempotencyKey": "k-3"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "idempotencyKey": "k-3"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "idempotencyKey": "k-3"
+    }
+  }
+]
