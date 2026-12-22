@@ -38,7 +38,9 @@ export function ProjectField(props: ProjectFieldProps) {
   };
   return (
     <div className="start-agent-field start-agent-project">
-      <span aria-hidden="true">Project</span>
+      <span aria-hidden="true" className="start-agent-label">
+        Project
+      </span>
       <Button
         ref={button}
         aria-expanded={isOpen}

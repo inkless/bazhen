@@ -306,7 +306,7 @@ interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
 function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
   return (
     <>
-      <fieldset className="start-agent-roles" disabled={isDisabled}>
+      <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
         <legend>Role</legend>
         <div className="start-agent-role-list">
           {roles.map(({ key, title, description }) => (
@@ -429,7 +429,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         {project.folder === undefined ? (
           <>
             <label className="start-agent-field">
-              Directory
+              <span className="start-agent-label">Directory</span>
               <input
                 autoFocus={takesFocus}
                 className="start-agent-path"
@@ -475,8 +475,10 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             </Button>
           </div>
         )}
-        <div className="start-agent-field">
-          <span aria-hidden="true">Harness</span>
+        <div className="start-agent-field start-agent-group">
+          <span aria-hidden="true" className="start-agent-label">
+            Harness
+          </span>
           <SegmentedControl
             mode="radio"
             label="Harness"
@@ -486,8 +488,8 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           />
         </div>
         <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
-        <label className="start-agent-field">
-          Name
+        <label className="start-agent-field start-agent-group">
+          <span className="start-agent-label">Name</span>
           <input
             value={name}
             placeholder={defaultName ?? "Chosen for you"}
