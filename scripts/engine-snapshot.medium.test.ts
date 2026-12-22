@@ -9,9 +9,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
 import headless from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
+import { measureWidths } from "../apps/web/src/terminal/widths.ts";
 
 const BINARY = fileURLToPath(new URL("../target/release/bazhen-holder-replay", import.meta.url));
 const RECORDINGS = fileURLToPath(new URL("engine-snapshot/", import.meta.url));
@@ -29,10 +29,8 @@ function terminal(cols: number, rows: number): Terminal {
     scrollback: HISTORY_ROWS,
     allowProposedApi: true,
   });
-  // Headless stands in for the web client's @xterm/xterm, whose parser it shares; the width table
-  // is the one the web client loads.
-  term.loadAddon(new Unicode11Addon());
-  term.unicode.activeVersion = "11";
+  // Headless stands in for the web client's @xterm/xterm, whose parser it shares.
+  measureWidths(term);
   return term;
 }
 
@@ -239,6 +237,11 @@ describe("xterm's own state the comparison reads", () => {
 describe("a viewer given the engine's snapshot draws what it would have drawn from the stream", () => {
   it("for the unicode recording", async () => {
     expect(await differencesInAViewer(recording("unicode"), 120, 40)).toEqual(SAME);
+  });
+
+  it("for characters newer than Unicode 11, and marks after a colour", async () => {
+    const line = "\u{1fae0}|\u{1f972}|a\u{ad}b|e\x1b[31m\u{301}\x1b[0m|\u{1100}\u{d7b0}|\r\n";
+    expect(await differencesInAViewer(text(line.repeat(60)), 80, 24)).toEqual(SAME);
   });
 
   it("for the wrapped recording", async () => {

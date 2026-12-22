@@ -3,7 +3,9 @@
 //! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
 //! protocol's current version, from bazhen-holder-proto; what a role file reads as, from
 //! bazhen-work-config; what a view's applier makes of its ops, from bazhen-protocol; and what the
-//! work layer's views read as, from bazhen-work, held with the API's to cover the schema. Each
+//! work layer's views read as, from bazhen-work, held with the API's to cover the schema. And
+//! beside them, in `packages/protocol/widths/`, how many cells bazhen-holder-engine gives each
+//! character. Each
 //! crate's example prints its files, and this writes them, or with `--check`
 //! holds the committed files to them. An older holder
 //! version's fixtures are never written: they are what its peers really sent, so each is pinned by
@@ -29,6 +31,9 @@ const VIEWS: &str = "packages/protocol/fixtures/views";
 
 /// What the work layer's views read as, which a client reads as the API's.
 const WORK: &str = "packages/protocol/fixtures/work";
+
+/// How many cells the holder's engine gives each character, which the web client measures with.
+const WIDTHS: &str = "packages/protocol/widths";
 
 /// The example that prints the API's fixtures, as cargo runs it.
 pub(super) const EMIT_API: &[&str] = &[
@@ -90,6 +95,19 @@ pub(super) const EMIT_WORK: &[&str] = &[
     "emit_api_fixtures",
 ];
 
+/// The example that prints how many cells the holder's engine gives each character, as cargo runs
+/// it.
+pub(super) const EMIT_WIDTHS: &[&str] = &[
+    "cargo",
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "bazhen-holder-engine",
+    "--example",
+    "emit_widths",
+];
+
 /// The fixtures git tracks, which are the ones that count as committed: one left unstaged would
 /// pass here and fail in CI.
 pub(super) const TRACKED: &[&str] = &[
@@ -101,6 +119,7 @@ pub(super) const TRACKED: &[&str] = &[
     ":(glob)packages/protocol/fixtures/roles/*.json",
     ":(glob)packages/protocol/fixtures/views/*.json",
     ":(glob)packages/protocol/fixtures/work/*.json",
+    ":(glob)packages/protocol/widths/*.json",
 ];
 
 /// The hash of each older holder version's fixtures, once the protocol has moved past it. Pin a
@@ -147,7 +166,7 @@ struct Set {
     depth: usize,
 }
 
-const SETS: [Set; 5] = [
+const SETS: [Set; 6] = [
     Set {
         emit: EMIT_API,
         dir: API,
@@ -171,6 +190,11 @@ const SETS: [Set; 5] = [
     Set {
         emit: EMIT_WORK,
         dir: WORK,
+        depth: 0,
+    },
+    Set {
+        emit: EMIT_WIDTHS,
+        dir: WIDTHS,
         depth: 0,
     },
 ];
@@ -466,6 +490,7 @@ mod tests {
         let roles = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
         let views = json!({ "apply.json": "[5]\n" });
         let work = json!({ "Work.json": "[6]\n" });
+        let widths = json!({ "cells.json": "[7]\n" });
         host.printed
             .insert(EMIT_API.join(" "), Some(api.to_string()));
         host.printed
@@ -476,12 +501,15 @@ mod tests {
             .insert(EMIT_VIEWS.join(" "), Some(views.to_string()));
         host.printed
             .insert(EMIT_WORK.join(" "), Some(work.to_string()));
+        host.printed
+            .insert(EMIT_WIDTHS.join(" "), Some(widths.to_string()));
         let mut tree: Vec<(String, String)> = [
             (API, &api),
             (HOLDER, &holder),
             (ROLES, &roles),
             (VIEWS, &views),
             (WORK, &work),
+            (WIDTHS, &widths),
         ]
         .into_iter()
         .flat_map(|(dir, files)| {
@@ -541,7 +569,8 @@ mod tests {
         assert_eq!(ran(&mut host, true), Vec::<String>::new());
         let cases = format!("{ROLES}/cases.json");
         let constants = format!("{HOLDER}/1.1/constants.json");
-        for path in [&cases, &constants] {
+        let cells = format!("{WIDTHS}/cells.json");
+        for path in [&cases, &constants, &cells] {
             for committed in [Some("stale\n"), None] {
                 let mut host = fake();
                 match committed {
@@ -670,7 +699,7 @@ mod tests {
 
     #[test]
     fn fails_when_an_example_fails_or_prints_no_map_of_files() {
-        for emit in [EMIT_HOLDER, EMIT_ROLES, EMIT_VIEWS] {
+        for emit in [EMIT_HOLDER, EMIT_ROLES, EMIT_VIEWS, EMIT_WIDTHS] {
             for printed in [None, Some("[]".to_owned()), Some("{}".to_owned())] {
                 let mut host = fake();
                 host.printed.insert(emit.join(" "), printed.clone());

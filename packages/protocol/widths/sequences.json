@@ -1,0 +1,134 @@
+[
+  {
+    "name": "an emoji newer than Unicode 11",
+    "text": "🫠",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a heart with an emoji variation selector",
+    "text": "❤️",
+    "column": 1,
+    "row": 0
+  },
+  {
+    "name": "a family joined by zero-width joiners",
+    "text": "👨‍👩‍👧",
+    "column": 6,
+    "row": 0
+  },
+  {
+    "name": "a thumb with a skin tone",
+    "text": "👍🏿",
+    "column": 4,
+    "row": 0
+  },
+  {
+    "name": "a flag",
+    "text": "🇫🇷",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a keycap",
+    "text": "1️⃣",
+    "column": 1,
+    "row": 0
+  },
+  {
+    "name": "a syllable of Hangul jamo",
+    "text": "한",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a syllable of extended jamo",
+    "text": "ᄀힰퟋ",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a soft hyphen",
+    "text": "a­b",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "two combining marks",
+    "text": "ẹ́x",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a combining mark on a wide character",
+    "text": "你́x",
+    "column": 3,
+    "row": 0
+  },
+  {
+    "name": "a combining mark after a colour",
+    "text": "e\u001b[31ḿx",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a combining mark after a colour, on a wide character",
+    "text": "你\u001b[31ḿx",
+    "column": 3,
+    "row": 0
+  },
+  {
+    "name": "a variation selector after a colour",
+    "text": "❤\u001b[31m️x",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "two combining marks, a colour between",
+    "text": "é\u001b[31ṃx",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a combining mark after a cursor move",
+    "text": "ab\u001b[1;2H́x",
+    "column": 2,
+    "row": 0
+  },
+  {
+    "name": "a combining mark at column 0",
+    "text": "́",
+    "column": 0,
+    "row": 0
+  },
+  {
+    "name": "a repeat after a combining mark",
+    "text": "é\u001b[3b",
+    "column": 1,
+    "row": 0
+  },
+  {
+    "name": "a repeat after a combining mark after a cursor move",
+    "text": "ab\u001b[1;2H́\u001b[3b",
+    "column": 1,
+    "row": 0
+  },
+  {
+    "name": "a repeat after a wide character",
+    "text": "你\u001b[3b",
+    "column": 8,
+    "row": 0
+  },
+  {
+    "name": "a wide character with one cell left",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🫠",
+    "column": 2,
+    "row": 1
+  },
+  {
+    "name": "a combining mark on a full row",
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxe\u001b[31ḿx",
+    "column": 1,
+    "row": 1
+  }
+]

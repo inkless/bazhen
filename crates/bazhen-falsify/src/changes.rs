@@ -130,7 +130,7 @@ struct Generated {
 
 /// When any of a generator's sources is reverted, the outputs the branch changed are reverted
 /// with it, so a test that reads an output sees what the base generated.
-const GENERATED: [Generated; 5] = [
+const GENERATED: [Generated; 6] = [
     Generated {
         sources: &["scripts/lint-config.ts"],
         outputs: &[".oxlintrc.json"],
@@ -186,6 +186,14 @@ const GENERATED: [Generated; 5] = [
             "packages/protocol/fixtures/api/",
             "packages/protocol/fixtures/views/",
         ],
+    },
+    // And how many cells each character takes, from the holder's engine.
+    Generated {
+        sources: &[
+            "crates/bazhen-xtask/src/schema/",
+            "crates/bazhen-holder-engine/",
+        ],
+        outputs: &["packages/protocol/widths/"],
     },
 ];
 
