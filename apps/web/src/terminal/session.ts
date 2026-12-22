@@ -1,5 +1,4 @@
 import { FitAddon } from "@xterm/addon-fit";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -28,6 +27,7 @@ import { type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { terminalTheme } from "./theme.ts";
 import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
+import { measureWidths } from "./widths.ts";
 
 const FONT_PX = 13;
 /** On a touch screen, where a phone has few columns to give. */
@@ -99,8 +99,7 @@ export function openSession(
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  term.loadAddon(new Unicode11Addon());
-  term.unicode.activeVersion = "11";
+  measureWidths(term);
   term.open(host);
   notAFormField(term);
   let dropRenderer = loadRenderer(term);
