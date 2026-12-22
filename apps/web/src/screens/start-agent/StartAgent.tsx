@@ -306,7 +306,7 @@ interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
 function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
   return (
     <>
-      <fieldset className="start-agent-roles" disabled={isDisabled}>
+      <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
         <legend>Role</legend>
         <div className="start-agent-role-list">
           {roles.map(({ key, title, description }) => (
@@ -475,7 +475,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             </Button>
           </div>
         )}
-        <div className="start-agent-field">
+        <div className="start-agent-field start-agent-group">
           <span aria-hidden="true" className="start-agent-label">
             Harness
           </span>
@@ -488,7 +488,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           />
         </div>
         <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
-        <label className="start-agent-field">
+        <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
           <input
             value={name}
