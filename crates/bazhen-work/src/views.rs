@@ -1,11 +1,8 @@
 //! The views the work layer serves the human beside the core's, each read through its gate: what
 //! it shows of its own rows, joined to the core's by their ids in the app.
 
-use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, row_text, view_args};
-use bazhen_store::Gated;
+use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text, view_args};
 use serde::{Deserialize, Serialize};
-
-use crate::store::task_reads::TaskReads;
 
 /// The view of the assignments in force: who holds which task, in what role.
 pub(crate) const ASSIGNMENTS: &str = "work.assignments";
@@ -65,8 +62,12 @@ pub(crate) struct TaskAssignmentRow {
 }
 
 /// The assignments in force, read through the layer's gate.
-fn assignments(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
-    let open_tasks = TaskReads(gated).open_task_count()?;
+fn assignments(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+    let open_tasks: i64 = gated.query_row(
+        "SELECT count(*) FROM tasks WHERE state = 'open'",
+        (),
+        |row| row.get(0),
+    )?;
     let count: i64 = gated.query_row(
         "SELECT count(*) FROM assignments WHERE state = 'active'",
         (),
@@ -92,7 +93,7 @@ fn assignments(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, V
     )?;
     let view = AssignmentsView {
         fields: AssignmentsFields {
-            open_tasks,
+            open_tasks: u64::try_from(open_tasks).unwrap_or(0),
             assignment_count: u64::try_from(count).unwrap_or(0),
         },
         lists: AssignmentsLists { assignments },

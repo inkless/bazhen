@@ -143,7 +143,12 @@ pub(super) fn fixture_on(stub: StubHarness, limits: LaunchLimits, terminals: u64
 
 /// A task the human made, with `brief`.
 pub(super) fn made(f: &Fixture, key: &str, brief: &str) -> String {
-    let body = json!({ "idempotencyKey": key, "title": "Fix the build", "brief": brief });
+    made_titled(f, key, "Fix the build", brief)
+}
+
+/// A task the human made, titled `title`, with `brief`.
+pub(super) fn made_titled(f: &Fixture, key: &str, title: &str, brief: &str) -> String {
+    let body = json!({ "idempotencyKey": key, "title": title, "brief": brief });
     let answer = f.answer(crate::tasks::create_task(
         State(f.core.clone()),
         Extension(caller(None)),
@@ -765,7 +770,7 @@ fn refuses_an_agents_subtask_under_a_task_it_neither_owns_nor_grants_on_making_n
 }
 
 /// Asks, as `caller`, that `assignment` be taken off `task`.
-fn unassign_as(
+pub(super) fn unassign_as(
     f: &Fixture,
     by: Option<&AgentId>,
     task: &str,
