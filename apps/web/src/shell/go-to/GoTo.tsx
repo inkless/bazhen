@@ -36,7 +36,7 @@ export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoT
   );
   const names = live.split(",");
   const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
-  const sources = { agents, shells, actions, bindings };
+  const sources = { agents, shells, projects: [], actions, bindings };
   return (
     <CommandPalette
       isOpen={isOpen}
@@ -48,7 +48,7 @@ export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoT
         const target = targetOf(id, sources);
         close();
         if (target?.kind === "route") navigate(target.route);
-        else if (target !== undefined) handlers?.handler(target.action)?.();
+        else if (target?.kind === "action") handlers?.handler(target.action)?.();
       }}
       {...(apple !== undefined && { apple })}
     />

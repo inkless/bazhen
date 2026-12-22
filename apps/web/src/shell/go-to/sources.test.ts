@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteGroup } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
-import { goToShell, goToSources } from "./go-to.fixture.ts";
-import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
+import { goToProject, goToShell, goToSources } from "./go-to.fixture.ts";
+import { GO_TO_SCOPES, goToResults, PROJECTS_SCOPE, targetOf } from "./sources.ts";
 
 const scope = (key: string): PaletteScope | undefined => GO_TO_SCOPES.find((s) => s.key === key);
 
@@ -33,8 +33,10 @@ describe("goToResults", () => {
     ]);
   });
 
-  it("lists agents, then shells, then actions holding what is typed, whatever its case", () => {
-    expect(shown(goToResults(goToSources(), "LARK", undefined))).toEqual([
+  it("lists projects, agents, shells, then actions holding what is typed, whatever its case", () => {
+    const sources = goToSources({ projects: [goToProject("lark", 2), goToProject("fern", 1)] });
+    expect(shown(goToResults(sources, "LARK", undefined))).toEqual([
+      ["projects", ["lark"]],
       ["agents", ["lark-lead", "lark-worker"]],
       ["shells", ["lark · pnpm test"]],
       ["actions", []],
@@ -44,9 +46,9 @@ describe("goToResults", () => {
   it("finds an agent by its project or its headline, and an action by its label", () => {
     const sources = goToSources();
     expect([
-      shown(goToResults(sources, "fern", undefined))[0],
-      shown(goToResults(sources, "second round", undefined))[0],
-      shown(goToResults(sources, "details", undefined))[2],
+      shown(goToResults(sources, "fern", undefined))[1],
+      shown(goToResults(sources, "second round", undefined))[1],
+      shown(goToResults(sources, "details", undefined))[3],
     ]).toEqual([
       ["agents", ["fern-reviewer"]],
       ["agents", ["lark-lead"]],
@@ -98,6 +100,22 @@ describe("goToResults", () => {
     ]);
   });
 
+  it("says how many agents each project has in their scope, one with none too", () => {
+    const sources = goToSources({
+      projects: [goToProject("lark", 2), goToProject("fern", 1), goToProject("quill", 0)],
+    });
+    expect(details(goToResults(sources, "", PROJECTS_SCOPE))).toEqual([
+      ["lark", "2 agents · active now"],
+      ["fern", "1 agent · active now"],
+      ["quill", "No agents"],
+    ]);
+  });
+
+  it("lists no project while nothing is typed and no scope is chosen", () => {
+    const sources = goToSources({ projects: [goToProject("lark", 2)] });
+    expect(goToResults(sources, "", undefined).map((g) => g.id)).toEqual(["actions", "agents"]);
+  });
+
   it("gives an action its key", () => {
     const [actions] = goToResults(goToSources(), "shortcuts", scope("actions"));
     expect(actions?.items).toEqual([
@@ -118,6 +136,14 @@ describe("targetOf", () => {
       { kind: "route", route: { name: "shell", id: "term_notes" } },
       { kind: "route", route: { name: "agent", id: "agent_lark-worker" } },
     ]);
+  });
+
+  it("switches to a project, and does nothing for one no longer there", () => {
+    const sources = goToSources({ projects: [goToProject("lark", 2)] });
+    expect([
+      targetOf("project:project_lark", sources),
+      targetOf("project:project_fern", sources),
+    ]).toEqual([{ kind: "project", project: goToProject("lark", 2) }, undefined]);
   });
 
   it("does an action, and nothing for an id it never made or a shell now gone", () => {

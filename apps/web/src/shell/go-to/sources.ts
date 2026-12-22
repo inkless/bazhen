@@ -23,11 +23,20 @@ export interface GoToShell {
   readonly state: string;
 }
 
+/** A project as Go to finds it: the fields of the switcher's row it reads. */
+export interface GoToProject {
+  readonly id: string;
+  readonly name: string;
+  readonly agents: readonly unknown[];
+}
+
 /** What Go to searches. */
 export interface GoToSources {
   /** In the fleet's order. */
   readonly agents: readonly GoToAgent[];
   readonly shells: readonly GoToShell[];
+  /** Those the project switcher offers, in its order. */
+  readonly projects: readonly GoToProject[];
   /** The actions the app can do now, as their keys would: the others aren't listed. */
   readonly actions: ReadonlySet<AppAction>;
   /** The keys the actions have now. */
@@ -40,6 +49,14 @@ export const GO_TO_SCOPES: readonly PaletteScope[] = [
   { key: "agents", char: "@", word: "agent", name: "Agents", what: "Agents in every project" },
   { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
 ];
+
+export const PROJECTS_SCOPE: PaletteScope = {
+  key: "projects",
+  char: "!",
+  word: "project",
+  name: "Projects",
+  what: "Projects",
+};
 
 /** How many actions show before the agents while nothing is typed. */
 const FIRST_ACTIONS = 6;
@@ -75,6 +92,18 @@ function shellItems(sources: GoToSources, query: string): PaletteItem[] {
     }));
 }
 
+const agentCount = ({ agents }: GoToProject) =>
+  agents.length === 0
+    ? "No agents"
+    : `${agents.length} ${agents.length === 1 ? "agent" : "agents"} · active now`;
+
+function projectItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  return sources.projects
+    .filter((p) => hit(p.name))
+    .map((p) => ({ id: `project:${p.id}`, label: p.name, detail: agentCount(p) }));
+}
+
 function actionItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
   return APP_KEY_TABLE.filter(
@@ -93,40 +122,48 @@ const group = (id: string, label: string, items: readonly PaletteItem[]): Palett
 
 /**
  * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
- * and then the agents; shells only once something is typed, or in their scope.
+ * and then the agents; projects and shells only once something is typed, or in their scope.
  */
 export function goToResults(
   sources: GoToSources,
   query: string,
   scope: PaletteScope | undefined,
 ): PaletteGroup[] {
+  const projects = group("projects", "Project", projectItems(sources, query));
   const agents = group("agents", "Agent", agentItems(sources, query));
   const shells = group("shells", "Shell", shellItems(sources, query));
   const actions = group("actions", "Action", actionItems(sources, query));
-  if (scope !== undefined) return [agents, shells, actions].filter((g) => g.id === scope.key);
+  if (scope !== undefined)
+    return [projects, agents, shells, actions].filter((g) => g.id === scope.key);
   if (query.trim() === "") {
     return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
   }
-  return [agents, shells, actions];
+  return [projects, agents, shells, actions];
 }
 
-/** What picking an item does: an action, as its key does it, or a move to a route. */
+/** What picking an item does: an action, as its key does it, a move to a route, or a switch. */
 export type GoToTarget =
   | { readonly kind: "action"; readonly action: AppAction }
-  | { readonly kind: "route"; readonly route: Route };
+  | { readonly kind: "route"; readonly route: Route }
+  | { readonly kind: "project"; readonly project: GoToProject };
 
 const isAction = (name: string): name is AppAction =>
   APP_KEY_TABLE.some((row) => row.action === name);
 
 /**
  * Where the item `id` goes: an agent to its page, a standalone shell to its own, and an agent's
- * shell to that agent; undefined for an id Go to didn't make, or a shell no longer there.
+ * shell to that agent, a project to itself; undefined for an id Go to didn't make, or a shell or
+ * project no longer there.
  */
 export function targetOf(id: string, sources: GoToSources): GoToTarget | undefined {
   const [kind = "", ...rest] = id.split(":");
   const name = rest.join(":");
   if (kind === "action") return isAction(name) ? { kind, action: name } : undefined;
   if (kind === "agent") return { kind: "route", route: { name: "agent", id: name } };
+  if (kind === "project") {
+    const project = sources.projects.find((p) => p.id === name);
+    return project && { kind, project };
+  }
   if (kind !== "shell") return undefined;
   const shell = sources.shells.find((s) => s.id === name);
   if (shell === undefined) return undefined;
