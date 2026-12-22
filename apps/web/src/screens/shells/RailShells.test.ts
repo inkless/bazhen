@@ -22,7 +22,7 @@ function rail(answer?: (path: string) => unknown) {
       [...page.element.querySelectorAll("button")].find((b) => b.textContent === label)?.click();
     });
   const names = () =>
-    [...page.element.querySelectorAll(".shell-line-open")].map((e) => e.textContent);
+    [...page.element.querySelectorAll(".shell-line-open")].map((e) => e.getAttribute("aria-label"));
   const posts = () => page.fake.sent.filter((s) => s.type === "act");
   return { ...page, press, names, posts, sub: (n: number) => page.fake.opened(n).sub };
 }

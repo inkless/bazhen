@@ -126,6 +126,8 @@ describe("ShellPage", () => {
       document.querySelector<HTMLButtonElement>(".shell-notice-offers button")?.click(),
     );
     act(() => fake.view(1, list("closing")));
-    expect(document.querySelector(".shell-line-open")?.textContent).toBe("larkspur, closing");
+    expect(document.querySelector(".shell-line-open")?.getAttribute("aria-label")).toBe(
+      "larkspur, closing",
+    );
   });
 });
