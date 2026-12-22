@@ -409,7 +409,10 @@ with `1 <= k <= n`, and writes the argument nextest gets itself.
 `--select <crate>[::<test binary>],...`, given to `test` or `test-all`, narrows the run to those
 crates' tests and those test binaries', before any partition slices it: nextest's
 `-E 'package(=<crate>) | binary_id(=<crate>::<binary>)'`, with `--no-tests=pass`, as a slice of a
-narrowed run may hold none. A name nextest matches to nothing fails the run. xtask takes only
+narrowed run may hold none. A name nextest matches to nothing fails the run. When every name is one
+of the test binaries that only read the repository's files (`READERS` in `affected.rs`), as for a
+change to the web client or the docs, the run builds those (`-p <crate> --test <binary>`) and not
+the workspace; any other test may start another crate's binary, which the workspace's build makes. xtask takes only
 crate and binary names, and writes the filterset itself; the other test gates refuse it, as their
 profiles or filtersets choose their tests already. On a pull request, CI's `select` job names
 them: `make affected` (`crates/bazhen-xtask/src/affected.rs`) prints the tests a change can

@@ -360,7 +360,8 @@ pub(crate) fn makefile_change(base: &str, head: &str) -> MakefileChange {
     Ok(changed)
 }
 
-/// A test binary that reads files across the repository, outside its crate's folder.
+/// A test binary that reads files across the repository, outside its crate's folder. It starts no
+/// binary of another crate: a run of these alone builds them and nothing else (`gate`).
 pub(crate) struct Reader {
     /// `<crate>::<binary>`: the test binary of `crates/<crate>/tests/<binary>.rs`, which lists
     /// the repository's files.
