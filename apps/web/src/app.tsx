@@ -12,6 +12,7 @@ import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
+import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createShellTries } from "./store/shell-tries.ts";
@@ -49,7 +50,7 @@ const SCREENS: Screens = {
     centre: (route) => route.name === "shell" && <ShellPage id={route.id} />,
     details: (route) => route.name === "shell" && <ShellPageDetails id={route.id} />,
   },
-  tasks: notYet("Tasks"),
+  tasks: { centre: () => <TasksScreen /> },
   task: notYet("Tasks"),
   settings: notYet("Settings"),
 };

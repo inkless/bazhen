@@ -1,4 +1,5 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
@@ -99,6 +100,13 @@ export const CutShort = () => (
     agents={AGENTS}
     now={NOW}
   />
+);
+
+/** Before the tasks and the fleet are read. */
+export const Loading = () => (
+  <TaskBoard now={NOW}>
+    <Skeleton label="Loading the tasks" delay={0} />
+  </TaskBoard>
 );
 
 /** The tasks read, the fleet not: every held one in progress, under what went wrong. */
