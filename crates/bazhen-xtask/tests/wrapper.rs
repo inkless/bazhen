@@ -19,7 +19,7 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as 
 use std::path::{Component, Path, PathBuf};
 use std::process::{self, Child, Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -146,6 +146,9 @@ impl Scratch {
     ///
     /// Nothing here can hang or fail a test: with every slot held, or no seed to be had, the folder
     /// is a new or empty one, and the test builds it all.
+    ///
+    /// Not for a test that holds a run back or leaves one going: should it fail, that run outlives
+    /// it, and would go on in the folder the next test is given.
     fn seeded(prefix: &str) -> Result<Self> {
         let own = Self::new(prefix)?;
         Ok(slots_of(own.path())
@@ -163,6 +166,8 @@ impl Scratch {
                 .open(slots.join(format!("{n}.lock")))
                 .ok()?;
             lock.try_lock().ok()?;
+            // A sweep of the temp folder takes what is old, and a lock is never written.
+            lock.set_modified(SystemTime::now()).ok();
             let folder = slots.join(n.to_string());
             // A test that was killed left its own here.
             fs::remove_dir_all(&folder).ok();
@@ -246,18 +251,20 @@ fn seed_key() -> Result<Vec<u8>> {
     Ok(key)
 }
 
-/// The files under `folder`, counted.
-fn count(folder: &Path) -> Result<usize> {
-    let mut files = 0;
+/// The files under `folder`, counted, and their bytes: a file gone or cut short changes it.
+fn size(folder: &Path) -> Result<(u64, u64)> {
+    let (mut files, mut bytes) = (0, 0);
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
-        files += if entry.file_type()?.is_dir() {
-            count(&entry.path())?
+        let (more, longer) = if entry.file_type()?.is_dir() {
+            size(&entry.path())?
         } else {
-            1
+            (1, entry.metadata()?.len())
         };
+        files += more;
+        bytes += longer;
     }
-    Ok(files)
+    Ok((files, bytes))
 }
 
 /// Copies `from` to `to`, whose parent is made, each file with its time, which cargo compares.
@@ -272,19 +279,19 @@ fn copy_kept(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Puts what `seed` keeps where a test in `folder` builds. An error when there is none, it is of
-/// another key, or a file of it is gone, as a sweep of the temp folder leaves one.
+/// another key, or a file of it is gone or cut short, as a sweep of the temp folder leaves one.
 fn restore(seed: &Path, folder: &Path) -> Result<()> {
     if fs::read(seed.join("key"))? != seed_key()? {
         return Err("a seed of another key".into());
     }
-    let files: usize = fs::read_to_string(seed.join("files"))?.parse()?;
+    let kept = fs::read_to_string(seed.join("size"))?;
     let build = folder.join(BUILD);
     copy_kept(&seed.join("built"), &build)?;
-    let copied = count(&build)?;
-    if copied == files {
+    let copied = format!("{:?}", size(&build)?);
+    if copied == kept {
         Ok(())
     } else {
-        Err(format!("a seed of {files} files with {copied} left").into())
+        Err(format!("a seed of {kept} files and bytes with {copied} left").into())
     }
 }
 
@@ -323,8 +330,8 @@ fn make_seed(seed: &Path, folder: &Path) -> Result<()> {
     let build = folder.join(BUILD);
     drop_members(&build)?;
     copy_kept(&build, &new.join("built"))?;
-    let files = count(&new.join("built"))?;
-    fs::write(new.join("files"), files.to_string())?;
+    let kept = format!("{:?}", size(&new.join("built"))?);
+    fs::write(new.join("size"), kept)?;
     fs::write(new.join("key"), key)?;
     fs::remove_dir_all(seed).ok();
     Ok(fs::rename(new, seed)?)
@@ -1514,7 +1521,7 @@ fn spawn_in(copy: &Path, path: &OsString) -> Result<Child> {
 // too short to hit, so each run's cargo holds at its side of it. B cleans outside A's lock.
 #[test]
 fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
@@ -1544,7 +1551,7 @@ fn a_run_whose_build_another_run_cleans_before_it_starts_still_runs_xtask() {
 // linked it, and two runs could take each other's builds in turn until one refused.
 #[test]
 fn a_run_that_loses_its_handoff_builds_again_without_a_clean_so_the_other_keeps_its_build() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
@@ -1859,7 +1866,7 @@ fn the_wrapper_leaves_no_run_folder_once_xtask_starts_or_it_refuses() {
 // refuses hard links, so A builds again rather than refusing.
 #[test]
 fn a_run_whose_link_fails_to_another_runs_clean_builds_again_though_the_file_is_back() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
@@ -1891,7 +1898,7 @@ fn a_run_whose_link_fails_to_another_runs_clean_builds_again_though_the_file_is_
 // widens the gap.
 #[test]
 fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
@@ -1920,7 +1927,7 @@ fn a_run_whose_build_another_run_cleans_after_it_links_it_still_runs_xtask() {
 // both link what they built. A source changes while A builds, so B can't build on A's build.
 #[test]
 fn a_run_started_while_another_builds_cleans_only_once_that_one_has_linked() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
@@ -2676,7 +2683,7 @@ fn a_run_refused_after_its_clean_leaves_no_record_to_build_on() {
 // cleans and builds again, rather than run what it has just found differs.
 #[test]
 fn a_run_cleans_after_a_build_that_differs_from_the_copy_though_a_run_ahead_of_it_cleaned() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let first = run_logged(dir.path(), &copy, "first").unwrap();
     let marks = dir.path().join("marks");
@@ -2742,7 +2749,7 @@ fn a_run_cleans_after_a_build_that_differs_from_the_copy_though_a_run_ahead_of_i
 // next run cleans rather than build on bytes made from other sources.
 #[test]
 fn a_run_whose_inputs_change_while_it_builds_leaves_no_record_to_build_on() {
-    let dir = Scratch::seeded("bz-cargo-config-").unwrap();
+    let dir = Scratch::new("bz-cargo-config-").unwrap();
     let copy = workspace(dir.path()).unwrap();
     let marks = dir.path().join("marks");
     fs::create_dir(&marks).unwrap();
