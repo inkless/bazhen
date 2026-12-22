@@ -19,11 +19,11 @@ async function answerHealth(page: Page, upgraded: () => boolean): Promise<void> 
   );
 }
 
-/** Passes the sockets whose address matches `url` through the test, which can close them. */
-async function passSockets(page: Page, url: RegExp, refusal: () => string | null = () => null) {
+/** Passes every socket the page opens through the test, which can close them as a restart does. */
+async function passSockets(page: Page, refusal: (url: string) => string | null = () => null) {
   const open: WebSocketRoute[] = [];
-  await page.routeWebSocket(url, (ws) => {
-    const refused = refusal();
+  await page.routeWebSocket(/\/v1\//, (ws) => {
+    const refused = refusal(ws.url());
     if (refused !== null) {
       ws.send(refused);
       void ws.close();
@@ -46,35 +46,31 @@ test("a page asks to be reloaded when the daemon is another build's", async ({ p
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
 });
 
-test("a page asks to be reloaded when a restarted daemon's state is one it can't read", async ({
-  page,
-}) => {
+test("a page asks to be reloaded once the daemon restarts as another build", async ({ page }) => {
   let upgraded = false;
   await answerHealth(page, () => upgraded);
-  await page.route("**/v1/state", (route) =>
-    upgraded ? route.fulfill({ json: { agents: "not a list" } }) : route.fallback(),
-  );
-  const streams = await passSockets(page, /\/v1\/events/);
+  const sockets = await passSockets(page);
   await page.goto(appPage("/needs-you"));
-  await expect.poll(() => streams.length).toBeGreaterThan(0);
+  await expect.poll(() => sockets.length).toBeGreaterThan(0);
   await expect(updated(page)).toHaveCount(0);
   upgraded = true;
-  await streams.at(-1)?.close();
+  await Promise.all(sockets.map((ws) => ws.close()));
   await expect(updated(page)).toBeVisible();
 });
 
-test("a page asks to be reloaded once a terminal's view is refused as another build's", async ({
+test("a page asks to be reloaded when the restarted daemon refuses its terminal's view", async ({
   page,
 }) => {
   let upgraded = false;
   await answerHealth(page, () => upgraded);
-  const streams = await passSockets(page, /\/v1\/terminals\//, () =>
-    upgraded ? JSON.stringify({ type: "error", message: "this page is from another build" }) : null,
+  const refusal = JSON.stringify({ type: "error", message: "this page is from another build" });
+  const sockets = await passSockets(page, (url) =>
+    upgraded && url.includes("/v1/terminals/") ? refusal : null,
   );
   await shell(page);
   await expect(updated(page)).toHaveCount(0);
   upgraded = true;
-  await Promise.all(streams.map((ws) => ws.close()));
+  await Promise.all(sockets.map((ws) => ws.close()));
   await expect(updated(page)).toBeVisible();
 });
 
