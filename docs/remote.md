@@ -48,28 +48,21 @@ Each part matters:
 ## Pairing
 
 An SSH forward carries raw TCP, so the daemon sees no forwarding header, and the connection arrives
-at its loopback from `sshd` on the daemon host. Under the default `web.pairing = "auto"` and with no
-external origin (setting one makes every browser pair), a browser on the forward counts as this
-machine's own and isn't asked to pair. The SSH login is then what stands between the network and
-your agents.
+at its loopback from `sshd` on the daemon host. The daemon tells who calls it over HTTP by the
+processes holding the connection, and it can't read `sshd`'s, so a browser on the forward must pair
+once, through the forward, whatever `web.pairing` says.
 
-Set `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) on the daemon host when:
+On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
+`http://127.0.0.1:7900`, opened through the forward (the web app has no form for it yet, so only a
+browser already paired gets in). The code works once, for 5 minutes. A browser paired over plain
+HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one.
 
-- **Other users can log in to the daemon host.** Anyone there can reach the daemon's loopback port
-  too, and with `auto` the daemon can't tell them from you.
-- **Other users can log in to the machine you browse from.** They can reach the forwarded port on
-  its loopback.
+Under the default `web.pairing = "auto"` and with no external origin (setting one makes every
+browser pair), a browser on the daemon host itself isn't asked to pair. If other users can log in to
+the daemon host, set `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) there: anyone on it can
+reach the daemon's loopback port too, and with `auto` the daemon can't tell them from you.
 
-Then pair the browser once. On the daemon host, run `bazhen devices pair`, and enter the code it
-prints on the page at `http://127.0.0.1:7900` (the web app has no form for it yet, so only a browser
-already paired gets in). The code works once, for 5 minutes. A browser paired
-over plain HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices`
-lists paired browsers and `bazhen devices revoke <id>` ends one.
-
-The Rust daemon tells who calls it over HTTP by the processes holding the connection, and it can't
-read `sshd`'s, so it refuses a browser on the forward until that browser is paired through the
-forward, whatever `web.pairing` says. Pair it as above, entering the code on the page you opened
-through the forward. From then on a request through the forward is yours when it carries that
+Once a browser is paired through the forward, a request through it is yours when it carries that
 browser's cookie and every process of yours on the daemon host that may hold its connection unseen
 reads as yours, not an agent's. A browser paired on the daemon host itself, or through a proxy that
 only says in a header that it forwarded the request, doesn't count. A request that finds those
@@ -103,4 +96,4 @@ internet, with Tailscale Funnel or otherwise: a paired browser can do anything y
 | The daemon answers `host_not_allowed`               | The local port differs from the daemon's, or the address in the bar isn't `127.0.0.1` or `localhost` |
 | The browser can't connect, or the connection resets | The forward isn't running, or the daemon isn't (`bazhen status` on the daemon host)                  |
 | `ssh` says the address is already in use            | Something on your machine holds that port; see the first point above                                 |
-| The page asks to pair                               | `web.pairing = "always"` or an external origin is set: run `bazhen devices pair` on the daemon host  |
+| The page asks to pair                               | This browser isn't paired through the forward, or no longer is: pair it as above                     |

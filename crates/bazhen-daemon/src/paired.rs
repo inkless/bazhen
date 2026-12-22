@@ -846,21 +846,45 @@ mod tests {
             let mut headers = vec![("host", HOST)];
             headers.extend(cookie.map(|c| ("cookie", c)));
             let answer = send(&daemon.forwarder, "GET", "/v1/state", &headers, None);
-            (answer.status, answer.body["message"].clone())
+            (answer.status, answer.body)
         };
-        let refused = (403, json!(crate::callers::UNHELD));
+        let (let_by, answered) = state(Some(&through));
+        assert_eq!((let_by, answered.get("error")), (200, None));
+        let refused = (401, unpaired_through_a_forwarder());
+        assert_eq!(
+            [state(None), state(Some(&on_the_host)), state(Some(&said)),],
+            [refused.clone(), refused.clone(), refused]
+        );
+    }
+
+    /// What a caller through a forwarder is told until it has paired through it.
+    fn unpaired_through_a_forwarder() -> Value {
+        json!({"error": "unpaired", "message": crate::callers::UNHELD})
+    }
+
+    /// A route only the human may use says to pair as any other does, not that an agent can't use
+    /// it, and an upgrade is told by its status alone, on a connection closed after it.
+    #[test]
+    fn tells_an_unpaired_caller_through_a_forwarder_to_pair_on_a_humans_route_and_an_upgrade() {
+        let daemon = over_a_store(false);
+        let own = [("host", HOST), ("origin", OWN)];
+        let upgrade = [
+            &own[..],
+            &[("connection", "upgrade"), ("upgrade", "websocket")],
+        ]
+        .concat();
+        let told = |method: &str, path: &str, headers: &[(&str, &str)]| {
+            let answer = send(&daemon.forwarder, method, path, headers, None);
+            (answer.status, answer.connection, answer.body)
+        };
         assert_eq!(
             [
-                state(Some(&through)),
-                state(None),
-                state(Some(&on_the_host)),
-                state(Some(&said)),
+                told("POST", "/v1/pairing/codes", &own),
+                told("GET", "/v1/views", &upgrade),
             ],
             [
-                (200, Value::Null),
-                refused.clone(),
-                refused.clone(),
-                refused
+                (401, None, unpaired_through_a_forwarder()),
+                (401, Some("close".to_owned()), json!("")),
             ]
         );
     }
