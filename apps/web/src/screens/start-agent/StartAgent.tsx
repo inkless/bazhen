@@ -13,7 +13,12 @@ import {
   useLaunchActions,
 } from "../../subjects/launch.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { SHELLS_SHOWN, type ShellListRow, useShells } from "../../subjects/shells.ts";
+import {
+  SHELLS_SHOWN,
+  type ShellListRow,
+  useShellActions,
+  useShells,
+} from "../../subjects/shells.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -98,27 +103,86 @@ function useStart(onStarted: Starting["onStarted"]) {
 /** The most folders offered. */
 const MOST_RECENT = 3;
 
-/** The folders shells are open in, agents' among them, the last opened first. */
-function recentFolders(shells: readonly ShellListRow[]): string[] {
+/** The bytes of a listed folder past which the list may have cut it, at 200, and not said so. */
+const WHOLE_BYTES = 150;
+
+const mayBeCut = (cwd: string) =>
+  new TextEncoder().encode(JSON.stringify(cwd)).length > WHOLE_BYTES;
+
+/**
+ * A shell in each folder shells are open in, agents' among them, the last opened first. Two that
+ * may be cut are both given, as they may be two folders.
+ */
+function recentFolders(shells: readonly ShellListRow[]): ShellListRow[] {
   const newest = shells.toSorted((a, b) => (b.openedAt ?? "").localeCompare(a.openedAt ?? ""));
-  return [...new Set(newest.map((shell) => shell.cwd))].slice(0, MOST_RECENT);
+  const first = newest.filter(
+    ({ cwd }, i) => mayBeCut(cwd) || newest.findIndex((s) => s.cwd === cwd) === i,
+  );
+  return first.slice(0, MOST_RECENT);
+}
+
+/**
+ * Reads the folder of the shell pressed, whole, and gives it to `onPick`. One read counts at a
+ * time: a newer press, or `cancel`, drops the one before, however late it answers.
+ */
+function useFolderPick(onPick: (cwd: string) => void) {
+  const actions = useShellActions();
+  const turn = useRef(0);
+  const [reading, setReading] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const begin = (shell: string | null) => {
+    turn.current += 1;
+    setReading(shell);
+    setFailed(null);
+    return turn.current;
+  };
+  // Never the row's folder: a list may cut it, which would name another folder.
+  const pick = (shell: ShellListRow) => {
+    const mine = begin(shell.id);
+    const land = (then: () => void) => {
+      if (turn.current !== mine) return;
+      setReading(null);
+      then();
+    };
+    actions.read(shell.id).then(
+      ({ cwd }) => land(() => onPick(cwd)),
+      (error: unknown) =>
+        land(() => setFailed(`Couldn't read the folder of ${shell.label}: ${failureOf(error)}`)),
+    );
+  };
+  return { pick, reading, failed, cancel: () => void begin(null) };
+}
+
+interface RecentProps {
+  readonly isDisabled: boolean;
+  readonly picking: ReturnType<typeof useFolderPick>;
 }
 
 /** Offers the folders known; none is chosen for the person. */
-function Recent({ onPick, isDisabled }: { onPick: (cwd: string) => void; isDisabled: boolean }) {
+function Recent({ isDisabled, picking }: RecentProps) {
   const id = useId();
   const live = useShells(SHELLS_SHOWN);
   const folders = live.status === "loading" ? [] : recentFolders(live.data?.shells ?? []);
-  if (folders.length === 0) return null;
   return (
-    <div role="group" aria-labelledby={id} className="start-agent-recent">
-      <span id={id}>Recent</span>
-      {folders.map((cwd) => (
-        <Button key={cwd} size="sm" isDisabled={isDisabled} onPress={() => onPick(cwd)}>
-          {cwd}
-        </Button>
-      ))}
-    </div>
+    <>
+      {folders.length > 0 && (
+        <div role="group" aria-labelledby={id} className="start-agent-recent">
+          <span id={id}>Recent</span>
+          {folders.map((shell) => (
+            <Button
+              key={shell.id}
+              size="sm"
+              isDisabled={isDisabled}
+              isPending={picking.reading === shell.id}
+              onPress={() => picking.pick(shell)}
+            >
+              {shell.cwd}
+            </Button>
+          ))}
+        </div>
+      )}
+      <Problem id={`${id}-failed`} why={picking.failed} />
+    </>
   );
 }
 
@@ -136,7 +200,12 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const { start, pending, refused, forgetRefusal } = useStart(onStarted);
+  const picking = useFolderPick((picked) => {
+    setDirectory(picked);
+    forgetRefusal();
+  });
   const cwd = directory.trim();
+  const canStart = cwd !== "" && picking.reading === null;
   const defaultName = useDefaultName(isOpen ? cwd : "");
   const id = useId();
   const refusalFor = (about: About) =>
@@ -151,7 +220,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (cwd === "") return;
+    if (!canStart) return;
     if (name.trim() === "") {
       start({ harness, cwd });
       return;
@@ -181,7 +250,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             form={`${id}-form`}
             variant="primary"
             isPending={pending}
-            isDisabled={cwd === ""}
+            isDisabled={!canStart}
           >
             Start
           </Button>
@@ -201,17 +270,14 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            onChange={(event) => setDirectory(event.target.value)}
+            onChange={(event) => {
+              setDirectory(event.target.value);
+              picking.cancel();
+            }}
           />
         </label>
         <Problem id={`${id}-directory`} why={directoryProblem} />
-        <Recent
-          isDisabled={pending}
-          onPick={(picked) => {
-            setDirectory(picked);
-            forgetRefusal();
-          }}
-        />
+        <Recent isDisabled={pending} picking={picking} />
         <div className="start-agent-field">
           <span aria-hidden="true">Harness</span>
           <SegmentedControl
