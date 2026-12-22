@@ -50,14 +50,15 @@ export function Rename<Name>(props: RenameProps<Name>) {
   );
 }
 
-function RenameForm<Name>({
+/** The field a name is changed in, focused as it opens. `onDone` closes it, renamed or not. */
+export function RenameForm<Name>({
   name: current,
   label,
   check,
   note,
   onRename,
   onDone,
-}: RenameProps<Name> & { onDone: () => void }) {
+}: Omit<RenameProps<Name>, "children"> & { onDone: () => void }) {
   const [typed, setTyped] = useState(current);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);

@@ -2,7 +2,8 @@
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { fakeSubjects } from "../subjects/subjects.fixture.ts";
+import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { RAIL_STOP } from "./rail-stop.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
@@ -372,6 +373,33 @@ function pick(label: string) {
 /** The landmarks named `name` anywhere in the page, a sheet's included. */
 const anywhere = (name: string) => regions(document.body).filter((region) => region === name);
 
+/** The fleet view's body with one agent live. */
+const ONE_AGENT = {
+  fields: { liveCount: 1, endedCount: 0 },
+  lists: {
+    groups: [],
+    agents: [
+      {
+        id: wireId("agent", 1),
+        label: "lark-3",
+        name: "lark-3",
+        project: "lark",
+        harness: "claude-code",
+        state: "running",
+        activity: null,
+        needsYou: false,
+        shells: { total: 0, busy: 0 },
+        startOverdueAt: null,
+        headline: null,
+        stateChangedAt: "2026-12-20T10:00:00.000Z",
+        contextUsedPercent: null,
+        role: null,
+      },
+    ],
+    ended: [],
+  },
+};
+
 describe("the shell's keys", () => {
   it("goes to Needs you on Mod+I", () => {
     openShell("/tasks");
@@ -435,6 +463,29 @@ describe("the shell's keys", () => {
     chord("KeyB", "B");
     chord("KeyE", "E");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
+  });
+
+  it("moves focus to the tab stop a list in the rail marks on Mod+E, in the drawer too", () => {
+    const list = createElement("button", RAIL_STOP, "lark-3");
+    resize(1280, 800);
+    openShell("/tasks", SCREENS, list);
+    chord("KeyB", "B");
+    chord("KeyE", "E");
+    const focused = [document.activeElement?.textContent];
+    act(() => resize(700, 800));
+    chord("KeyE", "E");
+    focused.push(document.activeElement?.textContent);
+    expect(focused).toEqual(["lark-3", "lark-3"]);
+  });
+
+  it("opens the next agent on Mod+↓ with the rail hidden", () => {
+    resize(1280, 800);
+    const { fake } = openShell("/tasks");
+    chord("KeyB", "B");
+    const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
+    for (const { sub } of opened) act(() => fake.view(sub, ONE_AGENT));
+    chord("ArrowDown", "ArrowDown");
+    expect(window.location.pathname).toBe(`/agents/${wireId("agent", 1)}`);
   });
 
   it("moves focus to the rail in medium's drawer on Mod+E", () => {

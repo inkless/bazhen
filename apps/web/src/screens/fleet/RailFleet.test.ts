@@ -16,12 +16,21 @@ afterEach(() => {
 
 const ENDED = wireAgent(9, { state: "closed" });
 
-function rail() {
-  const page = mount();
+/** Types `text` over what `field` holds. */
+function type(field: HTMLInputElement | null, text: string) {
+  field?.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
+  field?.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function rail(answer?: (path: string) => unknown) {
+  const page = mount(answer);
   page.render(createElement(RailFleet, { now: NOW }));
   /** The subscriptions opened of `view`, each with its args. */
   const opens = (view: string) =>
     page.fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s] : []));
+  /** Each action posted, as its path and body. */
+  const acts = () => page.fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body]] : []));
   const sub = (view: string, n = 0) => opens(view)[n]?.sub ?? -1;
   const press = (label: string) =>
     act(async () => {
@@ -33,7 +42,7 @@ function rail() {
     [...page.element.querySelectorAll(".agent-line-title")].map((e) => e.textContent);
   const buttons = () =>
     [...page.element.querySelectorAll("button:not(.agent-line-open)")].map((e) => e.textContent);
-  return { ...page, opens, sub, press, titles, buttons };
+  return { ...page, opens, acts, sub, press, titles, buttons };
 }
 
 /** `n` ended agents, "lark-1" first. */
@@ -131,5 +140,33 @@ describe("RailFleet", () => {
       element.querySelector("[role=alert]") === null,
       element.querySelector(".fleet-list"),
     ]).toEqual([false, null]);
+  });
+
+  it("renames an agent in its line's place on F2, saying beside the field why a name is refused", async () => {
+    const renamed = { agentId: wireId("agent", 1), eventIds: [] };
+    const taken = { problem: { code: "conflict", message: "wren is another agent's name." } };
+    const replies = [Promise.reject(Object.assign(new Error("no"), taken)), renamed];
+    const { fake, sub, press, element, acts } = rail(() => replies.shift());
+    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1)])));
+    const line = () => element.querySelector<HTMLElement>(".agent-line-open");
+    act(() => line()?.focus());
+    act(
+      () => void line()?.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true })),
+    );
+    const field = element.querySelector("input");
+    act(() => type(field, "wren"));
+    await press("Save");
+    const said = element.querySelector("form [role=alert]")?.textContent;
+    act(() => type(field, "wren-2"));
+    await press("Save");
+    const path = `/v1/agents/${wireId("agent", 1)}/rename`;
+    expect([said, acts(), document.activeElement === line()]).toEqual([
+      expect.stringContaining("wren is another agent's name."),
+      [
+        [path, { name: "wren" }],
+        [path, { name: "wren-2" }],
+      ],
+      true,
+    ]);
   });
 });

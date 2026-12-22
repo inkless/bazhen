@@ -182,10 +182,10 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `mod+/`.
 
 `[app]` binds the new web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
-`details.toggle` and `shortcuts`. An action it doesn't name keeps its default keys, but for one you
-gave to another action. The app's shortcut list shows the keys as they are now, and names each entry
-it couldn't apply and why. The current web client reads `[terminal]` only. At most 200 actions are
-served.
+`details.toggle`, `agent.previous`, `agent.next` and `shortcuts`. An action it doesn't name keeps
+its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
+they are now, and names each entry it couldn't apply and why. The current web client reads
+`[terminal]` only. At most 200 actions are served.
 
 A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
 entry it can't use, never stops the daemon: it is skipped, and the page shows what was and why, above

@@ -10,7 +10,8 @@ says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), i
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
-rail lists the open shells (`screens/shells/RailShells.tsx`), each shown at `/shells/:id`
+rail lists the agents (`screens/fleet/RailFleet.tsx`) over the open shells
+(`screens/shells/RailShells.tsx`), each shell shown at `/shells/:id`
 (`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
 (`screens/agent/`).
@@ -310,7 +311,8 @@ A screen moves the page with `navigate(route)` or a `RouteLink`, a real link tha
 follows in place; `app.tsx` hands the shell each route's screen, as what fills the centre and, if it
 has any, what fills Details: a route without shows no Details, no button for it, and its key does
 nothing. It hands it the rail's lists the same way (`rail`), drawn in the rail, its drawer and a
-compact window's Fleet tab. A path no route takes shows a not-found state in the centre.
+compact window's Fleet tab. While a pointer is over those lists (`useRailPointed()`), they hold
+their order, so no line moves under a press; the agents' new one waits behind a button. A path no route takes shows a not-found state in the centre.
 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,

@@ -7,10 +7,12 @@ export type AppAction =
   | "fleet.focus"
   | "fleet.toggle"
   | "details.toggle"
-  | "shortcuts";
+  | "shortcuts"
+  | "agent.previous"
+  | "agent.next";
 
 /** The shortcut list's groups, in the order it shows them. */
-export const KEY_GROUPS = ["Go", "View"] as const;
+export const KEY_GROUPS = ["Go", "Agent", "View"] as const;
 
 export type KeyGroup = (typeof KEY_GROUPS)[number];
 
@@ -68,6 +70,22 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
   },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
+  {
+    action: "agent.previous",
+    label: "Previous agent",
+    group: "Agent",
+    chords: ["mod+arrowup"],
+    repeats: true,
+    boundWhile: "while agents are live and focus isn't in a text field",
+  },
+  {
+    action: "agent.next",
+    label: "Next agent",
+    group: "Agent",
+    chords: ["mod+arrowdown"],
+    repeats: true,
+    boundWhile: "while agents are live and focus isn't in a text field",
+  },
   {
     action: "fleet.toggle",
     label: "Show or hide the fleet",

@@ -9,7 +9,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  /* The room Re-sort takes, so that showing it moves no line. */
+  min-block-size: var(--size-control-sm);
   padding: var(--space-12) var(--space-6) var(--space-4);
+}
+
+.fleet-list-head .button {
+  border-radius: var(--radius-pill);
 }
 
 .fleet-list-head h2 {
@@ -32,6 +38,10 @@
 
 .fleet-list-note {
   padding: var(--space-8);
+}
+
+.fleet-list-rename {
+  padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
 }
 
 .fleet-list-ended {

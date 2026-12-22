@@ -2,15 +2,17 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { RailLists } from "../../shell/RailLists.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
-import { FleetList, type FleetListProps } from "./FleetList.tsx";
-import type { FleetLine } from "./line.ts";
+import { type EndedAgents, FleetList, type FleetListProps } from "./FleetList.tsx";
+import type { FleetRow } from "./line.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
 });
 
 const group = (project: string, ...agentIds: string[]) => ({
@@ -21,30 +23,58 @@ const group = (project: string, ...agentIds: string[]) => ({
 
 const TITLES: ReadonlyMap<string, string> = new Map();
 const onOpen = () => undefined;
+const onRename = () => Promise.resolve(null);
+
+/** No agent has ended. */
+const ended: EndedAgents = {
+  count: 0,
+  asked: 0,
+  lines: [],
+  loading: false,
+  problem: null,
+  onToggle: () => undefined,
+};
 
 /** Draws the list, and draws it again with what `show` changes. */
 function draw(props: Pick<FleetListProps, "groups" | "agents"> & Partial<FleetListProps>) {
-  const container = document.createElement("div");
+  const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
   const show = (over: Partial<FleetListProps> = {}) => {
     const all = { liveCount: props.agents.length, titles: TITLES, now: NOW, current: undefined };
-    act(() => root.render(createElement(FleetList, { ...all, onOpen, ...props, ...over })));
+    act(() =>
+      root.render(
+        createElement(
+          RailLists,
+          null,
+          createElement(FleetList, { ...all, ended, onOpen, onRename, ...props, ...over }),
+        ),
+      ),
+    );
   };
   show();
   const texts = (selector: string) =>
     [...container.querySelectorAll(selector)].map((e) => e.textContent);
-  return { container, show, texts };
+  /** Moves a mouse into the rail's lists, or out of them. */
+  const point = (type: "pointerover" | "pointerout") => {
+    const init = { bubbles: true, pointerType: "mouse", relatedTarget: document.body };
+    act(() => void container.firstElementChild?.dispatchEvent(new PointerEvent(type, init)));
+  };
+  return { container, show, texts, point };
 }
 
 /** `line`, telling `drawn` its id each time it is drawn: only a line's own draw reads its label. */
-const watched = (line: FleetLine, drawn: string[]): FleetLine => ({
+const watched = (line: FleetRow, drawn: string[]): FleetRow => ({
   ...line,
   get label() {
     drawn.push(line.id);
     return line.label;
   },
 });
+
+/** The line the fleet's key puts focus on. */
+const marked = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>("[data-rail-stop]") ?? container;
 
 describe("FleetList", () => {
   it("lists each project's agents under it, in the daemon's order", () => {
@@ -112,5 +142,57 @@ describe("FleetList", () => {
     drawn.length = 0;
     show({ agents: [a, watched(fleetLine("b", { needsYou: true }), drawn)] });
     expect([...new Set(drawn)]).toEqual(["b"]);
+  });
+
+  it("is one tab stop over the live and the ended agents, marked for the fleet's key", () => {
+    const { container } = draw({
+      groups: [group("lark", "a", "b")],
+      agents: [fleetLine("a"), fleetLine("b")],
+      ended: { ...ended, count: 1, asked: 20, lines: [fleetLine("c", { state: "closed" })] },
+      current: "c",
+    });
+    const lines = [...container.querySelectorAll<HTMLElement>(".agent-line-open")];
+    expect([lines.map((line) => line.tabIndex), lines.indexOf(marked(container))]).toEqual([
+      [-1, -1, 0],
+      2,
+    ]);
+  });
+
+  it("holds its order while the rail is pointed at, until Re-sort, which gives focus to a line", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts, point } = draw({
+      groups: [group("lark", "a", "b")],
+      agents: [a, b],
+    });
+    point("pointerover");
+    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    const seen = [button?.textContent, texts(".agent-line-title")];
+    act(() => button?.click());
+    seen.push(
+      document.activeElement?.className,
+      texts(".agent-line-title"),
+      texts(".fleet-list-head button"),
+    );
+    expect(seen).toEqual([
+      "1 update held while you look · Re-sort",
+      ["a", "b"],
+      "agent-line-open",
+      ["b", "a"],
+      [],
+    ]);
+  });
+
+  it("keeps what it held once the pointer leaves, until the order next changes", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { show, texts, point } = draw({ groups: [group("lark", "a", "b")], agents: [a, b] });
+    point("pointerover");
+    show({ groups: [group("lark", "b", "a")], agents: [b, a] });
+    point("pointerout");
+    const seen = [texts(".agent-line-title"), texts(".fleet-list-head button").length];
+    const c = fleetLine("c");
+    show({ groups: [group("lark", "c", "b", "a")], agents: [c, b, a], liveCount: 3 });
+    seen.push(texts(".agent-line-title"), texts(".fleet-list-head button").length);
+    expect(seen).toEqual([["a", "b"], 1, ["c", "b", "a"], 0]);
   });
 });

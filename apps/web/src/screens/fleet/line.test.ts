@@ -62,6 +62,13 @@ describe("lampOf", () => {
   });
 });
 
+describe("an agent that has gone", () => {
+  it("shows that it has ended, whatever it last reported or waited on", () => {
+    const gone = { state: "ended", activity: "working", needsYou: true } as const;
+    expect([lampOf(gone), ended(gone.state)]).toEqual([{ lamp: "idle", word: "ended" }, true]);
+  });
+});
+
 describe("ended", () => {
   it("is closed or failed to start, and no other state", () => {
     expect(AgentState.options.filter(ended)).toEqual(["closed", "failed"]);

@@ -2,6 +2,7 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
+import { RAIL_STOP } from "../../shell/rail-stop.ts";
 import { type FleetLine, contextTone, ended, lampOf, roleMark } from "./line.ts";
 
 export type AgentLineProps = {
@@ -12,6 +13,8 @@ export type AgentLineProps = {
   delta: string;
   /** The agent open in the centre. */
   current?: boolean;
+  /** Whether Tab stops on it: one line of a list does, and the arrows reach the rest. */
+  tabStop?: boolean;
   /** Opens the agent. One function for every line and draw, as a new one draws the line again. */
   onOpen?: (id: string) => void;
 };
@@ -28,6 +31,7 @@ export const AgentLine = memo(function AgentLine({
   taskTitle: task,
   delta,
   current = false,
+  tabStop = true,
   onOpen,
 }: AgentLineProps) {
   const id = useId();
@@ -53,6 +57,8 @@ export const AgentLine = memo(function AgentLine({
         <button
           type="button"
           className="agent-line-open"
+          tabIndex={tabStop ? 0 : -1}
+          {...(tabStop ? RAIL_STOP : {})}
           aria-current={current ? "page" : undefined}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
           onClick={() => onOpen?.(line.id)}

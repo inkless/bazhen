@@ -10,6 +10,7 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { CloseRequest } from "./CloseAgent.tsx";
+import { useRenameAgent } from "./rename-request.ts";
 
 type Commanded = Pick<AgentCard, "id" | "name" | "state" | "generation">;
 
@@ -38,6 +39,7 @@ type Command = { label: string; key: string; run: (key: string) => Promise<void>
  */
 export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) {
   const actions = useAgentActions();
+  const rename = useRenameAgent();
   const { show, close } = useToast();
   const [sent, setSent] = useState<{ from: string; state: "flying" | "landed" } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<number | null>(null);
@@ -102,26 +104,11 @@ export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) 
     begin({ label, key: actions.newKey(), run: (key) => run({ id, generation }, key) });
   };
 
-  /** Gives why the name is refused, for its field to say; any other failure is a toast. */
-  const onRename = async (name: string): Promise<string | null> => {
-    try {
-      await actions.rename(agent.id, name, actions.newKey());
-      return null;
-    } catch (error) {
-      if (refusalOf(error).code === "conflict") return failureOf(error);
-      show(`Rename didn't go through for ${agent.name}.`, {
-        failure: true,
-        detail: failureOf(error),
-      });
-      throw error;
-    }
-  };
-
   return {
     pending: sent !== null && (sent.state === "flying" || sent.from === placeOf(agent)),
     closeUnconfirmed: unconfirmed !== null && unconfirmed === agent.generation,
     found: found !== null && found.generation === agent.generation ? standing(found, shells) : [],
-    onRename,
+    onRename: (name: string) => rename(agent.id, agent.name, name),
     onRespawn: () => command("Respawn", (seen, key) => actions.respawn(seen, key)),
     onRelaunch: (fresh: boolean) =>
       command("Relaunch", (seen, key) => actions.relaunch(seen, fresh, key)),

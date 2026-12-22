@@ -1,6 +1,6 @@
 import type { AgentListRow, ViewBody } from "@bazhen/protocol/web";
 import { wireId } from "../../subjects/subjects.fixture.ts";
-import type { FleetLine } from "./line.ts";
+import type { FleetRow } from "./line.ts";
 
 /** The clock the fixtures' times are counted to. */
 export const NOW = Date.parse("2026-12-20T10:05:00Z");
@@ -12,10 +12,12 @@ export const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOStri
 export const TASK = "Sync conflicts resolve without a reload";
 
 /** A running agent at work, or what `over` makes of it. */
-export function fleetLine(id: string, over: Partial<FleetLine> = {}): FleetLine {
+export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
   return {
     id,
     label: id,
+    name: id,
+    harness: "claude-code",
     state: "running",
     activity: "working",
     needsYou: false,
@@ -31,8 +33,8 @@ export function fleetLine(id: string, over: Partial<FleetLine> = {}): FleetLine 
 export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
   ...fleetLine(wireId("agent", n), { label: `lark-${n}` }),
   name: `lark-${n}`,
+  state: "running",
   project: "lark",
-  harness: "claude-code",
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
   ...over,

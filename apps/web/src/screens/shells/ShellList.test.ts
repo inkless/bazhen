@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { RailLists } from "../../shell/RailLists.tsx";
 import type { ShellLineRow } from "./folders.ts";
 import { ShellList, type ShellListProps } from "./ShellList.tsx";
 import { NOW, foldersOf, shellRow } from "./shells.fixture.ts";
@@ -29,17 +30,58 @@ function draw(shells: ShellLineRow[], over: Partial<ShellListProps> = {}) {
     onNew: () => asked.push("new"),
     ...over,
   };
-  act(() => root.render(createElement(ShellList, props)));
+  /** Draws the list again, of `now`. */
+  const show = (now: ShellLineRow[]) => {
+    const all = { ...props, folders: foldersOf(now), shells: now, shellCount: now.length, ...over };
+    act(() => root.render(createElement(RailLists, null, createElement(ShellList, all))));
+  };
+  show(shells);
+  const point = (type: "pointerover" | "pointerout") => {
+    const init = { bubbles: true, pointerType: "mouse", relatedTarget: document.body };
+    act(() => void container.firstElementChild?.dispatchEvent(new PointerEvent(type, init)));
+  };
+  const names = () => [...container.querySelectorAll(".shell-line-open")].map((e) => e.textContent);
   const press = (label: string) =>
     act(() =>
       [...container.querySelectorAll("button")].find((b) => b.textContent === label)?.click(),
     );
-  return { asked, container, press };
+  return { asked, container, press, show, point, names };
 }
 
 /** What the list says of the shells it doesn't show, with `shellCount` open and one shown. */
 const unshown = (shellCount: number | null) =>
   draw([shellRow("a")], { shellCount }).container.querySelector(".shell-list-more p")?.textContent;
+
+describe("ShellList under a pointer", () => {
+  const a = shellRow("a", { label: "a" });
+  const b = shellRow("b", { label: "b" });
+  const c = shellRow("c", { label: "c" });
+
+  it("moves no line, one gone saying it is closed, until the pointer leaves", () => {
+    const { show, point, names } = draw([a, b]);
+    point("pointerover");
+    show([c, b]);
+    const held = names();
+    point("pointerout");
+    expect([held, names()]).toEqual([
+      ["a, closed", "b, idle"],
+      ["c, idle", "b, idle"],
+    ]);
+  });
+
+  it("shows at once what was asked for in the list itself, and holds the rest", () => {
+    const { show, point, names, press } = draw([a]);
+    point("pointerover");
+    press("New shell");
+    show([b, a]);
+    const opened = names();
+    show([c, b, a]);
+    expect([opened, names()]).toEqual([
+      ["b, idle", "a, idle"],
+      ["b, idle", "a, idle"],
+    ]);
+  });
+});
 
 describe("ShellList", () => {
   it("links each shell to its page, named by its label and how it stands", () => {

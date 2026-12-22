@@ -1,0 +1,30 @@
+import { useCallback } from "react";
+import { useToast } from "../../shell/toasts.tsx";
+import { useAgentActions } from "../../subjects/agent.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
+import { failureOf } from "../needs-you/NeedRowView.tsx";
+
+/**
+ * Asks for an agent's new name. It gives why the name is refused, for its field to say, or null
+ * once renamed; any other failure is a toast that names the agent by `called`, and rejects.
+ */
+export function useRenameAgent() {
+  const actions = useAgentActions();
+  const { show } = useToast();
+  return useCallback(
+    async (id: string, called: string, name: string): Promise<string | null> => {
+      try {
+        await actions.rename(id, name, actions.newKey());
+        return null;
+      } catch (error) {
+        if (refusalOf(error).code === "conflict") return failureOf(error);
+        show(`Rename didn't go through for ${called}.`, {
+          failure: true,
+          detail: failureOf(error),
+        });
+        throw error;
+      }
+    },
+    [actions, show],
+  );
+}
