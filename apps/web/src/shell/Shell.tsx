@@ -108,14 +108,18 @@ function useHintFor() {
 }
 
 /**
- * What the rail holds: the way to Needs you, with its count, the app's `lists`, which scroll, and
- * below them `keys`, the buttons that open Go to and the shortcut list, where the rail has them.
+ * What the rail holds: the ways to Needs you, with its count, and to Tasks, until a top bar holds
+ * them; the app's `lists`, which scroll; and below them `keys`, the buttons that open Go to and
+ * the shortcut list, where the rail has them.
  */
 function RailBody({ lists, keys }: { lists: ReactNode; keys?: ReactNode }) {
   return (
     <>
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
+      </RouteLink>
+      <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
+        Tasks
       </RouteLink>
       <RailLists>{lists}</RailLists>
       {keys}
@@ -433,6 +437,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
       ? closeByKey(() => setSheetAsked(false), back)
       : openByKey(() => setSheetAsked(true), showDetails, back);
   useAppKey("needs-you", () => navigate(HOME));
+  useAppKey("tasks", () => navigate({ name: "tasks" }));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(
     "shortcuts",

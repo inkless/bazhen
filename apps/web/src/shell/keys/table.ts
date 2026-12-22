@@ -4,6 +4,7 @@ import type { AppKey } from "@bazhen/protocol/web";
 export type AppAction =
   | "goto"
   | "needs-you"
+  | "tasks"
   | "fleet.focus"
   | "fleet.toggle"
   | "details.toggle"
@@ -59,6 +60,18 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+i"],
     caveats: [
       { apple: false, reason: "Chrome and Firefox open their developer tools on Ctrl+Shift+I." },
+    ],
+  },
+  {
+    action: "tasks",
+    label: "Tasks",
+    group: "Go",
+    chords: ["mod+o"],
+    caveats: [
+      {
+        apple: false,
+        reason: "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
+      },
     ],
   },
   {
