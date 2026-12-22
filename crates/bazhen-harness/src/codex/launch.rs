@@ -10,8 +10,8 @@ use super::threads::{
 use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
-    ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Outgoing, PAST_SESSIONS_MAX, PastSession,
-    Pushed, RunPort, SessionRef,
+    ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec, Outgoing, PAST_SESSIONS_MAX,
+    PastSession, Pushed, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
 use bazhen_protocol::ids::AgentId;
@@ -21,10 +21,23 @@ use std::time::Duration;
 
 /// How long one `codex queue` may run.
 const QUEUE_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long a start that installs the server first may take: it reads and writes up to 2 GB, which
+/// a disk at 3.4 MB/s does in this.
+const INSTALL_WITHIN: Duration = Duration::from_secs(600);
 
 /// The socket Codex's app-server listens on for the Codex home `codex_home`.
 pub(super) fn control_socket(codex_home: &str) -> String {
     format!("{codex_home}/app-server-control/app-server-control.sock")
+}
+
+/// What starting Codex's app-server first installs in the Codex home `codex_home`: a copy of the
+/// CLI's whole package, which it links here last.
+pub(super) fn server_install(codex_home: &str) -> Install {
+    Install {
+        done: format!("{codex_home}/packages/app-server-daemon/current"),
+        within: INSTALL_WITHIN,
+        doing: "installing Codex's server into its home".to_owned(),
+    }
 }
 
 /// Where Codex's app-server listens for the Codex home `codex_home`, as `--remote` takes it.

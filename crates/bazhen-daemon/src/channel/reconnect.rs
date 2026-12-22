@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bazhen_harness::{
-    Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Keyed, RunPort, Session,
+    Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Install, Keyed, RunPort, Session,
 };
 use futures_util::FutureExt as _;
 use serde_json::Value;
@@ -36,7 +36,7 @@ pub const FIRST_RETRY: Duration = Duration::from_secs(1);
 const MAX_RETRY: Duration = Duration::from_secs(60);
 /// A connection that lasted this long was a good one: the wait starts again from the first.
 const STABLE: Duration = Duration::from_secs(30);
-/// How long the harness's command to start its server may take.
+/// How long the harness's command to start its server may take, unless it installs it first.
 pub const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// How many servers a request is tried on when each is draining as it arrives.
 const DRAINING_ATTEMPTS: u32 = 3;
@@ -325,6 +325,7 @@ impl Channel {
             shared: Arc::clone(&shared),
             socket: PathBuf::from(endpoint.address),
             start: endpoint.start,
+            install: endpoint.install,
             run: options.run,
             events: options.events,
             first: options.first_retry,
@@ -483,6 +484,7 @@ struct Driver {
     shared: Arc<Shared>,
     socket: PathBuf,
     start: Vec<String>,
+    install: Option<Install>,
     run: Arc<dyn RunPort>,
     events: mpsc::Sender<Event>,
     first: Duration,
@@ -563,14 +565,38 @@ impl Driver {
         }
     }
 
+    /// The install the next start makes first, if it has yet to be made. A path that can't be read
+    /// is no sign of one.
+    async fn pending_install(&self) -> Option<&Install> {
+        let install = self.install.as_ref()?;
+        // The link itself: a harness installs nothing over a broken one.
+        let found = tokio::fs::symlink_metadata(&install.done).await;
+        found
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+            .then_some(install)
+    }
+
     async fn start_server(&self) -> Result<(), ChannelError> {
+        let command = self.start.join(" ");
+        let install = self.pending_install().await;
+        let (limit, during) = match install {
+            Some(install) => {
+                tracing::info!(
+                    "bazhen: `{command}` is {}, which may take up to {:?}",
+                    install.doing,
+                    install.within
+                );
+                (install.within, format!(" while {}", install.doing))
+            }
+            None => (START_TIMEOUT, String::new()),
+        };
         let failed = |why: &str| ChannelError {
             kind: ChannelErrorKind::Failed,
-            message: format!("`{}` didn't start the server: {why}", self.start.join(" ")),
+            message: format!("`{command}` didn't start the server{during}: {why}"),
         };
         let output = self
             .run
-            .run(&self.start, START_TIMEOUT)
+            .run(&self.start, limit)
             .await
             .map_err(|error| failed(&error.message))?;
         let why = match (output.code, output.stderr.trim()) {
@@ -766,14 +792,15 @@ mod tests {
     use crate::rpc::RequestId;
     use crate::testing::{Server, TempDir, accepted, heard, paused, say, within};
     use bazhen_harness::{
-        AgentId, Endpoint, Followed, Gate, HarnessActivity, Key, LaunchRequest, Observed, Output,
-        Reloaded, RunError, SessionKey,
+        AgentId, Endpoint, Followed, Gate, HarnessActivity, Install, Key, LaunchRequest, Observed,
+        Output, Reloaded, RunError, SessionKey,
     };
     use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
     use bazhen_protocol::ids::EnvironmentId;
     use futures_util::StreamExt as _;
     use serde_json::json;
     use std::collections::VecDeque;
+    use std::path::Path;
     use tokio::net::UnixListener;
     use tokio_tungstenite::tungstenite::Message;
 
@@ -788,6 +815,7 @@ mod tests {
     /// bound session is picked up with a `resume`, which finds it idle when its reply says so.
     struct Fake {
         socket: String,
+        install: Option<Install>,
     }
 
     impl Session for Fake {
@@ -795,6 +823,7 @@ mod tests {
             Endpoint {
                 address: self.socket.clone(),
                 start: START.map(str::to_owned).to_vec(),
+                install: self.install.clone(),
             }
         }
 
@@ -995,6 +1024,17 @@ mod tests {
         then: Box<Then>,
         capacity: usize,
     ) -> Rig {
+        rig_installing(dir, bound, then, capacity, None)
+    }
+
+    /// The same, the command that starts the server making `install` first.
+    fn rig_installing(
+        dir: &TempDir,
+        bound: Box<dyn Fn() -> Vec<Bound> + Send + Sync>,
+        then: Box<Then>,
+        capacity: usize,
+        install: Option<Install>,
+    ) -> Rig {
         let (sender, events) = mpsc::channel(capacity);
         let starts = Arc::new(Starts {
             ran: std::sync::Mutex::default(),
@@ -1005,6 +1045,7 @@ mod tests {
         let options = Options {
             session: Box::new(Fake {
                 socket: socket(dir).display().to_string(),
+                install,
             }),
             bound,
             run: Arc::clone(&starts) as Arc<dyn RunPort>,
@@ -1145,6 +1186,60 @@ mod tests {
                 ]
                 .map(|why| format!("{said}{why}"))
             );
+        }));
+    }
+
+    /// How long each of two failed starts was given, and what it said, where the command installs
+    /// `current` in `dir` first: `installed` is handed that path between the two.
+    async fn starts_installing(
+        dir: &TempDir,
+        installed: impl FnOnce(&Path),
+    ) -> [(Duration, String); 2] {
+        let done = dir.path().join("current");
+        let install = Install {
+            done: done.display().to_string(),
+            within: Duration::from_secs(600),
+            doing: "unpacking it".to_owned(),
+        };
+        let then = Box::new(|| Ok(exited(Some(1), "no room")));
+        let rig = rig_installing(dir, Box::new(Vec::new), then, 64, Some(install));
+        let first = rig.channel.request("work", json!({})).await.unwrap_err();
+        installed(&done);
+        let second = rig.channel.request("work", json!({})).await.unwrap_err();
+        let ran = rig.ran();
+        assert_eq!(ran.len(), 2, "{ran:?}");
+        [(ran[0].1, first.message), (ran[1].1, second.message)]
+    }
+
+    #[test]
+    fn gives_a_start_that_installs_first_the_installs_time_and_says_so_until_it_is_installed() {
+        let dir = TempDir::new("channel-install");
+        paused().block_on(within(LIMIT, async {
+            let starts = starts_installing(&dir, |done| std::fs::create_dir(done).unwrap()).await;
+            assert_eq!(
+                starts,
+                [
+                    (
+                        Duration::from_secs(600),
+                        "`serve --start` didn't start the server while unpacking it: no room"
+                            .to_owned()
+                    ),
+                    (
+                        START_TIMEOUT,
+                        "`serve --start` didn't start the server: no room".to_owned()
+                    ),
+                ]
+            );
+        }));
+    }
+
+    #[test]
+    fn takes_a_broken_link_to_the_install_for_one_that_is_done() {
+        let dir = TempDir::new("channel-install-broken");
+        paused().block_on(within(LIMIT, async {
+            let broken = |done: &Path| std::os::unix::fs::symlink("gone", done).unwrap();
+            let [_, (given, _)] = starts_installing(&dir, broken).await;
+            assert_eq!(given, START_TIMEOUT);
         }));
     }
 
@@ -1876,6 +1971,7 @@ mod tests {
             let shared = Arc::new(Shared {
                 session: Mutex::new(Box::new(Fake {
                     socket: String::new(),
+                    install: None,
                 })),
                 bound: Box::new(Vec::new),
                 link: watch::Sender::new(Link::default()),

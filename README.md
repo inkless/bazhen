@@ -527,7 +527,9 @@ CLI's reading of the daemon's answer: `{ agentId, eventIds }`, and a launch's `t
 shell `{ terminalId, eventIds }`, and for `shells list` the shells as `/v1/state` shows them.
 
 `launch`, `respawn` and `relaunch` wait up to 60 s, since the daemon answers once the harness is
-set up, and a cold Codex app-server takes a while to start. The daemon goes on starting the agent
+set up, and a cold Codex app-server takes a while to start. The first launch in a Codex home takes
+longer: Codex first copies its whole package (about 450 MB) there, and the daemon gives that start
+10 minutes. The daemon goes on starting the agent
 whether or not the CLI waits. So when the call ends unanswered, a launch asks again with the same
 idempotency key, which never launches a second agent, and a respawn or relaunch reads `/v1/state`;
 asked again, a respawn or relaunch could run a start that failed a second time. If the agent is

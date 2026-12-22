@@ -2,7 +2,7 @@
 //! user's Codex home's, every agent's thread picked up again on each connection, and an agent
 //! followed to the thread its terminal's title names (foundation-design §5.8).
 
-use super::launch::{Starts, control_socket, resume_params};
+use super::launch::{Starts, control_socket, resume_params, server_install};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
 use super::threads::{matching, read_thread_list, title_prefix};
@@ -215,6 +215,7 @@ impl Session for CodexSession {
             start: ["codex", "app-server", "daemon", "start"]
                 .map(str::to_owned)
                 .to_vec(),
+            install: Some(server_install(&self.home.path)),
         }
     }
 
