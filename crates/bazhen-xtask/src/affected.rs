@@ -78,8 +78,8 @@ fn in_web(path: &str) -> bool {
 /// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_PATHS` the crate's tests read.
 const WEB_READ_BY: [(&str, &str); 4] = [
     // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
-    ("apps/poc/vite.config.ts", "bazhen-daemon"),
-    ("apps/poc/index.html", "bazhen-daemon"),
+    ("apps/web/vite.config.ts", "bazhen-daemon"),
+    ("apps/web/index.html", "bazhen-daemon"),
     // `imports_into_vites_config_only_what_runs_api_when_it_changes`, below.
     ("apps/web/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
     (VITE_CONFIG_IMPORTS, "bazhen-xtask::bin/bazhen-xtask"),
@@ -1433,7 +1433,11 @@ mod tests {
         assert_eq!(
             (config.rust, config.api),
             (
-                only(&["bazhen-falsify::census", "bazhen-xtask::bin/bazhen-xtask"]),
+                only(&[
+                    "bazhen-daemon",
+                    "bazhen-falsify::census",
+                    "bazhen-xtask::bin/bazhen-xtask"
+                ]),
                 true
             )
         );
@@ -1445,7 +1449,8 @@ mod tests {
                 true
             )
         );
-        assert!(on_pr(&["apps/web/index.html"]).api);
+        let page = on_pr(&["apps/web/index.html"]);
+        assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), true));
         assert!(on_pr(&["apps/web/package.json"]).api);
         // Controls: the client's own source, a file of the same name elsewhere in it, and others
         // under `src/dev/`, which the config doesn't import.
@@ -1465,14 +1470,14 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_daemons_tests_and_no_api_for_what_the_proof_of_concepts_vite_starts_with() {
+    fn runs_no_daemon_test_and_no_api_for_what_the_proof_of_concepts_vite_starts_with() {
         let config = on_pr(&["apps/poc/vite.config.ts"]);
         assert_eq!(
             (config.rust, config.api),
-            (only(&["bazhen-daemon", "bazhen-falsify::census"]), false)
+            (only(&["bazhen-falsify::census"]), false)
         );
         let page = on_pr(&["apps/poc/index.html"]);
-        assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), false));
+        assert_eq!((page.rust, page.api), (only(&[]), false));
     }
 
     #[test]
@@ -2096,7 +2101,7 @@ mod tests {
         ),
         (
             "crates/bazhen-daemon/src/web.rs",
-            "apps/poc/dist",
+            "apps/web/dist",
             "the bundle served: a build output",
         ),
         (
@@ -2146,12 +2151,12 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "chmod -R g-w,o-w apps/poc/dist",
+            "chmod -R g-w,o-w apps/web/dist",
             "the Makefile's build line, and fixtures of it",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "cd apps/poc && exec vite build",
+            "cd apps/web && exec vite build",
             "the Makefile's build line, and fixtures of it",
         ),
         (
@@ -2171,7 +2176,7 @@ mod tests {
         ),
         (
             "crates/bazhen/tests/cli/doctor.rs",
-            "/repo/apps/poc/dist",
+            "/repo/apps/web/dist",
             "doctor's output, as a fixture",
         ),
         (
@@ -2433,14 +2438,14 @@ mod tests {
         assert_eq!(
             unheld_reads(
                 "crates/bazhen-daemon/src/web.rs",
-                "checkout.join(\"apps/poc/dist\")"
+                "checkout.join(\"apps/web/dist\")"
             ),
             [] as [String; 0]
         );
         assert_eq!(
             unheld_reads(
                 "crates/bazhen-daemon/src/web.rs",
-                "root.join(\"apps/poc/package.json\")"
+                "root.join(\"apps/web/package.json\")"
             )
             .len(),
             1

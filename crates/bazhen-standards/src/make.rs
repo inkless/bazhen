@@ -43,7 +43,7 @@ pub const ARGLESS_LINES: [(&str, &str, &str); 2] = [
     ),
     (
         "web-build",
-        "exec chmod -R g-w,o-w apps/poc/dist",
+        "exec chmod -R g-w,o-w apps/web/dist",
         "it fixes the build's permissions after vite, whose line takes the ARGS",
     ),
 ];
@@ -1335,8 +1335,8 @@ test-rust:
 
 .PHONY: web-build
 web-build: ## The web client
-	cd apps/poc && exec vite build $(value ARGS)
-	exec chmod -R g-w,o-w apps/poc/dist
+	cd apps/web && exec vite build $(value ARGS)
+	exec chmod -R g-w,o-w apps/web/dist
 "#;
 
     /// The rules the base Makefile, with `edit` applied, breaks: `edit` replaces its one `old`.
@@ -1361,8 +1361,8 @@ web-build: ## The web client
     /// A target `t` on the menu running `line`, added at the end of the base.
     fn with_target(line: &str) -> Vec<&'static str> {
         broken(
-            "\texec chmod -R g-w,o-w apps/poc/dist\n",
-            &format!("\texec chmod -R g-w,o-w apps/poc/dist\n\n.PHONY: t\nt: ## T\n{line}\n"),
+            "\texec chmod -R g-w,o-w apps/web/dist\n",
+            &format!("\texec chmod -R g-w,o-w apps/web/dist\n\n.PHONY: t\nt: ## T\n{line}\n"),
         )
     }
 
@@ -1394,7 +1394,7 @@ web-build: ## The web client
         assert_eq!(
             made.targets["web-build"].command.as_deref(),
             Some(
-                "cd apps/poc && exec vite build $(value ARGS) && exec chmod -R g-w,o-w apps/poc/dist"
+                "cd apps/web && exec vite build $(value ARGS) && exec chmod -R g-w,o-w apps/web/dist"
             )
         );
     }
@@ -1492,9 +1492,9 @@ web-build: ## The web client
     fn lets_only_a_listed_target_run_its_deps_at_once_with_a_job_each() {
         let dev = |jobs: &str| {
             broken(
-                "\texec chmod -R g-w,o-w apps/poc/dist\n",
+                "\texec chmod -R g-w,o-w apps/web/dist\n",
                 &format!(
-                    "\texec chmod -R g-w,o-w apps/poc/dist\n\n.PHONY: dev\ndev: ## Dev\n\t$(MAKE) {jobs} deny lint-rust\n"
+                    "\texec chmod -R g-w,o-w apps/web/dist\n\n.PHONY: dev\ndev: ## Dev\n\t$(MAKE) {jobs} deny lint-rust\n"
                 ),
             )
         };
@@ -1521,7 +1521,7 @@ web-build: ## The web client
         for line in [
             "\texec vite build $(value ARGS)",
             "\t@exec vite build $(value ARGS)",
-            "\tcd apps/poc && exec vite build $(value ARGS)",
+            "\tcd apps/web && exec vite build $(value ARGS)",
             "\texec node -e 'a; b | c' $(value ARGS)",
             "\texec sh -c \"echo $$HOME\" $(value ARGS)",
             "\texec echo $$((1 + 2)) $${HOME} $(value ARGS)",
@@ -1755,7 +1755,7 @@ web-build: ## The web client
             ["makefile.check-half-skips"]
         );
         assert_eq!(
-            broken("\texec chmod -R g-w,o-w apps/poc/dist\n", ""),
+            broken("\texec chmod -R g-w,o-w apps/web/dist\n", ""),
             ["makefile.stale-argless"]
         );
     }
@@ -1866,8 +1866,8 @@ web-build: ## The web client
         tree.insert(
             MAKEFILE,
             BASE.replace(
-                "\texec chmod -R g-w,o-w apps/poc/dist\n",
-                &format!("\texec chmod -R g-w,o-w apps/poc/dist\n\n.PHONY: t\nt: ## T\n{line}\n"),
+                "\texec chmod -R g-w,o-w apps/web/dist\n",
+                &format!("\texec chmod -R g-w,o-w apps/web/dist\n\n.PHONY: t\nt: ## T\n{line}\n"),
             ),
         );
         let rules = |counts: &[&str]| {

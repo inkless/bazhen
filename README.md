@@ -71,7 +71,8 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 - `crates/bazhen-holder-engine` — a terminal's screen and compact history, for the PTY holder (Rust)
 - `crates/bazhen-pid` — a process's session, group and socket peer as the kernel answers them,
   never taking the 0 it gives for one outside this PID namespace for a pid (Rust)
-- `apps/poc` — the web client's proof of concept, React + Vite, drawn with the design system's widgets
+- `apps/web` — the web client the daemon serves, React + Vite, drawn with the design system's widgets
+- `apps/poc` — its proof of concept, run only by its dev server (`make web-dev`), until it is deleted
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
 - `packages/web-ui` — the design system: tokens, stylesheets, and the widgets that wrap React Aria
   Components (`docs/standards/ui.md`)
@@ -238,7 +239,8 @@ another host is refused unless `web.allow_insecure_origins = true` (or
 
 Once any external origin is set, every browser must pair before it can reach anything, on
 loopback too. A proxy in front can make any request look like loopback's, so loopback alone
-proves nothing. Run `bazhen devices pair` and enter the code it prints on the page. The code works once,
+proves nothing. Run `bazhen devices pair` and enter the code it prints on the page (the
+web app has no form for it yet, so only a browser already paired gets in). The code works once,
 for 5 minutes, and after 20 wrong tries it is burned and `bazhen devices pair` must issue another. A
 browser paired over HTTPS stays paired until it goes 30 days unused. One paired over plain HTTP
 stays paired for a day: a browser sends a cookie to every port on a host, so other servers on

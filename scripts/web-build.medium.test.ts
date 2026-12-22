@@ -27,7 +27,7 @@ interface Built {
   readonly files: string[];
 }
 
-/** An app's production build, from its own config, as `make web-build` and `web-app-build` do. */
+/** An app's production build, from its own config, as `make web-build` makes apps/web's. */
 async function build(app: string, config: Config): Promise<Built> {
   const vite = new URL(`../apps/${app}/node_modules/vite/dist/node/index.js`, import.meta.url);
   const loaded: unknown = await import(vite.href);
