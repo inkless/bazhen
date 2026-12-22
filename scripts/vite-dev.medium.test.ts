@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
+type Plugin = import("../apps/poc/node_modules/vite/dist/node/index.js").Plugin;
 
 /** Each web app's dev server, by its folder, with the variable its config reads its port from. */
 const APPS = [
@@ -32,6 +33,22 @@ const isVite = (module: unknown): module is Vite =>
   module !== null &&
   "createServer" in module &&
   "createLogger" in module;
+
+/**
+ * Turns dependency pre-bundling off, after every plugin has asked for its own (arrays given to
+ * `createServer` would be merged with theirs). No check here needs it, and a build can outlive
+ * `close()`, still writing to its cache as teardown removes it.
+ */
+const noPrebundling: Plugin = {
+  name: "test:no-prebundling",
+  enforce: "post",
+  configResolved({ environments }) {
+    for (const { optimizeDeps } of Object.values(environments)) {
+      optimizeDeps.noDiscovery = true;
+      optimizeDeps.include = [];
+    }
+  },
+};
 
 /**
  * The variables `make dev` runs the dev server with, which its config reads as it loads. The test
@@ -225,9 +242,9 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     logger.error = (msg) => {
       stderr += `${msg}\n`;
     };
-    // The repository's own config, but a dependency cache of the test's own: a `make dev` running
-    // alongside shares the default one, and would find its optimized dependencies swapped under
-    // it. The config reads its port as it loads, so each port tried is a dev server of its own.
+    // The repository's own config, but a cache of the test's own: a `make dev` running alongside
+    // uses the default one. The config reads its port as it loads, so each port tried is a dev
+    // server of its own.
     for (let tried = 1; ; tried++) {
       port = await freePort();
       setEnv({ [portVariable]: String(port) });
@@ -237,6 +254,7 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
         cacheDir: cache,
         clearScreen: false,
         customLogger: logger,
+        plugins: [noPrebundling],
       });
       try {
         await started.listen();
@@ -247,6 +265,11 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
         const taken = error instanceof Error && error.message === `Port ${port} is already in use`;
         if (!taken || tried === PORT_TRIES) throw error;
       }
+    }
+    const optimizing = Object.values(server.environments).filter((e) => e.depsOptimizer);
+    if (optimizing.length > 0) {
+      const names = optimizing.map((e) => e.name).join(", ");
+      throw new Error(`dependency pre-bundling is still on (depsOptimizer in ${names})`);
     }
     await ready(port, () => stderr);
   }, 40_000);
