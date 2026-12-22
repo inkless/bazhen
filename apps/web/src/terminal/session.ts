@@ -12,6 +12,7 @@ import {
   type TerminalStream,
   openTerminalStream,
 } from "../client/terminal-stream.ts";
+import { type BarKey, barBytes, withCtrl } from "./bar-keys.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
@@ -51,6 +52,8 @@ export interface SessionEvents {
   notice(message: string): void;
   follow(now: Follow): void;
   sight(now: Sight): void;
+  /** Whether the key bar's Ctrl is held for the next key. */
+  ctrl(held: boolean): void;
 }
 
 export interface Session {
@@ -61,6 +64,10 @@ export interface Session {
   /** Draws in another terminal set, on the same stream. */
   paint(theme: TuiTheme): void;
   focus(): void;
+  /** Types a key of the key bar. */
+  press(key: BarKey): void;
+  /** Holds Ctrl for the next key sent, or lets it go. */
+  holdCtrl(on: boolean): void;
   /** Whether it is on the page: only then does it hold a WebGL context, which a page has few of. */
   shown(now: boolean): void;
   close(): void;
@@ -169,20 +176,28 @@ export function openSession(
     notice: (message) => events.notice(message),
   });
 
+  let ctrl = false;
+  const holdCtrl = (on: boolean) => {
+    if (on === ctrl) return;
+    ctrl = on;
+    events.ctrl(on);
+  };
+  /** Sends what the person did, which was what Ctrl was held for, unless it couldn't be sent. */
+  const send = (bytes: Uint8Array<ArrayBuffer>) => {
+    scroll.stopGlide();
+    if (stream.type(bytes)) holdCtrl(false);
+  };
   /**
    * Sends a key the person pressed that xterm.js didn't encode, which scrolls to the bottom as
    * one it did would.
    */
   const press = (text: string) => {
-    scroll.stopGlide();
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
-    stream.type(encoder.encode(text));
+    send(encoder.encode(text));
   };
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
-    if (isDeliberate(data)) {
-      scroll.stopGlide();
-      stream.type(bytes);
-    } else stream.report(bytes);
+    if (isDeliberate(data)) send(ctrl ? encoder.encode(withCtrl(data)) : bytes);
+    else stream.report(bytes);
   };
   const typed = term.onData((data) => pass(data, encoder.encode(data)));
   // Only X10 mouse reports come this way, a character for each byte.
@@ -206,6 +221,12 @@ export function openSession(
     () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
     press,
   );
+
+  // Focus leaving for anything but the bar, the soft keyboard closing say, ends what Ctrl was for.
+  const left = ({ relatedTarget }: FocusEvent) => {
+    if (!(relatedTarget instanceof Element && relatedTarget.closest(".key-bar"))) holdCtrl(false);
+  };
+  host.addEventListener("focusout", left);
 
   const refit = () => {
     // Off the page, so it has no room to pass on.
@@ -236,6 +257,7 @@ export function openSession(
     scroll.detach();
     room.stop();
     releaseF6();
+    host.removeEventListener("focusout", left);
     releaseInput();
     typed.dispose();
     binary.dispose();
@@ -255,8 +277,12 @@ export function openSession(
       term.options.theme = terminalTheme(next);
     },
     focus: () => term.focus(),
+    press: (key) =>
+      press(barBytes(key, { keyMap, ctrl, appCursor: term.modes.applicationCursorKeysMode })),
+    holdCtrl,
     shown(now) {
       scroll.stopGlide();
+      holdCtrl(false);
       dropRenderer();
       dropRenderer = now ? loadRenderer(term) : () => {};
       if (now) sight.shown();

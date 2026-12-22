@@ -344,7 +344,10 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
 On a phone or an iPad, a key bar under the terminal types what their keyboards lack: Esc, Tab,
 Ctrl, the arrows, newline and Enter, through the same key map and lease as a typed key. Its keys
 take `preventFocusOnPress`, so a tap leaves focus, and the soft keyboard, on the terminal. It is
-the app's bottom row, so it sits on the soft keyboard, and the user can hide it per device.
+always there, so an agent's prompt can be answered without opening the keyboard, and is the
+terminal's last row, so it sits on the keyboard once that is up. A phone shows the first six keys
+and scrolls to the rest, with Close keyboard always in sight beside them. A held key is sent once:
+the bar has no auto-repeat yet.
 Stacking goes by `--z-key-bar` and `--z-modal`; a terminal's host isolates xterm.js's own layers.
 
 A new widget (a menu, a combo box, a toast) is a new wrapper: import the React Aria component by
@@ -556,7 +559,7 @@ below the fold. So:
   any alert, and the key bar (`data-typing` on `<html>`). It is set with the app's height, never
   from focus alone: a terminal losing focus as the keyboard closes would otherwise bring the
   chrome back while the app is still short, and the program would be resized twice. The key bar's
-  Done closes the keyboard, where Safari's own accessory bar may not show.
+  Close keyboard does that where Safari's own accessory bar may not show.
 - The viewport meta has `viewport-fit=cover`, so the app pads itself clear of the notch and the
   home indicator with `env(safe-area-inset-*)`.
 

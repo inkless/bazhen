@@ -1382,3 +1382,102 @@ test("a view of a shrunk grid measures its room again once the page is zoomed", 
   await zoomed.context.close();
   await fresh.context.close();
 });
+
+/** What a story's view sent, once cleared, with every control character spelled out. */
+const sentBy = async (page: Page, act: () => Promise<void>) => {
+  await read(page, "globalThis.storySent.length = 0");
+  await act();
+  return () => read(page, "JSON.stringify(globalThis.storySent.join(''))");
+};
+
+const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } };
+const barKey = (page: Page, name: string) =>
+  page.getByRole("toolbar", { name: "Terminal keys" }).getByRole("button", { name, exact: true });
+
+test("the key bar types what a phone's keyboard lacks, and takes over as a typed key does", async ({
+  browser,
+}) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driven-elsewhere", "dark");
+  const first = await sentBy(page, () => barKey(page, "Esc").tap());
+  await expect.poll(first).toBe(JSON.stringify("<engage>\u001b"));
+  for (const [name, bytes] of [
+    ["Tab", "\t"],
+    ["Up arrow", "\u001b[A"],
+    ["Newline", "\u001b\r"],
+    ["Enter", "\r"],
+  ] as const) {
+    const sent = await sentBy(page, () => barKey(page, name).tap());
+    await expect.poll(sent, name).toBe(JSON.stringify(bytes));
+  }
+  await read(page, "globalThis.storyPrints('\\x1b[?1h')");
+  const application = await sentBy(page, () => barKey(page, "Up arrow").tap());
+  await expect.poll(application).toBe(JSON.stringify("\u001bOA"));
+  await context.close();
+});
+
+test("the key bar's Ctrl opens the keyboard, and is held for one key", async ({ browser }) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  const ctrl = barKey(page, "Ctrl");
+  await ctrl.tap();
+  await expect(ctrl).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+  const typed = await sentBy(page, () => page.keyboard.type("cc"));
+  await expect.poll(typed).toBe(JSON.stringify("\u0003c"));
+  await expect(ctrl).toHaveAttribute("aria-pressed", "false");
+  await ctrl.tap();
+  const arrow = await sentBy(page, () => barKey(page, "Right arrow").tap());
+  await expect.poll(arrow).toBe(JSON.stringify("\u001b[1;5C"));
+  await expect(ctrl).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+  await context.close();
+});
+
+test("the key bar's Ctrl is let go once focus leaves the terminal", async ({ browser }) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  const ctrl = barKey(page, "Ctrl");
+  await ctrl.tap();
+  await expect(ctrl).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".xterm-helper-textarea").blur();
+  await expect(ctrl).toHaveAttribute("aria-pressed", "false");
+  await context.close();
+});
+
+test("a phone shows the key bar's Enter and Close keyboard whole, without scrolling", async ({
+  browser,
+}) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  await read(page, "document.documentElement.toggleAttribute('data-keyboard', true)");
+  await expect(barKey(page, "Enter")).toBeInViewport({ ratio: 1 });
+  await expect(barKey(page, "Close keyboard")).toBeInViewport({ ratio: 1 });
+  // A page wider than the phone widens the viewport those two were seen in.
+  expect(await read(page, "innerWidth")).toBe(PHONE.viewport.width);
+  await context.close();
+});
+
+test("Close keyboard takes focus off the terminal, which lets go of Ctrl", async ({ browser }) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  await expect(page.getByRole("button", { name: "Close keyboard" })).toBeHidden();
+  await read(page, "document.documentElement.toggleAttribute('data-keyboard', true)");
+  const ctrl = barKey(page, "Ctrl");
+  await ctrl.tap();
+  await expect(ctrl).toHaveAttribute("aria-pressed", "true");
+  await barKey(page, "Close keyboard").tap();
+  await expect(page.locator(".xterm-helper-textarea")).not.toBeFocused();
+  await expect(ctrl).toHaveAttribute("aria-pressed", "false");
+  await context.close();
+});
+
+test("a device with a keyboard has no key bar", async ({ page }) => {
+  await drawn(page, "terminal--driving", "dark");
+  await expect(page.getByRole("toolbar", { name: "Terminal keys" })).toHaveCount(0);
+});

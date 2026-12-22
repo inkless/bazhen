@@ -36,6 +36,7 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 "apps/web/src/terminal/Terminal.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/scroll-input.ts" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/sight.ts" = "tests/e2e/gallery.spec.ts"
+"apps/web/src/terminal/KeyBar.tsx" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/view.ts" = "tests/e2e/gallery.spec.ts"
 "apps/web/src/terminal/session.ts" = "tests/e2e/terminal-widget.spec.ts"
 "apps/web/src/terminal/streams.ts" = "tests/e2e/gallery.spec.ts"
