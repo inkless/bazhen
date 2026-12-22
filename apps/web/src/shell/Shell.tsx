@@ -28,8 +28,7 @@ import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { inTerminal } from "../terminal/focus.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
-import { GoTo } from "./go-to/GoTo.tsx";
-import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
+import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { useEscaping } from "./keys/back-to-terminal.ts";
@@ -109,10 +108,6 @@ function useAppViewport(): void {
 }
 
 /** What each route's screen is called, where the shell names it: a compact window's tab. */
-// Go to finds agents and shells once the app reads their views; until then it finds actions.
-const NO_AGENTS: readonly GoToAgent[] = [];
-const NO_SHELLS: readonly GoToShell[] = [];
-
 const TITLES: Readonly<Record<RouteName, string>> = {
   "needs-you": "Needs you",
   agent: "Agent",
@@ -609,13 +604,7 @@ function Frame({
     <>
       {shortcuts}
       <PageKeys show={showScreen} backRef={backToTerminal} />
-      <GoTo
-        isOpen={goToOpen}
-        onOpenChange={setGoToOpen}
-        close={closeGoTo}
-        agents={NO_AGENTS}
-        shells={NO_SHELLS}
-      />
+      <LiveGoTo isOpen={goToOpen} onOpenChange={setGoToOpen} close={closeGoTo} />
       {StartAgent && (
         <StartAgent isOpen={startOpen} onOpenChange={setStartOpen} onStarted={leaveStart} />
       )}
