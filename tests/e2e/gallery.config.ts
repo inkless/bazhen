@@ -36,7 +36,7 @@ export default defineConfig({
   webServer: {
     command: "make web-app-dev",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    env: { BAZHEN_APP_PORT: String(port) },
+    env: { BAZHEN_WEB_PORT: String(port) },
     port,
     reuseExistingServer: false,
   },

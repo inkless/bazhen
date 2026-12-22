@@ -76,20 +76,26 @@ fn in_web(path: &str) -> bool {
 }
 
 /// `(path, crate)`: a file, or a folder ending in `/`, of `WEB_PATHS` the crate's tests read.
-const WEB_READ_BY: [(&str, &str); 3] = [
+const WEB_READ_BY: [(&str, &str); 4] = [
     // `looks_for_the_bundle_where_the_web_clients_build_leaves_it`, in src/web.rs.
     ("apps/poc/vite.config.ts", "bazhen-daemon"),
     ("apps/poc/index.html", "bazhen-daemon"),
-    // `imports_into_vites_config_only_scripts_that_run_everything`, below.
-    ("apps/poc/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
+    // `imports_into_vites_config_only_what_runs_api_when_it_changes`, below.
+    ("apps/web/vite.config.ts", "bazhen-xtask::bin/bazhen-xtask"),
+    (VITE_CONFIG_IMPORTS, "bazhen-xtask::bin/bazhen-xtask"),
 ];
 
 /// Whether `path` is of what `make dev`, which `make test-make-dev` runs, starts vite with: its
-/// config, its package and the rest outside `src/`. The config imports nothing of `src/`.
+/// config, its package and the rest outside `src/`, and the module of `src/` the config imports.
 fn starts_dev_server(path: &str) -> bool {
-    path.strip_prefix("apps/poc/")
-        .is_some_and(|rest| !rest.starts_with("src/"))
+    path == VITE_CONFIG_IMPORTS
+        || path
+            .strip_prefix("apps/web/")
+            .is_some_and(|rest| !rest.starts_with("src/"))
 }
+
+/// The one module of the web app's `src/` its vite config imports.
+const VITE_CONFIG_IMPORTS: &str = "apps/web/src/dev/gallery.ts";
 
 /// What a script reaches beyond the jobs every pull request runs, `check` and falsify, and the
 /// readers of `READERS`: the crates whose tests run or read it, and whether e2e does, and with it
@@ -1422,27 +1428,32 @@ mod tests {
 
     #[test]
     fn runs_the_tests_that_read_a_web_file_and_api_for_what_make_dev_starts_vite_with() {
-        let config = on_pr(&["apps/poc/vite.config.ts"]);
+        // The config, and the one module under `src/` it imports.
+        let config = on_pr(&["apps/web/vite.config.ts"]);
         assert_eq!(
             (config.rust, config.api),
             (
-                only(&[
-                    "bazhen-daemon",
-                    "bazhen-falsify::census",
-                    "bazhen-xtask::bin/bazhen-xtask",
-                ]),
+                only(&["bazhen-falsify::census", "bazhen-xtask::bin/bazhen-xtask"]),
                 true
             )
         );
-        let page = on_pr(&["apps/poc/index.html"]);
-        assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), true));
-        assert!(on_pr(&["apps/poc/package.json"]).api);
-        // Controls: the client's own source, a file of the same name elsewhere in it, and one
+        let imported = on_pr(&["apps/web/src/dev/gallery.ts"]);
+        assert_eq!(
+            (imported.rust, imported.api),
+            (
+                only(&["bazhen-falsify::census", "bazhen-xtask::bin/bazhen-xtask"]),
+                true
+            )
+        );
+        assert!(on_pr(&["apps/web/index.html"]).api);
+        assert!(on_pr(&["apps/web/package.json"]).api);
+        // Controls: the client's own source, a file of the same name elsewhere in it, and others
         // under `src/dev/`, which the config doesn't import.
         for path in [
-            "apps/poc/src/loopback.ts",
-            "apps/poc/src/vite.config.ts",
-            "apps/poc/src/dev/loopback.ts",
+            "apps/web/src/loopback.ts",
+            "apps/web/src/vite.config.ts",
+            "apps/web/src/dev/loopback.ts",
+            "apps/web/src/dev/gallery.test.ts",
         ] {
             let selection = on_pr(&[path]);
             assert_eq!(
@@ -1454,14 +1465,21 @@ mod tests {
     }
 
     #[test]
-    fn runs_census_e2e_and_the_gallery_for_a_change_to_the_new_app() {
+    fn runs_the_daemons_tests_and_no_api_for_what_the_proof_of_concepts_vite_starts_with() {
+        let config = on_pr(&["apps/poc/vite.config.ts"]);
+        assert_eq!(
+            (config.rust, config.api),
+            (only(&["bazhen-daemon", "bazhen-falsify::census"]), false)
+        );
+        let page = on_pr(&["apps/poc/index.html"]);
+        assert_eq!((page.rust, page.api), (only(&["bazhen-daemon"]), false));
+    }
+
+    #[test]
+    fn runs_census_e2e_and_the_gallery_for_a_change_to_the_new_apps_source() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
-            "apps/web/package.json",
-            "apps/web/vite.config.ts",
-            "apps/web/tsconfig.json",
-            "apps/web/index.html",
         ]);
         assert_eq!(
             (
@@ -1489,7 +1507,7 @@ mod tests {
     fn runs_a_crate_changed_with_the_new_app_as_it_would_alone_and_the_browser_suites() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
-        let with_app = on_pr(&[leaf[0], "apps/web/index.html", "apps/web/package.json"]);
+        let with_app = on_pr(&[leaf[0], "apps/web/src/app.css"]);
         assert_eq!(
             (
                 &with_app.rust,
@@ -1926,13 +1944,13 @@ mod tests {
         })
     }
 
-    // `starts_dev_server` takes nothing of `src/` for the config's: a relative import of the
-    // config's into `src/` would start vite with a module whose change runs no api. The dev
-    // servers' shared plugins are scripts nothing places, which run everything.
+    // A module of `src/` the config imports that `starts_dev_server` doesn't take, or one such a
+    // module imports, would start vite with a file whose change runs no api. The dev servers'
+    // shared plugins are scripts nothing places, which run everything.
     #[test]
-    fn imports_into_vites_config_only_scripts_that_run_everything() {
+    fn imports_into_vites_config_only_what_runs_api_when_it_changes() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let config = fs::read_to_string(root.join("apps/poc/vite.config.ts")).unwrap();
+        let config = fs::read_to_string(root.join("apps/web/vite.config.ts")).unwrap();
         let relative: Vec<&str> = specifiers(&config)
             .into_iter()
             .filter(|s| s.starts_with('.'))
@@ -1940,7 +1958,15 @@ mod tests {
         assert_ne!(relative, [] as [&str; 0]);
         assert_eq!(file_reads(&config), [] as [&str; 0], "vite.config.ts");
         for spec in relative {
-            assert!(runs_everything(spec), "vite.config.ts imports {spec}");
+            let Some(own) = spec.strip_prefix("./") else {
+                assert!(runs_everything(spec), "vite.config.ts imports {spec}");
+                continue;
+            };
+            let module = format!("apps/web/{own}");
+            assert!(starts_dev_server(&module), "vite.config.ts imports {spec}");
+            let text = fs::read_to_string(root.join(&module)).unwrap();
+            assert_eq!(specifiers(&text), [] as [&str; 0], "{module}");
+            assert_eq!(file_reads(&text), [] as [&str; 0], "{module}");
         }
         // Controls: each way to read a file without an import specifier, and one import.
         for read in [

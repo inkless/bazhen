@@ -10,7 +10,7 @@ import {
   RESTARTABLE_PORTS,
   restartableDaemon,
   RUNTIMES,
-  webOrigin,
+  pocOrigin,
 } from "./daemons.ts";
 import type { DaemonOptions } from "./page.ts";
 import { storageState } from "./pairing.ts";
@@ -20,7 +20,7 @@ requireDisposableHost();
 await chooseRun(
   RUNTIMES.flatMap((runtime) => [
     portVariable(runtime, "DAEMON"),
-    portVariable(runtime, "WEB"),
+    portVariable(runtime, "POC"),
     portVariable(runtime, "APP"),
   ]).concat(Object.values(RESTARTABLE_PORTS)),
 );
@@ -49,7 +49,7 @@ export default defineConfig<object, DaemonOptions>({
       ...devices["Desktop Chrome"],
       trace: "retain-on-failure",
       screenshot: "only-on-failure",
-      baseURL: webOrigin(daemon),
+      baseURL: pocOrigin(daemon),
       storageState: storageState(daemon.home),
       home: daemon.home,
     },
@@ -65,7 +65,7 @@ export default defineConfig<object, DaemonOptions>({
         },
         {
           command: runCommand(env, ["make", "-C", "../..", "web-dev"]),
-          url: webOrigin(daemon),
+          url: pocOrigin(daemon),
           reuseExistingServer: false,
         },
         {

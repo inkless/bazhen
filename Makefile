@@ -107,8 +107,8 @@ job-passed: ## Pass when a CI job passed, or was skipped by a select that said i
 	exec scripts/xtask.sh xtask job-passed $(value ARGS)
 
 .PHONY: dev
-dev: ## The daemon and the web client's dev server, until Ctrl-C
-	$(MAKE) -j2 daemon-dev web-dev
+dev: ## The daemon and the web app's dev server, until Ctrl-C
+	$(MAKE) -j2 daemon-dev web-app-dev
 
 .PHONY: bazhen
 bazhen: ## The CLI, built first: ARGS='<noun> <verb>'
@@ -398,7 +398,9 @@ fonts-verify: ## Check design/fonts against the pinned releases (needs the netwo
 	exec node scripts/fonts.ts --verify $(value ARGS)
 
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
-# it is. A change is picked up by running it again.
+# it is. A change is picked up by running it again. It admits the pages of BAZHEN_WEB_PORT (7901),
+# where web-app-dev serves the web app, and of no other dev server unless told: BAZHEN_POC_PORT=7903
+# for the proof of concept's.
 .PHONY: daemon-dev
 daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-daemon
@@ -406,10 +408,12 @@ daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-holder-release
 	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
 
-# The web client's own, run in its folder. On no terminal's input: vite would read keys from it, as
-# shortcuts that stop or restart the server.
+# The proof of concept's, run in its folder, on BAZHEN_POC_PORT (7903). The daemon admits its pages
+# only when it was started with the same BAZHEN_POC_PORT, never by default, so it trusts no port
+# this server doesn't hold. On no terminal's input: vite would read keys from it, as shortcuts
+# that stop or restart the server.
 .PHONY: web-dev
-web-dev: ## The web client's dev server
+web-dev: ## The proof of concept's dev server
 	cd apps/poc && exec node_modules/.bin/vite $(value ARGS) < /dev/null
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
@@ -422,9 +426,8 @@ web-build: ## The web client's build
 web-preview: ## Serve the web client's build
 	cd apps/poc && exec node_modules/.bin/vite preview $(value ARGS)
 
-# The new web app's, beside the proof of concept's until it replaces it: on BAZHEN_APP_PORT (7903).
-# The daemon admits its pages only when it was started with the same BAZHEN_APP_PORT, never by
-# default, so it trusts no port this server doesn't hold. On no terminal's input, as web-dev is.
+# The new web app's, on BAZHEN_WEB_PORT (7901), whose pages daemon-dev's daemon admits. On no
+# terminal's input, as web-dev is.
 .PHONY: web-app-dev
 web-app-dev: ## The new web app's dev server
 	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
