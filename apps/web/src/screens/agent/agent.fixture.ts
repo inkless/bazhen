@@ -114,6 +114,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   resumable: true,
   canOpenShell: true,
   launchedBy: wireId("agent", 2),
+  launchedByLabel: "lark-lead",
   headline: null,
   needsRestart: null,
   role: "worker",
