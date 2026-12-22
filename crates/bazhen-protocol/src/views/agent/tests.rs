@@ -84,7 +84,7 @@ fn labels_a_shell_by_its_name_else_its_folders_last_part_and_then_the_program_it
         shell(Some(""), "/", None),
         shell(None, "/home/me/repo", Some("cargo test")),
     ]
-    .map(ShellRow::from);
+    .map(|shell| ShellRow::new(shell, None));
 
     let drawn: Vec<(&str, bool)> = rows.iter().map(|r| (r.label.as_str(), r.busy)).collect();
 
@@ -102,10 +102,11 @@ fn labels_a_shell_by_its_name_else_its_folders_last_part_and_then_the_program_it
 #[test]
 fn writes_a_shell_row_as_the_shell_with_its_label_and_busy_beside_its_keys() {
     let shell = shell(None, "/home/me/repo", Some("cargo test"));
-    let row = ShellRow::from(shell.clone());
+    let row = ShellRow::new(shell.clone(), Some("lead".to_owned()));
 
     let mut wire = serde_json::to_value(&shell).unwrap();
     let object = wire.as_object_mut().unwrap();
+    object.insert("linkedAgentLabel".into(), json!("lead"));
     object.insert("label".into(), json!("repo · cargo test"));
     object.insert("busy".into(), json!(true));
 
@@ -117,7 +118,7 @@ fn writes_a_shell_row_as_the_shell_with_its_label_and_busy_beside_its_keys() {
 fn tells_a_shell_row_or_an_observed_row_in_debug_without_what_anyone_wrote() {
     let mut shell = shell(Some("s3cret name"), "/s3cret/w", Some("s3cret-program"));
     shell.last_command = Some("s3cret line".to_owned());
-    let row = ShellRow::from(shell);
+    let row = ShellRow::new(shell, Some("s3cret agent".to_owned()));
     let observed: ObservedRow = serde_json::from_value(json!({
         "id": "obs_01900000000070008000000000000001",
         "direction": "sent",

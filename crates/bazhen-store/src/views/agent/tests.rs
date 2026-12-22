@@ -327,6 +327,25 @@ fn lists_its_shells_not_closed_oldest_first_as_many_as_shown_and_counts_them() {
 }
 
 #[test]
+fn calls_each_of_its_shells_agent_what_a_row_calls_it() {
+    let f = Fixture::new("agent-shells-label");
+    let agent = f.agent(1, "p", "closed");
+    f.shell(1, &agent, "running");
+    f.shell(2, &agent, "lost");
+
+    let labels: Vec<Option<String>> = f
+        .page(&agent, 0)
+        .lists
+        .shells
+        .into_iter()
+        .map(|row| row.linked_agent_label)
+        .collect();
+
+    let own = Some("a1 (000001)".to_owned());
+    assert_eq!(labels, [own.clone(), own]);
+}
+
+#[test]
 fn cuts_a_shells_name_last_command_and_folders_as_a_list_row_does() {
     let f = Fixture::new("agent-shell-cut");
     let one = f.agent(1, "p", "running");

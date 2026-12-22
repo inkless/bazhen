@@ -65,7 +65,9 @@ impl Reads<'_> {
 
 /// `shell` as the list draws it, its text cut as [`row_text`] cuts.
 fn list_row(shell: Shell) -> ShellListRow {
-    let ShellRow { shell, label, busy } = ShellRow::from(shell);
+    let ShellRow {
+        shell, label, busy, ..
+    } = ShellRow::new(shell, None);
     ShellListRow {
         id: shell.id,
         environment_id: shell.environment_id,
