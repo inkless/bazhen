@@ -140,11 +140,11 @@ reopens every view with a new generation, and each whole body replaces what was 
 ## 4. Subjects and views
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
-`useShells()`, later `useTasks(project)`; only `useNeedsYou()`, `useShells()`,
-`useShell(id)`, `useAgent(id)` and `useKeys()`, the person's app keys, are built, and the rest are _(planned)_. Each returns an `Async`
-(§8) of a view-shaped value, with selectors for one row (`useFleetRow(id)`). A subject picks its view and args, adds the
-actions (send, interrupt, answer), joins two views where a screen shows both, and is what a story
-or a test fakes.
+`useShells()`, later `useTasks(project)`; only `useNeedsYou()`, `useShells()`, `useShell(id)`,
+`useAgent(id)`, `useFleet()`, `useTaskTitles()` and `useKeys()`, the person's app keys, are built,
+and the rest are _(planned)_. Each returns an `Async` (§8) of a view-shaped value, with selectors
+for one row (`useFleetRow(id)`). A subject picks its view and args, adds the actions (send,
+interrupt, answer), joins two views where a screen shows both, and is what a story or a test fakes.
 
 **Views only.** The app reads the daemon's views and never `/v1/state`, the whole snapshot. A
 screen lands once its view does.
