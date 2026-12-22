@@ -8,6 +8,7 @@ mod commute;
 mod config;
 #[cfg(test)]
 mod daemon;
+mod earlier_notes;
 mod events;
 pub mod fuzzed;
 mod mail;
@@ -33,6 +34,15 @@ pub use views::{
 
 use bazhen_daemon::layer::Layer;
 
+/// What the layer does as the daemon starts, before it takes any command: files the notes agents
+/// wrote before it filed each with the core, then lifts what the store was left holding stranded.
+fn at_start(
+    tx: &bazhen_daemon::layer::StartTx<'_, '_>,
+) -> Result<(), bazhen_daemon::layer::HookError> {
+    earlier_notes::file(tx)?;
+    task_lift::at_start(tx)
+}
+
 /// The work layer, as the daemon's binary hands it to the core.
 #[must_use]
 pub const fn layer() -> Layer {
@@ -44,7 +54,7 @@ pub const fn layer() -> Layer {
         events: events::EVENTS,
         attention: attention::KINDS,
         on_close: Some(task_lift::on_close),
-        at_start: Some(task_lift::at_start),
+        at_start: Some(at_start),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(roles::told),

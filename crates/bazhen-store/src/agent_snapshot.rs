@@ -112,7 +112,7 @@ const AGENT_ROWS: &str =
     "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
            a.launched_by, a.role, a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
-           a.transcript, t.restart_protocol, n.text, n.task_id, ne.ts,
+           a.transcript, t.restart_protocol, n.text, n.about, n.at,
            (SELECT ts FROM events WHERE id = (
               SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
                 AND type IN ('agent.launched', 'agent.respawn_requested',
@@ -121,9 +121,8 @@ const AGENT_ROWS: &str =
            a.permission_mode
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
-         LEFT JOIN task_notes n ON n.event_id = (
-           SELECT max(event_id) FROM task_notes WHERE agent_session_id = a.id)
-         LEFT JOIN events ne ON ne.id = n.event_id
+         LEFT JOIN agent_notes n ON n.event_id = (
+           SELECT max(event_id) FROM agent_notes WHERE agent_session_id = a.id)
          {}";
 
 /// Every agent, oldest first.

@@ -251,6 +251,23 @@ impl Daemon {
         Ok(self.route_core(layer)?.acting_for(&Caller(caller)))
     }
 
+    /// Runs the hooks of `layers` at start, as the daemon does before it takes any command, their
+    /// mail handed to the daemon's agents: a hook that fails is logged, and keeps nothing it
+    /// wrote.
+    ///
+    /// # Errors
+    ///
+    /// A layer the store wasn't opened with.
+    pub fn try_start_hooks(&self, layers: &[crate::layer::Layer]) -> Result<(), Failed> {
+        self.runtime
+            .block_on(crate::layer::at_start(
+                &self.shared.store,
+                layers,
+                self.shared.agents.as_ref(),
+            ))
+            .map_err(Failed::from)
+    }
+
     /// The handle the layer named `layer` writes through as the system, as its hooks do.
     ///
     /// # Errors

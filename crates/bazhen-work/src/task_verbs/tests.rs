@@ -77,12 +77,7 @@ impl Fixture {
     /// Runs the start hook the layer brings, as the daemon does once its store is open: none, for
     /// a layer that brings none.
     pub(super) fn started(&self) {
-        if let Some(start) = crate::layer().at_start {
-            self.runtime
-                .block_on(crate::testing::system(self).write(start))
-                .unwrap()
-                .unwrap();
-        }
+        self.try_start_hooks(&[crate::layer()]).unwrap();
     }
 
     /// An agent the human launched in `role` under `key`, running.
@@ -1278,10 +1273,9 @@ fn tells_at_start_each_agent_whose_line_an_ended_agent_s_work_ends_though_its_ne
         .unwrap()
         .unwrap();
     let told_before = bodies(&f).len();
-    let start = crate::layer().at_start.unwrap();
     let started = f
         .runtime
-        .block_on(crate::testing::system(&f).write(start))
+        .block_on(crate::testing::system(&f).write(crate::task_lift::at_start))
         .unwrap()
         .map_err(|err| err.to_string());
     let told: Vec<String> = bodies(&f).split_off(told_before);

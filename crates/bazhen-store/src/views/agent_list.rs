@@ -26,7 +26,7 @@ use crate::terminals::start_unsettled;
 /// closed.
 const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project,
        a.state, t.state, json_extract(s.activity, '$.value'),
-       json_extract(a.usage, '$.contextUsedPercent'), a.role, n.text, ne.ts,
+       json_extract(a.usage, '$.contextUsedPercent'), a.role, n.text, n.at,
        (SELECT ts FROM events WHERE id = max(
           coalesce(a.state_changed_event_id, a.created_event_id),
           coalesce((SELECT max(updated_event_id) FROM attention_items
@@ -38,9 +38,8 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
                          'agent.relaunch_requested')))
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
-     LEFT JOIN task_notes n ON n.event_id = (
-       SELECT max(event_id) FROM task_notes WHERE agent_session_id = a.id)
-     LEFT JOIN events ne ON ne.id = n.event_id
+     LEFT JOIN agent_notes n ON n.event_id = (
+       SELECT max(event_id) FROM agent_notes WHERE agent_session_id = a.id)
      {}";
 
 /// As many live agents as asked, as launched: those with an item open first, then the one whose

@@ -1317,10 +1317,10 @@ mod tests {
 
     #[test]
     fn runs_its_layers_hooks_at_start_before_starting_them() {
-        use crate::layer::{HookError, LayerTx, WorkCore};
+        use crate::layer::{HookError, StartTx, WorkCore};
         static HOOKED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
         static FIRST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        fn hooked(_: &LayerTx<'_>) -> Result<(), HookError> {
+        fn hooked(_: &StartTx<'_, '_>) -> Result<(), HookError> {
             HOOKED.set(()).map_err(|()| "run twice".into())
         }
         fn starting(_: WorkCore, _: CancellationToken, _: &TaskTracker) {

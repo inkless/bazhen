@@ -130,21 +130,16 @@ impl Fixture {
             .unwrap()
     }
 
-    /// A task, and a note on it by each of `agents` saying `text`.
+    /// A note by each of `agents` saying `text`, about a task.
     fn notes(&self, agents: &[String], text: &str) {
-        let event = self.event(0);
         let task = id("task", 1);
-        self.sql(&format!(
-            "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-               VALUES ('{task}', 't', 'b', 'open', {event}, {event})"
-        ));
         for agent in agents {
             let event = self.event(0);
             self.store
                 .db
                 .execute(
-                    "INSERT INTO task_notes (event_id, task_id, agent_session_id, text, handoff)
-                       VALUES (?1, ?2, ?3, ?4, 0)",
+                    "INSERT INTO agent_notes (event_id, agent_session_id, about, text, at)
+                       SELECT ?1, ?3, ?2, ?4, ts FROM events WHERE id = ?1",
                     (event, &task, agent, text),
                 )
                 .unwrap();
@@ -288,17 +283,11 @@ fn heads_an_agent_with_its_latest_notes_first_line_and_time_and_none_without_one
     let f = Fixture::new("agents-headline");
     let noted = f.agent(1, 1, "p", "running", 1);
     f.agent(2, 1, "p", "running", 2);
-    let task = f.event(3);
-    f.sql(&format!(
-        "INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id)
-           VALUES ('{}', 't', 'b', 'open', {task}, {task})",
-        id("task", 1)
-    ));
     for (second, text) in [(4, "older"), (5, "builder done\nand the rest")] {
         let event = f.event(second);
         f.sql(&format!(
-            "INSERT INTO task_notes (event_id, task_id, agent_session_id, text, handoff)
-               VALUES ({event}, '{}', '{noted}', '{text}', 0)",
+            "INSERT INTO agent_notes (event_id, agent_session_id, about, text, at)
+               SELECT {event}, '{noted}', '{}', '{text}', ts FROM events WHERE id = {event}",
             id("task", 1)
         ));
     }
