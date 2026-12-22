@@ -248,7 +248,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           <Button
             type="submit"
             form={`${id}-form`}
-            variant="primary"
+            variant="attention"
             isPending={pending}
             isDisabled={!canStart}
           >
