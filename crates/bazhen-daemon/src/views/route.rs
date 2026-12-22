@@ -22,7 +22,7 @@ use serde_json::Value;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::hub::{Frame, Job, Peer};
-use super::{BODY_MAX_BYTES, BuildError, Inputs, Views, build, spec};
+use super::{BODY_MAX_BYTES, BuildError, Inputs, Views, build};
 use crate::accept::Held;
 use crate::events::Streaming;
 use crate::heartbeat::{Beat, Pulse};
@@ -103,7 +103,7 @@ impl Drop for Joined<'_> {
 
 /// Serves views on a socket, sending on `sink` and hearing from `heard`, until the app goes or
 /// the daemon stops. `held` keeps the connection's place under its listener's cap and drain.
-pub(super) async fn over<E>(
+pub(crate) async fn over<E>(
     sink: impl Sink<Message>,
     heard: impl Stream<Item = Result<Message, E>>,
     how: Streaming,
@@ -220,12 +220,9 @@ async fn built_alone(job: Job, store: &Writer, watching: &Watching) {
     let lost = job.lost();
     let (store, inputs) = (store.clone(), Arc::clone(&watching.inputs));
     let made = tokio::task::spawn_blocking(move || {
-        let built = store.reader().and_then(|reader| {
-            reader.reads().as_of(|at, reads| {
-                let body = build(job.spec, reads, &inputs, &job.args, job.key.viewer);
-                (at, body)
-            })
-        });
+        let built = store
+            .reader()
+            .and_then(|reader| build(&reader, job.spec, &inputs, &job.args, job.key.viewer));
         match built {
             Ok((at, body)) => job.made(at, body),
             Err(err) => job.failed(0, BuildError::from(err)),
@@ -260,7 +257,7 @@ pub(crate) async fn one(
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
     viewer: Option<Extension<Viewer>>,
 ) -> Response {
-    let Some(spec) = spec(&name) else {
+    let Some(spec) = shared.views.spec(&name) else {
         return fail(
             StatusCode::NOT_FOUND,
             ErrorCode::NotFound,
@@ -281,11 +278,10 @@ pub(crate) async fn one(
     let viewer = class_of(viewer.as_ref().map(|Extension(viewer)| viewer));
     let (store, inputs) = (shared.store.clone(), Inputs::of(&shared));
     let built = tokio::task::spawn_blocking(move || {
-        store.reader()?.reads().as_of(|at, reads| {
-            build(spec, reads, &inputs, &args, viewer).and_then(|body| {
-                serde_json::to_vec(&ViewResponse { at, body }).map_err(|_| BuildError::Shape)
-            })
-        })
+        let (at, body) = build(&store.reader()?, spec, &inputs, &args, viewer)?;
+        Ok::<_, rusqlite::Error>(body.and_then(|body| {
+            serde_json::to_vec(&ViewResponse { at, body }).map_err(|_| BuildError::Shape)
+        }))
     })
     .await;
     match built {

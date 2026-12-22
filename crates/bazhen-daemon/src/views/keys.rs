@@ -6,7 +6,6 @@ use bazhen_protocol::views::{
     KeysLists, KeysView, ViewBody,
 };
 use bazhen_store::{Reads, ViewerClass};
-use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::{BuildError, Inputs, body_of};
 
@@ -64,23 +63,9 @@ fn view(keys: &KeysResponse) -> KeysView {
     }
 }
 
-/// `text` cut to [`ROW_TEXT_MAX_BYTES`] as JSON writes it, at a grapheme's edge, each control
-/// character a space.
+/// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`super::row_text`] cuts it.
 fn row_text(text: &str) -> String {
-    let mut cut = String::new();
-    let mut written = 0;
-    for grapheme in text.graphemes(true) {
-        let grapheme: String = grapheme
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
-        if written > ROW_TEXT_MAX_BYTES {
-            break;
-        }
-        cut.push_str(&grapheme);
-    }
-    cut
+    super::row_text(text, ROW_TEXT_MAX_BYTES)
 }
 
 #[cfg(test)]

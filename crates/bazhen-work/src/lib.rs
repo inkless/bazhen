@@ -23,6 +23,7 @@ mod tasks;
 mod telling;
 #[cfg(test)]
 mod testing;
+mod views;
 
 use bazhen_daemon::layer::Layer;
 
@@ -43,6 +44,7 @@ pub const fn layer() -> Layer {
         told: Some(roles::told),
         mail: Some(mail::word),
         waits: task_wait::WAITS,
+        views: views::VIEWS,
         ..Layer::named("work")
     }
 }

@@ -14,8 +14,10 @@ use bazhen_protocol::views::{
 use bazhen_store::ViewerClass;
 use tokio::sync::Notify;
 
-use super::{BODY_MAX_BYTES, BuildError, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, Spec, spec};
+use super::{BODY_MAX_BYTES, BuildError, CORE, SOCKET_CAP_BYTES, SOCKET_MAX_BYTES, Spec};
+use crate::layer::Layer;
 use crate::socket::{Outbox, Queued, Unsent};
+use crate::writer::Writer;
 
 /// An instance: a view by its name, its args as it reads them, and the class of its viewer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -30,7 +32,7 @@ pub(crate) struct Key {
 /// body the instance had then, for what it builds to be worked out against off the hub's lock.
 pub(crate) struct Job {
     pub(crate) key: Key,
-    pub(crate) spec: &'static Spec,
+    pub(crate) spec: Spec,
     pub(crate) args: JsonObject,
     read: u64,
     had: Option<Arc<ViewBody>>,
@@ -131,9 +133,11 @@ struct Ready {
     ops: Option<Vec<ViewOp>>,
 }
 
-/// The open views and the sockets they are sent on.
+/// The views served, the open ones and the sockets they are sent on.
 #[derive(Debug, Default)]
 pub(crate) struct Views {
+    /// The layers' views, besides the core's.
+    layers: Vec<Spec>,
     hub: StdMutex<Hub>,
 }
 
@@ -148,7 +152,7 @@ struct Hub {
 }
 
 struct Instance {
-    spec: &'static Spec,
+    spec: Spec,
     args: JsonObject,
     /// The last body sent, none until the first is built.
     body: Option<Arc<ViewBody>>,
@@ -369,6 +373,31 @@ impl From<Message> for Frame {
 }
 
 impl Views {
+    /// The core's views and those `layers` serve, read through `store`'s gates.
+    ///
+    /// # Errors
+    ///
+    /// A line naming the first view a layer names as no view of its own, or twice, or a layer the
+    /// store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        let layers = crate::layer::views(store, layers)?
+            .into_iter()
+            .map(|(view, owner)| Spec::layer(view, owner))
+            .collect();
+        Ok(Self {
+            layers,
+            hub: StdMutex::default(),
+        })
+    }
+
+    /// The view named `name`, if this daemon serves one.
+    pub(crate) fn spec(&self, name: &str) -> Option<Spec> {
+        CORE.iter()
+            .chain(&self.layers)
+            .find(|spec| spec.name == name)
+            .copied()
+    }
+
     fn hub(&self) -> MutexGuard<'_, Hub> {
         self.hub.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -423,7 +452,7 @@ impl Views {
             });
             None
         };
-        let Some(spec) = spec(name) else {
+        let Some(spec) = self.spec(name) else {
             return gone(GoneReason::UnknownView);
         };
         let Some(args) = (spec.args)(args) else {

@@ -10,9 +10,10 @@
 mod hub;
 mod keys;
 mod pass;
-mod route;
+pub(crate) mod route;
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,11 +21,12 @@ use bazhen_protocol::views::{
     AGENT_LIST, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
     ViewBody,
 };
-use bazhen_store::{Kinds, Reads, ViewError, ViewerClass};
+use bazhen_store::{Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::Notify;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 pub(crate) use hub::Views;
 pub(crate) use pass::follow;
@@ -32,6 +34,7 @@ pub(crate) use route::{one, socket};
 
 use crate::attention::Inbox;
 use crate::keys::Keys;
+use crate::layer::{LayerView, ViewReads};
 use crate::routes::Shared;
 
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
@@ -42,6 +45,10 @@ const BODY_MAX_BYTES: usize = 1 << 20;
 /// subscription is sent the whole view it is owed once the socket drains under half of it, and
 /// while it owes one, no more than half of it of `changes` is queued.
 const SOCKET_CAP_BYTES: usize = 256 << 10;
+
+/// What a layer's view's body is held to at its largest, as JSON writes it: half the socket's cap,
+/// under which a socket that owes it the whole view sends it as soon as it drains.
+pub const VIEW_BUDGET_BYTES: usize = SOCKET_CAP_BYTES / 2;
 
 /// What a socket may hold written and not yet sent at all: a frame that would take it past this
 /// closes the socket, its queue dropped. A whole view is queued only under the cap, so an app
@@ -55,13 +62,47 @@ const PASS_EVERY: Duration = Duration::from_millis(50);
 const TICK: Duration = Duration::from_secs(30);
 
 /// A view the daemon serves: its name, how it reads its args, and its builder.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Spec {
     pub(crate) name: &'static str,
     /// The args as the view reads them, each it takes named, so two that read alike are one
     /// instance; none for args it doesn't take.
     args: fn(&JsonObject) -> Option<JsonObject>,
-    build: fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<ViewBody, BuildError>,
+    build: Build,
+}
+
+/// A core view's builder, given its args as it reads them and its viewer's class.
+type CoreBuild = fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<ViewBody, BuildError>;
+
+/// How a view is built: by the core, from what it reads of the store and its inputs, or by a
+/// layer, from what the layer owns alone.
+#[derive(Debug, Clone, Copy)]
+enum Build {
+    Core(CoreBuild),
+    Layer(
+        fn(ViewReads<'_, '_>, &JsonObject) -> Result<Value, ViewError>,
+        Owner,
+    ),
+}
+
+impl Spec {
+    /// A layer's `view`, read through the gate of what `owner` owns.
+    fn layer(view: LayerView, owner: Owner) -> Self {
+        Self {
+            name: view.name,
+            args: view.args,
+            build: Build::Layer(view.build, owner),
+        }
+    }
+
+    /// The core's builder of the view, which a pass runs with the core's others in one read;
+    /// none for a layer's.
+    const fn core(&self) -> Option<CoreBuild> {
+        match self.build {
+            Build::Core(build) => Some(build),
+            Build::Layer(..) => None,
+        }
+    }
 }
 
 /// The core's views.
@@ -69,24 +110,19 @@ const CORE: &[Spec] = &[
     Spec {
         name: NEEDS_YOU,
         args: canonical::<NeedsYouArgs>,
-        build: needs_you,
+        build: Build::Core(needs_you),
     },
     Spec {
         name: KEYS,
         args: canonical::<KeysArgs>,
-        build: keys::build,
+        build: Build::Core(keys::build),
     },
     Spec {
         name: AGENT_LIST,
         args: canonical::<AgentListArgs>,
-        build: agent_list,
+        build: Build::Core(agent_list),
     },
 ];
-
-/// The view named `name`, if this daemon serves one.
-pub(crate) fn spec(name: &str) -> Option<&'static Spec> {
-    CORE.iter().find(|spec| spec.name == name)
-}
 
 /// What a builder reads besides the store: what the hooks hold for each open item, the event
 /// types the store's events may have, and the human's key bindings.
@@ -127,6 +163,10 @@ pub(crate) enum BuildError {
     Args,
     #[error("the view's builder ended")]
     Ended,
+    /// A layer's builder panicked: in a build that unwinds, only its instance closes; the
+    /// daemon as it ships aborts on a panic, so a builder must not panic.
+    #[error("the layer's builder panicked")]
+    Panicked,
 }
 
 impl From<rusqlite::Error> for BuildError {
@@ -135,20 +175,34 @@ impl From<rusqlite::Error> for BuildError {
     }
 }
 
-/// `spec`'s body with `args`, for `viewer`, read through `reads`.
+/// `spec`'s body with `args`, for `viewer`, read in one transaction of `reader`'s, with the event
+/// it is as of: a core view's through the core's reads, a layer's through its gate.
 fn build(
-    spec: &Spec,
-    reads: Reads<'_>,
+    reader: &Reader,
+    spec: Spec,
     inputs: &Inputs,
     args: &JsonObject,
     viewer: ViewerClass,
-) -> Result<ViewBody, BuildError> {
-    (spec.build)(reads, inputs, args, viewer)
+) -> rusqlite::Result<(u64, Result<ViewBody, BuildError>)> {
+    match spec.build {
+        Build::Core(core) => reader
+            .reads()
+            .as_of(|at, reads| (at, core(reads, inputs, args, viewer))),
+        Build::Layer(layered, owner) => reader.gated(owner, |gated| {
+            let at = gated.reads().latest_event_id()?;
+            let built = catch_unwind(AssertUnwindSafe(|| layered(ViewReads::new(gated), args)));
+            let body = built
+                .map_err(|_| BuildError::Panicked)
+                .and_then(|built| built.map_err(BuildError::Store))
+                .and_then(|body| body_of(&body));
+            Ok((at, body))
+        })?,
+    }
 }
 
 /// `args` as `A` reads them and writes them back, every field named; none for args it refuses or
 /// one it doesn't take.
-fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
+pub(crate) fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonObject> {
     let read = serde_json::from_value::<A>(Value::Object(args.clone())).ok()?;
     let Ok(Value::Object(canonical)) = serde_json::to_value(read) else {
         return None;
@@ -156,6 +210,26 @@ fn canonical<A: DeserializeOwned + Serialize>(args: &JsonObject) -> Option<JsonO
     args.keys()
         .all(|name| canonical.contains_key(name))
         .then_some(canonical)
+}
+
+/// `text` cut to `max_bytes` as JSON writes it, at a grapheme's edge, each control character a
+/// space: text one row of a view shows, which may be anything a person or an agent wrote.
+#[must_use]
+pub fn row_text(text: &str, max_bytes: usize) -> String {
+    let mut cut = String::new();
+    let mut written = 0;
+    for grapheme in text.graphemes(true) {
+        let grapheme: String = grapheme
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        written += grapheme.len() + grapheme.matches(['"', '\\']).count();
+        if written > max_bytes {
+            break;
+        }
+        cut.push_str(&grapheme);
+    }
+    cut
 }
 
 /// `view`, a view's typed body, as the body the frames carry.
