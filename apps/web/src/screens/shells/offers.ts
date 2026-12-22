@@ -3,6 +3,7 @@ import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import {
+  type HowOpened,
   type SeenShell,
   type ShellActions,
   useCloseTimes,
@@ -19,19 +20,33 @@ export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label"> & SeenSh
 /** Says Try again found the shell no longer as the person saw it, so nothing was opened. */
 const CHANGED = Symbol("changed");
 
-/** The folder to try `shell` again in, if it is still the failed shell the person saw. */
-async function folderToRetry(actions: ShellActions, shell: OfferedShell): Promise<string> {
+/**
+ * How to open `shell` again, if it is still the failed shell the person saw: beside its agent if it
+ * has one, whose folder the daemon takes, or in its own folder.
+ */
+async function howToRetry(actions: ShellActions, shell: OfferedShell): Promise<HowOpened> {
   const read = await actions.read(shell.id);
   const facts = { ...read, needsRestart: read.needsRestart !== null };
   const { offers } = shellStanding(facts, Date.now());
   if (read.generation !== shell.generation || !offers.includes("try-again")) throw CHANGED;
-  return read.cwd;
+  const { linkedAgentId, theme, cwd } = read;
+  return linkedAgentId === null ? { cwd } : { linkedAgentId, theme };
 }
 
-/** Asks the daemon for `offer` on `shell`. */
-async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer, key: string) {
+/** Shows a shell's own page, unless the person has moved on since this was called. */
+function toItsPage() {
   const go = navigateFromHere();
-  const goTo = (id: string) => go({ name: "shell", id });
+  return (id: string) => go({ name: "shell", id });
+}
+
+/** Asks the daemon for `offer` on `shell`, and hands `replaced` the shell opened in its place. */
+async function ask(
+  actions: ShellActions,
+  shell: OfferedShell,
+  offer: ShellOffer,
+  key: string,
+  replaced: (id: string) => void,
+) {
   switch (offer) {
     case "force-close":
       return actions.close(shell, key);
@@ -40,10 +55,10 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
       return actions.close(shell, key, { force: shell.state === "closing" });
     case "restart":
     case "restart-and-type":
-      return goTo(await actions.restart(shell, key, offer === "restart-and-type"));
+      return replaced(await actions.restart(shell, key, offer === "restart-and-type"));
     case "try-again":
       // Never a row's folder: a list may cut it, which would name another folder.
-      return goTo(await actions.open(key, await folderToRetry(actions, shell)));
+      return replaced(await actions.open(key, await howToRetry(actions, shell)));
   }
 }
 
@@ -55,9 +70,9 @@ const unconfirmed = (error: unknown) => refusalOf(error).code === "server_unconf
  * gives the shells with an action pending, when this page sent each close, and what to call on a
  * press. A refusal is said in a toast that stays until it is tried again, under the same key, or
  * its shell goes while this is drawn: one refused after the person has left its page is still
- * theirs to read.
+ * theirs to read. A shell opened in another's place goes to `onReplaced`, or its page is shown.
  */
-export function useOffers(shells: readonly OfferedShell[]) {
+export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: string) => void) {
   const actions = useShellActions();
   const { show, close } = useToast();
   const { tries, take, land, drop } = useShellTries();
@@ -79,7 +94,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
       if (before !== undefined) close(before);
       // Kept from the send, as the shell reads as closing before its close is answered.
       if (offer === "force-close") keep(id, Date.now(), CLOSES_WITHIN_MS);
-      ask(actions, shell, offer, key).then(
+      ask(actions, shell, offer, key, onReplaced ?? toItsPage()).then(
         () => {
           land(id);
           // The failed one goes only once there is another, so a refusal loses nothing.
@@ -117,7 +132,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
         },
       );
     },
-    [actions, show, close, keep, forget, take, land, drop],
+    [actions, show, close, keep, forget, take, land, drop, onReplaced],
   );
 
   const pending = new Set(

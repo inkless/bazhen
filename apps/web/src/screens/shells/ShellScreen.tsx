@@ -1,50 +1,13 @@
-import { Button } from "@bazhen/web-ui/Button.tsx";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { Terminal } from "../../terminal/Terminal.tsx";
 import { TerminalHead } from "../terminal-head/TerminalHead.tsx";
-import { type OpenShell, type ShellNoticeWords, hasTerminal, shellNotice } from "./notice.ts";
+import { type OpenShell, hasTerminal, shellNotice } from "./notice.ts";
+import { ShellNotice } from "./ShellNotice.tsx";
 import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 import "./shell-screen.css";
-
-type OfferProps = {
-  offers: readonly ShellOffer[];
-  /** An action on it is on its way, so another can't be sent. */
-  pending: boolean;
-  onOffer: (offer: ShellOffer) => void;
-};
-
-/** Reads out its title alone: a countdown in its text would be read at every second. */
-const ShellNotice = ({
-  words: { tone, title, text, command },
-  offers,
-  pending,
-  onOffer,
-}: OfferProps & { words: ShellNoticeWords }) => (
-  <div className="shell-notice" data-tone={tone}>
-    <p>
-      <strong>{title}</strong> {text}
-      {command !== undefined && <code>{command}</code>}
-    </p>
-    {offers.length > 0 && (
-      <div className="shell-notice-offers">
-        {offers.map((offer, i) => (
-          <Button
-            key={offer}
-            size="sm"
-            variant={i === 0 ? "primary" : "secondary"}
-            isDisabled={pending}
-            onPress={() => onOffer(offer)}
-          >
-            {OFFER_LABELS[offer]}
-          </Button>
-        ))}
-      </div>
-    )}
-  </div>
-);
 
 export type ShellScreenProps = {
   /** Null once it is closed, or for an address that names none. */
@@ -83,9 +46,11 @@ export function ShellScreen({ shell, now, closedAt, pending = false, onOffer }: 
       {words !== null && (
         <ShellNotice
           words={words}
-          offers={offers}
+          acts={offers.map((offer) => ({
+            label: OFFER_LABELS[offer],
+            onPress: () => onOffer(shell.id, offer),
+          }))}
           pending={pending}
-          onOffer={(offer) => onOffer(shell.id, offer)}
         />
       )}
     </>

@@ -42,11 +42,15 @@ const shell = (state: OfferedShell["state"]): OfferedShell => ({
 });
 
 /** The offers of one shell, over a client that answers as `answer` says. */
-function offering(row: OfferedShell, answer: (path: string) => unknown = done) {
+function offering(
+  row: OfferedShell,
+  answer: (path: string) => unknown = done,
+  onReplaced?: (id: string) => void,
+) {
   const page = mount(answer);
   const seen: ReturnType<typeof useOffers>[] = [];
   const Probe = ({ rows }: { rows: readonly OfferedShell[] }) => {
-    seen.push(useOffers(rows));
+    seen.push(useOffers(rows, onReplaced));
     return null;
   };
   const show = (rows: readonly OfferedShell[]) => page.render(createElement(Probe, { rows }));
@@ -139,6 +143,27 @@ describe("useOffers", () => {
       ["/v1/shells/s1/close", { generation: 3 }],
     ]);
   });
+
+  it("tries a shell opened beside an agent again beside it, in its theme", async () => {
+    const linkedAgentId = wireId("agent", 1);
+    const read = shellRead({ linkedAgentId, theme: "light" });
+    const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
+    await press("try-again");
+    expect(posts()[0]?.slice(0, 2)).toEqual(["/v1/shells", { linkedAgentId, theme: "light" }]);
+  });
+
+  it.each([
+    ["restart", "lost", [done()]],
+    ["try-again", "failed", [shellRead(), done(), done()]],
+  ] as const)(
+    "hands on the shell %s opens, and stays where it is",
+    async (offer, state, replies) => {
+      const replaced: string[] = [];
+      const { press } = offering(shell(state), answers(...replies), (id) => replaced.push(id));
+      await press(offer);
+      expect([replaced, window.location.pathname]).toEqual([[NEW], "/"]);
+    },
+  );
 
   it("is pending from Try again until the shell opens, and takes no second press", async () => {
     const read = Promise.withResolvers<unknown>();
