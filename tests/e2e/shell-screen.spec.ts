@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, terminalGrid, test } from "./page.ts";
@@ -169,6 +169,89 @@ test("looking at, clicking and focusing a shell another view drives leave it dri
   await expect.poll(() => program.received(since)).toMatch(new RegExp(`${hex("y")}$`));
   expect(program.received(since).split(hex("x"))).toHaveLength(2);
   expect(sent().filter((type) => type === "engage")).toHaveLength(1);
+});
+
+/** Opens the shell on a phone, whose swipes stop where the finger lifts, and says what it sends. */
+async function phoneView(browser: Browser, id: string) {
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  const phone = await context.newPage();
+  const sent = watchSent(phone);
+  await phone.goto(appPage(`/shells/${id}`));
+  const cdp = await context.newCDPSession(phone);
+  const swipe = async (dx: number, dy: number) => {
+    const box = await well(phone).boundingBox();
+    const at = (part: number) => ({
+      x: (box?.x ?? 0) + (box?.width ?? 0) / 2 + dx * part,
+      y: (box?.y ?? 0) + (box?.height ?? 0) / 2 + dy * part,
+    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(-0.5)] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(0.5)] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  return { phone, sent, swipe };
+}
+
+/** The edges of the terminal's grid that its well shows. */
+const edgesInView = (page: Page) =>
+  page.evaluate<string[]>(`(() => {
+    const box = document.querySelector(".terminal-host").getBoundingClientRect();
+    const grid = document.querySelector(".xterm-screen").getBoundingClientRect();
+    return [
+      grid.top >= box.top && "top",
+      grid.left >= box.left && "left",
+      grid.bottom <= box.bottom && "bottom",
+      grid.right <= box.right && "right",
+    ].filter(Boolean);
+  })()`);
+
+/** Swipes over all of a grid larger than the phone, which shows two of its edges at a time. */
+async function swipeToEachCorner({
+  phone,
+  swipe,
+}: Awaited<ReturnType<typeof phoneView>>): Promise<void> {
+  const edgesAfter = (dx: number, dy: number) => async () => {
+    await swipe(dx, dy);
+    return edgesInView(phone);
+  };
+  await expect.poll(edgesAfter(-300, -300)).toEqual(["bottom", "right"]);
+  await expect.poll(edgesAfter(300, 0)).toEqual(["left", "bottom"]);
+  await expect.poll(edgesAfter(0, 300)).toEqual(["top", "left"]);
+  await expect.poll(edgesAfter(-300, 0)).toEqual(["top", "right"]);
+}
+
+const DESKTOP = { width: 1400, height: 1200 };
+
+test("a phone shows all of a shell a desktop drives, scaled and swiped over, and takes it to its own size only by typing", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const program = await probe(page);
+  const grid = await terminalGrid(page, program.id);
+  const view = await phoneView(browser, program.id);
+  const { phone, sent } = view;
+  await expect.poll(() => screen(phone, program.id)).toContain("key-probe ready");
+  await expect(phone.locator(".terminal-head-driven")).toHaveText(DRIVEN);
+  await expect(size(phone)).toContainText("scaled");
+  await swipeToEachCorner(view);
+  expect(sent()).toEqual(["hello"]);
+  expect(await terminalGrid(phone, program.id)).toBe(grid);
+  expect(await terminalGrid(page, program.id)).toBe(grid);
+
+  await input(phone).focus();
+  await phone.keyboard.press("x");
+  await expect(size(phone)).toContainText("this window");
+  await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
+  expect(await terminalGrid(phone, program.id)).not.toBe(grid);
+  await expect
+    .poll(() => terminalGrid(page, program.id))
+    .toBe(await terminalGrid(phone, program.id));
+  await phone.context().close();
 });
 
 test("a shell's page that lost its stream reattaches, and the next key typed reaches the program", async ({
