@@ -40,7 +40,7 @@ fn tinted(styled: &str, rgb: &str) -> bool {
 fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_known_to_doctor() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
-    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let daemon = Daemon::codex_on_new_home(&model, "").unwrap();
     let run = || -> Res<_> {
         let dark = daemon.launch_codex("codex", None)?;
         let light = daemon.launch_agent_with(json!({
@@ -79,6 +79,7 @@ fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_kno
                 .map(|a| (a.harness, a.external_ref.map(|r| r.kind)))?,
             daemon.codex_dir().join(".tmp/plugins.sync.lock").exists(),
             doctor.pointer("/codex/toolCalls").cloned(),
+            daemon.codex_installed_its_server(),
         ))
     };
     assert_eq!(
@@ -87,9 +88,11 @@ fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_kno
             (true, TuiTheme::Light, true),
             (HarnessId::Codex, Some(ExternalRefKind::CodexThread)),
             false,
-            Some(json!("marked"))
+            Some(json!("marked")),
+            true
         ),
         "told and drawn light when launched light, dark otherwise; bound to a Codex thread; no \
-         curated plugins synced; doctor knowing Codex's app-server"
+         curated plugins synced; doctor knowing Codex's app-server, which \
+         Codex installed on the new home"
     );
 }
