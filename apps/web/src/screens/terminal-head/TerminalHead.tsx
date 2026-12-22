@@ -18,9 +18,8 @@ export type TerminalHeadProps = {
 export const TerminalHead = ({ lamp, word, name, subtitle, driven = null }: TerminalHeadProps) => (
   <header className="terminal-head">
     <Lamp state={lamp} />
-    <h1 className="terminal-head-name">
+    <h1 className="terminal-head-name" aria-label={`${name}, ${word}`}>
       {name}
-      <span className="visually-hidden">{`, ${word}`}</span>
     </h1>
     <p className="terminal-head-sub" title={subtitle}>
       {subtitle}

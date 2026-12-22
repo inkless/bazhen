@@ -15,26 +15,28 @@ const attribute = (markup: string, name: string) =>
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-/** The line's button's accessible name: its `aria-label`, which outranks its text, or its text. */
+/** The line's button's label, which is its accessible name, and the text it shows. */
 function named(line: FleetLine, taskTitle?: string) {
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() => root.render(createElement(AgentLine, { line, taskTitle, delta: "12s" })));
   const button = container.querySelector("button");
-  const name = button?.getAttribute("aria-label") ?? button?.textContent;
+  const said = [button?.getAttribute("aria-label"), button?.textContent];
   act(() => root.unmount());
-  return name;
+  return said;
 }
 
 describe("AgentLine", () => {
   it("is named by the task it shows, then the agent and the word its lamp says", () => {
-    expect(named(fleetLine("lark-3"), TASK)).toBe(
-      "Sync conflicts resolve without a reload, lark-3, working",
-    );
+    const [label, shown] = named(fleetLine("lark-3"), TASK);
+    expect([label, shown]).toEqual([`${TASK}, lark-3, working`, TASK]);
+    expect(label?.startsWith(String(shown))).toBe(true);
   });
 
   it("is named by the agent and the word alone when the work layer gives it no task", () => {
-    expect(named(fleetLine("lark-3"))).toBe("lark-3, working");
+    const [label, shown] = named(fleetLine("lark-3"));
+    expect([label, shown]).toEqual(["lark-3, working", "lark-3"]);
+    expect(label?.startsWith(String(shown))).toBe(true);
   });
 
   it("is described by its headline, then its context in words", () => {

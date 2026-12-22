@@ -21,8 +21,8 @@ export type AgentLineProps = {
 
 /**
  * One agent in the fleet, at a glance: its lamp, what it works on, how long since it last said
- * something new, its headline, and how full its context is. Its button holds only the title it
- * shows, and the agent and its state in words, so what a speech user reads off the line names it;
+ * something new, its headline, and how full its context is. Its button's label is the title it
+ * shows, then the agent and its state in words, so what a speech user reads off the line names it;
  * the button stretches over the whole line, and the headline and context are its description. The
  * context in words is hidden, as the meter is named on its own; a description still reads it.
  */
@@ -60,11 +60,11 @@ export const AgentLine = memo(function AgentLine({
           tabIndex={tabStop ? 0 : -1}
           {...(tabStop ? RAIL_STOP : {})}
           aria-current={current ? "page" : undefined}
+          aria-label={[task ?? line.label, ...said].join(", ")}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
           onClick={() => onOpen?.(line.id)}
         >
           <span className="agent-line-title">{task ?? line.label}</span>
-          <span className="visually-hidden">{`, ${said.join(", ")}`}</span>
         </button>
         <span className="agent-line-delta">{delta}</span>
       </span>

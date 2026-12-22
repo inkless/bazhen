@@ -33,9 +33,12 @@ export const ShellLine = memo(function ShellLine({
     <>
       <div className="shell-line">
         <Lamp state={lamp} />
-        <RouteLink to={{ name: "shell", id: shell.id }} className="shell-line-open">
+        <RouteLink
+          to={{ name: "shell", id: shell.id }}
+          className="shell-line-open"
+          label={`${shell.label}, ${word}`}
+        >
           <span id={id}>{shell.label}</span>
-          <span className="visually-hidden">{`, ${word}`}</span>
         </RouteLink>
         {shell.openedAt !== null && (
           <span className="shell-line-age">{since(shell.openedAt, now)}</span>

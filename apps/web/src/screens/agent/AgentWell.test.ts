@@ -11,7 +11,7 @@ afterEach(clear);
 describe("AgentHead", () => {
   it("says the agent's state in words beside its name, as its lamp only draws it", () => {
     const head = draw(AgentHead, { agent: agentSummary({ needsYou: true }) }).box;
-    expect(head.querySelector("h1")?.textContent).toBe("lark-3, needs you");
+    expect(head.querySelector("h1")?.getAttribute("aria-label")).toBe("lark-3, needs you");
   });
 
   it("says who drives the terminal only when another view does", () => {
@@ -32,7 +32,7 @@ describe("AgentWell", () => {
       terminal: { id: "term_1", generation: 3 },
     }).box.querySelector('[data-terminal="light"]');
     expect([
-      well?.querySelector("h1")?.textContent,
+      well?.querySelector("h1")?.getAttribute("aria-label"),
       well?.querySelector(".agent-well-title")?.textContent,
     ]).toEqual(["lark-3, lost", "Lost its terminal."]);
   });

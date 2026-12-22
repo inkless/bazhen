@@ -40,7 +40,8 @@ function draw(shells: ShellLineRow[], over: Partial<ShellListProps> = {}) {
     const init = { bubbles: true, pointerType: "mouse", relatedTarget: document.body };
     act(() => void container.firstElementChild?.dispatchEvent(new PointerEvent(type, init)));
   };
-  const names = () => [...container.querySelectorAll(".shell-line-open")].map((e) => e.textContent);
+  const names = () =>
+    [...container.querySelectorAll(".shell-line-open")].map((e) => e.getAttribute("aria-label"));
   const press = (label: string) =>
     act(() =>
       [...container.querySelectorAll("button")].find((b) => b.textContent === label)?.click(),
@@ -87,10 +88,13 @@ describe("ShellList", () => {
   it("links each shell to its page, named by its label and how it stands", () => {
     const { container } = draw([shellRow("s 1", { label: "api · vite", busy: true })]);
     const link = container.querySelector("a");
-    expect([link?.getAttribute("href"), link?.textContent]).toEqual([
+    const label = link?.getAttribute("aria-label");
+    expect([link?.getAttribute("href"), label, link?.textContent]).toEqual([
       "/shells/s%201",
       "api · vite, running",
+      "api · vite",
     ]);
+    expect(label?.startsWith(String(link?.textContent))).toBe(true);
   });
 
   it("counts the standalone shells alone", () => {
@@ -126,7 +130,7 @@ describe("ShellList", () => {
     const { container } = draw([shellRow("a", hung), shellRow("b", hung)], {
       closedAt: new Map([["a", NOW]]),
     });
-    expect([...container.querySelectorAll("a")].map((a) => a.textContent)).toEqual([
+    expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("aria-label"))).toEqual([
       "larkspur, closing",
       "larkspur, failed to start",
     ]);

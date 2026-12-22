@@ -30,9 +30,10 @@ const LOST = openShell({ id: "s1", state: "lost" });
 describe("ShellScreen", () => {
   it("names the shell and how it stands, and says whose it is and where", () => {
     const { container } = draw(LOST);
-    expect(
-      ["h1", ".terminal-head-sub"].map((part) => container.querySelector(part)?.textContent),
-    ).toEqual(["larkspur, lost", "Standalone shell · /home/dev/src/larkspur"]);
+    expect([
+      container.querySelector("h1")?.getAttribute("aria-label"),
+      container.querySelector(".terminal-head-sub")?.textContent,
+    ]).toEqual(["larkspur, lost", "Standalone shell · /home/dev/src/larkspur"]);
   });
 
   it("asks for what is pressed, of this shell", () => {

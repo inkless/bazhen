@@ -78,7 +78,7 @@ describe("RailFleet", () => {
     act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), wireAgent(2)])));
     await press("lark-2");
     const marked = [...element.querySelectorAll('[aria-current="page"]')];
-    expect([window.location.pathname, marked.map((e) => e.textContent)]).toEqual([
+    expect([window.location.pathname, marked.map((e) => e.getAttribute("aria-label"))]).toEqual([
       `/agents/${wireId("agent", 2)}`,
       ["lark-2, working"],
     ]);
