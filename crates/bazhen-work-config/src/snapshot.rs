@@ -54,11 +54,11 @@ impl Snapshot {
     }
 
     /// The prompt an agent launched in `role` starts with: the fleet's alone for none, or for a
-    /// role no file defines now.
+    /// role no file defines now and that wasn't renamed.
     #[must_use]
     pub fn launch_prompt(&self, role: Option<&Role>) -> String {
         let fleet = self.fleet.render(&[]);
-        match role.and_then(|role| self.book.get(role)) {
+        match role.and_then(|role| self.book.held(role)) {
             None => fleet,
             Some(definition) => self.role.render(&[
                 ("fleet", &fleet),

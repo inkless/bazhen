@@ -47,10 +47,10 @@ proptest! {
     }
 
     #[test]
-    fn resolves_any_role_files_to_a_book_with_no_grant_undefined_and_no_way_back(
+    fn resolves_any_role_files_to_a_book_with_no_grant_undefined_and_no_way_back_but_a_built_in_s_own(
         grants in prop::collection::vec(prop::collection::vec(0..7_usize, 0..3), 0..6),
     ) {
-        const KEYS: [&str; 7] = ["coordinator", "lead", "worker", "reviewer", "a", "b", "ghost"];
+        const KEYS: [&str; 7] = ["manager", "lead", "worker", "reviewer", "a", "b", "ghost"];
         let user: Vec<UserRole> = grants
             .iter()
             .enumerate()
@@ -64,7 +64,7 @@ proptest! {
         for role in book.roles() {
             prop_assert!(role.grants.iter().all(|g| book.get(g).is_some()));
             if role.source == RoleSource::User {
-                prop_assert!(!reaches(&book, &role.key));
+                prop_assert!(!reaches(&book, &role.key, role.key.as_str() == "lead"));
             }
         }
         let skipped: BTreeSet<&str> = problems.iter().map(|p| p.file.as_str()).collect();
@@ -88,8 +88,8 @@ fn role(key: &str, grants: Vec<Role>) -> RoleDefinition {
 fn builtins() -> Vec<RoleDefinition> {
     let parse = |k: &str| Role::parse(k).unwrap_or_default();
     [
-        ("coordinator", vec![parse("lead"), parse("worker")]),
-        ("lead", vec![parse("worker")]),
+        ("manager", vec![parse("lead"), parse("worker")]),
+        ("lead", vec![parse("lead"), parse("worker")]),
         ("worker", vec![]),
         ("reviewer", vec![]),
     ]
@@ -101,13 +101,17 @@ fn builtins() -> Vec<RoleDefinition> {
     .collect()
 }
 
-/// Whether `key` can be granted back through the roles it grants.
-fn reaches(book: &RoleBook, key: &Role) -> bool {
+/// Whether `key` can be granted back through the roles it grants, leaving out its own grant of
+/// itself when it `may_grant_itself`.
+fn reaches(book: &RoleBook, key: &Role, may_grant_itself: bool) -> bool {
     let mut seen = BTreeSet::new();
     let mut frontier = vec![key.clone()];
     while let Some(at) = frontier.pop() {
         for granted in book.rules(&at).grants {
             if granted == key {
+                if may_grant_itself && at == *key {
+                    continue;
+                }
                 return true;
             }
             if seen.insert(granted.as_str().to_owned()) {

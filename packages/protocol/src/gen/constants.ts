@@ -3,7 +3,7 @@
 
 export const AGENT_NAME_MAX = 40;
 
-export const BUILTIN_ROLES = ["coordinator","lead","worker","reviewer"] as const;
+export const BUILTIN_ROLES = ["lead","worker","reviewer"] as const;
 
 export const EVENT_FRAME_MAX_BYTES = 1024;
 

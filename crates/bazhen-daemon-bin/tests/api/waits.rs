@@ -12,9 +12,9 @@ use crate::support::{Daemon, Res, printed_after};
 /// How a run of the CLI exited.
 type Code = Option<i32>;
 
-/// The message the coordinator sends the worker: its id, once the send has exited 0.
-fn sent(daemon: &Daemon, coordinator: &str, worker: &str, body: &str) -> Res<String> {
-    let ran = daemon.as_agent(coordinator, &["agents", "send", worker, body])?;
+/// The message the lead sends the worker: its id, once the send has exited 0.
+fn sent(daemon: &Daemon, lead: &str, worker: &str, body: &str) -> Res<String> {
+    let ran = daemon.as_agent(lead, &["agents", "send", worker, body])?;
     if ran.code != Some(0) {
         return Err(format!("the send exited {:?}: {}", ran.code, ran.out()).into());
     }
@@ -31,18 +31,11 @@ fn message(daemon: &Daemon, id: &str) -> Res<Option<(MailboxState, String)>> {
         .map(|m| (m.state, m.agent_id.to_string())))
 }
 
-/// The coordinator's wait on the worker going idle, once sent mail: its code, whether it said
+/// The lead's wait on the worker going idle, once sent mail: its code, whether it said
 /// so, and the mail's state as it woke.
-fn idle(
-    daemon: &Daemon,
-    coordinator: &str,
-    worker: &str,
-) -> Res<(Code, bool, Option<MailboxState>)> {
-    let id = sent(daemon, coordinator, worker, "Rebase.")?;
-    let waited = daemon.as_agent(
-        coordinator,
-        &["agents", "wait", worker, "idle", "--timeout", "25"],
-    )?;
+fn idle(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, bool, Option<MailboxState>)> {
+    let id = sent(daemon, lead, worker, "Rebase.")?;
+    let waited = daemon.as_agent(lead, &["agents", "wait", worker, "idle", "--timeout", "25"])?;
     Ok((
         waited.code,
         waited.out().contains(&format!("({worker}) is idle")),
@@ -50,12 +43,12 @@ fn idle(
     ))
 }
 
-/// The coordinator's waits on a subtask it delegated to the worker: one that times out while it
+/// The lead's waits on a subtask it delegated to the worker: one that times out while it
 /// is open, the worker's `done`, and one that wakes on it.
-fn task_done(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(Code, Code, Code, bool)> {
-    let task = daemon.task("task", coordinator, "coordinator")?;
+fn task_done(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, Code, Code, bool)> {
+    let task = daemon.task("task", lead, "lead")?;
     let delegated = daemon.as_agent(
-        coordinator,
+        lead,
         &[
             "tasks",
             "delegate",
@@ -71,7 +64,7 @@ fn task_done(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(Code, Cod
     let subtask = printed_after(&delegated.out(), "delegated ")?;
     let wait_done = |timeout: &str| {
         daemon.as_agent(
-            coordinator,
+            lead,
             &["tasks", "wait", &subtask, "done", "--timeout", timeout],
         )
     };
@@ -91,12 +84,12 @@ fn task_done(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(Code, Cod
     })
 }
 
-/// The coordinator's send with `--reply`, which the worker's turn answers: its code, and whom
+/// The lead's send with `--reply`, which the worker's turn answers: its code, and whom
 /// the reply is for.
-fn reply(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(Code, Option<String>)> {
-    let answer = format!("[[fake:bash:bazhen agents send {coordinator} Rebased]]");
+fn reply(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, Option<String>)> {
+    let answer = format!("[[fake:bash:bazhen agents send {lead} Rebased]]");
     let asked = daemon.as_agent(
-        coordinator,
+        lead,
         &[
             "agents",
             "send",
@@ -111,10 +104,10 @@ fn reply(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(Code, Option<
     Ok((asked.code, message(daemon, &id)?.map(|m| m.1)))
 }
 
-/// A wait on a reply to the coordinator's message, by the worker and by the human: their
+/// A wait on a reply to the lead's message, by the worker and by the human: their
 /// statuses.
-fn reply_waits(daemon: &Daemon, coordinator: &str, worker: &str) -> Res<(u16, u16)> {
-    let id = sent(daemon, coordinator, worker, "Thanks.")?;
+fn reply_waits(daemon: &Daemon, lead: &str, worker: &str) -> Res<(u16, u16)> {
+    let id = sent(daemon, lead, worker, "Thanks.")?;
     let body = json!({ "condition": { "on": "reply", "messageId": id }, "timeoutMs": 1000 });
     let token = daemon.token_of(worker)?;
     let as_worker = daemon.call_with(
@@ -134,24 +127,24 @@ fn wakes_on_an_agent_idle_past_its_mail_a_delegated_task_done_and_a_reply_from_i
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
     let run = || -> Res<_> {
-        let coordinator = daemon.launch_up("coordinator")?.agent_id.to_string();
+        let lead = daemon.launch_up("lead")?.agent_id.to_string();
         let worker = daemon.launch_up("worker")?.agent_id.to_string();
         Ok((
-            idle(&daemon, &coordinator, &worker)?,
-            task_done(&daemon, &coordinator, &worker)?,
-            reply(&daemon, &coordinator, &worker)?,
-            reply_waits(&daemon, &coordinator, &worker)?,
-            coordinator,
+            idle(&daemon, &lead, &worker)?,
+            task_done(&daemon, &lead, &worker)?,
+            reply(&daemon, &lead, &worker)?,
+            reply_waits(&daemon, &lead, &worker)?,
+            lead,
         ))
     };
-    let (idle, task, reply, refused, coordinator) = daemon.explained(run()).unwrap();
+    let (idle, task, reply, refused, lead) = daemon.explained(run()).unwrap();
     assert_eq!(
         (idle, task, reply, refused),
         (
             // Idle before the message arrived would be the turn before it.
             (Some(0), true, Some(MailboxState::Delivered)),
             (Some(5), Some(0), Some(0), true),
-            (Some(0), Some(coordinator)),
+            (Some(0), Some(lead)),
             (403, 403)
         ),
         "the idle wait past delivery, the task wait open then done, the reply's receiver, and a \

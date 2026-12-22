@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 use crate::role_file::{FILE_MAX, RoleSource, parse_role};
 use crate::roles::{Skipped, UserRole, resolve_roles};
 use bazhen_client::{Unread, errno_name, read_regular};
+use bazhen_core::roles::RoleBook;
 use bazhen_protocol::roles::{RoleDefinition, RoleProblem};
 
 use crate::builtin;
@@ -104,7 +105,7 @@ impl Config {
     ) -> Snapshot {
         let mut found = Vec::new();
         let book = self.read_roles(state, roles, &mut found);
-        let mut notices = Vec::new();
+        let mut notices = replaced(&book);
         let [fleet, role, role_mail, agent_mail] =
             Kind::ALL.map(|kind| self.read_prompt(state, kind, prompts, &mut found, &mut notices));
         if let Err(error) = prompts {
@@ -133,7 +134,7 @@ impl Config {
             tracing::warn!(file = %file, kind, "bazhen: a configuration file has a problem");
         }
         for RoleProblem { file, .. } in &notices {
-            tracing::info!(file = %file, "bazhen: a prompt leaves out a placeholder");
+            tracing::info!(file = %file, "bazhen: a configuration file has a notice");
         }
         Snapshot {
             book,
@@ -360,4 +361,20 @@ fn listing(dir: &Path) -> Result<Listing, String> {
         .collect::<Vec<_>>()
         .join("\n");
     Ok(Listing { files, signature })
+}
+
+/// A notice of each role file whose key Bazhen renamed: the file stands, but what Bazhen did
+/// under that key, such as granting for a task's owner, it does under the new one.
+fn replaced(book: &RoleBook) -> Vec<RoleProblem> {
+    builtin::renames()
+        .into_iter()
+        .filter(|(old, _)| book.get(old).is_some())
+        .map(|(old, now)| RoleProblem {
+            file: format!("{ROLES}/{old}.md"),
+            problem: format!(
+                "Bazhen's own {old} is now {now}; this file is used as written, but an agent \
+                 that owns a task grants what {now} grants: to limit that, write {ROLES}/{now}.md"
+            ),
+        })
+        .collect()
 }

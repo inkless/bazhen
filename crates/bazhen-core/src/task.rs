@@ -113,7 +113,7 @@ fn conflict(message: impl Into<String>) -> TaskRefused {
 }
 
 /// The role an agent that owns a task grants as, without holding it.
-const OWNER_GRANTS_AS: &str = "coordinator";
+const OWNER_GRANTS_AS: &str = "lead";
 
 /// Whether `caller` is the task's agent owner, with the authority owning it gives.
 fn owns(view: &TaskView, caller: Caller<'_>) -> bool {
@@ -121,7 +121,7 @@ fn owns(view: &TaskView, caller: Caller<'_>) -> bool {
 }
 
 /// The assignment a caller grants from on a task, or `None` for the human. The agent that created
-/// the task grants as its coordinator would, without holding the role.
+/// the task grants as its lead would, without holding the role.
 ///
 /// # Errors
 ///
@@ -150,9 +150,7 @@ pub fn granting_assignment<'v>(
     if owns(view, caller) {
         return Ok(None);
     }
-    Err(forbidden(
-        "only the task's coordinator, lead or owner can assign it",
-    ))
+    Err(forbidden("only the task's lead or owner can assign it"))
 }
 
 /// Checks that `caller` may hand the role on from the open task, and returns what it grants from.
@@ -166,7 +164,6 @@ fn check_hand_on<'v>(
         return Err(conflict(format!("the task is {}", view.state.as_str())));
     }
     let from = granting_assignment(view, caller, roles)?;
-    // Only the human makes a coordinator, unless a user's own role file says otherwise.
     let grantable = match (caller, from) {
         (None, _) => roles.get(role).is_some(),
         (Some(_), Some(from)) => roles.rules(&from.role).grants.contains(role),
@@ -229,7 +226,7 @@ pub fn check_grant(
     if let Some(holder) = view
         .active
         .iter()
-        .find(|a| limits.single_per_task && a.role.as_str() == key)
+        .find(|a| limits.single_per_task && roles.holds(&a.role, role))
     {
         return Err(conflict(format!(
             "{} is already the task's {key}",
@@ -249,8 +246,8 @@ pub fn check_grant(
 }
 
 /// Checks that `caller` may take the assignment away: the human, the task's owner, or an agent
-/// the assignment was granted under, however far up: a coordinator reaches the workers its leads
-/// granted. `granters` are the agents of the assignment's ancestors, nearest first.
+/// the assignment was granted under, however far up: a lead reaches the workers granted by the
+/// leads under it. `granters` are the agents of the assignment's ancestors, nearest first.
 ///
 /// # Errors
 ///
@@ -288,7 +285,7 @@ pub enum Finish<'v> {
     Assignment(&'v ActiveAssignment),
 }
 
-/// What `caller` finishing the task does. The human, its owner, its coordinator or its lead
+/// What `caller` finishing the task does. The human, its owner or its lead
 /// finishes the task, except that only the human cancels a task the human owns; a worker's
 /// `done` completes only its own assignment, since others may still be working on the task. A
 /// task with open subtasks finishes only when told to cancel them with it
@@ -326,7 +323,7 @@ pub fn check_finish<'v>(
         return match mine.first() {
             Some(&own) if outcome == TaskOutcome::Done => Ok(Finish::Assignment(own)),
             _ => Err(forbidden(format!(
-                "only its owner, coordinator, lead or the human can mark the task {}",
+                "only its owner, lead or the human can mark the task {}",
                 outcome.as_str()
             ))),
         };

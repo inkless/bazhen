@@ -66,13 +66,13 @@ describe("the task list", () => {
     expect(shape(taskTree(state))).toEqual([id(2)]);
   });
 
-  it("names who is on a task now, coordinator first, and not who was", () => {
+  it("names who is on a task now, its lead first, and not who was", () => {
     const state = snapshot(
       [task(1)],
-      [on(1, OTHER, "worker"), on(1, AGENT, "coordinator"), on(1, OTHER, "lead", "ended")],
+      [on(1, OTHER, "worker"), on(1, AGENT, "lead"), on(1, OTHER, "lead", "ended")],
     );
     expect(holdersOf(state, id(1)).map((h) => [h.agentId, h.role, h.label])).toEqual([
-      [AGENT, "coordinator", `agent ${AGENT.slice(-6)}`],
+      [AGENT, "lead", `agent ${AGENT.slice(-6)}`],
       [OTHER, "worker", `agent ${OTHER.slice(-6)}`],
     ]);
   });

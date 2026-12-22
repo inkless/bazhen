@@ -6,6 +6,7 @@
 //! The recursive walks end because a parent id only ever names a row that exists when its child
 //! is written, and never changes after: no chain of parents can loop.
 
+use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{ActiveAssignment, TaskView};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
@@ -77,6 +78,13 @@ struct StrandedRow {
 #[derive(Deserialize)]
 struct AgentRow {
     agent: AgentId,
+}
+
+/// An agent on a task: its role, or none for the task's owner.
+#[derive(Deserialize)]
+struct StandingRow {
+    agent: AgentId,
+    role: Option<Role>,
 }
 
 #[derive(Deserialize)]
@@ -253,28 +261,37 @@ impl TaskReads<'_, '_> {
         Ok(u64::try_from(count).unwrap_or(0))
     }
 
-    /// The agents with standing on a task or any task above it: each one's owner, coordinator
-    /// and lead. Delegating to one of them would hand work back up.
+    /// The agents with standing on a task or any task above it: each one's owner,
+    /// and whoever holds a role on it that grants anything. Delegating to one of them would hand work back up.
     ///
     /// # Errors
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn above_on_tree(self, task: &TaskId) -> Result<Vec<AgentId>, TaskReadError> {
-        let rows: Vec<AgentRow> = rows(
+    pub(crate) fn above_on_tree(
+        self,
+        task: &TaskId,
+        book: &RoleBook,
+    ) -> Result<Vec<AgentId>, TaskReadError> {
+        let rows: Vec<StandingRow> = rows(
             self.0,
             "WITH RECURSIVE work_up (id, parent) AS (
                SELECT id, parent_task_id FROM tasks WHERE id = ?
                UNION ALL
                SELECT t.id, t.parent_task_id FROM tasks t JOIN work_up ON t.id = work_up.parent
              )
-             SELECT owner_agent_id AS agent FROM tasks WHERE id IN (SELECT id FROM work_up)
+             SELECT owner_agent_id AS agent, NULL AS role FROM tasks WHERE id IN (SELECT id FROM work_up)
                AND owner_agent_id IS NOT NULL
              UNION
-             SELECT agent_session_id FROM assignments WHERE task_id IN (SELECT id FROM work_up)
-               AND state = 'active' AND role IN ('coordinator', 'lead')",
+             SELECT agent_session_id, role FROM assignments
+               WHERE task_id IN (SELECT id FROM work_up) AND state = 'active'",
             [task.as_str()],
         )?;
-        Ok(rows.into_iter().map(|r| r.agent).collect())
+        let stands = |r: &StandingRow| {
+            r.role
+                .as_ref()
+                .is_none_or(|role| !book.rules(role).grants.is_empty())
+        };
+        Ok(rows.into_iter().filter(stands).map(|r| r.agent).collect())
     }
 
     /// The agents assignment `assignment` was granted under, nearest first, up through every

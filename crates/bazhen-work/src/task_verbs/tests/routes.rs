@@ -365,7 +365,6 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
             200,
             true,
             vec![
-                json!("coordinator"),
                 json!("lead"),
                 json!("worker"),
                 json!("reviewer"),
@@ -464,6 +463,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     assert_eq!(
         [
             send(&f, &socket, "POST", "/v1/roles/juggler/agents", Some(&ask)),
+            send(
+                &f,
+                &socket,
+                "POST",
+                "/v1/roles/coordinator/agents",
+                Some(&ask)
+            ),
             send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&named)),
         ],
         [
@@ -472,6 +478,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 refusal(
                     "invalid_request",
                     "no role is defined as juggler: bazhen roles lists them"
+                )
+            ),
+            (
+                400,
+                refusal(
+                    "invalid_request",
+                    "the role coordinator is now lead: name lead instead"
                 )
             ),
             (

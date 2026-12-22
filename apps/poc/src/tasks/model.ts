@@ -29,7 +29,7 @@ const roleOrder = (role: Role) => {
   return i === -1 ? BUILTIN_ROLES.length : i;
 };
 
-/** A task's active assignments, coordinator first, each with its agent's label. */
+/** A task's active assignments, leads first, each with its agent's label. */
 export function holdersOf(state: StateSnapshot, taskId: string): Holder[] {
   return state.assignments
     .filter((a) => a.taskId === taskId && a.state === "active")
