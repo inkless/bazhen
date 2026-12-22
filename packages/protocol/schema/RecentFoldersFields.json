@@ -1,0 +1,23 @@
+{
+  "$id": "RecentFoldersFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "folderCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tooLongCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "folderCount",
+    "tooLongCount"
+  ],
+  "type": "object"
+}

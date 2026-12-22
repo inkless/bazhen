@@ -23,6 +23,7 @@ use crate::notices::NoticeDevice;
 
 mod agent;
 mod agent_list;
+mod recent_folders;
 mod shell;
 mod shell_list;
 
@@ -40,6 +41,10 @@ mod keys;
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields,
     KeysLists, KeysView,
+};
+pub use recent_folders::{
+    FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,
+    RecentFoldersFields, RecentFoldersLists, RecentFoldersView,
 };
 pub use shell::{SHELL, ShellArgs, ShellPage, ShellPageFields, ShellPageLists};
 pub use shell_list::{

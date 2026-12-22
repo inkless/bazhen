@@ -1,0 +1,15 @@
+{
+  "$id": "RecentFoldersArgs",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "shown": {
+      "default": 20,
+      "format": "uint32",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer",
+      "x-bazhen-check": "listStep"
+    }
+  },
+  "type": "object"
+}

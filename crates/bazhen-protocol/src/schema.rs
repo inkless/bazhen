@@ -47,8 +47,9 @@ use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView,
-    ShellPage, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse,
+    ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame, ViewResponse,
+    ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 
@@ -180,12 +181,27 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<UnassignTaskRequest>(),
         generator.subschema_for::<UnlinkShellRequest>(),
+        generator.subschema_for::<WaitMessagesRequest>(),
+        generator.subschema_for::<WaitMessagesResponse>(),
+        generator.subschema_for::<WaitRequest>(),
+        generator.subschema_for::<WaitResponse>(),
+    ];
+    let views = view_messages(generator);
+    add_definitions(generator);
+    names(&[messages.as_slice(), views.as_slice()].concat())
+}
+
+/// Adds the views' messages: each view's args and body, and the frames that carry them.
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 17] {
+    [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
         generator.subschema_for::<AgentListArgs>(),
         generator.subschema_for::<AgentListView>(),
         generator.subschema_for::<KeysArgs>(),
         generator.subschema_for::<KeysView>(),
+        generator.subschema_for::<RecentFoldersArgs>(),
+        generator.subschema_for::<RecentFoldersView>(),
         generator.subschema_for::<ShellArgs>(),
         generator.subschema_for::<ShellPage>(),
         generator.subschema_for::<ShellListArgs>(),
@@ -195,13 +211,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<ViewClientFrame>(),
         generator.subschema_for::<ViewResponse>(),
         generator.subschema_for::<ViewServerFrame>(),
-        generator.subschema_for::<WaitMessagesRequest>(),
-        generator.subschema_for::<WaitMessagesResponse>(),
-        generator.subschema_for::<WaitRequest>(),
-        generator.subschema_for::<WaitResponse>(),
-    ];
-    add_definitions(generator);
-    names(&messages)
+    ]
 }
 
 /// The name of the definition each of `schemas` refers to, as `subschema_for` gives a named type,

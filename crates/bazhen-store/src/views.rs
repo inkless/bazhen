@@ -6,6 +6,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 pub(crate) mod agent;
 pub(crate) mod agent_list;
 pub(crate) mod needs_you;
+pub(crate) mod recent_folders;
 pub(crate) mod shell;
 pub(crate) mod shell_list;
 

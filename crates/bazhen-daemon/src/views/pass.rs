@@ -624,7 +624,10 @@ mod tests {
                 .zip(&renamed)
                 .map(|(old, new)| bazhen_protocol::views::diff(old, new))
                 .collect();
-            hides_the_secret(&built, &["shellCount", "observedCount", "\"live\": 1", "\"shell\""]);
+            hides_the_secret(
+                &built,
+                &["shellCount", "observedCount", "\"live\": 1", "\"shell\""],
+            );
             hides_the_secret(&ops, &["Put"]);
             let mut kept = None;
             once(&views, views.jobs(), &f.store, &inputs, &mut kept).await;
@@ -635,7 +638,8 @@ mod tests {
                             "UPDATE terminals SET name = 's3cret again'
                                WHERE id = 'term_01900000000070008000000000000001';
                              UPDATE attention_items SET summary = 's3cret again';
-                             UPDATE agent_sessions SET name = 's3cret again' WHERE name = 's3cret';",
+                             UPDATE agent_sessions SET name = 's3cret again', cwd = '/s3cret again'
+                               WHERE name = 's3cret';",
                         )
                     })
                 })
@@ -651,7 +655,11 @@ mod tests {
                 .zip(&names)
                 .flat_map(|(sub, name)| {
                     let rowless = ROWLESS.contains(name);
-                    let sent: &[&str] = if rowless { &["view"] } else { &["changes", "view"] };
+                    let sent: &[&str] = if rowless {
+                        &["view"]
+                    } else {
+                        &["changes", "view"]
+                    };
                     sent.iter()
                         .map(move |sent| (sub, (*sent).to_owned(), !rowless))
                 })

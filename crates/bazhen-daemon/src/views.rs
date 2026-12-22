@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU,
-    NeedsYouArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs, ViewBody,
+    NeedsYouArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs,
+    ViewBody,
 };
 use bazhen_store::{AgentSources, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -136,6 +137,11 @@ const CORE: &[Spec] = &[
         name: SHELL,
         args: canonical::<ShellArgs>,
         build: Build::Core(shell),
+    },
+    Spec {
+        name: RECENT_FOLDERS,
+        args: canonical::<RecentFoldersArgs>,
+        build: Build::Core(recent_folders),
     },
 ];
 
@@ -350,6 +356,17 @@ fn shell_list(
         .map_err(|_| BuildError::Args)?;
     let snapshot = crate::routes::snapshot_view(&inputs.host, inputs.shells.as_deref());
     body_of(&reads.shell_list(args, &snapshot)?)
+}
+
+fn recent_folders(
+    reads: Reads<'_>,
+    _: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<RecentFoldersArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    body_of(&reads.recent_folders(args)?)
 }
 
 fn shell(
