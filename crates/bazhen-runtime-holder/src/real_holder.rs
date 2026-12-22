@@ -628,7 +628,7 @@ fn confirms_a_resize_by_the_size_the_readers_holder_reports() {
             rows: 30.try_into().unwrap(),
         };
         attached.stream.resize(asked).await.unwrap();
-        assert_eq!(attached.stream.size(), asked);
+        assert_eq!(attached.stream.size(), (asked, 1));
         let mut resized = Vec::new();
         while let Some(event) = attached.events.try_recv() {
             if let StreamEvent::Resized(size) = event {
