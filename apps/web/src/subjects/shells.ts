@@ -5,6 +5,7 @@ import {
   ShellListRow,
   ShellRow,
   type ViewBody,
+  ViewResponse,
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
@@ -103,12 +104,19 @@ export function useCloseTimes() {
   return { closedAt, keep: closeTimes.keep, forget: closeTimes.forget };
 }
 
+/** The folder in a read of the `shell` view, which has it whole where a list may not. */
+const folderRead = {
+  parse: (data: unknown) => ShellRow.parse(ViewResponse.parse(data).body.lists.shell?.[0]).cwd,
+};
+
 /**
  * What the person can do to shells. Each posts once under the key given, which a try again gives
  * again so it can't happen twice, and rejects with a ProblemError; the view says what came of it.
  */
 export interface ShellActions {
   newKey(): string;
+  /** The folder a shell was opened in, whole; rejects once it is closed. */
+  folderOf(id: string): Promise<string>;
   /** Opens a standalone shell in `cwd`, or in the home folder, and gives its id. */
   open(key: string, cwd?: string): Promise<string>;
   /** Closes a shell; one with a program running that wasn't confirmed is refused as `busy`. */
@@ -130,6 +138,7 @@ export function useShellActions(): ShellActions {
       `/v1/shells/${encodeURIComponent(id)}/${verb}`;
     return {
       newKey: () => client.newKey(),
+      folderOf: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, folderRead),
       open: (key, cwd) => post("/v1/shells", cwd === undefined ? {} : { cwd }, key),
       close: async (shell, key, { force = false, confirmed = null } = {}) => {
         const body = {

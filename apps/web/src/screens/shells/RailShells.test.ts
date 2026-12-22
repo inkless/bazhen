@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { RailShells } from "./RailShells.tsx";
-import { NOW, shellsBody as body, wireId, wireShell as wire } from "./shells.fixture.ts";
+import { NOW, shellRead, shellsBody as body, wireId, wireShell as wire } from "./shells.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -53,6 +53,16 @@ describe("RailShells", () => {
       ["/v1/shells"],
       `/shells/${wireId("term", 9)}`,
     ]);
+  });
+
+  it("tries a failed shell again in its whole folder, not its row's cut one", async () => {
+    const whole = `/srv/${"deep/".repeat(60)}larkspur`;
+    const opened = { eventIds: [], terminalId: wireId("term", 9) };
+    const replies = [shellRead({ cwd: whole }), opened, opened];
+    const { fake, sub, press, posts } = rail(() => replies.shift());
+    act(() => fake.view(sub(1), body([wire(1, { state: "failed", cwd: whole.slice(0, 200) })])));
+    await press("Try again");
+    expect(posts()[0]?.body).toEqual({ cwd: whole });
   });
 
   it("says why no shell was opened, and lets it be asked again", async () => {

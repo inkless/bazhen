@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type OfferedShell, useOffers } from "./offers.ts";
-import { shellRow } from "./shells.fixture.ts";
+import { shellRead, shellRow } from "./shells.fixture.ts";
 import type { ShellOffer } from "./standing.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -44,10 +44,16 @@ function offering(row: OfferedShell, answer: (path: string) => unknown = done) {
   const press = (offer: ShellOffer) => act(async () => seen.at(-1)?.onOffer("s1", offer));
   const posts = () =>
     page.fake.sent.flatMap((s) => (s.type === "act" ? [[s.path, s.body, s.key]] : []));
+  /** Each read and action, in the order sent. */
+  const sent = () =>
+    page.fake.sent.flatMap((s) =>
+      s.type === "get" || s.type === "act" ? [`${s.type} ${s.path}`] : [],
+    );
   return {
     show,
     press,
     posts,
+    sent,
     pending: () => seen.at(-1)?.pending.has("s1"),
     last: () => seen.at(-1),
   };
@@ -95,13 +101,56 @@ describe("useOffers", () => {
 
   it("dismisses a failed shell only once another is open in its folder", async () => {
     const opened = Promise.withResolvers<unknown>();
-    const { press, posts } = offering(shell("failed"), answers(opened.promise, done()));
+    const read = shellRead({ cwd: "/srv" });
+    const { press, posts } = offering(shell("failed"), answers(read, opened.promise, done()));
     await press("try-again");
     const before = posts().map(([path, body]) => [path, body]);
     await act(async () => opened.resolve(done()));
     expect([before, posts().map(([path]) => path)]).toEqual([
       [["/v1/shells", { cwd: "/srv" }]],
       ["/v1/shells", "/v1/shells/s1/close"],
+    ]);
+  });
+
+  it("opens in the folder the daemon holds, and dismisses the generation the person saw", async () => {
+    const read = shellRead({ cwd: "/srv/whole", generation: 4 });
+    const { press, posts } = offering(shell("failed"), answers(read, done(), done()));
+    await press("try-again");
+    expect(posts().map(([path, body]) => [path, body])).toEqual([
+      ["/v1/shells", { cwd: "/srv/whole" }],
+      ["/v1/shells/s1/close", { generation: 3 }],
+    ]);
+  });
+
+  it("is pending from Try again until the shell opens, and takes no second press", async () => {
+    const read = Promise.withResolvers<unknown>();
+    const opened = Promise.withResolvers<unknown>();
+    const replies = answers(read.promise, opened.promise, done());
+    const { press, sent, pending } = offering(shell("failed"), replies);
+    await press("try-again");
+    await press("try-again");
+    const reading = [pending(), sent().length];
+    await act(async () => read.resolve(shellRead()));
+    await press("try-again");
+    expect([reading, pending(), sent()]).toEqual([
+      [true, 1],
+      true,
+      ["get /v1/views/shell?id=s1", "act /v1/shells"],
+    ]);
+  });
+
+  it.each([
+    ["is refused", () => refused("not_found", "The shell is gone.")],
+    ["holds no shell", () => ({ at: 1, body: { fields: {}, lists: { shell: [] } } })],
+  ])("opens nothing when the folder's read %s, and tries under the same key", async (_, failed) => {
+    const replies = [failed, () => shellRead(), done, done];
+    const { press, posts } = offering(shell("failed"), () => replies.shift()?.());
+    await press("try-again");
+    const before = [posts().length, toasts()];
+    await retry();
+    expect([before, posts()[0]?.[2]]).toEqual([
+      [0, [expect.stringContaining("Try again didn't go through for larkspur.")]],
+      "key-1",
     ]);
   });
 

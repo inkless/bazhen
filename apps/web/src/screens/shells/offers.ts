@@ -13,7 +13,7 @@ import type { ShellLineRow } from "./folders.ts";
 import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer } from "./standing.ts";
 
 /** A shell, listed or open, as its offers act on it. */
-export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label" | "cwd"> & SeenShell;
+export type OfferedShell = Pick<ShellLineRow, "id" | "state" | "label"> & SeenShell;
 
 /** Asks the daemon for `offer` on `shell`. */
 async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer, key: string) {
@@ -29,8 +29,8 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
     case "restart-and-type":
       return goTo(await actions.restart(shell, key, offer === "restart-and-type"));
     case "try-again":
-      // Only the open shell's page offers this: its folder is whole, where a list row's may not be.
-      return goTo(await actions.open(key, shell.cwd));
+      // Never a row's folder: a list may cut it, which would name another folder.
+      return goTo(await actions.open(key, await actions.folderOf(shell.id)));
   }
 }
 

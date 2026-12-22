@@ -115,3 +115,6 @@ export const shellBody = (n: number, over: Partial<ShellRow> = {}): ViewBody => 
     ],
   },
 });
+
+/** What a read of the view of one shell answers. */
+export const shellRead = (over: Partial<ShellRow> = {}) => ({ at: 1, body: shellBody(1, over) });
