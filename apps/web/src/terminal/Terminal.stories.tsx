@@ -96,6 +96,11 @@ export const WatchingLarger = () => (
   <Shown scene={{ screen: WIDE, grid: { cols: 120, rows: 30 }, drivenFrom: "Desktop" }} />
 );
 
+/** The same grid once the view that drove it has gone: it keeps its size, and nobody is named. */
+export const WatchingUndriven = () => (
+  <Shown scene={{ screen: WIDE, grid: { cols: 120, rows: 30 }, drivenFrom: null }} />
+);
+
 export const Reconnecting = () => <Shown scene={{ screen: SCREEN, after: "lost" }} />;
 
 export const Ended = () => <Shown scene={{ screen: SCREEN, after: { type: "closed" } }} />;
