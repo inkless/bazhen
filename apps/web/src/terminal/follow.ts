@@ -26,6 +26,7 @@ interface Followed {
       readonly baseY: number;
       readonly cursorY: number;
     };
+    readonly normal: { readonly baseY: number };
   };
   registerMarker(cursorYOffset: number): Marker | undefined;
   onScroll(run: () => void): Disposable;
@@ -38,7 +39,15 @@ export function watchFollow(term: Followed, changed: (now: Follow) => void): () 
   let last = FOLLOWING;
   /** On the first line of the live screen as the view left it: xterm.js moves it as lines trim. */
   let left: Marker | undefined;
+  /** The lines resizes have moved into the scrollback since, less those moved out. */
+  let moved = 0;
+  let behind = 0;
 
+  const count = () => {
+    // Trimmed away, so all that is left of the history came in since.
+    if (left === undefined || left.isDisposed) return term.buffer.normal.baseY;
+    return Math.max(0, term.buffer.normal.baseY - left.line - moved);
+  };
   const look = (): Follow => {
     const buffer = term.buffer.active;
     // The alternate screen has no scrollback; the normal one keeps its place under it.
@@ -46,12 +55,13 @@ export function watchFollow(term: Followed, changed: (now: Follow) => void): () 
     if (buffer.viewportY >= buffer.baseY) {
       left?.dispose();
       left = undefined;
+      moved = 0;
+      behind = 0;
       return FOLLOWING;
     }
     left ??= term.registerMarker(-buffer.cursorY);
-    // Trimmed away, so all that is left of the history came in since.
-    const from = left === undefined || left.isDisposed ? 0 : left.line;
-    return { following: false, behind: Math.max(0, buffer.baseY - from) };
+    behind = count();
+    return { following: false, behind };
   };
   const tell = (now: Follow) => {
     if (now.following === last.following && now.behind === last.behind) return;
@@ -66,7 +76,11 @@ export function watchFollow(term: Followed, changed: (now: Follow) => void): () 
       if (now.following !== last.following) tell(now);
     }),
     term.onWriteParsed(() => tell(look())),
-    term.onResize(() => tell(look())),
+    term.onResize(() => {
+      // The normal screen's lines move even while a program is on the alternate one.
+      if (left?.isDisposed === false) moved = term.buffer.normal.baseY - left.line - behind;
+      tell(look());
+    }),
   ];
   return () => {
     for (const watch of watches) watch.dispose();

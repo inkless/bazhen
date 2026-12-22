@@ -104,6 +104,11 @@ const HISTORY = Array.from({ length: 200 }, (_, n) => `line ${n + 1}`).join("\r\
 function History({ back = false }: { back?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const [theme, setTheme] = useState<TuiTheme>("dark");
+  // A browser test changes the theme under a view that is open.
+  useEffect(() => {
+    Reflect.set(globalThis, "storyTheme", setTheme);
+  }, []);
   useEffect(() => {
     let scrolled = false;
     const timer = setInterval(() => {
@@ -129,7 +134,7 @@ function History({ back = false }: { back?: boolean }) {
   }, [back]);
   return (
     <div ref={box} aria-busy={!ready}>
-      <Shown scene={{ screen: HISTORY }} />
+      <Shown scene={{ screen: HISTORY }} theme={theme} />
     </div>
   );
 }

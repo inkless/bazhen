@@ -42,7 +42,10 @@ const OPENING: View = {
 
 /** A terminal's live screen, which fills its parent. Typing in it takes it over; looking doesn't. */
 export const Terminal = (props: TerminalProps) => (
-  <TerminalView key={`${props.terminalId}:${props.generation}`} {...props} />
+  <TerminalView
+    key={`${props.terminalId}:${props.generation}:${props.kind}:${props.theme}`}
+    {...props}
+  />
 );
 
 function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {

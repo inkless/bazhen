@@ -88,6 +88,31 @@ describe("whether a view follows its terminal's output", () => {
     ]);
   });
 
+  it("counts no line a resize moves in or out of the scrollback", async () => {
+    const { term, print, told } = await view(20);
+    term.scrollLines(-5);
+    await print(1);
+    await settle();
+    term.resize(20, ROWS - 2);
+    term.resize(20, ROWS + 2);
+    await print(1);
+    await settle();
+    expect(told.slice(1)).toEqual([
+      { following: false, behind: 1 },
+      { following: false, behind: 2 },
+    ]);
+  });
+
+  it("counts none a resize moves while a program is on the alternate screen", async () => {
+    const { term, write, told } = await view(20);
+    term.scrollLines(-5);
+    await write("\u001b[?1049h");
+    term.resize(20, ROWS - 2);
+    await write("\u001b[?1049l");
+    await settle();
+    expect(told.at(-1)).toEqual({ following: false, behind: 0 });
+  });
+
   it("says nothing once stopped", async () => {
     const { term, told, stop } = await view(20);
     stop();

@@ -1075,3 +1075,15 @@ test("a flick stops where the finger lifts when the system asks for less motion"
   await expect.poll(() => terminalTop(page)).toBeLessThan(live);
   await context.close();
 });
+
+test("a terminal scrolled back holds no place once its theme changes, which opens it anew", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--scrolled-back", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect(terminal.getByText("Position held")).toBeVisible();
+  await read(page, "globalThis.storyTheme('light')");
+  await expect(terminal).toHaveAttribute("data-terminal", "light");
+  await expect(terminal.getByText("Position held")).toHaveCount(0);
+  await expect(terminal.getByRole("button", { name: "Back to live ↓" })).toHaveCount(0);
+});
