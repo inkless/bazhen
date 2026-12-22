@@ -63,7 +63,10 @@ export function attachSight(
     return measured;
   };
   const pans = () => watched !== null && overflows(host);
+  /** Where the person panned to, which the browser forgets of a box off the page. */
+  let hand = { left: 0, top: 0 };
   const look = () => {
+    if (host.clientWidth === 0) return;
     const clipped = overflows(host);
     if (watched === null || !clipped) byHand = false;
     const now = { scaled: term.options.fontSize !== font, clipped, byHand };
@@ -76,6 +79,7 @@ export function attachSight(
   const toCursor = () => {
     look();
     const { cursorX, cursorY, viewportY, baseY } = term.buffer.active;
+    if (host.clientWidth === 0) return;
     if (watched === null || byHand || !last.clipped || viewportY < baseY) return;
     const { width, height } = cell();
     const grid = screen.getBoundingClientRect();
@@ -127,11 +131,17 @@ export function attachSight(
     pans,
     pannedByHand(): void {
       byHand = true;
+      hand = { left: host.scrollLeft, top: host.scrollTop };
       look();
     },
     followCursor(): void {
       byHand = false;
       toCursor();
+    },
+    /** The host is back on the page. */
+    shown(): void {
+      draw();
+      if (byHand) host.scrollTo(hand);
     },
     detach(): void {
       resized.disconnect();

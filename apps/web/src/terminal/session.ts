@@ -61,6 +61,8 @@ export interface Session {
   /** Draws in another terminal set, on the same stream. */
   paint(theme: TuiTheme): void;
   focus(): void;
+  /** Whether it is on the page: only then does it hold a WebGL context, which a page has few of. */
+  shown(now: boolean): void;
   close(): void;
 }
 
@@ -90,7 +92,7 @@ export function openSession(
   term.unicode.activeVersion = "11";
   term.open(host);
   notAFormField(term);
-  loadRenderer(term);
+  let dropRenderer = loadRenderer(term);
   swallowAnswered(term.parser);
   const screen = host.querySelector<HTMLElement>(".xterm-screen") ?? host;
   const releaseInput = keepInputAtCursor(term, screen, watchSize);
@@ -206,6 +208,8 @@ export function openSession(
   );
 
   const refit = () => {
+    // Off the page, so it has no room to pass on.
+    if (host.clientWidth === 0) return;
     sight.draw();
     const size = measure();
     if (size === null) return;
@@ -236,6 +240,7 @@ export function openSession(
     typed.dispose();
     binary.dispose();
     stream.close();
+    dropRenderer();
     term.element?.remove();
     // xterm.js goes on parsing what it was given on a later timer: it is disposed after the last.
     term.write("", () => term.dispose());
@@ -250,6 +255,12 @@ export function openSession(
       term.options.theme = terminalTheme(next);
     },
     focus: () => term.focus(),
+    shown(now) {
+      scroll.stopGlide();
+      dropRenderer();
+      dropRenderer = now ? loadRenderer(term) : () => {};
+      if (now) sight.shown();
+    },
     close,
   };
 }
@@ -285,16 +296,29 @@ const isTouch = () => matchMedia("(pointer: coarse)").matches;
 /**
  * WebGL where it draws correctly, xterm.js's DOM renderer otherwise. Under phone emulation WebGL
  * drew every glyph about twice too large while the DOM renderer was right, so a touch-first
- * device gets the DOM renderer.
+ * device gets the DOM renderer. Returns what gives the context up.
  */
-function loadRenderer(term: Xterm): void {
-  if (isTouch()) return;
+function loadRenderer(term: Xterm): () => void {
+  if (isTouch()) return () => {};
   try {
     const webgl = new WebglAddon();
-    webgl.onContextLoss(() => webgl.dispose());
+    let held = true;
+    const drop = () => {
+      if (!held) return;
+      held = false;
+      const canvases =
+        term.element?.querySelectorAll<HTMLCanvasElement>(".xterm-screen > canvas") ?? [];
+      const contexts = Array.from(canvases, (canvas) => canvas.getContext("webgl2"));
+      webgl.dispose();
+      // The addon leaves its context to the garbage collector, and it counts until then.
+      for (const gl of contexts) gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+    webgl.onContextLoss(drop);
     term.loadAddon(webgl);
+    return drop;
   } catch {
     // No WebGL in this browser: the DOM renderer is already drawing.
+    return () => {};
   }
 }
 
