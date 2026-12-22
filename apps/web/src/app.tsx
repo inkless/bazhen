@@ -10,7 +10,9 @@ import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
+import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
+import { createCloseTimes } from "./store/close-times.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
@@ -41,7 +43,10 @@ const SCREENS: Screens = {
     centre: (route) => route.name === "agent" && <AgentScreen key={route.id} id={route.id} />,
     details: (route) => route.name === "agent" && <AgentPanel key={route.id} id={route.id} />,
   },
-  shell: { centre: (route) => route.name === "shell" && <ShellPage id={route.id} /> },
+  shell: {
+    centre: (route) => route.name === "shell" && <ShellPage id={route.id} />,
+    details: (route) => route.name === "shell" && <ShellPageDetails id={route.id} />,
+  },
   tasks: notYet("Tasks"),
   task: notYet("Tasks"),
   settings: notYet("Settings"),
@@ -59,7 +64,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
-  const stores: Stores = { client, views, connection, log };
+  const stores: Stores = { client, views, connection, closeTimes: createCloseTimes(), log };
   const Root = ({ children }: { children?: ReactNode }) => (
     <HostContext value={host}>
       <StoresContext value={stores}>

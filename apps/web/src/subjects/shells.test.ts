@@ -111,7 +111,7 @@ describe("useShellActions", () => {
     const opened = await actions?.open("k1");
     await actions?.open("k2", "/srv");
     await actions?.close(shell, "k3");
-    await actions?.close(shell, "k4", true);
+    await actions?.close(shell, "k4", { force: true });
     const restarted = await actions?.restart(shell, "k5");
     await actions?.restart(shell, "k6", true);
     expect([opened, restarted, fake.sent.filter((s) => s.type === "act")]).toEqual([
@@ -125,6 +125,21 @@ describe("useShellActions", () => {
         { type: "act", path: path("restart"), body: { generation: 3 }, key: "k5" },
         { type: "act", path: path("restart"), body: { generation: 3, retype: true }, key: "k6" },
       ],
+    ]);
+  });
+
+  it("names the program a close may end, and gives a shell a name or takes it away", async () => {
+    const { fake, seen } = mount<ShellActions>(useShellActions);
+    const [actions] = seen;
+    const shell = { id: "term/1", generation: 3 };
+    await actions?.close(shell, "k1", { confirmed: "vim" });
+    await actions?.rename(shell, "k2", "api");
+    await actions?.rename(shell, "k3", null);
+    const confirmed = { generation: 3, confirmedProgram: "vim" };
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      { type: "act", path: path("close"), body: confirmed, key: "k1" },
+      { type: "act", path: path("rename"), body: { name: "api" }, key: "k2" },
+      { type: "act", path: path("rename"), body: { name: null }, key: "k3" },
     ]);
   });
 });
