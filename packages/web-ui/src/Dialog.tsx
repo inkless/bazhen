@@ -55,11 +55,6 @@ export function Dialog({
   isDismissable = true,
 }: DialogProps) {
   const body = useScrollFocus();
-  const heading = (
-    <Heading slot="title" className="dialog-title">
-      {title}
-    </Heading>
-  );
   const overlay = (
     <ModalOverlay
       isDismissable={isDismissable && role !== "alertdialog"}
@@ -70,14 +65,12 @@ export function Dialog({
       <KeepFocus />
       <Modal className="modal">
         <AriaDialog role={role} className="dialog">
-          {headAction === undefined ? (
-            heading
-          ) : (
-            <div className="dialog-head">
-              {heading}
-              {headAction}
-            </div>
-          )}
+          <div className="dialog-head">
+            <Heading slot="title" className="dialog-title">
+              {title}
+            </Heading>
+            {headAction}
+          </div>
           {/* An alertdialog is described by its body, so a reader hears what it asks about. */}
           <Text slot="description" elementType="div" className="dialog-body" {...body}>
             {children}

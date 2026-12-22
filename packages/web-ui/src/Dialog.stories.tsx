@@ -22,7 +22,7 @@ export const Form = () => {
       actions={
         <>
           <Button slot="close">Cancel</Button>
-          <Button slot="close" variant="primary">
+          <Button slot="close" variant="attention">
             Start
           </Button>
         </>

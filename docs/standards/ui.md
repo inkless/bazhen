@@ -51,7 +51,7 @@ colour's `hex` isn't its components'.
   waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
   `subtle` (a tint behind them), `solid` (a fill), `solid-hover` (the fill hovered: its
   sRGB channels ×1.08, the mockup's `brightness(1.08)`) and `on-solid` (text on either fill).
-  Button's `attention` variant (what waits on the user) and `danger` variant (the confirm of an
+  Button's `attention` variant and `danger` variant (the confirm of an
   action that ends or discards something; ConfirmDialog's `destructive`) are drawn in those tones'
   fills. `attention` and `danger` share a hue, and stay two names so one can move without the other.
   A screen draws a status only through `Lamp` (a state as a shape: every state has its own, so it
@@ -289,8 +289,9 @@ tap on a phone. A selected row or tab is `surface.selected` with a 3px `accent` 
 edge, so it differs from a hover by shape, and `surface.selected-hover` under the pointer. A
 segmented control's choice is a raised thumb on a `surface.rail` track instead.
 
-- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (what
-  waits on the user), `danger` (the confirm of an action that ends or discards something), `link`,
+- `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
+  vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,
+  Close it), `danger` (the confirm of an action that ends or discards something), `link`,
   an optional leading `icon`, which the label names, and an optional `kbd`, the key that does the
   same from anywhere, drawn after the label, on any variant but `link`. It is `size.control` high
   with a `typography.label` label, or `size="sm"`: `size.control-sm` with `typography.label-sm`.

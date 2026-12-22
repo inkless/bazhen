@@ -26,7 +26,7 @@ export type ButtonProps = Shared & {
 } & (
     | {
         /**
-         * `attention` is the attention tone's fill, for what waits on the user; `danger` the
+         * `attention` is the attention tone's fill, the mockup's vermilion; `danger` the
          * danger tone's, for the confirm of an action that ends or discards something.
          */
         variant?: "primary" | "secondary" | "quiet" | "attention" | "danger";
