@@ -10,7 +10,8 @@ export type AppAction =
   | "details.toggle"
   | "shortcuts"
   | "agent.previous"
-  | "agent.next";
+  | "agent.next"
+  | "agent.last";
 
 /** The shortcut list's groups, in the order it shows them. */
 export const KEY_GROUPS = [
@@ -104,6 +105,13 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+arrowdown"],
     repeats: true,
     boundWhile: "while the current project has live agents and focus isn't in a text field",
+  },
+  {
+    action: "agent.last",
+    label: "Back to the last agent",
+    group: "Agent",
+    chords: ["mod+;"],
+    boundWhile: "once another agent has been shown, while it is live",
   },
   {
     action: "fleet.toggle",

@@ -1,17 +1,24 @@
+import { useState } from "react";
 import { useProjects } from "../project.tsx";
 import { navigate, useRoute } from "../router.tsx";
 import { useAppKey } from "./AppKeys.tsx";
+import { NONE_SEEN, agentBack, seeAgent } from "./last-agent.ts";
 import { stepThrough } from "./step.ts";
 
 /**
  * The keys that open the current project's live agent before or after the one open, in the rail's
- * order. It draws nothing, and is apart from the rail so they work while the rail is hidden, and
+ * order, and the one that goes back to the agent last shown, of any project. It draws nothing, and is apart from the rail so they work while the rail is hidden, and
  * from the frame so a change of the fleet doesn't draw that again.
  */
 export function AgentKeys() {
-  const agents = useProjects().current?.agents ?? [];
+  const { projects, current } = useProjects();
+  const agents = current?.agents ?? [];
   const route = useRoute();
   const open = route?.name === "agent" ? route.id : null;
+  const [before, setSeen] = useState(NONE_SEEN);
+  const seen = seeAgent(before, open);
+  if (seen !== before) setSeen(seen);
+  const back = agentBack(seen, open);
   const step = (by: 1 | -1) => () => {
     const id = stepThrough(
       agents.map((agent) => agent.id),
@@ -23,5 +30,10 @@ export function AgentKeys() {
   const some = agents.length > 0;
   useAppKey("agent.previous", some ? step(-1) : undefined);
   useAppKey("agent.next", some ? step(1) : undefined);
+  const live = projects.some((project) => project.agents.some(({ id }) => id === back));
+  useAppKey(
+    "agent.last",
+    back !== null && live ? () => navigate({ name: "agent", id: back }) : undefined,
+  );
   return null;
 }

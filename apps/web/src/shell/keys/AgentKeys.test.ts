@@ -19,7 +19,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** The keys over the live agents of `groups`. */
+/** The keys over the live agents of `groups`; what it gives draws others in their place. */
 function fleets(...groups: Groups) {
   const fake = fakeSubjects();
   const root = createRoot(document.createElement("div"));
@@ -28,19 +28,23 @@ function fleets(...groups: Groups) {
   const projects = createElement(ProjectsProvider, null, keys);
   const page = createElement(fake.Provide, null, projects);
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
-  act(() => fake.view(1, projectsBody(groups)));
+  const show = (...live: Groups) => act(() => fake.view(1, projectsBody(live)));
+  show(...groups);
+  return show;
 }
 
 const fleet = (...live: number[]) =>
   fleets(...(live.length === 0 ? [] : [["lark", live] as const]));
 
 /** Presses Mod+`key`, giving whether the app took it, and the page's path after. */
-function mod(key: "ArrowUp" | "ArrowDown") {
+function mod(key: "ArrowUp" | "ArrowDown" | "Semicolon") {
   const init = { code: key, key, ctrlKey: true, shiftKey: true, cancelable: true };
   const event = new KeyboardEvent("keydown", init);
   act(() => void window.dispatchEvent(event));
   return [event.defaultPrevented, window.location.pathname];
 }
+
+const open = (n: number) => act(() => navigate({ name: "agent", id: wireId("agent", n) }));
 
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
@@ -66,6 +70,36 @@ describe("AgentKeys", () => {
     act(() => navigate({ name: "tasks" }));
     const [, previous] = mod("ArrowUp");
     expect([next, previous]).toEqual([at(2), at(3)]);
+  });
+
+  it("goes back to the last agent shown, of any project, and again to return", () => {
+    fleets(["lark", [1, 2]], ["fern", [3]]);
+    open(1);
+    open(3);
+    const paths = [mod("Semicolon"), mod("Semicolon")];
+    act(() => navigate({ name: "tasks" }));
+    paths.push(mod("Semicolon"));
+    expect(paths).toEqual([
+      [true, at(1)],
+      [true, at(3)],
+      [true, at(3)],
+    ]);
+  });
+
+  it("leaves the last agent's key to the page before another is shown, and once that one has ended", () => {
+    const show = fleets(["lark", [1, 2]]);
+    open(1);
+    const pressed = [mod("Semicolon")];
+    open(2);
+    show(["lark", [2]]);
+    pressed.push(mod("Semicolon"));
+    show(["lark", [1, 2]]);
+    pressed.push(mod("Semicolon"));
+    expect(pressed).toEqual([
+      [false, at(1)],
+      [false, at(2)],
+      [true, at(1)],
+    ]);
   });
 
   it("leaves its keys to the page while no agent is live", () => {
