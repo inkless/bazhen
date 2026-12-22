@@ -3,7 +3,7 @@ import { CloseAgent } from "./CloseAgent.tsx";
 import { SHELLS } from "./agent.fixture.ts";
 
 export default {
-  title: "Agent close",
+  title: "Close agent",
   component: CloseAgent,
   overlay: true,
 } satisfies StoryMeta;
