@@ -254,6 +254,30 @@ test("a phone shows all of a shell a desktop drives, scaled and swiped over, and
   await phone.context().close();
 });
 
+test("a phone that opens a shell once the desktop that drove it has gone shows all of it at the desktop's size, until it types", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const program = await probe(page);
+  const grid = await terminalGrid(page, program.id);
+  await page.goto("about:blank");
+  const view = await phoneView(browser, program.id);
+  const { phone, sent } = view;
+  await expect.poll(() => screen(phone, program.id)).toContain("key-probe ready");
+  await expect(size(phone)).toContainText("scaled");
+  await expect(phone.locator(".terminal-head-driven")).toHaveCount(0);
+  await swipeToEachCorner(view);
+  expect(sent()).toEqual(["hello"]);
+  expect(await terminalGrid(phone, program.id)).toBe(grid);
+
+  await input(phone).focus();
+  await phone.keyboard.press("x");
+  await expect(size(phone)).toContainText("this window");
+  await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
+  await phone.context().close();
+});
+
 test("a shell's page that lost its stream reattaches, and the next key typed reaches the program", async ({
   page,
 }) => {
