@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { StartPhase } from "@bazhen/protocol/web";
 import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireCard, wireId } from "../agent/agent.fixture.ts";
@@ -129,6 +130,25 @@ function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
   const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of asked) act(() => fake.view(sub, projectsBody(groups)));
 }
+
+/**
+ * Answers the fleet's view with one Codex agent starting in lark, its start in `startPhase`, and
+ * the live agents of `others`.
+ */
+function codexStarts(
+  fake: ReturnType<typeof open>["fake"],
+  startPhase: StartPhase | null,
+  others: Groups = [],
+) {
+  const { fields, lists } = projectsBody([["lark", [1]], ...others]);
+  const starting = { harness: "codex", state: "starting", startPhase };
+  const agents = (lists["agents"] ?? []).map((row, i) => (i === 0 ? { ...row, ...starting } : row));
+  const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
+  for (const { sub } of asked) act(() => fake.view(sub, { fields, lists: { ...lists, agents } }));
+}
+
+/** What the dialog says its start waits on. */
+const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')?.textContent;
 
 /** What the agent whose view is at `path` says of its project, each agent in a folder of its own. */
 const cardAt = (project: string) => (path: string) => card(project, `/src/${path.slice(-1)}`);
@@ -287,6 +307,43 @@ describe("StartAgent", () => {
     type("Name", "two words");
     await press("Start");
     expect([launches().length, alerts()]).toEqual([0, [expect.stringContaining("a name is")]]);
+  });
+
+  it("says a pending start waits on its harness's install, for as long as it runs", async () => {
+    const { fake } = open(() => new Promise(() => undefined));
+    codexStarts(fake, "installing");
+    type("Directory", "~/src/lark");
+    await act(async () =>
+      document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
+    );
+    const before = waitsOn();
+    await press("Start");
+    const during = waitsOn();
+    codexStarts(fake, null);
+    expect([before, during, waitsOn()]).toEqual([
+      "",
+      "Codex is installing first. That happens once, and can take a few minutes.",
+      "",
+    ]);
+  });
+
+  it("says a start in one project waits on its harness's install for another's agent", async () => {
+    const { fake } = open(() => new Promise(() => undefined), cardAt("fern"));
+    codexStarts(fake, "installing", [["fern", [2]]]);
+    await choose("fern");
+    await act(async () =>
+      document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
+    );
+    await press("Start");
+    expect(waitsOn()).toContain("Codex is installing first.");
+  });
+
+  it("says nothing of an install by another harness than the one it starts", async () => {
+    const { fake } = open(() => new Promise(() => undefined));
+    codexStarts(fake, "installing");
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect(waitsOn()).toBe("");
   });
 
   it("stays open under Escape while a start is on its way", async () => {

@@ -214,7 +214,8 @@
 }
 
 .start-agent-problem,
-.start-agent-summary {
+.start-agent-summary,
+.start-agent-wait {
   margin: 0;
 }
 
@@ -243,9 +244,22 @@
 }
 
 /* Beside Start, and above it where the two don't fit on a line. */
-.start-agent-summary {
+.start-agent-foot {
   flex: 1 1 12rem;
   align-self: center;
+}
+
+/* Its own height beside a foot of two lines. */
+.start-agent-foot + .button {
+  align-self: center;
+}
+
+.start-agent-wait {
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.start-agent-summary {
   color: var(--color-text-muted);
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);

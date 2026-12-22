@@ -1,4 +1,4 @@
-import type { HarnessId } from "@bazhen/protocol/web";
+import type { HarnessId, StartPhase } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
@@ -31,6 +31,23 @@ const HARNESSES = (["claude-code", "codex"] as const satisfies readonly HarnessI
   id,
   label: harnessName(id),
 }));
+
+/** What a start waits on in each phase, for the harness of the name given. */
+const WAITS_ON: Readonly<Record<StartPhase, (harness: string) => string>> = {
+  installing: (harness) =>
+    `${harness} is installing first. That happens once, and can take a few minutes.`,
+};
+
+/**
+ * What a start on `harness` waits on now, if anything is worth saying. Its own agent isn't known
+ * until it is answered, but every start on a harness waits on the same install.
+ */
+function waitOf(projects: readonly Project[], harness: HarnessId): string | null {
+  const phase = projects
+    .flatMap(({ agents }) => agents)
+    .find((agent) => agent.harness === harness && agent.startPhase !== null)?.startPhase;
+  return phase == null ? null : WAITS_ON[phase](harnessName(harness));
+}
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
 export function StartAgent({ isOpen, onOpenChange, onStarted }: Starting) {
@@ -398,7 +415,12 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       }
       actions={
         <>
-          <p className="start-agent-summary">{summary.filter(Boolean).join(" · ")}</p>
+          <div className="start-agent-foot">
+            <p className="start-agent-summary">{summary.filter(Boolean).join(" · ")}</p>
+            <p className="start-agent-wait" role="status">
+              {pending ? waitOf(projects, harness) : null}
+            </p>
+          </div>
           <Button
             type="submit"
             form={`${id}-form`}
