@@ -1,6 +1,6 @@
-import { Overlaid, Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
-import { MESSAGES, SHELLS, agentDetails } from "./agent.fixture.ts";
+import { MESSAGES, agentDetails } from "./agent.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
@@ -64,13 +64,4 @@ export const NoMessages = () => (
   <Pressed names={["Agent messages none"]}>
     <Panel {...agentDetails()} />
   </Pressed>
-);
-
-/** The close asked for, naming what runs in the shells that close with it. */
-export const Closing = () => (
-  <Overlaid>
-    <Pressed names={["Close…"]}>
-      <Panel {...agentDetails({ shells: SHELLS })} />
-    </Pressed>
-  </Overlaid>
 );
