@@ -3,7 +3,8 @@
 //! the zod and the constants written from it into `packages/protocol/src/gen/`, where the web
 //! reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
 //! verdict on each case, into `target/protocol-shadow/`; and the fixtures the Rust crates write
-//! for other speakers of the holder protocol and readers of role files (`fixtures`). With
+//! for other speakers of the holder protocol and readers of role files (`fixtures`). The work
+//! layer's views are published with the protocol's messages, from its own example. With
 //! `--check` it writes nothing into the tree: it fails where a committed file isn't what it would
 //! write, and where the edge's verdict isn't the protocol's, and it holds schemars to the crates'
 //! own tests (`leaks`).
@@ -37,6 +38,18 @@ const EMIT: &[&str] = &[
     "emit_schema",
 ];
 
+/// The example that prints the schema of the work layer's views, as cargo runs it.
+const EMIT_WORK: &[&str] = &[
+    "cargo",
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "bazhen-work",
+    "--example",
+    "emit_schema",
+];
+
 /// The cases' file, which the example reads for `verdicts`, under `SHADOW`.
 const CASES: &str = "corpus/cases.json";
 
@@ -60,6 +73,9 @@ const TYPESCRIPT_ID: &str = "packages/protocol/src/gen/id.ts";
 
 /// The protocol's fixtures, one file a message.
 const FIXTURES: &str = "packages/protocol/fixtures/api";
+
+/// The work layer's views' fixtures, one file a message.
+const WORK_FIXTURES: &str = "packages/protocol/fixtures/work";
 
 /// Where the output goes, under the repository's root.
 const SHADOW: &str = "target/protocol-shadow";
@@ -101,7 +117,16 @@ pub(crate) fn run(
     }
     let mut schemas = None;
     let mut messages = None;
-    match host.output(EMIT, &env) {
+    let mut work = Vec::new();
+    let printed = match host.output(EMIT, &env) {
+        Ok(Some(printed)) => with_layers(&printed, &env, host).map(|(merged, layered)| {
+            work = layered;
+            Some(merged)
+        }),
+        Ok(None) => Ok(None),
+        Err(error) => Err(format!("cargo: {error}")),
+    };
+    match printed {
         Ok(Some(printed)) => {
             let document: Option<serde_json::Value> = serde_json::from_str(&printed).ok();
             schemas = document.as_ref().and_then(|d| files::published(d).ok());
@@ -119,7 +144,7 @@ pub(crate) fn run(
         }
         Ok(None) => problems
             .push("the schema's example failed: `cargo run --example emit_schema`".to_owned()),
-        Err(error) => problems.push(format!("cargo: {error}")),
+        Err(problem) => problems.push(problem),
     }
     if let Some(pinned) = pinned {
         let messages = match messages {
@@ -131,8 +156,11 @@ pub(crate) fn run(
             None => None,
         };
         let published = schemas.as_ref().zip(messages.as_deref());
-        let published =
-            published.map(|(schemas, messages)| coverage::Published { schemas, messages });
+        let published = published.map(|(schemas, messages)| coverage::Published {
+            schemas,
+            messages,
+            work: &work,
+        });
         problems.extend(fixtures::write(
             check,
             pinned,
@@ -150,6 +178,76 @@ pub(crate) fn run(
     }
     let _ = writeln!(err, "cargo xtask schema:\n  {}", problems.join("\n  "));
     Exit::Failed
+}
+
+/// `printed`, the protocol's schema, with the work layer's views' added, as its example prints
+/// them: their definitions under `$defs`, and their names after the protocol's under
+/// `x-bazhen-messages`; and the names it added there. A name both define is refused, as one would
+/// hide the other, and so is one that differs from another only in case, as their files would be
+/// one on a filesystem that ignores case, as macOS's does.
+fn with_layers(
+    printed: &str,
+    env: &Env,
+    host: &mut impl Host,
+) -> Result<(String, Vec<String>), String> {
+    let work = match host.output(EMIT_WORK, env) {
+        Ok(Some(work)) => work,
+        Ok(None) => {
+            return Err(
+                "the work layer's schema example failed: `cargo run -p bazhen-work --example \
+                 emit_schema`"
+                    .to_owned(),
+            );
+        }
+        Err(error) => return Err(format!("cargo: {error}")),
+    };
+    let mut document: serde_json::Value = serde_json::from_str(printed)
+        .map_err(|error| format!("the schema's example printed no JSON: {error}"))?;
+    let work: serde_json::Value = serde_json::from_str(&work)
+        .map_err(|error| format!("the work layer's schema example printed no JSON: {error}"))?;
+    let (Some(defs), Some(added)) = (
+        document
+            .get_mut("$defs")
+            .and_then(serde_json::Value::as_object_mut),
+        work.get("$defs").and_then(serde_json::Value::as_object),
+    ) else {
+        return Err("a schema's example printed no `$defs`".to_owned());
+    };
+    for (name, definition) in added {
+        let folded = name.to_lowercase();
+        if let Some(other) = defs.keys().find(|other| other.to_lowercase() == folded) {
+            return Err(if other == name {
+                format!(
+                    "{name} is defined by both the protocol and the work layer: rename the work \
+                     layer's"
+                )
+            } else {
+                format!(
+                    "the work layer's {name} differs from {other} only in case, so their files \
+                     would be one where case is ignored: rename the work layer's"
+                )
+            });
+        }
+        defs.insert(name.clone(), definition.clone());
+    }
+    let (Some(messages), Some(added)) = (
+        document
+            .get_mut("x-bazhen-messages")
+            .and_then(serde_json::Value::as_array_mut),
+        work.get("x-bazhen-messages")
+            .and_then(serde_json::Value::as_array),
+    ) else {
+        return Err("a schema's example lists no `x-bazhen-messages`".to_owned());
+    };
+    messages.extend(added.iter().cloned());
+    let layered = added
+        .iter()
+        .map(|name| name.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or("the work layer's `x-bazhen-messages` holds a name that isn't a string")?;
+    serde_json::to_string_pretty(&document)
+        .map(|text| (text + "\n", layered))
+        .map_err(|error| error.to_string())
 }
 
 /// Writes the schema `printed` holds, the files it publishes with their id, and the zod and the
@@ -270,7 +368,8 @@ fn write_corpus(
     };
     let read =
         |name: &str| text(PROTOCOL_SCHEMAS, name).and_then(|text| serde_json::from_str(&text).ok());
-    let cases = match corpus::plant(&defs, &read, &|name| text(FIXTURES, name)) {
+    let fixture = |name: &str| text(FIXTURES, name).or_else(|| text(WORK_FIXTURES, name));
+    let cases = match corpus::plant(&defs, &read, &fixture) {
         Ok(cases) => cases,
         Err(problems) => return problems,
     };
@@ -488,6 +587,10 @@ mod tests {
     fn fake(defs: &serde_json::Value) -> Fake {
         let mut host = Fake::default();
         host.printed.insert(EMIT.join(" "), Some(schema(defs)));
+        host.printed.insert(
+            EMIT_WORK.join(" "),
+            Some(json!({ "$defs": {}, "x-bazhen-messages": [] }).to_string()),
+        );
         let tree = tree(defs);
         let published = tree.keys().filter(|p| p.starts_with(PROTOCOL_SCHEMAS));
         host.printed.insert(TRACKED.join(" "), listed(published));
@@ -502,6 +605,95 @@ mod tests {
             .insert(leaks::METADATA.join(" "), Some(metadata(&json!([]))));
         host.printed.insert(judged(), Some("[]".to_owned()));
         host
+    }
+
+    /// A fixture of the message `Count`, an integer, as the work layer's example prints it.
+    const COUNT: &str = r#"[{ "name": "one", "wire": 1, "parsed": 1 }]"#;
+
+    /// The work layer's fixtures: `Count`'s, which the API's leave to it.
+    fn counted() -> String {
+        json!({ "Count.json": COUNT }).to_string()
+    }
+
+    #[test]
+    fn publishes_the_work_layers_views_after_the_protocols_messages_and_refuses_a_name_both_define()
+    {
+        let protocol = json!({
+            "$defs": { "Role": { "type": "string" } },
+            "x-bazhen-messages": ["Role"],
+        });
+        let merged = |work: serde_json::Value| {
+            let mut host = Fake::default();
+            host.printed
+                .insert(EMIT_WORK.join(" "), Some(work.to_string()));
+            with_layers(&protocol.to_string(), &Env::new(), &mut host).map(|(text, layered)| {
+                (
+                    serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+                    layered,
+                )
+            })
+        };
+        assert_eq!(
+            (
+                merged(json!({
+                    "$defs": { "Count": { "type": "integer" } },
+                    "x-bazhen-messages": ["Count"],
+                })),
+                merged(json!({
+                    "$defs": { "Role": { "type": "integer" } },
+                    "x-bazhen-messages": ["Role"],
+                })),
+                merged(json!({ "x-bazhen-messages": [] })),
+            ),
+            (
+                Ok((
+                    json!({
+                        "$defs": { "Count": { "type": "integer" }, "Role": { "type": "string" } },
+                        "x-bazhen-messages": ["Role", "Count"],
+                    }),
+                    vec!["Count".to_owned()]
+                )),
+                Err(
+                    "Role is defined by both the protocol and the work layer: rename the work \
+                     layer's"
+                        .to_owned()
+                ),
+                Err("a schema's example printed no `$defs`".to_owned()),
+            )
+        );
+    }
+
+    #[test]
+    fn refuses_a_work_layer_name_that_differs_from_another_only_in_case() {
+        let protocol = json!({
+            "$defs": { "Role": { "type": "string" } },
+            "x-bazhen-messages": ["Role"],
+        });
+        let merged = |defs: serde_json::Value| {
+            let mut host = Fake::default();
+            let work = json!({ "$defs": defs, "x-bazhen-messages": [] });
+            host.printed
+                .insert(EMIT_WORK.join(" "), Some(work.to_string()));
+            with_layers(&protocol.to_string(), &Env::new(), &mut host).map(|_| ())
+        };
+        assert_eq!(
+            (
+                merged(json!({ "role": { "type": "string" } })),
+                merged(json!({ "Count": { "type": "integer" }, "count": { "type": "integer" } })),
+            ),
+            (
+                Err(
+                    "the work layer's role differs from Role only in case, so their files would \
+                     be one where case is ignored: rename the work layer's"
+                        .to_owned()
+                ),
+                Err(
+                    "the work layer's count differs from Count only in case, so their files \
+                     would be one where case is ignored: rename the work layer's"
+                        .to_owned()
+                ),
+            )
+        );
     }
 
     fn judged() -> String {
@@ -524,13 +716,14 @@ mod tests {
 
     #[test]
     fn writes_the_fixtures_only_when_given_their_pins() {
-        let defs = json!({ "Role": { "type": "string" } });
+        let defs = json!({ "Count": { "type": "integer" }, "Role": { "type": "string" } });
         let fixtures = [
             fixtures::TRACKED.join(" "),
             fixtures::EMIT_API.join(" "),
             fixtures::EMIT_HOLDER.join(" "),
             fixtures::EMIT_ROLES.join(" "),
             fixtures::EMIT_VIEWS.join(" "),
+            fixtures::EMIT_WORK.join(" "),
         ];
         let mut host = fake(&defs);
         assert_eq!(ran(&mut host, false), (Exit::Done, String::new()));
@@ -550,6 +743,8 @@ mod tests {
         let role = r#"[{ "name": "one", "wire": "worker", "parsed": "worker" }]"#;
         let api = json!({ "Role.json": role, "checks.json": "{}" }).to_string();
         host.printed.insert(fixtures::EMIT_API.join(" "), Some(api));
+        host.printed
+            .insert(fixtures::EMIT_WORK.join(" "), Some(counted()));
         let (exit, err) = ran_pinned(&mut host, false, Some(&[]));
         assert_eq!((exit, err.as_str()), (Exit::Done, ""));
         assert!(fixtures.iter().all(|line| host.ran.contains(line)));
@@ -558,6 +753,7 @@ mod tests {
             ("packages/protocol/fixtures/holder/1.7/frames.json", "[]\n"),
             ("packages/protocol/fixtures/roles/cases.json", "[]\n"),
             ("packages/protocol/fixtures/views/apply.json", "[]\n"),
+            ("packages/protocol/fixtures/work/Count.json", COUNT),
         ] {
             assert_eq!(
                 host.written
@@ -571,7 +767,10 @@ mod tests {
 
     #[test]
     fn holds_the_api_examples_to_each_value_of_the_schema_it_publishes() {
-        let defs = json!({ "Role": { "type": "string", "enum": ["worker", "lead"] } });
+        let defs = json!({
+            "Count": { "type": "integer" },
+            "Role": { "type": "string", "enum": ["worker", "lead"] },
+        });
         let mut problems = Vec::new();
         for wires in [["worker", "lead"], ["worker", "worker"]] {
             let mut host = fake(&defs);
@@ -593,6 +792,8 @@ mod tests {
             let api = json!({ "Role.json": json!(examples).to_string(), "checks.json": "{}" });
             host.printed
                 .insert(fixtures::EMIT_API.join(" "), Some(api.to_string()));
+            host.printed
+                .insert(fixtures::EMIT_WORK.join(" "), Some(counted()));
             problems.push(ran_pinned(&mut host, false, Some(&[])));
         }
         assert_eq!(
@@ -620,8 +821,10 @@ mod tests {
         let zod = host.written.get(&generated).unwrap();
         assert!(zod.contains("export const Role = z.string();"), "{zod}");
         assert_eq!(
-            host.written.get(&shadow.join("schema.json")),
-            Some(&schema(&defs))
+            host.written
+                .get(&shadow.join("schema.json"))
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()),
+            Some(document(&defs))
         );
         let role = &host.written[&Path::new("/a/repo")
             .join(PROTOCOL_SCHEMAS)
@@ -642,7 +845,15 @@ mod tests {
             );
         }
         assert_eq!(host.removed, Vec::<PathBuf>::new());
-        assert_eq!(host.ran, vec![EMIT.join(" "), TRACKED.join(" "), judged()]);
+        assert_eq!(
+            host.ran,
+            vec![
+                EMIT.join(" "),
+                EMIT_WORK.join(" "),
+                TRACKED.join(" "),
+                judged()
+            ]
+        );
         assert_eq!(
             host.written
                 .get(&shadow.join("corpus.json"))
@@ -866,6 +1077,7 @@ mod tests {
             host.ran,
             vec![
                 EMIT.join(" "),
+                EMIT_WORK.join(" "),
                 TRACKED.join(" "),
                 judged(),
                 leaks::TREE.join(" "),

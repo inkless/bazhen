@@ -132,9 +132,12 @@ fn in_manifest(package: &Value, guard: &Guard) -> Result<Vec<String>, String> {
         .collect();
     let mut found = Vec::new();
     if features.contains_key(feature) && !declarer {
+        let declarers = match guard.declarers {
+            [rest @ .., last] if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            all => all.join(""),
+        };
         found.push(format!(
-            "{name} declares a `{feature}` feature, which only {} may",
-            guard.declarers.join(" and ")
+            "{name} declares a `{feature}` feature, which only {declarers} may"
         ));
     }
     for (own, enables) in features {
@@ -407,14 +410,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_a_schema_feature_declared_outside_the_protocol_crates() {
+    fn finds_a_schema_feature_declared_outside_the_crates_that_publish_a_schema() {
         let mut packages = clean();
         packages.push(member("bazhen-core", &json!({ "schema": [] }), &json!([])));
         assert_eq!(
             found(&packages),
             vec![
-                "bazhen-core declares a `schema` feature, which only bazhen-protocol and \
-                 bazhen-holder-proto may"
+                "bazhen-core declares a `schema` feature, which only bazhen-protocol, \
+                 bazhen-holder-proto and bazhen-work may"
                     .to_owned()
             ]
         );

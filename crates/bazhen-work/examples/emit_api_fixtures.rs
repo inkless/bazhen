@@ -1,0 +1,121 @@
+//! Prints what the work layer makes of each of its views' examples, as `{ "<file>": "<text>" }`,
+//! for `cargo xtask schema` to write into `packages/protocol/fixtures/work/`, as the protocol's
+//! `emit_api_fixtures` prints the API's: each example as it arrives on the wire, and what this
+//! crate reads it as and writes back, unknown fields dropped.
+//!
+//! The inputs are `api_inputs/`, beside this file, written by hand and never generated: one file a
+//! message, a list of `{ "name", "wire" }`. A message's examples must hold every place of its
+//! schema, which `cargo xtask schema` checks.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use bazhen_work::{AssignmentsArgs, AssignmentsView};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// One message: its name, which is its file's, and how this crate reads an example of it.
+struct Message {
+    name: &'static str,
+    read: fn(&Value) -> Result<Value, String>,
+}
+
+const MESSAGES: &[Message] = &[
+    Message {
+        name: "AssignmentsArgs",
+        read: read::<AssignmentsArgs>,
+    },
+    Message {
+        name: "AssignmentsView",
+        read: read::<AssignmentsView>,
+    },
+];
+
+/// `wire` as this crate reads it and writes it back.
+fn read<T: DeserializeOwned + Serialize>(wire: &Value) -> Result<Value, String> {
+    let read: T = serde_json::from_value(wire.clone()).map_err(|e| e.to_string())?;
+    serde_json::to_value(read).map_err(|e| e.to_string())
+}
+
+/// One example of a message, as `api_inputs/` holds it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    name: String,
+    wire: Value,
+}
+
+fn inputs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/api_inputs")
+}
+
+/// The fixture file of `message`: each example, with what this crate makes of it.
+fn fixture(message: &Message) -> Result<String, String> {
+    let file = format!("{}.json", message.name);
+    let text =
+        fs::read_to_string(inputs().join(&file)).map_err(|e| format!("api_inputs/{file}: {e}"))?;
+    let examples: Vec<Input> =
+        serde_json::from_str(&text).map_err(|e| format!("api_inputs/{file}: {e}"))?;
+    if examples.is_empty() {
+        return Err(format!("api_inputs/{file} holds no example"));
+    }
+    let mut names = BTreeSet::new();
+    let mut written = Vec::new();
+    for Input { name, wire } in examples {
+        if !names.insert(name.clone()) {
+            return Err(format!("{}: two examples are named {name}", message.name));
+        }
+        let parsed = (message.read)(&wire).map_err(|e| format!("{}, {name}: {e}", message.name))?;
+        written.push(serde_json::json!({ "name": name, "wire": wire, "parsed": parsed }));
+    }
+    serde_json::to_string_pretty(&written)
+        .map(|text| text + "\n")
+        .map_err(|e| e.to_string())
+}
+
+/// The files of `fixtures/work/`, by name, one a message. Every file of inputs is a message's.
+fn files() -> Result<BTreeMap<String, String>, String> {
+    let given: BTreeSet<String> = fs::read_dir(inputs())
+        .map_err(|e| format!("api_inputs/: {e}"))?
+        .map(|entry| {
+            entry
+                .map_err(|e| e.to_string())?
+                .file_name()
+                .into_string()
+                .map_err(|name| format!("{} isn't UTF-8", name.display()))
+        })
+        .collect::<Result<_, _>>()?;
+    let mut files = BTreeMap::new();
+    for message in MESSAGES {
+        files.insert(format!("{}.json", message.name), fixture(message)?);
+    }
+    let named: BTreeSet<String> = files.keys().cloned().collect();
+    if let Some(stray) = given.difference(&named).next() {
+        return Err(format!(
+            "api_inputs/{stray} is no message this crate reads: add it to MESSAGES"
+        ));
+    }
+    Ok(files)
+}
+
+fn main() -> ExitCode {
+    let written = files()
+        .and_then(|files| serde_json::to_string(&files).map_err(|e| e.to_string()))
+        .and_then(|text| {
+            io::stdout()
+                .lock()
+                .write_all((text + "\n").as_bytes())
+                .map_err(|e| e.to_string())
+        });
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "emit_api_fixtures: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

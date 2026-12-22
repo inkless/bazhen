@@ -13,14 +13,31 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-/// Where the examples are written by hand, one file a message.
+/// Where the protocol's examples are written by hand, one file a message.
 const INPUTS: &str = "crates/bazhen-protocol/examples/api_inputs";
 
+/// Where the work layer's are.
+const WORK_INPUTS: &str = "crates/bazhen-work/examples/api_inputs";
+
 /// What the protocol's schema publishes: each file of `packages/protocol/schema/` by name, and the
-/// names of the API's messages, as `emit_schema` lists them under `x-bazhen-messages`.
+/// names of the API's messages, as `emit_schema` lists them under `x-bazhen-messages`, and of
+/// those the work layer's.
 pub(super) struct Published<'a> {
     pub(super) schemas: &'a BTreeMap<String, String>,
     pub(super) messages: &'a [String],
+    pub(super) work: &'a [String],
+}
+
+impl Published<'_> {
+    /// Where the examples of `message` are written by hand: the work layer's folder for one of its
+    /// own, the protocol's for the rest.
+    fn inputs(&self, message: &str) -> &'static str {
+        if self.work.iter().any(|name| name == message) {
+            WORK_INPUTS
+        } else {
+            INPUTS
+        }
+    }
 }
 
 /// The names of the API's messages the schema `document` lists.
@@ -45,8 +62,8 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
         .filter(|message| !fixtures.contains_key(format!("{message}.json").as_str()))
         .map(|message| {
             format!(
-                "{message} is a message of the protocol with no examples: add \
-                 {INPUTS}/{message}.json"
+                "{message} is a message of the protocol with no examples: add {}/{message}.json",
+                published.inputs(message)
             )
         })
         .collect();
@@ -57,6 +74,7 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
             ));
             continue;
         };
+        let inputs = published.inputs(file.strip_suffix(".json").unwrap_or(file));
         let read = serde_json::from_str::<Value>(schema).map_err(|e| e.to_string());
         let wires = examples(text);
         let (schema, wires) = match (read, wires) {
@@ -67,7 +85,7 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
             }
             _ => {
                 problems.push(format!(
-                    "{file} holds no example: add one to {INPUTS}/{file}"
+                    "{file} holds no example: add one to {inputs}/{file}"
                 ));
                 continue;
             }
@@ -81,7 +99,7 @@ pub(super) fn missed(fixtures: &BTreeMap<&str, &str>, published: &Published<'_>)
         );
         problems.extend(
             uncovered(&schema, &wires).into_iter().map(|place| {
-                format!("{file}: no example holds {place}: add one to {INPUTS}/{file}")
+                format!("{file}: no example holds {place}: add one to {inputs}/{file}")
             }),
         );
     }
@@ -693,7 +711,60 @@ mod tests {
         schemas: &'a BTreeMap<String, String>,
         messages: &'a [String],
     ) -> Published<'a> {
-        Published { schemas, messages }
+        Published {
+            schemas,
+            messages,
+            work: &[],
+        }
+    }
+
+    #[test]
+    fn sends_the_examples_of_a_work_layer_message_to_the_work_layers_folder() {
+        let schemas = BTreeMap::from([
+            (
+                "Thing.json".to_owned(),
+                json!({ "type": "string" }).to_string(),
+            ),
+            (
+                "Other.json".to_owned(),
+                json!({ "type": "string" }).to_string(),
+            ),
+        ]);
+        let listed = ["Thing".to_owned(), "Other".to_owned()];
+        let work = ["Other".to_owned()];
+        let published = Published {
+            schemas: &schemas,
+            messages: &listed,
+            work: &work,
+        };
+        let empty = fixture(&json!([]));
+        assert_eq!(
+            (
+                missed(&BTreeMap::new(), &published),
+                missed(
+                    &BTreeMap::from([
+                        ("Thing.json", empty.as_str()),
+                        ("Other.json", empty.as_str())
+                    ]),
+                    &published
+                ),
+            ),
+            (
+                vec![
+                    format!(
+                        "Thing is a message of the protocol with no examples: add {INPUTS}/Thing.json"
+                    ),
+                    format!(
+                        "Other is a message of the protocol with no examples: add \
+                         {WORK_INPUTS}/Other.json"
+                    ),
+                ],
+                vec![
+                    format!("Other.json holds no example: add one to {WORK_INPUTS}/Other.json"),
+                    format!("Thing.json holds no example: add one to {INPUTS}/Thing.json"),
+                ],
+            )
+        );
     }
 
     #[test]

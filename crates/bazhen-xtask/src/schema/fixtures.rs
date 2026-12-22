@@ -2,7 +2,8 @@
 //! `packages/protocol/fixtures/`: what the API's messages and checks read as, from
 //! bazhen-protocol, its examples held to cover each message's schema (`coverage`); the holder
 //! protocol's current version, from bazhen-holder-proto; what a role file reads as, from
-//! bazhen-work-config; and what a view's applier makes of its ops, from bazhen-protocol. Each
+//! bazhen-work-config; what a view's applier makes of its ops, from bazhen-protocol; and what the
+//! work layer's views read as, from bazhen-work, held with the API's to cover the schema. Each
 //! crate's example prints its files, and this writes them, or with `--check`
 //! holds the committed files to them. An older holder
 //! version's fixtures are never written: they are what its peers really sent, so each is pinned by
@@ -25,6 +26,9 @@ const ROLES: &str = "packages/protocol/fixtures/roles";
 
 /// What a view's applier makes of its ops.
 const VIEWS: &str = "packages/protocol/fixtures/views";
+
+/// What the work layer's views read as, which a client reads as the API's.
+const WORK: &str = "packages/protocol/fixtures/work";
 
 /// The example that prints the API's fixtures, as cargo runs it.
 pub(super) const EMIT_API: &[&str] = &[
@@ -74,6 +78,18 @@ pub(super) const EMIT_VIEWS: &[&str] = &[
     "emit_view_fixtures",
 ];
 
+/// The example that prints what the work layer's views read as, as cargo runs it.
+pub(super) const EMIT_WORK: &[&str] = &[
+    "cargo",
+    "run",
+    "--quiet",
+    "--locked",
+    "-p",
+    "bazhen-work",
+    "--example",
+    "emit_api_fixtures",
+];
+
 /// The fixtures git tracks, which are the ones that count as committed: one left unstaged would
 /// pass here and fail in CI.
 pub(super) const TRACKED: &[&str] = &[
@@ -84,6 +100,7 @@ pub(super) const TRACKED: &[&str] = &[
     ":(glob)packages/protocol/fixtures/holder/**/*.json",
     ":(glob)packages/protocol/fixtures/roles/*.json",
     ":(glob)packages/protocol/fixtures/views/*.json",
+    ":(glob)packages/protocol/fixtures/work/*.json",
 ];
 
 /// The hash of each older holder version's fixtures, once the protocol has moved past it. Pin a
@@ -130,7 +147,7 @@ struct Set {
     depth: usize,
 }
 
-const SETS: [Set; 4] = [
+const SETS: [Set; 5] = [
     Set {
         emit: EMIT_API,
         dir: API,
@@ -151,7 +168,15 @@ const SETS: [Set; 4] = [
         dir: VIEWS,
         depth: 0,
     },
+    Set {
+        emit: EMIT_WORK,
+        dir: WORK,
+        depth: 0,
+    },
 ];
+
+/// The folders whose fixtures are messages of the API's schema, which together cover it.
+const MESSAGES: [&str; 2] = [API, WORK];
 
 /// Writes each example's fixtures, removing the tracked ones in its folders it no longer prints;
 /// with `check`, holds the committed files to them in place of writing them. Either way, holds
@@ -172,6 +197,7 @@ pub(super) fn write(
     };
     let mut problems = Vec::new();
     let mut current = None;
+    let mut messages: BTreeMap<String, String> = BTreeMap::new();
     for set in &SETS {
         let printed = match printed(set, env, host) {
             Ok(printed) => printed,
@@ -183,14 +209,26 @@ pub(super) fn write(
         if set.dir == HOLDER {
             current = printed.keys().next().and_then(|path| folder_of(path));
         }
-        if let Some(published) = published.filter(|_| set.dir == API) {
-            let fixtures: BTreeMap<&str, &str> = printed
-                .iter()
-                .filter_map(|(path, text)| Some((path.rsplit_once('/')?.1, text.as_str())))
-                .collect();
-            problems.extend(coverage::missed(&fixtures, published));
+        if MESSAGES.contains(&set.dir) {
+            for (path, text) in &printed {
+                let name = path
+                    .rsplit_once('/')
+                    .map_or(path.as_str(), |(_, name)| name);
+                if messages.insert(name.to_owned(), text.clone()).is_some() {
+                    problems.push(format!(
+                        "{path}: another folder's fixtures hold a message of this name"
+                    ));
+                }
+            }
         }
         problems.extend(written(set, &printed, &tracked, check, places, host));
+    }
+    if let Some(published) = published {
+        let fixtures: BTreeMap<&str, &str> = messages
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_str()))
+            .collect();
+        problems.extend(coverage::missed(&fixtures, published));
     }
     if let Some(current) = current {
         problems.extend(frozen_failures(&tracked, &current, pinned, places, host));
@@ -427,6 +465,7 @@ mod tests {
         let holder = json!({ "1.1/frames.json": "[2]\n", "1.1/constants.json": "{}\n" });
         let roles = json!({ "cases.json": "[]\n", "builtins.json": "[3]\n" });
         let views = json!({ "apply.json": "[5]\n" });
+        let work = json!({ "Work.json": "[6]\n" });
         host.printed
             .insert(EMIT_API.join(" "), Some(api.to_string()));
         host.printed
@@ -435,11 +474,14 @@ mod tests {
             .insert(EMIT_ROLES.join(" "), Some(roles.to_string()));
         host.printed
             .insert(EMIT_VIEWS.join(" "), Some(views.to_string()));
+        host.printed
+            .insert(EMIT_WORK.join(" "), Some(work.to_string()));
         let mut tree: Vec<(String, String)> = [
             (API, &api),
             (HOLDER, &holder),
             (ROLES, &roles),
             (VIEWS, &views),
+            (WORK, &work),
         ]
         .into_iter()
         .flat_map(|(dir, files)| {

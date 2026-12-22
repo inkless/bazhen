@@ -1,0 +1,131 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "fields": {
+        "assignmentCount": 2,
+        "openTasks": 3
+      },
+      "lists": {
+        "assignments": [
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
+            "role": "worker",
+            "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          },
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "id": "asgn_01a29b14fb7a7c51b1d0e2f4a6c8e0b2",
+            "role": "lead",
+            "taskId": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "assignmentCount": 2,
+        "openTasks": 3
+      },
+      "lists": {
+        "assignments": [
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
+            "role": "worker",
+            "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          },
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "id": "asgn_01a29b14fb7a7c51b1d0e2f4a6c8e0b2",
+            "role": "lead",
+            "taskId": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nothing assigned",
+    "parsed": {
+      "fields": {
+        "assignmentCount": 0,
+        "openTasks": 0
+      },
+      "lists": {
+        "assignments": []
+      }
+    },
+    "wire": {
+      "fields": {
+        "assignmentCount": 0,
+        "openTasks": 0
+      },
+      "lists": {
+        "assignments": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {
+        "assignmentCount": 1,
+        "openTasks": 1
+      },
+      "lists": {
+        "assignments": [
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
+            "role": "worker",
+            "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "assignmentCount": 1,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "openTasks": 1
+      },
+      "lists": {
+        "assignments": [
+          {
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
+            "role": "worker",
+            "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      }
+    }
+  }
+]
