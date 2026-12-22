@@ -623,8 +623,8 @@ pub struct NeedRow {
     /// says; for an agent the store no longer has, as `agent_label`.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub agent_short_label: Option<String>,
-    /// The agent's project, cut as [`ROW_TEXT_MAX_BYTES`] says; none for a notice and for an
-    /// agent the store no longer has.
+    /// The agent's project, cut as [`ROW_TEXT_MAX_BYTES`] says; none for a notice, for an agent in
+    /// no project and for one the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub project: Option<String>,
     /// Cut as [`NEED_SUMMARY_MAX_BYTES`] says.

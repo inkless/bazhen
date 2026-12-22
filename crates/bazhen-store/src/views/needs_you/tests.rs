@@ -479,6 +479,26 @@ fn gives_each_item_its_agent_s_project_cut_to_the_row_bound_and_labels_it_by_the
 }
 
 #[test]
+fn gives_an_item_of_an_agent_in_no_project_none_to_show_before_its_name() {
+    let f = Fixture::new("no-project");
+    let agent = f.agent(1, Some("lead"), "running");
+    f.store
+        .db
+        .execute(
+            "UPDATE agent_sessions SET project = '' WHERE id = ?1",
+            [&agent],
+        )
+        .unwrap();
+    let item = f.item(1, &agent, "escalation", 1);
+    let view = f.owner(0);
+    let row = row(&view.lists.open, &item);
+    assert_eq!(
+        (row.project.as_deref(), row.agent_short_label.as_deref()),
+        (None, Some("lead"))
+    );
+}
+
+#[test]
 fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_short_id() {
     let f = Fixture::new("short-labels");
     let live = f.agent(1, Some("lead"), "running");

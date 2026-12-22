@@ -284,7 +284,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
             (
                 agent_label(id_text, &agent.name, &project, agent.ended),
                 agent_short_label(id_text, &agent.name, agent.ended),
-                Some(project),
+                Some(project).filter(|project| !project.is_empty()),
             )
         }
         None => (unknown_agent(id_text), unknown_agent(id_text), None),
