@@ -89,6 +89,25 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });
 
+test("fits a phone's width, every button of a row whole", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("n".repeat(31)));
+  await raiseApproval(home, agentId, "ship release-one");
+  await failTurn(home, await launch(page, uniqueName("f".repeat(31))), "overloaded");
+  await page.goto(appPage("/needs-you"));
+  const open = page.getByRole("list", { name: "Open" });
+  await expect(open.getByRole("listitem")).toHaveCount(2);
+  const buttons = open.getByRole("button");
+  await expect(buttons.first()).toBeVisible();
+  const cut = await buttons.evaluateAll((all) =>
+    all
+      .map((button) => button.getBoundingClientRect())
+      .filter(({ left, right }) => left < 0 || Math.round(right) > 390),
+  );
+  expect(cut).toEqual([]);
+});
+
 test("answers approvals by A and D, going on to the next as each closes", async ({ page }) => {
   const home = daemonHome();
   const agentId = await launch(page, uniqueName("needs"));

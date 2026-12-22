@@ -30,7 +30,7 @@ export async function post(page: Page, path: string, body: object): Promise<obje
 /** The shells this file opened, closed after each test so the run's other suites see their own. */
 const opened: string[] = [];
 
-/** Closes the shells `shell` opened, for a file's `afterEach`. */
+/** Closes the shells `openShell` opened, for a file's `afterEach`. */
 export async function closeOpenedShells(page: Page): Promise<void> {
   const state: unknown = await (await page.request.get("/v1/state")).json();
   const listed: unknown = Reflect.get(Object(state), "shells");
@@ -45,6 +45,16 @@ export async function closeOpenedShells(page: Page): Promise<void> {
   }
 }
 
+/** Opens a shell over the API, standalone in a folder or an agent's, and answers its id. */
+export async function openShell(
+  page: Page,
+  where: { cwd: string } | { linkedAgentId: string },
+): Promise<string> {
+  const id = String(Reflect.get(await post(page, "/v1/shells", where), "terminalId"));
+  opened.push(id);
+  return id;
+}
+
 /**
  * Opens the page of a new shell in the work directory, focuses its terminal, and answers its id.
  * `waitUntil` is when the page counts as open: a font it fetches as it starts holds back `load`.
@@ -53,8 +63,7 @@ export async function shell(
   page: Page,
   waitUntil: "load" | "domcontentloaded" = "load",
 ): Promise<string> {
-  const id = String(Reflect.get(await post(page, "/v1/shells", { cwd: workDir() }), "terminalId"));
-  opened.push(id);
+  const id = await openShell(page, { cwd: workDir() });
   await page.goto(appPage(`/shells/${id}`), { waitUntil });
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
   await input(page).focus();

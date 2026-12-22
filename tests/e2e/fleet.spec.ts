@@ -1,11 +1,25 @@
 import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { workDir } from "./env.ts";
-import { appPage, expect, test, uniqueName } from "./page.ts";
+import type { Page } from "@playwright/test";
+import {
+  appPage,
+  expect,
+  generationOf,
+  giveAgentTranscript,
+  kill,
+  launch,
+  screen,
+  test,
+  uniqueName,
+} from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
+import { closeOpenedShells, input, openShell, post, PROMPT, run } from "./shell-page.ts";
 
 // Wide enough for the rail, the agent and its Details side by side.
 test.use({ viewport: { width: 1600, height: 900 } });
+
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 test("an agent is listed in the rail, opened and renamed from there, and moves to the ended once closed", async ({
   page,
@@ -38,6 +52,111 @@ test("an agent is listed in the rail, opened and renamed from there, and moves t
   await rail.getByRole("button", { name: "Show ended" }).click();
   await expect(line).toContainText(name);
   await expect(line.locator(".agent-line-word")).toHaveText("closed", { ignoreCase: true });
+});
+
+/** The shells the daemon has, by id, each with what runs in it. */
+async function shellsNow(page: Page): Promise<Map<string, unknown>> {
+  const state: unknown = await (await page.request.get("/v1/state")).json();
+  const listed: unknown = Reflect.get(Object(state), "shells");
+  return new Map(
+    (Array.isArray(listed) ? listed : []).map((shell: unknown) => [
+      String(Reflect.get(Object(shell), "id")),
+      Reflect.get(Object(Reflect.get(Object(shell), "foreground")), "command"),
+    ]),
+  );
+}
+
+/** Opens the agent's page and its close dialog, once that lists `shells` shells. */
+async function openClose(page: Page, agentId: string, shells: number) {
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  // By its name, as a refusal's toast is an alert dialog too.
+  const confirm = page.getByRole("alertdialog", { name: /^Close .*\?$/ });
+  await details.getByRole("button", { name: "Close…" }).click();
+  await expect(confirm.getByRole("checkbox")).toHaveCount(shells);
+  return { details, confirm };
+}
+
+test("an agent closes with its shells, but for the one kept, which goes on standalone", async ({
+  page,
+}) => {
+  const { agentId } = await launchProbe(page);
+  const closing = await openShell(page, { linkedAgentId: agentId });
+  const kept = await openShell(page, { linkedAgentId: agentId });
+  const label = uniqueName("kept");
+  await post(page, `/v1/shells/${kept}/rename`, { name: label });
+  const { confirm } = await openClose(page, agentId, 2);
+  await confirm.getByRole("checkbox", { name: `Keep ${label}` }).check();
+  await confirm.getByRole("button", { name: "Close agent" }).click();
+  await expect
+    .poll(
+      async () => {
+        const now = await shellsNow(page);
+        return [now.has(closing), now.has(kept)];
+      },
+      { timeout: 15_000 },
+    )
+    .toEqual([false, true]);
+  await page.goto(appPage(`/shells/${kept}`));
+  await expect(page.getByRole("main")).toContainText("Standalone shell");
+});
+
+test("an agent isn't closed over a program started in its shell since the dialog opened", async ({
+  page,
+  browser,
+}) => {
+  const { agentId } = await launchProbe(page);
+  const shellId = await openShell(page, { linkedAgentId: agentId });
+  // Another device's view, whose shell is at its prompt before the dialog reads what runs in it.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(appPage(`/shells/${shellId}`));
+  await expect.poll(() => screen(other, shellId), { timeout: 15_000 }).toMatch(PROMPT);
+  const { details, confirm } = await openClose(page, agentId, 1);
+  await expect(confirm).not.toContainText("is running");
+
+  await input(other).focus();
+  await run(other, "sleep 300");
+  await expect
+    .poll(async () => (await shellsNow(page)).get(shellId), { timeout: 15_000 })
+    .toBe("sleep");
+
+  const answer = page.waitForResponse((r) => r.url().endsWith(`/v1/agents/${agentId}/close`));
+  await confirm.getByRole("button", { name: "Close agent" }).click();
+  const response = await answer;
+  expect([response.status(), await response.json()]).toMatchObject([
+    409,
+    { error: "busy", busy: [{ terminalId: shellId, program: "sleep" }] },
+  ]);
+  expect((await shellsNow(page)).has(shellId)).toBe(true);
+  // Asked again, it names the program the refusal found.
+  await details.getByRole("button", { name: "Close…" }).click();
+  await expect(confirm).toContainText("sleep is running");
+  await other.context().close();
+});
+
+test("an agent whose process ended is respawned from its page, onto a fresh terminal", async ({
+  page,
+}) => {
+  const agentId = await launch(page, uniqueName("respawn"));
+  expect(await kill(page, agentId)).toBe(200);
+  const stateOf = async () => {
+    const state: unknown = await (await page.request.get("/v1/state")).json();
+    const agents: unknown = Reflect.get(Object(state), "agents");
+    const found: unknown = Array.isArray(agents)
+      ? agents.find((agent: unknown) => Reflect.get(Object(agent), "id") === agentId)
+      : undefined;
+    return Reflect.get(Object(found), "state");
+  };
+  await expect.poll(stateOf, { timeout: 10_000 }).toBe("exited");
+  // It never reached a model; given a conversation, its session can be resumed. That one is no real
+  // one, so the new TUI gives up on it: what is tested is the new process in the page's terminal.
+  await giveAgentTranscript(agentId);
+  await page.goto(appPage(`/agents/${agentId}`));
+  const details = page.getByRole("complementary", { name: "Details" });
+  const respawn = details.getByRole("button", { name: "Respawn" });
+  await respawn.click();
+  await expect.poll(() => generationOf(page, agentId), { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
 });
 
 /** A folder of its own for a project, its name `name` and then what no other test's has. */
