@@ -1287,6 +1287,10 @@ pre {
   color: var(--color-text-secondary);
 }
 
+.empty-state-next a {
+  color: var(--color-link);
+}
+
 .error-state-message {
   margin: 0;
   font: var(--typography-body-strong);

@@ -10,7 +10,7 @@ const stands = (over: Partial<ShellFacts>, closedAt?: number) => {
 const FAILED = ["failed to start", "try-again", "dismiss"];
 
 /** How a shell on a holder this Bazhen can't fully serve stands, in `state` with a program running. */
-const onOldHolder = (state: "running" | "unknown") =>
+const onOldHolder = (state: "running" | "exited") =>
   shellStanding(shellRow("a", { state, busy: true, needsRestart: true }), NOW);
 
 describe("shellStanding", () => {
@@ -53,7 +53,7 @@ describe("shellStanding", () => {
 
   it("needs a restart, with a warning lamp and no restart the daemon would refuse, on an old holder", () => {
     expect(
-      [onOldHolder("running"), onOldHolder("unknown")].map(({ lamp, word, offers }) => [
+      [onOldHolder("running"), onOldHolder("exited")].map(({ lamp, word, offers }) => [
         lamp,
         word,
         offers,

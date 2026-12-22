@@ -4,16 +4,8 @@ import { memo, useId, useMemo } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
-import { type ShellOffer, shellStanding } from "./standing.ts";
+import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 import "./shells.css";
-
-const OFFERS: Readonly<Record<ShellOffer, string>> = {
-  "force-close": "Force close",
-  "try-again": "Try again",
-  dismiss: "Dismiss",
-  restart: "Restart",
-  "restart-and-type": "Restart and type its last command",
-};
 
 export type ShellLineProps = {
   shell: ShellLineRow;
@@ -59,7 +51,7 @@ export const ShellLine = memo(function ShellLine({
               isDisabled={pending}
               onPress={() => onOffer(shell.id, offer)}
             >
-              {OFFERS[offer]}
+              {OFFER_LABELS[offer]}
             </Button>
           ))}
         </div>

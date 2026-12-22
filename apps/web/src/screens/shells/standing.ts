@@ -23,8 +23,34 @@ export type ShellFacts = {
 /** Something the person can do about a shell that isn't running. */
 export type ShellOffer = "force-close" | "try-again" | "dismiss" | "restart" | "restart-and-type";
 
+/** The words on each offer's button. */
+export const OFFER_LABELS: Readonly<Record<ShellOffer, string>> = {
+  "force-close": "Force close",
+  "try-again": "Try again",
+  dismiss: "Dismiss",
+  restart: "Restart",
+  "restart-and-type": "Restart and type its last command",
+};
+
+/** What a shell's standing comes from: more than its lamp says where a strip explains it. */
+export type StandingKind =
+  | "running"
+  | "idle"
+  | "starting"
+  | "not-answering"
+  | "closing"
+  | "gave-up"
+  | "close-unanswered"
+  | "failed"
+  | "lost"
+  | "needs-restart"
+  | "exited"
+  | "closed"
+  | "unknown";
+
 /** How a shell stands: its lamp, the lamp's word, and, when something is wrong, what and what to do. */
 export type Standing = {
+  kind: StandingKind;
   lamp: LampState;
   word: string;
   notice: string | null;
@@ -37,7 +63,8 @@ export const ANSWERS_WITHIN_MS = 10_000;
 /** How long a close sent from this page may take before the shell is said not to answer it. */
 export const CLOSES_WITHIN_MS = 5_000;
 
-const quiet = (lamp: LampState, word: string): Standing => ({
+const quiet = (kind: StandingKind, lamp: LampState, word: string = kind): Standing => ({
+  kind,
   lamp,
   word,
   notice: null,
@@ -46,7 +73,8 @@ const quiet = (lamp: LampState, word: string): Standing => ({
 
 const CLOSING = quiet("closing", "closing");
 
-const failed = (notice: string): Standing => ({
+const failed = (kind: StandingKind, notice: string): Standing => ({
+  kind,
   lamp: "failed-to-start",
   word: "failed to start",
   notice,
@@ -66,6 +94,7 @@ function opening(shell: ShellFacts, now: number): Standing {
   if (waited !== undefined && waited < ANSWERS_WITHIN_MS) return quiet("starting", "starting");
   const time = waited === undefined ? "" : ` for ${Math.floor(waited / 1000)}s`;
   return {
+    kind: "not-answering",
     lamp: "not-answering",
     word: "not answering",
     notice: `Not answering${time}. Holds a start slot.`,
@@ -74,10 +103,10 @@ function opening(shell: ShellFacts, now: number): Standing {
 }
 
 function closing(shell: ShellFacts, closedAt: number | undefined, now: number): Standing {
-  if (shell.givenUp) return failed("Failed to start: Bazhen gave up opening it.");
+  if (shell.givenUp) return failed("gave-up", "Failed to start: Bazhen gave up opening it.");
   if (shell.started !== false) return CLOSING;
   if (closedAt !== undefined && now - closedAt < CLOSES_WITHIN_MS) return CLOSING;
-  return failed("Closed, but not answering. Dismiss closes it by force.");
+  return failed("close-unanswered", "Closed, but not answering. Dismiss closes it by force.");
 }
 
 /**
@@ -85,6 +114,7 @@ function closing(shell: ShellFacts, closedAt: number | undefined, now: number): 
  * takes only of a lost shell; what to do depends on its holder, which the open shell tells.
  */
 const NEEDS_RESTART: Standing = {
+  kind: "needs-restart",
   lamp: "failing",
   word: "needs a restart",
   notice: "Runs on a holder this Bazhen can't fully serve. Open it to see what to do.",
@@ -99,25 +129,27 @@ export function shellStanding(shell: ShellFacts, now: number, closedAt?: number)
   switch (shell.state) {
     case "running":
       if (shell.needsRestart) return NEEDS_RESTART;
-      return shell.busy ? quiet("working", "running") : quiet("idle", "idle");
+      return shell.busy ? quiet("running", "working") : quiet("idle", "idle");
     case "creating":
       return opening(shell, now);
     case "closing":
       return closing(shell, closedAt, now);
     case "failed":
-      return failed("Failed to start.");
+      return failed("failed", "Failed to start.");
     case "lost":
       return {
+        kind: "lost",
         lamp: "lost",
         word: "lost",
         notice: "Lost its terminal.",
         offers: [shell.retypeable ? "restart-and-type" : "restart", "dismiss"],
       };
     case "unknown":
-      return shell.needsRestart ? NEEDS_RESTART : quiet("not-answering", "unknown");
+      return quiet("unknown", "not-answering");
     case "exited":
+      return shell.needsRestart ? NEEDS_RESTART : quiet("exited", "idle");
     case "closed":
       break;
   }
-  return quiet("idle", shell.state);
+  return quiet("closed", "idle");
 }
