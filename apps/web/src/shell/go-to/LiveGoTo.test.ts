@@ -49,6 +49,7 @@ function type(text: string) {
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 const said = (row: HTMLElement, part: string) =>
   row.querySelector(`.command-palette-${part}`)?.textContent;
+const labels = () => rows().map((row) => said(row, "label"));
 const listed = () => rows().map((row) => [said(row, "label"), said(row, "detail")]);
 const pick = (label: string) =>
   act(() =>
@@ -178,6 +179,25 @@ describe("LiveGoTo", () => {
     act(() => fake.view(subOf(fake, "shells"), SHELLS));
     type("$");
     expect(listed()[1]).toEqual(["tests", "with lark-1"]);
+  });
+
+  it("drops an agent that leaves the daemon's list, and a shell that closes", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "agents"), AGENTS));
+    act(() => fake.view(subOf(fake, "shells"), SHELLS));
+    type("r");
+    const before = labels();
+    act(() =>
+      fake.changes(subOf(fake, "agents"), [{ op: "drop", list: "agents", id: wireId("agent", 2) }]),
+    );
+    act(() =>
+      fake.changes(subOf(fake, "shells"), [{ op: "drop", list: "shells", id: wireId("term", 1) }]),
+    );
+    expect([before, labels()]).toEqual([
+      ["lark-2", "lark-1", "notes", "tests"],
+      ["lark-1", "tests"],
+    ]);
   });
 
   it.each([
