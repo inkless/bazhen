@@ -1320,6 +1320,8 @@ mod tests {
         let request = async move { channel.request("work", json!({})).await.is_ok() };
         let asked = rig.tasks.spawn(request);
         while rig.ran().is_empty() {
+            let failed = rig.channel.shared.link.borrow().failed.clone();
+            assert!(!asked.is_finished(), "the command never ran: {failed:?}");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
         asked
@@ -1354,7 +1356,7 @@ mod tests {
 
     #[test]
     fn says_it_installs_nothing_once_the_daemon_stops_mid_install() {
-        let dir = TempDir::new("channel-installing-stopped");
+        let dir = TempDir::new("channel-install-stop");
         paused().block_on(within(LIMIT, async {
             let (rig, asked) = installing(&dir, never_started()).await;
             let during = told_installing(&rig);
