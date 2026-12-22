@@ -14,6 +14,7 @@ import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { followViewport } from "@bazhen/web-ui/viewport.ts";
 import {
+  type ComponentType,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -55,10 +56,24 @@ export interface Screen {
 /** Each route's screen, which the app hands the shell: it never imports a screen. */
 export type Screens = Readonly<Record<RouteName, Screen>>;
 
+/** Whether an overlay the shell opens is open, and what opens or closes it. */
+export interface Opening {
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+}
+
+/** The dialog that starts an agent, as the shell opens it. */
+export interface Starting extends Opening {
+  /** Closes it for the agent started: does `go`, which opens its page, and puts focus there. */
+  readonly onStarted: (go: () => void) => void;
+}
+
 export interface ShellProps {
   readonly screens: Screens;
   /** The lists the rail holds, handed in as the screens are. */
   readonly rail?: ReactNode;
+  /** The dialog that starts an agent, handed in as the screens are; without it nothing opens one. */
+  readonly startAgent?: ComponentType<Starting> | undefined;
   readonly reload?: () => void;
 }
 
@@ -257,7 +272,7 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
-export function Shell({ screens, rail, reload = reloadPage }: ShellProps) {
+export function Shell({ screens, rail, startAgent, reload = reloadPage }: ShellProps) {
   const keys = useKeys();
   const served = (keys.status === "loading" ? undefined : keys.data) ?? NOTHING_SERVED;
   return (
@@ -266,7 +281,7 @@ export function Shell({ screens, rail, reload = reloadPage }: ShellProps) {
         <AppKeysProvider served={served}>
           <ProjectsProvider>
             <AgentKeys />
-            <Frame screens={screens} rail={rail} reload={reload} />
+            <Frame screens={screens} rail={rail} startAgent={startAgent} reload={reload} />
           </ProjectsProvider>
         </AppKeysProvider>
       </ToastsProvider>
@@ -412,7 +427,12 @@ function closeByKey(close: () => void, back: Back) {
   back.current?.focus();
 }
 
-function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
+function Frame({
+  screens,
+  rail,
+  startAgent: StartAgent,
+  reload,
+}: ShellProps & { reload: () => void }) {
   const hintFor = useHintFor();
   const path = usePath();
   const route = useRoute();
@@ -443,6 +463,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
   const [detailsHidden, setDetailsHidden] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
   const railRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLElement>(null);
   const showRail = useRef<HTMLButtonElement>(null);
@@ -507,6 +528,19 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
         : openByKey(() => setKeysOpen(true), keysButton, back),
     keysOpen,
   );
+  useAppKey(
+    "agent.start",
+    StartAgent &&
+      (() => openByKey(() => setStartOpen(true), compact ? centreRef : goToButton, back)),
+  );
+  const leaveStart = (go: () => void) => {
+    flushSync(() => {
+      setStartOpen(false);
+      go();
+    });
+    // Else React Aria gives it back to what opened the dialog.
+    landOn(centreRef);
+  };
   const closeGoTo = () => closeByKey(() => setGoToOpen(false), back);
   useAppKey(
     "goto",
@@ -563,7 +597,21 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
         agents={NO_AGENTS}
         shells={NO_SHELLS}
       />
+      {StartAgent && (
+        <StartAgent isOpen={startOpen} onOpenChange={setStartOpen} onStarted={leaveStart} />
+      )}
     </>
+  );
+
+  const startButton = StartAgent && (
+    <Button
+      size="sm"
+      aria-label="Start an agent"
+      {...hintFor("agent.start")}
+      onPress={() => setStartOpen(true)}
+    >
+      + Agent
+    </Button>
   );
 
   if (compact) {
@@ -593,6 +641,7 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
             >
               <RailBody
                 lists={rail}
+                head={startButton && <span className="bz-shell-rail-keys">{startButton}</span>}
                 projects={<ProjectSwitcher opensAgent={false} />}
                 tasks={
                   <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
@@ -655,11 +704,14 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
       <RailBody
         lists={rail}
         head={
-          railInDrawer && (
+          (startButton || railInDrawer) && (
             <span className="bz-shell-rail-keys">
-              <Button size="sm" onPress={openKeysFromDrawer}>
-                Keys
-              </Button>
+              {startButton}
+              {railInDrawer && (
+                <Button size="sm" onPress={openKeysFromDrawer}>
+                  Keys
+                </Button>
+              )}
             </span>
           )
         }

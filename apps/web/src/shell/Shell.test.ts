@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
+import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,7 +12,14 @@ import { RAIL_STOP } from "./rail-stop.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
-import { type Screen, type Screens, Shell } from "./Shell.tsx";
+import {
+  type Opening,
+  type Screen,
+  type Screens,
+  Shell,
+  type ShellProps,
+  type Starting,
+} from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
@@ -49,7 +58,12 @@ afterEach(() => {
 });
 
 /** The shell at `path`, over fake stores, drawn into the document. */
-function openShell(path: string, screens = SCREENS, rail?: ReactNode) {
+function openShell(
+  path: string,
+  screens = SCREENS,
+  rail?: ReactNode,
+  startAgent?: ShellProps["startAgent"],
+) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
   const container = document.body.appendChild(document.createElement("div"));
@@ -58,7 +72,11 @@ function openShell(path: string, screens = SCREENS, rail?: ReactNode) {
   const root = createRoot(container);
   roots.push(root);
   const fake = fakeSubjects();
-  const page = createElement(fake.Provide, null, createElement(Shell, { screens, rail }));
+  const page = createElement(
+    fake.Provide,
+    null,
+    createElement(Shell, { screens, rail, startAgent }),
+  );
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   /** What the centre shows: the screen's, or the shell's own not-found state. */
   const centre = () =>
@@ -291,6 +309,71 @@ describe("the shell's top bar", () => {
       "main:",
       ["Tasks", "Go to", "Keys"],
     ]);
+  });
+});
+
+/** The dialog the shell is handed, as far as it matters here: whether it is open. */
+const StartDialog = ({ isOpen }: Opening) =>
+  isOpen && createElement("output", { className: "starting" }, "Start an agent");
+/** A dialog that takes focus and gives it back, whose button says an agent started. */
+function RealDialog({ onStarted, ...opening }: Starting) {
+  const go: ButtonProps = {
+    onPress: () => onStarted(() => navigate({ name: "tasks" })),
+    children: "Go",
+  };
+  const props = { title: "Start an agent", ...opening, children: createElement(Button, go) };
+  return createElement(Dialog, props);
+}
+const starting = () => document.querySelectorAll(".starting").length;
+
+describe("starting an agent from the shell", () => {
+  it("has + Agent in the head of the rail's list at every size", () => {
+    const { container } = openShell("/settings", SCREENS, createElement(Headed), StartDialog);
+    const found = [1280, 1000].map((width) => {
+      act(() => resize(width, 844));
+      return controls(".bz-shell-rail header");
+    });
+    act(() => resize(700, 844));
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    found.push(controls(".bz-shell-rail header"));
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    found.push(controls(".bz-shell-rail header"));
+    expect(found).toEqual([["+ Agent"], ["+ Agent"], ["+ Agent", "Keys"], ["+ Agent"]]);
+  });
+
+  it("opens the dialog from + Agent", () => {
+    resize(1280, 800);
+    const { container } = openShell("/settings", SCREENS, createElement(Headed), StartDialog);
+    const before = starting();
+    act(() => press(container, ".bz-shell-rail header button", "+ Agent"));
+    expect([before, starting()]).toEqual([0, 1]);
+  });
+
+  it("opens the dialog from Go to", () => {
+    resize(1280, 800);
+    openShell("/settings", SCREENS, undefined, StartDialog);
+    chord("KeyK", "K");
+    pick("Start an agent");
+    expect(starting()).toBe(1);
+  });
+
+  it("puts focus on the new agent's page once started, not back on + Agent", async () => {
+    resize(1280, 800);
+    const { container } = openShell("/settings", SCREENS, createElement(Headed), RealDialog);
+    const opener = [...container.querySelectorAll("button")].find((b) => said(b) === "+ Agent");
+    act(() => {
+      opener?.focus();
+      opener?.click();
+    });
+    act(() => press(document.body, "[role=dialog] button", "Go"));
+    // React Aria gives focus back a frame after its dialog has gone.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([
+      window.location.pathname,
+      document.querySelector("[role=dialog]"),
+      document.activeElement?.tagName,
+    ]).toEqual(["/tasks", null, "MAIN"]);
   });
 });
 

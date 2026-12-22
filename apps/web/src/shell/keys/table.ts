@@ -9,6 +9,7 @@ export type AppAction =
   | "fleet.toggle"
   | "details.toggle"
   | "shortcuts"
+  | "agent.start"
   | "agent.previous"
   | "agent.next"
   | "agent.last";
@@ -90,6 +91,8 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
   },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
+  // No default: browsers keep Mod+N for a new window, so keys.toml may give it one.
+  { action: "agent.start", label: "Start an agent", group: "Agent", chords: [] },
   {
     action: "agent.previous",
     label: "Previous agent",

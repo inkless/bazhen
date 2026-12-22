@@ -5,7 +5,8 @@ export type RenameAgentProps = Pick<RenameProps<string>, "name" | "onRename"> & 
   harness: HarnessId;
 };
 
-function check(typed: string): Checked<string> {
+/** Reads what was typed as an agent's name, or says why it can't be one. */
+export function checkAgentName(typed: string): Checked<string> {
   const asked = AgentName.safeParse(typed);
   if (asked.success) return { name: asked.data };
   return { problem: asked.error.issues[0]?.message ?? "That isn't a name an agent can have." };
@@ -15,7 +16,7 @@ function check(typed: string): Checked<string> {
 const formOf = ({ name, harness, onRename }: RenameAgentProps) => ({
   name,
   label: "Rename the agent",
-  check,
+  check: checkAgentName,
   note:
     harness === "claude-code"
       ? "Its Claude Code session keeps the old name until it next starts."

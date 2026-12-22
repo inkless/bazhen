@@ -302,7 +302,8 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
   `aria-label` is required, as nothing on screen names it.
 - `Dialog` for a task that needs the page's focus: a modal named by its heading, that traps
   focus, returns it to the trigger, and closes on Escape or a tap outside. Its body scrolls
-  inside it, so its buttons stay on screen. Opened from a `trigger`, or held with `isOpen`.
+  inside it, so its buttons stay on screen: `actions` under the body, and `headAction` beside the
+  title. Opened from a `trigger`, or held with `isOpen`.
 - `ConfirmDialog` for a button that asks first: a `Dialog` with the `alertdialog` role, which a
   tap outside leaves open, as it waits for an answer. Its confirm acts once per opening; the
   screen's own command should still refuse a second send while the first is in flight.

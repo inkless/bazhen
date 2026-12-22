@@ -96,6 +96,7 @@ describe("shortcutGroups", () => {
       groups.find((g) => g.group === group)?.rows.map((r) => [r.label, r.chords]);
     expect([rows("Agent"), rows("Outside a terminal: lists and views")]).toEqual([
       [
+        ["Start an agent", []],
         ["Previous agent", ["mod+arrowup"]],
         ["Next agent", ["mod+arrowdown"]],
         ["Back to the last agent", ["mod+;"]],

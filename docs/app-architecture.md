@@ -14,7 +14,8 @@ rail lists the current project's agents (`screens/fleet/RailFleet.tsx`) over the
 (`screens/shells/RailShells.tsx`), each shell shown at `/shells/:id`
 (`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
-(`screens/agent/`).
+(`screens/agent/`), and started from a dialog (`screens/start-agent/`) that `app.tsx` hands the
+shell, which opens it from the rail's + Agent and from Go to.
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -346,7 +347,8 @@ centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one ove
 behind a modal React Aria hides the whole root. Screens register keys with `useAppKey`. While a
 modal is open every app key stands down, and Escape and the dialog's own keys answer it. Screens
 show a toast with `useToast()`, whose `show` answers its key and `close` takes it away; a refusal of
-a person's action is one, with Try again, rather than words on what they pressed. When a
+a person's action is one, with Try again, rather than words on what they pressed, but a form that
+stays open says its own refusal, beside what to change. When a
 move, or an overlay closing, leaves focus on the page, the shell puts it on the screen's
 `ScrollPane`, or on the centre where the screen has none; F6 to the centre, with nothing in it
 focused before, lands there too.

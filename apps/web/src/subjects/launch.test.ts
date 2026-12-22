@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { mayHaveStarted, useDefaultName, useLaunchActions } from "./launch.ts";
+import { fakeSubjects, wireId } from "./subjects.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+});
+
+/** Renders `use` for each input `draw` is given, over a client that answers `reply`. */
+function mount<In, Out>(use: (input: In) => Out, reply: () => unknown) {
+  const fake = fakeSubjects(reply);
+  const root = createRoot(document.createElement("div"));
+  roots.push(root);
+  const seen: Out[] = [];
+  const Probe = ({ input }: { input: In }) => {
+    seen.push(use(input));
+    return null;
+  };
+  /** Draws with each of `inputs` in turn, then lets a short timer, and what it asks, settle. */
+  const draw = async (...inputs: In[]) => {
+    for (const input of inputs) {
+      act(() => root.render(createElement(fake.Provide, null, createElement(Probe, { input }))));
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  const posted = () => fake.sent.filter((s) => s.type === "act");
+  return { draw, seen, posted };
+}
+
+const failed = (code: string | null) => ({ problem: { code, message: "no" } });
+
+describe("useLaunchActions", () => {
+  it("posts what was chosen under the key given, and gives the new agent's id", async () => {
+    const id = wireId("agent", 4);
+    const page = mount(useLaunchActions, () => ({ agentId: id, terminalId: null, eventIds: [] }));
+    await page.draw(undefined);
+    const asked = { harness: "codex", cwd: "~/src/lark", name: "wren" } as const;
+    const got = await page.seen[0]?.launch(asked, "key-a");
+    expect([got, page.posted()]).toEqual([
+      id,
+      [{ type: "act", path: "/v1/agents", body: asked, key: "key-a" }],
+    ]);
+  });
+});
+
+describe("mayHaveStarted", () => {
+  it("holds for no answer and for one that couldn't tell, and for no refusal", () => {
+    const codes = [null, "unavailable", "launch_failed", "conflict", "invalid_request"];
+    expect(codes.map((code) => mayHaveStarted(failed(code)))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+const named = () => ({ name: "lark-3", project: "lark" });
+const noFolder = () => Promise.reject(new Error("no such folder"));
+
+describe("useDefaultName", () => {
+  it("asks for the folder typed last alone, once it has stood", async () => {
+    const page = mount((cwd: string) => useDefaultName(cwd, 5), named);
+    await page.draw("", "~/l", "~/lark");
+    expect([page.posted().map((p) => p.body), page.seen.at(-1)]).toEqual([
+      [{ cwd: "~/lark" }],
+      "lark-3",
+    ]);
+  });
+
+  it("gives no name for a folder other than the one it was answered for", async () => {
+    const page = mount((cwd: string) => useDefaultName(cwd, 5), named);
+    await page.draw("~/lark");
+    const before = page.seen.length;
+    await page.draw("");
+    expect(page.seen.slice(before)).toEqual([null]);
+  });
+
+  it("gives no name for a folder the daemon refuses", async () => {
+    const page = mount((cwd: string) => useDefaultName(cwd, 5), noFolder);
+    await page.draw("~/nowhere");
+    expect([page.posted().length, page.seen.at(-1)]).toEqual([1, null]);
+  });
+});
