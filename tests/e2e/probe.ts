@@ -30,7 +30,11 @@ export interface Probe {
 }
 
 /** Launches an agent from the page whose program is the key probe, run with `options`. */
-export async function launchProbe(page: Page, ...options: string[]): Promise<Probe> {
+export const launchProbe = (page: Page, ...options: string[]) =>
+  launchProbeIn(page, work, ...options);
+
+/** {@link launchProbe} in the folder `cwd`, whose name is the agent's project. */
+export async function launchProbeIn(page: Page, cwd: string, ...options: string[]): Promise<Probe> {
   const sent: Buffer[] = [];
   const sockets: { opened: number; closed?: number }[] = [];
   page.on("websocket", (ws) => {
@@ -49,7 +53,7 @@ export async function launchProbe(page: Page, ...options: string[]): Promise<Pro
     [process.execPath, probe, log, ...options],
     async () => {
       await page.goto("/");
-      await page.getByPlaceholder("/path/to/project").fill(work);
+      await page.getByPlaceholder("/path/to/project").fill(cwd);
       await page.getByRole("button", { name: "Launch Claude Code" }).click();
       await expect(page.getByRole("region", { name: "terminal" })).toBeVisible();
       return newestAgentId(await (await page.request.get("/v1/state")).json());

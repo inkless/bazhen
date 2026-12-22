@@ -10,7 +10,7 @@ says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), i
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
-rail lists the agents (`screens/fleet/RailFleet.tsx`) over the open shells
+rail lists the current project's agents (`screens/fleet/RailFleet.tsx`) over the open shells
 (`screens/shells/RailShells.tsx`), each shell shown at `/shells/:id`
 (`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
@@ -99,11 +99,11 @@ terminal/       xterm.js and its stream: a widget the Agent and Shell screens em
 
 Three kinds, kept apart:
 
-| Kind                | Examples                                                        | Where it lives                                                                               | Survives                                          |
-| ------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| **Server state**    | Agents, shells, Needs-you items, tasks                          | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
-| **UI state**        | Which row is selected, a menu open, a form's draft              | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
-| **Persisted state** | Theme, dock layout, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
+| Kind                | Examples                                                                         | Where it lives                                                                               | Survives                                          |
+| ------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **Server state**    | Agents, shells, Needs-you items, tasks                                           | `store/`: one store per open view                                                            | Nothing: rebuilt from the daemon on every connect |
+| **UI state**        | Which row is selected, a menu open, a form's draft                               | The component that owns it, or `shell/` when two screens share it                            | Nothing                                           |
+| **Persisted state** | Theme, current project, dock layout, the terminal's key map, notification choice | Per device: device storage. Per person: the daemon's settings, which come in as server state | Reloads                                           |
 
 **The store is ours.** Each open view's store holds the applied body, an id-to-row map and the id
 order beside it, and a listener set per key, read through `useSyncExternalStore` with selectors.
@@ -313,12 +313,19 @@ nothing. It hands it the rail's lists the same way (`rail`), drawn in the rail, 
 compact window's Fleet tab. While a pointer is over those lists (`useRailPointed()`), they hold
 their order, so no line moves under a press; the agents' new one waits behind a button. A path no route takes shows a not-found state in the centre.
 
+**The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
+and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so
+one picked after stays picked; otherwise it is the one this device had last, or the fleet's first.
+It stays current though the fleet's order changes or its agents end. The device keeps its id alone,
+through the host's storage (`host/device-storage.ts`). Ended agents and the Tasks screen aren't
+narrowed by it.
+
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
 decides which regions show and how. At every size but compact a top bar runs over them, with the
-ways to Tasks, Go to and the shortcut list; the drawer covers it, so it has a Keys button too, and
-compact's Fleet tab links to Tasks. Large sets the rail, the centre and Details side by side, and
+project switcher and the ways to Tasks, Go to and the shortcut list; the drawer covers it, so it
+has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs, an agent's terminal and its Details a segment each. The proof of concept's one-pane layout follows the compact class. Screens get the space
