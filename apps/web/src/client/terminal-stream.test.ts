@@ -400,6 +400,19 @@ describe("a terminal's stream the daemon can't open just now", () => {
     expect(waits).toEqual([250, 500, 1000, 2000, 4000, LAST_REATTACH_MS]);
   });
 
+  it("isn't asked for again once the view closes while it waits to", () => {
+    const { fake, stream, say, status } = view();
+    say(LATE);
+    const waiting = status();
+    stream.close();
+    fake.advance(LAST_REATTACH_MS);
+    expect([waiting, fake.sockets.length, fake.timers()]).toEqual([
+      { kind: "reconnecting", why: null },
+      1,
+      0,
+    ]);
+  });
+
   it("says why only once it has failed for a while, and starts over once it has its screen", () => {
     const { fake, say, attach, status } = view();
     const early = new Set<string>();
