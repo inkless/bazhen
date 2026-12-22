@@ -1,5 +1,5 @@
 use bazhen_protocol::agents::CWD_MAX_BYTES;
-use bazhen_protocol::ids::TerminalId;
+use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::{COMMAND_LINE_MAX_BYTES, PROGRAM_NAME_MAX, SHELL_NAME_MAX_CHARS};
 use bazhen_protocol::views::{ShellArgs, ShellPage, ShellRow};
 
@@ -91,10 +91,7 @@ fn says_a_linked_agent_the_store_lacks_by_its_id_with_no_label() {
 
     assert_eq!(
         (
-            row.shell
-                .linked_agent_id
-                .as_ref()
-                .map(|agent| agent.as_str()),
+            row.shell.linked_agent_id.as_ref().map(AgentId::as_str),
             row.linked_agent_label.as_deref()
         ),
         (Some(gone.as_str()), None)
