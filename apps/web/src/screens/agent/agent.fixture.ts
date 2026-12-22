@@ -1,3 +1,5 @@
+import type { ViewBody } from "@bazhen/protocol/web";
+import type { AgentCard, AgentLive, ObservedRow, ShellRow } from "../../subjects/agent.ts";
 import type { AgentSummary } from "./agent.ts";
 import type { AgentDetailsProps } from "./AgentDetails.tsx";
 
@@ -45,6 +47,8 @@ export function agentDetails(
     now: NOW,
     onRename: () => Promise.resolve(null),
     shells: [],
+    unlisted: 0,
+    found: [],
     commands: ["close", "respawn", "signal"],
     resumable: true,
     pending: false,
@@ -85,3 +89,110 @@ export const SHELLS: AgentDetailsProps["shells"] = [
   { id: "term_git", label: "git", state: "running", program: null },
   { id: "term_old", label: "old logs", state: "lost", program: null },
 ];
+
+/** An id of `kind` as the daemon writes one. */
+export const wireId = (kind: string, n: number) =>
+  `${kind}_${"0".repeat(12)}7${"0".repeat(3)}8${String(n).padStart(15, "0")}`;
+
+/** The worker at work, as its view's card has it, or what `over` makes of it. */
+export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
+  id: wireId("agent", 1),
+  name: "lark-3",
+  environmentId: wireId("env", 1),
+  harness: "claude-code",
+  project: "lark",
+  cwd: "/home/ada/src/lark",
+  state: "running",
+  terminalId: wireId("term", 1),
+  generation: 3,
+  externalRef: null,
+  exit: null,
+  theme: "dark",
+  themes: ["light", "dark"],
+  attachCommand: null,
+  commands: ["close", "respawn", "signal"],
+  resumable: true,
+  canOpenShell: true,
+  launchedBy: wireId("agent", 2),
+  headline: null,
+  needsRestart: null,
+  role: "worker",
+  model: "opus",
+  permissionMode: null,
+  labels: {},
+  promptChanged: false,
+  startRequestedAt: null,
+  lastStartedAt: ago(7200),
+  ...over,
+});
+
+/** What it is doing and has used. */
+export const wireLive = (percent = 41): AgentLive => ({
+  id: wireId("agent", 1),
+  activity: { value: "working", source: "native", confidence: 1, observedAt: ago(5) },
+  usage: { contextUsedPercent: percent },
+  listening: true,
+});
+
+/** A shell of it, running `command` or at its prompt. */
+export const wireShell = (
+  n: number,
+  command: string | null,
+  over: Partial<ShellRow> = {},
+): ShellRow => ({
+  id: wireId("term", 10 + n),
+  environmentId: wireId("env", 1),
+  state: "running",
+  generation: 1,
+  cwd: "/home/ada/src/lark",
+  currentCwd: null,
+  failure: null,
+  givenUp: false,
+  givesUpAt: null,
+  lastCommand: null,
+  openedAt: ago(3600),
+  started: true,
+  linkedAgentId: wireId("agent", 1),
+  name: `shell ${n}`,
+  foreground: command === null ? null : { command, since: ago(60) },
+  theme: "dark",
+  attachCommand: null,
+  commands: ["close"],
+  retypeable: false,
+  needsRestart: null,
+  label: command === null ? `shell ${n}` : `shell ${n} · ${command}`,
+  busy: command !== null,
+  ...over,
+});
+
+/** A message it was sent. */
+export const wireMessage = (n: number): ObservedRow => ({
+  id: wireId("obs", n),
+  direction: "received",
+  otherId: wireId("agent", 2),
+  otherLabel: "lark-lead",
+  summary: "Take the cursor bug next; the plan is signed off.",
+  accepted: true,
+  at: ago(30 * n),
+});
+
+/** The body of the agent's view. */
+export const agentBody = ({
+  card = wireCard(),
+  shells = [],
+  messages = [],
+  fields = {},
+}: {
+  card?: AgentCard;
+  shells?: ShellRow[];
+  messages?: ObservedRow[];
+  fields?: ViewBody["fields"];
+} = {}): ViewBody => ({
+  fields: {
+    observedCount: messages.length,
+    attentionCount: 0,
+    shellCount: shells.length,
+    ...fields,
+  },
+  lists: { agent: [card], live: [wireLive()], shells, attention: [], observed: messages },
+});

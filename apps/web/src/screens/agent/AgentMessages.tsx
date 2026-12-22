@@ -51,22 +51,25 @@ export function AgentMessages({ messages, count, now }: AgentMessagesProps) {
             <p>{count === 0 ? "None yet." : "None of them can be shown."}</p>
           ) : (
             <ul>
-              {messages.map((message) => (
-                <li key={message.id}>
-                  <span className="agent-message-head">
-                    <span className="agent-message-who">
-                      {`${message.direction === "sent" ? "To" : "From"} ${message.otherLabel}`}
-                    </span>
-                    <span>{since(message.at, now)}</span>
-                    {!message.accepted && (
-                      <span className="agent-message-refused" data-tone="caution">
-                        Not accepted
+              {messages.map((message) => {
+                const passed = since(message.at, now);
+                return (
+                  <li key={message.id}>
+                    <span className="agent-message-head">
+                      <span className="agent-message-who">
+                        {`${message.direction === "sent" ? "To" : "From"} ${message.otherLabel}`}
                       </span>
-                    )}
-                  </span>
-                  <span>{message.summary}</span>
-                </li>
-              ))}
+                      {passed !== "" && <span>{passed}</span>}
+                      {!message.accepted && (
+                        <span className="agent-message-refused" data-tone="caution">
+                          Not accepted
+                        </span>
+                      )}
+                    </span>
+                    <span>{message.summary}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

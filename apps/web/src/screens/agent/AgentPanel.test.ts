@@ -1,0 +1,83 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { AgentPanel } from "./AgentPanel.tsx";
+import { NOW, agentBody, wireCard, wireId, wireShell } from "./agent.fixture.ts";
+import { buttons, press } from "./page.fixture.ts";
+
+const { mount, unmount } = mounted();
+afterEach(unmount);
+
+function panel(body = agentBody()) {
+  const page = mount(() => ({ agentId: wireId("agent", 1), eventIds: [] }));
+  page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+  act(() => page.fake.view(1, body));
+  return page;
+}
+
+const named = () => buttons().map((button) => button.textContent);
+
+/** Details once a view that had answered fails: the reason said, its facts, its buttons. */
+const failing = (reason: "unavailable" | "not_found") => {
+  const { fake } = panel();
+  act(() => fake.tell({ type: "gone", sub: 1, gen: fake.opened(1).gen, reason }));
+  const seen = [
+    document.querySelector("[role=alert]")?.textContent,
+    document.querySelector(".agent-details dl")?.textContent?.startsWith("Name"),
+    named(),
+  ];
+  unmount();
+  return seen;
+};
+
+describe("AgentPanel", () => {
+  it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
+    const shells = [
+      wireShell(1, "pnpm dev"),
+      wireShell(2, null),
+      wireShell(3, null, { state: "closing" }),
+      wireShell(4, null, { name: null, label: "lark" }),
+    ];
+    panel(agentBody({ shells, fields: { shellCount: 6 } }));
+    press("Close…");
+    expect([
+      [...document.querySelectorAll(".agent-close-shells label")].map((l) => l.textContent),
+      document.body.textContent?.includes("2 more of its shells close too."),
+    ]).toEqual([["Keep shell 1 (pnpm dev is running)", "Keep shell 2", "Keep lark"], true]);
+  });
+
+  it("offers no command for an agent with no generation to name", () => {
+    panel(agentBody({ card: wireCard({ generation: null, terminalId: null }) }));
+    expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages none"]);
+  });
+
+  it("says why its view failed over what it had, and offers nothing of an agent that is gone", () => {
+    expect([failing("unavailable"), failing("not_found")]).toEqual([
+      [
+        "the daemon can't build this view now",
+        true,
+        ["Rename", "Respawn", "Close…", "Agent messages none"],
+      ],
+      ["what this view shows no longer exists", true, ["Agent messages none"]],
+    ]);
+  });
+
+  it("offers no Rename once the agent has ended", () => {
+    panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
+    expect(named()).toEqual(["Agent messages none"]);
+  });
+
+  it("asks for what is pressed, of the agent as it was seen", async () => {
+    const { fake } = panel();
+    await act(async () => press("Respawn"));
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      {
+        type: "act",
+        path: `/v1/agents/${wireId("agent", 1)}/respawn`,
+        body: { generation: 3 },
+        key: "key-1",
+      },
+    ]);
+  });
+});

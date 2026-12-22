@@ -3,7 +3,10 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { CloseAgent, type CloseAgentProps } from "./CloseAgent.tsx";
 
-export type AgentActionsProps = Pick<CloseAgentProps, "agent" | "shells" | "onClose"> & {
+export type AgentActionsProps = Pick<
+  CloseAgentProps,
+  "agent" | "shells" | "unlisted" | "found" | "onClose"
+> & {
   /** What the daemon would take for it now: only these are offered. */
   commands: readonly AgentCommand[];
   /** Whether its harness can pick its last session up again. */
@@ -21,6 +24,8 @@ export type AgentActionsProps = Pick<CloseAgentProps, "agent" | "shells" | "onCl
 export function AgentActions({
   agent,
   shells,
+  unlisted,
+  found,
   commands,
   resumable,
   pending,
@@ -55,7 +60,14 @@ export function AgentActions({
         />
       )}
       {closable && (
-        <CloseAgent agent={agent} shells={shells} isDisabled={pending} onClose={onClose} />
+        <CloseAgent
+          agent={agent}
+          shells={shells}
+          unlisted={unlisted}
+          found={found}
+          isDisabled={pending}
+          onClose={onClose}
+        />
       )}
       {closable && closeUnconfirmed && (
         <ConfirmDialog

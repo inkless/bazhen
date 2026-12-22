@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentSummary } from "./agent.fixture.ts";
-import { subtitleOf, withoutTerminal } from "./agent.ts";
+import { agentSummary, wireCard, wireId } from "./agent.fixture.ts";
+import { openTerminal, subtitleOf, withoutTerminal } from "./agent.ts";
 
 describe("subtitleOf", () => {
   it("names an agent's role, project and harness", () => {
@@ -27,10 +27,22 @@ describe("withoutTerminal", () => {
       "failed",
     ] as const;
     expect(states.filter((state) => withoutTerminal(state) !== null)).toEqual([
-      "starting",
       "lost",
       "closed",
       "failed",
+    ]);
+  });
+});
+
+/** The terminal opened for a starting agent that takes `commands`. */
+const starting = (commands: ("close" | "signal")[]) =>
+  openTerminal(wireCard({ state: "starting", commands }));
+
+describe("openTerminal", () => {
+  it("opens a starting agent's terminal from when it runs, for a dialog that holds it there", () => {
+    expect([starting(["close"]), starting(["close", "signal"])]).toEqual([
+      null,
+      { id: wireId("term", 1), generation: 3 },
     ]);
   });
 });

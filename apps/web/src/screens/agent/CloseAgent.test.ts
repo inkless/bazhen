@@ -11,6 +11,8 @@ afterEach(clear);
 const closing = (over: Pick<CloseAgentProps, "onClose">): CloseAgentProps => ({
   agent: { name: "lark-3", state: "running" },
   shells: SHELLS,
+  unlisted: 0,
+  found: [],
   isDisabled: false,
   ...over,
 });
@@ -25,7 +27,22 @@ const LOST = SHELLS.map((shell) =>
   shell.id === "term_dev" ? { ...shell, state: "lost" as const, program: null } : shell,
 );
 
+/** What the dialog says of shells it doesn't list. */
+const said = () =>
+  [...document.querySelectorAll("[role=alertdialog] p, [role=dialog] p")]
+    .filter((p) => p.textContent?.includes("more of its shells"))
+    .map((p) => p.textContent);
+
 describe("CloseAgent", () => {
+  it("says how many more shells close with it than it lists", () => {
+    const { again } = draw(CloseAgent, closing({ onClose: () => undefined }));
+    press("Close…");
+    const seen = [said()];
+    again({ ...closing({ onClose: () => undefined }), unlisted: 4 });
+    seen.push(said());
+    expect(seen).toEqual([[], ["4 more of its shells close too."]]);
+  });
+
   it("confirms ending only the programs it showed as it opened", () => {
     const closed: CloseRequest[] = [];
     const props = closing({ onClose: (request) => closed.push(request) });
@@ -36,6 +53,23 @@ describe("CloseAgent", () => {
     expect(closed).toEqual([
       { keepShells: [], confirmedBusy: [{ terminalId: "term_dev", program: "pnpm dev" }] },
     ]);
+  });
+
+  it("names what a refused close found, in shells it lists and in others, and confirms it", () => {
+    const closed: CloseRequest[] = [];
+    const found = [
+      { terminalId: "term_git", program: "vim" },
+      { terminalId: "term_far", program: "cargo test" },
+    ];
+    draw(CloseAgent, { ...closing({ onClose: (request) => closed.push(request) }), found });
+    press("Close…");
+    const words = document.querySelector("[role=alertdialog]")?.textContent;
+    press("Close agent");
+    expect([
+      words?.includes("Keep git (vim is running)"),
+      words?.includes("ending with them: cargo test."),
+      closed[0]?.confirmedBusy,
+    ]).toEqual([true, true, [{ terminalId: "term_dev", program: "pnpm dev" }, ...found]]);
   });
 
   it("keeps a ticked shell, and doesn't confirm ending what runs in it", () => {

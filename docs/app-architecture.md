@@ -11,7 +11,8 @@ host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
 rail lists the open shells (`screens/shells/RailShells.tsx`), each shown at `/shells/:id`
-(`ShellPage.tsx`).
+(`ShellPage.tsx`). An agent is shown at `/agents/:id`, its terminal in the centre and its facts,
+commands and messages in Details (`screens/agent/`).
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 
@@ -139,7 +140,7 @@ reopens every view with a new generation, and each whole body replaces what was 
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
 `useShells()`, later `useTasks(project)`; only `useNeedsYou()`, `useShells()`,
-`useShell(id)` and `useKeys()`, the person's app keys, are built, and the rest are _(planned)_. Each returns an `Async`
+`useShell(id)`, `useAgent(id)` and `useKeys()`, the person's app keys, are built, and the rest are _(planned)_. Each returns an `Async`
 (§8) of a view-shaped value, with selectors for one row (`useFleetRow(id)`). A subject picks its view and args, adds the
 actions (send, interrupt, answer), joins two views where a screen shows both, and is what a story
 or a test fakes.

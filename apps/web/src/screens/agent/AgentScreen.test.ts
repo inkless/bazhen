@@ -1,0 +1,60 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { AgentScreen } from "./AgentScreen.tsx";
+import { agentBody, wireCard, wireId } from "./agent.fixture.ts";
+
+const { mount, unmount } = mounted();
+afterEach(unmount);
+
+const STARTING = wireCard({ state: "starting", terminalId: null });
+
+function screen() {
+  const page = mount();
+  page.render(createElement(AgentScreen, { id: wireId("agent", 1) }));
+  const gone = (reason: "not_found" | "bad_args" | "unavailable") =>
+    act(() => page.fake.tell({ type: "gone", sub: 1, gen: page.fake.opened(1).gen, reason }));
+  const text = (selector: string) => page.element.querySelector(selector)?.textContent;
+  return { ...page, gone, text };
+}
+
+describe("AgentScreen", () => {
+  it.each(["not_found", "bad_args"] as const)(
+    "leads from an address of no agent to Needs you: %s",
+    (reason) => {
+      const { gone, text, element } = screen();
+      gone(reason);
+      expect([
+        text(".empty-state-title"),
+        element.querySelector("a")?.getAttribute("href"),
+      ]).toEqual(["There's no such agent.", "/needs-you"]);
+    },
+  );
+
+  it("says what an open item makes of the agent, and what it waits for", () => {
+    const { fake, text } = screen();
+    act(() => fake.view(1, agentBody({ card: STARTING, fields: { attentionCount: 1 } })));
+    expect([text("h1"), text(".agent-well-title")]).toEqual(["lark-3, needs you", "Starting."]);
+  });
+
+  it("says so for an agent it can't read", () => {
+    const { fake, text } = screen();
+    const body = agentBody();
+    const odd = { ...wireCard(), state: "dreaming" };
+    act(() => fake.view(1, { ...body, lists: { ...body.lists, agent: [odd] } }));
+    expect(text(".error-state-message")).toBe(
+      "This page can't read what the daemon says of this agent.",
+    );
+  });
+
+  it("keeps the agent drawn under why its view failed", () => {
+    const { fake, gone, text } = screen();
+    act(() => fake.view(1, agentBody({ card: STARTING })));
+    gone("unavailable");
+    expect([text(".error-state-message"), text("h1")]).toEqual([
+      "the daemon can't build this view now",
+      "lark-3, starting",
+    ]);
+  });
+});

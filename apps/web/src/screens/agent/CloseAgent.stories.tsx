@@ -15,6 +15,8 @@ export const Asked = () => (
       <CloseAgent
         agent={{ name: "lark-3", state: "running" }}
         shells={SHELLS}
+        unlisted={2}
+        found={[{ terminalId: "term_far", program: "cargo test" }]}
         isDisabled={false}
         onClose={() => undefined}
       />
