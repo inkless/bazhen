@@ -4,6 +4,7 @@ import {
   badged,
   clickNotification,
   dropRaised,
+  failTurn,
   notificationsAsMade,
   notificationsMade,
   openNeeds,
@@ -115,6 +116,27 @@ test("says the daemon's refusal of an answer in a toast, and gives the row its a
 
   line.release();
   await expect(row).toHaveCount(0);
+});
+
+test("undoes a dismissal from the closed rows, and puts the row back among the open", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  const failed = await failTurn(home, agentId, uniqueName("failed"));
+
+  await page.goto(appPage("/needs-you"));
+  const open = page.getByRole("list", { name: "Open" }).locator(`[data-need="${failed.id}"]`);
+  await open.getByRole("button", { name: "Dismiss" }).click();
+  await expect(open).toHaveCount(0);
+  await page.getByRole("button", { name: /^Show closed/ }).click();
+  const closed = page.getByRole("list", { name: "Closed" }).locator(`[data-closed="${failed.id}"]`);
+  await expect(closed).toContainText("dismissed");
+  await closed.getByRole("button", { name: /^Undo/ }).click();
+
+  await expect(closed).toHaveCount(0);
+  await expect(open.getByRole("button", { name: "Dismiss" })).toBeVisible();
+  expect((await openNeeds(home)).map(({ id }) => id)).toContain(failed.id);
 });
 
 /** Opens the new app at `/settings`, where no row shows, with notifications stood in for. */

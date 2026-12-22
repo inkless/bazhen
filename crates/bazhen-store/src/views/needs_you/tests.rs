@@ -1,9 +1,13 @@
+use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::{AttentionAction, AttentionKind};
+use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_protocol::views::{NeedRow, NeedsYouArgs, NeedsYouView, Tone};
 
+use crate::attention::raised;
 use crate::testing::TempDir;
 use crate::{
-    AttentionKindSpec, AttentionView, OpenAttention, Segment, Store, ViewError, ViewerClass,
+    AttentionKindSpec, AttentionView, Dismissal, NewDevice, OpenAttention, Reopening, Segment,
+    Store, ViewError, Viewer, ViewerClass,
 };
 
 const NOTES: &[AttentionKindSpec] = &[AttentionKindSpec {
@@ -506,4 +510,174 @@ fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_
             (None, None),
         ]
     );
+}
+
+#[test]
+fn offers_to_open_again_only_what_was_dismissed_and_a_notice_only_to_the_owner_its_device_kept() {
+    let f = Fixture::new("reopenable");
+    let agent = f.agent(1, Some("lead"), "running");
+    let dismissed = f.item(1, &agent, "escalation", 1);
+    let answered = f.item(2, &agent, "approval", 2);
+    let replied = f.item(3, &agent, "failed", 3);
+    let unsaid = f.item(4, &agent, "failed", 4);
+    let open = f.item(5, &agent, "escalation", 5);
+    let device = f.device(1, "phone");
+    let put_away = f.notice(1, "device_paired", Some(&device), 6);
+    let tablet = f.device(2, "tablet");
+    let revoked = f.notice(2, "device_paired", Some(&tablet), 7);
+    let laptop = f.device(3, "laptop");
+    let gone_since = f.notice(3, "device_paired", Some(&laptop), 8);
+    f.close_item(&dismissed, Some("dismissed"), 10);
+    f.close_item(&answered, Some("answered"), 11);
+    f.close_item(&replied, Some("replied"), 12);
+    f.close_item(&unsaid, None, 13);
+    f.close_notice(&put_away, "dismissed", Some(&device), 14);
+    f.close_notice(&revoked, "revoked", None, 15);
+    f.close_notice(&gone_since, "dismissed", None, 16);
+    f.store
+        .db
+        .execute(
+            "UPDATE devices SET revoked_at = ?1 WHERE id = ?2",
+            (at(17), &laptop),
+        )
+        .unwrap();
+    let rows = [
+        &dismissed,
+        &answered,
+        &replied,
+        &unsaid,
+        &put_away,
+        &revoked,
+        &gone_since,
+        &open,
+    ];
+    let offered = |viewer: ViewerClass| {
+        let view = f.view(viewer, 20).unwrap();
+        let all: Vec<&NeedRow> = view.lists.open.iter().chain(&view.lists.closed).collect();
+        rows.map(|id| all.iter().find(|row| row.id == *id).unwrap().reopenable)
+    };
+    assert_eq!(
+        offered(ViewerClass::Owner),
+        [true, false, false, false, true, false, false, false]
+    );
+    assert_eq!(
+        offered(ViewerClass::Device),
+        [true, false, false, false, false, false, false, false]
+    );
+}
+
+#[test]
+fn puts_an_item_opened_again_back_where_it_was_among_the_open_with_its_open_actions() {
+    let dir = TempDir::new("reopened");
+    let mut store = Store::open(&dir.db("views.db")).unwrap();
+    store
+        .db
+        .execute_batch(&format!(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT id, '{}', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+             INSERT INTO environments (id, kind, created_event_id) VALUES ('{}', 'local', 1);
+             INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               created_event_id, updated_event_id)
+               VALUES ('{}', '{}', 'claude-code', 'p', '/w', 'running', 1, 1);",
+            at(0),
+            id("env", 1),
+            id("agent", 1),
+            id("env", 1),
+        ))
+        .unwrap();
+    let agent = AgentId::parse(&id("agent", 1)).unwrap();
+    let raise = |store: &mut Store| {
+        store
+            .write(|w| w.open_attention(raised(&agent, AttentionKind::Escalation, "s", None)))
+            .unwrap()
+            .0
+    };
+    let first = raise(&mut store);
+    let second = raise(&mut store);
+    let third = raise(&mut store);
+    store
+        .write(|w| w.close_attention(&second, AttentionClosedReason::Dismissed, "user"))
+        .unwrap();
+    let view = |store: &Store| {
+        store
+            .reads()
+            .needs_you(
+                ViewerClass::Owner,
+                NeedsYouArgs { closed: 20 },
+                &store.kinds(),
+                &Offers,
+            )
+            .unwrap()
+    };
+    assert_eq!(view(&store).fields.closed_count, 1);
+    store
+        .reopen_need(&Reopening {
+            need: second.to_string(),
+            key: "k".to_owned(),
+            by: Viewer::OwnerSocket,
+            from_device: None,
+        })
+        .unwrap();
+    let reopened = view(&store);
+    assert_eq!(
+        (
+            ids(&reopened.lists.open),
+            reopened.lists.closed.len(),
+            reopened.fields.closed_count
+        ),
+        (vec![third.as_str(), second.as_str(), first.as_str()], 0, 0)
+    );
+    let row = row(&reopened.lists.open, second.as_str());
+    assert_eq!(
+        (
+            row.actions.as_slice(),
+            row.reopenable,
+            row.close_text.as_deref()
+        ),
+        (&[AttentionAction::Dismiss][..], false, None)
+    );
+}
+
+#[test]
+fn stops_offering_to_open_again_a_dismissed_notice_once_its_device_is_revoked() {
+    let dir = TempDir::new("reopenable-revoked");
+    let mut store = Store::open(&dir.db("views.db")).unwrap();
+    let device = store
+        .pair_device(&NewDevice {
+            name: "Phone".to_owned(),
+            token_hash: "a".repeat(64),
+            secure: true,
+            origin: "http://127.0.0.1:7900".to_owned(),
+            address: None,
+            forwarded: false,
+        })
+        .unwrap()
+        .device_id;
+    let notice: String = store
+        .db
+        .query_row("SELECT id FROM notices", [], |row| row.get(0))
+        .unwrap();
+    store
+        .dismiss_notice(&Dismissal {
+            notice: notice.clone(),
+            key: "d".to_owned(),
+            by: Viewer::OwnerSocket,
+            from_device: None,
+        })
+        .unwrap();
+    let offered = |store: &Store| {
+        let view = store
+            .reads()
+            .needs_you(
+                ViewerClass::Owner,
+                NeedsYouArgs { closed: 20 },
+                &store.kinds(),
+                &Offers,
+            )
+            .unwrap();
+        row(&view.lists.closed, &notice).reopenable
+    };
+    let before = offered(&store);
+    store.revoke_device(device.as_str()).unwrap();
+    assert_eq!((before, offered(&store)), (true, false));
 }

@@ -178,6 +178,9 @@
                   "null"
                 ]
               },
+              "reopenable": {
+                "type": "boolean"
+              },
               "source": {
                 "enum": [
                   "attention",
@@ -215,6 +218,7 @@
               "closedAt",
               "closeText",
               "actions",
+              "reopenable",
               "answersInTerminal",
               "detail",
               "device"
@@ -383,6 +387,9 @@
                   "null"
                 ]
               },
+              "reopenable": {
+                "type": "boolean"
+              },
               "source": {
                 "enum": [
                   "attention",
@@ -420,6 +427,7 @@
               "closedAt",
               "closeText",
               "actions",
+              "reopenable",
               "answersInTerminal",
               "detail",
               "device"

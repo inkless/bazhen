@@ -11,7 +11,7 @@ use crate::agents::{EnvironmentKind, HarnessId};
 use crate::ids::{
     AgentId, AssignmentId, AttachmentId, DeviceId, EnvironmentId, TaskId, TerminalId,
 };
-use crate::notices::{NoticeCloseReason, NoticeCloser, NoticeDevice};
+use crate::notices::{NoticeCloseReason, NoticeCloser, NoticeDevice, NoticeReopener};
 use crate::nullable::Nullable;
 use crate::record::Record;
 use crate::shells::TuiTheme;
@@ -244,10 +244,12 @@ pub const EVENT_KINDS: &[EventKind] = &[
     ),
     registered("attention.answered", "attention", &["decision"]),
     registered("attention.closed", "attention", &["reason"]),
+    registered("attention.reopened", "attention", &[]),
     registered("device.paired", "device", &["name"]),
     registered("device.revoked", "device", &[]),
     registered("notice.opened", "notice", &["kind", "summary", "device"]),
     registered("notice.closed", "notice", &["reason", "by", "fromDevice"]),
+    registered("notice.reopened", "notice", &["by", "fromDevice"]),
     registered("lease.granted", "terminal", &["attachmentId", "epoch"]),
 ];
 
@@ -497,6 +499,18 @@ pub struct NoticeClosed {
     pub from_device: Option<DeviceId>,
 }
 
+/// The payload of `notice.reopened`, which says who opened it again as `notice.closed` says who
+/// dismissed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "NoticeReopened", rename_all = "camelCase")]
+pub struct NoticeReopened {
+    pub by: NoticeReopener,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "DeviceId"))]
+    pub from_device: Option<DeviceId>,
+}
+
 /// The payload of `environment.harness_version`: a harness's own server answers on a version
 /// other than the last one recorded, as after a Codex self-update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -652,7 +666,7 @@ pub struct TerminalRenamed {
 pub struct TerminalNoted {}
 
 /// The payload of `agent.lost`, `agent.respawn_requested`, `agent.closing`, `agent.closed`,
-/// `mailbox.emitted` and `mailbox.delivered`, which is empty.
+/// `mailbox.emitted`, `mailbox.delivered` and `attention.reopened`, which is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "Noted")]
@@ -711,6 +725,7 @@ crate::object::objects!(
     DeviceRevoked,
     NoticeOpened,
     NoticeClosed,
+    NoticeReopened,
     EnvironmentHarnessVersion,
     EnvironmentRegistered,
     RuntimeRefPayload,

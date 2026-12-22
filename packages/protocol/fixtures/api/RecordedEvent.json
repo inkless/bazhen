@@ -1763,6 +1763,49 @@
     }
   },
   {
+    "name": "example 92",
+    "wire": {
+      "type": "attention.reopened",
+      "payload": {}
+    },
+    "parsed": {
+      "type": "attention.reopened",
+      "payload": {}
+    }
+  },
+  {
+    "name": "example 93",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    },
+    "parsed": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "example 93, from a loopback browser",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-loopback"
+      }
+    },
+    "parsed": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-loopback"
+      }
+    }
+  },
+  {
     "name": ".(type=environment.registered).payload.kind = \"local\"",
     "wire": {
       "type": "environment.registered",
@@ -6642,6 +6685,55 @@
       "type": "assignment.ended",
       "payload": {
         "reason": "completed"
+      }
+    }
+  },
+  {
+    "name": "example 92, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "attention.reopened",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "attention.reopened",
+      "payload": {}
+    }
+  },
+  {
+    "name": "example 93, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "notice.reopened",
+      "payload": {
+        "by": "owner-socket",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
   },
