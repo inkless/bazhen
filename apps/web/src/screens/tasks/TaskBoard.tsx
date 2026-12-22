@@ -2,6 +2,7 @@ import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { stepRows } from "../row-keys.ts";
 import {
   type BoardSection,
   type SectionId,
@@ -71,7 +72,10 @@ export type TaskBoardProps = {
   children?: ReactNode;
 };
 
-/** The Tasks screen: every task by where it stands, of all projects or of one. */
+/**
+ * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
+ * move among the tasks that open an agent.
+ */
 export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }: TaskBoardProps) {
   const id = useId();
   const [picked, setPicked] = useState<string>(ALL);
@@ -85,7 +89,11 @@ export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }
   const project = switched ? projects.find((name) => segmentOf(name) === picked) : undefined;
   const shown = project === undefined ? sections : scopedTo(sections, project);
   return (
-    <section className="task-board" aria-labelledby={id}>
+    <section
+      className="task-board"
+      aria-labelledby={id}
+      onKeyDown={(event) => stepRows(event, "a.task-row-title")}
+    >
       <header className="task-board-head">
         <h1 id={id}>Tasks</h1>
         {switched && (

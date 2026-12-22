@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
@@ -8,7 +9,10 @@ import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.f
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
 
 /** The screen over a fake client and host; `open` is the first view it asked for. */
 function screen(answer?: (path: string) => unknown) {
@@ -90,7 +94,50 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 
 const refused = () => ({ refused: true });
 
+/** Presses `key` where focus is, giving the open row focus is on after, if it is on one. */
+function pressKey(key: string) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  act(() => void document.activeElement?.dispatchEvent(event));
+  return document.activeElement?.getAttribute("data-need");
+}
+
 describe("NeedsYouScreen", () => {
+  it("moves by J and K among its open rows, and opens on Enter the agent of the one it is on", () => {
+    const { fake, sub, element, row } = screen();
+    const [first, second] = [wireId("agent", 1), wireId("agent", 2)];
+    const rows = [
+      needRow("a", { agentId: first, actions: ["allow"] }),
+      needRow("b", { agentId: second }),
+      needRow("none", { agentId: null }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const enter = () => {
+      pressKey("Enter");
+      return window.location.pathname;
+    };
+    buttonIn(row("a"), "Allow").focus();
+    const paths = [enter()];
+    element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
+    expect(["j", "k", "k"].map(pressKey)).toEqual(["a", "none", "b"]);
+    pressKey("j");
+    paths.push(enter());
+    pressKey("k");
+    paths.push(enter());
+    expect(paths).toEqual(["/", "/", `/agents/${second}`]);
+  });
+
+  it("opens the agent of a row by its last button, and offers none for a row of no agent", async () => {
+    const { fake, sub, row, press } = screen();
+    const id = wireId("agent", 1);
+    const agent = { agentId: id, actions: ["allow" as const, "deny" as const] };
+    act(() => fake.view(sub(1), needsBody([needRow("a", agent), needRow("b", { agentId: null })])));
+    const buttons = (of: string) =>
+      [...row(of).querySelectorAll("button")].map((b) => b.textContent);
+    expect([buttons("a"), buttons("b")]).toEqual([["Allow", "Deny", "Open terminal"], []]);
+    await press("Open terminal", row("a"));
+    expect(window.location.pathname).toBe(`/agents/${id}`);
+  });
+
   it("draws each open row in the daemon's order, with its kind, project, agent, wait and summary", () => {
     const { fake, text, sub } = screen();
     act(() =>
@@ -100,8 +147,8 @@ describe("NeedsYouScreen", () => {
       ),
     );
     expect(text("[data-need]")).toEqual([
-      "Questionweb \u00b7 api5 minAllow b",
-      "Approvalweb \u00b7 api5 minAllow a",
+      "Questionweb \u00b7 api5 minAllow bOpen terminal",
+      "Approvalweb \u00b7 api5 minAllow aOpen terminal",
     ]);
   });
 
@@ -167,11 +214,13 @@ describe("NeedsYouScreen", () => {
       [
         ["Allow", true],
         ["Deny", false],
+        ["Open terminal", false],
       ],
       [
         ["Reply with new text", true],
         ["Send the message again", false],
         ["Dismiss", false],
+        ["Open terminal", false],
       ],
     ]);
   });
@@ -196,8 +245,12 @@ describe("NeedsYouScreen", () => {
       fake.view(
         sub(1),
         needsBody([
-          needRow("a", { actions: ["allow", "deny"] }),
-          needRow("b", { kind: "undeliverable", actions: ["reply", "resend", "dismiss"] }),
+          needRow("a", { agentId: null, actions: ["allow", "deny"] }),
+          needRow("b", {
+            agentId: null,
+            kind: "undeliverable",
+            actions: ["reply", "resend", "dismiss"],
+          }),
         ]),
       ),
     );
@@ -293,9 +346,9 @@ describe("NeedsYouScreen", () => {
       fake.view(
         sub(1),
         needsBody([
-          needRow("a", { answersInTerminal: true }),
-          needRow("b", { kind: "question", actions: ["reply"] }),
-          needRow("c", { actions: ["allow"] }),
+          needRow("a", { agentId: null, answersInTerminal: true }),
+          needRow("b", { agentId: null, kind: "question", actions: ["reply"] }),
+          needRow("c", { agentId: null, actions: ["allow"] }),
         ]),
       ),
     );

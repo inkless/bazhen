@@ -8,6 +8,7 @@ import type { NotifyPermission } from "../../host/host.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
+import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import "./needs-you.css";
 
@@ -42,7 +43,8 @@ function NotifyControl() {
 
 /**
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
- * are than it shows, and the latest closed on request. `now` pins the clock its waits are counted from.
+ * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
+ * `now` pins the clock its waits are counted from.
  */
 export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
@@ -51,7 +53,11 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const clock = useClock(TICK_MS, now);
 
   return (
-    <section className="needs-you" aria-labelledby="needs-you-heading">
+    <section
+      className="needs-you"
+      aria-labelledby="needs-you-heading"
+      onKeyDown={(event) => stepRows(event, "[data-need]")}
+    >
       <header className="needs-you-head">
         <h1 id="needs-you-heading">Needs you</h1>
         {shown !== undefined && (

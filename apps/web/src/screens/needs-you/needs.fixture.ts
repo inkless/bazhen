@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { ToastsProvider } from "../../shell/toasts.tsx";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 
 const MESSAGE = `msg_${"0".repeat(12)}7${"0".repeat(3)}8${"0".repeat(15)}`;
 
@@ -23,6 +23,7 @@ export const DEVICE = {
 
 /** The fields of a row about agent `name`, of `project`. */
 export const agentOf = (name: string, project = "web") => ({
+  agentId: wireId("agent", 1),
   agentLabel: name,
   agentShortLabel: name,
   project,
@@ -31,6 +32,7 @@ export const agentOf = (name: string, project = "web") => ({
 /** The fields of a row about no agent: a notice's. */
 export const NOTICE = {
   source: "notice",
+  agentId: null,
   agentLabel: null,
   agentShortLabel: null,
   project: null,
@@ -40,7 +42,6 @@ export const NOTICE = {
 export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
   return {
     actions: [],
-    agentId: null,
     ...agentOf("api"),
     answersInTerminal: false,
     closeText: null,

@@ -411,6 +411,12 @@ where J, K and the arrows move between lines and go round, Home and End go to th
 Enter opens the agent and F2 renames a live one in its line's place. A list in the rail marks its
 tab stop with `RAIL_STOP`, and the key for the fleet puts focus there.
 
+A screen's list steps through its rows by the same J, K and arrows, with `stepRows`
+(`apps/web/src/screens/row-keys.ts`) on the screen, so they start at an end of the list from the
+scroll pane, where a screen's focus begins. The selected row is the one with focus: no index is
+kept beside it, so a list that changes can't move the selection to another row. In Needs you that is
+the card, which only these keys focus: Tab still goes through its buttons.
+
 The new app's shortcut list shows a list's own keys after the app keys of their group, from a table
 of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
 and where it gives one of them to an app key, the list says the app takes it first.

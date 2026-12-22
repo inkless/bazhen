@@ -13,7 +13,7 @@ export type AppAction =
   | "agent.next";
 
 /** The shortcut list's groups, in the order it shows them. */
-export const KEY_GROUPS = ["Go", "Agent", "View"] as const;
+export const KEY_GROUPS = ["Go", "Agent", "View", "Lists and views"] as const;
 
 export type KeyGroup = (typeof KEY_GROUPS)[number];
 
@@ -122,27 +122,30 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
 export interface ListKeyRow {
-  readonly id: "fleet.move" | "fleet.open" | "fleet.rename";
+  readonly id: "fleet.rename" | "list.move" | "list.open";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
 }
 
-/** The keys of the fleet's list (`screens/fleet/line-keys.ts`), which keys.toml doesn't move. */
+/**
+ * The keys of the fleet's list (`screens/fleet/line-keys.ts`), and of it, Needs you and Tasks
+ * (`screens/row-keys.ts`), which keys.toml doesn't move.
+ */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
-  {
-    id: "fleet.move",
-    label: "Move down or up (or ↓ ↑)",
-    group: "Agent",
-    chords: ["j", "k"],
-  },
-  { id: "fleet.open", label: "Open", group: "Agent", chords: ["enter"] },
   {
     id: "fleet.rename",
     label: "Rename the selected agent (in the fleet list)",
     group: "Agent",
     chords: ["f2"],
   },
+  {
+    id: "list.move",
+    label: "Move down or up (or ↓ ↑)",
+    group: "Lists and views",
+    chords: ["j", "k"],
+  },
+  { id: "list.open", label: "Open", group: "Lists and views", chords: ["enter"] },
 ];
 
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */

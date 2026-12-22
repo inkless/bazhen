@@ -1,9 +1,19 @@
 import { type ApprovalDecision, type NoticeDevice, SendMessageRequest } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
-import { type SubmitEvent, memo, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type SubmitEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { navigate } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { type NeedActions, type NeedRow, useNeedActions } from "../../subjects/needs-you.ts";
+import { alone } from "../row-keys.ts";
 import { waited } from "./waited.ts";
 
 /** A reply goes as a message, so it is held to a message's length. */
@@ -143,7 +153,8 @@ function Note({ row }: { row: NeedRow }) {
 /**
  * One row of what needs the person, with exactly the actions the daemon offers for it. An action
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
- * try again that can't do it twice, and the row offers its actions again.
+ * try again that can't do it twice, and the row offers its actions again. The row itself takes
+ * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does.
  */
 export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRow; now: number }) {
   const actions = useNeedActions();
@@ -157,7 +168,9 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
   const lead = DRAWN.find(offers);
   const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
   // Reply's button gives way to its form while replying.
-  const drawsAny = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
+  const acts = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
+  const { agentId } = row;
+  const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const where = [
     row.project,
     row.agentShortLabel,
@@ -182,9 +195,21 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
     event.preventDefault();
     act("Send reply", (key) => actions.reply(row.id, text, key));
   };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || event.target !== event.currentTarget || !alone(event)) return;
+    if (open === undefined) return;
+    event.preventDefault();
+    open();
+  };
 
   return (
-    <li className="need" data-need={row.id} aria-label={`${row.label}: ${subject}`}>
+    <li
+      className="need"
+      data-need={row.id}
+      aria-label={`${row.label}: ${subject}`}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
         {where !== "" && <span className="need-where">{where}</span>}
@@ -194,7 +219,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
       <Detail row={row} />
       <Note row={row} />
       <CutShort row={row} />
-      {drawsAny && (
+      {(acts || open !== undefined) && (
         <div className="need-actions">
           {offers("allow") && button("Allow", "allow", decide("allow"))}
           {offers("deny") && button("Deny", "deny", decide("deny"))}
@@ -213,6 +238,11 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
             button("Dismiss", "dismiss", (key) =>
               notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
             )}
+          {open !== undefined && (
+            <Button variant="quiet" onPress={open}>
+              Open terminal
+            </Button>
+          )}
         </div>
       )}
       {replying && (
