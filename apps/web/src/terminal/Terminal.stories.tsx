@@ -1,6 +1,7 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { KeyBar } from "./KeyBar.tsx";
 import { Terminal } from "./Terminal.tsx";
 import { StreamsContext } from "./streams.ts";
 import { type Scene, fakeStreams } from "./terminal.fixture.ts";
@@ -152,6 +153,17 @@ function History({ back = false }: { back?: boolean }) {
     </div>
   );
 }
+
+/** The bar a touch device has, which the gallery's browser isn't. */
+export const TouchKeys = () => {
+  const [ctrl, setCtrl] = useState(true);
+  return (
+    <div data-terminal="dark">
+      {headOf(null)}
+      <KeyBar ctrl={ctrl} onCtrl={setCtrl} onPress={() => setCtrl(false)} />
+    </div>
+  );
+};
 
 export const LongHistory = () => <History />;
 

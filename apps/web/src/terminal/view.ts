@@ -16,6 +16,7 @@ export interface ViewState {
   readonly notice: string | null;
   readonly follow: Follow;
   readonly sight: Sight;
+  readonly ctrl: boolean;
 }
 
 export const OPENING: ViewState = {
@@ -24,6 +25,7 @@ export const OPENING: ViewState = {
   notice: null,
   follow: FOLLOWING,
   sight: WHOLE,
+  ctrl: false,
 };
 
 export interface Look {
@@ -92,6 +94,7 @@ function openView(env: StreamEnv, terminalId: string, look: Look, gone: () => vo
           notice: (notice) => change({ notice }),
           follow: (follow) => change({ follow }),
           sight: (sight) => change({ sight }),
+          ctrl: (ctrl) => change({ ctrl }),
         },
       );
     };

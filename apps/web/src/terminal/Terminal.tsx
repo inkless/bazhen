@@ -2,6 +2,7 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
 import { useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
@@ -32,6 +33,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const view = useRef<TerminalView>(null);
   const look = useRef({ kind, theme });
   const [state, setState] = useState(OPENING);
+  const hasBar = useWantsKeyBar();
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
@@ -54,7 +56,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
     };
   }, [env, terminalId, generation]);
 
-  const { status, grid, notice, follow, sight } = state;
+  const { status, grid, notice, follow, sight, ctrl } = state;
   const driven = drivenWords(status, grid);
   const words = wellWords(status);
   const place = followWords(status, follow);
@@ -110,6 +112,17 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
           {size !== null && <span>{size}</span>}
         </span>
       </div>
+      {hasBar && (
+        <KeyBar
+          ctrl={ctrl}
+          onPress={(key) => view.current?.session()?.press(key)}
+          onCtrl={(on) => {
+            view.current?.session()?.holdCtrl(on);
+            // The letter to send with it is typed on the soft keyboard, which focus opens.
+            if (on) view.current?.session()?.focus();
+          }}
+        />
+      )}
     </section>
   );
 }

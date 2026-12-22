@@ -167,3 +167,56 @@
 [data-terminal] .terminal-size > .button {
   flex: none;
 }
+
+[data-terminal] .key-bar {
+  flex: none;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border-top: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-head);
+}
+
+/* The keyboard covers the home indicator. */
+:root[data-keyboard] .key-bar {
+  padding-bottom: 0;
+}
+
+.key-bar .toolbar {
+  gap: 0;
+}
+
+/* Scrolls sideways on a phone rather than shrink a key below the hit size. */
+.key-bar-keys {
+  display: flex;
+  flex: 1;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-terminal] .key-bar .button {
+  flex: 1 0 var(--size-hit-min);
+  min-height: var(--size-hit-min);
+  padding: 0 var(--space-4);
+  border-color: transparent;
+  background: var(--color-terminal-raised);
+  color: var(--color-terminal-text);
+  font-family: var(--font-family-mono);
+  font-variant-ligatures: none;
+}
+
+[data-terminal] .key-bar [aria-label="Close keyboard"] {
+  flex: none;
+  min-width: var(--size-hit-min);
+  margin: var(--space-6) var(--space-6) var(--space-6) 0;
+}
+
+[data-terminal] .key-bar .button[data-selected] {
+  background: var(--color-terminal-bright);
+  color: var(--color-terminal-bg);
+}
+
+:root:not([data-keyboard]) .key-bar [aria-label="Close keyboard"] {
+  display: none;
+}
