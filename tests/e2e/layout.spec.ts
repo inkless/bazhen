@@ -246,6 +246,15 @@ async function dismissThemeNotice(page: Page): Promise<void> {
   if ((await notice.count()) > 0) await notice.getByRole("button", { name: "Dismiss" }).click();
 }
 
+/** Clicks into each terminal the page shows, so that each takes the page's size as its driver's. */
+async function driveAll(page: Page): Promise<void> {
+  const terminals = page.locator('section[aria-label="terminal"]');
+  for (const terminal of await terminals.all()) {
+    await terminal.locator(".xterm-screen").click({ position: { x: 5, y: 5 } });
+    await expect(status(terminal.locator(".."))).toHaveText("Driving");
+  }
+}
+
 for (const device of SCREENS) {
   const { name, options } = device;
   test(`fits ${name}, with the agent's terminals and a shell's in view and no page scroll`, async ({
@@ -253,6 +262,7 @@ for (const device of SCREENS) {
   }) => {
     for (const hash of [`#/agent/${agentId}`, `#/shell/${shellId}`]) {
       const page = await open(browser, options, hash);
+      await driveAll(page);
       await expect
         .poll(async () => ({ page: await overflow(page), terminal: await terminalsInView(page) }), {
           message: `${hash} at ${name}`,
@@ -268,6 +278,7 @@ test("keeps the terminals in view on a phone with the agent's rename form open",
   browser,
 }) => {
   const page = await open(browser, IPHONE.options, `#/agent/${agentId}`);
+  await driveAll(page);
   const agent = page.getByRole("article", { name: "agent" });
   await agent.getByRole("button", { name: "Rename" }).tap();
   await expect(agent.getByRole("form", { name: "rename agent" })).toBeVisible();
@@ -576,7 +587,10 @@ test("sits the dock beside the TUI on a desktop too short to stack them", async 
     `#/agent/${agentId}`,
   );
   await expect(page.locator(".xterm-screen")).toHaveCount(2);
-  expect([await dockBeside(page), await terminalsInView(page)]).toEqual([true, true]);
+  await driveAll(page);
+  await expect
+    .poll(async () => [await dockBeside(page), await terminalsInView(page)])
+    .toEqual([true, true]);
   await page.context().close();
 });
 

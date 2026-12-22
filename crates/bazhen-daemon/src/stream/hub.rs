@@ -390,6 +390,8 @@ struct State {
     exited: Option<Exited>,
     /// Whether a view has ever set the terminal's size, as [`Opened::sized`].
     sized: bool,
+    /// The view that gave the terminal its first size, until any view drives.
+    first_sizer: Option<AttachmentId>,
     resizing: bool,
     /// The latest size asked for while a resize runs.
     wanted: Option<Size>,
@@ -540,7 +542,7 @@ impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
     /// Whether the view can be seen. Hiding gives up the lease and leaves the size be; showing
     /// lets the view take the lease again, by engaging as any does.
     pub(crate) fn show(&self, terminal: &TerminalId, attachment: &AttachmentId, shown: bool) {
-        self.shared.on(terminal, |_, _, state| {
+        self.shared.on(terminal, |hub, watched, state| {
             let Some(view) = state.view_mut(attachment) else {
                 return;
             };
@@ -549,6 +551,7 @@ impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
                 state.lease = state.lease.release(attachment);
                 announce_lease(state);
             }
+            hub.fit(watched, state);
         });
     }
 
@@ -836,6 +839,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 lease: Lease::released_at(epoch),
                 exited: None,
                 sized,
+                first_sizer: None,
                 resizing: false,
                 wanted: None,
                 opening: Some(Opening::new(snapshot, geometry)),
@@ -1272,6 +1276,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         }
         self.log.granted(&watched.terminal, id, next.epoch());
         state.lease = next;
+        state.first_sizer = None;
         announce_lease(state);
         self.fit(watched, state);
         true
@@ -1279,16 +1284,19 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
 
     /// Sizes the terminal to its driver. With no driver its size stays as it is, unless no view
     /// has set it yet: then the first interactive view open does, as the size a terminal starts
-    /// at fits no screen in particular. An observer never sizes it.
+    /// at fits no screen in particular. That view goes on sizing it while it is shown, until any
+    /// view drives: it may measure again as its font arrives. An observer never sizes it.
     fn fit(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>, state: &mut State) {
-        let driver = state.lease.holder().and_then(|id| state.view(id));
-        let setter = driver.or_else(|| {
-            state
+        if !state.sized && state.lease.holder().is_none() {
+            state.first_sizer = state
                 .views
                 .iter()
-                .find(|v| !state.sized && v.mode == AttachmentMode::Interactive)
-        });
-        if let Some(size) = setter.map(|v| v.size) {
+                .find(|v| v.mode == AttachmentMode::Interactive)
+                .map(|v| v.id.clone());
+        }
+        let setter = state.lease.holder().or(state.first_sizer.as_ref());
+        let view = setter.and_then(|id| state.view(id)).filter(|v| v.shown);
+        if let Some(size) = view.map(|v| v.size) {
             self.apply_size(watched, state, size);
         }
     }
@@ -3428,6 +3436,42 @@ pub(crate) mod tests {
                 assert_eq!(
                     (first.seen.geometries(), h.rt.resizes()),
                     (vec![geometry(200, 50)], vec![size(200, 50)])
+                );
+            });
+        }
+
+        /// Its first size can be a guess: a page may measure its cells again as its font arrives.
+        #[test]
+        fn follows_the_view_that_first_sized_a_terminal_until_any_view_drives() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let first = h.view(Ask::interactive().at(size(106, 18))).await;
+                let other = h.view(Ask::interactive().at(size(60, 50))).await;
+                h.resize(&other, size(61, 50)).await;
+                h.resize(&first, size(106, 16)).await;
+                let undriven = h.rt.resizes();
+                h.engage(&other).await;
+                h.leave(&other).await;
+                h.resize(&first, size(90, 20)).await;
+                assert_eq!(
+                    (undriven, h.rt.resizes().last().copied()),
+                    (vec![size(106, 18), size(106, 16)], Some(size(61, 50)))
+                );
+            });
+        }
+
+        #[test]
+        fn follows_the_view_that_first_sized_a_terminal_only_while_it_is_shown() {
+            runtime().block_on(async {
+                let h = H::with(Fake::never_sized());
+                let first = h.view(Ask::interactive().at(size(106, 18))).await;
+                h.show(&first, false).await;
+                h.resize(&first, size(106, 16)).await;
+                let hidden = h.rt.resizes();
+                h.show(&first, true).await;
+                assert_eq!(
+                    (hidden, h.rt.resizes()),
+                    (vec![size(106, 18)], vec![size(106, 18), size(106, 16)])
                 );
             });
         }

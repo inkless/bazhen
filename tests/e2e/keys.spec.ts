@@ -376,8 +376,8 @@ test("stops a quick swipe where the finger lifts when the system asks for less m
 const gridRows = async (page: Page) => Number((await terminalGrid(page))?.split("x")[1]);
 
 /**
- * Makes the page 100 px shorter and waits for the terminal's grid to follow: with nobody driving,
- * the view's size is the terminal's.
+ * Makes the page 100 px shorter and waits for the terminal's grid to follow, as it does its
+ * driver's.
  */
 async function shorten(page: Page): Promise<void> {
   const rows = await gridRows(page);
@@ -389,8 +389,9 @@ async function shorten(page: Page): Promise<void> {
 test("keeps the terminal's top in view when its grid shrinks under the cursor", async ({
   page,
 }) => {
-  await launchProbe(page, "--lines=400");
+  const program = await launchProbe(page, "--lines=400");
   await reopen(page);
+  await drive(page, program);
   await shorten(page);
   await twoFrames(page);
   const host = page.getByRole("region", { name: "terminal" }).locator(".terminal-host");
