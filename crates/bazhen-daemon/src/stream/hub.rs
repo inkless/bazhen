@@ -1286,6 +1286,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
     /// has set it yet: then the first interactive view open does, as the size a terminal starts
     /// at fits no screen in particular. That view goes on sizing it while it is shown, until any
     /// view drives: it may measure again as its font arrives. An observer never sizes it.
+    /// A driver gone before any resize succeeded leaves the terminal unsized, so a first is chosen
+    /// again.
     fn fit(self: &Arc<Self>, watched: &Arc<Watched<R::Stream>>, state: &mut State) {
         if !state.sized && state.lease.holder().is_none() {
             state.first_sizer = state
