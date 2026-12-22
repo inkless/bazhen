@@ -12,7 +12,7 @@ import { Landmark } from "@bazhen/web-ui/Landmark.tsx";
 import { OverlayRoot } from "@bazhen/web-ui/OverlayRoot.tsx";
 import { guardPan } from "@bazhen/web-ui/pan-guard.ts";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import { followViewport } from "@bazhen/web-ui/viewport.ts";
+import { type SizeClass, followViewport } from "@bazhen/web-ui/viewport.ts";
 import {
   type ComponentType,
   type ReactNode,
@@ -46,10 +46,12 @@ import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
+export type { SizeClass };
+
 /** What one route's screen draws, each part given the route it shows, its params included. */
 export interface Screen {
-  /** What fills the centre. */
-  readonly centre: (route: Route) => ReactNode;
+  /** What fills the centre, in a window of `size`. */
+  readonly centre: (route: Route, size: SizeClass) => ReactNode;
   /** What fills Details. A route without it has no Details, and nothing that opens or hides one. */
   readonly details?: (route: Route) => ReactNode;
 }
@@ -590,7 +592,7 @@ function Frame({
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      screens[route.name].centre(route)
+      screens[route.name].centre(route, size)
     );
   const shortcuts = (
     <ShortcutList
@@ -682,7 +684,7 @@ function Frame({
             </SegmentedControl>
           ) : (
             <Centre landing={centreRef}>
-              {tab === "needs-you" ? screens["needs-you"].centre(HOME) : centre}
+              {tab === "needs-you" ? screens["needs-you"].centre(HOME, size) : centre}
             </Centre>
           )}
         </Tabs>

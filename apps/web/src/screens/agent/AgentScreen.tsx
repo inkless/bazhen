@@ -3,13 +3,22 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { useAgent } from "../../subjects/agent.ts";
-import { AgentWell } from "./AgentWell.tsx";
-import { isMissing, openTerminal, summaryOf } from "./agent.ts";
+import type { SizeClass } from "../../shell/Shell.tsx";
+import { AgentRoom } from "./AgentRoom.tsx";
+import { isMissing } from "./agent.ts";
 
 const UNREADABLE = "This page can't read what the daemon says of this agent.";
 
-/** The agent of `id`: its head and its terminal, live. */
-export function AgentScreen({ id }: { id: string }) {
+export type AgentScreenProps = {
+  id: string;
+  /** The window's size, which says whether its shells sit beside it. */
+  size: SizeClass;
+  /** Pins the clock its shells' waits are counted to. */
+  now?: number;
+};
+
+/** The agent of `id`: its head, its terminal and its shells, live. */
+export function AgentScreen({ id, size, now }: AgentScreenProps) {
   const live = useAgent(id);
   if (live.status === "loading") return <Skeleton label="Loading the agent" />;
   const problem = live.status === "error" ? live.error : null;
@@ -27,11 +36,7 @@ export function AgentScreen({ id }: { id: string }) {
   return (
     <>
       {problem !== null && <ErrorState message={problem.message} />}
-      <AgentWell
-        agent={summaryOf({ ...live.data, card })}
-        theme={card.theme}
-        terminal={openTerminal(card)}
-      />
+      <AgentRoom agent={{ ...live.data, card }} size={size} now={now} />
     </>
   );
 }

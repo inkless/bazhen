@@ -12,7 +12,7 @@ const STARTING = wireCard({ state: "starting", terminalId: null, terminalState: 
 
 function screen() {
   const page = mount();
-  page.render(createElement(AgentScreen, { id: wireId("agent", 1) }));
+  page.render(createElement(AgentScreen, { id: wireId("agent", 1), size: "large" }));
   const gone = (reason: "not_found" | "bad_args" | "unavailable") =>
     act(() => page.fake.tell({ type: "gone", sub: 1, gen: page.fake.opened(1).gen, reason }));
   const text = (selector: string) => page.element.querySelector(selector)?.textContent;

@@ -246,7 +246,11 @@ export function ShellDock({
                   program={asking}
                   label={label}
                   pending={closing.has(shown.id)}
-                  onYes={() => send(shown, asking)}
+                  onYes={() => {
+                    send(shown, asking);
+                    // Its button is disabled while the close is on its way, which drops focus.
+                    land();
+                  }}
                   onNo={() => {
                     setAsked(null);
                     land();

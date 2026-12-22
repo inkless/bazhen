@@ -2,6 +2,7 @@ import type { GoneReason, ViewBody, ViewOp } from "@bazhen/protocol/web";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
+import { createDock } from "./dock.ts";
 import type { Stores } from "./hooks.ts";
 import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
@@ -117,6 +118,7 @@ export function fakeStores(
     connection,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
+    dock: createDock({ read: () => null, write: () => undefined }),
     log,
   };
 

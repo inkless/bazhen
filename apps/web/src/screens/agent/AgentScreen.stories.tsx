@@ -5,7 +5,7 @@ import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { AgentPanel } from "./AgentPanel.tsx";
-import { AgentScreen } from "./AgentScreen.tsx";
+import { AgentScreen, type AgentScreenProps } from "./AgentScreen.tsx";
 import { NOW, agentBody, wireCard, wireId, wireMessage, wireShell } from "./agent.fixture.ts";
 
 export default { title: "Agent screen", component: AgentScreen } satisfies StoryMeta;
@@ -16,9 +16,11 @@ const ID = wireId("agent", 1);
 function Shown({
   serve,
   screen = "> Reading the replay step.\r\n",
+  size = "large",
 }: {
   serve: Serve;
   screen?: string;
+  size?: AgentScreenProps["size"];
 }) {
   const [streams] = useState(() => fakeStreams({ screen }));
   return (
@@ -34,7 +36,7 @@ function Shown({
               height: 420,
             }}
           >
-            <AgentScreen id={ID} />
+            <AgentScreen id={ID} size={size} now={NOW} />
           </div>
           <div style={{ flex: "0 1 372px" }}>
             <AgentPanel id={ID} now={NOW} />
@@ -51,6 +53,14 @@ export const Running = () => (
     serve={() => ({
       body: agentBody({ shells: [wireShell(1, "pnpm dev")], messages: [wireMessage(1)] }),
     })}
+  />
+);
+
+/** The same on a phone, where its shell is a tab. */
+export const OnAPhone = () => (
+  <Shown
+    size="compact"
+    serve={() => ({ body: agentBody({ shells: [wireShell(1, "pnpm dev")] }) })}
   />
 );
 

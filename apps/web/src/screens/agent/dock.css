@@ -7,12 +7,14 @@
   container: docked-room / inline-size;
 }
 
+/* Scrolled where the window is too short for both terminals at their least. */
 .docked-room-panes {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
+  overflow: hidden auto;
 }
 
 .docked-room-main {
@@ -29,7 +31,10 @@
   flex-direction: column;
   box-sizing: border-box;
   min-inline-size: 0;
-  min-block-size: 0;
+  /* Its tabs, and a terminal at its least. */
+  min-block-size: 170px;
+  /* A question over the terminal can take it past that. */
+  overflow: hidden auto;
   border-block-start: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-bg);
   color: var(--color-terminal-text);
@@ -41,6 +46,13 @@
 
 .dock-move {
   display: none;
+}
+
+/* Its tabs take two lines. */
+@container docked-room (width < 600px) {
+  .dock[data-terminal] {
+    min-block-size: 198px;
+  }
 }
 
 /* Beside each other, neither terminal is usable in less. */

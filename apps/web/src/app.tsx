@@ -16,6 +16,7 @@ import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
+import { createDock } from "./store/dock.ts";
 import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
@@ -44,7 +45,8 @@ const notYet = (what: string) => ({
 const SCREENS: Screens = {
   "needs-you": { centre: () => <NeedsYouScreen /> },
   agent: {
-    centre: (route) => route.name === "agent" && <AgentScreen key={route.id} id={route.id} />,
+    centre: (route, size) =>
+      route.name === "agent" && <AgentScreen key={route.id} id={route.id} size={size} />,
     details: (route) => route.name === "agent" && <AgentPanel key={route.id} id={route.id} />,
   },
   shell: {
@@ -74,6 +76,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     connection,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
+    dock: createDock(host.storage),
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => (
