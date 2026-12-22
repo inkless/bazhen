@@ -40,6 +40,35 @@ test("a move that takes the focused link with its screen puts focus on the next 
   ).toBeFocused();
 });
 
+/** The path of the web app manifest Chrome read for the page, and what it finds wrong with it. */
+async function appManifest(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { url, errors } = await cdp.send("Page.getAppManifest");
+  const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
+  await cdp.detach();
+  if (url === "") return null;
+  return {
+    path: new URL(url).pathname,
+    errors: [...errors.map((e) => e.message), ...installabilityErrors.map((e) => e.errorId)],
+  };
+}
+
+test("the new app offers itself as an app on a desktop that isn't a Mac", async ({ page }) => {
+  await page.goto(appPage());
+  await expect.poll(() => appManifest(page)).toEqual({ path: "/manifest.webmanifest", errors: [] });
+});
+
+test("the new app has no manifest on a Mac, so Add to Home Screen is as it was", async ({
+  browser,
+}) => {
+  const page = await (await browser.newContext()).newPage();
+  await page.addInitScript('Object.defineProperty(navigator, "platform", { value: "MacIntel" })');
+  await page.goto(appPage());
+  await expect(page.getByRole("main")).toBeVisible();
+  expect(await appManifest(page)).toBeNull();
+  await page.context().close();
+});
+
 /** The regions the new app shows at each size class, by docs/app-architecture.md §7. */
 const LAYOUTS = [
   { size: "compact", width: 390, height: 844, rail: 0, details: 0, tabs: 1 },

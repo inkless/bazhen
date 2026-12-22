@@ -1,9 +1,9 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
-import { useStreams } from "./streams.ts";
+import { GuardsCloseContext, useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
 import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
@@ -29,6 +29,7 @@ export const Terminal = (props: TerminalProps) => (
 
 function Shown({ terminalId, generation, kind, theme, label, head }: TerminalProps) {
   const env = useStreams();
+  const guardsClose = use(GuardsCloseContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const look = useRef({ kind, theme });
@@ -44,7 +45,12 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {
     if (well.current === null) return undefined;
-    const now = showTerminal(env, well.current, { terminalId, generation, look: look.current });
+    const now = showTerminal(env, well.current, {
+      terminalId,
+      generation,
+      look: look.current,
+      guardsClose,
+    });
     view.current = now;
     const read = () => setState(now.state());
     read();
@@ -54,7 +60,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       view.current = null;
       now.hide();
     };
-  }, [env, terminalId, generation]);
+  }, [env, terminalId, generation, guardsClose]);
 
   const { status, grid, notice, follow, sight, ctrl } = state;
   const driven = drivenWords(status, grid);

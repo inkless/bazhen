@@ -5,6 +5,7 @@ import pageProtocol from "virtual:bazhen/protocol-id";
 import { createApp } from "./app.tsx";
 import { type ClientEnv, createClient } from "./client/client.ts";
 import { browserHost } from "./host/host.ts";
+import { linkManifest, thisPlatform } from "./terminal/install.ts";
 
 /** The client's world in this page: its daemon is the origin that served it. */
 const browserEnv = (): ClientEnv => ({
@@ -41,7 +42,9 @@ startPageFaces();
 
 const env = browserEnv();
 const client = createClient(env);
-const app = createApp(client, browserHost(window), {
+const host = browserHost(window);
+linkManifest(document, thisPlatform(host.platform));
+const app = createApp(client, host, {
   ...env,
   cutOff: () => client.checkPairing(),
 });

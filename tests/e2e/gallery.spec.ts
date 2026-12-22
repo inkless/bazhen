@@ -1391,6 +1391,9 @@ const sentBy = async (page: Page, act: () => Promise<void>) => {
 };
 
 const PHONE = { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } };
+/** What tells the page it runs on a Mac. */
+const AS_MAC = 'Object.defineProperty(navigator, "platform", { value: "MacIntel" })';
+
 const barKey = (page: Page, name: string) =>
   page.getByRole("toolbar", { name: "Terminal keys" }).getByRole("button", { name, exact: true });
 
@@ -1480,4 +1483,39 @@ test("Close keyboard takes focus off the terminal, which lets go of Ctrl", async
 test("a device with a keyboard has no key bar", async ({ page }) => {
   await drawn(page, "terminal--driving", "dark");
   await expect(page.getByRole("toolbar", { name: "Terminal keys" })).toHaveCount(0);
+});
+
+/** Presses Ctrl in the story's terminal and closes the page, answering the prompts it opened. */
+async function closeWithCtrl(page: Page, answer: "stay" | "leave"): Promise<string[]> {
+  const prompts: string[] = [];
+  page.on("dialog", (dialog) => {
+    prompts.push(dialog.type());
+    void (answer === "stay" ? dialog.dismiss() : dialog.accept());
+  });
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.down("Control");
+  await page.close({ runBeforeUnload: true });
+  return prompts;
+}
+
+test("a close asks first while Ctrl is down in a terminal, which says why once the user stays", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driving", "dark");
+  const prompts = await closeWithCtrl(page, "stay");
+  await expect.poll(() => prompts).toEqual(["beforeunload"]);
+  await expect(page.getByRole("status").filter({ hasText: "Ctrl+W" })).toHaveText(
+    "Ctrl+W closes the tab, so the terminal can't get it.",
+  );
+});
+
+test("a close never asks on a Mac, which doesn't lose Ctrl+W", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.addInitScript(AS_MAC);
+  await drawn(page, "terminal--driving", "dark");
+  const prompts = await closeWithCtrl(page, "leave");
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(prompts).toEqual([]);
+  await context.close();
 });

@@ -3,7 +3,8 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { KeyBar } from "./KeyBar.tsx";
 import { Terminal } from "./Terminal.tsx";
-import { StreamsContext } from "./streams.ts";
+import { offersInstall, thisPlatform } from "./install.ts";
+import { GuardsCloseContext, StreamsContext } from "./streams.ts";
 import { type Scene, fakeStreams } from "./terminal.fixture.ts";
 
 export default { title: "Terminal", component: Terminal } satisfies StoryMeta;
@@ -31,6 +32,12 @@ const headOf = (driven: ReactNode) => (
   </p>
 );
 
+/** Whether the app would guard closes in this browser. */
+const guardsClose = () =>
+  offersInstall(
+    thisPlatform({ host: "browser", os: navigator.platform.startsWith("Mac") ? "mac" : "linux" }),
+  );
+
 /** A terminal over a fake daemon in `scene`, under a head that says who drives. */
 function Shown({
   scene,
@@ -50,18 +57,20 @@ function Shown({
     Reflect.set(globalThis, "storyRestarts", () => setGeneration((n) => n + 1));
   }, []);
   return (
-    <StreamsContext value={streams}>
-      <div style={{ display: "flex", height: "20rem" }}>
-        <Terminal
-          terminalId={terminalId}
-          generation={generation}
-          kind={kind}
-          theme={theme}
-          label="api shell"
-          head={headOf}
-        />
-      </div>
-    </StreamsContext>
+    <GuardsCloseContext value={guardsClose()}>
+      <StreamsContext value={streams}>
+        <div style={{ display: "flex", height: "20rem" }}>
+          <Terminal
+            terminalId={terminalId}
+            generation={generation}
+            kind={kind}
+            theme={theme}
+            label="api shell"
+            head={headOf}
+          />
+        </div>
+      </StreamsContext>
+    </GuardsCloseContext>
   );
 }
 

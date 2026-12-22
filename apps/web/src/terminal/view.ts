@@ -33,6 +33,15 @@ export interface Look {
   readonly theme: TuiTheme;
 }
 
+/** What to show, and how. */
+interface Shows {
+  readonly terminalId: string;
+  readonly generation: number;
+  readonly look: Look;
+  /** Whether a close of the page asks first while Ctrl is down in it. */
+  readonly guardsClose: boolean;
+}
+
 /**
  * A terminal's view, which outlives the widget that shows it for as long as it is recent. Hidden,
  * it keeps the lease if it had it, as the daemon has no word for a view that isn't shown: other
@@ -55,7 +64,11 @@ interface Held extends TerminalView {
   close(): void;
 }
 
-function openView(env: StreamEnv, terminalId: string, look: Look, gone: () => void): Held {
+function openView(
+  env: StreamEnv,
+  { terminalId, look, guardsClose }: Omit<Shows, "generation">,
+  gone: () => void,
+): Held {
   const host = document.createElement("div");
   host.className = "terminal-host";
   let state = OPENING;
@@ -84,6 +97,7 @@ function openView(env: StreamEnv, terminalId: string, look: Look, gone: () => vo
           theme: now.theme,
           keyMap: isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
           lateFont: inTime ? null : font.settled,
+          guardsClose,
         },
         {
           status(status) {
@@ -140,14 +154,15 @@ const pools = new WeakMap<StreamEnv, Recent<Held>>();
 export function showTerminal(
   env: StreamEnv,
   parent: HTMLElement,
-  { terminalId, generation, look }: { terminalId: string; generation: number; look: Look },
+  { terminalId, generation, look, guardsClose }: Shows,
 ): TerminalView {
   const recent = pools.get(env) ?? holdRecent<Held>(env);
   pools.set(env, recent);
   const key = `${terminalId}:${generation}`;
   // Its stream would follow the terminal to the program started in it since.
   recent.dropWhere((held) => held !== key && held.startsWith(`${terminalId}:`));
-  const view = recent.take(key) ?? openView(env, terminalId, look, () => recent.drop(key));
+  const view =
+    recent.take(key) ?? openView(env, { terminalId, look, guardsClose }, () => recent.drop(key));
   view.look(look);
   view.show(parent);
   return {
