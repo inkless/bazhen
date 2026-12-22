@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { useFleet } from "../../subjects/fleet.ts";
 import { SHELLS_SHOWN, useShells } from "../../subjects/shells.ts";
+import { useProjects, useSwitchProject } from "../project.tsx";
 import { GoTo, type GoToProps } from "./GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./sources.ts";
 
 const NO_AGENTS: readonly GoToAgent[] = [];
 const NO_SHELLS: readonly GoToShell[] = [];
 
-export type LiveGoToProps = Omit<GoToProps, "agents" | "shells">;
+export type LiveGoToProps = Omit<GoToProps, "agents" | "shells" | "projects" | "onProject"> & {
+  /** Whether a switch of project opens its first agent, as the switcher's does at this size. */
+  readonly opensAgent: boolean;
+};
 
 /**
  * Go to over the daemon's views. It reads nothing until first opened, and holds what it read from
@@ -19,10 +23,23 @@ export function LiveGoTo(props: LiveGoToProps) {
   return opened ? <Read {...props} /> : null;
 }
 
-function Read(props: LiveGoToProps) {
+function Read({ opensAgent, ...props }: LiveGoToProps) {
+  const { projects } = useProjects();
+  const switchTo = useSwitchProject(opensAgent);
   const fleet = useFleet();
   const shells = useShells(SHELLS_SHOWN);
   const agents = fleet.status === "loading" ? undefined : fleet.data?.agents;
   const open = shells.status === "loading" ? undefined : shells.data?.shells;
-  return <GoTo {...props} agents={agents ?? NO_AGENTS} shells={open ?? NO_SHELLS} />;
+  return (
+    <GoTo
+      {...props}
+      agents={agents ?? NO_AGENTS}
+      shells={open ?? NO_SHELLS}
+      projects={projects}
+      onProject={(id) => {
+        const picked = projects.find((project) => project.id === id);
+        if (picked !== undefined) switchTo(picked);
+      }}
+    />
+  );
 }

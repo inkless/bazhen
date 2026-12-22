@@ -85,6 +85,14 @@ describe("the project switcher", () => {
     ]);
   });
 
+  it("says that Go to switches project too, with its key", () => {
+    const { press } = open();
+    press();
+    expect(document.querySelector(".project-foot")?.textContent).toBe(
+      "Go to (Ctrl+Shift+KControl Shift K) switches project too: type its name.",
+    );
+  });
+
   it("opens the picked project's first agent in place of the one open, and closes", () => {
     const { label, focused, press, pick } = open();
     press();

@@ -38,6 +38,8 @@ function Open() {
         close={() => setOpen(false)}
         agents={SOURCES.agents}
         shells={SOURCES.shells}
+        projects={SOURCES.projects}
+        onProject={() => undefined}
         apple={false}
       />
     </AppKeysProvider>

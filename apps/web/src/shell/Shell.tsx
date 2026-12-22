@@ -604,7 +604,12 @@ function Frame({
     <>
       {shortcuts}
       <PageKeys show={showScreen} backRef={backToTerminal} />
-      <LiveGoTo isOpen={goToOpen} onOpenChange={setGoToOpen} close={closeGoTo} />
+      <LiveGoTo
+        isOpen={goToOpen}
+        onOpenChange={setGoToOpen}
+        close={closeGoTo}
+        opensAgent={!compact}
+      />
       {StartAgent && (
         <StartAgent isOpen={startOpen} onOpenChange={setStartOpen} onStarted={leaveStart} />
       )}

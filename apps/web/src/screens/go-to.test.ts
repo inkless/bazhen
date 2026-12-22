@@ -21,7 +21,8 @@ const asked = (sent: ReturnType<typeof mount>["fake"]["sent"], view: string) =>
 describe("Go to beside the rail", () => {
   it("shares the rail's subscriptions, asking for each view once", () => {
     const { fake, render } = mount();
-    const goTo = createElement(LiveGoTo, { isOpen: true, onOpenChange: nothing, close: nothing });
+    const props = { isOpen: true, opensAgent: true, onOpenChange: nothing, close: nothing };
+    const goTo = createElement(LiveGoTo, props);
     render(
       createElement(
         ProjectsProvider,

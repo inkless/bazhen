@@ -47,16 +47,9 @@ export interface GoToSources {
 export const GO_TO_SCOPES: readonly PaletteScope[] = [
   { key: "actions", char: ">", word: "action", name: "Actions", what: "Actions and commands" },
   { key: "agents", char: "@", word: "agent", name: "Agents", what: "Agents in every project" },
+  { key: "projects", char: "!", word: "project", name: "Projects", what: "Projects" },
   { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
 ];
-
-export const PROJECTS_SCOPE: PaletteScope = {
-  key: "projects",
-  char: "!",
-  word: "project",
-  name: "Projects",
-  what: "Projects",
-};
 
 /** How many actions show before the agents while nothing is typed. */
 const FIRST_ACTIONS = 6;
