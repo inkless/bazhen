@@ -57,6 +57,8 @@ const FIXTURES: Record<string, string> = {
     "export const { localStorage: d } = window;\n" +
     "export const e = (localStorage: { k: string }) => localStorage.k;\n",
   "apps/poc/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
+  "apps/web/src/host/device-storage.ts": "export const storage = () => window.localStorage;\n",
+  "apps/web/src/host/z.ts": "export const storage = () => window.localStorage;\n",
   "tests/e2e/h.spec.ts":
     'export { poc } from "@bazhen/poc";\nexport { a } from "../../apps/poc/src/api.ts";\n',
   "tests/support/f.test.ts": 'export { readFileSync } from "node:fs";\n',
@@ -284,6 +286,8 @@ describe("the generated oxlint config, run by oxlint", () => {
         ...Array(3).fill("eslint(no-restricted-properties)"),
       ],
       "apps/poc/src/storage.ts": [],
+      "apps/web/src/host/device-storage.ts": [],
+      "apps/web/src/host/z.ts": ["eslint(no-restricted-properties)"],
       "tests/e2e/h.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
       // Playwright's `test` comes only through the module that stops each page's routes.
       "tests/e2e/u.spec.ts": ["eslint(no-restricted-imports)"],

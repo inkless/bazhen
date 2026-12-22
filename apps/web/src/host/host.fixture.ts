@@ -9,15 +9,23 @@ export interface Notified {
 
 /**
  * A host with no browser behind it, for the tests and stories of what asks one: it records what it
- * is asked to show, and a test sets whether the page is shown and what the person allowed.
+ * is asked to show and to keep, and a test sets whether the page is shown and what the person allowed.
  */
 export function fakeHost(permission: NotifyPermission = "granted") {
   const notified: Notified[] = [];
   const badges: number[] = [];
+  const stored = new Map<string, string>();
   const page = { shown: true, permission, asked: 0 };
   const host: Host = {
     platform: { host: "browser", os: "linux" },
     capabilities: new Set(["notify", "badge"]),
+    storage: {
+      read: (key) => stored.get(key) ?? null,
+      write: (key, value) => {
+        if (value === null) stored.delete(key);
+        else stored.set(key, value);
+      },
+    },
     notifyPermission: () => page.permission,
     askToNotify: () => {
       page.asked += 1;
@@ -34,5 +42,5 @@ export function fakeHost(permission: NotifyPermission = "granted") {
     copy: () => Promise.resolve(),
     download: () => undefined,
   };
-  return { host, notified, badges, page };
+  return { host, notified, badges, stored, page };
 }

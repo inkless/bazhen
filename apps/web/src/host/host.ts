@@ -1,3 +1,5 @@
+import { type DeviceStorage, deviceStorageOf } from "./device-storage.ts";
+
 /** What a host can do that a screen may ask of it; a desktop shell lists what its bridge has. */
 export type Capability = "notify" | "badge" | "openExternal" | "copy" | "download";
 
@@ -18,6 +20,8 @@ export type NotifyPermission = "granted" | "denied" | "default" | "unsupported";
 export interface Host {
   readonly platform: Platform;
   readonly capabilities: ReadonlySet<Capability>;
+  /** What the person chose on this device. */
+  readonly storage: DeviceStorage;
   notifyPermission(): NotifyPermission;
   /** Whether the page is in sight now: a notification of what it shows would only repeat it. */
   shown(): boolean;
@@ -75,6 +79,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   return {
     platform: { host: "browser", os: osOf(win.navigator.platform) },
     capabilities,
+    storage: deviceStorageOf(win),
     notifyPermission: permission,
     shown: () => win.document.visibilityState === "visible",
     askToNotify: async () =>

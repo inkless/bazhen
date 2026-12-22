@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { config, DEVICE_STORAGE } from "./lint-config.ts";
+import { config, DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE } from "./lint-config.ts";
 
 const overrideFor = (glob: string) => {
   const found = config.overrides.find((o) => o.files[0] === glob);
@@ -91,7 +91,7 @@ describe("the guards' exemptions", () => {
 });
 
 describe("the web app's storage ban", () => {
-  it("covers the app's and the design system's source, and lifts only for storage.ts", () => {
+  it("covers the app's and the design system's source, and lifts only for each app's one storage module", () => {
     const banning = config.overrides.filter((o) => Array.isArray(o.rules["no-restricted-globals"]));
     const lifting = config.overrides.filter((o) => o.rules["no-restricted-properties"] === "off");
     expect([banning.flatMap((o) => o.files), lifting.flatMap((o) => o.files)]).toEqual([
@@ -102,7 +102,7 @@ describe("the web app's storage ban", () => {
         "apps/web/src/host/**",
         "packages/web-ui/src/**",
       ],
-      [DEVICE_STORAGE],
+      [DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE],
     ]);
   });
 });
