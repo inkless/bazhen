@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
 import { type ShellActions, type Shells, useShell, useShellActions, useShells } from "./shells.ts";
-import { fakeSubjects } from "./subjects.fixture.ts";
+import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -12,9 +12,6 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
 });
-
-const wireId = (kind: string, n: number) =>
-  `${kind}_${"0".repeat(12)}7${"0".repeat(3)}8${String(n).padStart(15, "0")}`;
 
 const row = (n: number, label: string) => ({
   busy: false,

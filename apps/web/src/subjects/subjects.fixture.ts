@@ -4,6 +4,10 @@ import { type Serve, fakeStores } from "../store/stores.fixture.ts";
 
 export type { Serve, Served } from "../store/stores.fixture.ts";
 
+/** An id of `kind` in the form the protocol takes, the `n`th of its kind. */
+export const wireId = (kind: string, n: number) =>
+  `${kind}_${"0".repeat(12)}7${"0".repeat(3)}8${String(n).padStart(15, "0")}`;
+
 /**
  * The subjects over a client with no daemon, for the tests of the screens above them, which may
  * not reach the store: `Provide` hands them down, and the rest is `fakeStores`' (what the client

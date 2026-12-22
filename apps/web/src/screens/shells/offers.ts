@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
+import { refusalOf } from "../../subjects/refusal.ts";
 import {
   type SeenShell,
   type ShellActions,
@@ -9,7 +10,6 @@ import {
 } from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ShellLineRow } from "./folders.ts";
-import { refusalOf } from "./refusal.ts";
 import { CLOSES_WITHIN_MS, OFFER_LABELS, type ShellOffer } from "./standing.ts";
 
 /** A shell, listed or open, as its offers act on it. */
@@ -35,8 +35,7 @@ async function ask(actions: ShellActions, shell: OfferedShell, offer: ShellOffer
 }
 
 /** Whether a close was taken, but nothing yet proves the shell ended: its row goes on to say so. */
-const unconfirmed = (error: unknown, id: string) =>
-  refusalOf(error, id).code === "server_unconfirmed";
+const unconfirmed = (error: unknown) => refusalOf(error).code === "server_unconfirmed";
 
 /** One try on a shell: in flight until `settled`, and then pending until the shell's row changes. */
 type Try = { shell: OfferedShell; state: "flying" | "landed" | "refused"; toast?: string };
@@ -83,7 +82,7 @@ export function useOffers(shells: readonly OfferedShell[]) {
           if (offer === "force-close") show(`${label} was closed. Its start slot is free.`);
         },
         (error: unknown) => {
-          if (offer === "force-close" && unconfirmed(error, id)) {
+          if (offer === "force-close" && unconfirmed(error)) {
             settle({ shell, state: "landed" });
             return;
           }

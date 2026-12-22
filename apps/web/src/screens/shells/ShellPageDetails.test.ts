@@ -79,6 +79,17 @@ describe("ShellPageDetails", () => {
     ]);
   });
 
+  it("asks about no program the daemon found in another shell alone", async () => {
+    const busy = [{ terminalId: wireId("term", 2), program: "make" }];
+    details({}, refused({ code: "busy", message: "Something is running.", busy }));
+    await press("Close");
+    const offered = [...document.querySelectorAll("button")].map((b) => b.textContent);
+    expect([offered.includes("Close…"), alerts().join()]).toEqual([
+      false,
+      expect.not.stringContaining("make"),
+    ]);
+  });
+
   it("says nothing failed when a close was taken but the shell's end isn't proven", async () => {
     const { posts } = details({}, refused({ code: "server_unconfirmed", message: "unproven" }));
     await press("Close");
