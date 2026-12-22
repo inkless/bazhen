@@ -103,7 +103,7 @@ impl Drop for Joined<'_> {
 
 /// Serves views on a socket, sending on `sink` and hearing from `heard`, until the app goes or
 /// the daemon stops. `held` keeps the connection's place under its listener's cap and drain.
-pub(super) async fn over<E>(
+pub(crate) async fn over<E>(
     sink: impl Sink<Message>,
     heard: impl Stream<Item = Result<Message, E>>,
     how: Streaming,

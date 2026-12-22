@@ -15,12 +15,14 @@ mod daemon;
 mod own;
 mod shipped;
 pub(crate) mod stub_harness;
+mod views_socket;
 
 pub use daemon::{Daemon, HeldCreates, pull, taking};
 #[cfg(test)]
 pub(crate) use own::*;
 pub(crate) use shipped::told;
 pub use stub_harness::StubHarness;
+pub use views_socket::ViewsSocket;
 
 /// The caller the caller guard would find for a request from `agent`, the human for `None`, as a
 /// layer's test calls its routes as: only a test makes one so.

@@ -10,9 +10,10 @@
 mod hub;
 mod keys;
 mod pass;
-mod route;
+pub(crate) mod route;
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use bazhen_protocol::views::{
     AGENT_LIST, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU, NeedsYouArgs,
     ViewBody,
 };
-use bazhen_store::{Gated, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
+use bazhen_store::{Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -33,7 +34,7 @@ pub(crate) use route::{one, socket};
 
 use crate::attention::Inbox;
 use crate::keys::Keys;
-use crate::layer::LayerView;
+use crate::layer::{LayerView, ViewReads};
 use crate::routes::Shared;
 
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
@@ -79,7 +80,7 @@ type CoreBuild = fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<View
 enum Build {
     Core(CoreBuild),
     Layer(
-        fn(&Gated<'_>, &JsonObject) -> Result<Value, ViewError>,
+        fn(ViewReads<'_, '_>, &JsonObject) -> Result<Value, ViewError>,
         Owner,
     ),
 }
@@ -162,6 +163,10 @@ pub(crate) enum BuildError {
     Args,
     #[error("the view's builder ended")]
     Ended,
+    /// A layer's builder panicked: in a build that unwinds, only its instance closes; the
+    /// daemon as it ships aborts on a panic, so a builder must not panic.
+    #[error("the layer's builder panicked")]
+    Panicked,
 }
 
 impl From<rusqlite::Error> for BuildError {
@@ -185,8 +190,10 @@ fn build(
             .as_of(|at, reads| (at, core(reads, inputs, args, viewer))),
         Build::Layer(layered, owner) => reader.gated(owner, |gated| {
             let at = gated.reads().latest_event_id()?;
-            let body = layered(gated, args)
-                .map_err(BuildError::Store)
+            let built = catch_unwind(AssertUnwindSafe(|| layered(ViewReads::new(gated), args)));
+            let body = built
+                .map_err(|_| BuildError::Panicked)
+                .and_then(|built| built.map_err(BuildError::Store))
                 .and_then(|body| body_of(&body));
             Ok((at, body))
         })?,

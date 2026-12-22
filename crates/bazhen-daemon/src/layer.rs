@@ -189,6 +189,10 @@ impl fmt::Debug for WordMail {
 /// views are. Its body is read through the layer's gate, so it shows what the layer owns and no
 /// core row: an app joins its rows to the core's by their ids. A pass reads it in a snapshot of its
 /// own, so it may be a commit apart from a core view the same pass builds.
+///
+/// A pass runs when an event commits: a write a view reads must record an event, or the view
+/// shows it only at the pass's tick, half a minute on. A builder must not panic: a build that
+/// unwinds closes only its instance, but the daemon as it ships aborts.
 #[derive(Clone, Copy)]
 pub struct LayerView {
     /// Its name: the layer's, a `.`, then a word of lowercase letters and `_`, as
@@ -200,7 +204,55 @@ pub struct LayerView {
     /// Its body, given its args as `args` read them: an object of `fields`, an object, and
     /// `lists`, an object of lists of rows, each an object with an `id` unique in its list. It
     /// reads in one snapshot, and only what the layer owns.
-    pub build: fn(&Gated<'_>, &JsonObject) -> Result<serde_json::Value, ViewError>,
+    pub build: fn(ViewReads<'_, '_>, &JsonObject) -> Result<serde_json::Value, ViewError>,
+}
+
+/// What a layer's view reads: the layer's own tables, through its gate, and nothing of the core's.
+/// It has no [`Gated::reads`], whose typed reads of an agent pass no viewer check, so a view
+/// shows no core row: an app joins the view's rows to the core's by their ids.
+#[derive(Clone, Copy)]
+pub struct ViewReads<'a, 'c> {
+    gated: &'a Gated<'c>,
+}
+
+impl<'a, 'c> ViewReads<'a, 'c> {
+    pub(crate) const fn new(gated: &'a Gated<'c>) -> Self {
+        Self { gated }
+    }
+
+    /// As [`Gated::query_row`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Gated::query_row`]: among them, the gate's refusal of a table the layer doesn't own.
+    pub fn query_row<T>(
+        self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        read: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.gated.query_row(sql, params, read)
+    }
+
+    /// As [`Gated::query_map`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Gated::query_map`]: among them, the gate's refusal of a table the layer doesn't own.
+    pub fn query_map<T>(
+        self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<Vec<T>> {
+        self.gated.query_map(sql, params, read)
+    }
+}
+
+impl fmt::Debug for ViewReads<'_, '_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ViewReads").finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for LayerView {
@@ -1835,6 +1887,16 @@ mod tests {
                 args: view_args::<NoArgs>,
                 build: terminals_seen,
             },
+            LayerView {
+                name: "notes.cwds",
+                args: view_args::<NoArgs>,
+                build: agents_cwds,
+            },
+            LayerView {
+                name: "notes.attention",
+                args: view_args::<NoArgs>,
+                build: open_attention,
+            },
         ],
         ..Layer::named("notes")
     };
@@ -1844,7 +1906,7 @@ mod tests {
     struct NoArgs {}
 
     /// Every note, with how many there are.
-    fn all_notes(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+    fn all_notes(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
         let notes = gated.query_map("SELECT id, body FROM notes ORDER BY id", (), |row| {
             Ok(serde_json::json!({
                 "id": row.get::<_, i64>(0)?.to_string(),
@@ -1858,9 +1920,37 @@ mod tests {
     }
 
     /// A core table, which the layer doesn't own.
-    fn terminals_seen(gated: &Gated<'_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+    fn terminals_seen(
+        gated: ViewReads<'_, '_>,
+        _: &JsonObject,
+    ) -> Result<serde_json::Value, ViewError> {
         let seen: i64 = gated.query_row("SELECT count(*) FROM terminals", (), |row| row.get(0))?;
         Ok(serde_json::json!({ "fields": { "seen": seen }, "lists": {} }))
+    }
+
+    /// Where each agent runs: a core row, which no layer's view may show.
+    fn agents_cwds(
+        gated: ViewReads<'_, '_>,
+        _: &JsonObject,
+    ) -> Result<serde_json::Value, ViewError> {
+        let cwds: Option<String> =
+            gated.query_row("SELECT group_concat(cwd) FROM agent_sessions", (), |row| {
+                row.get(0)
+            })?;
+        Ok(serde_json::json!({ "fields": { "cwds": cwds }, "lists": {} }))
+    }
+
+    /// The attention open on any agent: a core row, which no layer's view may show.
+    fn open_attention(
+        gated: ViewReads<'_, '_>,
+        _: &JsonObject,
+    ) -> Result<serde_json::Value, ViewError> {
+        let open: i64 = gated.query_row(
+            "SELECT count(*) FROM attention_items WHERE state = 'open'",
+            (),
+            |row| row.get(0),
+        )?;
+        Ok(serde_json::json!({ "fields": { "open": open }, "lists": {} }))
     }
 
     fn notes(core: RouteCore) -> Routes {
@@ -2354,6 +2444,29 @@ mod tests {
                 ],
                 serde_json::json!(latest)
             )
+        );
+    }
+
+    #[test]
+    fn shows_a_layers_view_no_core_row_of_where_an_agent_runs_or_what_needs_its_human() {
+        let dir = TempDir::new("layer-views-core");
+        let writer = layered_store(&dir);
+        let router = viewing(&writer);
+        let answered = runtime().block_on(async {
+            let mut answered = Vec::new();
+            for path in ["/v1/views/notes.cwds", "/v1/views/notes.attention"] {
+                let (status, body) = send(&router, "GET", path).await;
+                let body: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                answered.push((status, body["error"].clone()));
+            }
+            answered
+        });
+        assert_eq!(
+            answered,
+            [
+                (503, serde_json::json!("unavailable")),
+                (503, serde_json::json!("unavailable")),
+            ]
         );
     }
 

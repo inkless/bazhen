@@ -239,13 +239,21 @@ mod tests {
 
     /// Every note, by id.
     fn notes(
-        gated: &bazhen_store::Gated<'_>,
+        gated: crate::layer::ViewReads<'_, '_>,
         _: &JsonObject,
     ) -> Result<serde_json::Value, bazhen_store::ViewError> {
         let notes = gated.query_map("SELECT id FROM notes ORDER BY id", (), |row| {
             Ok(json!({ "id": row.get::<_, i64>(0)?.to_string() }))
         })?;
         Ok(json!({ "fields": {}, "lists": { "notes": notes } }))
+    }
+
+    /// A builder with a bug in it.
+    fn broken(
+        _: crate::layer::ViewReads<'_, '_>,
+        _: &JsonObject,
+    ) -> Result<serde_json::Value, bazhen_store::ViewError> {
+        panic!("a layer's view with a bug in it")
     }
 
     /// A layer serving a view of the notes it owns.
@@ -256,11 +264,18 @@ mod tests {
             sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY)",
             run: None,
         }],
-        views: &[crate::layer::LayerView {
-            name: "notes.all",
-            args: |args| args.is_empty().then(JsonObject::new),
-            build: notes,
-        }],
+        views: &[
+            crate::layer::LayerView {
+                name: "notes.all",
+                args: |args| args.is_empty().then(JsonObject::new),
+                build: notes,
+            },
+            crate::layer::LayerView {
+                name: "notes.broken",
+                args: |args| args.is_empty().then(JsonObject::new),
+                build: broken,
+            },
+        ],
         ..crate::layer::Layer::named("notes")
     };
 
@@ -329,6 +344,62 @@ mod tests {
                         "type": "changes", "sub": 1, "gen": 7, "at": 0,
                         "ops": [{ "op": "put", "list": "notes", "row": { "id": "4" } }],
                     })]
+                )
+            );
+            thread.finish();
+        });
+    }
+
+    #[test]
+    fn closes_as_unavailable_only_the_layers_view_whose_builder_panics_and_sends_the_rest() {
+        runtime().block_on(async {
+            let dir = TempDir::new("views-pass-panic");
+            let path = dir.path().join("bazhen.db");
+            let opened = Store::open_layered(&path, &[NOTES.segment()]).unwrap();
+            let (store, thread) = crate::writer::start(opened, &path).unwrap();
+            let views = Views::of(&store, &[NOTES]).unwrap();
+            let kinds = store.kinds();
+            let inputs = Arc::new(Inputs {
+                inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
+                kinds,
+                keys: Arc::new(crate::keys::Keys::new(None)),
+            });
+            let peer = views.join();
+            let args = JsonObject::new();
+            let jobs: Vec<_> = [(1, "notes.broken"), (2, "notes.all"), (3, "needs_you")]
+                .into_iter()
+                .filter_map(|(sub, name)| {
+                    views.open(&peer, ViewerClass::Owner, (sub, 7), name, &args)
+                })
+                .collect();
+            let opened = jobs.len();
+            once(&views, jobs, &store, &inputs, &mut None).await;
+            let mut sent: Vec<(u64, String, String)> = peer
+                .outbox
+                .drain()
+                .into_iter()
+                .map(|frame| match frame.message {
+                    Message::Text(text) => {
+                        let frame: serde_json::Value = serde_json::from_str(&text).unwrap();
+                        (
+                            frame["sub"].as_u64().unwrap_or_default(),
+                            frame["type"].as_str().unwrap_or_default().to_owned(),
+                            frame["reason"].as_str().unwrap_or_default().to_owned(),
+                        )
+                    }
+                    other => panic!("not a view's frame: {other:?}"),
+                })
+                .collect();
+            sent.sort_unstable();
+            assert_eq!(
+                (opened, sent),
+                (
+                    3,
+                    vec![
+                        (1, "gone".to_owned(), "unavailable".to_owned()),
+                        (2, "view".to_owned(), String::new()),
+                        (3, "view".to_owned(), String::new()),
+                    ]
                 )
             );
             thread.finish();
