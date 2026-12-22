@@ -137,4 +137,17 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
       )
       .toBe(0);
   }
+
+  // The project list takes more than the role list can give, so the body scrolls, to Name and the
+  // space under it.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await dialog.getByRole("button", { name: /^Project:/ }).click();
+  await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeVisible();
+  const end = await dialog.locator(".dialog-body").evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+    const name = body.querySelector("form > label:last-of-type input");
+    const below = body.getBoundingClientRect().bottom - (name?.getBoundingClientRect().bottom ?? 0);
+    return { scrolled: body.scrollTop > 0, below: Math.round(below) };
+  });
+  expect(end).toEqual({ scrolled: true, below: 16 });
 });

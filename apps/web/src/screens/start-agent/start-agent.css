@@ -2,6 +2,7 @@
 .dialog-body:has(> .start-agent) {
   display: flex;
   flex-direction: column;
+  padding-block-end: 0;
 }
 
 .start-agent {
@@ -13,6 +14,16 @@
 
 .start-agent > * {
   flex: none;
+}
+
+/*
+ * With the gap before it, the body's 16px under the last field. The body's own padding would be
+ * drawn over when the fields are taller than the form.
+ */
+.start-agent::after {
+  content: "";
+  flex: none;
+  block-size: var(--space-8);
 }
 
 /* 22px from the group before, as the mockup spaces them. */
