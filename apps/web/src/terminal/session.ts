@@ -15,6 +15,7 @@ import {
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
 import { swallowAnswered } from "./queries.ts";
@@ -46,15 +47,23 @@ export interface SessionEvents {
   status(status: StreamStatus): void;
   geometry(size: GridSize): void;
   notice(message: string): void;
+  follow(now: Follow): void;
 }
 
-/** Draws a terminal in `host` and sends what is typed in it. Returns the teardown. */
+export interface Session {
+  /** Scrolls to the newest output, and follows it again. */
+  toLive(): void;
+  focus(): void;
+  close(): void;
+}
+
+/** Draws a terminal in `host` and sends what is typed in it. */
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
   { terminalId, kind, theme, keyMap, lateFont }: SessionOptions,
   events: SessionEvents,
-): () => void {
+): Session {
   const fontFamily = terminalFontFamily(null);
   const term = new Xterm({
     theme: terminalTheme(theme),
@@ -77,6 +86,20 @@ export function openSession(
   swallowAnswered(term.parser);
   const screen = host.querySelector(".xterm-screen");
   const releaseInput = screen === null ? () => {} : keepInputAtCursor(term, screen, watchSize);
+
+  const encoder = new TextEncoder();
+  const scroll = attachScrollInput(
+    host,
+    term,
+    () =>
+      wheelAction({
+        mouseTracking: term.modes.mouseTrackingMode !== "none",
+        alternate: onAlternateScreen(term),
+        kind,
+      }),
+    (bytes) => stream?.report(bytes),
+  );
+  const unfollow = watchFollow(term, (now) => events.follow(now));
 
   const measure = (): GridSize | null => {
     const room = fit.proposeDimensions();
@@ -109,7 +132,11 @@ export function openSession(
       events.status(status);
     },
     // Written in turn with the output, so each applies at its own place in the stream.
-    snapshot: (historyLines) => inTurn(() => startSnapshot(term, historyLines)),
+    snapshot: (historyLines) =>
+      inTurn(() => {
+        scroll.stopGlide();
+        startSnapshot(term, historyLines);
+      }),
     output: (bytes) => term.write(bytes),
     geometry(size) {
       mirrored = true;
@@ -119,18 +146,20 @@ export function openSession(
     notice: (message) => events.notice(message),
   });
 
-  const encoder = new TextEncoder();
   /**
    * Sends a key the person pressed that xterm.js didn't encode, which scrolls to the bottom as
    * one it did would.
    */
   const press = (text: string) => {
+    scroll.stopGlide();
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
     stream.type(encoder.encode(text));
   };
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
-    if (isDeliberate(data)) stream.type(bytes);
-    else stream.report(bytes);
+    if (isDeliberate(data)) {
+      scroll.stopGlide();
+      stream.type(bytes);
+    } else stream.report(bytes);
   };
   const typed = term.onData((data) => pass(data, encoder.encode(data)));
   // Only X10 mouse reports come this way, a character for each byte.
@@ -167,24 +196,14 @@ export function openSession(
     remeasure(term, fontFamily);
     refit();
   });
-  const unscroll = attachScrollInput(
-    host,
-    term,
-    () =>
-      wheelAction({
-        mouseTracking: term.modes.mouseTrackingMode !== "none",
-        alternate: onAlternateScreen(term),
-        kind,
-      }),
-    (bytes) => stream.report(bytes),
-  );
-  const unexpose = exposeForTests(terminalId, term);
+  const unexpose = exposeForTests(terminalId, term, () => scroll.gliding());
 
-  return () => {
+  const close = () => {
     closed = true;
     unexpose();
     unwatch();
-    unscroll();
+    unfollow();
+    scroll.detach();
     room.stop();
     releaseF6();
     releaseInput();
@@ -194,6 +213,14 @@ export function openSession(
     term.element?.remove();
     // xterm.js goes on parsing what it was given on a later timer: it is disposed after the last.
     term.write("", () => term.dispose());
+  };
+  return {
+    toLive() {
+      scroll.stopGlide();
+      term.scrollToBottom();
+    },
+    focus: () => term.focus(),
+    close,
   };
 }
 
@@ -240,8 +267,11 @@ function notAFormField(term: Xterm): void {
   field.spellcheck = false;
 }
 
-/** For browser tests: each open terminal's screen as text and its grid, whichever renderer draws. */
-function exposeForTests(terminalId: string, term: Xterm): () => void {
+/**
+ * For browser tests: each open terminal's screen as text, its grid and where it is scrolled to,
+ * whichever renderer draws.
+ */
+function exposeForTests(terminalId: string, term: Xterm, gliding: () => boolean): () => void {
   const views: Record<string, unknown> = Reflect.get(globalThis, "bazhenViews") ?? {};
   Reflect.set(globalThis, "bazhenViews", views);
   const buffer = term.buffer;
@@ -251,6 +281,8 @@ function exposeForTests(terminalId: string, term: Xterm): () => void {
         buffer.active.getLine(y)?.translateToString(true),
       ).join("\n"),
     grid: () => `${term.cols}x${term.rows}`,
+    top: () => buffer.active.viewportY,
+    gliding,
   };
   views[terminalId] = mine;
   return () => {

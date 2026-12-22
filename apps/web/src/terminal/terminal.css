@@ -27,7 +27,10 @@
 
 /* The padding is the grid's own, as xterm.js's fit leaves room for that and not for its host's. */
 .terminal-host > .xterm {
+  box-sizing: border-box;
   width: max-content;
+  /* Its scrollbar then draws in the strip the fit keeps for it, not over the last columns. */
+  min-width: 100%;
   padding: var(--space-12) var(--space-14);
 }
 
@@ -72,4 +75,51 @@
 [data-terminal] .terminal-notice {
   top: auto;
   bottom: var(--space-12);
+}
+
+[data-terminal] .terminal-live {
+  position: absolute;
+  right: var(--space-16);
+  bottom: var(--space-14);
+}
+
+[data-terminal] .terminal-live .button {
+  border-color: var(--color-terminal-bright);
+  border-radius: var(--radius-pill);
+  background: var(--color-terminal-bright);
+  box-shadow: var(--elevation-2-shadow);
+  color: var(--color-terminal-bg);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-terminal] .terminal-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-14);
+  border-top: var(--stroke-hairline) solid var(--color-terminal-line);
+  background: var(--color-terminal-head);
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+[data-terminal] .terminal-status > p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: 0;
+}
+
+[data-terminal] .terminal-status > p::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-terminal-tone-caution);
+  content: "";
+}
+
+[data-terminal] .terminal-status[data-following="true"] > p::before {
+  background: var(--color-terminal-tone-positive);
 }

@@ -61,6 +61,7 @@ async function openWidget(page: Page, terminalId: string, text: string): Promise
       status: (now) => { host.dataset.driving = String(now.driving === true); },
       geometry: nothing,
       notice: nothing,
+      follow: nothing,
     };
     openSession(host, env, options, events);
   })()`);

@@ -1,3 +1,4 @@
+import type { Follow } from "./follow.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 
 /** Who drives, for a view that doesn't while another does; else null. */
@@ -19,4 +20,16 @@ export function wellWords(status: StreamStatus): string | null {
   return status.why === "refused"
     ? `The daemon refused this view: ${status.message}`
     : "The daemon sent something this page can't read. Reload the page to try again.";
+}
+
+/** What the status row says of the view's place in the output, or null with nothing to follow. */
+export function followWords(status: StreamStatus, { following, behind }: Follow): string | null {
+  if (!following) return behind > 0 ? "Position held · new output below" : "Position held";
+  return status.kind === "attached" ? "Following new output" : null;
+}
+
+/** The button that goes back to the newest output, for a view scrolled back from it. */
+export function liveWords({ behind }: Follow): string {
+  if (behind === 0) return "Back to live ↓";
+  return `${behind} new ${behind === 1 ? "line" : "lines"} · Live ↓`;
 }

@@ -1,6 +1,6 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Terminal } from "./Terminal.tsx";
 import { StreamsContext } from "./streams.ts";
 import { type Scene, fakeStreams } from "./terminal.fixture.ts";
@@ -94,3 +94,51 @@ const PAGER = {
 export const ShellFullScreen = () => <Shown scene={PAGER} />;
 
 export const AgentFullScreen = () => <Shown scene={PAGER} kind="agent" />;
+
+const HISTORY = Array.from({ length: 200 }, (_, n) => `line ${n + 1}`).join("\r\n");
+
+/**
+ * Ready once the scrollbar xterm.js shows for a moment after a scroll has come and gone. `back`
+ * swipes past the top of the history, which is where it stops however often that is done.
+ */
+function History({ back = false }: { back?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [theme, setTheme] = useState<TuiTheme>("dark");
+  // A browser test changes the theme under a view that is open.
+  useEffect(() => {
+    Reflect.set(globalThis, "storyTheme", setTheme);
+  }, []);
+  useEffect(() => {
+    let scrolled = false;
+    const timer = setInterval(() => {
+      const shown = box.current;
+      const screen = shown?.querySelector(".xterm-screen");
+      if (!shown || !screen) return;
+      if (back && shown.querySelector(".terminal-live") === null) {
+        const touch = (type: string, clientY: number) => {
+          const finger = new Touch({ identifier: 1, target: screen, clientX: 0, clientY });
+          screen.dispatchEvent(new TouchEvent(type, { touches: [finger], cancelable: true }));
+        };
+        touch("touchstart", 0);
+        touch("touchmove", 100_000);
+        return;
+      }
+      if (shown.querySelector(".scrollbar.visible") !== null) scrolled = true;
+      else if (scrolled) {
+        clearInterval(timer);
+        setReady(true);
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [back]);
+  return (
+    <div ref={box} aria-busy={!ready}>
+      <Shown scene={{ screen: HISTORY }} theme={theme} />
+    </div>
+  );
+}
+
+export const LongHistory = () => <History />;
+
+export const ScrolledBack = () => <History back />;

@@ -21,7 +21,7 @@ const typeOf = (data: string): unknown => Reflect.get(Object(parseJson(data)), "
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
  * lease, and what a driver types with its echo. A test reads what a view sent the program, and
- * when it asked for the lease, from `storySent`.
+ * when it asked for the lease, from `storySent`, and has the program print with `storyPrints`.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   let opened = 0;
@@ -59,6 +59,9 @@ export function fakeStreams(scene: Scene): StreamEnv {
         if (scene.after === "lost") events.close(1006);
         else if (scene.after !== undefined) say(scene.after);
       };
+      Reflect.set(globalThis, "storyPrints", (text: string) =>
+        events.message(new TextEncoder().encode(text)),
+      );
       // Only the first socket opens: one that was lost is lost for good.
       if (opened++ === 0) queueMicrotask(() => events.open());
       return {

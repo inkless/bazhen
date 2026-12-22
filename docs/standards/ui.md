@@ -212,6 +212,14 @@ each glyph it has drawn. So a terminal opens once every bundled face has loaded 
 5 seconds, and if the faces arrive after that it changes its family and back, clears its glyphs and
 fits again. A face that fails opens it on the fallback stack rather than not at all.
 
+The wheel, a trackpad and a swipe scroll the page's own scrollback on the normal screen. A program
+that asked for the mouse gets them as mouse reports, and one on the alternate screen that didn't
+gets arrow keys if it is a shell's; an agent's gets nothing, as it would recall its prompts
+(`apps/web/src/terminal/wheel.ts`). None of them takes the terminal over. A quick swipe glides on
+after the finger lifts, except under reduced motion, until the next key or touch. A terminal
+scrolled back holds its place, its status row says so, and a button counts the lines that came in
+and goes back to live.
+
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
 was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
 launch and a respawn send the theme the page shows, and the daemon passes it to the harness:
