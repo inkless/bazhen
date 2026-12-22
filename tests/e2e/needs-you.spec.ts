@@ -72,10 +72,16 @@ test("reaches a row by J from the page's own focus, and its agent's terminal by 
   const asked = rows.filter({ hasText: "Which colour?" });
   await expect(asked).toBeVisible();
   await page.getByRole("region", { name: "Open and closed needs" }).focus();
-  await expect(async () => {
+  await page.keyboard.press("j");
+  await expect(rows.first()).toBeFocused();
+  const at = await rows.evaluateAll((all) =>
+    all.findIndex((row) => row.textContent.includes("Which colour?")),
+  );
+  for (let row = 1; row <= at; row++) {
     await page.keyboard.press("j");
-    await expect(asked).toBeFocused({ timeout: 100 });
-  }).toPass();
+    await expect(rows.nth(row)).toBeFocused();
+  }
+  await expect(asked).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });

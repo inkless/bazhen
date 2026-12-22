@@ -30,7 +30,7 @@ function screen(answer?: (path: string) => unknown) {
     await act(async () => button.click());
   };
   const row = (id: string) => {
-    const found = page.element.querySelector(`[data-need="${id}"]`);
+    const found = page.element.querySelector<HTMLElement>(`[data-need="${id}"]`);
     if (found === null) throw new Error(`no row ${id}`);
     return found;
   };
@@ -52,6 +52,12 @@ function typeInto(row: Element, value: string) {
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+
+/** What focus is on, by its class and the open row it is, if it is one. */
+const focusAt = () => [
+  document.activeElement?.className,
+  document.activeElement?.getAttribute("data-need"),
+];
 
 /** The refusals the toasts say, leaving out one sliding away as it closes. */
 const refusals = () =>
@@ -126,6 +132,27 @@ describe("NeedsYouScreen", () => {
     expect(paths).toEqual(["/", "/", `/agents/${second}`]);
   });
 
+  it("moves focus on as its row leaves: to the next, else the one before, else the scroll pane, unless it had gone", () => {
+    const { fake, sub, row, element } = screen();
+    const show = (...ids: string[]) =>
+      act(() => fake.view(sub(1), needsBody(ids.map((id) => needRow(id, { actions: ["allow"] })))));
+    show("a", "b", "c", "d");
+    act(() => row("d").focus());
+    act(() => row("d").blur());
+    show("a", "b", "c");
+    expect(element.contains(document.activeElement)).toBe(false);
+    act(() => buttonIn(row("b"), "Allow").focus());
+    const went = [["new", "a", "c"], ["new", "a"], []].map((ids) => {
+      show(...ids);
+      return focusAt();
+    });
+    expect(went).toEqual([
+      ["need", "c"],
+      ["need", "a"],
+      ["bz-scroll-pane", null],
+    ]);
+  });
+
   it("opens the agent of a row by its last button, and offers none for a row of no agent", async () => {
     const { fake, sub, row, press } = screen();
     const id = wireId("agent", 1);
@@ -134,6 +161,9 @@ describe("NeedsYouScreen", () => {
     const buttons = (of: string) =>
       [...row(of).querySelectorAll("button")].map((b) => b.textContent);
     expect([buttons("a"), buttons("b")]).toEqual([["Allow", "Deny", "Open terminal"], []]);
+    expect(buttonIn(row("a"), "Open terminal").getAttribute("aria-label")).toBe(
+      "Open terminal, api",
+    );
     await press("Open terminal", row("a"));
     expect(window.location.pathname).toBe(`/agents/${id}`);
   });

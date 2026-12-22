@@ -22,7 +22,12 @@ const boundRow = (action: string, chords: string[], apple = false) =>
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
-    expect(groups.map((g) => g.group)).toEqual(["Go", "Agent", "View", "Lists and views"]);
+    expect(groups.map((g) => g.group)).toEqual([
+      "Go",
+      "Agent",
+      "View",
+      "Outside a terminal: lists and views",
+    ]);
     const actions = new Set<string>(APP_KEY_TABLE.map((row) => row.action));
     expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
       ...actions,
@@ -88,7 +93,7 @@ describe("shortcutGroups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
     const rows = (group: string) =>
       groups.find((g) => g.group === group)?.rows.map((r) => [r.label, r.chords]);
-    expect([rows("Agent"), rows("Lists and views")]).toEqual([
+    expect([rows("Agent"), rows("Outside a terminal: lists and views")]).toEqual([
       [
         ["Previous agent", ["mod+arrowup"]],
         ["Next agent", ["mod+arrowdown"]],

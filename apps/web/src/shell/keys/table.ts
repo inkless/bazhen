@@ -13,7 +13,7 @@ export type AppAction =
   | "agent.next";
 
 /** The shortcut list's groups, in the order it shows them. */
-export const KEY_GROUPS = ["Go", "Agent", "View", "Lists and views"] as const;
+export const KEY_GROUPS = ["Go", "Agent", "View", "Outside a terminal: lists and views"] as const;
 
 export type KeyGroup = (typeof KEY_GROUPS)[number];
 
@@ -142,10 +142,15 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   {
     id: "list.move",
     label: "Move down or up (or ↓ ↑)",
-    group: "Lists and views",
+    group: "Outside a terminal: lists and views",
     chords: ["j", "k"],
   },
-  { id: "list.open", label: "Open", group: "Lists and views", chords: ["enter"] },
+  {
+    id: "list.open",
+    label: "Open",
+    group: "Outside a terminal: lists and views",
+    chords: ["enter"],
+  },
 ];
 
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */

@@ -239,7 +239,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
               notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
             )}
           {open !== undefined && (
-            <Button variant="quiet" onPress={open}>
+            <Button variant="quiet" aria-label={`Open terminal, ${whose(row)}`} onPress={open}>
               Open terminal
             </Button>
           )}
