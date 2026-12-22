@@ -99,13 +99,25 @@ impl Drop for TempDir {
     }
 }
 
+/// Has each thread `runtime` starts, its blocking ones included, log where the calling thread does
+/// now: a thread's own subscriber isn't its children's.
+fn logging_as_here(runtime: &mut tokio::runtime::Builder) -> &mut tokio::runtime::Builder {
+    let here = tracing::dispatcher::get_default(Clone::clone);
+    runtime.on_thread_start(move || {
+        // Dropping the guard would end the logging at once; the thread is this runtime's alone.
+        std::mem::forget(tracing::dispatcher::set_default(&here));
+    })
+}
+
 /// # Errors
 ///
 /// Building the runtime.
 pub fn try_runtime() -> Result<tokio::runtime::Runtime, Failed> {
-    Ok(tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?)
+    Ok(
+        logging_as_here(&mut tokio::runtime::Builder::new_current_thread())
+            .enable_all()
+            .build()?,
+    )
 }
 
 /// A runtime whose clock moves only as its timers come due, once nothing else can run.
@@ -114,10 +126,12 @@ pub fn try_runtime() -> Result<tokio::runtime::Runtime, Failed> {
 ///
 /// Building the runtime.
 pub fn try_paused() -> Result<tokio::runtime::Runtime, Failed> {
-    Ok(tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .start_paused(true)
-        .build()?)
+    Ok(
+        logging_as_here(&mut tokio::runtime::Builder::new_current_thread())
+            .enable_all()
+            .start_paused(true)
+            .build()?,
+    )
 }
 
 /// The daemon's store, as its writer thread serves it.
@@ -214,5 +228,46 @@ impl Drop for Core {
         if let Some(thread) = self.thread.take() {
             thread.finish();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bazhen_peer::Refused;
+    use tower::ServiceExt as _;
+
+    use super::*;
+    use crate::peer::Peers;
+    use crate::shells::tests::Said;
+
+    /// How often the caller guard's warning of a caller it can't read, which it logs from a
+    /// blocking thread, is captured on the runtime `build` makes.
+    fn refusals_captured(build: fn() -> Result<tokio::runtime::Runtime, Failed>) -> usize {
+        let said = Said::default();
+        let _logging = said.logging();
+        let router = on_an_empty_store(|store| {
+            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
+            shared.peers = Peers::with(Duration::from_secs(5), |_, _| Err(Refused::Endless));
+            connected(crate::routes::socket_router(shared))
+        });
+        let request = axum::http::Request::get("/v1/state")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let answer = build().unwrap().block_on(router.oneshot(request)).unwrap();
+        assert_eq!(answer.status(), axum::http::StatusCode::FORBIDDEN);
+        said.times("refused a caller: the caller's process can't be read for sure")
+    }
+
+    #[test]
+    fn captures_what_the_daemon_logs_from_a_blocking_thread_on_either_runtime() {
+        assert_eq!(
+            [
+                refusals_captured(try_runtime),
+                refusals_captured(try_paused)
+            ],
+            [1, 1]
+        );
     }
 }

@@ -3023,6 +3023,8 @@ pub(crate) mod tests {
     }
 
     impl Said {
+        /// Captures what this thread logs until the guard drops, and what the threads of a
+        /// `testing` runtime built meanwhile log.
         pub(crate) fn logging(&self) -> tracing::subscriber::DefaultGuard {
             let said = self.clone();
             let subscriber = tracing_subscriber::fmt()
