@@ -134,7 +134,18 @@ function History({ back = false }: { back?: boolean }) {
     Reflect.set(globalThis, "storyTheme", setTheme);
   }, []);
   useEffect(() => {
-    let scrolled = false;
+    let faded = false;
+    // Told of each change, as a look now and then can miss the scrollbar's whole showing.
+    const fades = new MutationObserver((changes) => {
+      if (changes.some(({ oldValue }) => oldValue?.split(" ").includes("visible"))) faded = true;
+    });
+    if (box.current !== null) {
+      fades.observe(box.current, {
+        subtree: true,
+        attributeFilter: ["class"],
+        attributeOldValue: true,
+      });
+    }
     const timer = setInterval(() => {
       const shown = box.current;
       const screen = shown?.querySelector(".xterm-screen");
@@ -144,17 +155,20 @@ function History({ back = false }: { back?: boolean }) {
           const finger = new Touch({ identifier: 1, target: screen, clientX: 0, clientY });
           screen.dispatchEvent(new TouchEvent(type, { touches: [finger], cancelable: true }));
         };
+        faded = false;
         touch("touchstart", 0);
         touch("touchmove", 100_000);
         return;
       }
-      if (shown.querySelector(".scrollbar.visible") !== null) scrolled = true;
-      else if (scrolled) {
+      if (faded && shown.querySelector(".scrollbar.visible") === null) {
         clearInterval(timer);
         setReady(true);
       }
     }, 50);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      fades.disconnect();
+    };
   }, [back]);
   return (
     <div ref={box} aria-busy={!ready}>
