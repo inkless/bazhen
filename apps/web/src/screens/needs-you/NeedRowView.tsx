@@ -13,6 +13,7 @@ import {
 import { navigate } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { type NeedActions, type NeedRow, useNeedActions } from "../../subjects/needs-you.ts";
+import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { waited } from "./waited.ts";
 
@@ -23,6 +24,21 @@ type Action = NeedRow["actions"][number];
 
 /** The order a row's actions are drawn in; the first it offers is its primary one. */
 const DRAWN: readonly Action[] = ["allow", "deny", "reply", "resend", "dismiss"];
+
+/** What each button that acts at once is called. */
+const NAMES = {
+  allow: "Allow",
+  deny: "Deny",
+  resend: "Send the message again",
+  dismiss: "Dismiss",
+} as const;
+
+/** The action each key takes on the row focus is on or in: the first of its own the row offers. */
+const KEYS: Readonly<Record<string, readonly Action[]>> = {
+  a: ["allow"],
+  d: ["deny", "dismiss"],
+  r: ["reply"],
+};
 
 /** What a refusal says when it carries no words of the daemon's. */
 const FAILED = "That didn't go through.";
@@ -154,13 +170,20 @@ function Note({ row }: { row: NeedRow }) {
  * One row of what needs the person, with exactly the actions the daemon offers for it. An action
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
  * try again that can't do it twice, and the row offers its actions again. The row itself takes
- * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does.
+ * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
+ * and R press its buttons while focus is on it or in it; a held key's repeats press nothing, as the
+ * next row may have focus by then.
  */
 export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRow; now: number }) {
   const actions = useNeedActions();
   const { act, pending, label } = useAttempt(row, actions);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
+  const card = useRef<HTMLLIElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (replying) field.current?.focus();
+  }, [replying]);
   const offers = (action: Action) => row.actions.includes(action);
   const notice = row.source === "notice";
   const subject = row.device?.name ?? row.summary;
@@ -179,31 +202,56 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
     .filter((part) => part !== null)
     .join(" \u00b7 ");
 
-  const button = (name: string, action: Action, run: (key: string) => Promise<void>) => (
-    <Button
-      variant={variantOf(action)}
-      isPending={pending && label === name}
-      isDisabled={pending && label !== name}
-      onPress={() => act(name, run)}
-    >
-      {name}
-    </Button>
-  );
   const decide = (decision: ApprovalDecision) => (key: string) =>
     actions.answer(row.id, decision, key);
+  const press: Readonly<Record<Action, () => void>> = {
+    allow: () => act(NAMES.allow, decide("allow")),
+    deny: () => act(NAMES.deny, decide("deny")),
+    reply: () => {
+      setReplying(true);
+      field.current?.focus();
+    },
+    resend: () => act(NAMES.resend, (key) => actions.resend(row.id, key)),
+    dismiss: () =>
+      act(NAMES.dismiss, (key) =>
+        notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
+      ),
+  };
+  const button = (action: Exclude<Action, "reply">) => (
+    <Button
+      variant={variantOf(action)}
+      isPending={pending && label === NAMES[action]}
+      isDisabled={pending && label !== NAMES[action]}
+      onPress={press[action]}
+    >
+      {NAMES[action]}
+    </Button>
+  );
   const send = (event: SubmitEvent) => {
     event.preventDefault();
     act("Send reply", (key) => actions.reply(row.id, text, key));
   };
+  const cancel = () => {
+    setReplying(false);
+    card.current?.focus();
+  };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.target !== event.currentTarget || !alone(event)) return;
-    if (open === undefined) return;
+    const { key, target, currentTarget } = event;
+    if (!alone(event) || !(target instanceof HTMLElement) || typesText(target)) return;
+    if (key === "Enter" && target === currentTarget && open !== undefined) {
+      event.preventDefault();
+      open();
+      return;
+    }
+    const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
+    if (action === undefined || event.repeat || pending) return;
     event.preventDefault();
-    open();
+    press[action]();
   };
 
   return (
     <li
+      ref={card}
       className="need"
       data-need={row.id}
       aria-label={`${row.label}: ${subject}`}
@@ -221,23 +269,15 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
       <CutShort row={row} />
       {(acts || open !== undefined) && (
         <div className="need-actions">
-          {offers("allow") && button("Allow", "allow", decide("allow"))}
-          {offers("deny") && button("Deny", "deny", decide("deny"))}
+          {offers("allow") && button("allow")}
+          {offers("deny") && button("deny")}
           {offers("reply") && !replying && (
-            <Button
-              variant={variantOf("reply")}
-              isDisabled={pending}
-              onPress={() => setReplying(true)}
-            >
+            <Button variant={variantOf("reply")} isDisabled={pending} onPress={press.reply}>
               {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
             </Button>
           )}
-          {offers("resend") &&
-            button("Send the message again", "resend", (key) => actions.resend(row.id, key))}
-          {offers("dismiss") &&
-            button("Dismiss", "dismiss", (key) =>
-              notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
-            )}
+          {offers("resend") && button("resend")}
+          {offers("dismiss") && button("dismiss")}
           {open !== undefined && (
             <Button variant="quiet" aria-label={`Open terminal, ${whose(row)}`} onPress={open}>
               Open terminal
@@ -250,6 +290,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
           <label>
             Reply{" "}
             <textarea
+              ref={field}
               value={text}
               maxLength={REPLY_MAX}
               onChange={(event) => setText(event.target.value)}
@@ -264,7 +305,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
           >
             Send reply
           </Button>
-          <Button variant="quiet" isDisabled={pending} onPress={() => setReplying(false)}>
+          <Button variant="quiet" isDisabled={pending} onPress={cancel}>
             Cancel
           </Button>
         </form>

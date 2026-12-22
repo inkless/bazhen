@@ -95,8 +95,9 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 /** Presses `key` where focus is, giving the open row focus is on after, if it is on one. */
-function pressKey(key: string) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+function pressKey(key: string, held: KeyboardEventInit = {}) {
+  const init = { key, bubbles: true, cancelable: true, ...held };
+  const event = new KeyboardEvent("keydown", init);
   act(() => void document.activeElement?.dispatchEvent(event));
   return document.activeElement?.getAttribute("data-need");
 }
@@ -118,12 +119,75 @@ describe("NeedsYouScreen", () => {
     buttonIn(row("a"), "Allow").focus();
     const paths = [enter()];
     element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
-    expect(["j", "k", "k"].map(pressKey)).toEqual(["a", "none", "b"]);
+    expect(["j", "k", "k"].map((key) => pressKey(key))).toEqual(["a", "none", "b"]);
     pressKey("j");
     paths.push(enter());
     pressKey("k");
     paths.push(enter());
     expect(paths).toEqual(["/", "/", `/agents/${second}`]);
+  });
+
+  it("answers by A and D the row focus is on or in, by its own buttons' actions", async () => {
+    const { fake, sub, row } = screen();
+    const rows = [
+      needRow("a", { actions: ["allow", "deny"] }),
+      needRow("b", { actions: ["allow", "deny"] }),
+      needRow("c", { kind: "failed", actions: ["dismiss"] }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    buttonIn(row("a"), "Deny").focus();
+    await act(async () => void pressKey("a"));
+    for (const id of ["b", "c"]) {
+      act(() => row(id).focus());
+      await act(async () => void pressKey("d"));
+    }
+    expect(posted(fake.sent)).toEqual([
+      ["/v1/attention/a/answer", { decision: "allow" }],
+      ["/v1/attention/b/answer", { decision: "deny" }],
+      ["/v1/attention/c/dismiss", {}],
+    ]);
+  });
+
+  it("answers nothing by a key held, pressed again while one is in flight, or with no row in focus", async () => {
+    const { fake, sub, row, element } = screen();
+    const rows = [
+      needRow("a", { actions: ["allow", "deny", "reply"] }),
+      needRow("b", { actions: ["deny"] }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const tries: number[] = [];
+    const attempt = async (key: string, held?: KeyboardEventInit) => {
+      await act(async () => void pressKey(key, held));
+      tries.push(posted(fake.sent).length);
+    };
+    element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
+    await attempt("a");
+    act(() => row("b").focus());
+    await attempt("a");
+    act(() => row("a").focus());
+    await attempt("a", { repeat: true });
+    await attempt("a", { ctrlKey: true });
+    await attempt("a");
+    await attempt("d");
+    await attempt("r");
+    expect(tries).toEqual([0, 0, 0, 0, 1, 1, 1]);
+    expect(row("a").querySelector("textarea")).toBeNull();
+  });
+
+  it("puts focus in the reply's field by R, where the keys only type, and back on the row on Cancel", async () => {
+    const { fake, sub, row, press } = screen();
+    const asked = needRow("a", { kind: "question", actions: ["reply", "dismiss"] });
+    act(() => fake.view(sub(1), needsBody([asked])));
+    act(() => row("a").focus());
+    pressKey("r");
+    const field = document.activeElement?.tagName;
+    await act(async () => void pressKey("d"));
+    await press("Cancel");
+    expect([field, posted(fake.sent), document.activeElement === row("a")]).toEqual([
+      "TEXTAREA",
+      [],
+      true,
+    ]);
   });
 
   it("carries on by J from the row that followed, as the one its button answered closes", () => {

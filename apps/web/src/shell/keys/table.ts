@@ -13,7 +13,13 @@ export type AppAction =
   | "agent.next";
 
 /** The shortcut list's groups, in the order it shows them. */
-export const KEY_GROUPS = ["Go", "Agent", "View", "Outside a terminal: lists and views"] as const;
+export const KEY_GROUPS = [
+  "Go",
+  "Agent",
+  "View",
+  "Outside a terminal: lists and views",
+  "In Needs you",
+] as const;
 
 export type KeyGroup = (typeof KEY_GROUPS)[number];
 
@@ -122,15 +128,22 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
 export interface ListKeyRow {
-  readonly id: "fleet.rename" | "list.move" | "list.open";
+  readonly id:
+    | "fleet.rename"
+    | "list.move"
+    | "list.open"
+    | "need.allow"
+    | "need.deny"
+    | "need.reply";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
 }
 
 /**
- * The keys of the fleet's list (`screens/fleet/line-keys.ts`), and of it, Needs you and Tasks
- * (`screens/row-keys.ts`), which keys.toml doesn't move.
+ * The keys of the fleet's list (`screens/fleet/line-keys.ts`), of it, Needs you and Tasks
+ * (`screens/row-keys.ts`), and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`), which
+ * keys.toml doesn't move.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   {
@@ -151,6 +164,14 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
     group: "Outside a terminal: lists and views",
     chords: ["enter"],
   },
+  {
+    id: "need.allow",
+    label: "Allow, or approve, the selected card",
+    group: "In Needs you",
+    chords: ["a"],
+  },
+  { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"] },
+  { id: "need.reply", label: "Reply, or ask for changes", group: "In Needs you", chords: ["r"] },
 ];
 
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */

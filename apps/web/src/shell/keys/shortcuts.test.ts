@@ -27,6 +27,7 @@ describe("shortcutGroups", () => {
       "Agent",
       "View",
       "Outside a terminal: lists and views",
+      "In Needs you",
     ]);
     const actions = new Set<string>(APP_KEY_TABLE.map((row) => row.action));
     expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
@@ -103,6 +104,17 @@ describe("shortcutGroups", () => {
         ["Move down or up (or ↓ ↑)", ["j", "k"]],
         ["Open", ["enter"]],
       ],
+    ]);
+  });
+
+  it("lists a Needs you card's keys in a group of their own", () => {
+    const group = shortcutGroups("", false, DEFAULT_BINDINGS).find(
+      (g) => g.group === "In Needs you",
+    );
+    expect(group?.rows.map((r) => [r.label, r.chords])).toEqual([
+      ["Allow, or approve, the selected card", ["a"]],
+      ["Deny", ["d"]],
+      ["Reply, or ask for changes", ["r"]],
     ]);
   });
 
