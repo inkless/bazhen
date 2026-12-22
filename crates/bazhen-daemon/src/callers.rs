@@ -1612,6 +1612,8 @@ mod tests {
         use crate::writer::{self, Thread, Writer};
 
         const CLOSING_TOKEN: &str = "ccccccccccccccccccccccccccccccccccccccccccc";
+        /// The environment `daemon`'s agents run in.
+        const ENVIRONMENT: &str = "env_0190a1b2c3d47abc8def0123456789e1";
 
         /// A store where agent 1 runs on `TOKEN`, bound to `THREAD`, its child pid 100 under a
         /// holder of pid 10, and agent 2 is closing on `CLOSING_TOKEN`.
@@ -1629,26 +1631,35 @@ mod tests {
             drop(bazhen_store::Store::open(&path).unwrap());
             rusqlite::Connection::open(&path)
                 .unwrap()
-                .execute_batch(&format!(
+                .execute_batch(&stock())
+                .unwrap();
+            (dir, path)
+        }
+
+        /// What `daemon`'s store holds beside what a store opens with.
+        fn stock() -> String {
+            format!(
                     "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
                        SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
-                     INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);
+                     INSERT INTO environments (id, kind, created_event_id) VALUES ('{ENVIRONMENT}', 'local', 1);
                      INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
                        token_hash, external_ref, created_event_id, updated_event_id) VALUES
-                       ('{one}', 'env_local', 'codex', 'p', '/', 'running', '{token}',
-                        '{{\"kind\":\"codex-thread\",\"id\":\"{THREAD}\"}}', 1, 1),
-                       ('{two}', 'env_local', 'claude-code', 'p', '/', 'closing', '{closing}', NULL, 1, 1);
+                       ('{one}', '{ENVIRONMENT}', 'codex', 'p', '/', 'running', '{token}',
+                        '{{\"environmentId\":\"{ENVIRONMENT}\",\"kind\":\"codex-thread\",\"id\":\"{THREAD}\"}}', 1, 1),
+                       ('{two}', '{ENVIRONMENT}', 'claude-code', 'p', '/', 'closing', '{closing}', NULL, 1, 1);
+                     INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       untokened, created_event_id, updated_event_id) VALUES
+                       ('{untokened}', '{ENVIRONMENT}', 'claude-code', 'p', '/', 'running', 1, 1, 1);
                      INSERT INTO terminals (id, host_id, state, generation, locator, kind,
                        agent_session_id, created_event_id, updated_event_id)
                        SELECT 'term_1', id, 'running', 0, '{{\"childPid\":\"100\",\"holderPid\":\"10\"}}',
                          'agent', '{one}', 1, 1 FROM host;",
                     one = agent('1').as_str(),
                     two = agent('2').as_str(),
+                    untokened = agent('4').as_str(),
                     token = crate::tokens::hash_of(TOKEN),
                     closing = crate::tokens::hash_of(CLOSING_TOKEN),
-                ))
-                .unwrap();
-            (dir, path)
+                )
         }
 
         fn pid(raw: i32) -> Pid {
@@ -2132,7 +2143,7 @@ mod tests {
                 .execute_batch(&format!(
                     "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
                        created_event_id, updated_event_id) VALUES
-                       ('{three}', 'env_local', 'claude-code', 'p', '/', 'running', 1, 1);
+                       ('{three}', '{ENVIRONMENT}', 'claude-code', 'p', '/', 'running', 1, 1);
                      INSERT INTO terminals (id, host_id, state, generation, locator, kind,
                        agent_session_id, created_event_id, updated_event_id)
                        SELECT 'term_3', id, 'running', 0,
@@ -2519,16 +2530,75 @@ mod tests {
         }
 
         /// Every agent, by its process, its token or the Codex thread it names, is refused the
-        /// views, on the socket's upgrade and on a read, on the socket and over HTTP; the human
-        /// is let through.
+        /// views, on the socket's upgrade and on a read of each view the daemon serves, on the
+        /// socket and over HTTP; the human is let through, and reads each with its args.
+        /// A GET of each view `views` serves, with `args` after the name of each they name.
+        fn gets_of(views: &crate::views::Views, args: &[(&str, String)]) -> Vec<String> {
+            views
+                .names()
+                .into_iter()
+                .map(|name| {
+                    let args = args.iter().find(|(view, _)| *view == name);
+                    format!(
+                        "/v1/views/{name}{}",
+                        args.map_or("", |(_, args)| args.as_str())
+                    )
+                })
+                .collect()
+        }
+
+        /// `store` stocked, and an open shell beside the agents: its id.
+        fn stock_with_a_shell(store: &crate::writer::Writer) -> &'static str {
+            let shell = "term_01900000000070008000000000000001";
+            let stocked = format!(
+                "{}
+                 INSERT INTO terminals (id, host_id, environment_id, state, generation, runtime,
+                   locator, kind, cwd, created_event_id, updated_event_id)
+                   SELECT '{shell}', id, '{ENVIRONMENT}', 'running', 0, 'tmux', '{{}}', 'shell',
+                     '/', 1, 1 FROM host;",
+                stock()
+            );
+            runtime()
+                .block_on(store.run(move |s| s.write(|w| w.connection().execute_batch(&stocked))))
+                .unwrap()
+                .unwrap();
+            shell
+        }
+
         #[test]
-        fn refuses_views_to_every_agent_caller() {
-            let (_dir, store, thread) = daemon();
+        fn refuses_each_view_to_every_way_an_agent_is_identified() {
+            use crate::testing::stub_harness::{StubHarness, pull};
+            let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+            let store = f.store.clone();
+            let shell = stock_with_a_shell(&store);
+            let shared = |caller: &Peer| {
+                let mut shared =
+                    Shared::new("f".repeat(64).as_str(), Stop::default(), store.clone())
+                        .with_agents(Arc::clone(&f.agents));
+                shared.peers = reading(Ok(caller.clone()));
+                shared
+            };
             let one = agent('1');
+            let args = [
+                ("agent", format!("?id={}", one.as_str())),
+                ("shell", format!("?id={shell}")),
+            ];
+            let human = (peer(500, &[1], None), vec![]);
+            let reads = gets_of(&shared(&human.0).views, &args);
             let under_server = || peer(950, &[900, 1], Some(900));
+            let untokened = agent('4');
+            let withheld = Peer {
+                environment_withheld: true,
+                ..peer(600, &[1], None)
+            };
             let agents = [
                 (peer(150, &[100, 10, 1], None), vec![]),
                 (peer(500, &[1], None), vec![("bazhen-agent-token", TOKEN)]),
+                (
+                    peer(500, &[1], None),
+                    vec![("bazhen-agent-id", untokened.as_str())],
+                ),
+                (withheld, vec![("bazhen-codex-thread", THREAD)]),
                 (under_server(), vec![("bazhen-codex-thread", THREAD)]),
                 (
                     under_server(),
@@ -2538,41 +2608,64 @@ mod tests {
                     ],
                 ),
             ];
-            let asked = |(caller, presents): &(Peer, Vec<(&str, &str)>), http_too, upgrade| {
-                let mut headers = presents.clone();
-                if upgrade {
-                    headers.extend([UPGRADE, CONNECTION]);
-                }
-                let router = if http_too {
-                    headers.push(HOST);
-                    http(&store, reading(Ok(caller.clone())), false)
-                } else {
-                    router(&store, Some(reading(Ok(caller.clone()))))
-                };
-                let path = if upgrade {
-                    "/v1/views"
-                } else {
-                    "/v1/views/needs_you"
-                };
-                ask(router, "GET", path, &headers, None, true).0
-            };
-            let mut agents_asked = Vec::new();
-            for caller in &agents {
-                for http_too in [false, true] {
-                    for upgrade in [false, true] {
-                        agents_asked.push(asked(caller, http_too, upgrade));
+            let asked =
+                |(caller, presents): &(Peer, Vec<(&str, &str)>), http_too, read: Option<&str>| {
+                    let mut headers = presents.clone();
+                    if read.is_none() {
+                        headers.extend([UPGRADE, CONNECTION]);
                     }
+                    let router = if http_too {
+                        headers.push(HOST);
+                        let gate = crate::routes::Gate {
+                            allow: crate::guard::allowlists(7900, &[], &[]),
+                            pairing_required: false,
+                        };
+                        http_router(shared(caller), gate)
+                    } else {
+                        socket_router(shared(caller))
+                    };
+                    ask(
+                        router,
+                        "GET",
+                        read.unwrap_or("/v1/views"),
+                        &headers,
+                        None,
+                        true,
+                    )
+                    .0
+                };
+            let asks: Vec<Option<&str>> = reads
+                .iter()
+                .map(|read| Some(read.as_str()))
+                .chain([None])
+                .collect();
+            let mut agents_asked = Vec::new();
+            let mut human_asked = Vec::new();
+            for http_too in [false, true] {
+                for read in &asks {
+                    for caller in &agents {
+                        agents_asked.push(asked(caller, http_too, *read));
+                    }
+                    human_asked.push((*read, asked(&human, http_too, *read)));
                 }
             }
-            let human = (peer(500, &[1], None), vec![]);
             // A test's request can't be upgraded: past the guard, the socket's route answers 404.
-            let human_asked = [(false, false), (true, false), (false, true), (true, true)]
-                .map(|(http_too, upgrade)| asked(&human, http_too, upgrade));
+            let human_expected: Vec<_> = [false, true]
+                .into_iter()
+                .flat_map(|_| {
+                    asks.iter()
+                        .map(|read| (*read, if read.is_some() { 200 } else { 404 }))
+                })
+                .collect();
             assert_eq!(
-                (agents_asked, human_asked),
-                (vec![403; 16], [200, 200, 404, 404])
+                (
+                    reads.is_empty(),
+                    agents_asked.iter().filter(|status| **status != 403).count(),
+                    human_asked
+                ),
+                (false, 0, human_expected),
+                "{agents_asked:?}"
             );
-            thread.finish();
         }
 
         #[test]
