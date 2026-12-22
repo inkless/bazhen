@@ -218,6 +218,49 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("answers the next row by no second click that comes as the first closes its own", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    await act(async () => buttonIn(row("a"), "Allow").click());
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await act(async () => buttonIn(row("b"), "Allow").click());
+    expect(posted(fake.sent)).toEqual([["/v1/attention/a/answer", { decision: "allow" }]]);
+  });
+
+  it("takes a click at once on a row above the one that closed", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(sub(1), needsBody(rows.slice(0, 1))));
+    await act(async () => buttonIn(row("a"), "Allow").click());
+    expect(posted(fake.sent)).toEqual([["/v1/attention/a/answer", { decision: "allow" }]]);
+  });
+
+  it("opens no reply on a row that just moved", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["reply"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await act(async () => buttonIn(row("b"), "Reply").click());
+    expect(row("b").querySelector("textarea")).toBe(null);
+  });
+
+  it("takes Enter on a moved row's button, which goes where focus is", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    act(() => buttonIn(row("b"), "Allow").focus());
+    await act(async () => void pressKey("Enter"));
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", bubbles: true }),
+      );
+    });
+    expect(posted(fake.sent)).toEqual([["/v1/attention/b/answer", { decision: "allow" }]]);
+  });
+
   it("puts focus in the reply's field by R, where the keys only type, and back on the row on Cancel", async () => {
     const { fake, sub, row, press } = screen();
     const asked = needRow("a", { kind: "question", actions: ["reply", "dismiss"] });

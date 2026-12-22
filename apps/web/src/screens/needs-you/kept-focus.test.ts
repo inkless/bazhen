@@ -1,19 +1,28 @@
 // @vitest-environment happy-dom
 import { type KeyboardEvent, act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { NeedRow } from "../../subjects/needs-you.ts";
 import { SETTLE_MS, useKeptFocus } from "./kept-focus.ts";
 import { mounted, needRow } from "./needs.fixture.ts";
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  vi.restoreAllMocks();
+});
 
 const ACTING = new Set(["a", "d"]);
 
-type ScreenProps = { open: readonly NeedRow[]; onKeyDown?: (event: KeyboardEvent) => void };
+type ScreenProps = {
+  open: readonly NeedRow[] | undefined;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  hook?: (early: (id: string) => boolean) => void;
+};
 
-function Screen({ open, onKeyDown }: ScreenProps) {
+function Screen({ open = [], onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
+  const kept = useKeptFocus(rest.loading === true ? undefined : open, ACTING);
+  hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(
       "div",
@@ -21,11 +30,7 @@ function Screen({ open, onKeyDown }: ScreenProps) {
       createElement("button", { id: `${id}-button` }),
     ),
   );
-  return createElement(
-    "section",
-    useKeptFocus(open, ACTING),
-    createElement(ScrollPane, { label: "Rows" }, rows),
-  );
+  return createElement("section", kept.screen, createElement(ScrollPane, { label: "Rows" }, rows));
 }
 
 /** A screen of rows; `show` draws those named, giving the id or class of what has focus after. */
@@ -100,5 +105,102 @@ describe("useKeptFocus", () => {
     act(() => document.getElementById("a")?.blur());
     show("b");
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+/** A loading screen of rows on a clock the test sets; `held` names which of `ids` a press skips. */
+function pressed() {
+  const clock = { at: 1000 };
+  vi.spyOn(performance, "now").mockImplementation(() => clock.at);
+  const { render, element } = mount();
+  const given: ((id: string) => boolean)[] = [];
+  const hook = (early: (id: string) => boolean) => {
+    given.push(early);
+  };
+  const draw = (ids: readonly string[] | undefined) =>
+    render(
+      createElement(Screen, {
+        open: ids?.map((id) => needRow(id)),
+        loading: ids === undefined,
+        hook,
+      }),
+    );
+  draw(undefined);
+  const show = (...ids: string[]) => draw(ids);
+  const held = (...ids: string[]) => ids.filter((id) => given.at(-1)?.(id) === true);
+  return { clock, element, show, held };
+}
+
+describe("useKeptFocus, of clicks and taps", () => {
+  it("holds nothing on the first draw of a loaded list, nor on one that changes no row's place", () => {
+    const { show, held } = pressed();
+    show("a", "b");
+    expect(held("a", "b")).toEqual([]);
+    show("a", "b");
+    expect(held("a", "b")).toEqual([]);
+  });
+
+  it("holds the rows below one that closed, and not those above", () => {
+    const { show, held } = pressed();
+    show("a", "b", "c", "d");
+    show("a", "c", "d");
+    expect(held("a", "c", "d")).toEqual(["c", "d"]);
+  });
+
+  it("holds a new row and every row it pushes down", () => {
+    const { show, held } = pressed();
+    show("a", "b", "c");
+    show("a", "urgent", "b", "c");
+    expect(held("a", "urgent", "b", "c")).toEqual(["urgent", "b", "c"]);
+  });
+
+  it("holds the first card to arrive on an empty list", () => {
+    const { show, held } = pressed();
+    show();
+    show("a");
+    expect(held("a")).toEqual(["a"]);
+  });
+
+  it("lets a row go once the wait has passed since it moved, or since the last press it skipped", () => {
+    const { clock, show, held } = pressed();
+    show("a", "b", "c");
+    show("b", "c");
+    clock.at += SETTLE_MS - 1;
+    expect(held("b")).toEqual(["b"]);
+    clock.at += SETTLE_MS - 1;
+    expect(held("c")).toEqual(["c"]);
+    clock.at += SETTLE_MS;
+    expect(held("b", "c")).toEqual([]);
+  });
+
+  it("goes on holding a moved row as another change leaves it in place", () => {
+    const { clock, show, held } = pressed();
+    show("a", "b", "c");
+    show("b", "c");
+    clock.at += SETTLE_MS - 1;
+    show("b");
+    show("b", "d");
+    expect(held("b", "d")).toEqual(["b", "d"]);
+  });
+
+  it("holds every row as one closes with the list scrolled to its end, which pulls them down", () => {
+    const { element, show, held } = pressed();
+    show("a", "b", "c");
+    const pane = element.querySelector(".bz-scroll-pane");
+    Object.defineProperties(pane, {
+      scrollTop: { value: 100 },
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 500 },
+    });
+    show("a", "b");
+    expect(held("a", "b")).toEqual(["a", "b"]);
+  });
+
+  it("goes on holding a moved row as focus goes to it, as a tap's does before it presses", () => {
+    const { show, held } = pressed();
+    show("a", "b");
+    show("b");
+    focus("b-button");
+    expect(held("b")).toEqual(["b"]);
   });
 });

@@ -22,8 +22,6 @@ export const CLOSED_MAX = 100;
 /** How often "how long it waited" moves on, which is as fine as it reads. */
 const TICK_MS = 30_000;
 
-const NONE: NeedsYou["open"] = [];
-
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
   const host = useHost();
@@ -54,11 +52,11 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
   const clock = useClock(TICK_MS, now);
-  const kept = useKeptFocus(shown?.open ?? NONE, ROW_KEYS);
+  const kept = useKeptFocus(shown?.open, ROW_KEYS);
 
   return (
     <section
-      {...kept}
+      {...kept.screen}
       className="needs-you"
       aria-labelledby="needs-you-heading"
       onKeyDown={(event) => stepRows(event, "[data-need]")}
@@ -86,7 +84,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
               ) : (
                 <ul className="needs-list" aria-label="Open">
                   {shown.open.map((row) => (
-                    <NeedRowView key={row.id} row={row} now={clock} />
+                    <NeedRowView key={row.id} row={row} now={clock} early={kept.early} />
                   ))}
                 </ul>
               )}

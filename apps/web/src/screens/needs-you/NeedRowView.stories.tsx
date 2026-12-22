@@ -9,6 +9,9 @@ export default { title: "Need row", component: NeedRowView } satisfies StoryMeta
 
 const NOW = Date.parse("2026-12-20T10:05:00Z");
 
+/** No story moves a row. */
+const still = () => false;
+
 const bash = (
   command: string,
   cut: NonNullable<NeedRow["detail"]>["cut"] = [],
@@ -46,7 +49,7 @@ function Rows({
     <FakeApp answer={answer}>
       <ul className="needs-list">
         {rows.map((row) => (
-          <NeedRowView key={row.id} row={row} now={NOW} />
+          <NeedRowView key={row.id} row={row} now={NOW} early={still} />
         ))}
       </ul>
     </FakeApp>
