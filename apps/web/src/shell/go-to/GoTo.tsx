@@ -4,7 +4,14 @@ import { useAppBindings, useAppKeyHandlers } from "../keys/AppKeys.tsx";
 import type { AppKeyHandlers } from "../keys/listen.ts";
 import { APP_KEY_TABLE } from "../keys/table.ts";
 import { navigate } from "../router.tsx";
-import { type GoToAgent, type GoToShell, GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
+import {
+  type GoToAgent,
+  type GoToProject,
+  type GoToShell,
+  GO_TO_SCOPES,
+  goToResults,
+  targetOf,
+} from "./sources.ts";
 
 export interface GoToProps {
   isOpen: boolean;
@@ -13,6 +20,8 @@ export interface GoToProps {
   close: () => void;
   agents: readonly GoToAgent[];
   shells: readonly GoToShell[];
+  projects: readonly GoToProject[];
+  onProject: (id: string) => void;
   /** Draw chords for Apple's keyboards; the device's own by default. */
   apple?: boolean;
 }
@@ -24,10 +33,12 @@ const doable = (handlers: AppKeyHandlers | null) =>
     .join(",");
 
 /**
- * Go to: the agents, the shells and the actions the app can do now, searched from one field. A
- * pick closes it, then goes where it names, or does the action as its key would.
+ * Go to: the agents, the projects, the shells and the actions the app can do now, searched from
+ * one field. A pick closes it, then goes where it names, switches to its project, or does the
+ * action as its key would.
  */
-export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoToProps) {
+export function GoTo(props: GoToProps) {
+  const { isOpen, onOpenChange, close, agents, shells, projects, onProject, apple } = props;
   const handlers = useAppKeyHandlers();
   const { keys: bindings } = useAppBindings(apple);
   const live = useSyncExternalStore(
@@ -36,7 +47,7 @@ export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoT
   );
   const names = live.split(",");
   const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
-  const sources = { agents, shells, projects: [], actions, bindings };
+  const sources = { agents, shells, projects, actions, bindings };
   return (
     <CommandPalette
       isOpen={isOpen}
@@ -48,7 +59,8 @@ export function GoTo({ isOpen, onOpenChange, close, agents, shells, apple }: GoT
         const target = targetOf(id, sources);
         close();
         if (target?.kind === "route") navigate(target.route);
-        else if (target?.kind === "action") handlers?.handler(target.action)?.();
+        else if (target?.kind === "project") onProject(target.project.id);
+        else if (target !== undefined) handlers?.handler(target.action)?.();
       }}
       {...(apple !== undefined && { apple })}
     />

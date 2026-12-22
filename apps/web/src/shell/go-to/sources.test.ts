@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PaletteGroup } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { goToProject, goToShell, goToSources } from "./go-to.fixture.ts";
-import { GO_TO_SCOPES, goToResults, PROJECTS_SCOPE, targetOf } from "./sources.ts";
+import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
 
 const scope = (key: string): PaletteScope | undefined => GO_TO_SCOPES.find((s) => s.key === key);
 
@@ -104,7 +104,7 @@ describe("goToResults", () => {
     const sources = goToSources({
       projects: [goToProject("lark", 2), goToProject("fern", 1), goToProject("quill", 0)],
     });
-    expect(details(goToResults(sources, "", PROJECTS_SCOPE))).toEqual([
+    expect(details(goToResults(sources, "", scope("projects")))).toEqual([
       ["lark", "2 agents · active now"],
       ["fern", "1 agent · active now"],
       ["quill", "No agents"],

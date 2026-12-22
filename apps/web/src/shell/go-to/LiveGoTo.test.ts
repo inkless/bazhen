@@ -3,7 +3,12 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentListRow, ShellListRow } from "@bazhen/protocol/web";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { ProjectsProvider, useProjects } from "../project.tsx";
+import { projectsBody } from "../projects.fixture.ts";
+import { navigate } from "../router.tsx";
 import { LiveGoTo } from "./LiveGoTo.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -18,14 +23,26 @@ afterEach(() => {
 
 const nothing = () => undefined;
 
+/** The current project's name, as the rail would head its list. */
+function Current() {
+  return createElement("h2", null, useProjects().current?.name);
+}
+
 /** Go to over fake stores, closed until `open` says otherwise. */
-function goTo() {
+function goTo(opensAgent = true) {
   const fake = fakeSubjects();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const draw = (isOpen: boolean) => {
-    const palette = createElement(LiveGoTo, { isOpen, onOpenChange: nothing, close: nothing });
-    act(() => root.render(createElement(fake.Provide, null, palette)));
+    const props = { isOpen, opensAgent, onOpenChange: nothing, close: nothing };
+    const page = createElement(
+      ProjectsProvider,
+      null,
+      createElement(Current),
+      createElement(LiveGoTo, props),
+    );
+    const provided = createElement(fake.Provide, null, page);
+    act(() => root.render(createElement(HostContext, { value: fakeHost().host }, provided)));
   };
   draw(false);
   return { fake, open: () => draw(true), close: () => draw(false) };
@@ -44,6 +61,25 @@ function type(text: string) {
     Reflect.set(HTMLInputElement.prototype, "value", text, field);
     field?.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+const current = () => document.querySelector("h2")?.textContent;
+
+/** Two projects, lark first, seen from the page of lark's agent. */
+function twoProjects(opensAgent = true) {
+  act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
+  const page = goTo(opensAgent);
+  act(() =>
+    page.fake.view(
+      subOf(page.fake, "agents"),
+      projectsBody([
+        ["lark", [1]],
+        ["fern", [2, 3]],
+      ]),
+    ),
+  );
+  page.open();
+  return page;
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
@@ -129,7 +165,7 @@ describe("LiveGoTo", () => {
     close();
     open();
     expect([before, fake.sent]).toEqual([
-      0,
+      1,
       [
         expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
         expect.objectContaining({ view: "shells", args: { shown: 100 } }),
@@ -197,6 +233,35 @@ describe("LiveGoTo", () => {
     expect([before, labels()]).toEqual([
       ["lark-2", "lark-1", "notes", "tests"],
       ["lark-1", "tests"],
+    ]);
+  });
+
+  it("lists the rail's projects in their scope", () => {
+    twoProjects();
+    type("!");
+    expect(listed()).toEqual([
+      ["lark", "1 agent · active now"],
+      ["fern", "2 agents · active now"],
+    ]);
+  });
+
+  it("makes the picked project current and opens its first agent", () => {
+    twoProjects();
+    type("!");
+    pick("fern");
+    expect([current(), window.location.pathname]).toEqual([
+      "fern",
+      `/agents/${wireId("agent", 2)}`,
+    ]);
+  });
+
+  it("switches project and keeps the page where a pick opens no agent", () => {
+    twoProjects(false);
+    type("!");
+    pick("fern");
+    expect([current(), window.location.pathname]).toEqual([
+      "fern",
+      `/agents/${wireId("agent", 1)}`,
     ]);
   });
 

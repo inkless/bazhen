@@ -114,6 +114,14 @@
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
+.project-foot {
+  margin: var(--space-12) 0 0;
+  padding-block-start: var(--space-8);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+}
+
 .project-none {
   margin: var(--space-12) 0 0;
   color: var(--color-text-muted);

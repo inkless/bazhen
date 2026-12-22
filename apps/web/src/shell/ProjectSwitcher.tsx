@@ -1,9 +1,12 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useAppBindings } from "./keys/AppKeys.tsx";
+import { chordFor } from "./keys/table.ts";
 import { type Project, useProjects, useSwitchProject } from "./project.tsx";
 import "./project-switcher.css";
 
@@ -18,6 +21,22 @@ function Needs({ project }: { project: Project }) {
       {needs}
       <span className="visually-hidden">{needs === 1 ? " needs you" : " need you"}</span>
     </span>
+  );
+}
+
+/** The other way to switch, with Go to's key as it is bound now. */
+function GoToToo() {
+  const chord = chordFor("goto", useAppBindings().keys);
+  return (
+    <p className="project-foot">
+      Go to{" "}
+      {chord !== undefined && (
+        <>
+          (<Kbd chord={chord} />){" "}
+        </>
+      )}
+      switches project too: type its name.
+    </p>
   );
 }
 
@@ -107,6 +126,7 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
             ))}
           </ul>
         )}
+        <GoToToo />
       </Dialog>
     </div>
   );
