@@ -52,6 +52,8 @@ export interface StreamEvents {
   output(bytes: Uint8Array<ArrayBuffer>): void;
   /** The terminal's size, which is its driver's and so may not be this view's. */
   geometry(size: GridSize): void;
+  /** Nobody can see the view now. What it reports before this returns still goes out if it drives. */
+  hiding(): void;
   /** Something went wrong that the view can live with. */
   notice(message: string): void;
 }
@@ -68,8 +70,18 @@ export interface TerminalStream {
    * wheel. It is dropped unless this view drives, and never takes the lease.
    */
   report(bytes: Uint8Array<ArrayBuffer>): boolean;
+  /**
+   * Asks for the lease, unless this view drives or has asked already, and answers whether it asked.
+   * A report sent next reaches the program before the input that takes the lease.
+   */
+  take(): boolean;
   /** The size this view has room for, which the terminal takes while the view drives. */
   resize(size: GridSize): void;
+  /**
+   * Whether the view is on the page, as it is until told otherwise. One that nobody can see, being
+   * off the page or on a page in the background, gives up the lease.
+   */
+  show(onPage: boolean): void;
   close(): void;
 }
 
@@ -112,6 +124,14 @@ export function openTerminalStream(
    * lease frame names could overwrite the grant of an engage that frame crossed on the way.
    */
   let claiming = false;
+  let onPage = true;
+  /** Whether the daemon counts this attachment as shown, as it does each new one. */
+  let toldShown = true;
+  /**
+   * Whether this view gave up the lease and hasn't asked for it since, so a grant that comes now is
+   * of an ask the daemon has yet to hear it gave up.
+   */
+  let gaveUp = false;
 
   /** A timer, unless the view closed the stream as it was told of the change that needs one. */
   const arm = (run: () => void, ms: number) => (over ? null : env.setTimeout(run, ms));
@@ -125,10 +145,26 @@ export function openTerminalStream(
   function drop(): void {
     socketId++;
     socket = null;
-    attached = driving = claiming = late = false;
+    attached = driving = claiming = gaveUp = late = false;
+    toldShown = true;
     driven = null;
     if (beating !== null) env.clearTimeout(beating);
     beating = null;
+  }
+
+  /**
+   * Says whether anyone can see the view, if that isn't what the daemon was last told. Hidden it
+   * can't drive, and shown it has yet to ask to.
+   */
+  function tellShown(): void {
+    const shown = onPage && env.visible();
+    if (!attached || shown === toldShown) return;
+    if (!shown) events.hiding();
+    toldShown = shown;
+    send({ type: "shown", shown });
+    driving = claiming = false;
+    gaveUp = true;
+    tellAttached();
   }
 
   function lost(): void {
@@ -183,7 +219,7 @@ export function openTerminalStream(
       case "geometry":
         return events.geometry({ cols: frame.cols, rows: frame.rows });
       case "lease":
-        driving = frame.driver;
+        driving = frame.driver && !gaveUp;
         if (driving) claiming = false;
         driven = frame.driven === true ? { device: frame.driverDevice ?? null } : null;
         return tellAttached();
@@ -196,7 +232,8 @@ export function openTerminalStream(
         if (size.cols !== greeted.cols || size.rows !== greeted.rows) {
           send({ type: "resize", ...size });
         }
-        return tellAttached();
+        tellAttached();
+        return tellShown();
       case "notice":
         return events.notice(frame.message);
       case "error":
@@ -275,9 +312,18 @@ export function openTerminalStream(
     return true;
   }
 
+  function take(): boolean {
+    if (!attached || driving || claiming) return false;
+    send({ type: "engage" });
+    claiming = true;
+    gaveUp = false;
+    return true;
+  }
+
   const unlistens = [
     env.onOnline(now),
     env.onVisibility(() => {
+      tellShown();
       if (!env.visible()) return;
       heart.resumed();
       now();
@@ -289,17 +335,19 @@ export function openTerminalStream(
   return {
     type(bytes) {
       if (!attached) return false;
-      if (!driving && !claiming) {
-        send({ type: "engage" });
-        claiming = true;
-      }
+      take();
       return input(bytes);
     },
+    take,
     report: (bytes) => attached && (driving || claiming) && input(bytes),
     resize(next) {
       if (next.cols === size.cols && next.rows === size.rows) return;
       size = next;
       if (attached) send({ type: "resize", ...size });
+    },
+    show(isOnPage) {
+      onPage = isOnPage;
+      tellShown();
     },
     close() {
       if (!over) stop();

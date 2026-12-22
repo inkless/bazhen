@@ -958,7 +958,8 @@ test("a key typed in a terminal driven elsewhere takes it over; focusing and cli
   await expect(terminal.getByText("api", { exact: true })).toBeVisible();
   await expect(terminal.getByText(/Driven from Phone/)).toHaveCount(0);
   await expect.poll(() => terminalScreen(page)).toMatch(/\$ q\s*$/);
-  expect(await sentInStory(page)).toBe("<engage>q");
+  // Its program asked for focus reports, and focus came while this view couldn't report it.
+  expect(await sentInStory(page)).toBe("<engage>\u001b[Iq");
 });
 
 for (const { id, kind, scrolled } of [
@@ -1147,8 +1148,35 @@ test("a terminal shown again soon is as it was left, on the stream it had", asyn
   await terminal.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("q");
   await expect.poll(() => terminalScreen(page)).toMatch(/moreq\s*$/);
-  expect(await sentInStory(page)).toBe("q");
+  // Hidden, it gave up the lease. Its program asked for no focus reports, so it gets none.
+  expect(await sentInStory(page)).toBe("<engage>q");
   expect(await streams(page)).toEqual({ opened: 2, closed: 0 });
+});
+
+test("a program is told its terminal lost focus as it is hidden, and has it again before the next key", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driven-elsewhere", "dark");
+  const input = page.locator(".terminal .xterm-helper-textarea");
+  await input.focus();
+  await page.keyboard.press("q");
+  // Hidden with focus in it, as a key that opens another terminal does.
+  await showInStory(page, "term_other");
+  await expect.poll(() => sentInStory(page)).toBe("<engage>\u001b[Iq\u001b[O");
+  await showInStory(page, "term_story");
+  await input.focus();
+  await page.keyboard.press("w");
+  await expect.poll(() => sentInStory(page)).toBe("<engage>\u001b[Iq\u001b[O<engage>\u001b[Iw");
+});
+
+test("a terminal hidden and shown again in one turn goes on driving", async ({ page }) => {
+  await drawn(page, "terminal--driving", "dark");
+  await read(page, "globalThis.storyGuards()");
+  const input = page.locator(".terminal .xterm-helper-textarea");
+  await input.focus();
+  await page.keyboard.press("q");
+  await expect.poll(() => terminalScreen(page)).toMatch(/q\s*$/);
+  expect(await sentInStory(page)).toBe("q");
 });
 
 test("a terminal hidden before three others is let go, and opened anew once shown", async ({

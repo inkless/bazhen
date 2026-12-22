@@ -1,4 +1,4 @@
-import { type StreamServerFrame, parseJson } from "@bazhen/protocol/web";
+import { type StreamServerFrame, parseJson, withoutEventReports } from "@bazhen/protocol/web";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 
 const PROTOCOL = "a-story";
@@ -31,10 +31,10 @@ const asked = (path: string, frame: unknown) => {
 
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
- * lease, and what a driver types with its echo. A test reads what a view sent the program, and
- * when it asked for the lease, from `storySent`, the size it last asked for from `storyRoom`, and
- * how many streams were opened and closed from `storyStreams`. `storyPrints` has every program
- * print.
+ * lease, which a view that is hidden gives up, and what a driver types with its echo. A test reads
+ * what a view sent the program, and when it asked for the lease, from `storySent`, the size it last
+ * asked for from `storyRoom`, and how many streams were opened and closed from `storyStreams`.
+ * `storyPrints` has every program print.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   const streams = { opened: 0, closed: 0 };
@@ -90,14 +90,20 @@ export function fakeStreams(scene: Scene): StreamEnv {
         send(data) {
           if (typeof data !== "string") {
             sent.push(new TextDecoder().decode(data));
-            if (driver) events.message(new Uint8Array(data));
+            // A program reads a focus report and doesn't echo it.
+            const typed = withoutEventReports(new TextDecoder().decode(data));
+            if (driver && typed !== "") events.message(new TextEncoder().encode(typed));
             return;
           }
           const type = typeOf(data);
           if (type === "hello") greet(parseJson(data));
           else if (type === "resize") asked(path, parseJson(data));
           else if (type === "ping") say({ type: "pong" });
-          else if (type === "engage") {
+          else if (type === "shown") {
+            if (Reflect.get(Object(parseJson(data)), "shown") === true || !driver) return;
+            driver = false;
+            say(lease());
+          } else if (type === "engage") {
             sent.push("<engage>");
             driver = true;
             epoch += 1;
