@@ -5,6 +5,13 @@ use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use serde::{Deserialize, Serialize};
 
+mod tasks;
+
+pub use tasks::{
+    AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,
+    HeldTaskRow, TASKS, TaskHolder, TasksArgs, TasksFields, TasksLists, TasksView,
+};
+
 /// The view of the assignments in force: who holds which task, in what role.
 pub const ASSIGNMENTS: &str = "work.assignments";
 
@@ -15,11 +22,14 @@ pub const ASSIGNMENTS_SHOWN: usize = 200;
 pub const TITLE_MAX_BYTES: usize = 200;
 
 /// The views the layer serves.
-pub(crate) const VIEWS: &[LayerView] = &[LayerView {
-    name: ASSIGNMENTS,
-    args: view_args::<AssignmentsArgs>,
-    build: assignments,
-}];
+pub(crate) const VIEWS: &[LayerView] = &[
+    LayerView {
+        name: ASSIGNMENTS,
+        args: view_args::<AssignmentsArgs>,
+        build: assignments,
+    },
+    tasks::VIEW,
+];
 
 /// The `work.assignments` view's args: it takes none.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]

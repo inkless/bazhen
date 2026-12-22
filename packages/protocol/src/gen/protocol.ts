@@ -90,6 +90,9 @@ export type AttentionKind = z.infer<typeof AttentionKind>;
 export const AttentionState = z.enum(["open", "closed"]);
 export type AttentionState = z.infer<typeof AttentionState>;
 
+export const AvailableTaskRow = z.object({ createdAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), title: z.string() });
+export type AvailableTaskRow = z.infer<typeof AvailableTaskRow>;
+
 export const BusyShell = z.object({ program: z.string().max(200), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type BusyShell = z.infer<typeof BusyShell>;
 
@@ -161,6 +164,9 @@ export type ExternalRefKind = z.infer<typeof ExternalRefKind>;
 
 export const FinishNoteText = z.string().max(20000).refine(checks.noteText, checks.noteText.message);
 export type FinishNoteText = z.infer<typeof FinishNoteText>;
+
+export const FinishedTaskRow = z.object({ finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), outcome: z.enum(["done", "cancelled"]), title: z.string() });
+export type FinishedTaskRow = z.infer<typeof FinishedTaskRow>;
 
 export const FleetHeadline = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type FleetHeadline = z.infer<typeof FleetHeadline>;
@@ -468,6 +474,9 @@ export type TaskBrief = z.infer<typeof TaskBrief>;
 export const TaskCondition = z.enum(["done"]);
 export type TaskCondition = z.infer<typeof TaskCondition>;
 
+export const TaskHolder = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string() });
+export type TaskHolder = z.infer<typeof TaskHolder>;
+
 export const TaskNoteText = z.string().trim().min(1).refine(checks.taskNoteBytes, checks.taskNoteBytes.message).refine(checks.noteText, checks.noteText.message);
 export type TaskNoteText = z.infer<typeof TaskNoteText>;
 
@@ -479,6 +488,12 @@ export type TaskState = z.infer<typeof TaskState>;
 
 export const TaskTitle = z.string().trim().min(1).max(200);
 export type TaskTitle = z.infer<typeof TaskTitle>;
+
+export const TasksArgs = z.object({});
+export type TasksArgs = z.infer<typeof TasksArgs>;
+
+export const TasksFields = z.object({ availableCount: z.number().int().min(0).max(9007199254740991), finishedCount: z.number().int().min(0).max(9007199254740991), heldCount: z.number().int().min(0).max(9007199254740991) });
+export type TasksFields = z.infer<typeof TasksFields>;
 
 export const TerminalClosedReason = z.enum(["user", "exited", "agent_closed", "restarted"]);
 export type TerminalClosedReason = z.infer<typeof TerminalClosedReason>;
@@ -638,6 +653,9 @@ export type Foreground = z.infer<typeof Foreground>;
 
 export const Headline = z.object({ at: Timestamp, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type Headline = z.infer<typeof Headline>;
+
+export const HeldTaskRow = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), holders: z.array(TaskHolder).max(3), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), title: z.string() });
+export type HeldTaskRow = z.infer<typeof HeldTaskRow>;
 
 export const HolderError = z.object({ code: z.string().refine(checks.wellFormed, checks.wellFormed.message), message: z.string().refine(checks.wellFormed, checks.wellFormed.message), protocol: HolderVersions.optional(), request: z.string().refine(checks.wellFormed, checks.wellFormed.message) });
 export type HolderError = z.infer<typeof HolderError>;
@@ -891,6 +909,9 @@ export type ShellRow = z.infer<typeof ShellRow>;
 export const TaskDetail = z.object({ assignments: z.array(Assignment), brief: z.string(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), note: z.string().nullable(), notes: z.array(TaskNote).default([]), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), state: TaskState, subtasks: z.array(Task), title: z.string() });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
+export const TasksLists = z.object({ available: z.array(AvailableTaskRow).max(100), finished: z.array(FinishedTaskRow).max(60), held: z.array(HeldTaskRow).max(100) });
+export type TasksLists = z.infer<typeof TasksLists>;
+
 export const Usage = z.object({ contextUsedPercent: z.number().min(0).max(100).optional(), contextWindowTokens: z.number().int().min(1).max(9007199254740991).optional(), limits: z.array(UsageLimit).max(20).optional(), model: z.string().max(200).optional() });
 export type Usage = z.infer<typeof Usage>;
 
@@ -938,6 +959,9 @@ export type ShellListView = z.infer<typeof ShellListView>;
 
 export const ShellPageLists = z.object({ shell: z.array(ShellRow) });
 export type ShellPageLists = z.infer<typeof ShellPageLists>;
+
+export const TasksView = z.object({ fields: TasksFields, lists: TasksLists });
+export type TasksView = z.infer<typeof TasksView>;
 
 export const ViewResponse = z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody });
 export type ViewResponse = z.infer<typeof ViewResponse>;

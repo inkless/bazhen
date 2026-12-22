@@ -1,0 +1,280 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "fields": {
+        "availableCount": 2,
+        "finishedCount": 2,
+        "heldCount": 1
+      },
+      "lists": {
+        "available": [
+          {
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": null,
+            "title": "Fix the build"
+          },
+          {
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "title": "Test the build"
+          }
+        ],
+        "finished": [
+          {
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "outcome": "done",
+            "title": "Bump the version"
+          },
+          {
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "outcome": "cancelled",
+            "title": "Try the other way"
+          }
+        ],
+        "held": [
+          {
+            "holderCount": 4,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "lead"
+              }
+            ],
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "availableCount": 2,
+        "finishedCount": 2,
+        "heldCount": 1
+      },
+      "lists": {
+        "available": [
+          {
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": null,
+            "title": "Fix the build"
+          },
+          {
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "title": "Test the build"
+          }
+        ],
+        "finished": [
+          {
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "outcome": "done",
+            "title": "Bump the version"
+          },
+          {
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "outcome": "cancelled",
+            "title": "Try the other way"
+          }
+        ],
+        "held": [
+          {
+            "holderCount": 4,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "lead"
+              }
+            ],
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no tasks",
+    "parsed": {
+      "fields": {
+        "availableCount": 0,
+        "finishedCount": 0,
+        "heldCount": 0
+      },
+      "lists": {
+        "available": [],
+        "finished": [],
+        "held": []
+      }
+    },
+    "wire": {
+      "fields": {
+        "availableCount": 0,
+        "finishedCount": 0,
+        "heldCount": 0
+      },
+      "lists": {
+        "available": [],
+        "finished": [],
+        "held": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {
+        "availableCount": 2,
+        "finishedCount": 2,
+        "heldCount": 1
+      },
+      "lists": {
+        "available": [
+          {
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": null,
+            "title": "Fix the build"
+          },
+          {
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "title": "Test the build"
+          }
+        ],
+        "finished": [
+          {
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "outcome": "done",
+            "title": "Bump the version"
+          },
+          {
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "outcome": "cancelled",
+            "title": "Try the other way"
+          }
+        ],
+        "held": [
+          {
+            "holderCount": 4,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "lead"
+              }
+            ],
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "availableCount": 2,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "finishedCount": 2,
+        "heldCount": 1
+      },
+      "lists": {
+        "available": [
+          {
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": null,
+            "title": "Fix the build"
+          },
+          {
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "title": "Test the build"
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "finished": [
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "outcome": "done",
+            "title": "Bump the version"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "outcome": "cancelled",
+            "title": "Try the other way"
+          }
+        ],
+        "held": [
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "holderCount": 4,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "role": "lead"
+              }
+            ],
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release"
+          }
+        ]
+      }
+    }
+  }
+]

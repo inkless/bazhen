@@ -1,0 +1,150 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "heldCount": 1,
+        "availableCount": 2,
+        "finishedCount": 2
+      },
+      "lists": {
+        "held": [
+          {
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release",
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "lead"
+              }
+            ],
+            "holderCount": 4
+          }
+        ],
+        "available": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build",
+            "ownerAgentId": null,
+            "createdAt": "2026-12-22T11:29:29.000Z"
+          },
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Test the build",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:30.000Z"
+          }
+        ],
+        "finished": [
+          {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "outcome": "done",
+            "finishedAt": "2026-12-22T11:40:00.000Z"
+          },
+          {
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "title": "Try the other way",
+            "outcome": "cancelled",
+            "finishedAt": "2026-12-22T11:30:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no tasks",
+    "wire": {
+      "fields": {
+        "heldCount": 0,
+        "availableCount": 0,
+        "finishedCount": 0
+      },
+      "lists": {
+        "held": [],
+        "available": [],
+        "finished": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "heldCount": 1,
+        "availableCount": 2,
+        "finishedCount": 2,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "held": [
+          {
+            "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Ship the release",
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "lead",
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "holderCount": 4,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "available": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build",
+            "ownerAgentId": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Test the build",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "createdAt": "2026-12-22T11:29:30.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "finished": [
+          {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "outcome": "done",
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "title": "Try the other way",
+            "outcome": "cancelled",
+            "finishedAt": "2026-12-22T11:30:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

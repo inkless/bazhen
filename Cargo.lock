@@ -624,6 +624,7 @@ dependencies = [
  "bazhen-test-signal",
  "bazhen-work",
  "bazhen-work-config",
+ "jiff",
  "proptest",
  "rusqlite",
  "schemars",

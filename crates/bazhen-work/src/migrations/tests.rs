@@ -371,3 +371,8 @@ fn keeps_aside_each_note_an_agent_wrote_at_its_time_its_event_or_its_agent_gone_
         ]
     );
 }
+
+#[test]
+fn upgrades_through_when_a_task_finished() {
+    upgrades_through("2026-12-22-task-finished-at");
+}

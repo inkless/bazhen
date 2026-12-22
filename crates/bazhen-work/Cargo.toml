@@ -17,6 +17,7 @@ bazhen-json = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-store = { workspace = true }
 bazhen-work-config = { workspace = true }
+jiff = { workspace = true }
 rusqlite = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
