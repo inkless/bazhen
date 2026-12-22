@@ -1,5 +1,5 @@
 import type { AppKey } from "@bazhen/protocol/web";
-import { type AppKeyEvent, type Focused, matchAppKey, typesText } from "./match.ts";
+import { type AppKeyEvent, editsField, type Focused, matchAppKey, typesText } from "./match.ts";
 import { REPEATING } from "./table.ts";
 
 /** What each action does now, from the part of the app that can do it. */
@@ -99,6 +99,7 @@ export function listenForAppKeys(
 ): () => void {
   const key = (event: Event) => {
     if (!isPress(event) || event.defaultPrevented) return;
+    if (editsField(event, page.activeElement())) return;
     const typing = typesText(page.activeElement());
     const action = matchAppKey(event, bindings(), apple, typing);
     const handler = action === null ? undefined : handlers.handler(action);

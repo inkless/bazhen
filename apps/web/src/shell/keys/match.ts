@@ -101,6 +101,29 @@ export interface Focused {
   readonly isContentEditable?: boolean;
 }
 
+const CARET_KEYS: ReadonlySet<string> = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Backspace",
+  "Delete",
+]);
+
+/**
+ * Whether `event` is `active`'s own editing: with any modifier, a key that moves the caret or
+ * deletes is a text field's, as ⌘↑ goes to its start on a Mac. A terminal's field has no caret of
+ * the page's, so the app takes its chords there as anywhere.
+ */
+export const editsField = (event: Pick<AppKeyEvent, "key">, active: Focused | null): boolean =>
+  CARET_KEYS.has(event.key) &&
+  typesText(active) &&
+  active?.matches(".xterm-helper-textarea") !== true;
+
 /**
  * Whether a key typed at `active` types text: a text field, a select, an editable element or a
  * terminal, whose xterm.js input is a textarea.

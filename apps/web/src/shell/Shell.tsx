@@ -18,10 +18,13 @@ import { inTerminal } from "../terminal/focus.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { GoTo } from "./go-to/GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./go-to/sources.ts";
+import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { NOTHING_SERVED } from "./keys/bindings.ts";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
+import { RailLists } from "./RailLists.tsx";
+import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
@@ -114,7 +117,7 @@ function RailBody({ lists, keys }: { lists: ReactNode; keys?: ReactNode }) {
       <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
         Needs you <NeedsYouCount />
       </RouteLink>
-      <div className="bz-shell-fleet">{lists}</div>
+      <RailLists>{lists}</RailLists>
       {keys}
     </>
   );
@@ -199,6 +202,7 @@ export function Shell({ screens, rail, reload = reloadPage }: ShellProps) {
     <OverlayRoot container={OVERLAYS}>
       <ToastsProvider>
         <AppKeysProvider served={served}>
+          <AgentKeys />
           <Frame screens={screens} rail={rail} reload={reload} />
         </AppKeysProvider>
       </ToastsProvider>
@@ -456,7 +460,8 @@ function Frame({ screens, rail, reload }: ShellProps & { reload: () => void }) {
     if (railInDrawer) openByKey(() => flushSync(() => setRailAsked(true)), stripFleet, back);
     else if (compact) flushSync(() => setPicked("fleet"));
     else flushSync(() => setRailHidden(false));
-    railRef.current?.focus();
+    const region = railRef.current;
+    if (region !== null) (railStopIn(region) ?? region).focus();
   });
   useAppKey(
     "fleet.toggle",

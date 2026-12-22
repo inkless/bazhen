@@ -22,7 +22,7 @@ const boundRow = (action: string, chords: string[], apple = false) =>
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
-    expect(groups.map((g) => g.group)).toEqual(["Go", "View"]);
+    expect(groups.map((g) => g.group)).toEqual(["Go", "Agent", "View"]);
     expect(groups.flatMap((g) => g.rows.map((r) => r.action))).toEqual(
       APP_KEY_TABLE.map((row) => row.action),
     );

@@ -6,18 +6,23 @@ export type FleetLine = Pick<
   AgentListRow,
   | "id"
   | "label"
-  | "state"
   | "activity"
   | "needsYou"
   | "role"
   | "headline"
   | "stateChangedAt"
   | "contextUsedPercent"
->;
+> & { state: LineState };
+
+/** An agent's state, or that it has ended with how not known yet. */
+export type LineState = AgentState | "ended";
+
+/** A line with what renaming its agent needs. */
+export type FleetRow = FleetLine & Pick<AgentListRow, "name" | "harness">;
 
 export type Lamped = { lamp: LampState; word: string };
 
-const BY_STATE: Readonly<Record<Exclude<AgentState, "running">, Lamped>> = {
+const BY_STATE: Readonly<Record<Exclude<LineState, "running">, Lamped>> = {
   starting: { lamp: "starting", word: "starting" },
   exited: { lamp: "idle", word: "exited" },
   unknown: { lamp: "idle", word: "unknown" },
@@ -25,6 +30,7 @@ const BY_STATE: Readonly<Record<Exclude<AgentState, "running">, Lamped>> = {
   closing: { lamp: "closing", word: "closing" },
   closed: { lamp: "idle", word: "closed" },
   failed: { lamp: "failed-to-start", word: "failed to start" },
+  ended: { lamp: "idle", word: "ended" },
 };
 
 const NEEDS_YOU: Lamped = { lamp: "needs-you", word: "needs you" };
@@ -51,8 +57,9 @@ export function lampOf(line: Pick<FleetLine, "state" | "activity" | "needsYou">)
   return BY_ACTIVITY[line.activity ?? "unknown"];
 }
 
-/** Closed, or failed to start: the line is drawn dimmed. */
-export const ended = (state: AgentState): boolean => state === "closed" || state === "failed";
+/** Closed, failed to start, or gone with neither known: the line is drawn dimmed. */
+export const ended = (state: LineState): boolean =>
+  state === "closed" || state === "failed" || state === "ended";
 
 /**
  * When the line last said something new: the later of its headline and what its lamp shows, or

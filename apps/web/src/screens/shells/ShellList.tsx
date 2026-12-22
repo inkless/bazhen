@@ -1,9 +1,10 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
-import { memo, useId, useMemo } from "react";
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
+import { useHeldGroups } from "./hold.ts";
 import { OFFER_LABELS, type ShellOffer, shellStanding } from "./standing.ts";
 import "./shells.css";
 
@@ -93,15 +94,37 @@ export function ShellList({
   onShowMore,
 }: ShellListProps) {
   const id = useId();
-  const groups = useMemo(() => standaloneGroups(folders, shells), [folders, shells]);
-  const count = groups.reduce((sum, group) => sum + group.shells.length, 0);
+  const open = useMemo(() => standaloneGroups(folders, shells), [folders, shells]);
+  const count = open.reduce((sum, group) => sum + group.shells.length, 0);
   const more = shellCount === null || shells.length < shellCount;
+  const { groups, passNext } = useHeldGroups(open, !more);
+  const offer: ShellListProps["onOffer"] = (shellId, what) => {
+    passNext();
+    onOffer(shellId, what);
+  };
+  const latest = useRef(offer);
+  useLayoutEffect(() => {
+    latest.current = offer;
+  });
+  // One function across draws, as a new one draws every line again.
+  const [offered] = useState(
+    () =>
+      (...asked: Parameters<typeof offer>) =>
+        latest.current(...asked),
+  );
   return (
     <section className="shell-list" aria-labelledby={id}>
       <header className="shell-list-head">
         <h2 id={id}>Shells</h2>
         <span className="shell-list-count">{`${count} standalone${more ? " shown" : ""}`}</span>
-        <Button size="sm" isPending={opening} onPress={onNew}>
+        <Button
+          size="sm"
+          isPending={opening}
+          onPress={() => {
+            passNext();
+            onNew();
+          }}
+        >
           New shell
         </Button>
       </header>
@@ -118,7 +141,7 @@ export function ShellList({
                   now={now}
                   closedAt={closedAt?.get(shell.id)}
                   pending={pending?.has(shell.id) ?? false}
-                  onOffer={onOffer}
+                  onOffer={offered}
                 />
               </li>
             ))}

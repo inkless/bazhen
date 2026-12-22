@@ -394,6 +394,8 @@ One listener, in the window's capture, before xterm.js and React Aria, matches t
   text: a field or a terminal. Shift is held exactly when the chord names it, unless the character
   is one Shift doesn't case, other than the space, which Shift may have typed: `k` doesn't fire on
   Shift+K, and `?` fires on Shift+/;
+- no arrow, Home, End, Page Up, Page Down, Backspace or Delete in a text field, whatever is held
+  with it, as those move its caret or edit it; in a terminal the app takes those chords too;
 - nothing while an input method composes, and never F6, which is the terminal's or the landmarks'.
 
 A key it matches is kept from the rest of the page, so a terminal's program is sent nothing for it.
@@ -402,6 +404,12 @@ that from React Aria, which makes the app's root inert behind a modal. The one k
 is the one the part of the app that opened a sheet registered to close it, as `useAppKey`'s
 `inModal`: in the new app, the key that opened the fleet's drawer, Details' sheet or the shortcut
 list closes it again.
+
+A list's own keys are not app keys: they answer only while focus is on one of its lines, so the list
+handles them itself (`apps/web/src/screens/fleet/line-keys.ts`). The rail's agents are one tab stop,
+where J, K and the arrows move between lines and go round, Home and End go to the first and last,
+Enter opens the agent and F2 renames a live one in its line's place. A list in the rail marks its
+tab stop with `RAIL_STOP`, and the key for the fleet puts focus there.
 
 The shortcut list, `apps/poc/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac

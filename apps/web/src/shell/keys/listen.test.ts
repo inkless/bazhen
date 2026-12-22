@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import type { Focused } from "./match.ts";
@@ -43,6 +44,22 @@ function page(focused: Focused | null = null, modal = { open: false }) {
     false,
   );
   return { window, done, handlers, stop };
+}
+
+/** Whether the app takes Mod+↓, bound to the next agent, wherever the page's focus is. */
+function takesModDown() {
+  const window = new EventTarget();
+  const handlers = appKeyHandlers(() => {});
+  handlers.register("agent.next", () => {});
+  listenForAppKeys(
+    { window, activeElement: () => document.activeElement, modalOpen: () => false },
+    handlers,
+    () => [{ action: "agent.next", chords: ["mod+arrowdown"] }],
+    false,
+  );
+  const event = keydown("ArrowDown", "ArrowDown", { ctrl: true, shift: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 describe("listenForAppKeys", () => {
@@ -94,6 +111,17 @@ describe("listenForAppKeys", () => {
     const typed = QUESTION();
     typing.window.dispatchEvent(typed);
     expect([outside.done, typing.done, typed.defaultPrevented]).toEqual([["shortcuts"], [], false]);
+  });
+
+  it("leaves Mod with an arrow to a textarea, whose caret it moves, but not to a terminal", () => {
+    const textarea = document.body.appendChild(document.createElement("textarea"));
+    const taken = ["", "xterm-helper-textarea"].map((className) => {
+      textarea.className = className;
+      textarea.focus();
+      return takesModDown();
+    });
+    textarea.remove();
+    expect(taken).toEqual([false, true]);
   });
 
   it("does nothing once stopped", () => {
