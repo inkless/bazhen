@@ -278,6 +278,13 @@ body {
   margin: var(--space-8);
 }
 
+/* Typing into a terminal with the soft keyboard up, what is left of a compact window is the
+   terminal's: its rows, its status, any alert and the key bar. `data-typing` is set with the
+   page's height, so these go and the page shortens as one change. */
+:root[data-typing] .bz-shell[data-size="compact"] :is(.tab-list, .segmented, .terminal-head) {
+  display: none;
+}
+
 /* A screen that fills it, as Needs you does, scrolls inside itself under the banner. */
 .bz-shell-centre {
   display: flex;

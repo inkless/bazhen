@@ -1,0 +1,351 @@
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import { workDir } from "./env.ts";
+import { appPage, expect, screen, terminalGrid, test, twoFrames, uniqueName } from "./page.ts";
+import { routeViews } from "./needs.ts";
+import { closeOpenedShells, input, post, run, shell, size } from "./shell-page.ts";
+
+// The page is an app the size of the screen: the document never scrolls, and the terminal is in
+// view without scrolling anything, on a phone and an iPad either way up and on a desktop.
+
+const phone = (width: number, height: number): BrowserContextOptions => ({
+  hasTouch: true,
+  isMobile: true,
+  viewport: { width, height },
+});
+
+const SCREENS = [
+  { name: "an iPhone upright", options: phone(390, 844), above: 60, cap: 0.25 },
+  { name: "an iPhone on its side", options: phone(844, 390), above: 60, cap: 0.25 },
+  { name: "an iPad upright", options: phone(820, 1180), above: 56, cap: 0.4 },
+  { name: "an iPad on its side", options: phone(1180, 820), above: 56, cap: 0.4 },
+  { name: "a desktop", options: { viewport: { width: 1280, height: 800 } }, above: 56, cap: 0.4 },
+  {
+    name: "a short, wide desktop",
+    options: { viewport: { width: 1280, height: 560 } },
+    above: 56,
+    cap: 0.4,
+  },
+] as const;
+
+/** A terminal's head 48px, its status 31, its grid's padding 24, and a row, 18, lost to rounding. */
+const CHROME = 121;
+
+/**
+ * The least height of a terminal's screen by the rule in docs/standards/ui.md: of the `visible`
+ * height, above the key bar, what is left under the app's own bar (`above`: a compact window's
+ * tabs, 44px and 8 either side, or the 56px top bar) and what the rule lets sit over a terminal
+ * (`cap`), less the terminal's fixed chrome.
+ */
+const least = (visible: number, { above, cap }: { above: number; cap: number }) =>
+  (visible - above) * (1 - cap) - CHROME;
+
+const well = (page: Page) => page.locator(".terminal-well .xterm-screen");
+const keyBar = (page: Page) => page.getByRole("toolbar", { name: "Terminal keys" });
+
+test.afterEach(({ page }) => closeOpenedShells(page));
+
+const newPage = async (browser: Browser, options: BrowserContextOptions) =>
+  (await browser.newContext(options)).newPage();
+
+/** Starts Claude Code in the work directory over the API, and answers the agent's id. */
+async function startAgent(page: Page, name: string): Promise<string> {
+  const body = { harness: "claude-code", cwd: workDir(), name };
+  return String(Reflect.get(await post(page, "/v1/agents", body), "agentId"));
+}
+
+/** How far the page reaches past the window, down and across: 0 when nothing can scroll it. */
+const overflow = (page: Page) =>
+  page.evaluate<{ down: number; across: number }>(`(() => {
+    const doc = document.documentElement;
+    return {
+      down: Math.max(0, doc.scrollHeight - doc.clientHeight),
+      across: Math.max(0, doc.scrollWidth - doc.clientWidth),
+    };
+  })()`);
+
+/** The terminal's screen, and what shows of the window for it: all of it above the key bar. */
+async function placed(page: Page) {
+  const window = page.viewportSize() ?? { width: 0, height: 0 };
+  const box = await well(page).boundingBox();
+  const bar = (await keyBar(page).count()) === 0 ? null : await keyBar(page).boundingBox();
+  const bottom = Math.min(window.height, bar?.y ?? window.height);
+  if (box === null) return { inView: false, height: 0, visible: bottom };
+  return {
+    inView:
+      box.x >= 0 && box.y >= 0 && box.x + box.width <= window.width && box.y + box.height <= bottom,
+    height: box.height,
+    visible: bottom,
+  };
+}
+
+for (const { name, options, ...rule } of SCREENS) {
+  test(`an agent's terminal and a shell's fit ${name}, in view with no page scroll`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser, options);
+    const agentId = await startAgent(page, uniqueName("fits"));
+    await shell(page);
+    for (const at of ["shell", "agent"]) {
+      if (at === "agent") {
+        await page.goto(appPage(`/agents/${agentId}`));
+        await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
+        await input(page).focus();
+      }
+      // Typing drives it, so that its grid is this window's.
+      await page.keyboard.type("x");
+      await expect(size(page), at).toContainText("this window");
+      await expect
+        .poll(async () => ({ page: await overflow(page), inView: (await placed(page)).inView }), {
+          message: at,
+        })
+        .toEqual({ page: { down: 0, across: 0 }, inView: true });
+      const { height, visible } = await placed(page);
+      expect(height, at).toBeGreaterThanOrEqual(least(visible, rule));
+    }
+    await page.context().close();
+  });
+}
+
+/** Each element showing `text` that ends past the window's right edge, which clips it unseen. */
+const pastRightEdge = (page: Page, text: string) =>
+  page.evaluate<string[]>(`[...document.querySelectorAll("body *")].flatMap((e) => {
+    const text = ${JSON.stringify(text)};
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes(text))) return [];
+    const box = e.getBoundingClientRect();
+    return box.width > 0 && box.right > innerWidth + 0.5 ? [e.tagName + " " + box.right] : [];
+  })`);
+
+test("a 40-character name fits a phone, on the agent's page, in the fleet and on its task", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  // Nowhere to break it: 31 letters, `-`, and the eight of a base-36 time.
+  const name = uniqueName("n".repeat(31));
+  expect(name).toHaveLength(40);
+  const agentId = await startAgent(page, name);
+  const task = { title: "Long names", brief: "Fit a phone.", assign: { agentId, role: "worker" } };
+  const taskId = String(Reflect.get(await post(page, "/v1/tasks", task), "taskId"));
+  const fits = async (where: string) => {
+    await expect(page.getByText(name).filter({ visible: true }).first(), where).toBeVisible();
+    await expect
+      .poll(async () => ({ page: await overflow(page), cut: await pastRightEdge(page, name) }), {
+        message: where,
+      })
+      .toEqual({ page: { down: 0, across: 0 }, cut: [] });
+  };
+  // Later files expect no open task, whatever happens here.
+  try {
+    await page.goto(appPage(`/agents/${agentId}`));
+    await fits("the agent's page");
+    await page.getByRole("tab", { name: "Fleet" }).click();
+    await fits("the fleet");
+    await page.goto(appPage("/tasks"));
+    await fits("the tasks");
+  } finally {
+    await post(page, `/v1/tasks/${taskId}/finish`, { outcome: "cancelled" });
+  }
+  await page.context().close();
+});
+
+/**
+ * A soft keyboard, as the page sees one: the visual viewport shrinks from the bottom, a frame at a
+ * time, and says so, while the window keeps its size, as iOS does.
+ */
+const softKeyboard = (page: Page) =>
+  page.addInitScript(`{
+    const real = window.visualViewport;
+    const fake = new EventTarget();
+    let covered = 0;
+    Object.defineProperties(fake, {
+      width: { get: () => innerWidth },
+      height: { get: () => innerHeight - covered },
+      offsetTop: { get: () => 0 },
+      offsetLeft: { get: () => 0 },
+      pageTop: { get: () => scrollY },
+      pageLeft: { get: () => scrollX },
+      scale: { get: () => 1 },
+    });
+    real?.addEventListener("resize", () => fake.dispatchEvent(new Event("resize")));
+    Object.defineProperty(window, "visualViewport", { value: fake, configurable: true });
+    globalThis.bazhenKeyboard = async (px) => {
+      const from = covered;
+      for (let frame = 1; frame <= 12; frame++) {
+        await new Promise(requestAnimationFrame);
+        covered = Math.round(from + ((px - from) * frame) / 12);
+        fake.dispatchEvent(new Event("resize"));
+      }
+    };
+  }`);
+
+/** Each resize the page sends for its terminals, as it sends them. */
+function resizesSent(page: Page): string[] {
+  const sent: string[] = [];
+  page.on("websocket", (ws) => {
+    ws.on("framesent", ({ payload }) => {
+      if (typeof payload === "string" && payload.includes('"resize"')) sent.push(payload);
+    });
+  });
+  return sent;
+}
+
+for (const { name, options } of SCREENS.slice(0, 2)) {
+  test(`a terminal is resized once for the soft keyboard, to above it, on ${name}`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser, options);
+    await softKeyboard(page);
+    const sent = resizesSent(page);
+    const id = await shell(page);
+    // The dot is in the output alone, so the command as typed can't pass for it.
+    await run(page, "clear; seq -f %g. 1 200");
+    await expect.poll(() => screen(page, id)).toMatch(/^200\.\s*$/m);
+    await expect(size(page)).toContainText("this window");
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    // Half of a phone on its side: 40% takes only what hiding the page's bars gives back, so the
+    // terminal would keep its rows and be sent no resize to count.
+    const covered = Math.round(height * (width > height ? 0.5 : 0.4));
+    /** How many resizes go out from now on, once the page has had time to send any more. */
+    const resizesFor = async (change: () => Promise<unknown>) => {
+      const since = sent.length;
+      await change();
+      await expect.poll(() => sent.length).toBeGreaterThan(since);
+      await page.waitForTimeout(600);
+      return sent.length - since;
+    };
+    expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`))).toBe(1);
+    const bar = await keyBar(page).boundingBox();
+    expect(Math.round((bar?.y ?? 0) + (bar?.height ?? height))).toBeLessThanOrEqual(
+      height - covered,
+    );
+    // The last row, which the prompt is on, shows above the key bar.
+    expect((await placed(page)).inView).toBe(true);
+    expect(await overflow(page)).toEqual({ down: 0, across: 0 });
+
+    // As iOS closes it: the terminal loses focus first, then the keyboard animates away.
+    const closing = async () => {
+      await page.evaluate("document.activeElement.blur()");
+      await page.evaluate("bazhenKeyboard(0)");
+    };
+    expect(await resizesFor(closing)).toBe(1);
+    await page.context().close();
+  });
+}
+
+test("a drag over what can't scroll doesn't move the page, but a pinch is the browser's", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  await shell(page);
+  /** Drags the key bar by `dy` with `fingers`; answers whether the page kept it from moving it. */
+  const prevented = (dy: number, fingers: number) =>
+    page.evaluate<boolean>(`(() => {
+      const el = document.querySelector(".key-bar");
+      const box = el.getBoundingClientRect();
+      const touches = (dy) =>
+        Array.from({ length: ${fingers} }, (_, i) => new Touch({
+          identifier: i,
+          target: el,
+          clientX: box.x + box.width / 2 + i * 40,
+          clientY: box.y + box.height / 2 + dy,
+        }));
+      const init = (dy) => ({ bubbles: true, cancelable: true, touches: touches(dy) });
+      el.dispatchEvent(new TouchEvent("touchstart", init(0)));
+      const move = new TouchEvent("touchmove", init(${dy}));
+      el.dispatchEvent(move);
+      el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true }));
+      return move.defaultPrevented;
+    })()`);
+  expect([await prevented(-40, 1), await prevented(-3, 1), await prevented(-40, 2)]).toEqual([
+    true,
+    true,
+    false,
+  ]);
+  await page.context().close();
+});
+
+test("a terminal is drawn at its room's size until the daemon answers, and asks it for none", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  const said: string[] = [];
+  // Its socket opens, and nothing ever answers it.
+  await page.routeWebSocket(/\/v1\/terminals\/[^/]+\/stream/, (ws) => {
+    ws.onMessage((message) => {
+      if (typeof message === "string") {
+        said.push(String(Reflect.get(Object(JSON.parse(message)), "type")));
+      }
+    });
+  });
+  await page.goto(appPage(`/shells/${id}`));
+  await expect(well(page)).toBeVisible();
+  await expect.poll(async () => (await placed(page)).inView).toBe(true);
+  const before = await terminalGrid(page, id);
+  await page.setViewportSize({ width: 1280, height: 580 });
+  await expect.poll(() => terminalGrid(page, id)).not.toBe(before);
+  expect((await placed(page)).inView).toBe(true);
+  expect(said).toEqual(["hello"]);
+});
+
+test("a terminal keeps the daemon's grid through a resize before its view attaches", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  const told: string[] = [];
+  // All that the daemon says is held back once it has said the terminal's size.
+  await page.routeWebSocket(/\/v1\/terminals\/[^/]+\/stream/, (ws) => {
+    const server = ws.connectToServer();
+    let holding = false;
+    server.onMessage((message) => {
+      if (holding) return;
+      ws.send(message);
+      const frame: unknown = typeof message === "string" ? JSON.parse(message) : null;
+      if (Reflect.get(Object(frame), "type") !== "geometry") return;
+      told.push(`${Reflect.get(Object(frame), "cols")}x${Reflect.get(Object(frame), "rows")}`);
+      holding = true;
+    });
+  });
+  await page.goto(appPage(`/shells/${id}`));
+  await expect.poll(() => told.length).toBeGreaterThan(0);
+  await expect.poll(() => terminalGrid(page, id)).toBe(told.at(-1));
+  const host = page.locator(".terminal-host");
+  const height = await host.evaluate((element) => element.clientHeight);
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await expect.poll(() => host.evaluate((element) => element.clientHeight)).not.toBe(height);
+  await twoFrames(page);
+  expect(await terminalGrid(page, id)).toBe(told.at(-1));
+});
+
+test("a phone keeps focus on the page as its fleet gives way to the agent opened from it", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  const agentId = await startAgent(page, uniqueName("focus"));
+  await page.goto(appPage("/needs-you"));
+  await page.getByRole("tab", { name: "Fleet" }).tap();
+  await page.locator(`[data-agent="${agentId}"]`).getByRole("button").tap();
+  await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await expect(well(page)).toBeVisible();
+  await expect
+    .poll(() => page.evaluate<boolean>("document.activeElement?.closest('main') != null"))
+    .toBe(true);
+  await page.context().close();
+});
+
+test("a phone draws an agent's link as its page before the daemon answers, so no tab moves under a tap", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  const agentId = await startAgent(page, uniqueName("link"));
+  const views = await routeViews(page);
+  views.hold();
+  await page.goto(appPage(`/agents/${agentId}`));
+  const tabs = page.getByRole("tab");
+  const boxes = async () => Promise.all((await tabs.all()).map((tab) => tab.boundingBox()));
+  await expect(page.getByText("Loading the agent")).toBeVisible();
+  const held = await boxes();
+  expect(held.length).toBeGreaterThan(0);
+  views.release();
+  await expect(well(page)).toBeVisible();
+  expect(await boxes()).toEqual(held);
+  await page.context().close();
+});
