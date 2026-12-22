@@ -21,7 +21,7 @@ afterEach(() => {
 
 const FLEET: Groups = [
   ["lark", [1, 2]],
-  ["fern", [3, 4]],
+  ["Fern", [3, 4]],
 ];
 
 const dialog = () => document.querySelector("[role=dialog]");
@@ -76,7 +76,7 @@ describe("the project switcher", () => {
     const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
     expect([label(), names(), marked.length, marked[0]?.textContent.trim()]).toEqual([
       "Project: lark 2 agents 1 needs you",
-      ["lark 2 agents 1 needs you", "fern 2 agents"],
+      ["lark 2 agents 1 needs you", "Fern 2 agents"],
       1,
       "lark 2 agents 1 needs you",
     ]);
@@ -85,9 +85,9 @@ describe("the project switcher", () => {
   it("opens the picked project's first agent in place of the one open, and closes", () => {
     const { label, focused, press, pick } = open();
     press();
-    pick("fern");
+    pick("Fern");
     expect([label(), window.location.pathname, dialog(), focused()]).toEqual([
-      "Project: fern 2 agents",
+      "Project: Fern 2 agents",
       at(3),
       null,
       true,
@@ -106,15 +106,15 @@ describe("the project switcher", () => {
     const { label, press, pick } = open();
     act(() => navigate({ name: "tasks" }));
     press();
-    pick("fern");
-    expect([label(), window.location.pathname]).toEqual(["Project: fern 2 agents", "/tasks"]);
+    pick("Fern");
+    expect([label(), window.location.pathname]).toEqual(["Project: Fern 2 agents", "/tasks"]);
   });
 
   it("stays on the agent open where a pick opens none", () => {
     const { label, press, pick } = open(FLEET, false);
     press();
-    pick("fern");
-    expect([label(), window.location.pathname]).toEqual(["Project: fern 2 agents", at(1)]);
+    pick("Fern");
+    expect([label(), window.location.pathname]).toEqual(["Project: Fern 2 agents", at(1)]);
   });
 
   it("narrows to the names that hold what is typed, in any case, and Enter picks the first", () => {
@@ -124,15 +124,15 @@ describe("the project switcher", () => {
     const seen: unknown[] = [names(), document.querySelector(".project-none")?.textContent];
     enter();
     seen.push(label());
-    filter(" FE");
+    filter(" fE");
     seen.push(names());
     enter();
     expect([...seen, label()]).toEqual([
       [],
       "No project matches.",
       "Project: lark 2 agents 1 needs you",
-      ["fern 2 agents"],
-      "Project: fern 2 agents",
+      ["Fern 2 agents"],
+      "Project: Fern 2 agents",
     ]);
   });
 

@@ -87,6 +87,7 @@ body {
 
 .bz-shell-top {
   display: flex;
+  container: top-bar / inline-size;
   grid-column: 1 / -1;
   align-items: center;
   gap: var(--space-8);
@@ -119,12 +120,17 @@ body {
   letter-spacing: var(--typography-heading-letter-spacing);
 }
 
-/* A medium window at its narrowest has no room for these beside the project; the hints are still
-   read out, and in the shortcut list. */
-.bz-shell[data-size="medium"]
-  .bz-shell-top
-  :is(.bz-shell-name, .button-kbd, .bz-shell-top-link > [aria-hidden]) {
+/* A medium window at its narrowest has no room for it beside the key hints. */
+.bz-shell[data-size="medium"] .bz-shell-name {
   display: none;
+}
+
+/* Under this the key hints would leave the project's button no width: they are still read out, and
+   in the shortcut list. */
+@container top-bar (max-width: 760px) {
+  .bz-shell-top :is(.button-kbd, .bz-shell-top-link > [aria-hidden]) {
+    display: none;
+  }
 }
 
 /* A link drawn as the buttons beside it. */
