@@ -85,6 +85,8 @@ export interface Token {
   /** The source set or modifier it was last defined by. */
   readonly from: string;
   readonly platforms?: readonly string[];
+  /** The path of the token its alias ends at, through any it passes; absent for its own value. */
+  readonly aliasOf?: string;
   readonly resolved: Value;
 }
 
@@ -548,11 +550,14 @@ export function resolve(source: Source, r: Resolver, choice: Choice): Map<string
     const resolved = valueOf(raw.type ?? "", raw.value, where, lookup(where), problems);
     resolving.delete(path);
     if (resolved === undefined) return undefined;
+    const target =
+      typeof raw.value === "string" ? done.get(ALIAS.exec(raw.value)?.[1] ?? "") : undefined;
     const token: Token = {
       path,
       name: nameOf(path),
       from: raw.from,
       ...(raw.platforms === undefined ? {} : { platforms: raw.platforms }),
+      ...(target === undefined ? {} : { aliasOf: target.aliasOf ?? target.path }),
       resolved,
     };
     done.set(path, token);

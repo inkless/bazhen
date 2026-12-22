@@ -7,6 +7,7 @@ import {
   layerStrays,
   offClassBreakpoints,
   offTokenLines,
+  primitiveReaders,
   signalChokepointFailures,
   sizeClasses,
   storyGaps,
@@ -59,6 +60,31 @@ describe("hasRuntimeCode", () => {
 const tokens = declaredTokens(":root {\n  --color-text: light-dark(a, b);\n  --space-2: 8px;\n}");
 const css = (body: string) => offTokenLines(`.x {\n${body}\n}`, "css", tokens).map((f) => f.line);
 const script = (line: string) => offTokenLines(line, "script", tokens).length;
+
+describe("primitiveReaders", () => {
+  const reads = 'import made from "@bazhen/web-ui/tokens.generated.primitives.json";\n';
+  const readers = (files: string[], source = reads) =>
+    primitiveReaders(Object.fromEntries(files.map((file) => [file, source]))).map(
+      (failure) => failure.split(":")[0],
+    );
+
+  it("flags a screen, a screen's story, a component and a module that read the primitives", () => {
+    const files = [
+      "apps/web/src/screens/Needs.tsx",
+      "apps/web/src/screens/Needs.stories.tsx",
+      "packages/web-ui/src/Button.tsx",
+      "packages/web-ui/src/token-values.ts",
+    ];
+    expect(readers(files)).toEqual(files);
+  });
+
+  it("allows a design system story to read them, and any file to mention them in a comment", () => {
+    const screen = "apps/web/src/screens/Needs.tsx";
+    const story = "packages/web-ui/src/colours.stories.tsx";
+    expect(readers([story, screen])).toEqual([screen]);
+    expect(readers([screen], `// ${reads}`)).toEqual([]);
+  });
+});
 
 describe("offTokenLines in CSS", () => {
   it("passes a rule that uses only semantic tokens and colour keywords", () => {

@@ -31,6 +31,7 @@ import {
   colours,
   css,
   modeColourProblems,
+  primitives,
   terminalProblems,
   terminalSchemeProblems,
   type WebFont,
@@ -42,6 +43,8 @@ import { readWoff2, sha256 } from "./woff2.ts";
 export const RESOLVER = "design/tokens/bazhen.resolver.json";
 export const CSS_OUT = "packages/web-ui/src/tokens.generated.css";
 export const JSON_OUT = "packages/web-ui/src/tokens.generated.json";
+/** Apart from `JSON_OUT`, which the app's terminal loads: only the gallery's stories read it. */
+export const PRIMITIVES_OUT = "packages/web-ui/src/tokens.generated.primitives.json";
 
 export const FONTS_DIR = "design/fonts";
 /** Where the page ships a bundled family's licence. */
@@ -165,6 +168,7 @@ export function outputs(source: Source, fonts: readonly FontFolder[]): Record<st
   return {
     [CSS_OUT]: css(resolver, permutations, web),
     [JSON_OUT]: `${JSON.stringify(resolved, null, 2)}\n`,
+    [PRIMITIVES_OUT]: `${JSON.stringify(primitives(permutations), null, 2)}\n`,
     [RUST_OUT]: holderColours(resolved.terminal),
     ...notices,
   };

@@ -7,6 +7,7 @@ import {
   fallbackMetrics,
   fontFaces,
   modeColourProblems,
+  primitives,
   SAMPLE,
   terminalProblems,
   terminalSchemeProblems,
@@ -249,6 +250,61 @@ describe("cssValue", () => {
     expect(cssValue("typography.heading", { type: "typography", value })).toBe(
       "700 1.1875rem/1.25 system-ui",
     );
+  });
+});
+
+/** What `primitives` makes of a source whose base has `colours` too. */
+const primitivesWith = (more: Record<string, Json> = {}) =>
+  primitives(
+    load(source({ "base.json": { ...BASE, color: { ...BASE.color, ...more } } })).permutations,
+  );
+
+describe("primitives", () => {
+  it("holds every primitive's colour, a translucent one with its opacity", () => {
+    expect(primitivesWith().colours).toEqual({
+      white: { css: "oklch(1 0 0)", hex: "#ffffff" },
+      grey: { css: "oklch(0.5693 0 0)", hex: "#777777" },
+      black: { css: "oklch(0 0 0)", hex: "#000000" },
+      scrim: { css: "oklch(0 0 0 / 0.3)", hex: "#000000" },
+    });
+  });
+
+  it("names the primitive each colour comes from, in each scheme and each terminal set", () => {
+    const { theme, terminal } = primitivesWith();
+    expect(theme).toEqual({
+      light: {
+        "color-bg": "white",
+        "color-text": "black",
+        "color-text-muted": "grey",
+        "color-border": "grey",
+      },
+      dark: {
+        "color-bg": "black",
+        "color-text": "white",
+        "color-text-muted": "grey",
+        "color-border": "grey",
+      },
+    });
+    expect(terminal).toEqual({
+      light: { "color-terminal-bg": "white" },
+      dark: { "color-terminal-bg": "black" },
+    });
+  });
+
+  it("follows an alias of another semantic colour to its primitive", () => {
+    const { theme } = primitivesWith({ link: { $value: "{color.text.$root}" } });
+    expect(theme).toMatchObject({
+      light: { "color-link": "black" },
+      dark: { "color-link": "white" },
+    });
+  });
+
+  it("names none for a colour of its own, or for an alias that ends at one", () => {
+    const { theme } = primitivesWith({
+      own: { $value: colour(0.4, "#484848") },
+      link: { $value: "{color.own}" },
+    });
+    expect(theme).toEqual(primitivesWith().theme);
   });
 });
 

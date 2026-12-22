@@ -481,6 +481,15 @@ const resolvedColour = ({ components: [l, c, h], alpha, hex }: Colour): Resolved
   hex: hex ?? "",
 });
 
+type Permutations = readonly { choice: Choice; tokens: ReadonlyMap<string, Token> }[];
+
+/** One permutation's tokens, or throws when there is none of that choice. */
+function permutation(permutations: Permutations, want: Choice): ReadonlyMap<string, Token> {
+  const p = permutations.find((x) => key(x.choice) === key(want));
+  if (p === undefined) throw new Error(`no permutation ${key(want)}`);
+  return p.tokens;
+}
+
 /** The app's (or the terminal's) colours of one permutation, by platform name. */
 const pick = (tokens: ReadonlyMap<string, Token>, terminal: boolean) =>
   Object.fromEntries(
@@ -501,11 +510,7 @@ export function colours(
   theme: Record<string, Record<string, ResolvedColour>>;
   terminal: Record<string, Record<string, ResolvedColour>>;
 } {
-  const find = (want: Choice) => {
-    const p = permutations.find((x) => key(x.choice) === key(want));
-    if (p === undefined) throw new Error(`no permutation ${key(want)}`);
-    return p.tokens;
-  };
+  const find = (want: Choice) => permutation(permutations, want);
   const rest = { input: "fine", motion: "full" };
   return {
     theme: Object.fromEntries(
@@ -519,6 +524,48 @@ export function colours(
         terminal,
         pick(find({ ...rest, theme: "light", terminal }), true),
       ]),
+    ),
+  };
+}
+
+/** A primitive colour's name, as the gallery prints it: `neutral.12`. */
+const primitiveName = (path: string) => path.replace(/^color\./, "");
+
+/** The primitive each of a permutation's colours ends at, by platform name: none for an own value. */
+const steps = (tokens: ReadonlyMap<string, Token>, terminal: boolean) =>
+  Object.fromEntries(
+    [...tokens.values()]
+      .filter((t) => t.from !== PRIMITIVES && t.path.startsWith(TERMINAL) === terminal)
+      .filter((t) => t.resolved.type === "color")
+      .flatMap(({ name, aliasOf }) =>
+        aliasOf !== undefined && tokens.get(aliasOf)?.from === PRIMITIVES
+          ? [[name, primitiveName(aliasOf)]]
+          : [],
+      ),
+  );
+
+/**
+ * What the gallery draws of the primitives, which no other output names: each one's colour, and
+ * the one each of the app's colours ends at in each scheme, and each of the terminal's in each set.
+ */
+export function primitives(permutations: Permutations): {
+  colours: Record<string, { css: string; hex: string }>;
+  theme: Record<string, Record<string, string>>;
+  terminal: Record<string, Record<string, string>>;
+} {
+  const at = (scheme: Scheme, change: Choice = {}) =>
+    permutation(permutations, page(scheme, change));
+  return {
+    colours: Object.fromEntries(
+      [...at("light").values()].flatMap(({ from, path, resolved }) =>
+        from === PRIMITIVES && resolved.type === "color"
+          ? [[primitiveName(path), { css: oklch(resolved.value), hex: resolved.value.hex ?? "" }]]
+          : [],
+      ),
+    ),
+    theme: { light: steps(at("light"), false), dark: steps(at("dark"), false) },
+    terminal: Object.fromEntries(
+      MODIFIERS.terminal.map((set) => [set, steps(at("light", { terminal: set }), true)]),
     ),
   };
 }
