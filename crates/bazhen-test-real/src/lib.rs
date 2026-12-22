@@ -62,6 +62,10 @@ pub enum Refused {
     Only(String),
     #[error("--test goes with the rust and holder suites, so name one of them; {usage}", usage = usage())]
     TestOptions,
+    #[error("-- goes with the e2e and gallery suites, so name one of them; {usage}", usage = usage())]
+    BrowserSuite,
+    #[error("-- takes Playwright's arguments, at least one and none holding a line break")]
+    BrowserWords,
     #[error("--fish goes with the api suite, so name it; {usage}", usage = usage())]
     FishOption,
     #[error("--fish is 3 or 4, not \"{0}\"; 4 is the image's own")]

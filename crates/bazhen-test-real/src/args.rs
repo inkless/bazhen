@@ -105,6 +105,9 @@ pub struct Request {
     pub tests: Vec<String>,
     /// The api suite runs on fish 3.x, the version CI's runner has, rather than the image's default.
     pub fish3: bool,
+    /// The words after `--`, which the e2e and gallery suites hand to Playwright, running all of
+    /// their tests when empty.
+    pub browser: Vec<String>,
     /// Print the docker commands the run would start, and start none.
     pub dry_run: bool,
     /// Print the image's build arguments, and run nothing. Set only when it is the one argument.
@@ -117,8 +120,9 @@ pub fn usage() -> String {
     let names: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
     format!(
         "usage: make test-real ARGS='[{}]… [--base <ref>] [--group <g> [--shard k/n] [--only \
-         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run]', or ARGS=--pins; rust and holder named \
-         together each take every --test name, and either fails when it has a test for none",
+         <regex>]] [--test <name>,…] [--fish 3|4, api only] [--dry-run] [-- <playwright args>, e2e and gallery \
+         only]', or ARGS=--pins; rust and holder named together each take every --test name, and either \
+         fails when it has a test for none",
         names.join("|")
     )
 }
@@ -134,6 +138,7 @@ const DRY_RUN: &str = "--dry-run";
 /// to it.
 const UPDATE: &str = "--update";
 const PINS: &str = "--pins";
+const DASHES: &str = "--";
 const OPTIONS: [&str; 6] = [BASE, GROUP, SHARD, ONLY, TEST, FISH];
 
 /// The fish the image's `fish` is, and the other one it carries: the version of Ubuntu 24.04's,
@@ -148,13 +153,17 @@ pub const FISH3_BIN: &str = "/opt/fish-3/bin";
 /// A suite it doesn't know, an option with no value, the mutants suite without a group or a group
 /// without it, a group the container can't run, an `--only` that is no regex, `--test` without the
 /// Rust or holder suite named or with a name a test gate refuses, `--fish 3` without the api
-/// suite or a version other than 3 or 4, `--update`, which
+/// suite or a version other than 3 or 4, `--` without the e2e or gallery suite named, with nothing
+/// after it or with a word holding a line break, `--update`, which
 /// `make gallery-baselines` took over, or `--pins` with anything.
 pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
     let mut values: [Option<Option<&str>>; 6] = [None; 6];
     let mut names: Vec<&str> = Vec::new();
     let (mut dry_run, mut pins) = (false, false);
-    let mut words = args.iter().map(String::as_str);
+    let dashes = args.iter().position(|word| word == DASHES);
+    let (own, browser) = args.split_at(dashes.unwrap_or(args.len()));
+    let browser = browser.get(1..).unwrap_or_default();
+    let mut words = own.iter().map(String::as_str);
     while let Some(word) = words.next() {
         if word == DRY_RUN {
             dry_run = true;
@@ -205,6 +214,14 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         }
         Some(test) => test_names(test)?,
     };
+    if dashes.is_some() {
+        if !suites.iter().any(|suite| BROWSER.contains(suite)) {
+            return Err(Refused::BrowserSuite);
+        }
+        if browser.is_empty() || browser.iter().any(|word| word.contains(['\n', '\r'])) {
+            return Err(Refused::BrowserWords);
+        }
+    }
     if suites.is_empty() {
         suites = Suite::DEFAULT.to_vec();
     }
@@ -234,10 +251,14 @@ pub fn parse_args(args: &[String]) -> Result<Request, Refused> {
         mutants,
         tests,
         fish3,
+        browser: browser.to_vec(),
         dry_run,
         pins,
     })
 }
+
+/// The suites whose make targets hand the words after `--` to Playwright.
+const BROWSER: [Suite; 2] = [Suite::E2e, Suite::Gallery];
 
 /// The suites `--test` narrows: those whose make targets hand test names to nextest.
 const TESTED: [Suite; 2] = [Suite::Rust, Suite::Holder];
@@ -264,7 +285,8 @@ fn regex_error(text: &str) -> Option<String> {
 
 /// What a suite's container runs for `request`. Falsify judges against the base the image carries,
 /// and then, as CI does, has the base's falsify judge a branch that changes falsify. The Rust and
-/// holder suites run the tests the request names.
+/// holder suites run the tests the request names, and the e2e and gallery suites get the words
+/// after `--`.
 ///
 /// # Errors
 ///
@@ -294,6 +316,7 @@ pub fn suite_command(suite: Suite, request: &Request) -> Result<Vec<String>, Ref
             ])
         }
         Suite::Rust | Suite::Holder => Ok(make_run(suite.target(), &request.tests)),
+        Suite::E2e | Suite::Gallery => Ok(make_run(suite.target(), &request.browser)),
         Suite::Api if request.fish3 => Ok(vec![
             "sh".to_owned(),
             "-c".to_owned(),
@@ -390,6 +413,7 @@ mod tests {
                 mutants: None,
                 tests: Vec::new(),
                 fish3: false,
+                browser: Vec::new(),
                 dry_run: false,
                 pins: false,
             }
@@ -659,6 +683,107 @@ mod tests {
             &["--pins", "lint"],
         ] {
             assert_eq!(parse(args), Err(Refused::PinsAlone), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn hands_the_words_after_dashes_to_the_browser_suite_it_names() {
+        for (suite, target) in [
+            (Suite::E2e, "test-e2e"),
+            (Suite::Gallery, "test-gallery-in-renderer"),
+        ] {
+            let request =
+                parse(&[suite.name(), "--", "tasks.spec.ts", "-g", "shows the rail"]).unwrap();
+            assert_eq!(request.suites, [suite]);
+            assert_eq!(request.browser, ["tasks.spec.ts", "-g", "shows the rail"]);
+            assert_eq!(
+                suite_command(suite, &request).unwrap(),
+                words(&["make", target, "ARGS=tasks.spec.ts -g 'shows the rail'"])
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_option_words_after_dashes_to_playwright() {
+        let request = parse(&["e2e", "--", "--dry-run", "--base", "--", "lint"]).unwrap();
+        assert_eq!(request.browser, ["--dry-run", "--base", "--", "lint"]);
+        assert!(!request.dry_run);
+        assert_eq!(request.base, DEFAULT_BASE);
+    }
+
+    #[test]
+    fn runs_the_other_suites_named_beside_a_browser_suite_whole() {
+        let request = parse(&["api", "e2e", "rust", "--", "a.spec.ts"]).unwrap();
+        assert_eq!(
+            suite_command(Suite::Api, &request).unwrap(),
+            words(&["make", "test-api"])
+        );
+        assert_eq!(
+            suite_command(Suite::Rust, &request).unwrap(),
+            words(&["make", "test-rust-all"])
+        );
+    }
+
+    #[test]
+    fn refuses_words_for_playwright_without_a_browser_suite_named() {
+        for args in [
+            &["--", "a.spec.ts"][..],
+            &["api", "rust", "--", "a.spec.ts"],
+        ] {
+            assert_eq!(parse(args), Err(Refused::BrowserSuite), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_dashes_with_nothing_after_them_rather_than_running_every_test() {
+        for args in [&["e2e", "--"][..], &["gallery", "--"]] {
+            assert_eq!(parse(args), Err(Refused::BrowserWords), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn refuses_a_word_with_a_line_break_which_make_would_read_as_another_command() {
+        for word in ["a\nb", "a\rb"] {
+            assert_eq!(
+                parse(&["e2e", "--", "-g", word]),
+                Err(Refused::BrowserWords),
+                "{word:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn reaches_playwright_through_the_repositorys_recipes_as_the_same_words() {
+        let typed = [
+            "a b", "it's", "\"q\"", "$HOME", "$(id)", "$$", "`id`", "a;b|c&d", "#x", "a\\", "*", "",
+        ];
+        let mut args = vec!["e2e", "gallery", "--"];
+        args.extend(typed);
+        let request = parse(&args).unwrap();
+        let expected: String = typed.iter().map(|word| format!("[{word}]\n")).collect();
+        let repository = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        for (suite, recipe) in [
+            (Suite::E2e, "playwright test "),
+            (Suite::Gallery, "playwright test -c gallery.config.ts "),
+        ] {
+            let command = suite_command(suite, &request).unwrap();
+            let printed = std::process::Command::new("make")
+                .args(["-n", "-C", repository])
+                .args(&command[1..])
+                .output()
+                .unwrap();
+            let printed = String::from_utf8(printed.stdout).unwrap();
+            let (_, words) = printed.split_once(recipe).unwrap();
+            let words = words.split("\nmake").next().unwrap().trim_end_matches('\n');
+            let read = std::process::Command::new("sh")
+                .args(["-c", &format!("printf '[%s]\\n' {words}")])
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8(read.stdout).unwrap(),
+                expected,
+                "{suite:?}"
+            );
         }
     }
 }
