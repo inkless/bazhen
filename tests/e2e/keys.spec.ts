@@ -255,14 +255,9 @@ test("scrolls the scrollback with a swipe on a touch screen", async ({ browser }
   const page = await context.newPage();
   await launchProbe(page, "--lines=200");
   await reopen(page);
-  const box = await terminalBox(page);
+  const { from: start, at } = await touchAt(page);
   const top = await viewportTop(page);
   const cdp = await context.newCDPSession(page);
-  const x = box.x + box.width / 2;
-  const at = (y: number) => [{ x, y }];
-  // The page may be scrolled to the terminal's cursor, its top above the window: swipe from the
-  // top of what shows.
-  const start = Math.max(box.y, 0) + 20;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(start) });
   for (let step = 1; step <= 10; step++) {
     const touchPoints = at(start + step * 30);
@@ -273,11 +268,21 @@ test("scrolls the scrollback with a swipe on a touch screen", async ({ browser }
   await context.close();
 });
 
-/** A finger at `y` on the terminal, half way across. */
+/**
+ * A finger at `y`, half way across what shows of the terminal, and `from`, near the top of it. The
+ * grid can be larger than its pane, which clips it: the middle of the grid may be over the dock.
+ */
 async function touchAt(page: Page) {
-  const box = await terminalBox(page);
-  const x = box.x + box.width / 2;
-  return { from: Math.max(box.y, 0) + 20, at: (y: number) => [{ x, y }] };
+  const grid = await terminalBox(page);
+  const pane = await page
+    .getByRole("region", { name: "terminal" })
+    .locator(".terminal-host")
+    .boundingBox();
+  if (pane === null) throw new Error("no terminal pane on the page");
+  const left = Math.max(grid.x, pane.x);
+  const right = Math.min(grid.x + grid.width, pane.x + pane.width);
+  const x = (left + right) / 2;
+  return { from: Math.max(grid.y, pane.y, 0) + 20, at: (y: number) => [{ x, y }] };
 }
 
 /**
@@ -338,12 +343,18 @@ async function swipes(page: Page, cdp: CDPSession) {
   return { dragged, flicked, rows, rowHeight };
 }
 
-/** A page on a touch screen showing a program with `lines` of scrollback, at the bottom of it. */
+/**
+ * A page on a touch screen driving a program with `lines` of scrollback, at the bottom of it. It
+ * drives so that the grid is this view's own size: a page being reloaded loses its touch emulation
+ * before it goes, and can lay out as a desktop's and leave the terminal that size.
+ */
 async function touchPage(browser: Browser, options: BrowserContextOptions = {}, lines = 400) {
   const context = await browser.newContext({ hasTouch: true, ...options });
   const page = await context.newPage();
   const program = await launchProbe(page, `--lines=${lines}`);
   await reopen(page);
+  await drive(page, program);
+  await settled(page);
   return { context, page, program, cdp: await context.newCDPSession(page) };
 }
 
@@ -355,7 +366,8 @@ test("carries a quick swipe on after the finger lifts, and stops a slow one wher
   const { dragged, flicked } = rows;
   // A glide at the flick's 3 px/ms adds several times the drag's 300 px; 1.5 times leaves room
   // for a runner too loaded to draw every frame.
-  expect({ ...rows, moved: [dragged > 0, flicked >= dragged * 1.5] }).toMatchObject({
+  expect({ ...rows, moved: [dragged > 0, flicked >= dragged * 1.5] }).toEqual({
+    ...rows,
     moved: [true, true],
   });
   await context.close();
@@ -367,7 +379,8 @@ test("stops a quick swipe where the finger lifts when the system asks for less m
   const { context, page, cdp } = await touchPage(browser, { reducedMotion: "reduce" });
   const rows = await swipes(page, cdp);
   const { dragged, flicked } = rows;
-  expect({ ...rows, moved: [dragged > 0, Math.abs(flicked - dragged) <= 1] }).toMatchObject({
+  expect({ ...rows, moved: [dragged > 0, Math.abs(flicked - dragged) <= 1] }).toEqual({
+    ...rows,
     moved: [true, true],
   });
   await context.close();
@@ -415,10 +428,7 @@ async function flickToTop(page: Page, cdp: CDPSession): Promise<void> {
 }
 
 test("stops a glide at once for a key", async ({ browser }) => {
-  const { context, page, program, cdp } = await touchPage(browser);
-  // Driving sizes the terminal to this view, and its screen is drawn again: a flick waits for that.
-  await drive(page, program);
-  await settled(page);
+  const { context, page, cdp } = await touchPage(browser);
   await swipe(page, cdp, "flick");
   await expect.poll(() => gliding(page)).toBe(true);
   await page.keyboard.press("x");
@@ -542,17 +552,16 @@ test("scrolls a watching phone on a swipe without taking the lease, and takes it
   await reopen(page);
   await drive(page, program);
   const phone = await openSecondView(browser, "key-probe ready", { hasTouch: true });
-  const box = await terminalBox(phone);
+  const { from: start, at } = await touchAt(phone);
+  const top = await viewportTop(phone);
   const cdp = await phone.context().newCDPSession(phone);
-  const at = (y: number) => [{ x: box.x + box.width / 2, y }];
-  // The page may be scrolled to the terminal's cursor, its top above the window.
-  const start = Math.max(box.y, 0) + 20;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(start) });
   for (let step = 1; step <= 10; step++) {
     const touchPoints = at(start + step * 30);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints });
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => viewportTop(phone)).toBeLessThan(top);
   const since = program.mark();
   await page.keyboard.type("w");
   await expect.poll(() => program.received(since)).toContain(hex("w"));
