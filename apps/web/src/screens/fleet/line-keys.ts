@@ -1,4 +1,5 @@
 import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { alone, rowAfter } from "../row-keys.ts";
 import { type FleetLine, ended } from "./line.ts";
 
 const LINES = ".agent-line-open";
@@ -7,15 +8,12 @@ const LINES = ".agent-line-open";
 const agentOf = (element: Element) =>
   element.closest("[data-agent]")?.getAttribute("data-agent") ?? undefined;
 
-/** Where each key takes focus from line `at` of `count`; going round from either end. */
-const MOVES: Readonly<Record<string, (at: number, count: number) => number>> = {
-  j: (at, count) => (at + 1) % count,
-  ArrowDown: (at, count) => (at + 1) % count,
-  k: (at, count) => (at - 1 + count) % count,
-  ArrowUp: (at, count) => (at - 1 + count) % count,
-  Home: () => 0,
-  End: (_, count) => count - 1,
-};
+/** Where `key` takes focus from line `at` of `count`: a step, or to an end by Home and End. */
+function lineAfter(key: string, at: number, count: number): number | undefined {
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return rowAfter(key, at, count);
+}
 
 /**
  * The keys of a list of agents, `lines` in the order drawn. The list is one tab stop: the line last
@@ -67,7 +65,7 @@ export function useLineKeys(
     },
     onKeyDown: (event: KeyboardEvent) => {
       const { target, key } = event;
-      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (!alone(event)) return;
       if (!(target instanceof HTMLElement) || !target.matches(LINES)) return;
       if (key === "F2") {
         const line = lines.find(({ id }) => id === agentOf(target));
@@ -76,11 +74,11 @@ export function useLineKeys(
         setRenaming(line.id);
         return;
       }
-      const move = MOVES[key];
-      if (move === undefined) return;
-      event.preventDefault();
       const all = [...(list.current?.querySelectorAll<HTMLElement>(LINES) ?? [])];
-      all[move(all.indexOf(target), all.length)]?.focus();
+      const to = lineAfter(key, all.indexOf(target), all.length);
+      if (to === undefined) return;
+      event.preventDefault();
+      all[to]?.focus();
     },
   };
 }

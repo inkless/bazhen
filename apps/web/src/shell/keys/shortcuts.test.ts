@@ -22,7 +22,12 @@ const boundRow = (action: string, chords: string[], apple = false) =>
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
-    expect(groups.map((g) => g.group)).toEqual(["Go", "Agent", "View"]);
+    expect(groups.map((g) => g.group)).toEqual([
+      "Go",
+      "Agent",
+      "View",
+      "Outside a terminal: lists and views",
+    ]);
     const actions = new Set<string>(APP_KEY_TABLE.map((row) => row.action));
     expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
       ...actions,
@@ -84,14 +89,20 @@ describe("shortcutGroups", () => {
     ]);
   });
 
-  it("lists the fleet list's own keys in Agent, after the app's", () => {
-    const agent = shortcutGroups("", false, DEFAULT_BINDINGS).find((g) => g.group === "Agent");
-    expect(agent?.rows.map((r) => [r.label, r.chords])).toEqual([
-      ["Previous agent", ["mod+arrowup"]],
-      ["Next agent", ["mod+arrowdown"]],
-      ["Move down or up (or ↓ ↑)", ["j", "k"]],
-      ["Open", ["enter"]],
-      ["Rename the selected agent (in the fleet list)", ["f2"]],
+  it("lists the lists' own keys: the fleet's rename after the app's, those of every list apart", () => {
+    const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
+    const rows = (group: string) =>
+      groups.find((g) => g.group === group)?.rows.map((r) => [r.label, r.chords]);
+    expect([rows("Agent"), rows("Outside a terminal: lists and views")]).toEqual([
+      [
+        ["Previous agent", ["mod+arrowup"]],
+        ["Next agent", ["mod+arrowdown"]],
+        ["Rename the selected agent (in the fleet list)", ["f2"]],
+      ],
+      [
+        ["Move down or up (or ↓ ↑)", ["j", "k"]],
+        ["Open", ["enter"]],
+      ],
     ]);
   });
 
@@ -101,10 +112,10 @@ describe("shortcutGroups", () => {
 
   it("says which app action takes a list's key first", () => {
     const groups = shortcutGroups("", false, [{ action: "goto", chords: ["f2", "j"] }]);
-    const notes = groups.flatMap((g) => g.rows).filter((r) => r.id.startsWith("fleet."));
+    const notes = groups.flatMap((g) => g.rows).filter((r) => /^(fleet\.rename|list\.)/.test(r.id));
     expect(notes.flatMap((r) => r.unreachable)).toEqual([
-      "Go to has J too, and takes it first.",
       "Go to has F2 too, and takes it first.",
+      "Go to has J too, and takes it first.",
     ]);
   });
 });

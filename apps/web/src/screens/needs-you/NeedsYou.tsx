@@ -8,7 +8,9 @@ import type { NotifyPermission } from "../../host/host.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
+import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
+import { useKeptFocus } from "./kept-focus.ts";
 import "./needs-you.css";
 
 /** How many more closed rows each ask shows: the protocol's step for a list's size. */
@@ -19,6 +21,8 @@ export const CLOSED_MAX = 100;
 
 /** How often "how long it waited" moves on, which is as fine as it reads. */
 const TICK_MS = 30_000;
+
+const NONE: NeedsYou["open"] = [];
 
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
@@ -42,16 +46,23 @@ function NotifyControl() {
 
 /**
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
- * are than it shows, and the latest closed on request. `now` pins the clock its waits are counted from.
+ * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
+ * `now` pins the clock its waits are counted from.
  */
 export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
   const clock = useClock(TICK_MS, now);
+  const kept = useKeptFocus(shown?.open ?? NONE);
 
   return (
-    <section className="needs-you" aria-labelledby="needs-you-heading">
+    <section
+      {...kept}
+      className="needs-you"
+      aria-labelledby="needs-you-heading"
+      onKeyDown={(event) => stepRows(event, "[data-need]")}
+    >
       <header className="needs-you-head">
         <h1 id="needs-you-heading">Needs you</h1>
         {shown !== undefined && (

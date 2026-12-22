@@ -1,0 +1,42 @@
+import type { KeyboardEvent } from "react";
+import { typesText } from "../shell/keys/match.ts";
+
+/** How far each key that steps through a list's rows goes. */
+const STEPS: Readonly<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 };
+
+const HELD = ["ctrlKey", "altKey", "metaKey", "shiftKey"] as const;
+
+/** Whether `event` is a key pressed alone, with no modifier. */
+export const alone = (event: Pick<KeyboardEvent, (typeof HELD)[number]>): boolean =>
+  !HELD.some((modifier) => event[modifier]);
+
+/**
+ * The row `key` steps to from row `at` of `count`, round from either end, or undefined for a key
+ * that steps nowhere. From no row, an `at` of -1, it is the first going down and the last going up.
+ */
+export function rowAfter(key: string, at: number, count: number): number | undefined {
+  const by = Object.hasOwn(STEPS, key) ? STEPS[key] : undefined;
+  if (by === undefined || count === 0) return undefined;
+  if (at < 0) return by === 1 ? 0 : count - 1;
+  return (at + by + count) % count;
+}
+
+/**
+ * Moves focus by J, K and the arrows among the rows `selector` finds in the screen `event` is
+ * handled on, from the row holding focus. A key with a modifier, typed in a text field, taken
+ * already, or pressed in an overlay the screen opened is left alone.
+ */
+export function stepRows(event: KeyboardEvent<HTMLElement>, selector: string): void {
+  const { target, currentTarget: screen, key } = event;
+  if (event.defaultPrevented || !alone(event)) return;
+  if (!(target instanceof HTMLElement) || !screen.contains(target) || typesText(target)) return;
+  const rows = [...screen.querySelectorAll<HTMLElement>(selector)];
+  const to = rowAfter(
+    key,
+    rows.findIndex((row) => row.contains(target)),
+    rows.length,
+  );
+  if (to === undefined) return;
+  event.preventDefault();
+  rows[to]?.focus();
+}

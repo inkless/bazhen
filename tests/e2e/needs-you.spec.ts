@@ -44,7 +44,11 @@ test("lists what needs the person in the daemon's order, each with only its acti
     await row("release-one").getByRole("button").allTextContents(),
     await row("release-two").getByRole("button").allTextContents(),
     await row("Which database?").getByRole("button").allTextContents(),
-  ]).toEqual([["Allow", "Deny"], ["Allow", "Deny"], []]);
+  ]).toEqual([
+    ["Allow", "Deny", "Open terminal"],
+    ["Allow", "Deny", "Open terminal"],
+    ["Open terminal"],
+  ]);
   await expect(row("Which database?")).toContainText("Answer it in the agent's terminal.");
 
   await row("release-one").getByRole("button", { name: "Allow" }).click();
@@ -54,6 +58,32 @@ test("lists what needs the person in the daemon's order, each with only its acti
   await page.getByRole("button", { name: /^Show closed/ }).click();
   const closed = page.getByRole("list", { name: "Closed" });
   await expect(closed.getByRole("listitem").filter({ hasText: "ship release-" })).toHaveCount(2);
+});
+
+test("reaches a row by J from the page's own focus, and its agent's terminal by Enter", async ({
+  page,
+}) => {
+  const home = daemonHome();
+  const agentId = await launch(page, uniqueName("needs"));
+  await raiseQuestion(home, agentId, "Which colour?");
+
+  await page.goto(appPage("/needs-you"));
+  const rows = page.getByRole("list", { name: "Open" }).getByRole("listitem");
+  const asked = rows.filter({ hasText: "Which colour?" });
+  await expect(asked).toBeVisible();
+  await page.getByRole("region", { name: "Open and closed needs" }).focus();
+  await page.keyboard.press("j");
+  await expect(rows.first()).toBeFocused();
+  const at = await rows.evaluateAll((all) =>
+    all.findIndex((row) => row.textContent.includes("Which colour?")),
+  );
+  for (let row = 1; row <= at; row++) {
+    await page.keyboard.press("j");
+    await expect(rows.nth(row)).toBeFocused();
+  }
+  await expect(asked).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(appPage(`/agents/${agentId}`));
 });
 
 test("shows a paired browser the command an approval asks to run, as its owner is shown it", async ({

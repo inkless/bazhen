@@ -41,6 +41,13 @@ const two = {
   agents: [taskAgent("lark-1"), taskAgent("fern-1", { project: "fern", needsYou: true })],
 };
 
+/** Presses `key` where focus is, giving the text of what holds focus after. */
+function press(key: string) {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  act(() => void document.activeElement?.dispatchEvent(event));
+  return document.activeElement?.textContent;
+}
+
 const ROW = "[data-task]";
 const TITLE = ".task-row-title";
 const NOTE = ".task-section > p";
@@ -57,6 +64,17 @@ describe("TaskBoard", () => {
       ["/agents/lark-1", "Task lark, lark-1, working"],
     ]);
     expect(element.querySelectorAll(ROW)).toHaveLength(4);
+  });
+
+  it("moves by J and K among the tasks that open an agent, and no other", () => {
+    const { element } = board(two);
+    element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
+    expect(["j", "j", "j", "k"].map(press)).toEqual([
+      "Task fern",
+      "Task lark",
+      "Task fern",
+      "Task lark",
+    ]);
   });
 
   it("draws every section, and says so where one is empty", () => {
