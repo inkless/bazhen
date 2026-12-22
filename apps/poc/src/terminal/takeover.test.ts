@@ -55,9 +55,10 @@ class FakeHost extends Target {
 
 /** An event as the browser would deliver it, aimed at `target` when that isn't where it fired. */
 function fire(on: EventTarget, type: string, props: object = {}, target?: EventTarget) {
-  const event = Object.assign(new Event(type), props);
+  const event = Object.assign(new Event(type, { cancelable: true }), props);
   if (target !== undefined) Object.defineProperties(event, { target: { value: target } });
   on.dispatchEvent(event);
+  return event;
 }
 
 const CONTENT = { x: 200, y: 150 };
@@ -68,6 +69,7 @@ let host: FakeHost;
 let windowEvents: Target;
 let activeElement: unknown;
 let engaged: number;
+let focused: number;
 let stop: () => void;
 
 beforeEach(() => {
@@ -75,6 +77,7 @@ beforeEach(() => {
   windowEvents = new Target();
   activeElement = null;
   engaged = 0;
+  focused = 0;
   vi.stubGlobal("Element", FakeElement);
   vi.stubGlobal("window", windowEvents);
   vi.stubGlobal("document", {
@@ -82,7 +85,11 @@ beforeEach(() => {
       return activeElement;
     },
   });
-  stop = attachTakeover(host, () => engaged++);
+  stop = attachTakeover(
+    host,
+    () => engaged++,
+    () => focused++,
+  );
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -93,6 +100,10 @@ type Spot = { x: number; y: number };
 function pointer(type: string, at: Spot, pointerType: string, on?: FakeElement) {
   fire(host, type, { clientX: at.x, clientY: at.y, pointerType }, on);
 }
+
+/** The mouse press the browser makes of a click or a tap at `at`. */
+const press = (at: Spot, on?: FakeElement, button = 0) =>
+  fire(host, "mousedown", { clientX: at.x, clientY: at.y, button }, on);
 
 /** A finger down at one spot and up at another. */
 function touch(down: Spot, up: Spot) {
@@ -185,6 +196,43 @@ describe("a touch", () => {
     expect(engaged).toBe(0);
     pointer("pointerup", CONTENT, "touch");
     expect(engaged).toBe(1);
+  });
+});
+
+describe("the mouse press a click or a tap makes", () => {
+  it("focuses the terminal from where its screen isn't, and keeps focus from going elsewhere", () => {
+    const event = press(LAST_CONTENT);
+    expect([focused, engaged, event.defaultPrevented]).toEqual([1, 0, true]);
+  });
+
+  it("focuses from the content alone, leaving a press on a scrollbar to the browser", () => {
+    const onScrollbars = [
+      press({ x: 485, y: CONTENT.y }),
+      press({ x: CONTENT.x, y: 335 }),
+      press(CONTENT, new FakeElement(["scrollbar"])),
+    ];
+    expect([focused, ...onScrollbars.map((e) => e.defaultPrevented)]).toEqual([
+      0,
+      false,
+      false,
+      false,
+    ]);
+    press(CONTENT);
+    expect(focused).toBe(1);
+  });
+
+  it("leaves a middle or a right press to the browser", () => {
+    const presses = [1, 2].map((button) => press(CONTENT, undefined, button));
+    expect([focused, ...presses.map((e) => e.defaultPrevented)]).toEqual([0, false, false]);
+  });
+
+  it("leaves alone a press the terminal's screen has already taken", () => {
+    const taken = new Event("mousedown", { cancelable: true });
+    taken.preventDefault();
+    host.dispatchEvent(Object.assign(taken, { clientX: CONTENT.x, clientY: CONTENT.y, button: 0 }));
+    expect(focused).toBe(0);
+    press(CONTENT);
+    expect(focused).toBe(1);
   });
 });
 

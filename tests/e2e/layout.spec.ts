@@ -449,6 +449,14 @@ async function resizesAfter(page: Page, sent: readonly string[], since: number) 
   return sent.length - since;
 }
 
+const terminalFocused = (page: Page) =>
+  page.evaluate<boolean>(
+    `document.activeElement?.matches(".terminal-host .xterm-helper-textarea") === true`,
+  );
+
+/** The last number `typingInShell` printed, so that each call waits for output of its own. */
+let printed = 1000;
+
 /** A phone showing the standalone shell, typed into, with its prompt on the last row. */
 async function typingInShell(browser: Browser, options: BrowserContextOptions) {
   const page = await (await browser.newContext(options)).newPage();
@@ -458,9 +466,13 @@ async function typingInShell(browser: Browser, options: BrowserContextOptions) {
   const pane = page.getByRole("article", { name: /^shell / });
   await pane.locator(".xterm-screen").tap();
   await expect(status(pane)).toHaveText("Driving");
-  await page.keyboard.type("clear; seq 200");
+  await expect.poll(() => terminalFocused(page)).toBe(true);
+  const first = printed + 1;
+  printed += 200;
+  // The dot is in the output alone, so the command as typed can't pass for it.
+  await page.keyboard.type(`clear; seq -f %g. ${first} ${printed}`);
   await page.keyboard.press("Enter");
-  await expect.poll(() => screen(page, shellId)).toMatch(/^200\s*$/m);
+  await expect.poll(() => screen(page, shellId)).toMatch(new RegExp(`^${printed}\\.\\s*$`, "m"));
   return { page, pane, sent };
 }
 
@@ -487,6 +499,47 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
     await page.context().close();
   });
 }
+
+test("focuses the terminal from a tap whose press comes after the terminal shrank from under it", async ({
+  browser,
+}) => {
+  const upright = await typingInShell(browser, phone(390, 844));
+  await upright.page.context().close();
+
+  const page = await (await browser.newContext(phone(844, 390))).newPage();
+  // xterm.js shrinks its scrollbar a frame after its screen: holding frames back keeps that moment.
+  await page.addInitScript(`{
+    const real = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (frame) => (globalThis.framesHeld ? 0 : real(frame));
+  }`);
+  await page.goto(`/#/shell/${shellId}`);
+  const host = page.locator(".terminal-host");
+  const screenHeight = async () => (await page.locator(".xterm-screen").boundingBox())?.height ?? 0;
+  const box = await host.boundingBox();
+  if (box === null) throw new Error("the terminal isn't drawn");
+  await expect.poll(screenHeight).toBeGreaterThan(box.height * 2);
+  await twoFrames(page);
+
+  const at = { x: Math.round(box.x + box.width / 4), y: Math.round(box.y + box.height / 4) };
+  await page.evaluate(`{
+    globalThis.framesHeld = true;
+    const touch = { bubbles: true, pointerType: "touch", clientX: ${at.x}, clientY: ${at.y} };
+    const screen = document.querySelector(".xterm-screen");
+    for (const type of ["pointerdown", "pointerup"]) {
+      screen.dispatchEvent(new PointerEvent(type, touch));
+    }
+  }`);
+  await expect.poll(screenHeight).toBeLessThanOrEqual(box.height);
+  expect(
+    await page.evaluate<boolean>(
+      `document.elementFromPoint(${at.x}, ${at.y}).matches(".terminal-host")`,
+    ),
+    "the press lands where the screen was",
+  ).toBe(true);
+  await page.mouse.click(at.x, at.y);
+  expect(await terminalFocused(page)).toBe(true);
+  await page.context().close();
+});
 
 test("offers to close the soft keyboard from the key bar while it is up, and closes it", async ({
   browser,

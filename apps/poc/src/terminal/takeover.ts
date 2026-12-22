@@ -19,18 +19,29 @@ type Surface = EventTarget &
  * moving into it, or the window gaining focus. A view whose page already has focus gets no focus
  * event when the user switches back to it, hence the click and the window. A swipe is not a
  * tap: a phone watching a laptop scrolls without taking the lease, which would reflow the TUI to
- * the phone's width. Returns the teardown.
+ * the phone's width.
+ *
+ * Calls `focus` for a primary mouse press on the view that xterm.js didn't take: it takes only
+ * those on its own screen, and a tap's press comes after its touch engaged, when the terminal may
+ * already have shrunk to this view's size and left the finger over none of it. Returns the
+ * teardown.
  */
-export function attachTakeover(element: Surface, engage: () => void): () => void {
+export function attachTakeover(
+  element: Surface,
+  engage: () => void,
+  focus: () => void,
+): () => void {
   let touchStart: { x: number; y: number } | null = null;
-  const down = (event: PointerEvent) => {
+  const onScrollbar = (event: MouseEvent) => {
     const bounds = element.getBoundingClientRect();
-    if (
+    return (
       event.clientX >= bounds.left + element.clientLeft + element.clientWidth ||
       event.clientY >= bounds.top + element.clientTop + element.clientHeight ||
-      (event.target instanceof Element && event.target.closest(".scrollbar"))
-    )
-      return;
+      (event.target instanceof Element && event.target.closest(".scrollbar") !== null)
+    );
+  };
+  const down = (event: PointerEvent) => {
+    if (onScrollbar(event)) return;
     if (event.pointerType !== "touch") engage();
     else touchStart = { x: event.clientX, y: event.clientY };
   };
@@ -41,9 +52,16 @@ export function attachTakeover(element: Surface, engage: () => void): () => void
     if (travel < TAP_SLOP_PX) engage();
   };
   const cancel = () => (touchStart = null);
+  const pressed = (event: MouseEvent) => {
+    if (event.button !== 0 || event.defaultPrevented || onScrollbar(event)) return;
+    // The browser would otherwise move focus to whatever around the view can take it.
+    event.preventDefault();
+    focus();
+  };
   element.addEventListener("pointerdown", down);
   element.addEventListener("pointerup", up);
   element.addEventListener("pointercancel", cancel);
+  element.addEventListener("mousedown", pressed);
   const focused = (event: FocusEvent) => {
     if (event.target !== element) engage();
   };
@@ -56,6 +74,7 @@ export function attachTakeover(element: Surface, engage: () => void): () => void
     element.removeEventListener("pointerdown", down);
     element.removeEventListener("pointerup", up);
     element.removeEventListener("pointercancel", cancel);
+    element.removeEventListener("mousedown", pressed);
     element.removeEventListener("focusin", focused);
     window.removeEventListener("focus", windowFocused);
   };

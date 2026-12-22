@@ -425,7 +425,7 @@ function connect(
   };
   const observer = new ResizeObserver(measure);
   observer.observe(element);
-  const detachTakeover = attachTakeover(element, engage);
+  const detachTakeover = attachTakeover(element, engage, () => term.focus());
   // The bar types into the terminal the user last touched, not one the window's focus reached.
   const aim = () => bar.engaged(target);
   element.addEventListener("pointerdown", aim);
