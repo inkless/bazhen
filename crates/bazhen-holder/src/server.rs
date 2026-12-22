@@ -117,6 +117,8 @@ struct Shared {
     /// The latest size asked for this turn, applied once all are read, so a storm of resizes
     /// costs one `SIGWINCH`.
     resize: Option<Size>,
+    /// Whether a writer has set the terminal's size, even to the one it had.
+    sized: bool,
     close_requested: bool,
     /// Where in the output the current generation starts: the offsets its peers see count from
     /// here.
@@ -177,6 +179,7 @@ impl Server {
                 terminal,
                 writer: None,
                 resize: None,
+                sized: false,
                 close_requested: false,
                 base: 0,
                 exit_sent: false,
@@ -488,6 +491,7 @@ impl Server {
         match holder.resize(window) {
             Ok(()) => {
                 self.shared.terminal.size = size;
+                self.shared.sized = true;
                 let size = bazhen_holder_engine::Size {
                     cols: window.cols(),
                     rows: window.rows(),
@@ -1314,6 +1318,7 @@ fn hello_reply(
         history_lines: terminal.history_lines,
         writer,
         engine: Some(engine),
+        sized: Some(shared.sized),
     })
 }
 

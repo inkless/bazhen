@@ -563,6 +563,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/hub.rs::Hub::declare_epoch" = """\
   holds the hub's state, whose views hold output queued for them; sets the view's epoch, reading \
   none of that output"""
+"crates/bazhen-daemon/src/stream/hub.rs::Hub::show" = """\
+  holds the hub's state, whose views hold output queued for them; sets whether the view is shown \
+  and frees a hidden one's lease, reading none of that output"""
 "crates/bazhen-daemon/src/stream/hub.rs::Hub::resize" = """\
   holds the hub's state, whose views hold output queued for them; sets the view's size, reading \
   none of that output"""
@@ -604,7 +607,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/hub.rs::Shared::engage" = """\
   holds the hub's state, whose views hold output queued for them; moves the lease, reading none of \
   that output"""
-"crates/bazhen-daemon/src/stream/hub.rs::Shared::fit_to" = """\
+"crates/bazhen-daemon/src/stream/hub.rs::Shared::fit" = """\
   holds the hub's state, whose views hold output queued for them; picks the view whose size the \
   terminal takes, reading none of that output"""
 "crates/bazhen-daemon/src/stream/hub.rs::Shared::apply_size" = """\
@@ -758,6 +761,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands the view to Hub::engage; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::declare_epoch" = """\
   hands the view's epoch to Hub::declare_epoch; reads no bytes"""
+"crates/bazhen-daemon/src/stream/route.rs::Hub::show" = """\
+  hands whether a view is shown to the hub's own show; reads no bytes itself"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::resize" = """\
   hands the view's size to Hub::resize; reads no bytes"""
 "crates/bazhen-daemon/src/stream/route.rs::Hub::leave" = """\

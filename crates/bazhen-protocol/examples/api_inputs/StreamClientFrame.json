@@ -57,6 +57,20 @@
     }
   },
   {
+    "name": "hidden",
+    "wire": {
+      "type": "shown",
+      "shown": false
+    }
+  },
+  {
+    "name": "shown again",
+    "wire": {
+      "type": "shown",
+      "shown": true
+    }
+  },
+  {
     "name": ".(type=hello).mode = \"observe\"",
     "wire": {
       "type": "hello",
@@ -152,6 +166,16 @@
     "name": "example 7, with a field no version defines in each of its objects",
     "wire": {
       "type": "ping",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "hidden, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "shown",
+      "shown": false,
       "fieldFromANewerDaemon": {
         "any": [1]
       }

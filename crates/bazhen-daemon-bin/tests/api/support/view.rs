@@ -57,6 +57,8 @@ pub(crate) struct Seen {
     pub(crate) received: usize,
     /// Where the snapshot the view opened on ends in `output`, once it has.
     pub(crate) snapshot_end: Option<usize>,
+    /// Each size the view was told the terminal has, and how much of `output` came before it.
+    pub(crate) resizes: Vec<(usize, Size)>,
     /// Whether the daemon has closed the view.
     pub(crate) ended: bool,
     /// A text frame that wasn't a frame of the protocol.
@@ -350,6 +352,10 @@ fn read(
                         );
                         if matches!(frame, StreamServerFrame::SnapshotEnd) {
                             seen.snapshot_end = Some(seen.output.len());
+                        }
+                        if let StreamServerFrame::Geometry { cols, rows } = frame {
+                            let at = seen.output.len();
+                            seen.resizes.push((at, Size { cols, rows }));
                         }
                         seen.frames.push(frame);
                         if let (true, true, Some((_, epoch))) =

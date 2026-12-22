@@ -179,6 +179,9 @@ pub struct Attached {
     pub generation: Generation,
     /// How much history the holder keeps, as it said.
     pub history_lines: Count,
+    /// Whether the terminal's size was ever set, as its holder said, or `None` from one before
+    /// 1.8.
+    pub sized: Option<bool>,
     pub stream: HolderStream,
     pub events: StreamEvents,
 }
@@ -191,6 +194,7 @@ impl std::fmt::Debug for Attached {
             .field("offset", &self.offset)
             .field("generation", &self.generation)
             .field("history_lines", &self.history_lines)
+            .field("sized", &self.sized)
             .field("stream", &self.stream)
             .field("events", &self.events)
             .finish()
@@ -1097,24 +1101,18 @@ impl Drop for HolderStream {
     }
 }
 
-/// Attaches a stream on `reader`, resized first to `size` through the control connection, if
-/// given, its holder given `request` to answer each of the reader's requests. Its task runs in
-/// `tasks` until it closes, or `cancel` is cancelled.
+/// Attaches a stream on `reader`, its holder given `request` to answer each of the reader's
+/// requests. Its task runs in `tasks` until it closes, or `cancel` is cancelled.
 pub(crate) async fn attach(
     reader: HolderClient,
     events: HolderEvents,
     (guard, notices): (ControlGuard, mpsc::UnboundedReceiver<Notice>),
-    size: Option<Size>,
     request: Duration,
     tasks: &TaskTracker,
     cancel: &CancellationToken,
 ) -> Result<Attached, StreamError> {
     let control = guard.control.clone();
-    if let Some(size) = size {
-        // Asked before the reader subscribes: its snapshot is drawn at the new size.
-        control.resize(size).await.map_err(StreamError::Control)?;
-    }
-    let size = size.unwrap_or(reader.hello().size);
+    let (size, sized) = (reader.hello().size, reader.hello().sized);
     let history_lines = reader.hello().history_lines;
     let view = Arc::new(View {
         closed: AtomicBool::new(false),
@@ -1157,6 +1155,7 @@ pub(crate) async fn attach(
         offset: snapshot.offset,
         generation: snapshot.generation,
         history_lines,
+        sized,
         stream,
         events: StreamEvents(told),
     })
@@ -1570,7 +1569,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             let vt = attached.vt().len();
             assert!(vt > 0);
             for shown in [format!("{attached:?}"), format!("{attached:#?}")] {
@@ -1939,8 +1938,8 @@ mod tests {
             seen
         }
 
-        async fn attach(&self, size: Option<Size>) -> Attached {
-            self.runtime.attach(&self.terminal, size).await.unwrap()
+        async fn attach(&self) -> Attached {
+            self.runtime.attach(&self.terminal).await.unwrap()
         }
     }
 
@@ -2023,7 +2022,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.after = vec![data(5, "ab")]);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             assert_eq!(
                 (
                     attached.offset.get(),
@@ -2045,7 +2044,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.hello.history_lines = Count::new(321).unwrap());
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             assert_eq!(attached.history_lines.get(), 321);
         });
     }
@@ -2069,7 +2068,7 @@ mod tests {
                     respawned_scrolling(2, None),
                 ];
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             assert_eq!(
                 next(&mut attached.events, 4).await,
                 [
@@ -2103,7 +2102,7 @@ mod tests {
             });
             let mut whys = Vec::new();
             for fixture in [&behind, &ended] {
-                let mut attached = fixture.attach(None).await;
+                let mut attached = fixture.attach().await;
                 whys.extend(next(&mut attached.events, 1).await);
                 assert!(attached.events.recv().await.is_none());
                 assert!(attached.stream.is_closed());
@@ -2120,7 +2119,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.held = vec![(On::Reader, "stats")]);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let stream = Arc::new(attached.stream);
             let reader = fixture.seen.reader();
             let asked = size(90, 35);
@@ -2158,7 +2157,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             let before = attached.stream.size();
             let refused = attached.stream.resize(size(90, 35)).await.unwrap_err();
             assert_eq!(
@@ -2180,7 +2179,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = holding(vec![(On::Writer, "resize")]);
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             let stream = Arc::new(attached.stream);
             let mut tasks = JoinSet::new();
             let resizing = Arc::clone(&stream);
@@ -2203,7 +2202,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = holding(vec![(On::Writer, "snapshot")]);
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             let failed = attached.stream.snapshot().await.unwrap_err();
             assert_eq!(
                 failed.to_string(),
@@ -2218,7 +2217,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = holding(vec![(On::Reader, "stats")]);
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             let failed = attached.stream.resize(size(90, 35)).await.unwrap_err();
             assert_eq!(
                 failed.to_string(),
@@ -2233,11 +2232,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = holding(vec![(On::Reader, "subscribe")]);
-            let failed = fixture
-                .runtime
-                .attach(&fixture.terminal, None)
-                .await
-                .unwrap_err();
+            let failed = fixture.runtime.attach(&fixture.terminal).await.unwrap_err();
             let RuntimeError::Stream { source, .. } = failed else {
                 panic!("not a stream's failure: {failed}");
             };
@@ -2255,8 +2250,10 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let first = fixture.attach(Some(size(90, 30))).await;
-            let second = fixture.attach(None).await;
+            let first = fixture.attach().await;
+            let second = fixture.attach().await;
+            // Sent, though this holder's reader never confirms it.
+            let _ = first.stream.resize(size(90, 30)).await;
             first.stream.write(b"a");
             second.stream.write(b"b");
             let writers = || -> Vec<Conn> {
@@ -2281,7 +2278,8 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let first = fixture.attach(Some(size(90, 30))).await;
+            let first = fixture.attach().await;
+            let _ = first.stream.resize(size(90, 30)).await;
             until(|| fixture.seen.writers().len() == 1).await;
             let old = fixture.seen.writers().remove(0);
             // A holder that has stopped reading holds the old connection's hang-up behind its
@@ -2290,11 +2288,11 @@ mod tests {
             first.stream.write(&vec![0; 4 << 20]);
             sleep(Duration::from_millis(50)).await;
             first.stream.close();
-            let mut second = pin!(
-                fixture
-                    .runtime
-                    .attach(&fixture.terminal, Some(size(91, 30)))
-            );
+            let mut second = pin!(async {
+                let second = fixture.attach().await;
+                let _ = second.stream.resize(size(91, 30)).await;
+                second
+            });
             assert!(
                 timeout(Duration::from_millis(200), second.as_mut())
                     .await
@@ -2303,7 +2301,7 @@ mod tests {
             assert_eq!(fixture.seen.writers().len(), 1);
             assert!(!old.hung_up.is_cancelled());
             old.reading.send_replace(true);
-            let second = second.await.unwrap();
+            let second = second.await;
             let log = fixture.seen.log();
             let hung_up = log
                 .iter()
@@ -2322,7 +2320,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.grants = false);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             attached.stream.write(b"a");
             assert_eq!(
                 next(&mut attached.events, 1).await,
@@ -2334,7 +2332,7 @@ mod tests {
                 conn.hung_up.cancelled().await;
             }
             assert_eq!(fixture.seen.inputs(), Vec::<Vec<u8>>::new());
-            let mut late = fixture.attach(None).await;
+            let mut late = fixture.attach().await;
             assert_eq!(
                 next(&mut late.events, 1).await,
                 ["failed input: another connection holds the terminal's writer slot"]
@@ -2349,7 +2347,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.grants = false);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             attached.stream.write(b"a");
             let failed = next(&mut attached.events, 1).await;
             assert_eq!(
@@ -2386,7 +2384,7 @@ mod tests {
                 a.before_snapshot = vec![Reply::Alternate(alternate), respawned(1)];
                 a.after = vec![data(0, "new")];
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             assert_eq!(attached.generation.get(), 1);
             assert_eq!(next(&mut attached.events, 1).await, ["data 1:0 new"]);
             attached.stream.close();
@@ -2400,7 +2398,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.offset = 0);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let reader = fixture.seen.reader();
             reader.send(vec![
                 data(0, "last"),
@@ -2430,7 +2428,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             attached.stream.write(&vec![0; MAX_UNSENT_BYTES + 1]);
             let Some(StreamEvent::Failed(failure)) = attached.events.recv().await else {
                 panic!("no failure told");
@@ -2452,7 +2450,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let mut fixture = Fixture::attachable(|_| {});
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             // The reader stays on the first; a second holder takes the socket's name.
             std::fs::remove_file(&fixture.terminal.locator.socket).unwrap();
             let mut answers = Answers::of(&fixture.terminal.terminal_id);
@@ -2478,7 +2476,7 @@ mod tests {
                 a.offset = 0;
                 a.later = 4;
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let mut snapshot = pin!(attached.stream.snapshot());
             // The control connection's snapshot is at 4, the reader still at 0.
             assert!(
@@ -2503,7 +2501,7 @@ mod tests {
                 a.offset = 0;
                 a.later = 4;
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let mut snapshot = pin!(attached.stream.snapshot());
             assert!(
                 timeout(Duration::from_millis(50), snapshot.as_mut())
@@ -2527,7 +2525,7 @@ mod tests {
                 a.offset = 3;
                 a.later = 10;
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let mut snapshot = pin!(attached.stream.snapshot());
             assert!(
                 timeout(Duration::from_millis(50), snapshot.as_mut())
@@ -2558,7 +2556,7 @@ mod tests {
                 a.before_snapshot = vec![Reply::Resized(resized)];
                 a.after = vec![data(0, "drawn")];
             });
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             assert_eq!(attached.stream.size(), size(100, 40));
             assert_eq!(next(&mut attached.events, 1).await, ["data 0:0 drawn"]);
         });
@@ -2570,7 +2568,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let over = vec![0; MAX_UNSENT_BYTES + 1];
             attached.stream.write(&over);
             attached.stream.write(&over);
@@ -2601,7 +2599,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             attached.stream.write(b"a");
             until(|| !fixture.seen.inputs().is_empty()).await;
             let [writer] = fixture.seen.writers().try_into().unwrap();
@@ -2632,7 +2630,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|_| {});
-            let attached = fixture.attach(None).await;
+            let attached = fixture.attach().await;
             attached.stream.write(b"a");
             until(|| !fixture.seen.inputs().is_empty()).await;
             let [writer] = fixture.seen.writers().try_into().unwrap();
@@ -2749,7 +2747,7 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         block_on_paused(async {
             let fixture = Fixture::attachable(|a| a.offset = 0);
-            let mut attached = fixture.attach(None).await;
+            let mut attached = fixture.attach().await;
             let reader = fixture.seen.reader();
             let frame = 4096;
             let frames = 2000;

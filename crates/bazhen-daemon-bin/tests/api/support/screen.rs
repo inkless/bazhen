@@ -29,6 +29,12 @@ impl Shown {
 
 /// What `bytes` show on a terminal of `size` that keeps as much history as a view does.
 pub(crate) fn replay(bytes: &[u8], size: Size) -> Res<Shown> {
+    replay_resized(bytes, size, &[])
+}
+
+/// As [`replay`], with the terminal taking each of `resizes` once it has read that many of
+/// `bytes`, as a browser does.
+pub(crate) fn replay_resized(bytes: &[u8], size: Size, resizes: &[(usize, Size)]) -> Res<Shown> {
     let mut engine = Engine::new(
         bazhen_holder_engine::Size {
             cols: size.cols,
@@ -36,7 +42,20 @@ pub(crate) fn replay(bytes: &[u8], size: Size) -> Res<Shown> {
         },
         HistoryRows(usize::try_from(HISTORY_LINES)?),
     );
-    engine.advance(bytes);
+    let mut read = 0;
+    for &(at, to) in resizes {
+        engine.advance(
+            bytes
+                .get(read..at)
+                .ok_or("a resize out of the output's order")?,
+        );
+        engine.resize(bazhen_holder_engine::Size {
+            cols: to.cols,
+            rows: to.rows,
+        });
+        read = at;
+    }
+    engine.advance(bytes.get(read..).unwrap_or_default());
     drop(engine.take_replies());
     engine.advance(b"\x1b[6n");
     let report = String::from_utf8(engine.take_replies())?;

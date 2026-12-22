@@ -45,6 +45,7 @@ pub(crate) fn fake_hello() -> HelloReply {
         history_lines: Count::new(10_000).unwrap(),
         writer: false,
         engine: None,
+        sized: None,
     }
 }
 

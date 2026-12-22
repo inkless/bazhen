@@ -2859,6 +2859,8 @@ mod tests {
 
         fn declare_epoch(&self, _: &bazhen_protocol::ids::TerminalId, _: &AttachmentId, _: u64) {}
 
+        fn show(&self, _: &bazhen_protocol::ids::TerminalId, _: &AttachmentId, _: bool) {}
+
         fn resize(
             &self,
             _: &bazhen_protocol::ids::TerminalId,

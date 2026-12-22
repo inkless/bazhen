@@ -1,9 +1,9 @@
 //! What a view shows when it opens: the terminal as it stands, read from the snapshot the daemon
 //! sends, as a browser reads it.
 
-use bazhen_protocol::stream::{AttachmentMode, HISTORY_LINES};
+use bazhen_protocol::stream::{AttachmentMode, HISTORY_LINES, StreamServerFrame};
 
-use crate::support::{Daemon, Res, Shown, Size, View, replay, wait_until};
+use crate::support::{Daemon, Res, Shown, Size, View, replay, replay_resized, wait_until};
 
 use AttachmentMode::{Interactive, Observe};
 
@@ -16,9 +16,10 @@ fn lines(text: &str) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-/// What `view` has shown, all it has had replayed.
+/// What `view`, opened at `size`, has shown: all it has had replayed, at the sizes it was told.
 fn shown(view: &View, size: Size) -> Res<Shown> {
-    replay(&view.seen()?.output, size)
+    let seen = view.seen()?;
+    replay_resized(&seen.output, size, &seen.resizes)
 }
 
 /// What `view` showed as it opened: its snapshot replayed, with `then` after it.
@@ -48,7 +49,7 @@ fn numbers(shown: &Shown) -> Vec<u32> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn redraws_a_scroll_region_whole_or_partial_after_a_taller_driver_joins_as_the_holder_has_it() {
+fn redraws_a_scroll_region_whole_or_partial_after_a_taller_view_takes_over_as_the_holder_has_it() {
     bazhen_test_signal::require_sandbox().unwrap();
     let daemon = Daemon::start().unwrap();
     let small = Size { cols: 40, rows: 5 };
@@ -72,20 +73,25 @@ fn redraws_a_scroll_region_whole_or_partial_after_a_taller_driver_joins_as_the_h
             .attached_view(&terminal, Interactive, taller)
             .unwrap();
         driver.drive().unwrap();
-        driver.type_text("\r").unwrap();
-        driver
-            .wait_for("the redraw", |seen| seen.text().contains("finished"))
+        // The driver's snapshot is from before it made the terminal taller, this one's from after.
+        let late = daemon.attached_view(&terminal, Observe, taller).unwrap();
+        late.wait_for("the snapshot", |seen| seen.snapshot_end.is_some())
             .unwrap();
-        let view = shown(&driver, taller).unwrap();
-        assert_eq!(
-            (view.screen().to_vec(), view.cursor),
-            (
-                lines(&daemon.screen(&terminal).unwrap()),
-                daemon.holder_shows(&terminal).unwrap().cursor
-            ),
-            "region {region:?}"
-        );
-        drop((first, driver));
+        driver.type_text("\r").unwrap();
+        for (name, view) in [("the driver", &driver), ("the late view", &late)] {
+            view.wait_for("the redraw", |seen| seen.text().contains("finished"))
+                .unwrap();
+            let view = shown(view, taller).unwrap();
+            assert_eq!(
+                (view.screen().to_vec(), view.cursor),
+                (
+                    lines(&daemon.screen(&terminal).unwrap()),
+                    daemon.holder_shows(&terminal).unwrap().cursor
+                ),
+                "{name}, region {region:?}"
+            );
+        }
+        drop((first, driver, late));
     }
 }
 
@@ -296,5 +302,63 @@ fn shows_the_screen_at_the_driver_s_size_after_the_driver_resizes_it() {
     assert_eq!(
         opened_on(&late, SIZE, b"").unwrap().screen(),
         lines(&daemon.screen(&terminal).unwrap())
+    );
+}
+
+/// The sizes a view was told its terminal has, in order.
+fn told(view: &View) -> Res<Vec<(u16, u16)>> {
+    let frames = view.seen()?.frames.into_iter();
+    Ok(frames
+        .filter_map(|frame| match frame {
+            StreamServerFrame::Geometry { cols, rows } => Some((cols, rows)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// One first view is as wide as a terminal starts, 120x40, which still counts as sizing it.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_the_size_of_the_first_view_to_open_it_until_another_drives_across_a_restart() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::start().unwrap();
+    let firsts = [
+        Size {
+            cols: 132,
+            rows: 43,
+        },
+        Size {
+            cols: 120,
+            rows: 40,
+        },
+    ];
+    let terminals = firsts.map(|size| {
+        let terminal = daemon.shell_program(&["sleep", "600"]).unwrap();
+        let first = daemon.attached_view(&terminal, Interactive, size).unwrap();
+        let sizes = told(&first).unwrap();
+        first.close();
+        first.ended().unwrap();
+        (terminal, sizes)
+    });
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    let phone = Size { cols: 50, rows: 60 };
+    let seen = terminals.map(|(terminal, first)| {
+        let view = daemon.attached_view(&terminal, Interactive, phone).unwrap();
+        let joined = told(&view).unwrap();
+        view.drive().unwrap();
+        view.wait_for("the driver's size", |seen| {
+            seen.frames
+                .contains(&StreamServerFrame::Geometry { cols: 50, rows: 60 })
+        })
+        .unwrap();
+        (first, joined)
+    });
+    assert_eq!(
+        seen,
+        [
+            (vec![(132, 43)], vec![(132, 43)]),
+            (vec![(120, 40)], vec![(120, 40)])
+        ]
     );
 }

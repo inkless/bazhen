@@ -125,7 +125,8 @@ total_memory_max = "80%" # every holder terminal's together: at least 64M, a who
 swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 ```
 
-`bazhen terminals attach` uses the local terminal grid. When another view drives at a different
+`bazhen terminals attach` uses the local terminal grid. The first view to open a terminal sizes it;
+after that it takes the size of the view last typed in, and opening or closing one leaves it. When another view drives at a different
 size, lines in a passive CLI view can wrap and scroll differently. Web views use the holder's grid.
 
 Terminals run on holders only, and need no tmux. A terminal an earlier Bazhen left on tmux is

@@ -56,6 +56,8 @@ pub(crate) trait Views: Send + Sync + 'static {
 
     fn declare_epoch(&self, terminal: &TerminalId, attachment: &AttachmentId, epoch: u64);
 
+    fn show(&self, terminal: &TerminalId, attachment: &AttachmentId, shown: bool);
+
     fn resize(&self, terminal: &TerminalId, attachment: &AttachmentId, size: Size);
 
     fn leave(&self, terminal: &TerminalId, attachment: &AttachmentId, reason: LeaveReason);
@@ -91,6 +93,10 @@ impl<R: Runtime, L: AttachmentLog> Views for Hub<R, L> {
 
     fn declare_epoch(&self, terminal: &TerminalId, attachment: &AttachmentId, epoch: u64) {
         Hub::declare_epoch(self, terminal, attachment, epoch);
+    }
+
+    fn show(&self, terminal: &TerminalId, attachment: &AttachmentId, shown: bool) {
+        Hub::show(self, terminal, attachment, shown);
     }
 
     fn resize(&self, terminal: &TerminalId, attachment: &AttachmentId, size: Size) {
@@ -152,9 +158,20 @@ pub(crate) struct How {
     pub(crate) stop: CancellationToken,
     /// For a paired device's view, how it ends: cut once the device is revoked or lapses.
     pub(crate) device: Option<Cut>,
-    /// The name the device was paired with, which its view carries.
-    pub(crate) device_name: Option<String>,
+    /// What the view is on, as [`seen_on`] names it.
+    pub(crate) seen_on: String,
     pub(crate) heartbeat: Heartbeat,
+}
+
+/// What a view is on, as the terminal's other views are told when it drives: the name its device
+/// was paired with, or for one on the computer itself, how it reached the daemon. No gate runs on
+/// the daemon's own socket, so a view from there has no viewer.
+fn seen_on(viewer: Option<&paired::Viewer>) -> String {
+    match viewer {
+        Some(paired::Viewer::Device { name, .. }) => name.clone(),
+        Some(paired::Viewer::OwnerLoopback) => "a browser tab".to_owned(),
+        None => "the CLI".to_owned(),
+    }
 }
 
 /// The terminal stream. A request that isn't an upgrade reaches no route, as on the TypeScript
@@ -169,25 +186,21 @@ pub(crate) async fn stream(
     let (Ok(upgrade), Some(streams)) = (upgrade, shared.streams.clone()) else {
         return not_found();
     };
+    let viewer = viewer.map(|Extension(viewer)| viewer);
+    let seen_on = seen_on(viewer.as_ref());
     // A device's view is held, to close when the device is revoked or lapses.
-    let (device, device_name) = match viewer {
-        Some(Extension(paired::Viewer::Device {
-            id, name, required, ..
-        })) => (
-            Some(
-                shared
-                    .pairing
-                    .holds
-                    .hold(id.as_str(), shared.stop.token(), required),
-            ),
-            Some(name),
-        ),
-        _ => (None, None),
+    let device = match viewer {
+        Some(paired::Viewer::Device { id, required, .. }) => Some(shared.pairing.holds.hold(
+            id.as_str(),
+            shared.stop.token(),
+            required,
+        )),
+        _ => None,
     };
     let how = How {
         stop: shared.stop.token().clone(),
         device: device.as_ref().map(|hold| hold.cut().clone()),
-        device_name,
+        seen_on,
         heartbeat: shared.heartbeat,
     };
     upgrade
@@ -490,7 +503,8 @@ impl View<'_> {
             (Said::Resize(size), Some(at)) => views.resize(&at.terminal, &at.id, size),
             (Said::Engage, Some(at)) => views.engage(&at.terminal, &at.id),
             (Said::Epoch(epoch), Some(at)) => views.declare_epoch(&at.terminal, &at.id, epoch),
-            (Said::Resize(_) | Said::Engage | Said::Epoch(_), None) => {}
+            (Said::Shown(shown), Some(at)) => views.show(&at.terminal, &at.id, shown),
+            (Said::Resize(_) | Said::Engage | Said::Epoch(_) | Said::Shown(_), None) => {}
         }
     }
 
@@ -515,7 +529,7 @@ impl View<'_> {
         };
         let viewer = Viewer {
             mode,
-            device_name: self.how.device_name.clone(),
+            seen_on: self.how.seen_on.clone(),
             outbox,
         };
         self.joining = Some(Box::pin(join(
@@ -771,7 +785,7 @@ mod tests {
         How {
             stop: CancellationToken::new(),
             device: None,
-            device_name: None,
+            seen_on: "a browser tab".to_owned(),
             heartbeat: Heartbeat { every, patience: 1 },
         }
     }
@@ -1059,6 +1073,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn names_what_a_view_is_on_by_its_paired_device_or_how_it_reached_the_daemon() {
+        let phone = paired::Viewer::Device {
+            id: bazhen_protocol::ids::DeviceId::mint(1, [1; 16]),
+            name: "Phone".to_owned(),
+            required: true,
+            forwarded: false,
+        };
+        assert_eq!(
+            [Some(&phone), Some(&paired::Viewer::OwnerLoopback), None].map(seen_on),
+            ["Phone", "a browser tab", "the CLI"]
+        );
+    }
+
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the
     // signal scan can't tell from a holder stream's close; over the fake runtime it signals nothing.
     #[test]
@@ -1281,7 +1309,7 @@ mod tests {
                 terminal().as_str(),
                 How {
                     device: Some(hold.cut().clone()),
-                    device_name: Some("phone".to_owned()),
+                    seen_on: "phone".to_owned(),
                     ..quiet()
                 },
             );
@@ -1312,7 +1340,7 @@ mod tests {
                 How {
                     stop: stop.clone(),
                     device: Some(hold.cut().clone()),
-                    device_name: Some("phone".to_owned()),
+                    seen_on: "phone".to_owned(),
                     ..quiet()
                 },
             );
@@ -1373,7 +1401,7 @@ mod tests {
             let hold = holds.hold("dev_1", &stop, true);
             let how = How {
                 device: Some(hold.cut().clone()),
-                device_name: Some("phone".to_owned()),
+                seen_on: "phone".to_owned(),
                 ..quiet()
             };
             let (mut driver, attachment, mut observer) = driven(&served, how).await;
@@ -1401,7 +1429,7 @@ mod tests {
             let hold = holds.hold("dev_1", &stop, true);
             let how = How {
                 device: Some(hold.cut().clone()),
-                device_name: Some("phone".to_owned()),
+                seen_on: "phone".to_owned(),
                 ..quiet()
             };
             let stall = Stall::default();
@@ -1490,7 +1518,7 @@ mod tests {
             let hold = holds.hold("dev_1", &CancellationToken::new(), true);
             let how = How {
                 device: Some(hold.cut().clone()),
-                device_name: Some("phone".to_owned()),
+                seen_on: "phone".to_owned(),
                 ..quiet()
             };
             let stall = Stall::default();
@@ -1749,13 +1777,23 @@ mod tests {
         });
     }
 
-    /// The views' hub, as far as what each view types.
+    /// The views' hub, as far as what each view types and whether it says it is shown.
     #[derive(Default)]
-    struct Typed(std::sync::Mutex<Vec<Vec<u8>>>);
+    struct Typed {
+        input: std::sync::Mutex<Vec<Vec<u8>>>,
+        shown: std::sync::Mutex<Vec<bool>>,
+    }
 
     impl Typed {
         fn typed(&self) -> Vec<Vec<u8>> {
-            self.0.lock().unwrap().clone()
+            self.input.lock().unwrap().clone()
+        }
+
+        fn behind_the_route(self: &Arc<Self>) -> Streams {
+            Streams {
+                views: Arc::clone(self) as Arc<dyn Views>,
+                ..Served::running().streams
+            }
         }
     }
 
@@ -1773,12 +1811,16 @@ mod tests {
         }
 
         fn write(&self, _: &TerminalId, _: &AttachmentId, input: &[u8]) {
-            self.0.lock().unwrap().push(input.to_vec());
+            self.input.lock().unwrap().push(input.to_vec());
         }
 
         fn engage(&self, _: &TerminalId, _: &AttachmentId) {}
 
         fn declare_epoch(&self, _: &TerminalId, _: &AttachmentId, _: u64) {}
+
+        fn show(&self, _: &TerminalId, _: &AttachmentId, shown: bool) {
+            self.shown.lock().unwrap().push(shown);
+        }
 
         fn resize(&self, _: &TerminalId, _: &AttachmentId, _: Size) {}
 
@@ -1787,20 +1829,13 @@ mod tests {
         fn close(&self) {}
     }
 
-    /// Read with nothing between: a frame held for more input, or for a timer, isn't typed yet.
-    #[test]
-    fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
-        let typed = Arc::new(Typed::default());
-        let streams = Streams {
-            views: Arc::clone(&typed) as Arc<dyn Views>,
-            ..Served::running().streams
-        };
-        let how = quiet();
+    /// A view of `terminal()` that has said hello and is attached.
+    fn view_past_its_hello<'a>(streams: &'a Streams, how: &'a How) -> View<'a> {
         let (own, _mine) = own_queue();
         let (outbox, inbox) = view::queue(MOST_UNSENT);
-        let mut view = View {
-            streams: &streams,
-            how: &how,
+        View {
+            streams,
+            how,
             terminal: terminal().to_string(),
             own,
             outbox: Some(outbox),
@@ -1814,7 +1849,34 @@ mod tests {
                 reason: LeaveReason::ClientClosed,
             }),
             closing: None,
-        };
+        }
+    }
+
+    #[test]
+    fn tells_the_hub_whether_a_view_is_shown_once_it_is_attached_and_not_before() {
+        let typed = Arc::new(Typed::default());
+        let streams = typed.behind_the_route();
+        let how = quiet();
+        let mut view = view_past_its_hello(&streams, &how);
+        let attached = view.leaving.take();
+        view.heard(Message::text(r#"{"type":"shown","shown":false}"#));
+        let before = typed.shown.lock().unwrap().clone();
+        view.leaving = attached;
+        view.heard(Message::text(r#"{"type":"shown","shown":false}"#));
+        view.heard(Message::text(r#"{"type":"shown","shown":true}"#));
+        assert_eq!(
+            (before, typed.shown.lock().unwrap().clone()),
+            (vec![], vec![false, true])
+        );
+    }
+
+    /// Read with nothing between: a frame held for more input, or for a timer, isn't typed yet.
+    #[test]
+    fn hands_a_lone_esc_to_the_hub_as_its_frame_is_heard_and_alone() {
+        let typed = Arc::new(Typed::default());
+        let streams = typed.behind_the_route();
+        let how = quiet();
+        let mut view = view_past_its_hello(&streams, &how);
         view.heard(Message::Binary(Bytes::from_static(b"\x1b")));
         let at_once = typed.typed();
         view.heard(Message::Binary(Bytes::from_static(b"x")));

@@ -948,6 +948,15 @@ pub struct HelloReply {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub engine: Option<bool>,
+    /// Whether a writer has set the terminal's size: false while it still has the one it was
+    /// spawned at. Since 1.8; a holder before it leaves it out.
+    #[serde(
+        default,
+        deserialize_with = "json::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub sized: Option<bool>,
 }
 
 /// What every major reads of a hello reply first, to know which major's schema the rest is in.

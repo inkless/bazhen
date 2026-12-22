@@ -340,7 +340,15 @@ focused before, lands there too.
 
 **A terminal open in several views.** One view holds the lease: only its keys reach the program.
 Input takes it (a key, a paste, or a click the program asked for), never focus. The terminal takes
-the driver's size, so a phone driving gets a grid that fits it; joining or leaving never resizes.
+the driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps the size
+it has: only typing changes it, and a view opening, or the driver's leaving, does not. The one
+exception is a terminal no view has sized yet, whose first open must get its size right: the first
+interactive view to open it sizes it, before its screen is drawn. That view goes on sizing it while
+it is open and shown, until any view drives: a page measures again as its font arrives. The holder
+remembers that a size was set (`sized`), so no later view does this, across the daemon's restarts
+too.
+A view nobody can see says so (`shown`): it gives up the lease, leaves the size alone, and takes the
+lease again only by typing once shown. Each attachment starts out shown.
 A view that doesn't drive scales the grid to a readable floor, then pans after the cursor. The
 lease is the terminal widget's own state; no store, subject or route carries it.
 

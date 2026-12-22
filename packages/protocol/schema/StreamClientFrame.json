@@ -115,6 +115,22 @@
     },
     {
       "properties": {
+        "shown": {
+          "type": "boolean"
+        },
+        "type": {
+          "const": "shown",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "shown"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
         "type": {
           "const": "ping",
           "type": "string"

@@ -211,6 +211,27 @@ fn takes_input_and_resizes_only_from_the_writer() {
     );
 }
 
+/// Whether it was sized is told apart from its size: one a writer sized to what it had is sized.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_it_is_sized_once_its_writer_resizes_it_even_to_the_size_it_had() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    sweep().unwrap();
+    let home = home("sized").unwrap();
+    let (_holder, socket) = serving(&home, &["sleep", "30"]).unwrap();
+    let mut writer = Client::connect(&socket).unwrap();
+    let before = writer.hello(true).unwrap();
+    let resize = writer
+        .resize(before.size.cols.get(), before.size.rows.get())
+        .unwrap();
+    writer.ask(&resize, &mut Vec::new()).unwrap();
+    let after = Client::connect(&socket).unwrap().hello(false).unwrap();
+    assert_eq!(
+        (before.sized, after.sized, after.size),
+        (Some(false), Some(true), before.size)
+    );
+}
+
 /// A holder serving a child in raw mode that never reads, and its writer, whose input has filled
 /// the queue: the frame that didn't fit is refused, and returned.
 fn stuck(home: &crate::Home) -> Result<(crate::Started, std::path::PathBuf, Client, ErrorBody)> {
