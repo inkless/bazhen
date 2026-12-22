@@ -1,4 +1,4 @@
-import type { AgentState, HarnessId, Role, StartDetail } from "@bazhen/protocol/web";
+import type { AgentState, HarnessId, Role, StartDetail, StartPhase } from "@bazhen/protocol/web";
 import type { AgentDetail } from "../../subjects/agent.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
@@ -59,6 +59,14 @@ export const isMissing = (code: string | null) =>
 /** An agent whose own row this build could read. */
 export type ReadAgent = AgentDetail & { card: NonNullable<AgentDetail["card"]> };
 
+/** What is said for an agent whose start is in each phase, in its harness's words. */
+const IN_PHASE: Readonly<Record<StartPhase, (doing: string) => NoTerminal>> = {
+  installing: (doing) => ({
+    title: "Installing.",
+    next: `First it is ${doing}. That happens once, and can take a few minutes.`,
+  }),
+};
+
 /** What is said for an agent in `state` that may have a terminal, but whose terminal isn't there yet. */
 export function noTerminalYet({
   state,
@@ -70,10 +78,7 @@ export function noTerminalYet({
   if (starting === null) {
     return { title: "Starting.", next: "Its terminal opens here once it runs." };
   }
-  return {
-    title: "Installing.",
-    next: `First it is ${starting.doing}. That happens once, and can take a few minutes.`,
-  };
+  return IN_PHASE[starting.phase](starting.doing);
 }
 
 /**
