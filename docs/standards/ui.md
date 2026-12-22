@@ -411,6 +411,10 @@ where J, K and the arrows move between lines and go round, Home and End go to th
 Enter opens the agent and F2 renames a live one in its line's place. A list in the rail marks its
 tab stop with `RAIL_STOP`, and the key for the fleet puts focus there.
 
+The new app's shortcut list shows a list's own keys after the app keys of their group, from a table
+of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
+and where it gives one of them to an app key, the list says the app takes it first.
+
 The shortcut list, `apps/poc/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
 or Linux. A default something before the page may take on one platform, such as a browser's

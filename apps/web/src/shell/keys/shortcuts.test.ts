@@ -11,21 +11,22 @@ const labels = (filter: string, apple: boolean) =>
 const caveat = (apple: boolean, action: string) =>
   shortcutGroups("", apple, DEFAULT_BINDINGS)
     .flatMap((g) => g.rows)
-    .find((r) => r.action === action)?.caveat;
+    .find((r) => r.id === action)?.caveat;
 
 /** The row of `action` when it has `chords`, on Apple's keyboards or the others. */
 const boundRow = (action: string, chords: string[], apple = false) =>
   shortcutGroups("", apple, [{ action, chords }])
     .flatMap((g) => g.rows)
-    .find((r) => r.action === action);
+    .find((r) => r.id === action);
 
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
     const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
     expect(groups.map((g) => g.group)).toEqual(["Go", "Agent", "View"]);
-    expect(groups.flatMap((g) => g.rows.map((r) => r.action))).toEqual(
-      APP_KEY_TABLE.map((row) => row.action),
-    );
+    const actions = new Set<string>(APP_KEY_TABLE.map((row) => row.action));
+    expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
+      ...actions,
+    ]);
   });
 
   it("keeps an action whose label holds the filter, whatever its case", () => {
@@ -62,7 +63,7 @@ describe("shortcutGroups", () => {
 
   it("draws the keys an action is bound to, and drops a default's caveat with the default", () => {
     expect([boundRow("goto", ["mod+j"]), boundRow("goto", ["mod+j", "mod+k"])?.caveat]).toEqual([
-      { action: "goto", label: "Go to", chords: ["mod+j"], unreachable: [] },
+      { id: "goto", label: "Go to", chords: ["mod+j"], unreachable: [] },
       "Firefox opens its web console on Ctrl+Shift+K.",
     ]);
   });
@@ -80,6 +81,30 @@ describe("shortcutGroups", () => {
       ["The browser keeps Ctrl+Shift+P for its tabs and windows."],
       [],
       ["F6 moves between the parts of the page."],
+    ]);
+  });
+
+  it("lists the fleet list's own keys in Agent, after the app's", () => {
+    const agent = shortcutGroups("", false, DEFAULT_BINDINGS).find((g) => g.group === "Agent");
+    expect(agent?.rows.map((r) => [r.label, r.chords])).toEqual([
+      ["Previous agent", ["mod+arrowup"]],
+      ["Next agent", ["mod+arrowdown"]],
+      ["Move down or up (or ↓ ↑)", ["j", "k"]],
+      ["Open", ["enter"]],
+      ["Rename the selected agent (in the fleet list)", ["f2"]],
+    ]);
+  });
+
+  it("keeps a list's key whatever keys.toml binds under its name", () => {
+    expect(boundRow("fleet.rename", ["mod+j"])?.chords).toEqual(["f2"]);
+  });
+
+  it("says which app action takes a list's key first", () => {
+    const groups = shortcutGroups("", false, [{ action: "goto", chords: ["f2", "j"] }]);
+    const notes = groups.flatMap((g) => g.rows).filter((r) => r.id.startsWith("fleet."));
+    expect(notes.flatMap((r) => r.unreachable)).toEqual([
+      "Go to has J too, and takes it first.",
+      "Go to has F2 too, and takes it first.",
     ]);
   });
 });
