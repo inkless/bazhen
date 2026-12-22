@@ -1,0 +1,19 @@
+import { lampOf } from "../fleet/line.ts";
+import { TerminalHead, type TerminalHeadProps } from "../terminal-head/TerminalHead.tsx";
+import { type AgentSummary, subtitleOf } from "./agent.ts";
+
+export type AgentHeadProps = { agent: AgentSummary } & Pick<TerminalHeadProps, "driven">;
+
+/** The strip over an agent's terminal: its lamp, its name, and where and as what it works. */
+export function AgentHead({ agent, driven = null }: AgentHeadProps) {
+  const { lamp, word } = lampOf(agent);
+  return (
+    <TerminalHead
+      lamp={lamp}
+      word={word}
+      name={agent.name}
+      subtitle={subtitleOf(agent)}
+      driven={driven}
+    />
+  );
+}

@@ -26,6 +26,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   /** Each time it opens, as for a body that starts afresh rather than as it was left. */
   onOpen?: () => void;
+  /** Neither opens nor confirms, as while a command is on its way. */
   isDisabled: boolean;
   /** Whether the confirm ends or discards something: then it is drawn in the danger tone. */
   destructive?: boolean;
@@ -47,7 +48,7 @@ export function ConfirmDialog({
           <Button
             slot="close"
             variant={destructive ? "danger" : "primary"}
-            isDisabled={confirmed}
+            isDisabled={confirmed || isDisabled}
             onPress={() => {
               setConfirmed(true);
               onConfirm();

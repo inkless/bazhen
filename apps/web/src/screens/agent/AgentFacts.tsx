@@ -1,0 +1,75 @@
+import { Meter } from "@bazhen/web-ui/Meter.tsx";
+import type { AgentState, HarnessId, Role } from "@bazhen/protocol/web";
+import type { ReactNode } from "react";
+import { RouteLink } from "../../shell/router.tsx";
+import { contextTone, since } from "../fleet/line.ts";
+import { harnessName, roleName } from "./agent.ts";
+import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
+
+export type AgentFactsProps = {
+  agent: {
+    name: string;
+    state: AgentState;
+    harness: HarnessId;
+    /** Null until its harness reports one. */
+    model: string | null;
+    role: Role | null;
+    /** The agent that launched it, or null when the person did. */
+    startedBy: { id: string; label: string } | null;
+    contextUsedPercent: number | null;
+    lastStartedAt: string | null;
+    cwd: string;
+  };
+  /** The clock how long it has run is counted to. */
+  now: number;
+  /** Left out for an agent that can't be renamed, as one that has ended. */
+  onRename?: RenameAgentProps["onRename"] | undefined;
+};
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+/** What there is to know of an agent, a line each. What it hasn't reported has no line. */
+export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
+  const { startedBy, contextUsedPercent: context, lastStartedAt } = agent;
+  const harness = harnessName(agent.harness);
+  return (
+    <dl className="agent-facts">
+      <Fact name="Name">
+        {onRename === undefined ? (
+          <span className="agent-name-shown">{agent.name}</span>
+        ) : (
+          <RenameAgent name={agent.name} harness={agent.harness} onRename={onRename} />
+        )}
+      </Fact>
+      <Fact name="Harness">{agent.model === null ? harness : `${harness} · ${agent.model}`}</Fact>
+      <Fact name="Role">{roleName(agent.role)}</Fact>
+      <Fact name="Started by">
+        {startedBy === null ? (
+          "You"
+        ) : (
+          <RouteLink to={{ name: "agent", id: startedBy.id }} className="agent-link">
+            {startedBy.label}
+          </RouteLink>
+        )}
+      </Fact>
+      {context !== null && (
+        <Fact name="Context">
+          <Meter value={context} tone={contextTone(context)} label="Context used" />
+        </Fact>
+      )}
+      {agent.state === "running" && lastStartedAt !== null && (
+        <Fact name="Running">{since(lastStartedAt, now)}</Fact>
+      )}
+      <Fact name="Directory">
+        <span className="agent-cwd">{agent.cwd}</span>
+      </Fact>
+    </dl>
+  );
+}
