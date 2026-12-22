@@ -50,7 +50,7 @@ describe("TaskBoard", () => {
     const { element } = board(two);
     const links = [...element.querySelectorAll("a")].map((a) => [
       a.getAttribute("href"),
-      a.textContent,
+      a.getAttribute("aria-label"),
     ]);
     expect(links).toEqual([
       ["/agents/fern-1", "Task fern, fern-1, needs you"],
@@ -105,7 +105,7 @@ describe("TaskBoard", () => {
   it("draws one project's tasks once picked, and says which it leaves out for naming none", () => {
     const { texts, pick } = board(two);
     pick("fern");
-    expect(texts(TITLE)).toEqual(["Task fern, fern-1, needs you"]);
+    expect(texts(TITLE)).toEqual(["Task fern"]);
     expect(texts(NOTE)).toEqual([
       "No task is being worked on.",
       "1 with no project is under All projects.",
@@ -117,7 +117,7 @@ describe("TaskBoard", () => {
     const { texts, pick, render } = board(two);
     pick("fern");
     render({ ...two, tasks: { ...two.tasks, held: two.tasks.held.slice(0, 1) } });
-    expect(texts(TITLE)).toEqual(["Task lark, lark-1, working", "Task free", "Task over"]);
+    expect(texts(TITLE)).toEqual(["Task lark", "Task free", "Task over"]);
   });
 
   it("names each task's project only where the board has several", () => {

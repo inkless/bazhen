@@ -76,6 +76,19 @@ describe("the shell", () => {
     ]).toEqual(["/needs-you", 0, expect.stringContaining("Needs you")]);
   });
 
+  it("links to Tasks from its rail, marking the link there as the page it is on", () => {
+    resize(1280, 800);
+    const { container } = openShell("/needs-you");
+    const current = () => container.querySelector('nav a[aria-current="page"]')?.textContent;
+    const before = current();
+    act(() => container.querySelector<HTMLElement>('nav a[href="/tasks"]')?.click());
+    expect([before, window.location.pathname, current()]).toEqual([
+      expect.stringContaining("Needs you"),
+      "/tasks",
+      "Tasks",
+    ]);
+  });
+
   it("writes a path in its route's own spelling", () => {
     openShell("/tasks/");
     expect(window.location.pathname).toBe("/tasks");
@@ -407,6 +420,12 @@ describe("the shell's keys", () => {
     expect(window.location.pathname).toBe("/needs-you");
   });
 
+  it("goes to Tasks on Mod+O", () => {
+    openShell("/needs-you");
+    chord("KeyO", "O");
+    expect(window.location.pathname).toBe("/tasks");
+  });
+
   it("hides the rail on Mod+B where it is a panel, and shows it again", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
@@ -549,7 +568,7 @@ describe("the shell's keys", () => {
     chord("KeyK", "K");
     const opened = goTo();
     chord("KeyK", "K");
-    expect([opened?.length, goTo()]).toEqual([5, null]);
+    expect([opened?.length, goTo()]).toEqual([6, null]);
   });
 
   it("opens Go to from the rail's Go to button", () => {
@@ -582,7 +601,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Move focus to the fleet", "Keyboard shortcuts"],
+      ["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts"],
     ]);
   });
 
@@ -590,7 +609,7 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks");
     chord("KeyK", "K");
-    expect(goTo()).toEqual(["Needs you", "Move focus to the fleet", "Keyboard shortcuts"]);
+    expect(goTo()).toEqual(["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts"]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {

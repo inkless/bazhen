@@ -27,6 +27,7 @@ export function goToShell(id: string, over: Partial<GoToShell> = {}): GoToShell 
 
 const ALL_ACTIONS: readonly AppAction[] = [
   "needs-you",
+  "tasks",
   "fleet.focus",
   "fleet.toggle",
   "details.toggle",

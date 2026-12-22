@@ -1,4 +1,5 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
@@ -101,9 +102,23 @@ export const CutShort = () => (
   />
 );
 
+/** Before the tasks and the fleet are read. */
+export const Loading = () => (
+  <TaskBoard now={NOW}>
+    <Skeleton label="Loading the tasks" delay={0} />
+  </TaskBoard>
+);
+
 /** The tasks read, the fleet not: every held one in progress, under what went wrong. */
 export const FleetFailed = () => (
-  <TaskBoard tasks={TASKS} now={NOW}>
-    <ErrorState message="The daemon can't send the fleet." />
+  <TaskBoard tasks={TASKS} agentsFailed now={NOW}>
+    <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
+  </TaskBoard>
+);
+
+/** The fleet read once and not since: the tasks where it last put them, and Needs you unsure. */
+export const FleetOutOfDate = () => (
+  <TaskBoard tasks={TASKS} agents={AGENTS} agentsFailed now={NOW}>
+    <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
   </TaskBoard>
 );

@@ -92,11 +92,13 @@ const section = (
 /**
  * The board's sections, in the order they are drawn, of every project. A held task needs you when
  * the lamp of an agent holding it says so. `agents` is undefined while the fleet can't be read:
- * every held task is then in progress, and which of them need you is unknown.
+ * every held task is then in progress, and which of them need you is unknown. It is unknown too
+ * once `agentsFailed`, where `agents` are only as they were last read.
  */
 export function boardSections(
   tasks: TaskLists,
   agents: readonly TaskAgent[] | undefined,
+  agentsFailed = false,
 ): readonly BoardSection[] {
   const byId = new Map(agents?.map((agent) => [agent.id, agent]));
   const held = tasks.held.map((task) => heldRow(task, byId, agents !== undefined));
@@ -104,7 +106,7 @@ export function boardSections(
   return [
     {
       ...section("needs", held.filter(needs), heldCut),
-      unknown: agents === undefined && held.length > 0,
+      unknown: (agents === undefined || agentsFailed) && held.length > 0,
     },
     section(
       "progress",
