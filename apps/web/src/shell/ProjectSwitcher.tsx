@@ -8,22 +8,18 @@ import { type Project, useProjects } from "./project.tsx";
 import { navigate, useRoute } from "./router.tsx";
 import "./project-switcher.css";
 
-const agentsOf = ({ agents }: Project) =>
-  `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`;
+const agentsWord = ({ agents }: Project) => (agents.length === 1 ? " agent" : " agents");
 
-const needing = ({ agents }: Project) => agents.filter((agent) => agent.needsYou).length;
-
-/** The project, its agents and how many need the person, in words. */
-function inWords(project: Project): string {
-  const needs = needing(project);
-  const parts = [project.name, agentsOf(project)];
-  if (needs > 0) parts.push(`${needs} ${needs === 1 ? "needs" : "need"} you`);
-  return parts.join(", ");
-}
-
+/** How many of its agents need the person, a number alone on screen and in words to a reader. */
 function Needs({ project }: { project: Project }) {
-  const needs = needing(project);
-  return needs === 0 ? null : <span className="project-needs">{needs}</span>;
+  const needs = project.agents.filter((agent) => agent.needsYou).length;
+  if (needs === 0) return null;
+  return (
+    <span className="project-needs">
+      {needs}
+      <span className="visually-hidden">{needs === 1 ? " needs you" : " need you"}</span>
+    </span>
+  );
 }
 
 export interface ProjectSwitcherProps {
@@ -61,20 +57,19 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
 
   return (
     <div className="project-switcher">
-      <Button
-        ref={button}
-        aria-label={`Project: ${inWords(current)}`}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onPress={open}
-      >
-        <span className="project-switcher-name">{current.name}</span>
-        <span className="project-switcher-count">{current.agents.length}</span>
+      <Button ref={button} aria-haspopup="dialog" aria-expanded={isOpen} onPress={open}>
+        <span className="visually-hidden">Project: </span>
+        <span className="project-switcher-name">{current.name}</span>{" "}
+        <span className="project-switcher-count">
+          {current.agents.length}
+          <span className="visually-hidden">{agentsWord(current)}</span>
+        </span>{" "}
         <Needs project={current} />
         <Icon name="chevron-down" size="sm" />
       </Button>
       <Dialog title="Switch project" isOpen={isOpen} onOpenChange={setOpen}>
         <form
+          className="project-filter"
           onSubmit={(event) => {
             event.preventDefault();
             choose(found[0]);
@@ -98,7 +93,6 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
                 <button
                   type="button"
                   className="project-row"
-                  aria-label={inWords(project)}
                   aria-current={project.id === current.id ? "true" : undefined}
                   onClick={() => choose(project)}
                 >
@@ -106,9 +100,12 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
                     {project.id === current.id && <Icon name="check" size="sm" />}
                   </span>
                   <span className="project-row-name">
-                    {project.name}
-                    <span className="project-row-agents">{agentsOf(project)}</span>
-                  </span>
+                    {project.name}{" "}
+                    <span className="project-row-agents">
+                      {project.agents.length}
+                      {agentsWord(project)}
+                    </span>
+                  </span>{" "}
                   <Needs project={project} />
                 </button>
               </li>

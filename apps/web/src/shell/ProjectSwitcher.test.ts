@@ -26,7 +26,7 @@ const FLEET: Groups = [
 
 const dialog = () => document.querySelector("[role=dialog]");
 const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
-const names = () => rows().map((row) => row.getAttribute("aria-label"));
+const names = () => rows().map((row) => row.textContent.trim());
 
 /** The switcher over `groups`, agent 2 waiting on the person, on agent 1's page, and what a person does with it. */
 function open(groups = FLEET, opensAgent = true) {
@@ -42,13 +42,13 @@ function open(groups = FLEET, opensAgent = true) {
   act(() => fake.view(1, projectsBody(groups, [2])));
   const button = () => container.querySelector<HTMLElement>("button");
   return {
-    label: () => button()?.getAttribute("aria-label"),
+    label: () => button()?.textContent.trim(),
     focused: () => document.activeElement === button(),
     press: () => act(() => button()?.click()),
     pick: (name: string) =>
       act(() =>
         rows()
-          .find((row) => row.getAttribute("aria-label")?.startsWith(name))
+          .find((row) => row.textContent.startsWith(name))
           ?.click(),
       ),
     filter: (text: string) =>
@@ -74,11 +74,11 @@ describe("the project switcher", () => {
     const { label, press } = open();
     press();
     const marked = rows().filter((row) => row.getAttribute("aria-current") === "true");
-    expect([label(), names(), marked.length, marked[0]?.getAttribute("aria-label")]).toEqual([
-      "Project: lark, 2 agents, 1 needs you",
-      ["lark, 2 agents, 1 needs you", "fern, 2 agents"],
+    expect([label(), names(), marked.length, marked[0]?.textContent.trim()]).toEqual([
+      "Project: lark 2 agents 1 needs you",
+      ["lark 2 agents 1 needs you", "fern 2 agents"],
       1,
-      "lark, 2 agents, 1 needs you",
+      "lark 2 agents 1 needs you",
     ]);
   });
 
@@ -87,7 +87,7 @@ describe("the project switcher", () => {
     press();
     pick("fern");
     expect([label(), window.location.pathname, dialog(), focused()]).toEqual([
-      "Project: fern, 2 agents",
+      "Project: fern 2 agents",
       at(3),
       null,
       true,
@@ -107,14 +107,14 @@ describe("the project switcher", () => {
     act(() => navigate({ name: "tasks" }));
     press();
     pick("fern");
-    expect([label(), window.location.pathname]).toEqual(["Project: fern, 2 agents", "/tasks"]);
+    expect([label(), window.location.pathname]).toEqual(["Project: fern 2 agents", "/tasks"]);
   });
 
   it("stays on the agent open where a pick opens none", () => {
     const { label, press, pick } = open(FLEET, false);
     press();
     pick("fern");
-    expect([label(), window.location.pathname]).toEqual(["Project: fern, 2 agents", at(1)]);
+    expect([label(), window.location.pathname]).toEqual(["Project: fern 2 agents", at(1)]);
   });
 
   it("narrows to the names that hold what is typed, in any case, and Enter picks the first", () => {
@@ -130,9 +130,9 @@ describe("the project switcher", () => {
     expect([...seen, label()]).toEqual([
       [],
       "No project matches.",
-      "Project: lark, 2 agents, 1 needs you",
-      ["fern, 2 agents"],
-      "Project: fern, 2 agents",
+      "Project: lark 2 agents 1 needs you",
+      ["fern 2 agents"],
+      "Project: fern 2 agents",
     ]);
   });
 

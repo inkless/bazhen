@@ -58,7 +58,7 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   const rail = page.getByRole("navigation", { name: "Rail" });
   const line = (id: string) => rail.locator(`[data-agent="${id}"]`);
   const switcher = page.getByRole("banner").getByRole("button", { name: /^Project: / });
-  await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${here}, `));
+  await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${here} `));
   await expect(line(first)).toBeVisible();
   await expect(line(second)).toHaveCount(0);
 
@@ -72,7 +72,7 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   await expect(line(first)).toHaveCount(0);
 
   await page.goto(appPage("/needs-you"));
-  await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${there}, 1 agent`));
+  await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${there} 1 agent$`));
   await expect(line(second)).toBeVisible();
   await page.keyboard.press("Control+Shift+ArrowDown");
   await expect(page).toHaveURL(new RegExp(`/agents/${second}$`));
@@ -92,6 +92,7 @@ test("a long project name leaves the top bar's controls in a medium window at it
     switcher.boundingBox(),
     bar.getByRole("link", { name: "Tasks", exact: true }).boundingBox(),
   ]);
+  expect(cut?.width ?? 0).toBeGreaterThan(200);
   expect((cut?.x ?? 0) + (cut?.width ?? 0)).toBeLessThanOrEqual(tasks?.x ?? 0);
 });
 

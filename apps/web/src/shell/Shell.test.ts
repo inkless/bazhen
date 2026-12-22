@@ -246,7 +246,7 @@ describe("the shell's top bar", () => {
     const { container, fake } = openShell("/settings");
     listOneAgent(fake);
     const switchers = () =>
-      [...container.querySelectorAll('[aria-label^="Project: "]')].map(
+      [...container.querySelectorAll(".project-switcher button")].map(
         (button) => button.closest(".bz-shell-top, .bz-shell-rail")?.className,
       );
     const found = [1280, 1000, 700].map((width) => {

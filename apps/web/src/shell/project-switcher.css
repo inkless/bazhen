@@ -55,6 +55,11 @@
   text-align: start;
 }
 
+/* The room the field's focus ring takes, which the dialog's scrolling body would cut. */
+.project-filter {
+  padding: calc(var(--focus-ring-width) + var(--focus-ring-offset));
+}
+
 .project-list {
   margin: var(--space-8) 0 0;
   padding: 0;
@@ -94,6 +99,7 @@
 }
 
 .project-row-mark {
+  display: flex;
   flex: none;
   inline-size: 16px;
   color: var(--color-accent);
