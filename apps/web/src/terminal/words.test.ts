@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StreamStatus } from "../client/terminal-stream.ts";
-import { drivenWords, followWords, liveWords, wellWords } from "./words.ts";
+import { WHOLE } from "./sight.ts";
+import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
 
 const attached = (over: object = {}): StreamStatus => ({
   kind: "attached",
@@ -74,6 +75,31 @@ describe("the button back to the newest output", () => {
       "Back to live ↓",
       "1 new line · Live ↓",
       "12 new lines · Live ↓",
+    ]);
+  });
+});
+
+const say = (over: object) => gridWords(attached(), GRID, { ...WHOLE, ...over });
+
+describe("the grid's size in the status row", () => {
+  it("is this window's while it drives, and nothing until the view is attached", () => {
+    expect(gridWords(attached({ driving: true }), GRID, WHOLE)).toBe("46×31 · this window");
+    expect(gridWords({ kind: "reconnecting" }, GRID, WHOLE)).toBeNull();
+  });
+
+  it("says how another view's grid is shown", () => {
+    expect([
+      say({}),
+      say({ scaled: true }),
+      say({ clipped: true }),
+      say({ scaled: true, clipped: true }),
+      say({ scaled: true, clipped: true, byHand: true }),
+    ]).toEqual([
+      "46×31",
+      "46×31 · scaled",
+      "46×31 · follows the cursor",
+      "46×31 · scaled, follows the cursor",
+      "46×31 · scaled",
     ]);
   });
 });

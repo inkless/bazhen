@@ -220,6 +220,13 @@ after the finger lifts, except under reduced motion, until the next key or touch
 scrolled back holds its place, its status row says so, and a button counts the lines that came in
 and goes back to live.
 
+A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
+to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);
+the wheel or a swipe pans it by hand, which stops that until "Follow the cursor". One smaller than
+the room sits in its middle, on a hatched ground. The room a view asks for is always measured in
+its own font, which it draws in again once it drives. A change of theme repaints a terminal in
+place, on the same stream, as a new one would give up the lease.
+
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
 was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
 launch and a respawn send the theme the page shows, and the daemon passes it to the harness:

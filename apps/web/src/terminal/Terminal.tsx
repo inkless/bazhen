@@ -8,9 +8,10 @@ import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./keymap.ts";
 import { type Session, openSession } from "./session.ts";
+import { type Sight, WHOLE } from "./sight.ts";
 import { useStreams } from "./streams.ts";
 import type { TerminalKind } from "./wheel.ts";
-import { drivenWords, followWords, liveWords, wellWords } from "./words.ts";
+import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
 import "./terminal.css";
 
 export interface TerminalProps {
@@ -31,6 +32,7 @@ interface View {
   readonly grid: GridSize | null;
   readonly notice: string | null;
   readonly follow: Follow;
+  readonly sight: Sight;
 }
 
 const OPENING: View = {
@@ -38,14 +40,12 @@ const OPENING: View = {
   grid: null,
   notice: null,
   follow: FOLLOWING,
+  sight: WHOLE,
 };
 
 /** A terminal's live screen, which fills its parent. Typing in it takes it over; looking doesn't. */
 export const Terminal = (props: TerminalProps) => (
-  <TerminalView
-    key={`${props.terminalId}:${props.generation}:${props.kind}:${props.theme}`}
-    {...props}
-  />
+  <TerminalView key={`${props.terminalId}:${props.generation}`} {...props} />
 );
 
 function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
@@ -53,6 +53,13 @@ function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
   const host = useRef<HTMLDivElement>(null);
   const session = useRef<Session>(null);
   const [view, setView] = useState(OPENING);
+  const look = useRef({ kind, theme });
+
+  // In place: opening the stream again would give up the lease and lose the scrollback.
+  useEffect(() => {
+    look.current = { kind, theme };
+    session.current?.paint(theme);
+  }, [kind, theme]);
 
   useEffect(() => {
     const element = host.current;
@@ -67,13 +74,14 @@ function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
       session.current = openSession(
         element,
         env,
-        { terminalId, kind, theme, keyMap, lateFont },
+        { terminalId, kind: () => look.current.kind, theme: look.current.theme, keyMap, lateFont },
         {
           status: (status) =>
             change(status.kind === "attached" ? { status } : { status, notice: null }),
           geometry: (grid) => change({ grid }),
           notice: (notice) => change({ notice }),
           follow: (follow) => change({ follow }),
+          sight: (sight) => change({ sight }),
         },
       );
     });
@@ -82,12 +90,13 @@ function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
       session.current?.close();
       session.current = null;
     };
-  }, [env, terminalId, kind, theme]);
+  }, [env, terminalId]);
 
-  const { status, grid, notice, follow } = view;
+  const { status, grid, notice, follow, sight } = view;
   const driven = drivenWords(status, grid);
   const words = wellWords(status);
   const place = followWords(status, follow);
+  const size = gridWords(status, grid, sight);
   return (
     <section aria-label={label} className="terminal" data-terminal={theme}>
       {head?.(driven)}
@@ -96,6 +105,7 @@ function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
         className="terminal-well"
         aria-busy={status.kind === "connecting"}
         data-away={status.kind === "reconnecting" || undefined}
+        data-watching={(status.kind === "attached" && !status.driving) || undefined}
       >
         <div ref={host} className="terminal-host" />
         {words !== null && (
@@ -129,6 +139,14 @@ function TerminalView({ terminalId, kind, theme, label, head }: TerminalProps) {
       </div>
       <div className="terminal-status" data-following={follow.following}>
         {place !== null && <p>{place}</p>}
+        <span className="terminal-size">
+          {sight.byHand && (
+            <Button preventFocusOnPress onPress={() => session.current?.followCursor()}>
+              Follow the cursor
+            </Button>
+          )}
+          {size !== null && <span>{size}</span>}
+        </span>
       </div>
     </section>
   );

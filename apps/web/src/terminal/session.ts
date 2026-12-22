@@ -21,6 +21,7 @@ import { type KeyMap, matchKey } from "./keymap.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
 import { attachScrollInput } from "./scroll-input.ts";
+import { type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { terminalTheme } from "./theme.ts";
 import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
@@ -35,7 +36,8 @@ const MIN_CELLS = 2;
 
 export interface SessionOptions {
   readonly terminalId: string;
-  readonly kind: TerminalKind;
+  /** Read at each turn of the wheel. */
+  readonly kind: () => TerminalKind;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
   readonly keyMap: KeyMap;
@@ -48,11 +50,16 @@ export interface SessionEvents {
   geometry(size: GridSize): void;
   notice(message: string): void;
   follow(now: Follow): void;
+  sight(now: Sight): void;
 }
 
 export interface Session {
   /** Scrolls to the newest output, and follows it again. */
   toLive(): void;
+  /** Pans after the cursor again. */
+  followCursor(): void;
+  /** Draws in another terminal set, on the same stream. */
+  paint(theme: TuiTheme): void;
   focus(): void;
   close(): void;
 }
@@ -65,10 +72,11 @@ export function openSession(
   events: SessionEvents,
 ): Session {
   const fontFamily = terminalFontFamily(null);
+  const font = isTouch() ? TOUCH_FONT_PX : FONT_PX;
   const term = new Xterm({
     theme: terminalTheme(theme),
     fontFamily,
-    fontSize: isTouch() ? TOUCH_FONT_PX : FONT_PX,
+    fontSize: font,
     // Bold is weight, not colour: bright white in light, or bright black in dark, is another
     // colour a program didn't ask for.
     drawBoldTextInBrightColors: false,
@@ -84,8 +92,9 @@ export function openSession(
   notAFormField(term);
   loadRenderer(term);
   swallowAnswered(term.parser);
-  const screen = host.querySelector(".xterm-screen");
-  const releaseInput = screen === null ? () => {} : keepInputAtCursor(term, screen, watchSize);
+  const screen = host.querySelector<HTMLElement>(".xterm-screen") ?? host;
+  const releaseInput = keepInputAtCursor(term, screen, watchSize);
+  const sight = attachSight(host, screen, term, font, (now) => events.sight(now));
 
   const encoder = new TextEncoder();
   const scroll = attachScrollInput(
@@ -95,14 +104,15 @@ export function openSession(
       wheelAction({
         mouseTracking: term.modes.mouseTrackingMode !== "none",
         alternate: onAlternateScreen(term),
-        kind,
+        kind: kind(),
       }),
     (bytes) => stream?.report(bytes),
+    sight,
   );
   const unfollow = watchFollow(term, (now) => events.follow(now));
 
   const measure = (): GridSize | null => {
-    const room = fit.proposeDimensions();
+    const room = sight.room() ?? fit.proposeDimensions();
     // NaN where the host has no size, under a `display: none` ancestor, say.
     if (room === undefined || !Number.isInteger(room.cols) || !Number.isInteger(room.rows)) {
       return null;
@@ -116,6 +126,9 @@ export function openSession(
   term.resize(first.cols, first.rows);
   /** Until the daemon says what size the terminal is, the grid is the size of the view's room. */
   let mirrored = false;
+  let grid: GridSize | null = null;
+  let driving = false;
+  const watch = () => sight.watch(driving ? null : grid);
 
   let stream: TerminalStream | null = null;
   let closed = false;
@@ -129,6 +142,10 @@ export function openSession(
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
       room.attached(status.kind === "attached");
+      if (status.kind === "attached") {
+        driving = status.driving;
+        watch();
+      }
       events.status(status);
     },
     // Written in turn with the output, so each applies at its own place in the stream.
@@ -140,7 +157,11 @@ export function openSession(
     output: (bytes) => term.write(bytes),
     geometry(size) {
       mirrored = true;
-      inTurn(() => term.resize(size.cols, size.rows));
+      inTurn(() => {
+        term.resize(size.cols, size.rows);
+        grid = size;
+        watch();
+      });
       events.geometry(size);
     },
     notice: (message) => events.notice(message),
@@ -185,15 +206,18 @@ export function openSession(
   );
 
   const refit = () => {
+    sight.draw();
     const size = measure();
     if (size === null) return;
     if (!mirrored) term.resize(size.cols, size.rows);
     room.measured(size);
   };
   const unwatch = watchSize(host, refit);
+  const unwatchPixels = watchPixels(host, refit);
   void lateFont?.then(() => {
     if (closed) return;
     remeasure(term, fontFamily);
+    sight.remeasure();
     refit();
   });
   const unexpose = exposeForTests(terminalId, term, () => scroll.gliding());
@@ -202,7 +226,9 @@ export function openSession(
     closed = true;
     unexpose();
     unwatch();
+    unwatchPixels();
     unfollow();
+    sight.detach();
     scroll.detach();
     room.stop();
     releaseF6();
@@ -219,6 +245,10 @@ export function openSession(
       scroll.stopGlide();
       term.scrollToBottom();
     },
+    followCursor: () => sight.followCursor(),
+    paint(next) {
+      term.options.theme = terminalTheme(next);
+    },
     focus: () => term.focus(),
     close,
   };
@@ -233,6 +263,21 @@ function remeasure(term: Xterm, family: string): void {
   term.options.fontFamily = "monospace";
   term.options.fontFamily = family;
   term.clearTextureAtlas();
+}
+
+/**
+ * Calls `changed` each time `element` covers other device pixels, as it does at its own size once
+ * the page is zoomed or its window moved to another screen. Safari can't tell: there, the view
+ * finds out the next time its size changes.
+ */
+function watchPixels(element: Element, changed: () => void): () => void {
+  const observer = new ResizeObserver(changed);
+  try {
+    observer.observe(element, { box: "device-pixel-content-box" });
+  } catch {
+    return () => {};
+  }
+  return () => observer.disconnect();
 }
 
 const isTouch = () => matchMedia("(pointer: coarse)").matches;
@@ -283,6 +328,7 @@ function exposeForTests(terminalId: string, term: Xterm, gliding: () => boolean)
     grid: () => `${term.cols}x${term.rows}`,
     top: () => buffer.active.viewportY,
     gliding,
+    font: () => term.options.fontSize,
   };
   views[terminalId] = mine;
   return () => {

@@ -72,6 +72,13 @@ export const DrivenElsewhere = () => (
   />
 );
 
+const WIDE = Array.from({ length: 30 }, (_, n) => `${n + 1} `.padEnd(119, "·")).join("\r\n");
+
+/** A grid too large at any size for a phone, so panned; shrunk to fit, or centred, on a desktop. */
+export const WatchingLarger = () => (
+  <Shown scene={{ screen: WIDE, grid: { cols: 120, rows: 30 }, drivenFrom: "Desktop" }} />
+);
+
 export const Reconnecting = () => <Shown scene={{ screen: SCREEN, after: "lost" }} />;
 
 export const Ended = () => <Shown scene={{ screen: SCREEN, after: { type: "closed" } }} />;
