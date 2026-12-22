@@ -50,12 +50,15 @@ Each part matters:
 An SSH forward carries raw TCP, so the daemon sees no forwarding header, and the connection arrives
 at its loopback from `sshd` on the daemon host. The daemon tells who calls it over HTTP by the
 processes holding the connection, and it can't read `sshd`'s, so a browser on the forward must pair
-once, through the forward, whatever `web.pairing` says.
+once, through the forward, whatever `web.pairing` says. That needs a daemon on Linux: on macOS it
+can't tell which of your processes may hold the connection, so it refuses a browser on the forward
+(`forbidden`), paired or not.
 
 On the daemon host, run `bazhen devices pair`, and enter the code it prints on the page at
 `http://127.0.0.1:7900`, opened through the forward (the web app has no form for it yet, so only a
 browser already paired gets in). The code works once, for 5 minutes. A browser paired over plain
-HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices` lists paired browsers and `bazhen devices revoke <id>` ends one.
+HTTP, as this is, stays paired while it is used at least once a day. `bazhen devices` lists paired
+browsers and `bazhen devices revoke <id>` ends one.
 
 Under the default `web.pairing = "auto"` and with no external origin (setting one makes every
 browser pair), a browser on the daemon host itself isn't asked to pair. If other users can log in to
@@ -97,3 +100,4 @@ internet, with Tailscale Funnel or otherwise: a paired browser can do anything y
 | The browser can't connect, or the connection resets | The forward isn't running, or the daemon isn't (`bazhen status` on the daemon host)                  |
 | `ssh` says the address is already in use            | Something on your machine holds that port; see the first point above                                 |
 | The page asks to pair                               | This browser isn't paired through the forward, or no longer is: pair it as above                     |
+| The daemon answers `forbidden`                      | An agent may be the caller, or the daemon can't tell, as on macOS; pairing doesn't help              |

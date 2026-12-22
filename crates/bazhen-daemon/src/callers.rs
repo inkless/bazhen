@@ -648,6 +648,16 @@ fn unplaced(why: &str) -> Response {
 pub(crate) const UNHELD: &str = "no process holding the caller's socket can be read: pair this browser \
                       through the forwarder it uses (`bazhen devices pair`)";
 
+/// `unpaired`, to a caller through a forwarder with no device paired through one, and said.
+fn unpaired(warned: &peer::Warned, upgrade: bool) -> Response {
+    warned.unpaired(UNHELD);
+    if upgrade {
+        refuse_upgrade(StatusCode::UNAUTHORIZED)
+    } else {
+        fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, UNHELD)
+    }
+}
+
 /// `guard` for the loopback HTTP listener, whose every connection carries its two addresses
 /// (`accept::Connected`): a request under `/v1`, or an upgrade, that carries none can't be
 /// identified, so it is refused rather than taken for the human's.
@@ -721,14 +731,7 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         {
             (Some(None), None)
         }
-        Identity::Unheld => {
-            warned.unpaired(UNHELD);
-            return if upgrade {
-                refuse_upgrade(StatusCode::UNAUTHORIZED)
-            } else {
-                fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, UNHELD)
-            };
-        }
+        Identity::Unheld => return unpaired(&warned, upgrade),
     };
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
