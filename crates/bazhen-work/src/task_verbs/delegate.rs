@@ -1,7 +1,6 @@
 //! `POST /v1/tasks/delegate`: part of a task an agent coordinates or leads, handed to another
 //! agent as a subtask the delegating agent owns.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Extension;
@@ -24,6 +23,7 @@ use rusqlite::OptionalExtension as _;
 use serde::Serialize;
 
 use super::{Grant, Granting, Under, answer, brief_of, check_caller, once_in, roles};
+use crate::roles::role_labels;
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
 
@@ -170,7 +170,7 @@ async fn launch_and_delegate(
         permission_mode: mode,
         session: None,
         prompt: roles.launch_prompt(Some(&req.role)),
-        labels: BTreeMap::new(),
+        labels: role_labels(&req.role).map_err(|err| Granting::Internal(err.to_owned()))?,
         by: Some(by.clone()),
         role: Some(req.role.clone()),
     };

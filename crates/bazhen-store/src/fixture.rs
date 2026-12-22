@@ -98,6 +98,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-22-agent-notes",
         "keeps_an_agents_notes_until_it_goes",
     ),
+    (
+        "2026-12-22-agent-role-labels",
+        "labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
