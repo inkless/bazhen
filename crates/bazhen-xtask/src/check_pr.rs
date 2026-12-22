@@ -14,6 +14,9 @@ use crate::gate::{Env, Host};
 /// What a pull request is compared with unless `--base` names another, as for a stacked branch.
 pub(crate) const BASE: &str = "origin/main";
 
+/// What isn't committed, untracked files too, whatever `status.showUntrackedFiles` says.
+const STATUS: [&str; 4] = ["git", "status", "--porcelain", "--untracked-files=normal"];
+
 /// The steps `scripts/check.sh` runs for `selection`, each a target and its ARGS: the TypeScript
 /// half of `check` always, as CI runs it on every pull request, its Rust half with the job
 /// `gates` stands for, and the Rust tests CI's test legs run, less those that signal processes.
@@ -30,25 +33,36 @@ fn steps(selection: &Selection) -> Vec<String> {
     steps
 }
 
-/// CI's jobs that `selection` runs and this doesn't, by the names its lines give them: their tests
-/// signal processes they didn't start, draw in a pinned container, or build on a toolchain of
-/// their own.
+/// What CI runs for `selection` and this doesn't: the jobs by the names its lines give them, the
+/// steps of the Rust jobs `steps` leaves out, and the two checks no selection gates. They signal
+/// processes they didn't start, draw in a pinned container, or need a tool or a toolchain not every
+/// machine has. The workflows that start on a path of their own aren't here.
 fn left_to_ci(selection: &Selection) -> String {
+    let runs_rust = !matches!(&selection.rust, Rust::Only(items) if items.is_empty());
+    let signalling = runs_rust.then_some("Rust tests that signal processes");
+    let gates = selection
+        .gates
+        .then_some("check-mutants-holder, test-capped-namespace");
     let lines = selection.lines();
-    let jobs: Vec<&str> = lines
+    let jobs = lines
         .lines()
         .filter_map(|line| line.split_once('='))
         .filter(|(job, runs)| !["rust", "gates"].contains(job) && !["false", "none"].contains(runs))
-        .map(|(job, _)| job)
+        .map(|(job, _)| job);
+    let left: Vec<&str> = signalling
+        .into_iter()
+        .chain(gates)
+        .chain(jobs)
+        .chain(["lint-shell, falsify"])
         .collect();
-    jobs.join(", ")
+    left.join(", ")
 }
 
 /// Runs the gates for the change from HEAD's merge base with `base`. It refuses a worktree with
 /// anything uncommitted: the selection reads commits and the gates read files, so a pass would
 /// say nothing of what a push sends. A change it can't work out runs everything, as in CI.
 pub(crate) fn run(base: &str, env: Env, host: &mut impl Host, err: &mut impl Write) -> Exit {
-    match host.output(&["git", "status", "--porcelain"], &env) {
+    match host.output(&STATUS, &env) {
         Ok(Some(dirty)) if dirty.is_empty() => {}
         Ok(Some(dirty)) => {
             let _ = write!(
@@ -71,9 +85,7 @@ pub(crate) fn run(base: &str, env: Env, host: &mut impl Host, err: &mut impl Wri
     let _ = writeln!(err, "check-pr: against {base}, {}", selection.why);
     let _ = writeln!(err, "check-pr: runs {}", steps.join(", "));
     let left = left_to_ci(&selection);
-    if !left.is_empty() {
-        let _ = writeln!(err, "check-pr: leaves to CI {left}");
-    }
+    let _ = writeln!(err, "check-pr: leaves to CI {left}");
     let argv: Vec<&str> = ["sh", "scripts/check.sh"]
         .into_iter()
         .chain(steps.iter().map(String::as_str))
@@ -152,12 +164,17 @@ mod tests {
     }
 
     #[test]
-    fn names_each_job_left_to_ci_and_none_that_ci_skips() {
+    fn names_what_ci_alone_runs_and_no_job_it_skips() {
         assert_eq!(
             left_to_ci(&Selection::full("x".to_owned())),
-            "api, e2e, gallery, fuzz"
+            "Rust tests that signal processes, check-mutants-holder, test-capped-namespace, \
+             api, e2e, gallery, fuzz, lint-shell, falsify"
         );
-        assert_eq!(left_to_ci(&selection(only(&["a"]))), "");
+        assert_eq!(
+            left_to_ci(&selection(only(&["a"]))),
+            "Rust tests that signal processes, lint-shell, falsify"
+        );
+        assert_eq!(left_to_ci(&selection(only(&[]))), "lint-shell, falsify");
     }
 
     /// A host whose git prints `status`, on a branch whose change can't be told, and whose check
@@ -181,7 +198,7 @@ mod tests {
             Ok(exited(self.code))
         }
         fn output(&mut self, argv: &[&str], _: &Env) -> io::Result<Option<String>> {
-            let status = argv == ["git", "status", "--porcelain"];
+            let status = argv == ["git", "status", "--porcelain", "--untracked-files=normal"];
             Ok(self.status.filter(|_| status).map(str::to_owned))
         }
         fn write(&mut self, _: &Path, _: &str) -> io::Result<()> {
