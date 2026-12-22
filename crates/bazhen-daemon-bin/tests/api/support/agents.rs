@@ -31,7 +31,8 @@ const LAUNCHED: Duration = Duration::from_secs(60);
 /// What Claude Code's TUI shows once it is up.
 pub(crate) const BANNER: &str = "Claude Code";
 
-/// How much of each Claude Code debug log `explanation` shows: its hook lines, then its end.
+/// How much `explanation` shows of each Claude Code debug log: its hook lines, then its end. A
+/// holder's log gets as much of its end.
 const EXPLAINED_HOOK_LINES: usize = 200;
 const EXPLAINED_TAIL_LINES: usize = 60;
 
@@ -397,6 +398,7 @@ impl Daemon {
     /// on the cursor's row was typed but never submitted.
     pub(crate) fn explanation(&self) -> String {
         let mut parts = vec![format!("---- the daemon's log\n{}", self.log())];
+        parts.extend(self.holder_logs());
         let sessions = self.claude_sessions().unwrap_or_else(|e| {
             parts.push(format!("---- no sessions read from the store: {e}"));
             Vec::new()
@@ -432,6 +434,30 @@ impl Daemon {
             ));
         }
         parts.join("\n")
+    }
+
+    /// The end of each holder's log, under its file's name.
+    fn holder_logs(&self) -> Vec<String> {
+        let mut files: Vec<PathBuf> = fs::read_dir(self.holders())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "log"))
+            .collect();
+        files.sort();
+        files
+            .iter()
+            .map(|file| {
+                let log = fs::read_to_string(file).unwrap_or_else(|e| format!("unread: {e}"));
+                let lines: Vec<&str> = log.lines().collect();
+                format!(
+                    "---- the end of the holder's log {}\n{}",
+                    file.display(),
+                    last(&lines, EXPLAINED_TAIL_LINES).join("\n")
+                )
+            })
+            .collect()
     }
 
     /// `done`'s value, or a failure that carries `explanation` after its own.
