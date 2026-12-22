@@ -76,6 +76,12 @@ they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-d
 of `make dev`, and `make test-api` for what CI's api job runs: that suite, then the api tests of
 shell integration.
 
+The e2e and gallery suites take Playwright's arguments after a `--`, to run one spec or test with
+no config edited: `make test-real ARGS='e2e -- tasks.spec.ts'`, `make test-real ARGS='e2e -- -g "a
+test name"'`, `make test-real ARGS='gallery -- -g "a story"'`. test-real's own options go before
+the `--`. With both suites named each gets the same arguments, and other suites named beside them
+run whole. A filter that matches no test fails the run.
+
 The image's fish is 4.0.2 and CI's runner has fish 3.7.0, so `make test-real ARGS='api --fish 3'`
 runs the whole api suite with the image's other fish, a 3.7.0 built beside it, first on the PATH,
 to repeat a failure only fish 3 has. It prints that fish's version first and stops if it isn't

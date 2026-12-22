@@ -284,7 +284,7 @@ test-soak: ## A clean smoke soak that must pass and a faulty one that must fail:
 	exec scripts/xtask.sh capped --memory 8G --time 60m -- target/release/bazhen-soak smoke $(value ARGS)
 
 .PHONY: test-real
-test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...]'
+test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...] [-- <playwright args>]'
 	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)
 
 # CI builds the image's stages with the same build arguments a run would.

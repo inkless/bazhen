@@ -183,7 +183,7 @@ const FALSIFY: (&str, &str) = (
 
 #[test]
 fn prints_the_docker_commands_a_run_would_start() {
-    let cases: [(Case, &[(&str, &str)]); 6] = [
+    let cases: [(Case, &[(&str, &str)]); 7] = [
         (
             (&["--dry-run"], &[], &[]),
             &[
@@ -240,6 +240,28 @@ fn prints_the_docker_commands_a_run_would_start() {
                 r"make test-mutants-holder 'ARGS=--group rest --only '\''^a\.rs:(?:10|12):'\'''",
             )],
         ),
+        (
+            (
+                &[
+                    "e2e",
+                    "gallery",
+                    "--dry-run",
+                    "--",
+                    "tasks.spec.ts",
+                    "-g",
+                    "a b",
+                ],
+                &[],
+                &[],
+            ),
+            &[
+                ("e2e", r"make test-e2e 'ARGS=tasks.spec.ts -g '\''a b'\'''"),
+                (
+                    "gallery",
+                    r"make test-gallery-in-renderer 'ARGS=tasks.spec.ts -g '\''a b'\'''",
+                ),
+            ],
+        ),
     ];
     for (case, suites) in cases {
         let (code, out, err) = ran(&case).unwrap();
@@ -262,7 +284,7 @@ const UNPINNED: &str =
 fn refuses_bad_command_lines_and_settings_before_anything_is_built_and_says_why() {
     const NO_MANAGER: Set = &[("package.json", "{}")];
     const NO_PLAYWRIGHT: Set = &[("tests/e2e/package.json", r#"{"devDependencies":{}}"#)];
-    let cases: [(Case, &str); 17] = [
+    let cases: [(Case, &str); 19] = [
         (
             (&["api", "lint", "--dry-run"], &[], &[]),
             "test-real: unknown suite lint; usage: ",
@@ -328,6 +350,14 @@ fn refuses_bad_command_lines_and_settings_before_anything_is_built_and_says_why(
         (
             (&["api", "--dry-run"], &[], &[("BZ_TEST_MEMORY", "0.5")]),
             "test-real: BZ_TEST_MEMORY must be a number of GiB, at least 1, got \"0.5\"\n",
+        ),
+        (
+            (&["api", "--dry-run", "--", "x"], &[], &[]),
+            "test-real: -- goes with the e2e and gallery suites, so name one of them; ",
+        ),
+        (
+            (&["e2e", "--dry-run", "--"], &[], &[]),
+            "test-real: -- takes Playwright's arguments, at least one and none holding a line break\n",
         ),
         ((&["api", "--dry-run"], NO_MANAGER, &[]), UNPINNED),
         ((&["api", "--dry-run"], NO_PLAYWRIGHT, &[]), UNPINNED),
