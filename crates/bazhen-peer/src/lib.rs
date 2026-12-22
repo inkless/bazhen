@@ -68,6 +68,24 @@ pub struct Peer {
     pub names: Vec<String>,
 }
 
+impl Peer {
+    /// A caller at `pid` leading its own session, under `ancestors`, unnamed, with nothing of a
+    /// harness's on its line: a process outside every agent's terminal, as a test makes one.
+    #[must_use]
+    pub fn unmarked(pid: Pid, ancestors: Vec<Pid>) -> Self {
+        let names = vec![String::new(); ancestors.len()];
+        Self {
+            pid,
+            session: Some(pid),
+            codex_server: None,
+            codex_server_session: None,
+            environment_withheld: false,
+            ancestors,
+            names,
+        }
+    }
+}
+
 /// One line of decimals: the pid, the session or 0, the Codex app-server or 0, the app-server's
 /// session or 0, 1 when the caller's environment was withheld or else 0, then each ancestor. A
 /// daemon of another build would read these fields as other ones, the flag as an ancestor's pid;

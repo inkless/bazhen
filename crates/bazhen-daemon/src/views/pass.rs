@@ -179,16 +179,21 @@ mod tests {
     use std::time::Duration;
 
     use axum::extract::ws::Message;
-    use bazhen_protocol::views::{JsonObject, ViewBody};
+    use bazhen_protocol::views::{AGENT, JsonObject, KEYS, SHELL, ViewBody};
     use bazhen_store::{Reads, Store, ViewerClass};
     use serde_json::json;
     use tokio::sync::watch;
     use tokio::time::Instant;
     use tokio_util::sync::CancellationToken;
 
-    use super::{Schedule, follow, once};
+    use super::{Schedule, follow, once, pass};
+    use crate::agents::tests::{Fixture, request, stubbed};
+    use crate::redaction::hides_the_secret;
     use crate::routes::{Shared, Stop};
+    use crate::shells::tests::Said;
+    use crate::testing::stub_harness::{StubHarness, pull};
     use crate::testing::{TempDir, paused, runtime};
+    use crate::views::hub::Peer;
     use crate::views::{BuildError, Inputs, Nudge, Spec, Views};
 
     /// A builder whose thread ends as it builds.
@@ -503,5 +508,208 @@ mod tests {
             nudge.nudge();
         }));
         assert_eq!(at, [1_000, 30_000, 60_000]);
+    }
+
+    /// What `one`'s rows hold beside what its launch wrote, each `s3cret`: its name, project and
+    /// folder, what it asks, what it said to `two`, and a shell linked to it, by name, folders,
+    /// foreground and last command.
+    fn secrets(one: &str, two: &str) -> String {
+        format!(
+            "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT id, '2026-12-21T00:00:00.000Z', 'x', 'x', 'x', 'system', '{{}}' FROM host;
+             UPDATE agent_sessions SET name = 's3cret', project = 's3cret', cwd = '/s3cret'
+               WHERE id = '{one}';
+             INSERT INTO attention_items (id, agent_session_id, state, summary, main_agent,
+               created_event_id, updated_event_id)
+               SELECT 'attn_01900000000070008000000000000001', '{one}', 'open', 's3cret', 1,
+                 max(id), max(id) FROM events;
+             INSERT INTO observed_messages (id, from_agent_id, to_agent_id, summary, accepted,
+               tool_use_id, created_event_id)
+               SELECT 'obs_01900000000070008000000000000001', '{one}', '{two}', 's3cret', 1,
+                 's3cret', max(id) FROM events;
+             INSERT INTO terminals (id, host_id, environment_id, state, generation, runtime,
+               locator, kind, cwd, current_cwd, name, foreground, last_command, linked_agent_id,
+               created_event_id, updated_event_id)
+               SELECT 'term_01900000000070008000000000000001', h.id, a.environment_id, 'running',
+                 0, 'tmux', '{{}}', 'shell', '/s3cret', '/s3cret/in', 's3cret',
+                 '{{\"command\":\"s3cret\",\"since\":\"2026-12-21T00:00:00.000Z\"}}', 's3cret', a.id,
+                 (SELECT max(id) FROM events), (SELECT max(id) FROM events)
+               FROM host h JOIN agent_sessions a ON a.id = '{one}';"
+        )
+    }
+
+    /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`; the inputs a pass
+    /// reads them through, and the first.
+    async fn secret_agents(f: &Fixture) -> (Arc<Inputs>, String) {
+        let one = f.launch(request("k-1")).await.unwrap().agent_id;
+        let two = f.launch(request("k-2")).await.unwrap().agent_id;
+        let sql = secrets(one.as_str(), two.as_str());
+        f.store
+            .run(move |store| store.write(|w| w.connection().execute_batch(&sql)))
+            .await
+            .unwrap()
+            .unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()))
+            .with_agents(Arc::clone(&f.agents));
+        (Arc::new(Inputs::of(&shared)), one.as_str().to_owned())
+    }
+
+    /// The shell `secrets` seeds, linked to the first agent.
+    const SHELL_ID: &str = "term_01900000000070008000000000000001";
+
+    /// The views that show no row of an agent's or a shell's, so hold none of `secrets`.
+    const ROWLESS: [&str; 1] = [KEYS];
+
+    /// Each view `views` serves, opened by the owner as `peer` from sub 1 in the order
+    /// `Views::names` gives, `agent`'s page and the seeded shell's for the views that name one:
+    /// the names, each opened on the sub of its place.
+    fn open_all(views: &Views, peer: &Peer, agent: &str) -> Vec<&'static str> {
+        let names = views.names();
+        for (sub, name) in (1..).zip(&names) {
+            let id = match *name {
+                AGENT => Some(agent),
+                SHELL => Some(SHELL_ID),
+                _ => None,
+            };
+            let args = JsonObject::from_iter(id.map(|id| ("id".to_owned(), json!(id))));
+            views.open(peer, ViewerClass::Owner, (sub, 7), name, &args);
+        }
+        names
+    }
+
+    /// Whether each frame `peer` was sent holds `s3cret`, by its sub and its type.
+    fn holding(frames: &[crate::views::hub::Frame]) -> Vec<(u64, String, bool)> {
+        let mut held: Vec<(u64, String, bool)> = frames
+            .iter()
+            .map(|frame| {
+                let Message::Text(text) = &frame.message else {
+                    panic!("not a view's frame: {frame:?}")
+                };
+                let read: serde_json::Value = serde_json::from_str(text).unwrap();
+                (
+                    read["sub"].as_u64().unwrap(),
+                    read["type"].as_str().unwrap().to_owned(),
+                    text.contains("s3cret"),
+                )
+            })
+            .collect();
+        held.sort();
+        held
+    }
+
+    #[test]
+    fn no_view_shows_what_its_rows_hold() {
+        let f = stubbed(&StubHarness::new(pull()));
+        runtime().block_on(async {
+            let (inputs, one) = secret_agents(&f).await;
+            let views = Views::default();
+            let peer = views.join();
+            let names = open_all(&views, &peer, &one);
+            let reader = f.store.reader().unwrap();
+            let (_, built) = pass(&reader, &inputs, views.jobs()).unwrap();
+            let bodies: Vec<ViewBody> = built
+                .iter()
+                .filter_map(|(_, _, body)| body.as_ref().ok().cloned())
+                .collect();
+            let renamed = bodies
+                .iter()
+                .map(|body| {
+                    let text = serde_json::to_string(body).unwrap();
+                    serde_json::from_str(&text.replace("s3cret", "s3cret again")).unwrap()
+                })
+                .collect::<Vec<ViewBody>>();
+            let ops: Vec<_> = bodies
+                .iter()
+                .zip(&renamed)
+                .map(|(old, new)| bazhen_protocol::views::diff(old, new))
+                .collect();
+            hides_the_secret(&built, &["shellCount", "observedCount", "\"live\": 1", "\"shell\""]);
+            hides_the_secret(&ops, &["Put"]);
+            let mut kept = None;
+            once(&views, views.jobs(), &f.store, &inputs, &mut kept).await;
+            f.store
+                .run(|store| {
+                    store.write(|w| {
+                        w.connection().execute_batch(
+                            "UPDATE terminals SET name = 's3cret again'
+                               WHERE id = 'term_01900000000070008000000000000001';
+                             UPDATE attention_items SET summary = 's3cret again';
+                             UPDATE agent_sessions SET name = 's3cret again' WHERE name = 's3cret';",
+                        )
+                    })
+                })
+                .await
+                .unwrap()
+                .unwrap();
+            once(&views, views.jobs(), &f.store, &inputs, &mut kept).await;
+            hides_the_secret(&peer, &["queued: "]);
+            hides_the_secret(&views, &["agents", "shells", "built: true"]);
+            let frames = peer.outbox.drain();
+            hides_the_secret(&frames, &["Text("]);
+            let expected: Vec<(u64, String, bool)> = (1..)
+                .zip(&names)
+                .flat_map(|(sub, name)| {
+                    let rowless = ROWLESS.contains(name);
+                    let sent: &[&str] = if rowless { &["view"] } else { &["changes", "view"] };
+                    sent.iter()
+                        .map(move |sent| (sub, (*sent).to_owned(), !rowless))
+                })
+                .collect();
+            assert_eq!(
+                (bodies.len(), holding(&frames)),
+                (names.len(), expected),
+                "{names:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn a_pass_of_every_view_logs_nothing_its_rows_hold() {
+        let said = Said::default();
+        let _logging = said.logging_everything();
+        let f = stubbed(&StubHarness::new(pull()));
+        runtime().block_on(async {
+            let (inputs, one) = secret_agents(&f).await;
+            let views = Views::default();
+            let peer = views.join();
+            let names = open_all(&views, &peer, &one);
+            let unknown = JsonObject::from_iter([(
+                "id".to_owned(),
+                json!("agent_0190a1b2c3d47abc8def0123456789a1"),
+            )]);
+            let past = u32::try_from(names.len()).unwrap() + 1;
+            views.open(&peer, ViewerClass::Owner, (past, 7), AGENT, &unknown);
+            // The log hears only this thread, and `once` builds on a thread of its own: this
+            // pass is what hears what the builders log, so it must stay.
+            let reader = f.store.reader().unwrap();
+            let (_, built) = pass(&reader, &inputs, views.jobs()).unwrap();
+            let refused = built
+                .iter()
+                .filter(|(_, _, body)| matches!(body, Err(BuildError::NotFound)))
+                .count();
+            for made in built {
+                let (at, job, body) = made;
+                views.offer(job.made(at, body));
+            }
+            once(&views, views.jobs(), &f.store, &inputs, &mut None).await;
+            let shown = holding(&peer.outbox.drain());
+            let said = said.text();
+            assert_eq!(
+                (
+                    refused,
+                    shown.iter().filter(|(_, _, held)| *held).count(),
+                    said.contains("views passed"),
+                    said.contains("s3cret"),
+                ),
+                (
+                    1,
+                    names.iter().filter(|name| !ROWLESS.contains(name)).count(),
+                    true,
+                    false
+                ),
+                "{said}"
+            );
+        });
     }
 }

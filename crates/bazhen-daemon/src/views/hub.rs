@@ -423,6 +423,15 @@ impl Views {
         Ok(())
     }
 
+    /// The name of each view this daemon serves: the core's, then its layers'.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn names(&self) -> Vec<&'static str> {
+        CORE.iter()
+            .chain(&self.layers)
+            .map(|spec| spec.name)
+            .collect()
+    }
+
     /// The view named `name`, if this daemon serves one.
     pub(crate) fn spec(&self, name: &str) -> Option<Spec> {
         CORE.iter()

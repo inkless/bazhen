@@ -534,7 +534,7 @@ const PROBES: Probes<'static> = Probes {
 };
 
 /// No session holds a Codex app-server, and the daemon's line holds no process of a caller's.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(crate) const UNPROBED: Probes<'static> = Probes {
     served: &|_| Ok(false),
     daemon_line: &|| Ok(Vec::new()),
@@ -614,7 +614,7 @@ impl Peers {
     }
 
     /// These, reading beyond a caller's own line with `probes`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn with_probes(self, probes: Probes<'static>) -> Self {
         Self { probes, ..self }
     }
