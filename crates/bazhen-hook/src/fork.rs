@@ -21,6 +21,8 @@ use std::io;
 use rustix::process::{Pid, setpgid};
 use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout};
 
+use crate::trace::step;
+
 /// Which side of the fork a caller is on.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Forked {
@@ -39,7 +41,9 @@ pub(crate) enum Forked {
 /// forked, when another thread runs or the count can't be read, or the fork fails: None is only
 /// ever the process the shell ran. A copy that can't leave the group or the shell's stdio exits.
 pub(crate) fn detach() -> Option<Forked> {
-    if threads().ok()? != 1 {
+    let threads = threads();
+    step(format_args!("threads: {threads:?}"));
+    if threads.ok()? != 1 {
         return None;
     }
     // SAFETY: fork's child may run anything, allocation included, only where no lock it inherits
@@ -49,8 +53,14 @@ pub(crate) fn detach() -> Option<Forked> {
     let pid = unsafe { libc::fork() };
     match pid {
         0 => match on_its_own() {
-            Ok(()) => Some(Forked::Child),
-            Err(_) => exit_now(0),
+            Ok(()) => {
+                step("the copy left the shell");
+                Some(Forked::Child)
+            }
+            Err(err) => {
+                step(format_args!("the copy can't leave the shell: {err}"));
+                exit_now(0)
+            }
         },
         pid if pid > 0 => {
             // Set from both sides, so the copy is out of the shell's group before the parent
@@ -58,9 +68,13 @@ pub(crate) fn detach() -> Option<Forked> {
             // reaches it. The copy's own call is the one whose failure ends it, so the parent's
             // is ignored: EACCES or ESRCH only say the copy got there first or has already gone.
             let _ = Pid::from_raw(pid).map(|copy| setpgid(Some(copy), Some(copy)));
+            step(format_args!("forked {pid}"));
             Some(Forked::Parent)
         }
-        _ => None,
+        _ => {
+            step(format_args!("no fork: {}", io::Error::last_os_error()));
+            None
+        }
     }
 }
 

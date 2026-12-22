@@ -1802,11 +1802,10 @@ mod tests {
                 } else {
                     format!("{kind}rc")
                 });
-                let rc = if kind == "bash" {
-                    format!("{rc}\n{}", tracing_bash(dir))
-                } else {
-                    rc.to_owned()
-                };
+                let mut rc = format!("{rc}\n{}", tracing_hook(dir, kind));
+                if kind == "bash" {
+                    rc = format!("{rc}\n{}", tracing_bash(dir));
+                }
                 std::fs::write(&file, format!("{rc}\n")).unwrap();
                 if kind == "zsh" {
                     std::fs::write(rcs.join(".zshenv"), "unsetopt GLOBAL_RCS\n").unwrap();
@@ -1845,6 +1844,38 @@ mod tests {
                 script.to_string_lossy().into_owned()
             }
 
+            /// What each test shell's rc runs after the integration's line: the hook writes each step
+            /// it reaches to `dir`'s `hook-<terminal>`, and the shell how each run of it ended, which
+            /// the integration ignores. The integration has checked `BAZHEN_HOOK` by then, so it can
+            /// name a function.
+            fn tracing_hook(dir: &Path, kind: &str) -> String {
+                let dir = dir.display();
+                if kind == "fish" {
+                    return format!(
+                        "set -gx BAZHEN_TEST_HOOK_TRACE '{dir}/hook-'$BAZHEN_TERMINAL_ID\n\
+                         set -g __bazhen_real_hook $BAZHEN_HOOK\n\
+                         function __bazhen_traced_hook\n\
+                         $__bazhen_real_hook $argv\n\
+                         set -l ended $status\n\
+                         echo \"shell: $argv[1] ended $ended\" >>$BAZHEN_TEST_HOOK_TRACE\n\
+                         return $ended\n\
+                         end\n\
+                         set -g BAZHEN_HOOK __bazhen_traced_hook"
+                    );
+                }
+                format!(
+                    "export BAZHEN_TEST_HOOK_TRACE='{dir}/hook-'\"$BAZHEN_TERMINAL_ID\"\n\
+                     __bazhen_real_hook=$BAZHEN_HOOK\n\
+                     __bazhen_traced_hook() {{\n\
+                     \"$__bazhen_real_hook\" \"$@\"\n\
+                     local ended=$?\n\
+                     echo \"shell: $1 ended $ended\" >>\"$BAZHEN_TEST_HOOK_TRACE\"\n\
+                     return $ended\n\
+                     }}\n\
+                     BAZHEN_HOOK=__bazhen_traced_hook"
+                )
+            }
+
             /// What a test's bash rc ends with: from there on, each command the shell runs goes to
             /// `dir`'s `trace-<terminal>` with when it ran, where a kept line that never came is
             /// told apart by what the shell did: whether its integration ran the hook, and how long
@@ -1859,21 +1890,62 @@ mod tests {
                 )
             }
 
-            /// The end of the trace `tracing_bash` writes for the shell `id` under `dir`.
-            fn trace_tail(dir: &Path, id: &str) -> String {
-                let path = dir.join(format!("trace-{id}"));
+            /// The end of `<of>-<id>` under `dir`: `hook`, which `tracing_hook` writes for the shell
+            /// `id`, or `trace`, which `tracing_bash` does.
+            fn trace_tail(dir: &Path, of: &str, id: &str) -> String {
+                let path = dir.join(format!("{of}-{id}"));
                 match std::fs::read_to_string(&path) {
                     Ok(trace) => {
                         let lines: Vec<&str> = trace.lines().collect();
                         let tail = lines[lines.len().saturating_sub(60)..].join("\n");
-                        format!("the shell's trace ended:\n{tail}")
+                        format!("{of}-{id} ended:\n{tail}")
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        format!(
-                            "there is no trace-{id}: the shell isn't bash, or its rc never reached its end"
-                        )
+                        format!("there is no {of}-{id}")
                     }
-                    Err(e) => format!("the shell's trace can't be read: {e}"),
+                    Err(e) => format!("{of}-{id} can't be read: {e}"),
+                }
+            }
+
+            /// What the daemon answered on its socket: each request's method, path and status, and
+            /// what a refusal said, never what the request held.
+            #[derive(Clone, Default)]
+            struct Answers(Arc<std::sync::Mutex<Vec<String>>>);
+
+            impl Answers {
+                /// `router`, each answer added here: outside its guard, so refusals are too.
+                fn of(&self, router: axum::Router) -> axum::Router {
+                    let answers = self.clone();
+                    router.layer(axum::middleware::from_fn(
+                        move |request: axum::extract::Request, next: axum::middleware::Next| {
+                            let answers = answers.clone();
+                            async move {
+                                let asked =
+                                    format!("{} {}", request.method(), request.uri().path());
+                                answers.add(format!("{asked}: arrived"));
+                                let (head, body) = next.run(request).await.into_parts();
+                                let status = head.status;
+                                if status.is_success() {
+                                    answers.add(format!("{asked}: {status}"));
+                                    return axum::response::Response::from_parts(head, body);
+                                }
+                                let said = axum::body::to_bytes(body, 1 << 20).await.unwrap();
+                                answers.add(format!(
+                                    "{asked}: {status} {}",
+                                    String::from_utf8_lossy(&said)
+                                ));
+                                axum::response::Response::from_parts(head, said.into())
+                            }
+                        },
+                    ))
+                }
+
+                fn add(&self, answer: String) {
+                    self.0.lock().unwrap().push(answer);
+                }
+
+                fn text(&self) -> String {
+                    self.0.lock().unwrap().join("\n")
                 }
             }
 
@@ -1889,6 +1961,7 @@ mod tests {
                 shell: String,
                 db: PathBuf,
                 said: Said,
+                answers: Answers,
             }
 
             impl Daemon {
@@ -1951,6 +2024,7 @@ mod tests {
                         shell: shell.to_owned(),
                         db,
                         said: said.clone(),
+                        answers: Answers::default(),
                     };
                     daemon.serve();
                     daemon
@@ -1970,7 +2044,7 @@ mod tests {
                     };
                     self.tracker.spawn(crate::accept::serve_on(
                         listener,
-                        crate::routes::socket_router(shared),
+                        self.answers.of(crate::routes::socket_router(shared)),
                         crate::accept::SOCKET,
                         self.stop.clone(),
                         self.tracker.clone(),
@@ -2153,11 +2227,14 @@ mod tests {
                                     }
                                 };
                             panic!(
-                                "kept {:?}, not {line:?}\nthe row: {}\nthe screen shows:\n\
-                                 {screen}\n{}\n{}",
+                                "kept {:?}, not {line:?}\nthe shell: {id}, by {}\nthe row: {}\n\
+                                 the screen shows:\n{screen}\n{}\nthe daemon answered:\n{}\n{}\n{}",
                                 self.kept(id),
+                                self.shell,
                                 self.row_of(id),
-                                trace_tail(&self.root, id),
+                                trace_tail(&self.root, "hook", id),
+                                self.answers.text(),
+                                trace_tail(&self.root, "trace", id),
                                 self.said_tail(),
                             );
                         }

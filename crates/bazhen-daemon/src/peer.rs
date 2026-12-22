@@ -104,6 +104,9 @@ fn found_itself(read: PeerRead, itself: u32) -> HttpCallers {
 pub(crate) struct PeerSocket {
     end: End,
     accepted: u64,
+    /// The process the kernel named as a Unix socket's peer as it was accepted, for the log alone:
+    /// it is named even where the peer can't be read.
+    named: Option<Pid>,
 }
 
 /// When a Unix socket's connection was accepted, in epoch microseconds, and, where the kernel's
@@ -140,6 +143,11 @@ fn accepted_now() -> u64 {
 }
 
 impl PeerSocket {
+    /// The process the kernel named at accept, for the log alone: never who the caller is.
+    pub(crate) fn named(&self) -> Option<Pid> {
+        self.named
+    }
+
     /// `socket`, accepted now, before any request on it is read: where the kernel's name for its
     /// peer can be another process than the one that connected, the one it names now is pinned,
     /// and each request read as that one, or refused when it can't be read now.
@@ -162,6 +170,7 @@ impl PeerSocket {
                 (_, Err(refused)) => End::Unreadable(refused.to_string()),
             },
             accepted,
+            named: bazhen_pid::peer_pid(socket).ok(),
         }
     }
 
@@ -176,6 +185,7 @@ impl PeerSocket {
         Self {
             end: End::Retry(BACKLOGGED.to_owned()),
             accepted: accepted_now(),
+            named: bazhen_pid::peer_pid(socket).ok(),
         }
     }
 
@@ -208,6 +218,7 @@ impl PeerSocket {
                 (_, _, Err(refused)) => End::Unreadable(refused.to_string()),
             },
             accepted: accepted_now(),
+            named: None,
         }
     }
 }
@@ -510,7 +521,7 @@ pub(crate) struct Peers {
     deadline: Duration,
     read: Arc<ReadFn>,
     tcp: Arc<Tcp>,
-    warned: Arc<Warned>,
+    warned: Warned,
     probes: Probes<'static>,
 }
 
@@ -584,7 +595,7 @@ impl Peers {
             tcp_turns: Arc::new(Semaphore::new(MAX_READING)),
             deadline,
             read: Arc::new(read),
-            warned: Arc::new(Warned::default()),
+            warned: Warned::default(),
             probes: PROBES,
             #[cfg(target_os = "linux")]
             tcp: Arc::new(Tcp::new(
@@ -604,8 +615,8 @@ impl Peers {
     }
 
     /// The warns about the callers these read, which they share with every copy of them.
-    pub(crate) fn warned(&self) -> Arc<Warned> {
-        Arc::clone(&self.warned)
+    pub(crate) fn warned(&self) -> Warned {
+        self.warned.clone()
     }
 
     /// What reads beyond a caller's own line.
@@ -1015,6 +1026,14 @@ enum Kind {
     Unheld,
     NoHolder,
     HoldersDiffer,
+    /// A process that was read, yet can't be placed as anyone's.
+    Unplaced,
+    /// What the caller presented isn't its own.
+    Credentials,
+    /// An agent on what isn't open to agents.
+    Closed,
+    /// A caller through a forwarder, with no device paired through it.
+    Unpaired,
     /// A caller identified through the writer's connection, as no reader could open the store.
     Unopened,
 }
@@ -1023,10 +1042,13 @@ enum Kind {
 /// `every`, with how many it withheld since. A caller can be refused on every request it makes, and
 /// the log would grow by a line each. Nothing flushes a count when callers stop, so the last of a
 /// burst can go unsaid until its kind comes again.
+#[derive(Clone)]
 pub(crate) struct Warned {
     every: Duration,
     now: Arc<dyn Fn() -> Instant + Send + Sync>,
-    kinds: Mutex<HashMap<Kind, Slot>>,
+    kinds: Arc<Mutex<HashMap<Kind, Slot>>>,
+    /// The pids of the caller warned about, where a request's own copy knows them.
+    caller: Option<String>,
 }
 
 struct Slot {
@@ -1045,7 +1067,26 @@ impl Warned {
         Self {
             every,
             now: Arc::new(now),
-            kinds: Mutex::new(HashMap::new()),
+            kinds: Arc::default(),
+            caller: None,
+        }
+    }
+
+    /// These, each warn naming the caller's process: each one `read` found, else `named`.
+    pub(crate) fn about(&self, read: Option<&PeerRead>, named: Option<Pid>) -> Self {
+        let pids: Vec<String> = match read {
+            Some(PeerRead::Read(peer)) => vec![peer.pid],
+            Some(PeerRead::Held(peers)) if !peers.is_empty() => {
+                peers.iter().map(|peer| peer.pid).collect()
+            }
+            _ => named.into_iter().collect(),
+        }
+        .into_iter()
+        .map(|pid| pid.as_raw_pid().to_string())
+        .collect();
+        Self {
+            caller: (!pids.is_empty()).then(|| format!(" (the caller: pid {})", pids.join(", "))),
+            ..self.clone()
         }
     }
 
@@ -1073,13 +1114,44 @@ impl Warned {
     }
 
     fn warn(&self, kind: Kind, message: &str) {
+        let caller = self.caller.as_deref().unwrap_or_default();
         match self.due(kind) {
             None => {}
-            Some(0) => tracing::warn!("{message}"),
+            Some(0) => tracing::warn!("{message}{caller}"),
             Some(withheld) => {
-                tracing::warn!("{message} ({withheld} more like it since the last one logged)");
+                tracing::warn!(
+                    "{message}{caller} ({withheld} more like it since the last one logged)"
+                );
             }
         }
+    }
+
+    /// Says a caller was refused for `why`, what it presented not being its own.
+    pub(crate) fn credentials(&self, why: &str) {
+        self.warn(Kind::Credentials, &format!("refused a caller: {why}"));
+    }
+
+    /// Says an agent was refused what isn't open to it, for `why`.
+    pub(crate) fn closed(&self, why: &str) {
+        self.warn(Kind::Closed, &format!("refused a caller: {why}"));
+    }
+
+    /// Says a caller through a forwarder was refused for `why`.
+    pub(crate) fn unpaired(&self, why: &str) {
+        self.warn(Kind::Unpaired, &format!("refused a caller: {why}"));
+    }
+
+    /// Says a caller was refused as its connection named no two ends, for `why`.
+    pub(crate) fn unconnected(&self, why: &str) {
+        self.warn(Kind::Unread, &format!("refused a caller: {why}"));
+    }
+
+    /// `reading`, said where it refuses.
+    fn placed(&self, reading: Reading) -> Reading {
+        if let Reading::Refused(why) = &reading {
+            self.warn(Kind::Unplaced, &format!("refused a caller: {why}"));
+        }
+        reading
     }
 
     /// Says a caller was identified through the writer's connection, as no reader could open the
@@ -1128,7 +1200,7 @@ pub(crate) fn reading<E>(
             );
             Reading::Late
         }
-        PeerRead::Read(peer) => reading_of(&peer, &terminals()?, probes),
+        PeerRead::Read(peer) => warned.placed(reading_of(&peer, &terminals()?, probes)),
         PeerRead::Held(peers) => held(&peers, warned, &terminals()?, probes),
         PeerRead::Unheld(peers) => unheld(&peers, warned, &terminals()?, probes),
     })
@@ -1185,7 +1257,7 @@ fn held(peers: &[Peer], warned: &Warned, terminals: &TerminalPids, probes: Probe
     };
     match readings.next() {
         None => refused(Kind::NoHolder, "no process holds the caller's socket"),
-        Some(first) if readings.all(|other| other.is_as(&first)) => first,
+        Some(first) if readings.all(|other| other.is_as(&first)) => warned.placed(first),
         Some(_) => refused(
             Kind::HoldersDiffer,
             "the processes holding the caller's socket read as different callers",
@@ -1942,6 +2014,38 @@ mod tests {
             1
         );
         assert_eq!(said.times("more like it"), 0);
+    }
+
+    #[test]
+    fn names_the_caller_s_process_in_each_refusal_it_logs_where_one_is_known() {
+        let said = crate::shells::tests::Said::default();
+        let _logging = said.logging();
+        let in_no_terminal = chain(15, 15, &[10, 1]);
+        for (read, named) in [
+            (PeerRead::Unread("why".into()), Some(4242)),
+            (PeerRead::Read(in_no_terminal.clone()), Some(4242)),
+            (PeerRead::Held(vec![in_no_terminal.clone()]), None),
+            (PeerRead::Unread("why".into()), None),
+        ] {
+            let warned = Warned::default().about(Some(&read), named.and_then(Pid::from_raw));
+            reading(read, &warned, UNPROBED, || Ok::<_, ()>(terminals())).unwrap();
+        }
+        let lines: Vec<String> = said
+            .text()
+            .lines()
+            .map(|line| line.split_once("refused a caller: ").unwrap().1.to_owned())
+            .collect();
+        let unplaced = "the caller runs under Bazhen's runtime, in no terminal";
+        assert_eq!(
+            lines,
+            [
+                "the caller's process can't be read for sure: why (the caller: pid 4242)"
+                    .to_owned(),
+                format!("{unplaced} (the caller: pid 15)"),
+                format!("{unplaced} (the caller: pid 15)"),
+                "the caller's process can't be read for sure: why".to_owned(),
+            ]
+        );
     }
 
     #[test]
@@ -2771,6 +2875,7 @@ mod tests {
         let unkept = PeerSocket {
             end: End::Unreadable("no descriptor".to_owned()),
             accepted: 0,
+            named: None,
         };
         runtime().block_on(async {
             assert_eq!(

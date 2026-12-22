@@ -23,6 +23,7 @@ bazhen-host-guard = { workspace = true, features = ["holders"] }
 bazhen-json = { workspace = true }
 bazhen-panic = { workspace = true }
 bazhen-peer = { workspace = true }
+bazhen-pid = { workspace = true }
 bazhen-protocol = { workspace = true }
 bazhen-runtime-holder = { workspace = true }
 bazhen-store = { workspace = true }

@@ -36,12 +36,14 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bazhen_client::Error;
+use bazhen_client::framing::{split_head, status};
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::Errno;
 use rustix::process::Pid;
 use rustix::termios::{LocalModes, tcgetattr};
 
 use crate::fork::{Forked, detach};
+use crate::trace::step;
 use crate::{is_late, is_token, post};
 
 /// The most bytes of a line the daemon keeps, as `COMMAND_LINE_MAX_BYTES` in
@@ -117,6 +119,7 @@ pub fn prompt_args(args: &[String]) -> Option<PromptArgs> {
 }
 
 pub(crate) fn run_prompt(args: impl Iterator<Item = String>) -> Option<i32> {
+    step("shell-prompt started");
     let args: Vec<String> = args.collect();
     let asked = prompt_args(&args)?;
     let (terminal, token, socket) = reporter()?;
@@ -169,7 +172,18 @@ pub fn prompt_path(terminal: &str, asked: &PromptArgs) -> String {
 fn send(socket: String, path: String, body: Vec<u8>) {
     within(DEADLINE, move || {
         answered(
-            |left| post(&socket, &path, &body, left),
+            |left| {
+                step("posting");
+                let answer = post(&socket, &path, &body, left);
+                match &answer {
+                    Ok(response) => {
+                        let code = split_head(response).and_then(|(head, _)| status(head));
+                        step(format_args!("answered {code:?}"));
+                    }
+                    Err(err) => step(format_args!("not answered: {err}")),
+                }
+                answer
+            },
             thread::sleep,
             Instant::now,
             DEADLINE,
@@ -237,7 +251,9 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Option<i32> {
         Some(time) => micros(time)?,
         None => now()?,
     };
+    step("shell-report started");
     let line = read_line()?;
+    step("read the line");
     let (terminal, token, socket) = reporter()?;
     let body = report_body(&line, at, &token)?;
     if detach()? == Forked::Parent {
