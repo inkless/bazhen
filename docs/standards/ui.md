@@ -5,23 +5,23 @@ consistent with the rest and cheap to re-theme.
 How the app is put together (its layers, state, routes, the host and the desktop app) is
 `docs/app-architecture.md` (`apps/poc` is its proof of concept).
 
-| Rule                                                                                             | Enforced by                                                                     |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Screens use only semantic tokens: no literal colours, no primitives                              | `make check` (`scripts/check-standards.ts`)                                     |
-| The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes                   | `make check` (`scripts/tokens.ts --check`)                                      |
-| The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte     | `make check` (hashes), `make fonts-verify` (upstream)                           |
-| Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
-| A new pair of foreground and background is added to that test                                    | review                                                                          |
-| Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
-| Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
-| A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
-| Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                       | gallery (`tests/e2e/gallery.spec.ts`)                                           |
-| Every story but a screen's draws as its baseline, to the pixel, in both schemes at both widths   | gallery (`tests/e2e/gallery.spec.ts`)                                           |
-| Interactive targets are at least `--size-hit-min`                                                | review; axe's `target-size` (24 px) in the gallery                              |
-| Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element      | `make lint` (`bazhen/icon-only`), review for the rest                           |
-| A keystroke's path does no work beyond sending it; work over 50 ms yields                        | review                                                                          |
-| The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script              | review                                                                          |
-| The page reaches storage only through `deviceStorage` (`apps/poc/src/storage.ts`)                | `make lint` (`scripts/lint-config.ts`)                                          |
+| Rule                                                                                                                                                             | Enforced by                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Screens use only semantic tokens: no literal colours, no primitives                                                                                              | `make check` (`scripts/check-standards.ts`)                                     |
+| The tokens are valid DTCG and the generated CSS is what `design/tokens/` makes                                                                                   | `make check` (`scripts/tokens.ts --check`)                                      |
+| The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte                                                                     | `make check` (hashes), `make fonts-verify` (upstream)                           |
+| Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                                                                                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
+| A new pair of foreground and background is added to that test                                                                                                    | review                                                                          |
+| Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components`                                                                 | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
+| Every component `packages/web-ui/src/` exports is the `component` of a story                                                                                     | `make check` (`scripts/check-standards.ts`)                                     |
+| A width query breaks at a size class's width, in px                                                                                                              | `make check` (`scripts/check-standards.ts`)                                     |
+| Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                                                                                       | gallery (`tests/e2e/gallery.spec.ts`)                                           |
+| Every story but a screen's draws as its baseline, to the pixel, in both schemes at both widths                                                                   | gallery (`tests/e2e/gallery.spec.ts`)                                           |
+| Interactive targets are at least `--size-hit-min`                                                                                                                | review; axe's `target-size` (24 px) in the gallery                              |
+| Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element                                                                      | `make lint` (`bazhen/icon-only`), review for the rest                           |
+| A keystroke's path does no work beyond sending it; work over 50 ms yields                                                                                        | review                                                                          |
+| The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script                                                                              | review                                                                          |
+| The page reaches storage only through `deviceStorage` (`apps/poc/src/storage.ts`), or in `apps/web` the host's `storage` (`apps/web/src/host/device-storage.ts`) | `make lint` (`scripts/lint-config.ts`)                                          |
 
 ## Tokens
 

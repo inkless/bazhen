@@ -317,7 +317,8 @@ their order, so no line moves under a press; the agents' new one waits behind a 
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so
 one picked after stays picked; otherwise it is the one this device had last, or the fleet's first.
 It stays current though the fleet's order changes or its agents end. The device keeps its id alone,
-through the host's storage (`host/device-storage.ts`). Ended agents and the Tasks screen aren't
+through the host's storage (`host/device-storage.ts`), but not a first one shown only as the last
+may be among live agents that weren't read. Ended agents and the Tasks screen aren't
 narrowed by it.
 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px

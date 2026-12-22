@@ -22,6 +22,8 @@ export interface Projects {
 interface Chosen {
   readonly id: string;
   readonly name: string | null;
+  /** False for one shown only as the one kept may be among live agents that weren't read. */
+  readonly kept: boolean;
 }
 
 /** The agent the page is at, and whether its project is still to be made the current one. */
@@ -59,6 +61,7 @@ export function useProjects(): Projects {
  * Keeps one project current for everything under it. Opening a live agent makes its project
  * current, once a move, so one picked after stays picked. Otherwise it is the one this device had
  * last, or the fleet's first, which then stays though the fleet's order changes or its agents end.
+ * The device keeps it, but for a first one shown while the last may be among agents not read.
  */
 export function ProjectsProvider({ children }: { children: ReactNode }) {
   const { storage } = useHost();
@@ -71,7 +74,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened>({ agent: null, due: false });
   const [chosen, setChosen] = useState<Chosen | null>(() => {
     const id = storage.read(KEY);
-    return id === null ? null : { id, name: null };
+    return id === null ? null : { id, name: null, kept: true };
   });
 
   const due = opened.agent === agent ? opened.due : agent !== null;
@@ -83,11 +86,17 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   }
   const known = listed.find(({ id }) => id === chosen?.id);
   const next = followed ?? known ?? (chosen?.name == null ? listed[0] : undefined);
-  if (next !== undefined && (next.id !== chosen?.id || next.name !== chosen.name)) {
-    setChosen({ id: next.id, name: next.name });
+  const whole = fleet?.agents.length === fleet?.liveCount;
+  const kept =
+    followed !== undefined || chosen === null || (known === undefined ? whole : chosen.kept);
+  if (
+    next !== undefined &&
+    (next.id !== chosen?.id || next.name !== chosen.name || kept !== chosen.kept)
+  ) {
+    setChosen({ id: next.id, name: next.name, kept });
   }
 
-  const id = chosen?.name == null ? null : chosen.id;
+  const id = chosen?.name == null || !chosen.kept ? null : chosen.id;
   useEffect(() => {
     if (id !== null) storage.write(KEY, id);
   }, [storage, id]);
@@ -96,7 +105,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     const pick = (picked: string) => {
       const project = listed.find((one) => one.id === picked);
       if (project === undefined) return;
-      setChosen({ id: project.id, name: project.name });
+      setChosen({ id: project.id, name: project.name, kept: true });
       setOpened((was) => ({ ...was, due: false }));
     };
     if (chosen === null || chosen.name === null) {

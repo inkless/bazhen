@@ -93,11 +93,13 @@ for (const { width, hints } of [
     await expect(switcher).toBeInViewport({ ratio: 1 });
     await expect(bar.getByRole("button", { name: "Keys" })).toBeInViewport({ ratio: 1 });
     await expect(bar.locator("kbd").filter({ visible: true })).toHaveCount(hints);
-    const [cut, tasks] = await Promise.all([
+    const [name, cut, tasks] = await Promise.all([
+      switcher.locator(".project-switcher-name").boundingBox(),
       switcher.boundingBox(),
       bar.getByRole("link", { name: "Tasks", exact: true }).boundingBox(),
     ]);
-    expect(cut?.width ?? 0).toBeGreaterThan(120);
+    // Room for some 11 letters, enough to tell one project from another.
+    expect(name?.width ?? 0).toBeGreaterThan(80);
     expect((cut?.x ?? 0) + (cut?.width ?? 0)).toBeLessThanOrEqual(tasks?.x ?? 0);
   });
 }

@@ -43,6 +43,7 @@ function open(host = fakeHost()) {
   return {
     host,
     show: (...groups: Groups) => act(() => fake.view(1, projectsBody(groups))),
+    showCut: (...groups: Groups) => act(() => fake.view(1, projectsBody(groups, [], 1))),
     pick: (project: string) => act(() => seen.at(-1)?.pick(`grp_${project}`)),
     current: () => seen.at(-1)?.current?.name,
     projects: () => seen.at(-1)?.projects.map(({ name, agents }) => [name, agents.length]),
@@ -127,6 +128,17 @@ describe("the current project", () => {
     const gone = open(first.host);
     gone.show(LARK);
     expect([again.current(), gone.current()]).toEqual(["fern", "lark"]);
+  });
+
+  it("is not kept in place of one that may be among agents not read, until it is picked", () => {
+    const first = open();
+    first.show(LARK, FERN);
+    first.pick("fern");
+    const { host, showCut, pick, current } = open(first.host);
+    showCut(LARK);
+    const seen = [current(), host.stored.get("bazhen.project")];
+    pick("lark");
+    expect([...seen, host.stored.get("bazhen.project")]).toEqual(["lark", "grp_fern", "grp_lark"]);
   });
 
   it("is kept on the device by its id alone", () => {

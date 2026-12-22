@@ -63,6 +63,9 @@ function open(groups = FLEET, opensAgent = true) {
   };
 }
 
+/** Focus moves into the dialog, and back out of it, a frame after it opens or closes. */
+const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
 describe("the project switcher", () => {
@@ -134,6 +137,19 @@ describe("the project switcher", () => {
       ["Fern 2 agents"],
       "Project: Fern 2 agents",
     ]);
+  });
+
+  it("closes on Esc, and gives focus back to its button", async () => {
+    const { focused, press } = open();
+    press();
+    await frame();
+    const seen = [document.activeElement?.closest("[role=dialog]") === dialog(), focused()];
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement?.dispatchEvent(esc);
+    });
+    await frame();
+    expect([...seen, dialog(), focused()]).toEqual([true, false, null, true]);
   });
 
   it("opens with every project again after one was filtered for", () => {

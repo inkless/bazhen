@@ -21,9 +21,16 @@ const row = (n: number, project: string, needsYou: boolean): AgentListRow => ({
   role: null,
 });
 
-/** The fleet view's body with `groups`, the agents numbered in `needing` waiting on the person. */
-export const projectsBody = (groups: Groups, needing: readonly number[] = []): ViewBody => ({
-  fields: { liveCount: groups.flatMap(([, ns]) => ns).length, endedCount: 0 },
+/**
+ * The fleet view's body with `groups`, the agents numbered in `needing` waiting on the person, and
+ * `unread` more live that it leaves out.
+ */
+export const projectsBody = (
+  groups: Groups,
+  needing: readonly number[] = [],
+  unread = 0,
+): ViewBody => ({
+  fields: { liveCount: groups.flatMap(([, ns]) => ns).length + unread, endedCount: 0 },
   lists: {
     groups: groups.map(([project, ns]) => ({
       id: `grp_${project}`,
