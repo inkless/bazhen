@@ -186,8 +186,9 @@ test("says the daemon's refusal of an answer in a toast, and gives the row its a
   const home = daemonHome();
   const agentId = await launch(page, uniqueName("needs"));
   const line = await routeViews(page);
-  await page.goto(appPage("/needs-you"));
+  // Raised first: a card that arrives on a loaded page takes no click for half a second.
   const approval = await raiseApproval(home, agentId, "ship deploy");
+  await page.goto(appPage("/needs-you"));
   const row = page
     .getByRole("list", { name: "Open" })
     .getByRole("listitem")
