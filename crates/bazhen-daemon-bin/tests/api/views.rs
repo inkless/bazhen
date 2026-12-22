@@ -105,7 +105,12 @@ fn serves_the_human_the_folders_they_used_the_latest_first() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
     daemon.program(&["sh", "-c", "exec sleep 600"])?;
-    daemon.open_shell(json!({ "cwd": "/" }))?;
+    let work = daemon.work();
+    let [a, b] = ["a", "b"].map(|name| format!("{work}/{name}"));
+    for folder in [&b, &a] {
+        std::fs::create_dir(folder)?;
+        daemon.open_shell(json!({ "cwd": folder }))?;
+    }
     let read: ViewResponse = daemon
         .call("GET", "/v1/views/recent_folders", None::<&()>)?
         .json()?;
@@ -117,6 +122,6 @@ fn serves_the_human_the_folders_they_used_the_latest_first() -> Res<()> {
         .flatten()
         .map(|row| row.get("folder").cloned())
         .collect();
-    assert_eq!(shown, [Some(json!("/")), Some(json!(daemon.work()))]);
+    assert_eq!(shown, [a, b, work].map(|folder| Some(json!(folder))));
     Ok(())
 }
