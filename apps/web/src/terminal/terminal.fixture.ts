@@ -18,10 +18,15 @@ export interface Scene {
 
 const typeOf = (data: string): unknown => Reflect.get(Object(parseJson(data)), "type");
 
+const asked = (frame: unknown) => {
+  const { cols, rows } = Object(frame);
+  Reflect.set(globalThis, "storyRoom", `${cols}x${rows}`);
+};
+
 /**
  * Streams over a fake daemon, as a real one answers: a hello with a snapshot, an engage with the
  * lease, and what a driver types with its echo. A test reads what a view sent the program, and
- * when it asked for the lease, from `storySent`, and has the program print with `storyPrints`.
+ * when it asked for the lease, from `storySent`, the size it last asked for from `storyRoom`, and has the program print with `storyPrints`.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   let opened = 0;
@@ -42,6 +47,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
         ...(driver ? {} : { driverDevice: scene.drivenFrom }),
       });
       const greet = (hello: unknown) => {
+        asked(hello);
         const { cols, rows } = scene.grid ?? {
           cols: Number(Reflect.get(Object(hello), "cols")),
           rows: Number(Reflect.get(Object(hello), "rows")),
@@ -73,6 +79,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
           }
           const type = typeOf(data);
           if (type === "hello") greet(parseJson(data));
+          else if (type === "resize") asked(parseJson(data));
           else if (type === "ping") say({ type: "pong" });
           else if (type === "engage") {
             sent.push("<engage>");

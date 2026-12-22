@@ -1028,16 +1028,25 @@ test("a terminal scrolled back holds its place, counts what comes in, and goes b
 });
 
 /** A story on a touch screen, with the pointer a phone has. */
-async function touchStory(browser: Browser, reducedMotion: "reduce" | "no-preference") {
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, reducedMotion });
+async function touchStory(
+  browser: Browser,
+  reducedMotion: "reduce" | "no-preference",
+  id = "terminal--long-history",
+) {
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion,
+  });
   const page = await context.newPage();
-  await drawn(page, "terminal--long-history", "dark");
+  await drawn(page, id, "dark");
   return { context, page, cdp: await context.newCDPSession(page) };
 }
 
 /** A quick swipe of 150 px down the terminal: its events are 10 ms apart, however late sent. */
 async function flick(page: Page, cdp: CDPSession): Promise<void> {
-  const box = await page.locator(".xterm-screen").boundingBox();
+  const box = await page.locator(".terminal-host").boundingBox();
   const { x, y } = { x: (box?.x ?? 0) + 60, y: (box?.y ?? 0) + 20 };
   const start = Date.now() / 1000;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", step: number) =>
@@ -1076,14 +1085,158 @@ test("a flick stops where the finger lifts when the system asks for less motion"
   await context.close();
 });
 
-test("a terminal scrolled back holds no place once its theme changes, which opens it anew", async ({
+test("a terminal whose theme changes keeps its place, its stream and the lease", async ({
   page,
 }) => {
   await drawn(page, "terminal--scrolled-back", "dark");
   const terminal = page.getByRole("region", { name: "api shell" });
-  await expect(terminal.getByText("Position held")).toBeVisible();
+  const ground = terminal.locator(".xterm-scrollable-element");
+  const dark = await computed(ground, "background-color");
   await read(page, "globalThis.storyTheme('light')");
   await expect(terminal).toHaveAttribute("data-terminal", "light");
-  await expect(terminal.getByText("Position held")).toHaveCount(0);
-  await expect(terminal.getByRole("button", { name: "Back to live ↓" })).toHaveCount(0);
+  await expect.poll(() => computed(ground, "background-color")).not.toBe(dark);
+  await expect(terminal.getByText("Position held")).toBeVisible();
+  // The story's daemon answers no second socket, so a view opened anew would type into nothing.
+  await terminal.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("q");
+  await expect.poll(() => terminalScreen(page)).toMatch(/line 200q\s*$/);
+  expect(await sentInStory(page)).toBe("q");
+});
+
+const fontIn = (page: Page) => read(page, "globalThis.bazhenViews.term_story.font()");
+const roomAsked = (page: Page) => read(page, "globalThis.storyRoom");
+/** How far the host is panned over the grid. */
+const pannedTo = (page: Page) =>
+  read(
+    page,
+    `(({ scrollLeft, scrollTop }) => ({ left: Math.round(scrollLeft), top: Math.round(scrollTop) }))(
+      document.querySelector(".terminal-host"))`,
+  );
+
+test("a grid larger than the view shrinks, pans after the cursor until panned by hand, and again when asked", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeVisible();
+  expect(await fontIn(page)).toBe(10);
+  await read(page, "globalThis.storyPrints('\\x1b[H')");
+  await expect.poll(() => pannedTo(page)).toEqual({ left: 0, top: 0 });
+
+  await terminal.locator(".xterm-screen").hover({ position: { x: 100, y: 100 } });
+  await page.mouse.wheel(90, 60);
+  const follow = terminal.getByRole("button", { name: "Follow the cursor" });
+  await expect(follow).toBeVisible();
+  const byHand = await pannedTo(page);
+  expect(byHand).toEqual({ left: 90, top: 60 });
+  await read(page, "globalThis.storyPrints('\\x1b[30;120H')");
+  await read(page, "new Promise((done) => setTimeout(done, 100))");
+  expect(await pannedTo(page)).toEqual(byHand);
+
+  await follow.click();
+  await expect(follow).toHaveCount(0);
+  expect(await pannedTo(page)).not.toEqual(byHand);
+  expect(await sentInStory(page)).toBe("");
+});
+
+test("a view of a shrunk grid asks for the room it has in its own font, and draws in it once it drives", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await expect.poll(() => fontIn(page)).toBe(10);
+  const [cols, rows] = String(await roomAsked(page))
+    .split("x")
+    .map(Number);
+  await terminal.evaluate((el) =>
+    el.parentElement?.setAttribute("style", "display: flex; height: calc(20rem + 85px)"),
+  );
+  // At 17px a row.
+  await expect.poll(() => roomAsked(page)).toBe(`${cols}x${(rows ?? NaN) + 5}`);
+  await terminal.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("q");
+  await expect.poll(() => sentInStory(page)).toBe("<engage>q");
+  await expect.poll(() => fontIn(page)).toBe(13);
+});
+
+test("a swipe pans a grid larger than the view, before it scrolls its history", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--watching-larger");
+  await expect.poll(() => fontIn(page)).toBe(10);
+  const before = Object(await pannedTo(page));
+  await flick(page, cdp);
+  await expect(page.getByRole("button", { name: "Follow the cursor" })).toBeVisible();
+  expect(Object(await pannedTo(page)).top).toBeLessThan(before.top);
+  await context.close();
+});
+
+test("a view panned sideways while scrolled back stays panned once back at live", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  await read(page, "globalThis.storyPrints('\\r\\nmore'.repeat(60))");
+  await expect.poll(() => terminalTop(page)).toBeGreaterThan(50);
+  await terminal.locator(".terminal-host").hover();
+  await page.mouse.wheel(0, -900);
+  await expect(terminal.getByText("Position held")).toBeVisible();
+  const follow = terminal.getByRole("button", { name: "Follow the cursor" });
+  await follow.click();
+  await expect(follow).toHaveCount(0);
+  await terminal.locator(".terminal-host").hover();
+  await page.mouse.wheel(120, 20);
+  await expect(follow).toBeVisible();
+  const { left } = Object(await pannedTo(page));
+  await terminal.getByRole("button", { name: "Back to live ↓" }).click();
+  await expect(terminal.getByText("Following new output")).toBeVisible();
+  expect(Object(await pannedTo(page)).left).toBe(left);
+});
+
+test("the wheel pans a full-screen program another view drives, and is the program's once this one does", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  // The alternate screen, with mouse reports.
+  await read(page, "globalThis.storyPrints('\\x1b[?1049h\\x1b[?1000h\\x1b[?1006h\\x1b[H')");
+  await expect.poll(() => pannedTo(page)).toEqual({ left: 0, top: 0 });
+  await page.locator(".terminal-host").hover();
+  await page.mouse.wheel(0, 60);
+  await expect.poll(() => pannedTo(page)).toEqual({ left: 0, top: 60 });
+  await page.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.press("q");
+  await expect.poll(() => sentInStory(page)).toBe("<engage>q");
+  // The story's daemon leaves the grid larger than the room, as a real one does for a moment.
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => sentInStory(page)).toMatch(/^<engage>q.*\[<65;/);
+});
+
+test("a view of a shrunk grid measures its room again once the page is zoomed", async ({
+  browser,
+}) => {
+  const open = async (width: number, deviceScaleFactor: number) => {
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      deviceScaleFactor,
+    });
+    const page = await context.newPage();
+    await drawn(page, "terminal--watching-larger", "dark");
+    await expect.poll(() => fontIn(page)).toBe(10);
+    return { context, page };
+  };
+  const [zoomed, fresh] = [await open(390, 1), await open(380, 1.5)];
+  const cdp = await zoomed.context.newCDPSession(zoomed.page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 380,
+    height: 844,
+    deviceScaleFactor: 1.5,
+    mobile: false,
+  });
+  await expect.poll(() => roomAsked(zoomed.page)).toBe(await roomAsked(fresh.page));
+  await zoomed.context.close();
+  await fresh.context.close();
 });

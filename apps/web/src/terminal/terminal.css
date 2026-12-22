@@ -19,6 +19,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Bars would take room from the grid as it is fitted; a wheel or a swipe pans it. */
+  scrollbar-width: none;
   overscroll-behavior: contain;
   /* xterm.js stacks its layers up to z-index 11; kept in here, they stay under what is over it. */
   isolation: isolate;
@@ -32,6 +34,27 @@
   /* Its scrollbar then draws in the strip the fit keeps for it, not over the last columns. */
   min-width: 100%;
   padding: var(--space-12) var(--space-14);
+}
+
+/* Another view's grid sits in the middle of the room it leaves, apart from the ground. */
+.terminal-well[data-watching] > .terminal-host {
+  display: grid;
+  place-content: safe center;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-terminal-head) 0 6px,
+    var(--color-terminal-bg) 6px 12px
+  );
+}
+
+.terminal-well[data-watching] > .terminal-host > .xterm {
+  min-width: 0;
+  background: var(--color-terminal-bg);
+}
+
+/* The strip for the scrollbar, which the fit keeps in a grid of the view's own. */
+.terminal-well[data-watching] .xterm-screen {
+  margin-right: 14px;
 }
 
 /* xterm.js paints this layer black, which would show in the padding. */
@@ -107,6 +130,7 @@
 
 [data-terminal] .terminal-status > p {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-12);
   margin: 0;
@@ -122,4 +146,24 @@
 
 [data-terminal] .terminal-status[data-following="true"] > p::before {
   background: var(--color-terminal-tone-positive);
+}
+
+[data-terminal] .terminal-size {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  margin-left: auto;
+  padding-left: var(--space-12);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-terminal] .terminal-size > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-terminal] .terminal-size > .button {
+  flex: none;
 }

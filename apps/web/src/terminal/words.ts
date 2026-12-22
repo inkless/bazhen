@@ -1,4 +1,5 @@
 import type { Follow } from "./follow.ts";
+import type { Sight } from "./sight.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
 
 /** Who drives, for a view that doesn't while another does; else null. */
@@ -32,4 +33,20 @@ export function followWords(status: StreamStatus, { following, behind }: Follow)
 export function liveWords({ behind }: Follow): string {
   if (behind === 0) return "Back to live ↓";
   return `${behind} new ${behind === 1 ? "line" : "lines"} · Live ↓`;
+}
+
+/** The grid's size in the status row, and how this view shows it when another drives. */
+export function gridWords(
+  status: StreamStatus,
+  grid: GridSize | null,
+  sight: Sight,
+): string | null {
+  if (status.kind !== "attached" || grid === null) return null;
+  const size = `${grid.cols}×${grid.rows}`;
+  if (status.driving) return `${size} · this window`;
+  const how = [
+    ...(sight.scaled ? ["scaled"] : []),
+    ...(sight.clipped && !sight.byHand ? ["follows the cursor"] : []),
+  ];
+  return how.length === 0 ? size : `${size} · ${how.join(", ")}`;
 }

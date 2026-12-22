@@ -27,10 +27,6 @@ export interface ScrollInput {
   detach(): void;
 }
 
-/** Another view's grid larger than this one's room: the browser pans it, so a swipe is left to it. */
-const overflows = (box: HTMLElement) =>
-  box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
-
 /**
  * The rows a glide moves this frame. A program fed arrow keys or mouse reports gets at most
  * GLIDE_STEPS_PER_FRAME, however fast the flick; the page's own scrollback takes them all.
@@ -42,13 +38,14 @@ export function glideSteps(steps: number, action: WheelAction): number {
 
 /**
  * Routes the wheel, a trackpad and phone swipes on `element` by `route()`, sending arrow keys
- * through `input`.
+ * through `input`. Over a grid that `sight` pans, they pan it first.
  */
 export function attachScrollInput(
   element: HTMLElement,
   term: Terminal,
   route: () => WheelAction,
   input: (bytes: Uint8Array<ArrayBuffer>) => void,
+  sight: { pans(): boolean; pannedByHand(): void },
 ): ScrollInput {
   const arrow = (up: boolean) => {
     const keys = term.modes.applicationCursorKeysMode ? ARROWS.application : ARROWS.normal;
@@ -56,10 +53,46 @@ export function attachScrollInput(
   };
   const screen = element.querySelector<HTMLElement>(".xterm-screen") ?? element;
   const rowHeight = () => Math.max(1, screen.getBoundingClientRect().height / term.rows);
+
+  /**
+   * Pans, and returns the travel down that is left at the grid's edge, which scrolls. On the way
+   * back from the scrollback, the newest output comes first and then the pan down it.
+   */
+  const pan = (dx: number, dy: number): number => {
+    if (!sight.pans()) return dy;
+    const buffer = term.buffer.active;
+    const history = (buffer.baseY - buffer.viewportY) * rowHeight();
+    const [left, top] = [element.scrollLeft, element.scrollTop];
+    element.scrollLeft += dx;
+    let down = dy;
+    if (dy > 0 && history > 0) {
+      if (dy < history) {
+        if (element.scrollLeft !== left) sight.pannedByHand();
+        return dy;
+      }
+      term.scrollToBottom();
+      down -= history;
+    }
+    element.scrollTop += down;
+    if (element.scrollLeft !== left || element.scrollTop !== top) sight.pannedByHand();
+    return down - (element.scrollTop - top);
+  };
+
   const wheelSteps = new ScrollSteps();
   // Caught before xterm.js sees it: on the alternate screen it would send arrow keys as typed
   // input, taking the lease.
   const wheel = (event: WheelEvent) => {
+    if (sight.pans()) {
+      event.stopPropagation();
+      // The browser's own zoom.
+      if (event.ctrlKey) return;
+      event.preventDefault();
+      const row = rowHeight();
+      const unit = pixelsPerUnit(event.deltaMode, row, element.clientHeight / row);
+      const left = pan(event.deltaX * unit, event.deltaY * unit);
+      term.scrollLines(-wheelSteps.add(-left, row));
+      return;
+    }
     const action = route();
     if (action === "app" || action === "local") return;
     event.preventDefault();
@@ -126,12 +159,16 @@ export function attachScrollInput(
     };
     const frame = (now: number) => {
       // Every frame, not only one that moves a row: a glide at the edge with speed to spare ends.
-      if (action === "local" && atEdge()) {
+      if (
+        action === "local" &&
+        atEdge() &&
+        !(sight.pans() && element.scrollHeight > element.clientHeight)
+      ) {
         gliding = null;
         return;
       }
       const { pixels, done } = motion.advance(now);
-      const steps = glideSteps(touchSteps.add(pixels, rowHeight()), action);
+      const steps = glideSteps(touchSteps.add(-pan(0, -pixels), rowHeight()), action);
       const going = !done && route() === action && scrollBy(steps, action, clientY);
       gliding = going ? requestAnimationFrame(frame) : null;
     };
@@ -147,7 +184,7 @@ export function attachScrollInput(
     stopGlide();
     const touch = e.touches[0];
     // A second finger makes it a pinch or the like, not a swipe.
-    if (e.touches.length !== 1 || touch === undefined || overflows(element)) return forget();
+    if (e.touches.length !== 1 || touch === undefined) return forget();
     lastY = touch.clientY;
     lastX = touch.clientX;
     touchSteps.reset();
@@ -157,7 +194,8 @@ export function attachScrollInput(
   const touchMove = (e: TouchEvent) => {
     const touch = e.touches[0];
     if (lastY === null || touch === undefined || e.touches.length !== 1) return;
-    const steps = touchSteps.add(touch.clientY - lastY, rowHeight());
+    const left = pan(lastX - touch.clientX, lastY - touch.clientY);
+    const steps = touchSteps.add(-left, rowHeight());
     lastY = touch.clientY;
     lastX = touch.clientX;
     fling.track(e.timeStamp, touch.clientY);
