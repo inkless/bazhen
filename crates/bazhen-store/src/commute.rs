@@ -1,6 +1,8 @@
 //! Each migration run last, as a database that missed it runs it: after every migration a fresh
 //! database runs after it. It must leave the schema a fresh database has, or a database that ran a
 //! later migration first loses that one's work, so two migrations that don't commute fail here.
+//! One that builds on an older one, as `BUILDS_ON` lists, can't run without it, so it runs after it
+//! here too, and the older one is held only to the rest.
 //! Schemas are compared by their shape, which a column added late can't change.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -156,16 +158,25 @@ fn shape_of_sql(sql: &str) -> Shape {
     shape_of(&path)
 }
 
-/// The shape of a database that ran `migrations`, with `last`, if given, run after all the others,
-/// as a database that missed it runs it; or what refused it.
-fn shape_with_last(migrations: &[Migration], last: Option<&str>) -> Result<Shape, String> {
+/// Each migration that builds on an older one, with that one: it was on main when the newer was
+/// written, so no database runs the newer without it.
+const BUILDS_ON: &[(&str, &str)] = &[("2026-12-22-agent-role-labels", "2026-12-14-agent-labels")];
+
+/// The shape of a database that ran `migrations`, with `last`, if given, run after all the others
+/// but those that build on it by `builds_on`, as a database that missed it runs it; or what
+/// refused it.
+fn shape_with_last(
+    migrations: &[Migration],
+    builds_on: &[(&str, &str)],
+    last: Option<&str>,
+) -> Result<Shape, String> {
     let dir = TempDir::new("last");
     let path = dir.db("a.db");
     if let Some(last) = last {
         let others: Vec<Migration> = migrations
             .iter()
             .copied()
-            .filter(|m| m.name != last)
+            .filter(|m| m.name != last && !builds_on.contains(&(m.name, last)))
             .collect();
         drop(
             Store::open_with(&path, &others)
@@ -178,23 +189,29 @@ fn shape_with_last(migrations: &[Migration], last: Option<&str>) -> Result<Shape
 
 /// Each of `runs_last` that, run after every other of `migrations`, leaves another schema than a
 /// fresh database's: by its name, with the objects whose shapes differ, or what refused it.
-fn not_commuting(migrations: &[Migration], runs_last: &[&str]) -> Vec<String> {
-    let fresh = shape_with_last(migrations, None).unwrap();
+fn not_commuting(
+    migrations: &[Migration],
+    builds_on: &[(&str, &str)],
+    runs_last: &[&str],
+) -> Vec<String> {
+    let fresh = shape_with_last(migrations, builds_on, None).unwrap();
     runs_last
         .iter()
-        .filter_map(|name| match shape_with_last(migrations, Some(name)) {
-            Err(err) => Some(format!("{name}: {err}")),
-            Ok(shape) if shape == fresh => None,
-            Ok(shape) => {
-                let differs: BTreeSet<String> = shape
-                    .keys()
-                    .chain(fresh.keys())
-                    .filter(|object| shape.get(*object) != fresh.get(*object))
-                    .map(|(kind, object)| format!("{kind} {object}"))
-                    .collect();
-                Some(format!("{name}: {differs:?} differ"))
-            }
-        })
+        .filter_map(
+            |name| match shape_with_last(migrations, builds_on, Some(name)) {
+                Err(err) => Some(format!("{name}: {err}")),
+                Ok(shape) if shape == fresh => None,
+                Ok(shape) => {
+                    let differs: BTreeSet<String> = shape
+                        .keys()
+                        .chain(fresh.keys())
+                        .filter(|object| shape.get(*object) != fresh.get(*object))
+                        .map(|(kind, object)| format!("{kind} {object}"))
+                        .collect();
+                    Some(format!("{name}: {differs:?} differ"))
+                }
+            },
+        )
         .collect()
 }
 
@@ -211,7 +228,22 @@ fn every_named_migration_gives_a_fresh_databases_schema_run_after_all_the_others
         .map(|m| m.name)
         .collect();
     assert_ne!(named, [] as [&str; 0]);
-    assert_eq!(not_commuting(MIGRATIONS, &named), [] as [String; 0]);
+    assert_eq!(
+        not_commuting(MIGRATIONS, BUILDS_ON, &named),
+        [] as [String; 0]
+    );
+}
+
+#[test]
+fn each_migration_said_to_build_on_another_is_refused_without_it() {
+    let runs_without: Vec<_> = BUILDS_ON
+        .iter()
+        .filter(|entry| {
+            let others: Vec<_> = BUILDS_ON.iter().copied().filter(|e| e != *entry).collect();
+            shape_with_last(MIGRATIONS, &others, Some(entry.1)).is_ok()
+        })
+        .collect();
+    assert_eq!(runs_without, [] as [&(&str, &str); 0]);
 }
 
 /// Written apart: the older rebuilds a table with the columns it knew, the newer adds one.
@@ -241,7 +273,7 @@ fn finds_a_migration_that_undoes_a_later_one_when_it_runs_after_it() {
         .chain([made, rebuild, added])
         .collect();
     assert_eq!(
-        not_commuting(&list, &[rebuild.name, added.name]),
+        not_commuting(&list, &[], &[rebuild.name, added.name]),
         [r#"2099-01-02-rebuild: {"table pair"} differ"#]
     );
 }
