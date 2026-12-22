@@ -46,7 +46,8 @@ use crate::tasks::{
 use crate::terminals::TerminalScreen;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ShellListArgs, ShellListView, ViewClientFrame, ViewResponse, ViewServerFrame,
+    NeedsYouView, ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame,
+    ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 
@@ -182,6 +183,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<AgentListView>(),
         generator.subschema_for::<KeysArgs>(),
         generator.subschema_for::<KeysView>(),
+        generator.subschema_for::<ShellArgs>(),
+        generator.subschema_for::<ShellPage>(),
         generator.subschema_for::<ShellListArgs>(),
         generator.subschema_for::<ShellListView>(),
         generator.subschema_for::<NeedsYouArgs>(),

@@ -609,7 +609,7 @@ pub struct TerminalClosed {
 pub struct TerminalForegroundChanged {
     #[cfg_attr(
         feature = "schema",
-        schemars(with = "crate::schema::Required<String>", length(max = 200))
+        schemars(with = "crate::schema::Required<String>", length(max = crate::shells::PROGRAM_NAME_MAX))
     )]
     pub command: Option<String>,
 }

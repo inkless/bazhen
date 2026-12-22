@@ -408,6 +408,10 @@ pub struct UnlinkShellRequest {
 /// The most code points a shell's name has once trimmed, as zod's `.max(80)` counts them.
 pub const SHELL_NAME_MAX_CHARS: usize = 80;
 
+/// The most UTF-16 units the name of the program in a shell's foreground is recorded with; a name
+/// is a word, never a command line.
+pub const PROGRAM_NAME_MAX: usize = 200;
+
 /// The most UTF-8 bytes a command line kept to type back has.
 pub const COMMAND_LINE_MAX_BYTES: usize = 2048;
 

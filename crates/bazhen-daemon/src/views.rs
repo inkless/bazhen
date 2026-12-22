@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU,
-    NeedsYouArgs, SHELL_LIST, ShellListArgs, ViewBody,
+    NeedsYouArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs, ViewBody,
 };
 use bazhen_store::{AgentSources, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -131,6 +131,11 @@ const CORE: &[Spec] = &[
         name: SHELL_LIST,
         args: canonical::<ShellListArgs>,
         build: Build::Core(shell_list),
+    },
+    Spec {
+        name: SHELL,
+        args: canonical::<ShellArgs>,
+        build: Build::Core(shell),
     },
 ];
 
@@ -345,6 +350,22 @@ fn shell_list(
         .map_err(|_| BuildError::Args)?;
     let snapshot = crate::routes::snapshot_view(&inputs.host, inputs.shells.as_deref());
     body_of(&reads.shell_list(args, &snapshot)?)
+}
+
+fn shell(
+    reads: Reads<'_>,
+    inputs: &Inputs,
+    args: &JsonObject,
+    _: ViewerClass,
+) -> Result<ViewBody, BuildError> {
+    let args = serde_json::from_value::<ShellArgs>(Value::Object(args.clone()))
+        .map_err(|_| BuildError::Args)?;
+    let snapshot = crate::routes::snapshot_view(&inputs.host, inputs.shells.as_deref());
+    body_of(
+        &reads
+            .shell_page(&args, &snapshot)?
+            .ok_or(BuildError::NotFound)?,
+    )
 }
 
 /// What starts a pass when state a view shows changes with no event: one the pass waits on, which

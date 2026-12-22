@@ -402,6 +402,9 @@ export type RuntimeReportState = z.infer<typeof RuntimeReportState>;
 export const SentTo = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), messageId: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type SentTo = z.infer<typeof SentTo>;
 
+export const ShellArgs = z.object({ id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export type ShellArgs = z.infer<typeof ShellArgs>;
+
 export const ShellCommand = z.enum(["close", "restart", "rename", "unlink"]);
 export type ShellCommand = z.infer<typeof ShellCommand>;
 
@@ -428,6 +431,9 @@ export type ShellListFields = z.infer<typeof ShellListFields>;
 
 export const ShellName = z.string().trim().min(1).max(80).refine(checks.shellName, checks.shellName.message);
 export type ShellName = z.infer<typeof ShellName>;
+
+export const ShellPageFields = z.object({});
+export type ShellPageFields = z.infer<typeof ShellPageFields>;
 
 export const ShellPrompt = z.object({ brackets: z.boolean().optional(), token: z.string().min(1).max(128) });
 export type ShellPrompt = z.infer<typeof ShellPrompt>;
@@ -921,6 +927,9 @@ export type RecordedEvent = z.infer<typeof RecordedEvent>;
 export const ShellListView = z.object({ fields: ShellListFields, lists: ShellListLists });
 export type ShellListView = z.infer<typeof ShellListView>;
 
+export const ShellPageLists = z.object({ shell: z.array(ShellRow) });
+export type ShellPageLists = z.infer<typeof ShellPageLists>;
+
 export const ViewResponse = z.object({ at: z.number().int().min(0).max(9007199254740991), body: ViewBody });
 export type ViewResponse = z.infer<typeof ViewResponse>;
 
@@ -938,6 +947,9 @@ export type EventFrame = z.infer<typeof EventFrame>;
 
 export const NeedsYouView = z.object({ fields: NeedsYouFields, lists: NeedsYouLists });
 export type NeedsYouView = z.infer<typeof NeedsYouView>;
+
+export const ShellPage = z.object({ fields: ShellPageFields, lists: ShellPageLists });
+export type ShellPage = z.infer<typeof ShellPage>;
 
 export const StateSnapshot = z.object({ agents: z.array(Agent), assignments: z.array(Assignment).default([]), attention: z.array(Attention), environments: z.array(Environment), epoch: z.string(), eventId: z.number().int().min(0).max(9007199254740991), messages: z.array(Message), notices: z.array(Notice).default([]), observed: z.array(ObservedMessage).default([]), shells: z.array(Shell).default([]), tasks: z.array(Task).default([]) });
 export type StateSnapshot = z.infer<typeof StateSnapshot>;
