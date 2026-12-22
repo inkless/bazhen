@@ -78,6 +78,10 @@ fn list_row(shell: Shell) -> ShellListRow {
         current_cwd: shell.current_cwd.as_deref().map(row_text),
         needs_restart: shell.needs_restart.is_some(),
         opened_at: shell.opened_at,
+        creating_since: shell.creating_since,
+        started: shell.started,
+        given_up: shell.given_up,
+        retypeable: shell.retypeable,
     }
 }
 

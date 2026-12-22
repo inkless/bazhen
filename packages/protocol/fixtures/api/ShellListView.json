@@ -51,7 +51,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -64,7 +68,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -77,7 +85,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -90,7 +102,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -103,7 +119,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -116,7 +136,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -129,7 +153,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -142,7 +170,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -155,7 +187,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -168,7 +204,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -181,7 +221,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -194,7 +238,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -207,7 +255,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -220,7 +272,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -233,7 +289,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -246,7 +306,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -259,7 +323,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -272,7 +340,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -285,7 +357,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -298,7 +374,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -311,7 +391,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": true,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -324,7 +408,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -337,7 +425,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -350,7 +442,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": false,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -363,7 +459,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": false,
+            "givenUp": true,
+            "retypeable": false
           }
         ]
       }
@@ -418,7 +518,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -431,7 +535,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -444,7 +552,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -457,7 +569,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -470,7 +586,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -483,7 +603,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -496,7 +620,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -509,7 +637,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -522,7 +654,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -535,7 +671,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -548,7 +688,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -561,7 +705,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -574,7 +722,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -587,7 +739,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -600,7 +756,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -613,7 +773,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -626,7 +790,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -639,7 +807,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -652,7 +824,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -665,7 +841,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -678,7 +858,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": true,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -691,7 +875,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -704,7 +892,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -717,7 +909,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": false,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -730,7 +926,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": false,
+            "givenUp": true,
+            "retypeable": false
           }
         ]
       }
@@ -764,7 +964,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           }
         ]
       }
@@ -795,7 +999,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           }
         ]
       }
@@ -885,6 +1093,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -903,6 +1115,10 @@
             "currentCwd": null,
             "needsRestart": false,
             "openedAt": null,
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -921,6 +1137,10 @@
             "currentCwd": null,
             "needsRestart": false,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -939,6 +1159,10 @@
             "currentCwd": null,
             "needsRestart": false,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -957,6 +1181,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -975,6 +1203,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -993,6 +1225,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1011,6 +1247,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1029,6 +1269,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1047,6 +1291,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1065,6 +1313,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1083,6 +1335,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1101,6 +1357,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1119,6 +1379,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1137,6 +1401,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1155,6 +1423,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1173,6 +1445,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1191,6 +1467,10 @@
             "currentCwd": "/w/sub",
             "needsRestart": true,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1209,6 +1489,10 @@
             "currentCwd": "/w/sub",
             "needsRestart": true,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1227,6 +1511,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1245,6 +1533,10 @@
             "currentCwd": "/w/sub",
             "needsRestart": true,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": true,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1263,6 +1555,10 @@
             "currentCwd": "/w/sub",
             "needsRestart": false,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1281,6 +1577,10 @@
             "currentCwd": "/w/sub",
             "needsRestart": false,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1299,6 +1599,10 @@
             "currentCwd": "/w",
             "needsRestart": false,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": false,
+            "givenUp": false,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1317,6 +1621,10 @@
             "currentCwd": "/w",
             "needsRestart": false,
             "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": false,
+            "givenUp": true,
+            "retypeable": false,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1386,7 +1694,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1399,7 +1711,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1412,7 +1728,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1425,7 +1745,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": false,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1438,7 +1762,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1451,7 +1779,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1464,7 +1796,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1477,7 +1813,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1490,7 +1830,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1503,7 +1847,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1516,7 +1864,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1529,7 +1881,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1542,7 +1898,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1555,7 +1915,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1568,7 +1932,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1581,7 +1949,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1594,7 +1966,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1607,7 +1983,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1620,7 +2000,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1633,7 +2017,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1646,7 +2034,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": true,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": true,
+            "givenUp": false,
+            "retypeable": true
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1659,7 +2051,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1672,7 +2068,11 @@
             "cwd": "/w",
             "currentCwd": "/w/sub",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1685,7 +2085,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": "2026-11-16T12:00:00.000Z",
+            "started": false,
+            "givenUp": false,
+            "retypeable": false
           },
           {
             "id": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1698,7 +2102,11 @@
             "cwd": "/w",
             "currentCwd": "/w",
             "needsRestart": false,
-            "openedAt": "2026-11-16T12:00:00.000Z"
+            "openedAt": "2026-11-16T12:00:00.000Z",
+            "creatingSince": null,
+            "started": false,
+            "givenUp": true,
+            "retypeable": false
           }
         ]
       }
@@ -1743,6 +2151,10 @@
             "currentCwd": null,
             "needsRestart": true,
             "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1788,7 +2200,11 @@
             "cwd": "/w",
             "currentCwd": null,
             "needsRestart": true,
-            "openedAt": null
+            "openedAt": null,
+            "creatingSince": null,
+            "started": null,
+            "givenUp": false,
+            "retypeable": true
           }
         ]
       }

@@ -199,6 +199,48 @@ fn cuts_what_a_row_shows_of_its_name_and_folders() {
 }
 
 #[test]
+fn shows_whether_a_shell_is_still_opening_started_given_up_or_can_type_its_line_back() {
+    let f = Fixture::new("shells-stuck");
+    let opening = f.shell(1, "/w", "creating", false);
+    f.shell(2, "/w", "running", false);
+    let given_up = f.shell(3, "/w", "closing", false);
+    let lost = f.shell(4, "/w", "lost", false);
+    f.sql(&format!(
+        "UPDATE terminals SET locator = NULL WHERE id IN ('{opening}', '{given_up}');
+         UPDATE terminals SET last_command = 'make' WHERE id = '{lost}';
+         INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT id, '2026-12-01T00:00:01.000Z', 'terminal.closing', 'terminal', '{given_up}',
+             'system', '{{}}' FROM host"
+    ));
+
+    let shells = f.view(100);
+
+    let rows: Vec<_> = shells
+        .lists
+        .shells
+        .iter()
+        .map(|row| {
+            (
+                row.creating_since.as_deref(),
+                row.started,
+                row.given_up,
+                row.retypeable,
+            )
+        })
+        .collect();
+    let opened = Some("2026-12-01T00:00:00.000Z");
+    assert_eq!(
+        rows,
+        [
+            (opened, Some(false), false, false),
+            (None, Some(true), false, false),
+            (None, Some(false), true, false),
+            (None, Some(true), false, true),
+        ]
+    );
+}
+
+#[test]
 fn keeps_a_body_of_the_defaults_within_its_budget_however_many_shells_are_open() {
     let f = Fixture::new("shells-defaults");
     for n in 1..=300 {
@@ -234,20 +276,13 @@ fn keeps_a_body_of_the_defaults_within_its_budget_however_many_shells_are_open()
 fn keeps_a_hundred_or_the_most_shown_at_their_longest_under_half_what_is_served() {
     let f = Fixture::new("shells-largest");
     for n in 1..=250 {
-        let shell = f.shell(n, &format!("{n}{}", "\"".repeat(2000)), "running", true);
+        let shell = f.shell(n, &format!("{n}{}", "\"".repeat(2000)), "creating", true);
         f.store
             .db
             .execute(
                 "UPDATE terminals SET last_command = ?1, name = ?1, current_cwd = ?1,
-                   foreground = ?2, restart_protocol = '[\"1\"]' WHERE id = ?3",
-                (
-                    "\"\u{1}".repeat(1000),
-                    format!(
-                        r#"{{"command":{},"since":"2026-12-01T00:00:00.000Z"}}"#,
-                        serde_json::to_string(&"\u{1}\"".repeat(200)).unwrap()
-                    ),
-                    &shell,
-                ),
+                   locator = NULL WHERE id = ?2",
+                ("\"\u{1}".repeat(1000), &shell),
             )
             .unwrap();
     }
@@ -258,7 +293,11 @@ fn keeps_a_hundred_or_the_most_shown_at_their_longest_under_half_what_is_served(
         let shown = usize::try_from(shown).unwrap();
         assert_eq!(shells.lists.shells.len(), shown);
         assert_eq!(shells.lists.folders.len(), shown);
-        assert!(shells.lists.shells.iter().all(|row| row.needs_restart));
+        assert!(shells.lists.shells.iter().all(|row| {
+            row.creating_since.is_some()
+                && row.started == Some(false)
+                && !(row.busy || row.needs_restart)
+        }));
         let bytes = serde_json::to_vec(&shells).unwrap().len();
         assert!(bytes < BODY_SERVED_MAX / 2, "{shown}: {bytes}");
     }

@@ -762,7 +762,7 @@ export type ShellCommandResponse = z.infer<typeof ShellCommandResponse>;
 export const ShellFailure = z.object({ reason: TerminalFailedReason });
 export type ShellFailure = z.infer<typeof ShellFailure>;
 
-export const ShellListRow = z.object({ busy: z.boolean(), currentCwd: z.string().nullable(), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable(), needsRestart: z.boolean(), openedAt: Timestamp.nullable(), state: TerminalState });
+export const ShellListRow = z.object({ busy: z.boolean(), creatingSince: Timestamp.nullable(), currentCwd: z.string().nullable(), cwd: z.string(), environmentId: z.string().regex(new RegExp("^env_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), givenUp: z.boolean(), id: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), label: z.string(), linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), name: z.string().nullable(), needsRestart: z.boolean(), openedAt: Timestamp.nullable(), retypeable: z.boolean(), started: z.boolean().nullable(), state: TerminalState });
 export type ShellListRow = z.infer<typeof ShellListRow>;
 
 export const SignalAgentRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, signal: Signal });
