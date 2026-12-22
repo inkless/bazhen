@@ -5,12 +5,12 @@ use std::sync::Arc;
 use bazhen_holder_proto::body::Size;
 use bazhen_protocol::ids::TerminalId;
 use bazhen_runtime_holder::{
-    self as holder, HolderLocator, HolderRef, HolderRuntime, HolderStream, RuntimeError,
-    StreamError, StreamEvents,
+    self as holder, ConnectError, ControlError, HolderLocator, HolderRef, HolderRuntime,
+    HolderStream, RequestError, RuntimeError, StreamError, StreamEvents,
 };
 
 use super::hub::{
-    Applied, Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream,
+    Applied, JoinError, Opened, Runtime, StreamEnd, StreamEvent, TerminalEvents, TerminalStream,
 };
 use super::screen::Snapshot;
 use super::seam::Position;
@@ -44,6 +44,60 @@ pub(crate) enum OpenError {
     Store(String),
     #[error(transparent)]
     Runtime(#[from] RuntimeError),
+}
+
+impl From<OpenError> for JoinError {
+    fn from(err: OpenError) -> Self {
+        let said = err.to_string();
+        match err {
+            OpenError::Runtime(err) if passes(&err) => Self::Unreachable(said),
+            _ => Self::Open(said),
+        }
+    }
+}
+
+/// Whether the holder that failed an attach may answer the next one: it is late, or its
+/// connection was lost.
+fn passes(err: &RuntimeError) -> bool {
+    match err {
+        RuntimeError::Unreachable { .. } | RuntimeError::Unconfirmed { .. } => true,
+        RuntimeError::Stream { source, .. } => stream_passes(source),
+        _ => false,
+    }
+}
+
+/// Whether a stream that failed for `err` may do what it was asked the next time.
+fn stream_passes(err: &StreamError) -> bool {
+    match err {
+        StreamError::Closed => true,
+        StreamError::Reader(err) => request_passes(err),
+        StreamError::Control(err) => match err {
+            // The writer's slot is another connection's until that one closes, and a stream whose
+            // users have all left is opened afresh.
+            ControlError::WriterTaken | ControlError::Ended => true,
+            ControlError::Request(err) => request_passes(err),
+            ControlError::Connect(err) => match &**err {
+                ConnectError::Connect { .. } | ConnectError::Timeout { .. } => true,
+                ConnectError::Hello { source, .. } => request_passes(source),
+            },
+            ControlError::AnotherHolder
+            | ControlError::StoppedTakingInput
+            | ControlError::OverUnsent { .. }
+            | ControlError::Refused(_)
+            | ControlError::Input(_)
+            | ControlError::Retired => false,
+        },
+        StreamError::Unconfirmed { .. } | StreamError::Unsnapshotted => false,
+    }
+}
+
+/// Whether the holder may answer the request the next time: it was late or its connection was
+/// lost, and it didn't refuse.
+fn request_passes(err: &RequestError) -> bool {
+    matches!(
+        err,
+        RequestError::Disconnected(_) | RequestError::Unanswered { .. }
+    )
 }
 
 /// The runtime and locator of the incarnation `terminal` runs in, as the store records it, or
@@ -131,6 +185,10 @@ impl TerminalStream for HolderStream {
         Ok(Snapshot::new(taken.bytes, at))
     }
 
+    fn passes(err: &StreamError) -> bool {
+        stream_passes(err)
+    }
+
     fn close(&self) {
         HolderStream::close(self);
     }
@@ -176,6 +234,11 @@ fn told(event: holder::StreamEvent) -> StreamEvent {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bazhen_protocol::stream::StreamErrorCode;
+    use bazhen_runtime_holder::{HolderDisconnected, HolderEnd, HolderRefusal, StaleReason};
+
     use super::*;
     use crate::agents::tests::{request, stubbed};
     use crate::testing::runtime;
@@ -203,6 +266,117 @@ mod tests {
                 )
             }),
             (Some((row.runtime, row.locator.unwrap())), None)
+        );
+    }
+
+    fn refusal(request: &str) -> RequestError {
+        RequestError::Refused(HolderRefusal {
+            code: bazhen_holder_proto::body::ErrorCode::Unavailable,
+            raw_code: "unavailable".to_owned(),
+            request: request.to_owned(),
+            reason: "no".to_owned(),
+            protocol: None,
+        })
+    }
+
+    #[test]
+    fn takes_a_snapshot_again_only_of_a_holder_late_or_lost_as_it_was_asked() {
+        let path = || "/run/holders/term.sock".into();
+        let after = Duration::from_secs(2);
+        let lost = || {
+            RequestError::Disconnected(HolderDisconnected {
+                end: HolderEnd::Eof,
+            })
+        };
+        let hello = |source| {
+            ControlError::Connect(Arc::new(ConnectError::Hello {
+                path: path(),
+                source: Box::new(source),
+            }))
+        };
+        let passes = |err| HolderStream::passes(&StreamError::Control(err));
+        let again = [
+            ControlError::Request(Arc::new(RequestError::Unanswered {
+                request: "snapshot",
+                after,
+            })),
+            ControlError::Request(Arc::new(lost())),
+            ControlError::Connect(Arc::new(ConnectError::Timeout {
+                path: path(),
+                after,
+            })),
+            hello(lost()),
+            ControlError::WriterTaken,
+            ControlError::Ended,
+        ]
+        .map(passes);
+        let never = [
+            ControlError::Request(Arc::new(refusal("snapshot"))),
+            hello(refusal("hello")),
+            ControlError::AnotherHolder,
+            ControlError::Retired,
+        ]
+        .map(passes);
+        assert_eq!((again, never), ([true; 6], [false; 4]));
+    }
+
+    #[test]
+    fn has_a_view_ask_again_only_of_a_holder_late_or_lost_as_it_attached() {
+        let terminal_id = TerminalId::parse("term_0190a1b2c3d47abc8def0123456789a1").unwrap();
+        let late = || ConnectError::Timeout {
+            path: "/run/holders/term.sock".into(),
+            after: Duration::from_secs(2),
+        };
+        let attaching = |source| RuntimeError::Stream {
+            terminal_id: terminal_id.clone(),
+            source: Box::new(source),
+        };
+        let coded = |err| JoinError::from(OpenError::Runtime(err)).code();
+        let again = [
+            RuntimeError::Unreachable {
+                terminal_id: terminal_id.clone(),
+                source: late(),
+            },
+            RuntimeError::Unconfirmed {
+                terminal_id: terminal_id.clone(),
+                source: late(),
+            },
+            attaching(StreamError::Closed),
+            attaching(StreamError::Reader(RequestError::Disconnected(
+                HolderDisconnected {
+                    end: HolderEnd::Eof,
+                },
+            ))),
+            attaching(StreamError::Reader(RequestError::Unanswered {
+                request: "attach",
+                after: Duration::from_secs(10),
+            })),
+        ]
+        .map(coded);
+        let never = [
+            RuntimeError::Stale {
+                terminal_id: terminal_id.clone(),
+                reason: StaleReason::Gone,
+            },
+            RuntimeError::Unservable {
+                terminal_id: terminal_id.clone(),
+                protocol: None,
+                holder_pid: 4242,
+            },
+            attaching(StreamError::Unsnapshotted),
+            attaching(StreamError::Reader(refusal("attach"))),
+        ]
+        .map(coded);
+        assert_eq!(
+            (again, never),
+            (
+                [StreamErrorCode::Unavailable; 5],
+                [StreamErrorCode::Refused; 4]
+            )
+        );
+        assert_eq!(
+            JoinError::from(OpenError::NotRunning(terminal_id)).code(),
+            StreamErrorCode::Refused
         );
     }
 }

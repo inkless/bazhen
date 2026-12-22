@@ -93,6 +93,8 @@
   color: var(--color-terminal-text);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 [data-terminal] .terminal-notice {

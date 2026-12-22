@@ -10,6 +10,7 @@ import { Heartbeat } from "./heartbeat.ts";
 export interface StreamEnv extends Pick<
   ClientEnv,
   | "socket"
+  | "now"
   | "setTimeout"
   | "clearTimeout"
   | "visible"
@@ -38,7 +39,11 @@ export type StreamStatus =
       /** Whether the daemon has yet to answer the last ping, so what is typed may go nowhere. */
       late: boolean;
     }
-  | { kind: "reconnecting" }
+  | {
+      kind: "reconnecting";
+      /** Why the daemon last couldn't open the view, once it has gone without its screen a while. */
+      why: string | null;
+    }
   /** It won't come back by itself: the terminal closed, or the view can't go on. */
   | { kind: "ended"; why: "closed" }
   | { kind: "ended"; why: "refused"; message: string }
@@ -88,6 +93,8 @@ export interface TerminalStream {
 export const PING_EVERY_MS = 10_000;
 export const FIRST_REATTACH_MS = 250;
 export const LAST_REATTACH_MS = 5_000;
+/** How long a view tries to get its screen back before it says why the daemon can't open it. */
+export const SAY_WHY_AFTER_MS = 30_000;
 
 /** Opens a view of a terminal, and reattaches it whenever its socket is lost, until it ends. */
 export function openTerminalStream(
@@ -107,6 +114,8 @@ export function openTerminalStream(
    * as the browser may be paired again, but as rarely as the client does.
    */
   let cut = false;
+  /** When the view first failed to get its screen since it last had it. */
+  let failingSince: number | null = null;
   let retry: number | null = null;
   let beating: number | null = null;
   let heart = new Heartbeat();
@@ -167,9 +176,12 @@ export function openTerminalStream(
     tellAttached();
   }
 
-  function lost(): void {
+  /** Tries again later: the socket was lost, or the daemon can't open the view now and says `why`. */
+  function lost(why: string | null = null): void {
     drop();
-    events.status({ kind: "reconnecting" });
+    failingSince ??= env.now();
+    const long = env.now() - failingSince >= SAY_WHY_AFTER_MS;
+    events.status({ kind: "reconnecting", why: long ? why : null });
     retry = arm(connect, delay);
     delay = Math.min(delay * 2, cut ? LAST_RETRY_MS : LAST_REATTACH_MS);
   }
@@ -189,14 +201,19 @@ export function openTerminalStream(
     events.status(status);
   }
 
+  /** Gives up the socket without waiting for its close. */
+  function abandon(why: string | null = null): void {
+    const old = socket;
+    lost(why);
+    old?.close();
+  }
+
   /** A dead socket's close can take minutes to come, so missed pongs reattach without it. */
   function beat(): void {
     beating = arm(() => {
       const found = heart.beat();
       if (found === "dead") {
-        const old = socket;
-        lost();
-        old?.close();
+        abandon();
         return;
       }
       if (found === "late") {
@@ -215,6 +232,7 @@ export function openTerminalStream(
       case "snapshot_end":
         delay = FIRST_REATTACH_MS;
         cut = false;
+        failingSince = null;
         return;
       case "geometry":
         return events.geometry({ cols: frame.cols, rows: frame.rows });
@@ -237,6 +255,7 @@ export function openTerminalStream(
       case "notice":
         return events.notice(frame.message);
       case "error":
+        if (frame.code === "unavailable") return abandon(frame.message);
         return end({ kind: "ended", why: "refused", message: frame.message });
       case "closed":
         return end({ kind: "ended", why: "closed" });

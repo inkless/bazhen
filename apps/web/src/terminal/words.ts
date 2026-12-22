@@ -12,7 +12,9 @@ export function drivenWords(status: StreamStatus, grid: GridSize | null): string
 /** What the well says over the terminal's screen, or null when the screen says it all. */
 export function wellWords(status: StreamStatus): string | null {
   if (status.kind === "connecting") return "Connecting…";
-  if (status.kind === "reconnecting") return "Reconnecting…";
+  if (status.kind === "reconnecting") {
+    return status.why === null ? "Reconnecting…" : `Reconnecting…\n${status.why}`;
+  }
   if (status.kind === "attached") {
     // What a view that doesn't drive types would take over, so only a driver's keys are at risk.
     return status.late && status.driving ? "Checking the connection…" : null;

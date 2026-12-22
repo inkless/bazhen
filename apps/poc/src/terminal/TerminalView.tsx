@@ -282,7 +282,11 @@ function connect(
         return;
       }
       const frame = StreamServerFrame.safeParse(parseJson(e.data));
-      if (!frame.success) return end("The daemon sent a frame this page can't read.");
+      if (!frame.success) {
+        // Another build's daemon may word its refusal in a way this page can't read.
+        checkBuild().catch(() => undefined);
+        return end("The daemon sent a frame this page can't read.");
+      }
       const f = frame.data;
       if (f.type === "snapshot_start") {
         // The view is redrawn from the top: a glide would carry on through the new screen.

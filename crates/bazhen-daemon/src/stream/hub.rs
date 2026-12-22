@@ -23,7 +23,9 @@ use bazhen_protocol::agents;
 use bazhen_protocol::events::AttachmentEndReason;
 use bazhen_protocol::ids::{AttachmentId, TerminalId};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
-use bazhen_protocol::stream::{AttachmentMode, EndedReason, Resumes, StreamServerFrame};
+use bazhen_protocol::stream::{
+    AttachmentMode, EndedReason, Resumes, StreamErrorCode, StreamServerFrame,
+};
 use futures_util::future::{Either, select};
 use tokio::sync::{OnceCell, watch};
 use tokio::task::AbortHandle;
@@ -61,6 +63,9 @@ pub(crate) trait TerminalStream: Send + Sync + 'static {
 
     /// Resolves once every event up to where the snapshot was taken is queued.
     fn snapshot(&self) -> impl Future<Output = Result<Snapshot, Self::Error>> + Send;
+
+    /// Whether a snapshot that failed for `err` may be taken when it is next asked for.
+    fn passes(err: &Self::Error) -> bool;
 
     /// Ends the stream; its events end with a [`StreamEvent::Closed`]. It hangs up only, and
     /// never ends the terminal or its process: the signal scan passes over the hub's closes of a
@@ -158,7 +163,7 @@ pub(crate) struct Opened<S, E> {
 pub(crate) trait Runtime: Send + Sync + 'static {
     type Stream: TerminalStream;
     type Events: TerminalEvents;
-    type Error: Display + Send + 'static;
+    type Error: Into<JoinError> + Send + 'static;
 
     /// Opens a stream on `terminal`.
     fn attach(
@@ -246,10 +251,31 @@ pub(crate) enum JoinError {
     /// It was turned away, in words for the person who opened it.
     #[error("{0}")]
     Refused(String),
+    /// It was turned away for now, in words for the person who opened it.
+    #[error("{0}")]
+    NotNow(String),
     #[error("bazhen can't open this terminal: {0}")]
     Open(String),
+    /// What runs the terminal can't be reached just now.
+    #[error("bazhen can't open this terminal: {0}")]
+    Unreachable(String),
     #[error("this terminal's screen could not be taken: {0}")]
     Snapshot(String),
+    /// Its screen can't be taken just now.
+    #[error("this terminal's screen could not be taken: {0}")]
+    Late(String),
+}
+
+impl JoinError {
+    /// Whether the view may be asked for again.
+    pub(crate) fn code(&self) -> StreamErrorCode {
+        match self {
+            Self::Ended | Self::NotNow(_) | Self::Unreachable(_) | Self::Late(_) => {
+                StreamErrorCode::Unavailable
+            }
+            Self::Refused(_) | Self::Open(_) | Self::Snapshot(_) => StreamErrorCode::Refused,
+        }
+    }
 }
 
 /// How far the hub lets views fall behind, how many it serves, and how long it keeps a stream.
@@ -476,7 +502,7 @@ impl<R: Runtime, L: AttachmentLog> Drop for Joining<R, L> {
 /// Why taking a view's snapshot stopped.
 enum Taking {
     Gone,
-    Failed(String),
+    Failed(JoinError),
 }
 
 impl<R: Runtime, L: AttachmentLog> Hub<R, L> {
@@ -682,13 +708,13 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let (shown, geometry, queued) = match self.take_snapshot(&watched, &id).await {
             Ok(taken) => taken,
             Err(Taking::Gone) => return Err(JoinError::Ended),
-            Err(Taking::Failed(message)) => {
+            Err(Taking::Failed(err)) => {
                 let mut state = watched.lock();
                 if state.view(&id).is_none() {
                     return Err(JoinError::Ended);
                 }
                 self.end(&watched, &mut state, &id, AttachmentEndReason::AttachFailed);
-                return Err(JoinError::Snapshot(message));
+                return Err(err);
             }
         };
         let seamed = Seamed {
@@ -749,8 +775,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
         let held = view.queue.take().unwrap_or_default();
         let Some(rest) = seam(held, from, now, taken, queued) else {
             self.end(watched, &mut state, id, AttachmentEndReason::AttachFailed);
-            return Err(JoinError::Refused(
-                "this terminal's screen could not be read; reopen it".to_owned(),
+            return Err(JoinError::NotNow(
+                "this terminal's screen could not be read".to_owned(),
             ));
         };
         // What the snapshot covers is never sent, so it neither stays held nor counts against
@@ -765,9 +791,8 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 id,
                 AttachmentEndReason::AttachFailed,
             );
-            return Err(JoinError::Refused(
-                "too many views are still loading their screens; reopen this terminal in a moment"
-                    .to_owned(),
+            return Err(JoinError::NotNow(
+                "too many views are still loading their screens".to_owned(),
             ));
         }
         let mut state = watched.lock();
@@ -834,11 +859,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             history_lines,
             stream,
             events,
-        } = self
-            .runtime
-            .attach(terminal)
-            .await
-            .map_err(|err| JoinError::Open(err.to_string()))?;
+        } = self.runtime.attach(terminal).await.map_err(Into::into)?;
         let watched = Arc::new(Watched {
             terminal: terminal.clone(),
             stream,
@@ -1087,11 +1108,14 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
             let (applied, queued, cached) = asked?;
             let shown = match cached {
                 Some(shown) => shown,
-                None => watched
-                    .stream
-                    .snapshot()
-                    .await
-                    .map_err(|err| Taking::Failed(err.to_string()))?,
+                None => watched.stream.snapshot().await.map_err(|err| {
+                    let why = err.to_string();
+                    Taking::Failed(if R::Stream::passes(&err) {
+                        JoinError::Late(why)
+                    } else {
+                        JoinError::Snapshot(why)
+                    })
+                })?,
             };
             let state = watched.lock();
             if watched.stream.size() == applied && !state.resizing {
@@ -1642,9 +1666,11 @@ pub(crate) mod tests {
     /// How many rows the fake runtime's holder pushes into history at a respawn.
     const SCROLLED: u16 = 2;
 
+    /// Why the fake's snapshot fails when the next may be taken.
+    const LATE: &str = "the holder didn't answer";
+
     /// What a view is told when every snapshot being sent is still being read.
-    const STILL_LOADING: &str =
-        "too many views are still loading their screens; reopen this terminal in a moment";
+    const STILL_LOADING: &str = "too many views are still loading their screens";
 
     pub(crate) fn size(cols: u64, rows: u64) -> Size {
         Size {
@@ -2045,6 +2071,10 @@ pub(crate) mod tests {
             t.resizes.push(to);
             t.sized_elsewhere(to);
             Ok(())
+        }
+
+        fn passes(why: &String) -> bool {
+            why == LATE
         }
 
         async fn snapshot(&self) -> Result<Snapshot, String> {
@@ -2773,6 +2803,44 @@ pub(crate) mod tests {
 
     fn refused(message: &str) -> Result<(), JoinError> {
         Err(JoinError::Refused(message.to_owned()))
+    }
+
+    fn not_now(message: &str) -> Result<(), JoinError> {
+        Err(JoinError::NotNow(message.to_owned()))
+    }
+
+    impl From<String> for JoinError {
+        fn from(why: String) -> Self {
+            Self::Open(why)
+        }
+    }
+
+    #[test]
+    fn says_a_view_may_be_asked_for_again_only_where_the_next_try_may_open_it() {
+        let why = || "why".to_owned();
+        let coded = [
+            JoinError::Ended,
+            JoinError::NotNow(why()),
+            JoinError::Unreachable(why()),
+            JoinError::Late(why()),
+            JoinError::Snapshot(why()),
+            JoinError::Refused(why()),
+            JoinError::Open(why()),
+        ]
+        .map(|err| err.code());
+        let (unavailable, refused) = (StreamErrorCode::Unavailable, StreamErrorCode::Refused);
+        assert_eq!(
+            coded,
+            [
+                unavailable,
+                unavailable,
+                unavailable,
+                unavailable,
+                refused,
+                refused,
+                refused
+            ]
+        );
     }
 
     fn ended_slow() -> StreamServerFrame {
@@ -4337,7 +4405,7 @@ pub(crate) mod tests {
                         evicted(&h.log),
                         h.log.events().last().map(|e| e.ends_with(" attach_failed"))
                     ),
-                    (refused(STILL_LOADING), 0, Some(true))
+                    (not_now(STILL_LOADING), 0, Some(true))
                 );
             });
         }
@@ -4356,7 +4424,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer()).await;
                 assert_eq!(
                     (still_reading, joined.map(|_| ()), evicted(&h.log)),
-                    (1, refused(STILL_LOADING), 0)
+                    (1, not_now(STILL_LOADING), 0)
                 );
             });
         }
@@ -4383,7 +4451,7 @@ pub(crate) mod tests {
                             .any(|f| matches!(f, StreamServerFrame::SnapshotStart { .. }))
                     ),
                     (
-                        refused(STILL_LOADING),
+                        not_now(STILL_LOADING),
                         false,
                         vec![],
                         Some("still driving".to_owned()),
@@ -4453,7 +4521,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer().of(&larger)).await;
                 assert_eq!(
                     (joined.map(|_| ()), evicted(&h.log)),
-                    (refused(STILL_LOADING), 0)
+                    (not_now(STILL_LOADING), 0)
                 );
             });
         }
@@ -4501,7 +4569,7 @@ pub(crate) mod tests {
                 let (joined, _) = h.open(Ask::observer()).await;
                 assert_eq!(
                     (joined.map(|_| ()), alone.seen.in_flight(), evicted(&h.log)),
-                    (refused(STILL_LOADING), 1, 0)
+                    (not_now(STILL_LOADING), 1, 0)
                 );
             });
         }
@@ -4708,7 +4776,7 @@ pub(crate) mod tests {
                         attach_failed(&h.log)
                     ),
                     (
-                        refused("this terminal's screen could not be read; reopen it"),
+                        not_now("this terminal's screen could not be read"),
                         false,
                         vec![],
                         1
@@ -4752,6 +4820,27 @@ pub(crate) mod tests {
                             "y".repeat(40)
                         ]
                     )
+                );
+            });
+        }
+
+        #[test]
+        fn has_a_view_ask_again_for_a_snapshot_that_failed_only_if_its_stream_says_it_may_be_taken()
+        {
+            runtime().block_on(async {
+                let h = H::new();
+                h.interactive().await;
+                let mut joined = Vec::new();
+                for why in [LATE, "no snapshot"] {
+                    h.rt.fail_snapshots(why);
+                    joined.push(h.open(Ask::interactive()).await.0.map(|_| ()));
+                }
+                assert_eq!(
+                    joined,
+                    [
+                        Err(JoinError::Late(LATE.to_owned())),
+                        Err(JoinError::Snapshot("no snapshot".to_owned()))
+                    ]
                 );
             });
         }

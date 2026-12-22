@@ -94,6 +94,17 @@ pub enum EndedReason {
     Disconnected,
 }
 
+/// Whether a view the daemon turned away may be asked for again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum StreamErrorCode {
+    /// It can't open just now: asking again may work.
+    Unavailable,
+    /// Asking again as things stand gets the same answer.
+    Refused,
+}
+
 /// A text frame the daemon sends.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -150,6 +161,7 @@ pub enum StreamServerFrame {
     },
     /// The view can't go on.
     Error {
+        code: StreamErrorCode,
         message: String,
     },
     /// Something went wrong that the view can live with.

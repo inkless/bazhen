@@ -17,7 +17,9 @@ use axum::extract::ws::{CloseFrame, Message, WebSocketUpgrade, close_code};
 use axum::response::Response;
 use bazhen_holder_proto::body::Size;
 use bazhen_protocol::ids::{AttachmentId, TerminalId};
-use bazhen_protocol::stream::{AttachmentMode, Resumes, STREAM_FRAME_MAX_BYTES, StreamServerFrame};
+use bazhen_protocol::stream::{
+    AttachmentMode, Resumes, STREAM_FRAME_MAX_BYTES, StreamErrorCode, StreamServerFrame,
+};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
@@ -236,8 +238,24 @@ struct Closing {
     by: Instant,
 }
 
+/// What a view that can't go on is told.
+struct Refusal {
+    code: StreamErrorCode,
+    message: String,
+}
+
+impl Refusal {
+    /// One that asking again won't change.
+    fn refused(message: String) -> Self {
+        Self {
+            code: StreamErrorCode::Refused,
+            message,
+        }
+    }
+}
+
 /// A view joining: the terminal it joined and its attachment, or what it is to be told.
-type Joining = Pin<Box<dyn Future<Output = Result<(TerminalId, Attachment), String>> + Send>>;
+type Joining = Pin<Box<dyn Future<Output = Result<(TerminalId, Attachment), Refusal>> + Send>>;
 
 /// What the route sends itself, ahead of nothing the hub has queued. A pong, and the heartbeat's
 /// ping, is queued at most once until the writer takes it, so a peer that pings without reading
@@ -355,7 +373,7 @@ async fn until(by: Option<Instant>) {
     }
 }
 
-async fn joined(joining: &mut Option<Joining>) -> Result<(TerminalId, Attachment), String> {
+async fn joined(joining: &mut Option<Joining>) -> Result<(TerminalId, Attachment), Refusal> {
     match joining {
         Some(joining) => joining.as_mut().await,
         None => std::future::pending().await,
@@ -370,21 +388,29 @@ async fn join(
     viewer: Viewer,
     size: Size,
     resumes: Option<Resumes>,
-) -> Result<(TerminalId, Attachment), String> {
+) -> Result<(TerminalId, Attachment), Refusal> {
     match running(terminal.clone()).await {
         Ok(true) => {}
-        Ok(false) => return Err(format!("no running terminal {terminal}")),
+        Ok(false) => {
+            return Err(Refusal::refused(format!("no running terminal {terminal}")));
+        }
         Err(err) => {
-            return Err(format!("attach failed: {}", failure_detail(&err)));
+            return Err(Refusal::refused(format!(
+                "attach failed: {}",
+                failure_detail(&err)
+            )));
         }
     }
     views
         .join(terminal.clone(), viewer, size, resumes)
         .await
         .map(|attachment| (terminal, attachment))
-        .map_err(|err| match err {
-            JoinError::Refused(message) => message,
-            err => format!("attach failed: {}", failure_detail(&err.to_string())),
+        .map_err(|err| Refusal {
+            code: err.code(),
+            message: match err {
+                JoinError::Refused(message) | JoinError::NotNow(message) => message,
+                err => format!("attach failed: {}", failure_detail(&err.to_string())),
+            },
         })
 }
 
@@ -432,8 +458,8 @@ impl View<'_> {
         self.closing();
     }
 
-    fn refuse(&mut self, message: String) {
-        if let Some(error) = text(&StreamServerFrame::Error { message }) {
+    fn refuse(&mut self, Refusal { code, message }: Refusal) {
+        if let Some(error) = text(&StreamServerFrame::Error { code, message }) {
             self.send(error);
         }
         self.close(None);
@@ -452,7 +478,7 @@ impl View<'_> {
 
     /// The view joined, or was refused. One that joined while its socket closes leaves at once;
     /// one whose queue the hub has already let go of closes.
-    fn joined(&mut self, joined: Result<(TerminalId, Attachment), String>, drained: bool) {
+    fn joined(&mut self, joined: Result<(TerminalId, Attachment), Refusal>, drained: bool) {
         self.joining = None;
         match joined {
             Ok((terminal, attachment)) => {
@@ -468,7 +494,7 @@ impl View<'_> {
                     self.close(None);
                 }
             }
-            Err(message) => self.refuse(message),
+            Err(refusal) => self.refuse(refusal),
         }
     }
 
@@ -476,7 +502,7 @@ impl View<'_> {
         match message {
             Message::Text(frame) => match read(frame.as_str()) {
                 Some(said) => self.said(said),
-                None => self.refuse("unreadable frame".to_owned()),
+                None => self.refuse(Refusal::refused("unreadable frame".to_owned())),
             },
             Message::Binary(input) => {
                 if let Some(at) = &self.leaving {
@@ -520,12 +546,15 @@ impl View<'_> {
             return;
         }
         if protocol_id != Some(&*self.streams.protocol_id) {
-            return self.refuse(ANOTHER_PAGE.to_owned());
+            return self.refuse(Refusal::refused(ANOTHER_PAGE.to_owned()));
         }
         let (Some(terminal), Some(outbox)) =
             (TerminalId::parse(&self.terminal), self.outbox.take())
         else {
-            return self.refuse(format!("no running terminal {}", self.terminal));
+            return self.refuse(Refusal::refused(format!(
+                "no running terminal {}",
+                self.terminal
+            )));
         };
         let viewer = Viewer {
             mode,
@@ -1069,6 +1098,7 @@ mod tests {
 
     fn error(message: &str) -> StreamServerFrame {
         StreamServerFrame::Error {
+            code: StreamErrorCode::Refused,
             message: message.to_owned(),
         }
     }

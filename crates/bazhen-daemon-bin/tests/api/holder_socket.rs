@@ -6,7 +6,7 @@ use std::time::Duration;
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::daemon::{ErrorCode, HealthResponse, RuntimeReportState};
 use bazhen_protocol::shells::TerminalState;
-use bazhen_protocol::stream::{AttachmentMode, StreamServerFrame};
+use bazhen_protocol::stream::{AttachmentMode, StreamErrorCode, StreamServerFrame};
 use serde_json::json;
 
 use crate::support::{Daemon, Reply, Res, terminal, wait_until};
@@ -117,7 +117,7 @@ fn serves_a_view_it_already_has_refuses_a_new_one_and_serves_new_ones_once_reach
     assert!(
         matches!(
             refused.as_slice(),
-            [StreamServerFrame::Error { message, .. }] if message.contains("can't be reached")
+            [StreamServerFrame::Error { code: StreamErrorCode::Unavailable, message }] if message.contains("can't be reached")
         ),
         "a new view refused while the holder can't be reached: {refused:?}"
     );

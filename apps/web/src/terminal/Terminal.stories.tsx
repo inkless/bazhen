@@ -106,13 +106,26 @@ export const WatchingUndriven = () => (
 
 export const Reconnecting = () => <Shown scene={{ screen: SCREEN, after: "lost" }} />;
 
+export const ReconnectingStuck = () => (
+  <Shown
+    scene={{
+      screen: SCREEN,
+      after: {
+        type: "error",
+        code: "unavailable",
+        message: "attach failed: bazhen can't open this terminal: its holder can't be reached",
+      },
+    }}
+  />
+);
+
 export const Ended = () => <Shown scene={{ screen: SCREEN, after: { type: "closed" } }} />;
 
 export const Refused = () => (
   <Shown
     scene={{
       screen: SCREEN,
-      after: { type: "error", message: "that terminal is gone" },
+      after: { type: "error", code: "refused", message: "that terminal is gone" },
     }}
   />
 );
