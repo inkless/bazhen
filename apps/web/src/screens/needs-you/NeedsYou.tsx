@@ -9,7 +9,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
-import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
+import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
 import { useKeptFocus } from "./kept-focus.ts";
 import "./needs-you.css";
 
@@ -54,7 +54,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
   const clock = useClock(TICK_MS, now);
-  const kept = useKeptFocus(shown?.open ?? NONE);
+  const kept = useKeptFocus(shown?.open ?? NONE, ROW_KEYS);
 
   return (
     <section

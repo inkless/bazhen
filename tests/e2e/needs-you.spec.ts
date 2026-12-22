@@ -103,6 +103,10 @@ test("answers approvals by A and D, going on to the next as each closes", async 
   expect(await first?.decision).toBe("allow");
   await expect(row(first?.id)).toHaveCount(0);
   await expect(row(second?.id)).toBeFocused();
+  // Another key first, as for half a second a row given focus takes no answer.
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(row(second?.id)).toBeFocused();
   await page.keyboard.press("d");
   expect(await second?.decision).toBe("deny");
   await expect(row(second?.id)).toHaveCount(0);

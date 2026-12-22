@@ -40,6 +40,9 @@ const KEYS: Readonly<Record<string, readonly Action[]>> = {
   r: ["reply"],
 };
 
+/** The keys that act on the row focus is on or in. */
+export const ROW_KEYS: ReadonlySet<string> = new Set(Object.keys(KEYS));
+
 /** What a refusal says when it carries no words of the daemon's. */
 const FAILED = "That didn't go through.";
 
@@ -171,8 +174,8 @@ function Note({ row }: { row: NeedRow }) {
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
  * try again that can't do it twice, and the row offers its actions again. The row itself takes
  * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
- * and R press its buttons while focus is on it or in it; a held key's repeats press nothing, as the
- * next row may have focus by then.
+ * and R press its buttons while focus is on it or in it, but for its reply's form; a held key's
+ * repeats press nothing, as the next row may have focus by then.
  */
 export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRow; now: number }) {
   const actions = useNeedActions();
@@ -245,6 +248,7 @@ export const NeedRowView = memo(function NeedRowView({ row, now }: { row: NeedRo
     }
     const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
     if (action === undefined || event.repeat || pending) return;
+    if (target.closest(".need-reply") !== null) return;
     event.preventDefault();
     press[action]();
   };

@@ -167,11 +167,55 @@ describe("NeedsYouScreen", () => {
     act(() => row("a").focus());
     await attempt("a", { repeat: true });
     await attempt("a", { ctrlKey: true });
+    await attempt("a", { isComposing: true });
+    await attempt("a", { keyCode: 229 });
     await attempt("a");
     await attempt("d");
     await attempt("r");
-    expect(tries).toEqual([0, 0, 0, 0, 1, 1, 1]);
+    expect(tries).toEqual([0, 0, 0, 0, 0, 0, 1, 1, 1]);
     expect(row("a").querySelector("textarea")).toBeNull();
+  });
+
+  it("answers nothing by a key on the reply's own buttons, only on the rest of its row", async () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("a", { actions: ["reply", "deny"] })])));
+    act(() => row("a").focus());
+    pressKey("r");
+    const tries: number[] = [];
+    for (const from of [buttonIn(row("a"), "Cancel"), row("a")]) {
+      act(() => from.focus());
+      await act(async () => void pressKey("d"));
+      tries.push(posted(fake.sent).length);
+    }
+    expect(tries).toEqual([0, 1]);
+  });
+
+  it("answers nothing by D on a row that offers neither Deny nor Dismiss", async () => {
+    const { fake, sub, row } = screen();
+    const rows = [
+      needRow("a", { actions: ["allow", "reply", "resend"] }),
+      needRow("b", { actions: ["deny"] }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    for (const id of ["a", "b"]) {
+      act(() => row(id).focus());
+      await act(async () => void pressKey("d"));
+    }
+    expect(posted(fake.sent)).toEqual([["/v1/attention/b/answer", { decision: "deny" }]]);
+  });
+
+  it("answers the next row by no second tap of A that comes as the first closes its own", async () => {
+    const { fake, sub, row } = screen();
+    const rows = ["a", "b"].map((id) => needRow(id, { actions: ["allow"] }));
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => row("a").focus());
+    await act(async () => void pressKey("a"));
+    act(() => fake.view(sub(1), needsBody(rows.slice(1))));
+    await act(async () => void pressKey("a"));
+    expect([document.activeElement === row("b"), posted(fake.sent)]).toEqual([
+      true,
+      [["/v1/attention/a/answer", { decision: "allow" }]],
+    ]);
   });
 
   it("puts focus in the reply's field by R, where the keys only type, and back on the row on Cancel", async () => {

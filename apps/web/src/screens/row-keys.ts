@@ -6,9 +6,11 @@ const STEPS: Readonly<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, Arr
 
 const HELD = ["ctrlKey", "altKey", "metaKey", "shiftKey"] as const;
 
-/** Whether `event` is a key pressed alone, with no modifier. */
-export const alone = (event: Pick<KeyboardEvent, (typeof HELD)[number]>): boolean =>
-  !HELD.some((modifier) => event[modifier]);
+/** Whether `event` is a key pressed alone: with no modifier, and not to an IME as it composes. */
+export function alone(event: KeyboardEvent): boolean {
+  const { isComposing, keyCode } = event.nativeEvent;
+  return !isComposing && keyCode !== 229 && !HELD.some((modifier) => event[modifier]);
+}
 
 /**
  * The row `key` steps to from row `at` of `count`, round from either end, or undefined for a key
