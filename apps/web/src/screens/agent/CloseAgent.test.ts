@@ -81,6 +81,17 @@ describe("CloseAgent", () => {
     expect(closed).toEqual([{ keepShells: ["term_dev"], confirmedBusy: [] }]);
   });
 
+  it("forgets a shell ticked in a dialog that was cancelled", () => {
+    const closed: CloseRequest[] = [];
+    draw(CloseAgent, closing({ onClose: (request) => closed.push(request) }));
+    press("Close…");
+    act(() => document.querySelector<HTMLElement>(".agent-close-shells input")?.click());
+    press("Cancel");
+    press("Close…");
+    press("Close agent");
+    expect(closed.map(({ keepShells }) => keepShells)).toEqual([[]]);
+  });
+
   it("doesn't ask to keep a ticked shell that has ended since", () => {
     const closed: CloseRequest[] = [];
     const props = closing({ onClose: (request) => closed.push(request) });

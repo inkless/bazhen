@@ -120,10 +120,10 @@ impl Notifier {
             .ok_or_else(|| Refused(binary.to_owned()))
     }
 
-    /// Bazhen.app at `app`, which a click opens the daemon's inbox from, on `port`, and which says
-    /// what came of each run in a file in `told`, a directory only this user can reach. The app is
-    /// checked to be where it was built by whoever finds it, and `told` to be private by whoever
-    /// makes it; here, only their shape.
+    /// Bazhen.app at `app`, which a click opens the daemon's Needs you page from, on `port`, and
+    /// which says what came of each run in a file in `told`, a directory only this user can reach.
+    /// The app is checked to be where it was built by whoever finds it, and `told` to be private by
+    /// whoever makes it; here, only their shape.
     ///
     /// # Errors
     ///

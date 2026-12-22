@@ -63,8 +63,8 @@ const BUNDLE_FILES: [&str; 2] = ["Contents/MacOS/bazhen-notify", "Contents/Info.
 const STICKY: u32 = 0o1000;
 
 /// The notifier for `os` (as `std::env::consts::OS` names it), for the daemon at `exe`, run as
-/// `uid`, whose inbox a click on macOS opens on `port`, and which on macOS says what came of each
-/// run in `told`, made a directory only `uid` can reach; none where Bazhen has none.
+/// `uid`, whose Needs you page a click on macOS opens on `port`, and which on macOS says what came
+/// of each run in `told`, made a directory only `uid` can reach; none where Bazhen has none.
 pub(crate) fn found(os: &str, exe: &Path, uid: u32, port: u16, told: &Path) -> Option<Notifier> {
     found_where(os, exe, uid, port, told, Path::is_file)
 }

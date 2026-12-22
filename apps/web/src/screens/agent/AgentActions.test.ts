@@ -7,6 +7,13 @@ import { buttons, clear, draw, press } from "./page.fixture.ts";
 
 afterEach(clear);
 
+/** Presses the button of the open dialog labelled `label`, and not the one that opened it. */
+const answer = (label: string) =>
+  act(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=alertdialog] button")]
+      .find((button) => button.textContent === label)
+      ?.click(),
+  );
 const forceOffered = () => buttons().some((button) => button.textContent === "Force close…");
 
 describe("AgentActions", () => {
@@ -26,6 +33,19 @@ describe("AgentActions", () => {
     again(agentDetails({ closeUnconfirmed: true }));
     seen.push(forceOffered());
     expect(seen).toEqual([false, true]);
+  });
+
+  it("forces a close only once its dialog is confirmed, not when it is cancelled", () => {
+    let forced = 0;
+    draw(AgentActions, agentDetails({ closeUnconfirmed: true, onForceClose: () => forced++ }));
+    const seen: number[] = [];
+    for (const label of ["Cancel", "Force close"]) {
+      press("Force close…");
+      seen.push(forced);
+      answer(label);
+      seen.push(forced);
+    }
+    expect(seen).toEqual([0, 0, 0, 1]);
   });
 
   it("confirms nothing in a dialog left open once another command is on its way", () => {

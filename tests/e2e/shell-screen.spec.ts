@@ -1,90 +1,29 @@
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
-import { readKeyLog } from "../support/key-log.ts";
-import { workDir } from "./env.ts";
-import { appPage, expect, screen, terminalGrid, test } from "./page.ts";
+import {
+  appPage,
+  atBottom,
+  expect,
+  foregrounds,
+  onAlternateScreen,
+  screen,
+  terminalCursor,
+  terminalGrid,
+  test,
+  viewportTop,
+} from "./page.ts";
+import { closeOpenedShells, input, probe, PROMPT, run, shell, size } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
 // The new app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
 // tests run the key probe in the shell, which logs exactly the bytes a program receives.
 
-const WORK = workDir();
-const PROBE = fileURLToPath(new URL("../support/key-probe.ts", import.meta.url));
-/** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */
-const PROMPT = /[$#%>][\s\u00a0]*$/m;
 /** The device every test's browser is paired as. */
 const DRIVEN = /^Driven from e2e · \d+×\d+$/;
 
 const hex = (text: string) => Buffer.from(text, "latin1").toString("hex");
 const well = (page: Page) => page.locator(".terminal-well");
-const input = (page: Page) => page.getByRole("textbox", { name: "Terminal input" });
-const size = (page: Page) => page.locator(".terminal-size");
 
-/**
- * Posts to the daemon's API, and answers its body. It sends the page's Origin, as a browser does: a
- * paired browser's action without one is refused.
- */
-async function post(page: Page, path: string, body: object): Promise<object> {
-  const res = await page.request.post(appPage(path), {
-    headers: { origin: new URL(appPage()).origin },
-    data: { idempotencyKey: crypto.randomUUID(), ...body },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
-  return Object(await res.json());
-}
-
-/** The shells this file opened, closed after each test so the run's other suites see their own. */
-const opened: string[] = [];
-
-test.afterEach(async ({ page }) => {
-  const state: unknown = await (await page.request.get("/v1/state")).json();
-  const listed: unknown = Reflect.get(Object(state), "shells");
-  const mine = opened.splice(0);
-  for (const found of Array.isArray(listed) ? listed : []) {
-    const id = String(Reflect.get(Object(found), "id"));
-    if (!mine.includes(id)) continue;
-    await post(page, `/v1/shells/${id}/close`, {
-      generation: Reflect.get(Object(found), "generation"),
-      confirmBusy: true,
-    });
-  }
-});
-
-/** Opens the page of a new shell in the work directory, focuses its terminal, and answers its id. */
-async function shell(page: Page): Promise<string> {
-  const id = String(Reflect.get(await post(page, "/v1/shells", { cwd: WORK }), "terminalId"));
-  opened.push(id);
-  await page.goto(appPage(`/shells/${id}`));
-  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
-  await input(page).focus();
-  return id;
-}
-
-async function run(page: Page, line: string): Promise<void> {
-  await page.keyboard.type(line);
-  await page.keyboard.press("Enter");
-}
-
-/** Runs the key probe in a new shell, driven by this page. */
-async function probe(page: Page, ...options: string[]) {
-  const id = await shell(page);
-  const log = join(WORK, `shell-keys-${Date.now().toString(36)}.log`);
-  await run(page, [process.execPath, PROBE, log, ...options].map((arg) => `'${arg}'`).join(" "));
-  await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("key-probe ready");
-  await expect(size(page)).toContainText("this window");
-  const all = () =>
-    readKeyLog(log)
-      .map((chunk) => chunk.hex)
-      .join("");
-  return {
-    id,
-    /** How much the program has received so far: a point to read on from. */
-    mark: () => all().length,
-    /** What the program received after `mark`, as hex. */
-    received: (mark: number) => all().slice(mark),
-  };
-}
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 /** The page's hellos, asks for the lease and input, on the terminal streams it opens from now on. */
 function watchSent(page: Page) {
@@ -418,26 +357,84 @@ test("less in a shell's page scrolls with the wheel, and a view opened late has 
   await expect(size(page)).toContainText("this window");
 });
 
+/** A screen's rows, each without the blanks that pad it, and no blank rows after the last. */
+const rows = (text: string) =>
+  text
+    .split("\n")
+    .map((row) => row.trimEnd())
+    .join("\n")
+    .trimEnd();
+
+/** The terminal's screen as its holder has it. */
+async function held(page: Page, id: string): Promise<string> {
+  const response = await page.request.get(`/v1/terminals/${id}/screen`);
+  return rows(String(Reflect.get(Object(await response.json()), "text")));
+}
+
 test("a shell's page that comes back draws the frame drawn while it was away", async ({ page }) => {
   const id = await shell(page);
   // Octal escapes, so the line as typed never shows the words the program draws.
   await run(
     page,
-    "printf '\\141rmed\\n'; sleep 2; printf '\\033[?1049h\\033[2J\\033[H\\106RAME\\033[3;4H\\167hile away'; read -r next",
+    "printf '\\141rmed\\n'; sleep 2; printf '\\033[?1049h\\033[2J\\033[H\\033[38;5;196m\\106RAME\\033[0m'" +
+      " ; printf '\\033[3;4H\\033[38;2;10;200;30m\\164ruecolour\\033[0m\\033[5;9H'; read -r next",
   );
   await expect.poll(() => screen(page, id)).toContain("\narmed");
   await page.goto("about:blank");
-  const held = async () => {
-    const response = await page.request.get(`/v1/terminals/${id}/screen`);
-    return String(Reflect.get(Object(await response.json()), "text"));
-  };
-  await expect.poll(held, { timeout: 15_000 }).toContain("while away");
+  await expect.poll(() => held(page, id), { timeout: 15_000 }).toBe("FRAME\n\n   truecolour");
   await page.goto(appPage(`/shells/${id}`));
-  const rows = async () =>
-    (await screen(page, id))
-      .split("\n")
-      .map((row) => row.trimEnd())
-      .join("\n")
-      .trimEnd();
-  await expect.poll(rows, { timeout: 15_000 }).toBe("FRAME\n\n   while away");
+  await expect
+    .poll(async () => rows(await screen(page, id)), { timeout: 15_000 })
+    .toBe("FRAME\n\n   truecolour");
+  expect(await onAlternateScreen(page, id)).toBe(true);
+  expect(await terminalCursor(page, id)).toEqual([8, 4]);
+  expect((await foregrounds(page)).toSorted()).toEqual(["#0ac81e", "196"]);
+});
+
+test("a watching view of a shell follows wrapped and scrolled cells through its driver's resize", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  await run(page, "echo driven");
+  await expect(size(page)).toContainText("this window");
+  const watching = await secondView(page, id, "driven");
+  await watching.setViewportSize({ width: 600, height: 500 });
+  for (const width of [880, 1050]) {
+    const before = await terminalGrid(page, id);
+    await page.setViewportSize({ width, height: 720 });
+    await expect.poll(() => terminalGrid(page, id)).not.toBe(before);
+    await run(page, "seq 1 100; printf '%0300d\\n' 1; printf '\\033[3;7Hmarker'; read -r next");
+    await expect.poll(() => terminalCursor(watching, id)).toEqual([12, 2]);
+    expect(await terminalGrid(watching, id)).toBe(await terminalGrid(page, id));
+    const top = await viewportTop(watching, id);
+    const shown = (await screen(watching, id)).split("\n").slice(top).join("\n");
+    expect(rows(shown)).toBe(await held(page, id));
+    await page.keyboard.press("Enter");
+    await expect.poll(() => screen(page, id)).toMatch(PROMPT);
+  }
+});
+
+test("a phone watching a shell opens at its live bottom, and scrolls past the grid's edge into history and back", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  const id = await shell(page);
+  await run(page, "seq 1 200");
+  await expect.poll(() => screen(page, id)).toContain("199\n200");
+  const { phone, sent, swipe } = await phoneView(browser, id);
+  await expect.poll(() => screen(phone, id)).toContain("199\n200");
+  await expect.poll(() => atBottom(phone, id)).toBe(true);
+  // The first swipe can end at the grid's top edge; one of the next goes on into the history.
+  await expect(async () => {
+    await swipe(0, 300);
+    expect(await atBottom(phone, id)).toBe(false);
+  }).toPass({ timeout: 10_000 });
+  await expect(async () => {
+    await swipe(0, -300);
+    expect(await atBottom(phone, id)).toBe(true);
+  }).toPass({ timeout: 10_000 });
+  expect(sent()).toEqual(["hello"]);
+  await expect(size(page)).toContainText("this window");
+  await phone.context().close();
 });

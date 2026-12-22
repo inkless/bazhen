@@ -70,6 +70,7 @@ export const daemonHome = () => homeOf(runtime());
 type Hook =
   | "screen"
   | "viewportTop"
+  | "top"
   | "atBottom"
   | "alternate"
   | "gliding"
@@ -131,7 +132,9 @@ export async function launch(
 
 /** The buffer line at the top of the terminal's view: lower once it has scrolled back. */
 export async function viewportTop(page: Page, terminalId?: string): Promise<number> {
-  const top = await read(page, "viewportTop", terminalId);
+  // The new app names the hook `top`.
+  const top =
+    (await read(page, "viewportTop", terminalId)) ?? (await read(page, "top", terminalId));
   return typeof top === "number" ? top : -1;
 }
 
@@ -140,8 +143,14 @@ export const twoFrames = (page: Page) =>
   page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 
 /** Whether the view shows the terminal's live screen, not the page's scrollback above it. */
-export const atBottom = async (page: Page, terminalId?: string) =>
-  (await read(page, "atBottom", terminalId)) === true;
+export async function atBottom(page: Page, terminalId?: string): Promise<boolean> {
+  const known = await read(page, "atBottom", terminalId);
+  if (typeof known === "boolean") return known;
+  // The new app has no such hook: its view is at the bottom once the buffer's last row shows.
+  const rows = Number((await terminalGrid(page, terminalId))?.split("x")[1]);
+  const lines = (await screen(page, terminalId)).split("\n").length;
+  return (await viewportTop(page, terminalId)) + rows === lines;
+}
 
 /** Whether a released swipe is still carrying the terminal on. */
 export const gliding = async (page: Page, terminalId?: string) =>

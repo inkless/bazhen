@@ -3,12 +3,15 @@ import {
   BUNDLED_FACES,
   bundledFaces,
   expect,
-  launch,
+  appPage,
   screen,
   terminalFontFamily,
   terminalGrid,
   test,
 } from "./page.ts";
+import { closeOpenedShells, PROMPT, shell } from "./shell-page.ts";
+
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 const FACES = [
   "JetBrainsMono NFM 400 normal",
@@ -35,7 +38,7 @@ const widthIn = (page: Page, family: string, text: string) =>
 test("draws a terminal in the bundled font, loaded before it opens, an icon as wide as a letter", async ({
   page,
 }) => {
-  await launch(page);
+  await shell(page);
   const family = String(await terminalFontFamily(page));
   expect(family).toMatch(/^"JetBrainsMono NFM", "JetBrainsMono NFM Symbols", /);
   expect(await bundledFaces(page)).toEqual(withStatus("loaded"));
@@ -60,7 +63,7 @@ test("fetches the regular face as the app starts, and none of the symbols until 
   await page.addInitScript(
     `addEventListener("DOMContentLoaded", () => { window.facesAtStart = ${BUNDLED_FACES}; })`,
   );
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto(appPage("/"), { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.evaluate("window.facesAtStart"))
     .toEqual([
@@ -85,21 +88,21 @@ test("opens a terminal on the fallback fonts when the bundled font can't load", 
   page,
 }) => {
   await page.route(TERMINAL_FONT_FILES, (route) => route.abort());
-  await launch(page);
-  expect(await screen(page)).toContain("Claude Code");
+  await shell(page);
+  expect(await screen(page)).toMatch(PROMPT);
   expect(await bundledFaces(page)).toEqual(withStatus("error"));
 });
 
 test("opens a terminal once it has waited 5 s for a font that never arrives", async ({ page }) => {
   await page.route(TERMINAL_FONT_FILES, () => undefined);
   const start = Date.now();
-  await launch(page, undefined, "domcontentloaded");
+  await shell(page, "domcontentloaded");
   expect(Date.now() - start).toBeGreaterThanOrEqual(5_000);
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
 });
 
 test("measures a terminal again when its font arrives after it has opened", async ({ page }) => {
-  await launch(page);
+  await shell(page);
   const measured = await terminalGrid(page);
   // Past the 5 s the terminal waits, with time to see it open on the fallback first.
   await page.route(TERMINAL_FONT_FILES, async (route) => {
@@ -112,7 +115,7 @@ test("measures a terminal again when its font arrives after it has opened", asyn
     await regular.promise;
     await route.continue();
   });
-  await launch(page, undefined, "domcontentloaded");
+  await shell(page, "domcontentloaded");
   expect(await bundledFaces(page)).toEqual(withStatus("loading"));
   expect(await terminalGrid(page)).not.toBe(measured);
   regular.resolve();
@@ -133,7 +136,7 @@ const SAMPLE = "Waiting on review of the shell's working directory, three agents
 test("draws the app's text in the bundled Geist, one variable face for every weight of the type scale", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto(appPage("/"));
   expect(await page.evaluate("getComputedStyle(document.body).fontFamily")).toMatch(
     /^Geist, "Geist Fallback", system-ui, sans-serif$/,
   );
@@ -142,7 +145,7 @@ test("draws the app's text in the bundled Geist, one variable face for every wei
 });
 
 test("falls back, until Geist arrives, to a face drawn as wide as Geist", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(appPage("/"));
   await expect.poll(() => textFaces(page)).toContain("100 900: loaded");
   await page.evaluate(`document.fonts.load('15px "Geist Fallback"')`);
   const geist = await widthIn(page, "Geist", SAMPLE);

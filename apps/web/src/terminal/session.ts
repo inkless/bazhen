@@ -387,8 +387,8 @@ function notAFormField(term: Xterm): void {
 }
 
 /**
- * For browser tests: each open terminal's screen as text, its grid and where it is scrolled to,
- * whichever renderer draws.
+ * For browser tests: each open terminal's screen as text and its colours, its grid, cursor and
+ * font, and where it is scrolled to, whichever renderer draws.
  */
 function exposeForTests(terminalId: string, term: Xterm, gliding: () => boolean): () => void {
   const views: Record<string, unknown> = Reflect.get(globalThis, "bazhenViews") ?? {};
@@ -403,9 +403,33 @@ function exposeForTests(terminalId: string, term: Xterm, gliding: () => boolean)
     top: () => buffer.active.viewportY,
     gliding,
     font: () => term.options.fontSize,
+    fontFamily: () => term.options.fontFamily,
+    alternate: () => buffer.active.type === "alternate",
+    cursor: () => [buffer.active.cursorX, buffer.active.cursorY],
+    foregrounds: () => foregrounds(term),
   };
   views[terminalId] = mine;
   return () => {
     if (views[terminalId] === mine) delete views[terminalId];
   };
+}
+
+/**
+ * Each colour the text on screen, not in its history, is written in, once, as the program named
+ * it: `#rrggbb`, a palette index, or `default`.
+ */
+function foregrounds(term: Xterm): string[] {
+  const buffer = term.buffer.active;
+  const seen = new Set<string>();
+  for (let y = buffer.viewportY; y < buffer.viewportY + term.rows; y++) {
+    const line = buffer.getLine(y);
+    for (let x = 0; x < (line?.length ?? 0); x++) {
+      const cell = line?.getCell(x);
+      if (cell === undefined || cell.getChars().trim() === "") continue;
+      if (cell.isFgRGB()) seen.add(`#${cell.getFgColor().toString(16).padStart(6, "0")}`);
+      else if (cell.isFgPalette()) seen.add(String(cell.getFgColor()));
+      else seen.add("default");
+    }
+  }
+  return [...seen];
 }

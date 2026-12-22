@@ -1,7 +1,10 @@
 import { appPage, expect, screen, test } from "./page.ts";
+import { closeOpenedShells, run, shell } from "./shell-page.ts";
 
 // Wide enough for the rail, the shell and its Details side by side.
 test.use({ viewport: { width: 1600, height: 900 } });
+
+test.afterEach(({ page }) => closeOpenedShells(page));
 
 test("a shell opened from the rail is listed there, renamed in Details, and gone once closed", async ({
   page,
@@ -26,4 +29,19 @@ test("a shell opened from the rail is listed there, renamed in Details, and gone
   await details.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("main")).toContainText("This shell is closed.");
   await expect(line).toHaveCount(0);
+});
+
+test("a shell asks before closing over a program, by its name, and closes once told to", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  await run(page, "sleep 300");
+  const details = page.getByRole("complementary", { name: "Details" });
+  await details.getByRole("button", { name: "Close…" }).click({ timeout: 15_000 });
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("sleep is running in it, and ends with it.");
+  await confirm.getByRole("button", { name: "Close shell" }).click();
+  await expect(page.getByRole("main")).toContainText("This shell is closed.");
+  const state = await (await page.request.get("/v1/state")).text();
+  expect(state).not.toContain(id);
 });
