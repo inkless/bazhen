@@ -35,6 +35,10 @@ const FLEET = {
   lists: { groups: [], agents: [AGENT], ended: [] },
 };
 
+const TOO_LARGE = "this view is too large for the daemon to send";
+const FLEET_FAILED = `Can't read the fleet: ${TOO_LARGE}`;
+const TASKS_FAILED = "Can't read the tasks: this daemon has no such view; it may be another build";
+
 /** The screen over a fake client; `subOf` is the subscription it reads a view by. */
 function screen() {
   const fake = fakeSubjects();
@@ -60,7 +64,14 @@ function screen() {
       ...[...section.querySelectorAll(".task-row-title")].map((e) => e.textContent),
     ]);
   const errors = () => [...element.querySelectorAll("[role=alert]")].map((e) => e.textContent);
-  return { fake, subOf, drawn, errors };
+  const needsYou = () => {
+    const [section] = element.querySelectorAll(".task-section");
+    return {
+      count: section?.querySelector(".task-section-count")?.textContent,
+      says: [...(section?.querySelectorAll("p") ?? [])].map((e) => e.textContent),
+    };
+  };
+  return { fake, subOf, drawn, errors, needsYou };
 }
 
 describe("TasksScreen", () => {
@@ -90,13 +101,33 @@ describe("TasksScreen", () => {
       ["Available", "Import"],
       ["Finished, last 24 hours"],
     ]);
-    expect(errors()).toHaveLength(1);
+    expect(errors()).toEqual([FLEET_FAILED]);
   });
 
   it("says why there are no tasks when they can't be had, and claims nothing of any section", () => {
     const { fake, subOf, drawn, errors } = screen();
     act(() => fake.view(subOf("agents"), FLEET));
     act(() => fake.gone(subOf("work.tasks"), "unknown_view"));
-    expect([drawn(), errors().length]).toEqual([[], 1]);
+    expect([drawn(), errors()]).toEqual([[], [TASKS_FAILED]]);
+  });
+
+  it("says of each that failed which it is, when neither can be had", () => {
+    const { fake, subOf, errors } = screen();
+    act(() => fake.gone(subOf("work.tasks"), "too_large"));
+    act(() => fake.gone(subOf("agents"), "too_large"));
+    expect(errors()).toEqual([`Can't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
+  });
+
+  it("can't tell what else needs you once the fleet it had read fails", () => {
+    const { fake, subOf, drawn, needsYou } = screen();
+    act(() => fake.view(subOf("work.tasks"), TASKS));
+    act(() => fake.view(subOf("agents"), FLEET));
+    expect(needsYou()).toEqual({ count: "1", says: [] });
+    act(() => fake.gone(subOf("agents"), "too_large"));
+    expect(drawn()[0]).toEqual(["Needs you", "Sync"]);
+    expect(needsYou()).toEqual({
+      count: undefined,
+      says: ["Can't tell what else does until the agents are read."],
+    });
   });
 });

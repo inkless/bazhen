@@ -24,9 +24,18 @@ export function TasksScreen({ now }: { now?: number }) {
     );
   }
   return (
-    <TaskBoard tasks={tasks.data} agents={fleet.data?.agents} now={clock}>
-      {tasks.status === "error" && <ErrorState message={tasks.error.message} />}
-      {fleet.status === "error" && <ErrorState message={fleet.error.message} />}
+    <TaskBoard
+      tasks={tasks.data}
+      agents={fleet.data?.agents}
+      agentsFailed={fleet.status === "error"}
+      now={clock}
+    >
+      {tasks.status === "error" && (
+        <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
+      )}
+      {fleet.status === "error" && (
+        <ErrorState message={`Can't read the fleet: ${fleet.error.message}`} />
+      )}
     </TaskBoard>
   );
 }

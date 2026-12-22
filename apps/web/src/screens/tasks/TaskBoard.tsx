@@ -63,6 +63,8 @@ export type TaskBoardProps = {
   tasks?: TaskLists | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
+  /** The fleet can't be read now, so `agents` are missing or out of date. */
+  agentsFailed?: boolean;
   /** The clock the rows' ages are counted to. */
   now: number;
   /** Drawn above the sections: what is loading, or what went wrong. */
@@ -70,12 +72,12 @@ export type TaskBoardProps = {
 };
 
 /** The Tasks screen: every task by where it stands, of all projects or of one. */
-export function TaskBoard({ tasks, agents, now, children }: TaskBoardProps) {
+export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }: TaskBoardProps) {
   const id = useId();
   const [picked, setPicked] = useState<string>(ALL);
   const sections = useMemo(
-    () => (tasks === undefined ? [] : boardSections(tasks, agents)),
-    [tasks, agents],
+    () => (tasks === undefined ? [] : boardSections(tasks, agents, agentsFailed)),
+    [tasks, agents, agentsFailed],
   );
   const projects = useMemo(() => projectsOf(sections), [sections]);
   const switched = projects.length > 1;
@@ -157,7 +159,9 @@ function Section({ section, now, scoped, withProject }: SectionProps) {
           ))}
         </ul>
       )}
-      {unknown && <p>Can't tell until the agents are read.</p>}
+      {unknown && (
+        <p>{`Can't tell${rows.length > 0 ? " what else does" : ""} until the agents are read.`}</p>
+      )}
       {rows.length === 0 && left === 0 && cut === null && !unknown && <p>{empty}</p>}
       {left > 0 && (
         <p>{`${left} with no project ${left === 1 ? "is" : "are"} under All projects.`}</p>
