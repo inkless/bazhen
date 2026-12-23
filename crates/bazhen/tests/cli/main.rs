@@ -11,6 +11,7 @@ mod doctor;
 mod events;
 mod lifecycle;
 mod mcp;
+mod projects;
 mod reach;
 mod screen;
 mod send;

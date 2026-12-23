@@ -2479,6 +2479,74 @@
         "payload"
       ],
       "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "folder"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "project.created",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
+            "folder": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "folder"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "project.folder_changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "type": "object"
+        },
+        "type": {
+          "const": "project.forgotten",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
     }
   ]
 }

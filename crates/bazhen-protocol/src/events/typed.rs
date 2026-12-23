@@ -139,6 +139,9 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("task.noted", of::<TaskNoted>()),
     ("assignment.granted", of::<AssignmentGranted>()),
     ("assignment.ended", of::<AssignmentEnded>()),
+    ("project.created", of::<super::FolderNamed>()),
+    ("project.folder_changed", of::<super::FolderChanged>()),
+    ("project.forgotten", of::<super::Noted>()),
 ];
 
 /// `kind`'s payload as the store records it, or none for a type with no payload listed.

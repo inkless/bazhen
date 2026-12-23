@@ -7227,5 +7227,122 @@
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
     }
+  },
+  {
+    "name": "a project made",
+    "wire": {
+      "type": "project.created",
+      "payload": {
+        "name": "Bazhen",
+        "folder": "/w/bazhen"
+      }
+    },
+    "parsed": {
+      "type": "project.created",
+      "payload": {
+        "folder": "/w/bazhen",
+        "name": "Bazhen"
+      }
+    }
+  },
+  {
+    "name": "a project made, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.created",
+      "payload": {
+        "name": "Bazhen",
+        "folder": "/w/bazhen",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.created",
+      "payload": {
+        "folder": "/w/bazhen",
+        "name": "Bazhen"
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed",
+    "wire": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other"
+      }
+    },
+    "parsed": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other"
+      }
+    }
+  },
+  {
+    "name": "a project's folder changed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.folder_changed",
+      "payload": {
+        "folder": "/w/other"
+      }
+    }
+  },
+  {
+    "name": "a project forgotten",
+    "wire": {
+      "type": "project.forgotten",
+      "payload": {}
+    },
+    "parsed": {
+      "type": "project.forgotten",
+      "payload": {}
+    }
+  },
+  {
+    "name": "a project forgotten, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.forgotten",
+      "payload": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.forgotten",
+      "payload": {}
+    }
   }
 ]

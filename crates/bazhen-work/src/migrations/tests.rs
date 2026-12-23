@@ -376,3 +376,48 @@ fn keeps_aside_each_note_an_agent_wrote_at_its_time_its_event_or_its_agent_gone_
 fn upgrades_through_when_a_task_finished() {
     upgrades_through("2026-12-22-task-finished-at");
 }
+
+#[test]
+fn upgrades_through_the_projects_table() {
+    upgrades_through("2026-12-22-projects");
+}
+
+#[test]
+fn makes_no_project_of_the_labels_agents_have_and_leaves_the_agents_view_as_it_was() {
+    let dir = TempDir::try_new("projects-labels").unwrap();
+    let path = cores(&dir);
+    // The view refuses the fixture's environment id and harness.
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys = OFF;
+             UPDATE environments SET id = 'env_0190a7b2c3d47e8f9a0b1c2d3e4f5a60';
+             UPDATE agent_sessions SET harness = 'claude-code',
+               environment_id = 'env_0190a7b2c3d47e8f9a0b1c2d3e4f5a60';",
+        )
+        .unwrap();
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-22-projects")
+        .unwrap();
+    let agents = |store: &Store| {
+        store
+            .reads()
+            .agent_list(bazhen_protocol::views::AgentListArgs::default(), None)
+            .unwrap()
+            .lists
+    };
+    let before = agents(&Store::open_layered(&path, &[work_before(at)]).unwrap());
+    let after = agents(&Store::open_layered(&path, &[work()]).unwrap());
+    let labels: Vec<&str> = before.groups.iter().map(|g| g.project.as_str()).collect();
+    assert_eq!(labels, ["p"]);
+    assert_eq!(after, before);
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT name FROM projects"
+        ),
+        Vec::<Vec<_>>::new()
+    );
+}

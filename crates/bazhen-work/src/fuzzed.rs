@@ -29,3 +29,39 @@ pub fn asked(body: &[u8]) -> serde_json::Result<Option<Asked>> {
         kept,
     }))
 }
+
+/// What a body asks of the projects: its idempotency key and, for one that makes a project, the
+/// project's name.
+#[derive(Debug)]
+pub struct AskedOfProjects {
+    pub key: String,
+    pub name: Option<String>,
+}
+
+/// Whether `text` is a project's id.
+pub fn is_project_id(text: &str) -> bool {
+    crate::projects::ProjectId::parse(text).is_some()
+}
+
+/// `body` read as each of the routes under `POST /v1/projects` reads it, for those that take it.
+pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
+    use crate::projects::{ChangeProjectFolderRequest, CreateProjectRequest, ForgetProjectRequest};
+    use bazhen_protocol::edge::edge;
+
+    let create = edge::<CreateProjectRequest>(body).map(|req| AskedOfProjects {
+        key: req.idempotency_key,
+        name: Some(req.name),
+    });
+    let folder = edge::<ChangeProjectFolderRequest>(body).map(|req| AskedOfProjects {
+        key: req.idempotency_key,
+        name: None,
+    });
+    let forget = edge::<ForgetProjectRequest>(body).map(|req| AskedOfProjects {
+        key: req.idempotency_key,
+        name: None,
+    });
+    [create, folder, forget]
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect()
+}

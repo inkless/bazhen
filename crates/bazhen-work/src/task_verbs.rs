@@ -47,7 +47,7 @@ use crate::task_mail::{
 };
 use crate::telling::{Tell, reachable, tell};
 
-/// The task verbs' routes, each open to agents as well as the human.
+/// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
     Routes::default()
         .both(
@@ -71,12 +71,24 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
             "/roles/{id}/agents",
-            post(crate::roles::launch).with_state(core),
+            post(crate::roles::launch).with_state(core.clone()),
+        )
+        .both(
+            "/projects",
+            post(crate::projects::create).with_state(core.clone()),
+        )
+        .both(
+            "/projects/{id}/folder",
+            post(crate::projects::change_folder).with_state(core.clone()),
+        )
+        .both(
+            "/projects/{id}/forget",
+            post(crate::projects::forget).with_state(core),
         )
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch in a role, which is the human's,
-/// as the core's launch is.
+/// as the core's launch is, and the projects, which are the human's to make.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
@@ -114,7 +126,7 @@ fn refused(err: &TaskVerbError) -> Response {
 }
 
 /// What a key first used for another request is refused with, `key` as its caller gave it.
-fn conflict(key: &str) -> String {
+pub(crate) fn conflict(key: &str) -> String {
     format!("idempotency key {key} was first used for a different request")
 }
 

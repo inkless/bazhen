@@ -1,0 +1,33 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-1",
+      "name": "Bazhen"
+    },
+    "wire": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-1",
+      "name": "Bazhen"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-1",
+      "name": "Bazhen"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-1",
+      "name": "Bazhen"
+    }
+  }
+]

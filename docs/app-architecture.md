@@ -156,7 +156,8 @@ screen lands once its view does.
 so no two clash: a name that isn't the layer's, or one it serves twice, refuses the daemon's start.
 The core's views keep bare names. A layer's view reads only what the layer owns, through its gate,
 so its rows carry ids, and a subject joins them to a core view's rows, as an agent's id joins an
-assignment to the fleet's agent. A pass reads it in a snapshot of its own, so it may be a commit
+assignment to the fleet's agent. A project's row carries the id its agents' group has in the
+`agents` view, which cuts a long name. A pass reads it in a snapshot of its own, so it may be a commit
 apart from a core view the same pass builds. A pass runs when an event commits, so a write a
 layer's view reads records an event, or the view waits for the pass's tick. Its body's types live
 in the layer's crate, and the schema xtask publishes them with the protocol's, refusing a name both

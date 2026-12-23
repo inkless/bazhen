@@ -828,6 +828,11 @@ impl Agents {
         })
     }
 
+    /// The folder `asked` names, as a launch resolves its own.
+    pub(crate) fn folder(&self, asked: &str) -> Result<String, AgentError> {
+        Ok(resolve_directory(asked, &self.deps.home)?)
+    }
+
     /// The folder `req` launches in, resolved, and beneath `by`'s own when an agent launches it,
     /// having listed the past session `req` names, if it names one.
     async fn launch_folder(

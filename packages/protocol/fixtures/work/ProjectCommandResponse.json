@@ -1,0 +1,60 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "eventIds": [
+        7
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    },
+    "wire": {
+      "eventIds": [
+        7
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    }
+  },
+  {
+    "name": "nothing changed",
+    "parsed": {
+      "eventIds": [],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    },
+    "wire": {
+      "eventIds": [],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "eventIds": [
+        7
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    },
+    "wire": {
+      "eventIds": [
+        7
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    }
+  }
+]

@@ -1609,6 +1609,44 @@
       "type": "object"
     }
   },
+  "project.created": {
+    "entity": "project",
+    "payload": {
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ],
+      "type": "object"
+    }
+  },
+  "project.folder_changed": {
+    "entity": "project",
+    "payload": {
+      "properties": {
+        "folder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    }
+  },
+  "project.forgotten": {
+    "entity": "project",
+    "payload": {
+      "type": "object"
+    }
+  },
   "task.created": {
     "entity": "task",
     "payload": {

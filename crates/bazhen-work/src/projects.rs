@@ -1,0 +1,266 @@
+//! The projects the human makes: a name to launch agents under and the folder they start in. An
+//! agent keeps its project's name as the label it was launched with, so nothing here changes one.
+
+use axum::Extension;
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use bazhen_daemon::layer::{Caller, LaunchError, PathId, RouteCore, fail, internal};
+use bazhen_protocol::daemon::ErrorCode;
+use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_title};
+use bazhen_protocol::ids::{Id, Kind};
+use bazhen_store::OnceError;
+use serde::{Deserialize, Serialize};
+
+use crate::store::projects::{ProjectChange, ProjectError, answered, change};
+
+/// The kind of a project's id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Project;
+
+impl Kind for Project {
+    const PREFIX: &'static str = "proj";
+}
+
+pub type ProjectId = Id<Project>;
+
+/// The most characters a project's name has once trimmed.
+pub const PROJECT_NAME_MAX_CHARS: usize = 60;
+
+/// The most bytes a project's folder has: a row gives it whole, as one to open, since cut it
+/// would name another.
+pub const PROJECT_FOLDER_MAX_BYTES: usize = 1000;
+
+const NAME_RULE: &str = "name is 1 to 60 characters once trimmed, with no control characters, \
+     bidirectional overrides or invisible ones, and isn't a project's id in any case";
+
+/// `POST /v1/projects`: a project named `name`, in any case the only one, whose agents start in
+/// `folder`, a full path or one under `~/`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CreateProjectRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    pub name: String,
+    pub folder: String,
+}
+
+/// `POST /v1/projects/{id}/folder`, of the project with that id or name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeProjectFolderRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    pub folder: String,
+}
+
+/// `POST /v1/projects/{id}/forget`, of the project with that id or name. Its agents, its folder
+/// and what is in it stay as they are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ForgetProjectRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+}
+
+/// What each of the three answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCommandResponse {
+    pub project_id: String,
+    /// Its name and folder as they are now kept, or were when it was forgotten.
+    pub name: String,
+    pub folder: String,
+    /// The events it recorded: none for a folder that was the project's already.
+    pub event_ids: Vec<u64>,
+}
+
+fn keyed(key: &str) -> Result<(), Refused> {
+    is_key(key)
+        .then_some(())
+        .ok_or_else(|| Refused(KEY_RULE.to_owned()))
+}
+
+fn project_name(text: &str) -> Option<&str> {
+    task_title(text).filter(|name| {
+        name.chars().count() <= PROJECT_NAME_MAX_CHARS
+            && ProjectId::parse(&name.to_lowercase()).is_none()
+    })
+}
+
+impl EdgeCheck for CreateProjectRequest {
+    fn checked(mut self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        self.name = project_name(&self.name)
+            .ok_or_else(|| Refused(NAME_RULE.to_owned()))?
+            .to_owned();
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ChangeProjectFolderRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ForgetProjectRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
+fn invalid(why: &str) -> Response {
+    fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, why)
+}
+
+fn refused(err: &ProjectError) -> Response {
+    let (status, code) = match err {
+        ProjectError::Taken(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
+        ProjectError::NoProject(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
+        ProjectError::Once(OnceError::Conflict(key)) => {
+            return fail(
+                StatusCode::CONFLICT,
+                ErrorCode::Conflict,
+                &crate::task_verbs::conflict(key),
+            );
+        }
+        ProjectError::Once(_)
+        | ProjectError::Append(_)
+        | ProjectError::Unavailable(_)
+        | ProjectError::Sqlite(_) => return internal(err),
+    };
+    fail(status, code, &err.to_string())
+}
+
+/// The folder `asked` names, as a launch takes it, with no slash at its end, so one folder is
+/// written one way.
+async fn folder(core: &RouteCore, asked: String) -> Result<String, Box<Response>> {
+    let found = core.folder(asked).await.map_err(|err| {
+        Box::new(match err {
+            LaunchError::Refused(refused) => invalid(&format!("folder: {refused}")),
+            LaunchError::Unavailable => fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::Unavailable,
+                "this daemon runs no terminals",
+            ),
+            LaunchError::Also(never) => match never {},
+        })
+    })?;
+    let folder = match found.trim_end_matches('/') {
+        "" => "/",
+        folder => folder,
+    };
+    if folder.len() > PROJECT_FOLDER_MAX_BYTES {
+        return Err(Box::new(invalid(&format!(
+            "folder: a project's is at most {PROJECT_FOLDER_MAX_BYTES} bytes; this one is {}",
+            folder.len()
+        ))));
+    }
+    Ok(folder.to_owned())
+}
+
+/// A request as its key keeps it, for a repeat to match: what was asked, before its folder was
+/// looked for, so a repeat is answered as the first was though the folder has gone since.
+#[derive(Serialize)]
+#[serde(tag = "verb", rename_all = "camelCase")]
+enum Asked {
+    Create { name: String, folder: String },
+    SetFolder { project: String, folder: String },
+    Forget { project: String },
+}
+
+async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Response {
+    let request = match serde_json::to_string(&asked) {
+        Ok(request) => request,
+        Err(err) => return internal(&err),
+    };
+    let acting = core.acting_for(caller);
+    match answered(&acting, key, &request).await {
+        Ok(Some(before)) => return axum::Json(before).into_response(),
+        Ok(None) => {}
+        Err(err) => return refused(&err),
+    }
+    let wanted = match asked {
+        Asked::Create { name, folder: at } => folder(core, at)
+            .await
+            .map(|folder| ProjectChange::Create { name, folder }),
+        Asked::SetFolder {
+            project,
+            folder: at,
+        } => folder(core, at)
+            .await
+            .map(|folder| ProjectChange::SetFolder { project, folder }),
+        Asked::Forget { project } => Ok(ProjectChange::Forget { project }),
+    };
+    let wanted = match wanted {
+        Ok(wanted) => wanted,
+        Err(response) => return *response,
+    };
+    match change(&acting, key, &request, wanted).await {
+        Ok(done) => axum::Json(done).into_response(),
+        Err(err) => refused(&err),
+    }
+}
+
+/// `POST /v1/projects`.
+pub(crate) async fn create(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<CreateProjectRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::Create {
+        name: req.name,
+        folder: req.folder,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /v1/projects/:id/folder`.
+pub(crate) async fn change_folder(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<ChangeProjectFolderRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::SetFolder {
+        project,
+        folder: req.folder,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /v1/projects/:id/forget`.
+pub(crate) async fn forget(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<ForgetProjectRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    run(
+        &core,
+        &caller,
+        &req.idempotency_key,
+        Asked::Forget { project },
+    )
+    .await
+}

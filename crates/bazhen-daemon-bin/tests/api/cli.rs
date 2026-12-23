@@ -499,3 +499,32 @@ fn gives_agents_started_after_bazhen_env_refresh_the_refreshing_shells_environme
         "{out}"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let said = |args: &[&str]| -> Res<(Option<i32>, String)> {
+        let ran = daemon.bazhen_within(args, &[], UP)?;
+        Ok((ran.code, printed(&ran)))
+    };
+    let added = said(&["projects", "add", "My app", "/tmp"])?;
+    let moved = said(&["projects", "folder", "my APP", "/"])?;
+    let listed = said(&["projects"])?;
+    let by_agent = daemon.as_agent(&agent, &["projects", "add", "Theirs", "/tmp"])?;
+    let forgot = said(&["projects", "forget", "My app"])?;
+    let left = said(&["projects"])?;
+    assert_eq!(added.0, Some(0), "{}", added.1);
+    assert_eq!(moved, (Some(0), "My app now starts in /\n".to_owned()));
+    assert!(
+        listed.1.starts_with("My app  proj_") && listed.1.ends_with("  /\n"),
+        "{}",
+        listed.1
+    );
+    assert_eq!(by_agent.code, Some(1), "{}", printed(&by_agent));
+    assert_eq!(forgot, (Some(0), "forgot My app\n".to_owned()));
+    assert_eq!(left, (Some(0), "no projects\n".to_owned()));
+    Ok(())
+}

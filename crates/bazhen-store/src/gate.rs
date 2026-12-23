@@ -23,6 +23,7 @@ use rusqlite::{Connection, Params, Row, Statement};
 
 use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
+use bazhen_protocol::ids::EnvironmentId;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::shells::TerminalState;
 
@@ -397,6 +398,29 @@ impl CoreReads<'_> {
         agent_id: &str,
     ) -> rusqlite::Result<Option<(Option<String>, String)>> {
         self.0.agent_name_and_state(agent_id)
+    }
+
+    /// The id the `agents` view gives the group of this machine's agents that carry `label` as
+    /// theirs, whether or not one is live; `None` before the environment is registered.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, or an environment whose id isn't one.
+    pub fn group_id(self, label: &str) -> rusqlite::Result<Option<String>> {
+        self.0
+            .local_environment()?
+            .map(|id| {
+                EnvironmentId::parse(&id)
+                    .map(|environment| crate::views::agent_list::group_id(&environment, label))
+                    .ok_or_else(|| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            0,
+                            rusqlite::types::Type::Text,
+                            "not an environment's id".into(),
+                        )
+                    })
+            })
+            .transpose()
     }
 
     /// How the agent was launched, or `None` for an agent the store doesn't know.

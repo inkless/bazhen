@@ -23,4 +23,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "projects"
+path = "fuzz_targets/projects.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

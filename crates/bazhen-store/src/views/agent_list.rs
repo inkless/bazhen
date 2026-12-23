@@ -300,7 +300,7 @@ pub(crate) fn row_text(text: &str) -> String {
 
 /// A group's id: stable for its environment and project, and saying neither, since ids may be
 /// logged and a project may be a folder's name.
-fn group_id(environment: &EnvironmentId, project: &str) -> String {
+pub(crate) fn group_id(environment: &EnvironmentId, project: &str) -> String {
     let digest = Sha256::new()
         .chain_update(environment.as_str())
         .chain_update([0])
