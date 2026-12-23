@@ -3415,14 +3415,55 @@ fn picks_a_thread_up_again_once_its_exited_agents_process_is_found_running() {
         exits(&f, &f.agent).await;
         let off = told(&mut server).await;
         unsubscribed(&mut server, &off).await;
+        // Until the daemon has seen that nobody is on it, which would find the agent back itself.
+        let let_go = quiet(&mut server).await;
         let adopted = AgentChange::ProcessAdopted(runs_at(&f).await);
         records(&f, &f.agent, adopted).await;
         let back = asked_next(&mut server).await;
         loaded(&mut server, &back).await;
-        (asked_of(&off), asked_of(&back), quiet(&mut server).await)
+        (let_go, asked_of(&back), quiet(&mut server).await)
     });
     let back = (json!("thread/resume"), json!(STUB_SESSION));
-    assert_eq!(asked, (let_go_of(STUB_SESSION), back, true));
+    assert_eq!(asked, (true, back, true));
+}
+
+/// Which session it is on unreadable just as its process is found.
+#[test]
+fn picks_an_adopted_agents_thread_up_again_once_the_store_says_which_it_is() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let off = told(&mut server).await;
+        unsubscribed(&mut server, &off).await;
+        let let_go = quiet(&mut server).await;
+        let event = NewEvent::Agent {
+            agent: f.agent.clone(),
+            actor: "system".to_owned(),
+            change: AgentChange::ProcessAdopted(runs_at(&f).await),
+        };
+        let adopted = f.shared.store.run(move |store| {
+            store.write(|w| {
+                w.append(&event)?;
+                let away = "ALTER TABLE agent_sessions RENAME TO away";
+                w.connection().execute_batch(away)?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        adopted.await.unwrap().unwrap();
+        let waited = quiet(&mut server).await;
+        let back = f.shared.store.run(|store| {
+            store.write(|w| {
+                let back = "ALTER TABLE away RENAME TO agent_sessions";
+                w.connection().execute_batch(back)?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        back.await.unwrap().unwrap();
+        (let_go, waited, asked_of(&asked_next(&mut server).await))
+    });
+    let back = (json!("thread/resume"), json!(STUB_SESSION));
+    assert_eq!(asked, (true, true, back));
 }
 
 #[test]

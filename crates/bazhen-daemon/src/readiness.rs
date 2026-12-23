@@ -289,28 +289,6 @@ pub(crate) async fn follow(
     }
 }
 
-/// The session `agent` is bound to, if any, and its harness.
-async fn session_of(shared: &Shared, agent: &AgentId) -> Option<(HarnessId, String)> {
-    let id = agent.as_str().to_owned();
-    let read = shared
-        .store
-        .run(move |store| store.reads().agent_binding(&id))
-        .await;
-    let binding = match read {
-        Ok(Ok(binding)) => binding?,
-        Ok(Err(err)) => {
-            tracing::warn!(
-                "bazhen: whether agent {}'s session is let go isn't settled, as it can't be read: \
-                 {err}",
-                agent.as_str()
-            );
-            return None;
-        }
-        Err(_) => return None,
-    };
-    Some((HarnessId::parse(&binding.harness)?, binding.session?.id))
-}
-
 /// Waits `delay` unless `stop` comes first; whether it waited.
 async fn wait(stop: &CancellationToken, delay: Duration) -> bool {
     tokio::select! {
@@ -371,10 +349,8 @@ impl<S: Source> Follower<S> {
         let kind = event.kind.as_str();
         if STARTS.contains(&kind) {
             // Started from outside the daemon, so nothing asked its server for its session.
-            if kind == "agent.process_adopted"
-                && let Some((harness, session)) = session_of(&self.shared, &agent).await
-            {
-                self.shared.hooks.releases.back(harness, session);
+            if kind == "agent.process_adopted" {
+                self.shared.hooks.releases.back(&agent);
             }
             self.arm(agent, event.id, &event.ts).await;
             return;
@@ -403,10 +379,8 @@ impl<S: Source> Follower<S> {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
         }
-        if OFF.contains(&kind)
-            && let Some((harness, session)) = session_of(&self.shared, &agent).await
-        {
-            self.shared.hooks.releases.unused(harness, session);
+        if OFF.contains(&kind) {
+            hooks.releases.ended(&agent);
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);

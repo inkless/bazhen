@@ -39,10 +39,36 @@ struct Left {
     untold: bool,
 }
 
+/// What is asked of a harness's sessions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Asked {
+    /// The session the agent is bound to, of whichever harness, once that is read.
+    Of { agent: AgentId, untold: bool },
+    /// This one.
+    Session(Left),
+}
+
+/// What is asked and isn't settled yet, when it is tried again, and the tries that failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Waiting {
+    at: Instant,
+    failed: u32,
+    asked: Asked,
+}
+
+/// Adds `new` to `waiting`; where the same is waiting already, whichever comes first is kept.
+fn keep(waiting: &mut Vec<Waiting>, new: Waiting) {
+    match waiting.iter_mut().find(|old| old.asked == new.asked) {
+        Some(old) if new.at < old.at => *old = new,
+        Some(_) => {}
+        None => waiting.push(new),
+    }
+}
+
 /// The sessions agents are off, not yet let go, of each harness whose sessions [`drive`] lets go.
 #[derive(Debug)]
 pub(crate) struct Releases {
-    asked: StdMutex<HashMap<&'static str, Vec<Left>>>,
+    asked: StdMutex<HashMap<&'static str, Vec<Asked>>>,
     due: Notify,
     again: Duration,
 }
@@ -59,6 +85,16 @@ struct Later {
     why: Option<String>,
 }
 
+impl Later {
+    /// The wait after this and the `failed` tries before it: twice as long after each, so what
+    /// keeps failing isn't logged every second.
+    fn wait(&self, failed: u32) -> Duration {
+        self.wait
+            .saturating_mul(2_u32.saturating_pow(failed))
+            .min(AGAIN)
+    }
+}
+
 impl Releases {
     /// Releases that try a session again after `again`.
     pub(crate) fn timed(again: Duration) -> Self {
@@ -69,7 +105,7 @@ impl Releases {
         }
     }
 
-    fn asked(&self) -> MutexGuard<'_, HashMap<&'static str, Vec<Left>>> {
+    fn asked(&self) -> MutexGuard<'_, HashMap<&'static str, Vec<Asked>>> {
         self.asked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -81,33 +117,48 @@ impl Releases {
 
     /// `agent`, of `harness`, moved off `session` to another.
     pub(crate) fn moved(&self, harness: HarnessId, session: String, agent: AgentId) {
-        self.ask(harness, session, Some(agent), false);
+        self.ask(harness, session, Some(agent));
     }
 
-    /// An agent of `harness` ended on `session`, or never came to be on it.
+    /// An agent of `harness` never came to be on `session`, or is off it for another.
     pub(crate) fn unused(&self, harness: HarnessId, session: String) {
-        self.ask(harness, session, None, false);
+        self.ask(harness, session, None);
     }
 
-    /// An agent of `harness` is on `session` again without having asked its server for it, so the
-    /// session may have been let go.
-    pub(crate) fn back(&self, harness: HarnessId, session: String) {
-        self.ask(harness, session, None, true);
+    /// `agent` ended on the session it is bound to.
+    pub(crate) fn ended(&self, agent: &AgentId) {
+        self.ask_of(agent, false);
     }
 
-    fn ask(&self, harness: HarnessId, session: String, moved: Option<AgentId>, untold: bool) {
+    /// `agent` is on its session again without having asked its server for it, so the session may
+    /// have been let go.
+    pub(crate) fn back(&self, agent: &AgentId) {
+        self.ask_of(agent, true);
+    }
+
+    fn ask(&self, harness: HarnessId, session: String, moved: Option<AgentId>) {
         if let Some(asked) = self.asked().get_mut(harness.as_str()) {
-            asked.push(Left {
+            asked.push(Asked::Session(Left {
                 session: SessionKey(session),
                 moved,
-                untold,
-            });
+                untold: false,
+            }));
             self.due.notify_waiters();
         }
     }
 
+    fn ask_of(&self, agent: &AgentId, untold: bool) {
+        for asked in self.asked().values_mut() {
+            asked.push(Asked::Of {
+                agent: agent.clone(),
+                untold,
+            });
+        }
+        self.due.notify_waiters();
+    }
+
     /// What was asked of `harness`, once anything was.
-    async fn next(&self, harness: HarnessId) -> Vec<Left> {
+    async fn next(&self, harness: HarnessId) -> Vec<Asked> {
         loop {
             // Enabled before the sessions are read, so one asked after the read wakes it.
             let mut notified = std::pin::pin!(self.due.notified());
@@ -125,45 +176,94 @@ impl Releases {
 /// `stop`.
 pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: CancellationToken) {
     let releases = Arc::clone(&shared.hooks.releases);
-    let mut waiting: Vec<(Instant, Left)> = Vec::new();
+    let mut waiting: Vec<Waiting> = Vec::new();
     loop {
-        let first = waiting.iter().map(|(at, _)| *at).min();
+        let first = waiting.iter().map(|waits| waits.at).min();
         let slept = async {
             match first {
                 Some(at) => tokio::time::sleep_until(at).await,
                 None => std::future::pending().await,
             }
         };
-        let due = tokio::select! {
+        let due: Vec<(u32, Asked)> = tokio::select! {
             () = stop.cancelled() => return,
-            left = releases.next(clocks.harness()) => left,
+            asked = releases.next(clocks.harness()) => {
+                asked.into_iter().map(|asked| (0, asked)).collect()
+            }
             () = slept => {
                 let now = Instant::now();
-                let (due, later) = waiting.into_iter().partition(|(at, _)| *at <= now);
+                let (due, later) = waiting.into_iter().partition(|waits| waits.at <= now);
                 waiting = later;
-                let due: Vec<(Instant, Left)> = due;
-                due.into_iter().map(|(_, left)| left).collect()
+                let due: Vec<Waiting> = due;
+                due.into_iter().map(|waits| (waits.failed, waits.asked)).collect()
             }
         };
-        for mut left in due {
-            let tried = let_go(&shared, &clocks, &mut left);
+        for (failed, mut asked) in due {
+            let tried = settle(&shared, &clocks, &mut asked);
             let later = match stop.run_until_cancelled(tried).await {
                 None => return,
                 Some(Ok(())) => continue,
                 Some(Err(later)) => later,
             };
-            if let Some(why) = later.why {
-                tracing::warn!(
-                    "bazhen: {}'s session {} isn't let go yet: {why}",
-                    clocks.harness().as_str(),
-                    left.session.0
-                );
-            }
-            if !waiting.iter().any(|(_, waits)| *waits == left) {
-                waiting.push((Instant::now() + later.wait, left));
-            }
+            let (at, failed) = match &later.why {
+                Some(why) => {
+                    let harness = clocks.harness().as_str();
+                    let of = match &asked {
+                        Asked::Of { agent, .. } => format!("agent {agent}'s {harness} session"),
+                        Asked::Session(left) => format!("{harness}'s session {}", left.session.0),
+                    };
+                    tracing::warn!("bazhen: whether {of} is let go isn't settled yet: {why}");
+                    (
+                        Instant::now() + later.wait(failed),
+                        failed.saturating_add(1),
+                    )
+                }
+                None => (Instant::now() + later.wait, 0),
+            };
+            keep(&mut waiting, Waiting { at, failed, asked });
         }
     }
+}
+
+/// One try at what is `asked`, which names its session from the first read of it on.
+async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Result<(), Later> {
+    if let Asked::Of { agent, untold } = asked {
+        let bound = bound_to(shared, clocks.harness(), agent).await;
+        let bound = bound.map_err(|why| Later {
+            wait: SOON,
+            why: Some(why),
+        })?;
+        let Some(session) = bound else {
+            return Ok(());
+        };
+        *asked = Asked::Session(Left {
+            session,
+            moved: None,
+            untold: *untold,
+        });
+    }
+    match asked {
+        Asked::Session(left) => let_go(shared, clocks, left).await,
+        Asked::Of { .. } => Ok(()),
+    }
+}
+
+/// The session of `harness` that `agent` is bound to, if it is to one.
+async fn bound_to(
+    shared: &Shared,
+    harness: HarnessId,
+    agent: &AgentId,
+) -> Result<Option<SessionKey>, String> {
+    let id = agent.as_str().to_owned();
+    let binding = shared
+        .store
+        .run(move |store| store.reads().agent_binding(&id))
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())?;
+    Ok(binding
+        .filter(|binding| binding.harness == harness.as_str())
+        .and_then(|binding| Some(SessionKey(binding.session?.id))))
 }
 
 /// One try at letting go of `left`. It isn't let go while an agent is on it, nor while its server
@@ -314,5 +414,43 @@ mod tests {
             .map(|(harness, left)| (*harness, left.len()))
             .collect();
         assert_eq!(kept, [(HarnessId::Codex.as_str(), 1)]);
+    }
+
+    fn waiting(at: Instant, session: &str) -> Waiting {
+        let asked = Asked::Session(Left {
+            session: SessionKey(session.to_owned()),
+            moved: None,
+            untold: true,
+        });
+        Waiting {
+            at,
+            failed: 0,
+            asked,
+        }
+    }
+
+    #[test]
+    fn tries_a_session_waiting_twice_once_at_the_earlier_time() {
+        let now = Instant::now();
+        let (soon, late) = (waiting(now + SOON, "s-1"), waiting(now + AGAIN, "s-1"));
+        let other = waiting(now + AGAIN, "s-2");
+        let kept = [[&late, &other, &soon], [&soon, &other, &late]].map(|added| {
+            let mut kept = Vec::new();
+            for new in added {
+                keep(&mut kept, new.clone());
+            }
+            kept
+        });
+        assert_eq!(kept, [[soon.clone(), other.clone()], [soon, other]]);
+    }
+
+    #[test]
+    fn waits_twice_as_long_after_each_failed_try_up_to_a_minute() {
+        let later = Later {
+            wait: SOON,
+            why: None,
+        };
+        let waits = [0, 1, 2, 5, 6, u32::MAX].map(|failed| later.wait(failed).as_secs());
+        assert_eq!(waits, [1, 2, 4, 32, 60, 60]);
     }
 }
