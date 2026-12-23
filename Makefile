@@ -282,6 +282,14 @@ test-soak: ## A clean smoke soak that must pass and a faulty one that must fail:
 	$(MAKE) build-soak
 	exec scripts/xtask.sh capped --memory 8G --time 60m -- target/release/bazhen-soak smoke $(value ARGS)
 
+# Its builds end before the agents start, so the two don't share a memory peak.
+.PHONY: test-fleet
+test-fleet: ## 25 agents that message each other across a daemon killed with -9: a sandbox only
+	$(MAKE) build-daemon
+	$(MAKE) build-cli
+	$(MAKE) build-holder-release
+	exec scripts/xtask.sh capped --memory 10G --time 30m -- scripts/xtask.sh xtask gate test-fleet $(value ARGS)
+
 .PHONY: test-real
 test-real: ## The sandbox suites in a throwaway container: ARGS='[suite...] [--base <ref>] [--test <name>,...] [-- <playwright args>]'
 	exec scripts/xtask.sh capped --memory 16G --time 120m -- scripts/xtask.sh test-real $(value ARGS)

@@ -17,11 +17,12 @@ pub enum Suite {
     Holder,
     Mutants,
     Soak,
+    Fleet,
 }
 
 impl Suite {
     /// Every suite test-real can run, in the order its usage names them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Api,
         Self::E2e,
         Self::Gallery,
@@ -30,10 +31,11 @@ impl Suite {
         Self::Holder,
         Self::Mutants,
         Self::Soak,
+        Self::Fleet,
     ];
 
     /// The suites a run with none named runs: all but those that judge or sweep a branch, the
-    /// soak, the gallery's screenshots, which CI's gallery job compares, and the holder's, whose
+    /// soak, the fleet, the gallery's screenshots, which CI's gallery job compares, and the holder's, whose
     /// tests the Rust suite runs among its own.
     pub const DEFAULT: [Self; 3] = [Self::Api, Self::E2e, Self::Rust];
 
@@ -49,6 +51,7 @@ impl Suite {
             Self::Holder => "holder",
             Self::Mutants => "mutants",
             Self::Soak => "soak",
+            Self::Fleet => "fleet",
         }
     }
 
@@ -64,6 +67,7 @@ impl Suite {
             Self::Holder => "test-holder",
             Self::Mutants => "test-mutants-holder",
             Self::Soak => "test-soak",
+            Self::Fleet => "test-fleet",
         }
     }
 
@@ -398,6 +402,7 @@ mod tests {
                 ("holder", "test-holder"),
                 ("mutants", "test-mutants-holder"),
                 ("soak", "test-soak"),
+                ("fleet", "test-fleet"),
             ]
         );
     }

@@ -47,6 +47,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
+| large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`   | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
 | large  | `tests/e2e/*.spec.ts` but the gallery's         | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-gallery`                                |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -187,7 +188,7 @@ suite holds the daemon to its behaviour whatever language either is written in.
   `make test-real ARGS=rust` or CI, never on the host.
 - **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
-- **The release daemon runs the rest.** The e2e config, the soak and `make dev`'s suite in
+- **The release daemon runs the rest.** The e2e config, the soak, the fleet and `make dev`'s suite in
   `crates/bazhen-daemon-bin/tests/make_dev.rs` start the daemon's release build, which their make targets build first with
   `make build-daemon`, and `bazhen start` starts the `bazhen-daemon` beside the CLI.
 - **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which

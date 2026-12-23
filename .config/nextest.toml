@@ -31,10 +31,11 @@ test-group = "chaos"
 # starts holders in scopes of a systemd user manager that lingering keeps running, which only CI's
 # containment job gives (`make test-containment`), as does crates/bazhen-capped/tests/scope.rs, which
 # runs capped in scopes of its own there. crates/bazhen-daemon-bin/tests/make_dev.rs runs the
-# release daemon, which only `make test-make-dev` builds before it runs them. Every other run leaves
-# these out, and each one's profile runs it alone.
+# release daemon, which only `make test-make-dev` builds before it runs them.
+# crates/bazhen-daemon-bin/tests/api/fleet.rs runs 25 agents on release builds, which only `make
+# test-fleet` builds. Every other run leaves these out, and each one's profile runs it alone.
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | (binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)))"
 
 # Each test's time, which CI keeps from every leg, to read what a slice's tests took.
 [profile.default.junit]
@@ -56,3 +57,8 @@ success-output = "final"
 [[profile.make-dev.overrides]]
 filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
+
+# A passing run prints what the fleet cost.
+[profile.fleet]
+default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)"
+success-output = "final"

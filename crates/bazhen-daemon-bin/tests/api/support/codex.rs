@@ -15,7 +15,7 @@ use bazhen_testkit::slots::{self, Slot};
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
-use super::daemon::Daemon;
+use super::daemon::{Builds, Daemon};
 use super::{Res, SETTLE, UP, holder, wait_within};
 
 /// What Codex's TUI shows once it is up.
@@ -175,6 +175,14 @@ impl Daemon {
         let daemon = Self::prepared(env)?;
         select_server_package(&daemon.codex_dir())?;
         daemon.started_on(model, toml)
+    }
+
+    /// As `codex_on_with`, on the release builds.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn released_codex_on_with(model: &FakeResponses, env: &[(&str, &str)]) -> Res<Self> {
+        let daemon = Self::prepared_from(&Builds::released()?, env)?;
+        select_server_package(&daemon.codex_dir())?;
+        daemon.started_on(model, "")
     }
 
     /// As `codex_on`, on a Codex home as a new user's is: its first launch has Codex install its
