@@ -828,6 +828,30 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("says both when another harness lacks the permissions and the model picked", async () => {
+    open(() => STARTED, pastOf);
+    await press("More");
+    pickMode("Plan only");
+    pickModel("opus");
+    pickHarness("codex");
+    expect(notice()).toBe(
+      "Codex has no “Plan only”, so its permissions are Default. " +
+        "Opus is Claude Code's, so the model is Default.",
+    );
+  });
+
+  it("names a dropped model by its id too when another has its name", async () => {
+    const models = [...MODELS, { id: "opus-1m", name: "Opus", description: null }];
+    open(
+      () => STARTED,
+      () => ({ sessions: [PAST], models }),
+    );
+    await press("More");
+    pickModel("opus-1m");
+    pickHarness("codex");
+    expect(notice()).toBe("Opus (opus-1m) is Claude Code's, so the model is Default.");
+  });
+
   it("goes on from the folder's last conversation when it is picked", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { launches } = open(() => STARTED, pastOf);

@@ -93,6 +93,11 @@ describe("ModelField", () => {
     );
   });
 
+  it("adds no stop to a description that ends in an ellipsis", () => {
+    const more = { ...OPUS, description: "For complex work…" };
+    expect(draw(more, listing(more)).says).toBe("For complex work…");
+  });
+
   it("says when no models were offered", () => {
     expect(draw(null, listing()).says).toBe(`${BY_DEFAULT} Claude Code offered no models.`);
   });

@@ -21,7 +21,7 @@ import {
   useLaunchActions,
   useRoles,
 } from "../../subjects/launch.ts";
-import { useModelLists } from "../../subjects/models.ts";
+import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
@@ -65,10 +65,10 @@ function droppedMode(harness: HarnessId, picked: PermissionMode | null): string 
 }
 
 /** Says that the model picked for `of` is dropped, as `harness` has models of its own. */
-const droppedModel = (harness: HarnessId, picked: PickedModel | null) =>
+const droppedModel = (harness: HarnessId, picked: PickedModel | null, models: ModelLists) =>
   picked === null || picked.of === harness
     ? null
-    : `${picked.model.name} is ${harnessName(picked.of)}'s, so the model is Default.`;
+    : `${modelLabel(picked.model, models.of(picked.of))} is ${harnessName(picked.of)}'s, so the model is Default.`;
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
 export function StartAgent({ isOpen, onOpenChange, onStarted }: Starting) {
@@ -467,7 +467,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
             <p className="start-agent-wait" role="status">
               {pending
                 ? waitOf(projects, harness)
-                : [droppedMode(harness, pickedMode), droppedModel(harness, pickedModel)]
+                : [droppedMode(harness, pickedMode), droppedModel(harness, pickedModel, models)]
                     .filter(Boolean)
                     .join(" ")}
             </p>

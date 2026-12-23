@@ -17,7 +17,7 @@ export function modelLabel(model: HarnessModel, found: OfferedModels): string {
 /** What the model chosen is. A harness may keep to the model of a conversation it goes on from. */
 function choiceWords({ harness, model, isContinued }: ModelFieldProps): string {
   // Ended as a sentence, as another may follow it.
-  if (model !== null) return (model.description ?? "").replace(/[^.!?]$/, "$&.");
+  if (model !== null) return (model.description ?? "").replace(/[^.!?…]$/, "$&.");
   const name = harnessName(harness);
   return isContinued
     ? `Default leaves the model to ${name}, which may keep the conversation's own.`
