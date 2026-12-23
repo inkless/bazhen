@@ -608,6 +608,29 @@ mod tests {
     }
 
     impl Daemon {
+        /// Records a running agent whose terminal's process is pid 100, which pid 950 runs under.
+        fn runs_an_agent_under_pid_100(&self) {
+            rusqlite::Connection::open(&self.path)
+                .unwrap()
+                .execute_batch(
+                    "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+                       SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+                     INSERT OR IGNORE INTO environments (id, kind, created_event_id)
+                       SELECT 'env_local', 'local', max(id) FROM events;
+                     INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                       untokened, created_event_id, updated_event_id)
+                       SELECT 'agent_00000000000070008000000000000001', 'env_local', 'claude-code',
+                         'p', '/', 'running', 1, max(id), max(id) FROM events;
+                     INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                       agent_session_id, created_event_id, updated_event_id)
+                       SELECT 'term_1', host.id, 'running', 0,
+                         '{\"childPid\":\"100\",\"holderPid\":\"10\"}', 'agent',
+                         'agent_00000000000070008000000000000001', last.id, last.id
+                       FROM host, (SELECT max(id) AS id FROM events) AS last;",
+                )
+                .unwrap();
+        }
+
         fn code(&self) -> String {
             let issued = send(&self.socket, "POST", "/v1/pairing/codes", &[], None);
             issued.body["code"].as_str().unwrap().to_owned()
@@ -846,22 +869,95 @@ mod tests {
             let mut headers = vec![("host", HOST)];
             headers.extend(cookie.map(|c| ("cookie", c)));
             let answer = send(&daemon.forwarder, "GET", "/v1/state", &headers, None);
-            (answer.status, answer.body["message"].clone())
+            (answer.status, answer.body)
         };
-        let refused = (403, json!(crate::callers::UNHELD));
+        let (let_by, answered) = state(Some(&through));
+        assert_eq!((let_by, answered.get("error")), (200, None));
+        let refused = (401, unpaired_through_a_forwarder());
+        assert_eq!(
+            [state(None), state(Some(&on_the_host)), state(Some(&said)),],
+            [refused.clone(), refused.clone(), refused]
+        );
+    }
+
+    /// What a caller through a forwarder is told until it has paired through it.
+    fn unpaired_through_a_forwarder() -> Value {
+        json!({"error": "unpaired", "message": crate::callers::UNHELD})
+    }
+
+    /// A route only the human may use says to pair as any other does, not that an agent can't use
+    /// it, and an upgrade is told by its status alone, on a connection closed after it.
+    #[test]
+    fn tells_an_unpaired_caller_through_a_forwarder_to_pair_on_a_humans_route_and_an_upgrade() {
+        let daemon = over_a_store(false);
+        let own = [("host", HOST), ("origin", OWN)];
+        let upgrade = [
+            &own[..],
+            &[("connection", "upgrade"), ("upgrade", "websocket")],
+        ]
+        .concat();
+        let told = |method: &str, path: &str, headers: &[(&str, &str)]| {
+            let answer = send(&daemon.forwarder, method, path, headers, None);
+            (answer.status, answer.connection, answer.body)
+        };
         assert_eq!(
             [
-                state(Some(&through)),
-                state(None),
-                state(Some(&on_the_host)),
-                state(Some(&said)),
+                told("POST", "/v1/pairing/codes", &own),
+                told("GET", "/v1/views", &upgrade),
             ],
             [
-                (200, Value::Null),
-                refused.clone(),
-                refused.clone(),
-                refused
+                (401, None, unpaired_through_a_forwarder()),
+                (401, Some("close".to_owned()), json!("")),
             ]
+        );
+    }
+
+    /// A caller through a forwarder whose socket an agent's process may hold unseen is refused as
+    /// an agent, never told to pair, on a request and on an upgrade, though it carries the cookie
+    /// of a device paired through one.
+    #[test]
+    fn refuses_a_caller_through_a_forwarder_an_agent_may_be_and_never_tells_it_to_pair() {
+        let daemon = over_a_store(false);
+        let own = [("host", HOST), ("origin", OWN)];
+        let paired = send(
+            &daemon.forwarder,
+            "POST",
+            "/v1/pairing",
+            &own,
+            Some(json!({"code": daemon.code(), "name": "Phone"})),
+        );
+        let cookie = paired.cookie.unwrap();
+        let carried = [&own[..], &[("cookie", cookie.split(';').next().unwrap())]].concat();
+        let upgrade = [
+            &carried[..],
+            &[("connection", "upgrade"), ("upgrade", "websocket")],
+        ]
+        .concat();
+        daemon.runs_an_agent_under_pid_100();
+        let maybe_an_agents = crate::testing::from_port_1000(http_router(
+            Shared {
+                peers: crate::peer::through_a_forwarder(vec![960, 950]),
+                ..daemon.shared.clone()
+            },
+            Gate {
+                allow: guard::allowlists(7900, &[], &[]),
+                pairing_required: false,
+            },
+        ));
+        let told = |path: &str, headers: &[(&str, &str)]| {
+            let answer = send(&maybe_an_agents, "GET", path, headers, None);
+            let why = answer.body["message"].as_str().unwrap_or_default();
+            let names_the_agent = why.contains("which may hold it, is agent agent_");
+            (answer.status, answer.body["error"].clone(), names_the_agent)
+        };
+        let forbidden = (403, json!("forbidden"), true);
+        assert_eq!(
+            [
+                told("/v1/state", &own),
+                told("/v1/state", &carried),
+                told("/v1/views", &upgrade),
+            ],
+            [forbidden.clone(), forbidden.clone(), forbidden]
         );
     }
 

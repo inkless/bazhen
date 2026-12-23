@@ -253,9 +253,10 @@ public internet. Limit who can reach it with the route's own filter, such as Cad
 matcher, which also keeps strangers away from the pairing form.
 
 With no external origin (`web.pairing = "auto"`, the default), Bazhen serves loopback only and
-asks no browser to pair: any process or user on this machine that can reach the daemon's port
-can drive your agents, as `bazhen doctor` says. Your agents' own processes are among them, since
-the daemon tells an agent from you only on its socket. A request a proxy forwarded from another
+asks no browser on this machine to pair: any process or user on this machine that can reach the
+daemon's port can drive your agents, as `bazhen doctor` says. Your agents' own processes are among
+them, since the daemon tells an agent from you only on its socket. A browser that reaches it through
+`ssh -L` must pair once, whatever the setting. A request a proxy forwarded from another
 machine (its `X-Forwarded-For` or `Forwarded` header names one) must pair whatever the setting.
 A forwarder that adds no such header, such as `ssh -R` or `socat` onto the daemon's or the dev
 server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machine other people log in to, set

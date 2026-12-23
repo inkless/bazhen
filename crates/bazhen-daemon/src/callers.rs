@@ -12,7 +12,9 @@ use bazhen_store::LiveTerminal;
 
 use crate::paired::{ThroughForwarder, Viewer};
 use crate::peer::{self, PeerRead, PeerSocket, Reading, Via};
-use crate::routes::{Shared, closed_if_refusing, fail, header, retry_soon, upgrading};
+use crate::routes::{
+    Shared, closed_if_refusing, fail, header, refuse_upgrade, retry_soon, upgrading,
+};
 use crate::writer::Writer;
 
 /// Who called, as the guard found it: an agent, or the human as none. Only the daemon makes one,
@@ -640,11 +642,21 @@ fn unplaced(why: &str) -> Response {
     )
 }
 
-/// Why a caller whose socket no readable process holds is refused without a device paired the
-/// same way: only a forwarder, as `ssh -L` is, leaves its socket so, and a browser behind one
-/// pairs through it once.
+/// Why a caller whose socket no readable process holds is told it is unpaired, as the pairing gate
+/// tells one, until it carries a device paired the same way: only a forwarder, as `ssh -L` is,
+/// leaves its socket so, and a browser behind one pairs through it once.
 pub(crate) const UNHELD: &str = "no process holding the caller's socket can be read: pair this browser \
                       through the forwarder it uses (`bazhen devices pair`)";
+
+/// `unpaired`, to a caller through a forwarder with no device paired through one, and said.
+fn unpaired(warned: &peer::Warned, upgrade: bool) -> Response {
+    warned.unpaired(UNHELD);
+    if upgrade {
+        refuse_upgrade(StatusCode::UNAUTHORIZED)
+    } else {
+        fail(StatusCode::UNAUTHORIZED, ErrorCode::Unpaired, UNHELD)
+    }
+}
 
 /// `guard` for the loopback HTTP listener, whose every connection carries its two addresses
 /// (`accept::Connected`): a request under `/v1`, or an upgrade, that carries none can't be
@@ -719,10 +731,7 @@ async fn decide(shared: Shared, mut request: Request, next: Next, upgrade: bool)
         {
             (Some(None), None)
         }
-        Identity::Unheld => {
-            warned.unpaired(UNHELD);
-            (None, Some(UNHELD.to_owned()))
-        }
+        Identity::Unheld => return unpaired(&warned, upgrade),
     };
     // An agent's refusal says how its process is the agent's, where its reading says.
     let because = |why: Option<&String>| why.map_or_else(String::new, |why| format!(": {why}"));
