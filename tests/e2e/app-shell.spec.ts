@@ -40,12 +40,23 @@ test("the new app opens on Needs you, and its rail's link goes back there", asyn
   await page.goto(appPage());
   await expect(page).toHaveURL(/\/needs-you$/);
   await page.goto(`${appPage()}/settings`);
-  await expect(page.getByRole("main")).toContainText("Settings aren't here yet.");
+  await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await page
     .getByRole("navigation", { name: "Rail" })
     .getByRole("link", { name: /Needs you/ })
     .click();
   await expect(page).toHaveURL(/\/needs-you$/);
+});
+
+test("a page theme picked in Settings applies at once and outlives a reload", async ({ page }) => {
+  await page.goto(appPage());
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("radiogroup", { name: "Page theme" }).getByText("Dark").click();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("radio", { name: "Dark" }).first()).toBeChecked();
 });
 
 test("the new app says when no screen is at an address", async ({ page }) => {
@@ -218,6 +229,7 @@ test("the top bar holds all of its controls in a medium window at its narrowest"
   await page.goto(`${appPage()}/tasks`);
   const bar = page.getByRole("banner");
   await expect(bar.getByRole("button", { name: "Keys" })).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole("button", { name: "Go to" })).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole("link", { name: "Tasks", exact: true })).toBeInViewport({ ratio: 1 });
 });

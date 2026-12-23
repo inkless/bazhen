@@ -324,12 +324,18 @@ through the host's storage (`host/device-storage.ts`), but not a first one shown
 may be among live agents that weren't read. Ended agents and the Tasks screen aren't
 narrowed by it.
 
+**The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
+one store over the host's storage and hands it down, and the Settings screen reads and changes it.
+It checks a value as loading does and stores nothing it can't use, leaves a stored one it can't use
+as it is until the person replaces it, and follows the device's other tabs. A terminal opens its
+stream again when its settings change, so they stay the same object until one of them does.
+
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
 decides which regions show and how. At every size but compact a top bar runs over them, with the
-project switcher and the ways to Tasks, Go to and the shortcut list; the drawer covers it, so it
-has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks. Large sets the rail, the centre and Details side by side, and
+project switcher and the ways to Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
+has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks and Settings. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs, an agent's terminal and its Details a segment each. The shell hands each screen the class it

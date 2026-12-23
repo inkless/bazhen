@@ -4,6 +4,7 @@ import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
@@ -117,7 +118,7 @@ function useHintFor() {
 
 /**
  * What the rail holds: the way to Needs you, with its count; `projects` and `tasks`, the
- * switcher and the way to Tasks where no top bar has them; and the app's `lists`, which scroll,
+ * switcher and the ways to Tasks and Settings where no top bar has them; and the app's `lists`, which scroll,
  * `head` in the first one's head.
  */
 function RailBody({
@@ -187,7 +188,7 @@ interface TopBarProps {
   readonly openKeys: () => void;
 }
 
-/** The bar over the regions, at every size but compact: the project, Tasks, Go to and the keys. */
+/** The bar over the regions, at every size but compact: the project, Tasks, Go to, the keys and Settings. */
 function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
   return (
@@ -202,6 +203,10 @@ function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
       <Button ref={keys} icon="keyboard" {...hintFor("shortcuts")} onPress={openKeys}>
         Keys
       </Button>
+      <RouteLink to={{ name: "settings" }} className="bz-shell-top-settings">
+        <span className="visually-hidden">Settings</span>
+        <Icon name="settings" />
+      </RouteLink>
     </Landmark>
   );
 }
@@ -515,6 +520,7 @@ function Frame({
       : openByKey(() => setSheetAsked(true), showDetails, back);
   useAppKey("needs-you", () => navigate(HOME));
   useAppKey("tasks", () => navigate({ name: "tasks" }));
+  useAppKey("settings", () => navigate({ name: "settings" }));
   // The key that opened a drawer or a sheet closes it from inside, as Escape does.
   useAppKey(
     "shortcuts",
@@ -656,9 +662,14 @@ function Frame({
                 head={startButton && <span className="bz-shell-rail-keys">{startButton}</span>}
                 projects={<ProjectSwitcher opensAgent={false} />}
                 tasks={
-                  <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
-                    Tasks
-                  </RouteLink>
+                  <>
+                    <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
+                      Tasks
+                    </RouteLink>
+                    <RouteLink to={{ name: "settings" }} className="bz-shell-rail-link">
+                      Settings
+                    </RouteLink>
+                  </>
                 }
               />
             </Landmark>

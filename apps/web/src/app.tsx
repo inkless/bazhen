@@ -1,6 +1,5 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { isApple } from "@bazhen/web-ui/keys.ts";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
 import { HostContext } from "./host/hooks.ts";
@@ -11,12 +10,20 @@ import { RailFleet } from "./screens/fleet/RailFleet.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
 import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
+import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
 import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
 import { TaskScreen } from "./screens/tasks/TaskScreen.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
+import {
+  createDeviceStore,
+  DeviceContext,
+  type DeviceStore,
+  useDeviceState,
+  windowPage,
+} from "./shell/device-settings.ts";
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createDock } from "./store/dock.ts";
@@ -27,7 +34,6 @@ import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
 import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./terminal/keymap.ts";
-import { loadSettings } from "./terminal/settings.ts";
 import { GuardsCloseContext, SettingsContext, StreamsContext } from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
@@ -45,11 +51,6 @@ export interface App {
 
 const log = (message: string, detail?: unknown) => console.warn(message, detail);
 
-/** A screen still to come, which its route shows until it lands. */
-const notYet = (what: string) => ({
-  centre: () => <EmptyState title={`${what} aren't here yet.`} />,
-});
-
 /** Each route's screen: the one place that hands the shell its screens. */
 const SCREENS: Screens = {
   "needs-you": { centre: () => <NeedsYouScreen /> },
@@ -66,15 +67,16 @@ const SCREENS: Screens = {
   task: {
     centre: (route) => route.name === "task" && <TaskScreen key={route.id} id={route.id} />,
   },
-  settings: notYet("Settings"),
+  settings: { centre: () => <SettingsScreen /> },
 };
 
 /**
  * The shell and what runs beside it, or the pairing form in their place while this browser is
  * unpaired, as every view and action is refused then. The address stays, so pairing shows its screen.
  */
-function PairedPage({ settingsProblems }: { settingsProblems: readonly string[] }) {
+function PairedPage({ device }: { device: DeviceStore }) {
   const { link } = useConnection();
+  const { problems } = useDeviceState(device).settings;
   if (link === "unpaired") return <PairBrowser />;
   return (
     <>
@@ -82,7 +84,7 @@ function PairedPage({ settingsProblems }: { settingsProblems: readonly string[] 
       <Shell
         screens={SCREENS}
         startAgent={StartAgent}
-        settingsProblems={settingsProblems}
+        settingsProblems={problems}
         rail={
           <>
             <RailFleet />
@@ -106,36 +108,42 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
-  const settings = loadSettings(
-    host.storage,
-    isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
-  );
-  const stores: Stores = {
+  const device = createDeviceStore({
+    ...windowPage(window),
+    storage: host.storage,
+    keyMap: isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
+  });
+  const stores: Omit<Stores, "startTheme"> = {
     client,
     views,
     connection,
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
-    startTheme: settings.startTheme,
     log,
   };
-  const Root = ({ children }: { children?: ReactNode }) => (
-    <HostContext value={host}>
-      <StoresContext value={stores}>
-        <StreamsContext value={streams}>
-          <GuardsCloseContext value={guardsClose}>
-            <SettingsContext value={settings.terminal}>{children}</SettingsContext>
-          </GuardsCloseContext>
-        </StreamsContext>
-      </StoresContext>
-    </HostContext>
-  );
+  const Root = ({ children }: { children?: ReactNode }) => {
+    const { startTheme, terminal } = useDeviceState(device).settings;
+    const current = useMemo(() => ({ ...stores, startTheme }), [startTheme]);
+    return (
+      <HostContext value={host}>
+        <DeviceContext value={device}>
+          <StoresContext value={current}>
+            <StreamsContext value={streams}>
+              <GuardsCloseContext value={guardsClose}>
+                <SettingsContext value={terminal}>{children}</SettingsContext>
+              </GuardsCloseContext>
+            </StreamsContext>
+          </StoresContext>
+        </DeviceContext>
+      </HostContext>
+    );
+  };
   return {
     Root,
     Page: () => (
       <Root>
-        <PairedPage settingsProblems={settings.problems} />
+        <PairedPage device={device} />
       </Root>
     ),
     dispose: () => {

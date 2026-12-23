@@ -260,16 +260,21 @@ describe("the shell's top bar", () => {
   it("reads out the key to Tasks as it draws it, as the buttons beside it do", () => {
     openShell("/settings");
     const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
-    expect(all.map(described)).toEqual(["Control Shift O", "Control Shift K", "Control Shift /"]);
+    expect(all.map(described)).toEqual([
+      "Control Shift O",
+      "Control Shift K",
+      "Control Shift /",
+      undefined,
+    ]);
   });
 
-  it("holds Tasks, Go to and Keys at every size but compact, which has no bar", () => {
+  it("holds Tasks, Go to, Keys and Settings at every size but compact, which has no bar", () => {
     openShell("/settings");
     const found = [1280, 1000, 700, 390].map((width) => {
       act(() => resize(width, 844));
       return controls("header.bz-shell-top");
     });
-    const all = ["Tasks", "Go to", "Keys"];
+    const all = ["Tasks", "Go to", "Keys", "Settings"];
     expect(found).toEqual([all, all, all, []]);
   });
 
@@ -307,11 +312,11 @@ describe("the shell's top bar", () => {
     expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
   });
 
-  it("leaves Tasks in a compact window's Fleet tab, with no bar to hold it", () => {
+  it("leaves Tasks and Settings in a compact window's Fleet tab, with no bar to hold it", () => {
     resize(390, 844);
     const { container } = openShell("/settings");
     act(() => press(container, '[role="tab"]', "Fleet"));
-    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Tasks"]);
+    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Tasks", "Settings"]);
   });
 
   it("stays when the rail is hidden", () => {
@@ -320,7 +325,7 @@ describe("the shell's top bar", () => {
     chord("KeyB", "B");
     expect([regions(container)[0], controls(".bz-shell-top")]).toEqual([
       "main:",
-      ["Tasks", "Go to", "Keys"],
+      ["Tasks", "Go to", "Keys", "Settings"],
     ]);
   });
 });
@@ -643,6 +648,14 @@ describe("the shell's keys", () => {
     expect(window.location.pathname).toBe("/needs-you");
   });
 
+  it("goes to Settings from Go to, which has no key of its own", () => {
+    resize(390, 844);
+    openShell("/tasks");
+    chord("KeyK", "K");
+    pick("Settings");
+    expect(window.location.pathname).toBe("/settings");
+  });
+
   it("goes to Tasks on Mod+O", () => {
     openShell("/needs-you");
     chord("KeyO", "O");
@@ -823,7 +836,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts"],
+      ["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts", "Settings"],
     ]);
   });
 
@@ -831,7 +844,13 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks");
     chord("KeyK", "K");
-    expect(goTo()).toEqual(["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts"]);
+    expect(goTo()).toEqual([
+      "Needs you",
+      "Tasks",
+      "Move focus to the fleet",
+      "Keyboard shortcuts",
+      "Settings",
+    ]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {
