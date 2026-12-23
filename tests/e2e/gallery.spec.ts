@@ -5,7 +5,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Browser, CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
-import { SCREENS, storyIdsInSource } from "./stories.ts";
+import { COMPONENTS, storyIdsInSource } from "./stories.ts";
 
 const SCHEMES = ["light", "dark"] as const;
 const SIZES = [
@@ -20,13 +20,17 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-
 
 /** Every story, read from the story files as this file loads, so each gets tests of its own. */
 const STORIES = storyIdsInSource();
-const SCREEN_STORIES = storyIdsInSource([SCREENS]);
+const COMPONENT_STORIES = storyIdsInSource([COMPONENTS]);
 
 type Scheme = (typeof SCHEMES)[number];
 type Size = (typeof SIZES)[number];
 
-/** Whether a story has a baseline in one scheme at one size: every one but a screen's does. */
-const pictured = (id: string, _scheme: Scheme, _size: Size) => !SCREEN_STORIES.includes(id);
+/**
+ * Whether a story has a baseline in one scheme at one size: a shared component's has one, in light
+ * at 1280px, where the window squeezes none of them.
+ */
+const pictured = (id: string, scheme: Scheme, size: Size) =>
+  COMPONENT_STORIES.includes(id) && scheme === "light" && size.width === 1280;
 
 const shotName = (id: string, scheme: Scheme, size: Size) =>
   `${id}--${scheme}-${String(size.width)}.png`;

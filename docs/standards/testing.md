@@ -139,24 +139,24 @@ tasks limit, which keep one run from taking the machine, though gallery runs sid
 to no total; CI's gallery job runs the same rail on the stage it builds. `ARGS='--platform
 linux/amd64'` builds and runs it for that platform on an Arm Mac. `make test-real ARGS=gallery` runs
 them too; a run that doesn't name it doesn't, and e2e's config leaves the file out. The screenshot
-tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing. A story
-under `apps/web/src/screens/` has none and no baseline: screens' stories never get baselines, by the
-owner's standing rule. Axe and the test that each story draws with no error are what hold them. For any other story a
-baseline is compared to the pixel, by any amount of colour, and a missing one fails rather than
-being written. The rail brings the run's report back beside the spec, into a `gallery-report` folder
-git ignores. `make gallery-baselines` has them write every baseline afresh, and once they pass the
-rail copies the baselines, the `-snapshots` folder beside `tests/e2e/gallery.spec.ts`, out of the
-container into the worktree in place of those there; a story that is gone takes its baselines with
-it, as the test that holds the baselines to the stories deletes them while redrawing. A filter or
-shard after `--` (`ARGS='-- -g <story>'`) redraws only the stories it runs: the image holds the
-worktree's baselines and Playwright writes only those it draws, so the rest come back as they were,
-and a gone story's too unless the run includes that test. On an Arm host, `ARGS='--platform
-linux/amd64'` draws them under emulation, where a full redraw takes about 29 minutes, over the
-15 minute cap on the run inside the renderer: redraw only the changed stories there, with `-g`. An
-amd64 host redraws the whole set. The baselines and the report are the only paths it copies out of
-a container, and test-real copies none.
-`scripts/xtask.sh test-real --pins` prints the image's build arguments, a `NAME=VALUE` line each,
-and looks at nothing else of the machine, so CI's gallery job builds on the pins a run would.
+tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing. Only
+the stories of `packages/web-ui` have baselines, in light at 1280 px (`ui.md`). An `apps/web` story,
+a screen's among them, has none, by the owner's rule: axe and the check that each story draws with
+no error are what hold it. A baseline is compared to the pixel, by any amount of colour, and a
+missing one fails rather than being written. The rail brings the run's report back beside the spec,
+into a `gallery-report` folder git ignores. `make gallery-baselines` has them write every baseline
+afresh, and once they pass the rail copies the baselines, the `-snapshots` folder beside
+`tests/e2e/gallery.spec.ts`, out of the container into the worktree in place of those there; a story
+that is gone takes its baselines with it, as the test that holds the baselines to the stories
+deletes them while redrawing. A filter or shard after `--` (`ARGS='-- -g <story>'`) redraws only the
+stories it runs: the image holds the worktree's baselines and Playwright writes only those it draws,
+so the rest come back as they were, and a gone story's too unless the run includes that test. On an
+Arm host, `ARGS='--platform linux/amd64'` draws them under emulation, where a full redraw takes
+about 29 minutes, over the 15 minute cap on the run inside the renderer: redraw only the changed
+stories there, with `-g`. An amd64 host redraws the whole set. The baselines and the report are the
+only paths it copies out of a container, and test-real copies none. `scripts/xtask.sh test-real
+--pins` prints the image's build arguments, a `NAME=VALUE` line each, and looks at nothing else of
+the machine, so CI's gallery job builds on the pins a run would.
 
 **Remove every scratch Docker image and container you build,** by its own tag or name, when you
 are done with it. Several agents share one Docker host, so never prune, and never remove an image
