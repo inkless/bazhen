@@ -13,6 +13,7 @@ import type { Async } from "../store/async.ts";
 import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
+import { inTheme } from "./start-theme.ts";
 
 export type { AgentCard, AgentLive, ObservedRow, ShellRow };
 
@@ -89,7 +90,7 @@ export interface AgentActions {
 }
 
 export function useAgentActions(): AgentActions {
-  const { client } = useStores();
+  const { client, startTheme } = useStores();
   return useMemo(() => {
     const post = async (id: string, verb: string, body: object, key: string) => {
       const path = `/v1/agents/${encodeURIComponent(id)}/${verb}`;
@@ -98,11 +99,12 @@ export function useAgentActions(): AgentActions {
     return {
       newKey: () => client.newKey(),
       rename: (id, name, key) => post(id, "rename", { name }, key),
-      respawn: ({ id, generation }, key) => post(id, "respawn", { generation }, key),
+      respawn: ({ id, generation }, key) =>
+        post(id, "respawn", { generation, ...inTheme(startTheme) }, key),
       relaunch: ({ id, generation }, fresh, key) =>
-        post(id, "relaunch", { generation, fresh }, key),
+        post(id, "relaunch", { generation, fresh, ...inTheme(startTheme) }, key),
       close: ({ id, generation }, shells, key) => post(id, "close", { generation, ...shells }, key),
       forceClose: ({ id, generation }, key) => post(id, "close", { generation, force: true }, key),
     };
-  }, [client]);
+  }, [client, startTheme]);
 }

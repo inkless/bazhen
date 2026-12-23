@@ -160,7 +160,7 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
 device, within 30 seconds of a change to the file, with no restart and no reload. The web app
 applies `[app]` only: the daemon reads and serves `[terminal]`, but the app's terminals use their
-built-in keys.
+built-in keys and the device's own `bazhen.keyMap` (below).
 
 ```toml
 [terminal] # what a chord sends to the terminal's program, or false to unbind
@@ -193,6 +193,30 @@ app's shortcut list says what was and why.
 
 Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
 `keys` view.
+
+### On each device
+
+The web app's own settings stay in the browser that sets them, in its local storage, and nothing
+syncs them: set them from the page's developer console, then reload.
+
+- `bazhen.theme`: `light` or `dark` for the page, rather than the system's.
+- `bazhen.terminalTheme`: `light` or `dark` for the terminals of the agents and standalone shells
+  this device starts, and of the agents it respawns or relaunches. Without it a new one is dark, and
+  an agent started again keeps the theme it had.
+- `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term"`, to draw terminals in a font
+  installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
+  Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
+  work with nothing installed, and it still draws whatever glyph and icon the family you name
+  lacks, or the whole terminal if the device doesn't have that family. Leave out a generic family
+  such as `monospace`: it draws the text itself, so the bundled font never does.
+- `bazhen.keyMap`: keys over the app's built-in ones, as JSON, such as
+  `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
+- `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
+  characters it puts on keys.
+
+For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term"')`. The page
+goes on without a terminal theme, font or key map it can't use, and says which and why in a notice
+that stays until you close it.
 
 ### Reaching Bazhen from another device
 

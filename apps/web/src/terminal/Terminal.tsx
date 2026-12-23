@@ -3,7 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
-import { GuardsCloseContext, useStreams } from "./streams.ts";
+import { GuardsCloseContext, SettingsContext, useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
 import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
@@ -30,6 +30,7 @@ export const Terminal = (props: TerminalProps) => (
 function Shown({ terminalId, generation, kind, theme, label, head }: TerminalProps) {
   const env = useStreams();
   const guardsClose = use(GuardsCloseContext);
+  const settings = use(SettingsContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
   const look = useRef({ kind, theme });
@@ -50,6 +51,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       generation,
       look: look.current,
       guardsClose,
+      settings,
     });
     view.current = now;
     const read = () => setState(now.state());
@@ -60,7 +62,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       view.current = null;
       now.hide();
     };
-  }, [env, terminalId, generation, guardsClose]);
+  }, [env, terminalId, generation, guardsClose, settings]);
 
   const { status, grid, notice, follow, sight, ctrl } = state;
   const driven = drivenWords(status, grid);

@@ -13,6 +13,7 @@ import type { Async } from "../store/async.ts";
 import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
+import { inTheme } from "./start-theme.ts";
 
 export type { ShellFolder, ShellListRow, ShellRow };
 
@@ -97,6 +98,7 @@ export interface HowOpened {
   readonly cwd?: string;
   /** The agent it opens beside, in that agent's folder, and closes with. */
   readonly linkedAgentId?: string;
+  /** The terminal set it starts in; without it, the one this device chose, if any. */
   readonly theme?: TuiTheme;
 }
 
@@ -152,7 +154,7 @@ export interface ShellActions {
 }
 
 export function useShellActions(): ShellActions {
-  const { client } = useStores();
+  const { client, startTheme } = useStores();
   return useMemo(() => {
     const post = async (path: string, body: object, key: string) => {
       const done = await client.act(path, body, key, ShellCommandResponse);
@@ -163,7 +165,7 @@ export function useShellActions(): ShellActions {
     return {
       newKey: () => client.newKey(),
       read: (id) => client.get(`/v1/views/shell?id=${encodeURIComponent(id)}`, shellRead),
-      open: (key, how = {}) => post("/v1/shells", how, key),
+      open: (key, how = {}) => post("/v1/shells", { ...inTheme(startTheme), ...how }, key),
       close: async (shell, key, { force = false, confirmed = null } = {}) => {
         const body = {
           generation: shell.generation,
@@ -181,5 +183,5 @@ export function useShellActions(): ShellActions {
         return post(command(shell, "restart"), body, key);
       },
     };
-  }, [client]);
+  }, [client, startTheme]);
 }

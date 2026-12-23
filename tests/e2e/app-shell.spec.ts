@@ -13,6 +13,29 @@ test("the new app's page draws the shell's frame: the rail, the centre and Detai
   await expect(page.getByRole("complementary", { name: "Details" })).toHaveCount(1);
 });
 
+test("a device's pinned theme is set before the app's script runs", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.addInitScript({ content: `localStorage.setItem("bazhen.theme", "dark");` });
+  // With the app's module never loading, only the page's head can have set it.
+  await page.route("**/src/main.tsx", (route) => route.abort());
+  await page.goto(appPage());
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("#root")).toBeEmpty();
+});
+
+test("a long stored value that can't be used wraps inside its toast on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript({
+    content: `localStorage.setItem("bazhen.terminalTheme", "W".repeat(500));`,
+  });
+  await page.goto(appPage());
+  const toast = page.locator(".toasts .toast");
+  await expect(toast).toContainText("bazhen.terminalTheme");
+  expect(await toast.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test("the new app opens on Needs you, and its rail's link goes back there", async ({ page }) => {
   await page.goto(appPage());
   await expect(page).toHaveURL(/\/needs-you$/);

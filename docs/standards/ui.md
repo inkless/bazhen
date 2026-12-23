@@ -130,8 +130,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
-dark preference picks the side. `data-theme` on `<html>` pins one, as the gallery's theme switch
-does; the app follows the system. More contrast, coarse input and
+dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
+`dark`) in local storage, which sets `data-theme` on `<html>`, as the gallery's theme switch does. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
@@ -204,7 +204,7 @@ Font icons draw on a device with nothing installed. Its icons are the same in ev
 ship once: four text faces carry no icons, and one symbols face, declared for every weight and style
 so the browser never emboldens or slants an icon, carries only them. `terminalFontFamily()`
 (`packages/web-ui/src/font.ts`) lists the text family, then the symbols family, then the system's
-monospace stack. An icon fills one cell
+monospace stack, with a device's own `bazhen.fontFamily` ahead of them all. An icon fills one cell
 because two things agree: every glyph of every bundled face is 600 units of a 1000-unit em, a
 letter's advance, which the font script checks as it cuts and `web-font.medium.test.ts` holds the
 committed files to; and the holder's widths give each icon one cell, which `widths.test.ts` holds.
@@ -230,7 +230,9 @@ place, on the same stream, as a new one would give up the lease.
 
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
 was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
-launch and a respawn send the theme the page shows, and the daemon passes it to the harness:
+device can choose one by storing `bazhen.terminalTheme`, which it sends as it starts an agent or a
+standalone shell, or respawns or relaunches an agent; a shell beside an agent opens in the agent's.
+The daemon passes an agent's to its harness:
 
 - Claude Code gets `theme` in the settings it is started with, over the user's own.
 - Codex has no light or dark of its own: its colours follow the background the terminal reports,
@@ -245,13 +247,8 @@ web reads them as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, wh
 which themes its harness can start in. The page itself, and a terminal's contrast preference,
 still follow the device live.
 
-When the page's theme differs from an open agent's, the page lists it with "Respawn in <theme>",
-behind a confirm. An exited agent respawns at once; a running one is stopped and respawned, and
-only between turns as its harness reports them, so an agent whose harness reports nothing says it
-can't tell. The confirm checks that again against the latest snapshot, and an agent that hasn't
-exited 15 seconds after the stop is left as it is, with a message. If the page goes away between
-the stop and the respawn, the agent is left exited, with its own Respawn. An agent started without the web client, from the CLI or by a daemon
-restart, is drawn dark and keeps the user's own setting.
+With no theme sent, as from the CLI, a daemon restart or a device that chose none, a new agent is
+drawn dark and keeps the user's own setting, and one started again keeps the theme it had.
 
 ## Icons
 
@@ -634,7 +631,8 @@ page ready for a policy that allows only its own scripts:
 
 - No `eval`, `new Function` or string timers, and no HTML built from strings (`innerHTML`,
   `dangerouslySetInnerHTML`): terminal output and agent text are text nodes.
-- No script from another origin, and no inline script: `index.html` has none.
+- No script from another origin, and no new inline script. `index.html` has one, which pins the
+  device's theme: only an inline script runs before the first paint, and a policy can name its hash.
 - Widening `script-src` (`'unsafe-inline'`, a host or `https:` allowlist) needs its reason in the
   commit: an allowlisted host's open redirect is a way past it.
 
@@ -648,7 +646,8 @@ LAN on a current OS.
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
 settings only through one module, the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
-nothing, and a write that fails lasts until the page reloads.
+nothing, and a write that fails lasts until the page reloads. `index.html`'s theme script, which
+runs before any module, guards its own read.
 
 On a Linux, Windows or ChromeOS desktop a browser tab keeps Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W
 and Ctrl+Tab: the page never sees them, so nothing it does can pass them to a terminal. An

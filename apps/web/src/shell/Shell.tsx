@@ -44,6 +44,7 @@ import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
+import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -78,6 +79,8 @@ export interface ShellProps {
   /** The dialog that starts an agent, handed in as the screens are; without it nothing opens one. */
   readonly startAgent?: ComponentType<Starting> | undefined;
   readonly reload?: () => void;
+  /** The settings stored on this device that can't be used, each with why. */
+  readonly settingsProblems?: readonly string[];
 }
 
 /** How many things need the person, once known. */
@@ -249,7 +252,13 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
-export function Shell({ screens, rail, startAgent, reload = reloadPage }: ShellProps) {
+export function Shell({
+  screens,
+  rail,
+  startAgent,
+  reload = reloadPage,
+  settingsProblems = NO_PROBLEMS,
+}: ShellProps) {
   const keys = useKeys();
   const served = (keys.status === "loading" ? undefined : keys.data) ?? NOTHING_SERVED;
   return (
@@ -258,13 +267,21 @@ export function Shell({ screens, rail, startAgent, reload = reloadPage }: ShellP
         <AppKeysProvider served={served}>
           <ProjectsProvider>
             <AgentKeys />
-            <Frame screens={screens} rail={rail} startAgent={startAgent} reload={reload} />
+            <Frame
+              screens={screens}
+              rail={rail}
+              startAgent={startAgent}
+              reload={reload}
+              settingsProblems={settingsProblems}
+            />
           </ProjectsProvider>
         </AppKeysProvider>
       </ToastsProvider>
     </OverlayRoot>
   );
 }
+
+const NO_PROBLEMS: readonly string[] = [];
 
 /** Loads the page afresh, for a daemon of another build. */
 const reloadPage = () => window.location.reload();
@@ -409,13 +426,15 @@ function Frame({
   rail,
   startAgent: StartAgent,
   reload,
-}: ShellProps & { reload: () => void }) {
+  settingsProblems,
+}: ShellProps & Required<Pick<ShellProps, "reload" | "settingsProblems">>) {
   const hintFor = useHintFor();
   const path = usePath();
   const route = useRoute();
   const size = useSizeClass();
   useAppViewport();
   useAnotherBuildToast(reload);
+  useSettingsProblemsToast(settingsProblems);
   const frame = useRef<HTMLDivElement>(null);
   // A drag over what can't scroll mustn't pan the page, as it would on a phone. Every class draws
   // the same frame element, so it is guarded once.

@@ -50,6 +50,16 @@ test("draws a terminal in the bundled font, loaded before it opens, an icon as w
   ]).toEqual([letter, letter]);
 });
 
+test("draws a terminal in the device's own font first, then the bundled one", async ({ page }) => {
+  await page.addInitScript({
+    content: `localStorage.setItem("bazhen.fontFamily", "Iosevka Term, serif");`,
+  });
+  await shell(page);
+  expect(await terminalFontFamily(page)).toMatch(
+    /^"Iosevka Term", serif, "JetBrainsMono NFM", "JetBrainsMono NFM Symbols", /,
+  );
+});
+
 test("fetches the regular face as the app starts, and none of the symbols until an icon draws", async ({
   page,
 }) => {

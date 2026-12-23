@@ -19,11 +19,12 @@ import { holdsTerminalFocus } from "./focus.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
-import { type KeyMap, matchKey } from "./keymap.ts";
+import { matchKey } from "./keymap.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
 import { attachScrollInput } from "./scroll-input.ts";
+import type { TerminalSettings } from "./settings.ts";
 import { type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
 import { terminalTheme } from "./theme.ts";
@@ -44,7 +45,7 @@ export interface SessionOptions {
   readonly kind: () => TerminalKind;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
-  readonly keyMap: KeyMap;
+  readonly settings: TerminalSettings;
   /** Settles when a font the terminal opened without has arrived; null if it opened with it. */
   readonly lateFont: Promise<void> | null;
   /** Whether a close of the page asks first while Ctrl is down in it. */
@@ -85,15 +86,17 @@ export interface Session {
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
-  { terminalId, kind, theme, keyMap, lateFont, guardsClose }: SessionOptions,
+  { terminalId, kind, theme, settings, lateFont, guardsClose }: SessionOptions,
   events: SessionEvents,
 ): Session {
-  const fontFamily = terminalFontFamily(null);
+  const { keyMap } = settings;
+  const fontFamily = terminalFontFamily(settings.fontFamily);
   const font = isTouch() ? TOUCH_FONT_PX : FONT_PX;
   const term = new Xterm({
     theme: terminalTheme(theme),
     fontFamily,
     fontSize: font,
+    macOptionIsMeta: settings.optionIsMeta,
     // Bold is weight, not colour: bright white in light, or bright black in dark, is another
     // colour a program didn't ask for.
     drawBoldTextInBrightColors: false,

@@ -1305,6 +1305,7 @@ pre {
 }
 
 .toast-message {
+  overflow-wrap: anywhere;
   font: var(--typography-body);
   letter-spacing: var(--typography-body-letter-spacing);
 }
