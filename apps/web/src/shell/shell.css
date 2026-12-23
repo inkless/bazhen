@@ -127,11 +127,9 @@ body {
   display: none;
 }
 
-/* Just over medium, the key hints and the name leave the project too little: the mark stands alone. */
-@media (width < 900px) {
-  .bz-shell-name {
-    display: none;
-  }
+/* An expanded window at its narrowest has room for the hints, but not for the name too. */
+.bz-shell[data-size="expanded"] .bz-shell-name {
+  display: none;
 }
 
 /* Links drawn as the buttons beside them. */
