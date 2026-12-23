@@ -128,7 +128,8 @@ for (const { name, options, insets } of DEVICES.slice(0, 4)) {
     for (const at of ["shell", "agent"]) {
       if (at === "agent") {
         await page.goto(appPage(`/agents/${agentId}`));
-        await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
+        // Its prompt: a phone on its side has too few rows to keep the lines above it in view.
+        await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("❯");
         await input(page).focus();
       }
       // Typing drives it, so that its grid is this window's.
