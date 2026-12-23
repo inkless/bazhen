@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createConnection } from "./connection.ts";
 import { fakeStores } from "./stores.fixture.ts";
 
+type Fake = ReturnType<typeof fakeStores>;
+
 /** A connection over a fake client, with what it said after each step. */
-function steps(...say: ((fake: ReturnType<typeof fakeStores>) => void)[]) {
+function steps(...say: ((fake: Fake) => void)[]) {
   const fake = fakeStores();
   const seen = [fake.stores.connection.current()];
   for (const step of say) {
@@ -13,7 +15,11 @@ function steps(...say: ((fake: ReturnType<typeof fakeStores>) => void)[]) {
   return seen;
 }
 
-const at = (link: string, anotherBuild = false) => ({ link, anotherBuild });
+const at = (link: string, anotherBuild = false) => ({
+  link,
+  stillRefused: false,
+  anotherBuild,
+});
 
 describe("createConnection", () => {
   it("is connecting until the client first says, and unreached, not down, until it is first up", () => {
@@ -44,6 +50,34 @@ describe("createConnection", () => {
         (f) => f.up(),
       ),
     ).toEqual([at("up"), at("unpaired"), at("unpaired"), at("up")]);
+  });
+
+  it("is connecting again once an unpaired browser pairs, then up, or unreached if no socket opens", () => {
+    const paired = [(f: Fake) => f.unpair(), (f: Fake) => f.pair()];
+    expect([steps(...paired, (f) => f.up()), steps(...paired, (f) => f.down())]).toEqual([
+      [at("up"), at("unpaired"), at("connecting"), at("up")],
+      [at("up"), at("unpaired"), at("connecting"), at("unreached")],
+    ]);
+  });
+
+  it("says a browser is still refused when it paired and no socket opened since, until one does", () => {
+    const seen = steps(
+      (f) => f.unpair(),
+      (f) => f.pair(),
+      (f) => f.down(),
+      (f) => f.unpair(),
+      (f) => f.up(),
+      (f) => f.unpair(),
+    );
+    expect(seen.map(({ link, stillRefused }) => [link, stillRefused])).toEqual([
+      ["up", false],
+      ["unpaired", false],
+      ["connecting", false],
+      ["unreached", false],
+      ["unpaired", true],
+      ["up", false],
+      ["unpaired", false],
+    ]);
   });
 
   it("keeps word of another build through every change of the socket", () => {

@@ -52,6 +52,7 @@ function fakeClient() {
   const client: Client = {
     get: () => Promise.reject(new Error("the stores ask no request")),
     act: () => Promise.reject(new Error("the stores ask no request")),
+    pair: () => Promise.resolve(),
     newKey: () => "key",
     open: (request) => sent.push({ type: "open", ...request }),
     close: (sub) => sent.push({ type: "close", sub }),
@@ -59,6 +60,7 @@ function fakeClient() {
     onUp: listen(ups),
     onDown: listen(downs),
     onUnpaired: () => () => undefined,
+    onPaired: () => () => undefined,
     onAnotherBuild: () => () => undefined,
     checkPairing: () => undefined,
     isUp: () => true,

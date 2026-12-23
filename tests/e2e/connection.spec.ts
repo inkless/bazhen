@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { startDaemon, stopDaemon } from "./daemon-process.ts";
 import { appOrigin, restartableDaemon, type RestartableDaemon } from "./daemons.ts";
-import { expect, test } from "./page.ts";
+import { appPage, daemonHome, expect, test } from "./page.ts";
 import { dismissNotices, issueCode } from "./pairing.ts";
 
 const DOWN = "Can't reach Bazhen. Showing what it last said.";
@@ -44,6 +44,34 @@ async function thenStopped(daemon: RestartableDaemon, body: () => Promise<void>)
   }
   stopDaemon(daemon);
 }
+
+test.describe("an unpaired browser", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("pairs with a code in the new app, lands on the page it asked for, and stays paired", async ({
+    page,
+  }) => {
+    await page.goto(appPage("/settings"));
+    const code = page.getByLabel("Code");
+    const pairs = page.getByRole("button", { name: "Pair" });
+    await expect(code).toBeFocused();
+    await code.fill("AAAA-AAAA");
+    await pairs.click();
+    await expect(page.getByRole("alert")).toContainText("wrong, used or expired");
+
+    await code.fill(await issueCode(daemonHome()));
+    await page.getByLabel("Device name").fill("e2e form");
+    const answered = page.waitForResponse("**/v1/pairing");
+    await pairs.click();
+    const paired: unknown = await (await answered).json();
+    await dismissNotices(daemonHome(), String(Reflect.get(Object(paired), "deviceId")));
+    await expect(page.getByRole("main")).toContainText("Settings aren't here yet.");
+
+    await page.reload();
+    await expect(page.getByRole("main")).toContainText("Settings aren't here yet.");
+    await expect(page.getByRole("heading", { name: "Pair this browser" })).toHaveCount(0);
+  });
+});
 
 test.describe("when the daemon goes and comes back", () => {
   // Cookies aren't kept apart by port, so the run's own pairing would be sent to this daemon too.

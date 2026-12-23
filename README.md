@@ -239,8 +239,7 @@ another host is refused unless `web.allow_insecure_origins = true` (or
 
 Once any external origin is set, every browser must pair before it can reach anything, on
 loopback too. A proxy in front can make any request look like loopback's, so loopback alone
-proves nothing. Run `bazhen devices pair` and enter the code it prints on the page (the
-web app has no form for it yet, so only a browser already paired gets in). The code works once,
+proves nothing. Run `bazhen devices pair` and enter the code it prints on the page. The code works once,
 for 5 minutes, and after 20 wrong tries it is burned and `bazhen devices pair` must issue another. A
 browser paired over HTTPS stays paired until it goes 30 days unused. One paired over plain HTTP
 stays paired for a day: a browser sends a cookie to every port on a host, so other servers on

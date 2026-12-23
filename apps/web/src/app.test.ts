@@ -80,7 +80,9 @@ function openPage(path: string) {
   roots.push(root);
   act(() => root.render(createElement(app.Page)));
   const centre = () => container.querySelector("main .empty-state")?.textContent ?? "";
-  return { root, badges: host.badges, centre, sent: fake.sent };
+  const heading = () => container.querySelector("h1")?.textContent;
+  const rail = () => container.querySelector(".bz-shell") !== null;
+  return { root, badges: host.badges, centre, heading, rail, fake, sent: fake.sent };
 }
 
 /** The args of each open of `view`. */
@@ -102,6 +104,18 @@ describe("the page", () => {
     const { sent } = openPage("/agents/agent_1");
     act(() => navigate({ name: "agent", id: "agent_2" }));
     expect(opensOf(sent, "agent")).toEqual([{ id: "agent_1" }, { id: "agent_2" }]);
+  });
+
+  it("shows only the pairing form while this browser is unpaired, then the screen its address names", () => {
+    const { fake, heading, rail, centre } = openPage("/settings");
+    act(() => fake.unpair());
+    const unpaired = [heading(), rail()];
+    act(() => fake.pair());
+    expect([unpaired, rail(), centre()]).toEqual([
+      ["Pair this browser", false],
+      true,
+      "Settings aren't here yet.",
+    ]);
   });
 
   it("holds the live agents in the rail, read once, on every screen", () => {

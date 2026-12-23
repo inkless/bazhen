@@ -9,6 +9,7 @@ import { AgentScreen } from "./screens/agent/AgentScreen.tsx";
 import { RailFleet } from "./screens/fleet/RailFleet.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
+import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
@@ -21,6 +22,7 @@ import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
+import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
 import { GuardsCloseContext, StreamsContext } from "./terminal/streams.ts";
 
@@ -28,7 +30,10 @@ import { GuardsCloseContext, StreamsContext } from "./terminal/streams.ts";
 export interface App {
   /** Hands the stores and the host to everything under it. */
   readonly Root: (props: { children?: ReactNode }) => ReactNode;
-  /** The whole page: the shell with each route's screen, and what runs beside every screen. */
+  /**
+   * The whole page: the shell with each route's screen, and what runs beside every screen, or the
+   * pairing form alone while the daemon refuses this browser.
+   */
   readonly Page: () => ReactNode;
   /** Closes every view the app opened, and clears its badge, for a page or a window going away. */
   dispose(): void;
@@ -57,6 +62,30 @@ const SCREENS: Screens = {
   task: notYet("Tasks"),
   settings: notYet("Settings"),
 };
+
+/**
+ * The shell and what runs beside it, or the pairing form in their place while this browser is
+ * unpaired, as every view and action is refused then. The address stays, so pairing shows its screen.
+ */
+function PairedPage() {
+  const { link } = useConnection();
+  if (link === "unpaired") return <PairBrowser />;
+  return (
+    <>
+      <NeedsYouSignals />
+      <Shell
+        screens={SCREENS}
+        startAgent={StartAgent}
+        rail={
+          <>
+            <RailFleet />
+            <RailShells />
+          </>
+        }
+      />
+    </>
+  );
+}
 
 /**
  * Builds the stores over `client`, and hands them, `host` and `streams` down through one context each: a
@@ -92,17 +121,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     Root,
     Page: () => (
       <Root>
-        <NeedsYouSignals />
-        <Shell
-          screens={SCREENS}
-          startAgent={StartAgent}
-          rail={
-            <>
-              <RailFleet />
-              <RailShells />
-            </>
-          }
-        />
+        <PairedPage />
       </Root>
     ),
     dispose: () => {
