@@ -3,6 +3,9 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { navigate } from "../../shell/router.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { keepLastRoom } from "../../terminal/last-room.ts";
+import { StreamsContext } from "../../terminal/streams.ts";
+import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { RailShells } from "./RailShells.tsx";
 import { NOW, shellRead, shellsBody as body, wireId, wireShell as wire } from "./shells.fixture.ts";
 
@@ -16,7 +19,10 @@ afterEach(() => {
 
 function rail(answer?: (path: string) => unknown) {
   const page = mount(answer);
-  page.render(createElement(RailShells, { now: NOW }));
+  const streams = fakeStreams({ screen: "" });
+  page.render(
+    createElement(StreamsContext, { value: streams }, createElement(RailShells, { now: NOW })),
+  );
   const press = (label: string) =>
     act(async () => {
       [...page.element.querySelectorAll("button")].find((b) => b.textContent === label)?.click();
@@ -24,7 +30,7 @@ function rail(answer?: (path: string) => unknown) {
   const names = () =>
     [...page.element.querySelectorAll(".shell-line-open")].map((e) => e.getAttribute("aria-label"));
   const posts = () => page.fake.sent.filter((s) => s.type === "act");
-  return { ...page, press, names, posts, sub: (n: number) => page.fake.opened(n).sub };
+  return { ...page, streams, press, names, posts, sub: (n: number) => page.fake.opened(n).sub };
 }
 
 describe("RailShells", () => {
@@ -52,6 +58,23 @@ describe("RailShells", () => {
     expect([posts().map((s) => s.path), window.location.pathname]).toEqual([
       ["/v1/shells"],
       `/shells/${wireId("term", 9)}`,
+    ]);
+  });
+
+  it("opens a shell at the room the page last gave a terminal, new or tried again", async () => {
+    const opened = { eventIds: [], terminalId: wireId("term", 9) };
+    const replies = [opened, opened, shellRead({ cwd: "/srv" }), opened, opened];
+    const { fake, sub, press, posts, streams } = rail(() => replies.shift());
+    act(() => fake.view(sub(1), body([wire(1, { state: "failed", cwd: "/srv" })])));
+    await press("New shell");
+    keepLastRoom(streams, { cols: 132, rows: 43 });
+    await press("New shell");
+    await press("Try again");
+    const opens = posts().filter((s) => s.path === "/v1/shells");
+    expect(opens.map((s) => s.body)).toEqual([
+      {},
+      { cols: 132, rows: 43 },
+      { cwd: "/srv", theme: "dark", cols: 132, rows: 43 },
     ]);
   });
 

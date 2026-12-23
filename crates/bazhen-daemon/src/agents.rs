@@ -480,6 +480,8 @@ struct Launching<'a> {
     prompt: Composed,
     prompt_file: String,
     theme: Option<TuiTheme>,
+    cols: Option<u16>,
+    rows: Option<u16>,
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
@@ -959,6 +961,8 @@ impl Agents {
             prompt,
             prompt_file,
             theme: req.theme,
+            cols: req.cols,
+            rows: req.rows,
             compact_window_tokens: req.compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
@@ -1325,6 +1329,8 @@ impl Agents {
             prompt,
             prompt_file,
             theme,
+            cols,
+            rows,
             compact_window_tokens,
             model,
             permission_mode,
@@ -1368,16 +1374,11 @@ impl Agents {
             kind: session.kind,
             id: session.id,
         });
-        let harness_session = external_ref
-            .as_ref()
-            .map(session_tag)
-            .transpose()
-            .map_err(|err| err.to_string());
-        let harness_session = match harness_session {
+        let harness_session = match external_ref.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {
                 token.abandoned().await;
-                return Err(StartFailed::Refused(err));
+                return Err(StartFailed::Refused(err.to_string()));
             }
         };
         let (argv, env) = self.process_of(&agent, &token.file, argv, env);
@@ -1391,6 +1392,8 @@ impl Agents {
             cwd,
             env,
             theme,
+            cols,
+            rows,
             generation: 0,
         };
         match self.deps.terminals.create(spec).await {
@@ -1688,6 +1691,8 @@ pub(crate) mod tests {
             cwd: "~/repo".to_owned(),
             project: None,
             theme: None,
+            cols: None,
+            rows: None,
             name: None,
             role: None,
             compact_window_tokens: None,
@@ -2057,6 +2062,26 @@ pub(crate) mod tests {
                      to an agent that is already running"
                         .to_owned()
                 )
+            );
+        });
+    }
+
+    #[test]
+    fn launches_an_agent_at_the_size_asked_which_a_repeat_of_its_key_may_give_anew() {
+        let f = setup();
+        runtime().block_on(async {
+            let sized = |cols, rows| LaunchAgentRequest {
+                cols: Some(cols),
+                rows: Some(rows),
+                ..request("k-1")
+            };
+            let first = f.launch(sized(132, 43)).await.unwrap();
+            let again = f.launch(sized(80, 24)).await.unwrap();
+            let spec = f.spec(&first);
+            assert_eq!(
+                (again.agent_id, spec.cols, spec.rows),
+                (first.agent_id, Some(132), Some(43)),
+                "a window resized between the two asks for the same agent"
             );
         });
     }

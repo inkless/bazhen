@@ -774,7 +774,7 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, name: AgentName.optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), role: Role.optional(), rows: z.number().int().min(2).max(1000).optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });
@@ -795,7 +795,7 @@ export type ObservedMessage = z.infer<typeof ObservedMessage>;
 export const ObservedRow = z.object({ accepted: z.boolean(), at: Timestamp, direction: ObservedDirection, id: z.string().regex(new RegExp("^obs_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), otherLabel: z.string(), summary: z.string() });
 export type ObservedRow = z.infer<typeof ObservedRow>;
 
-export const OpenShellRequest = z.object({ cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), theme: TuiTheme.optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
+export const OpenShellRequest = z.object({ cols: z.number().int().min(2).max(1000).optional(), cwd: z.string().min(1).optional(), idempotencyKey: IdempotencyKey, linkedAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), rows: z.number().int().min(2).max(1000).optional(), theme: TuiTheme.optional() }).refine(checks.linkedShellTakesNoCwd, checks.linkedShellTakesNoCwd.message);
 export type OpenShellRequest = z.infer<typeof OpenShellRequest>;
 
 export const Pairing = z.object({ mode: PairingMode, required: z.boolean() });

@@ -136,6 +136,8 @@ pub(crate) async fn launch(
         project: req.project,
         name: req.name,
         theme: req.theme,
+        cols: req.cols,
+        rows: req.rows,
         compact_window_tokens: req.compact_window_tokens,
         model: req.model,
         permission_mode: req.permission_mode,

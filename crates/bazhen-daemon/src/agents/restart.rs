@@ -560,6 +560,8 @@ impl Agents {
             cwd,
             env: command.env,
             theme: command.theme,
+            cols: None,
+            rows: None,
             generation,
         };
         match self.deps.terminals.create(spec).await {

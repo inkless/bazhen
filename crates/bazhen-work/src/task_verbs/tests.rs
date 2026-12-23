@@ -106,6 +106,8 @@ impl Fixture {
             project,
             name: None,
             theme: None,
+            cols: None,
+            rows: None,
             compact_window_tokens: None,
             model: None,
             permission_mode: None,

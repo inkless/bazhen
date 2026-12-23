@@ -43,6 +43,9 @@ pub struct Resumes {
     pub token: String,
 }
 
+/// The columns, or the rows, a client may give a terminal.
+pub const VIEW_SIDE: std::ops::RangeInclusive<u16> = 2..=1000;
+
 /// A text frame a view sends. `Hello` comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -55,18 +58,18 @@ pub enum StreamClientFrame {
         #[cfg_attr(feature = "schema", schemars(with = "String"))]
         protocol_id: Option<String>,
         mode: AttachmentMode,
-        #[cfg_attr(feature = "schema", schemars(range(min = 2, max = 1000)))]
+        #[cfg_attr(feature = "schema", schemars(range(min = *VIEW_SIDE.start(), max = *VIEW_SIDE.end())))]
         cols: u16,
-        #[cfg_attr(feature = "schema", schemars(range(min = 2, max = 1000)))]
+        #[cfg_attr(feature = "schema", schemars(range(min = *VIEW_SIDE.start(), max = *VIEW_SIDE.end())))]
         rows: u16,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "schema", schemars(with = "Resumes"))]
         resumes: Option<Resumes>,
     },
     Resize {
-        #[cfg_attr(feature = "schema", schemars(range(min = 2, max = 1000)))]
+        #[cfg_attr(feature = "schema", schemars(range(min = *VIEW_SIDE.start(), max = *VIEW_SIDE.end())))]
         cols: u16,
-        #[cfg_attr(feature = "schema", schemars(range(min = 2, max = 1000)))]
+        #[cfg_attr(feature = "schema", schemars(range(min = *VIEW_SIDE.start(), max = *VIEW_SIDE.end())))]
         rows: u16,
     },
     /// Takes the lease, as a click in the web app does.

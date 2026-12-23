@@ -4,6 +4,7 @@ import { useState } from "react";
 import { navigateFromHere } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
 import { SHELLS_SHOWN, useShellActions, useShells } from "../../subjects/shells.ts";
+import { useLastRoom } from "../../terminal/last-room.ts";
 import { useClock, useShown } from "../live.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { type OfferedShell, useOffers } from "./offers.ts";
@@ -27,13 +28,14 @@ export function RailShells({ now }: { now?: number }) {
   const clock = useClock(waiting === true ? WAIT_TICK_MS : TICK_MS, now);
   const { pending, closedAt, onOffer } = useOffers(shown?.shells ?? NONE);
   const actions = useShellActions();
+  const lastRoom = useLastRoom();
   const toast = useToast();
   const [opening, setOpening] = useState(false);
   const open = () => {
     setOpening(true);
     const go = navigateFromHere();
     actions
-      .open(actions.newKey())
+      .open(actions.newKey(), { ...lastRoom() })
       .then(
         (id) => go({ name: "shell", id }),
         (error: unknown) =>

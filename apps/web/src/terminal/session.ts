@@ -20,6 +20,7 @@ import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { matchKey } from "./keymap.ts";
+import { keepLastRoom } from "./last-room.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
 import { followRoom } from "./room.ts";
@@ -141,7 +142,9 @@ export function openSession(
       rows: Math.max(MIN_CELLS, Math.min(MAX_ROWS, room.rows)),
     };
   };
-  const first = measure() ?? { cols: term.cols, rows: term.rows };
+  const opened = measure();
+  if (opened !== null) keepLastRoom(env, opened);
+  const first = opened ?? { cols: term.cols, rows: term.rows };
   term.resize(first.cols, first.rows);
   /** Until the daemon says what size the terminal is, the grid is the size of the view's room. */
   let mirrored = false;
@@ -259,6 +262,7 @@ export function openSession(
     sight.draw();
     const size = measure();
     if (size === null) return;
+    keepLastRoom(env, size);
     if (!mirrored) term.resize(size.cols, size.rows);
     room.measured(size);
   };

@@ -17,6 +17,8 @@ fn open(daemon: &Daemon, key: &str) -> Res<Reply> {
         linked_agent_id: None,
         cwd: Some(daemon.work()),
         theme: None,
+        cols: None,
+        rows: None,
     };
     daemon.call("POST", "/v1/shells", Some(&request))
 }

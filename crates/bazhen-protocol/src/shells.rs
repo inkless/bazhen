@@ -303,6 +303,34 @@ pub struct OpenShellRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
     pub theme: Option<TuiTheme>,
+    /// The columns its terminal starts with, 120 when absent: the first view to open it still sizes it.
+    #[serde(
+        default,
+        deserialize_with = "crate::js_number::optional_whole",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            with = "u16",
+            range(min = *crate::stream::VIEW_SIDE.start(), max = *crate::stream::VIEW_SIDE.end())
+        )
+    )]
+    pub cols: Option<u16>,
+    /// The rows its terminal starts with, 40 when absent: the first view to open it still sizes it.
+    #[serde(
+        default,
+        deserialize_with = "crate::js_number::optional_whole",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            with = "u16",
+            range(min = *crate::stream::VIEW_SIDE.start(), max = *crate::stream::VIEW_SIDE.end())
+        )
+    )]
+    pub rows: Option<u16>,
 }
 
 /// `POST /v1/shells/:id/close`.

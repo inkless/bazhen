@@ -418,6 +418,28 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
     );
 }
 
+#[test]
+fn launches_an_agent_in_a_role_at_the_size_its_body_gives() {
+    let f = fixture();
+    let ask = json!({
+        "idempotencyKey": "l",
+        "harness": "claude-code",
+        "cwd": "~/repo",
+        "cols": 132,
+        "rows": 43,
+    });
+    let (status, launched) = send(
+        &f,
+        &router(&f, true),
+        "POST",
+        "/v1/roles/worker/agents",
+        Some(&ask),
+    );
+    assert_eq!(status, 200, "{launched}");
+    let terminal = launched["terminalId"].as_str().unwrap();
+    assert_eq!(f.created_at(terminal), Some((Some(132), Some(43))));
+}
+
 /// A launch in a role on a past session starts on that session: the harness here lists none, so
 /// the session asked is refused, where a launch that forgot it would start a fresh one.
 #[test]

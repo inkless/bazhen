@@ -5,6 +5,9 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
+import { keepLastRoom } from "../../terminal/last-room.ts";
+import { StreamsContext } from "../../terminal/streams.ts";
+import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentRoom, type AgentRoomProps } from "./AgentRoom.tsx";
 import { NOW, agentBody, wireCard, wireId, wireShell } from "./agent.fixture.ts";
@@ -68,14 +71,21 @@ function room(
   }: { size?: AgentRoomProps["size"]; answer?: () => unknown; count?: number } = {},
 ) {
   const page = mount(answer);
+  const streams = fakeStreams({ screen: "" });
   const list = (rows: ShellRow[], all = rows.length, card = CARD) =>
     act(() => page.fake.view(1, agentBody({ card, shells: rows, fields: { shellCount: all } })));
   const resizeWindow = (to: AgentRoomProps["size"]) =>
-    page.render(createElement(AppKeysProvider, null, placed(to)));
+    page.render(
+      createElement(
+        StreamsContext,
+        { value: streams },
+        createElement(AppKeysProvider, null, placed(to)),
+      ),
+    );
   resizeWindow(size);
   list(shells, count);
   const posts = () => page.fake.sent.flatMap((s) => (s.type === "act" ? [s] : []));
-  return { list, posts, resizeWindow };
+  return { list, posts, resizeWindow, streams };
 }
 
 const press = (name: string) =>
@@ -129,6 +139,15 @@ describe("AgentRoom", () => {
     const sent = posts().map(({ path, body }) => [path, body]);
     await act(async () => resolve(opened()));
     expect(sent).toEqual([["/v1/shells", { linkedAgentId: AGENT, theme: "dark" }]]);
+  });
+
+  it("opens a shell at the room the page last gave a terminal", async () => {
+    const { posts, streams } = room([]);
+    keepLastRoom(streams, { cols: 132, rows: 43 });
+    await press("+ Shell here");
+    expect(posts().map(({ body }) => body)).toEqual([
+      { linkedAgentId: AGENT, theme: "dark", cols: 132, rows: 43 },
+    ]);
   });
 
   it("shows a new shell once it is listed, and the one before until then and after it", async () => {

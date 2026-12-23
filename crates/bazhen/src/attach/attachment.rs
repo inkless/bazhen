@@ -5,13 +5,12 @@ use bazhen_protocol::agents::ExitStatus;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::input::has_keystrokes;
-use bazhen_protocol::stream::{AttachmentMode, EndedReason, StreamClientFrame, StreamServerFrame};
+use bazhen_protocol::stream::{
+    AttachmentMode, EndedReason, StreamClientFrame, StreamServerFrame, VIEW_SIDE,
+};
 
 /// The most keys held while the attachment can't yet send them: a paste, not a flood.
 const HELD_MAX: usize = 64 << 10;
-
-/// The sizes a view may have, either way.
-const SIDE: std::ops::RangeInclusive<u16> = 2..=1000;
 
 /// A terminal's size, in cells, as a view may give it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,8 +25,8 @@ impl Size {
     #[must_use]
     pub fn clamped(cols: u16, rows: u16) -> Self {
         Self {
-            cols: cols.clamp(*SIDE.start(), *SIDE.end()),
-            rows: rows.clamp(*SIDE.start(), *SIDE.end()),
+            cols: cols.clamp(*VIEW_SIDE.start(), *VIEW_SIDE.end()),
+            rows: rows.clamp(*VIEW_SIDE.start(), *VIEW_SIDE.end()),
         }
     }
 }

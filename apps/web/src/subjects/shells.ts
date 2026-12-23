@@ -100,6 +100,9 @@ export interface HowOpened {
   readonly linkedAgentId?: string;
   /** The terminal set it starts in; without it, the one this device chose, if any. */
   readonly theme?: TuiTheme;
+  /** The size it starts at, until the first view of it gives its own. */
+  readonly cols?: number;
+  readonly rows?: number;
 }
 
 export interface HowClosed {

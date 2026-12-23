@@ -180,6 +180,8 @@ async fn launch_and_delegate(
         project: None,
         name: launch.name.clone(),
         theme: None,
+        cols: None,
+        rows: None,
         compact_window_tokens: None,
         model: None,
         permission_mode: mode,

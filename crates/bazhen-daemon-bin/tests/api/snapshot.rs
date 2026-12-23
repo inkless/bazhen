@@ -362,3 +362,39 @@ fn keeps_the_size_of_the_first_view_to_open_it_until_another_drives_across_a_res
         ]
     );
 }
+
+/// The size a creator gives is what its program first reads, and still a guess: watching leaves
+/// it, the first view to open the terminal corrects it, and one that joins after changes nothing.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_a_program_at_the_size_its_creator_gave_which_the_first_view_to_open_it_corrects() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let given = Size {
+        cols: 132,
+        rows: 43,
+    };
+    let terminal = daemon
+        .shell_program_at(&["sh", "-c", "stty size; exec sleep 600"], given)
+        .unwrap();
+    wait_until("the program to say its size", || {
+        Ok(!daemon.screen(&terminal)?.trim().is_empty())
+    })
+    .unwrap();
+    let said = lines(&daemon.screen(&terminal).unwrap());
+    let phone = Size { cols: 50, rows: 60 };
+    let watching = daemon.attached_view(&terminal, Observe, phone).unwrap();
+    let watched = told(&watching).unwrap();
+    let first = daemon.attached_view(&terminal, Interactive, SIZE).unwrap();
+    let opened = told(&first).unwrap();
+    let second = daemon.attached_view(&terminal, Interactive, phone).unwrap();
+    assert_eq!(
+        (said, watched, opened, told(&second).unwrap()),
+        (
+            vec!["43 132".to_owned()],
+            vec![(132, 43)],
+            vec![(100, 30)],
+            vec![(100, 30)]
+        )
+    );
+}

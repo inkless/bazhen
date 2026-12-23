@@ -28,7 +28,7 @@ pub(crate) enum Kind {
     },
 }
 
-/// A new terminal, as a lifecycle asks for it; the runtime adds its size and history.
+/// A new terminal, as a lifecycle asks for it; the runtime adds its history.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct NewTerminal {
     pub(crate) terminal_id: TerminalId,
@@ -38,6 +38,9 @@ pub(crate) struct NewTerminal {
     /// Its own variables, over the runtime's.
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) theme: Option<TuiTheme>,
+    /// The size it starts at, where its creator gave one.
+    pub(crate) cols: Option<u16>,
+    pub(crate) rows: Option<u16>,
     /// The generation its first process starts at: 0, but for an agent relaunched on it.
     pub(crate) generation: u64,
 }
@@ -53,6 +56,8 @@ impl std::fmt::Debug for NewTerminal {
             .field("cwd", &self.cwd)
             .field("env", &self.env.keys().collect::<Vec<_>>())
             .field("theme", &self.theme)
+            .field("cols", &self.cols)
+            .field("rows", &self.rows)
             .field("generation", &self.generation)
             .finish()
     }
@@ -746,6 +751,13 @@ pub(crate) mod fake {
             self.state.lock().unwrap_or_else(PoisonError::into_inner)
         }
 
+        /// The columns and rows a terminal it carries was created with, as its creator gave them.
+        pub(crate) fn created_at(&self, terminal_id: &str) -> Option<(Option<u16>, Option<u16>)> {
+            let state = self.lock();
+            let spec = &state.running.get(terminal_id)?.spec;
+            Some((spec.cols, spec.rows))
+        }
+
         #[cfg(test)]
         pub(crate) fn spec_of(&self, terminal_id: &str) -> NewTerminal {
             self.lock().running[terminal_id].spec.clone()
@@ -860,6 +872,8 @@ pub(crate) mod fake {
                 cwd: "/".to_owned(),
                 env: BTreeMap::new(),
                 theme: None,
+                cols: None,
+                rows: None,
                 generation,
             };
             self.lock().running.insert(
@@ -1437,6 +1451,8 @@ mod tests {
             cwd: "/home/me/project".to_owned(),
             env: BTreeMap::new(),
             theme: None,
+            cols: None,
+            rows: None,
             generation: 0,
         };
         shows_argv_by_its_shape_alone(&format!("{new:?}"));

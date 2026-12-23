@@ -530,6 +530,9 @@ pub struct Launch {
     /// Its name, the next default name of its project, or of its directory in none, when none.
     pub name: Option<AgentName>,
     pub theme: Option<TuiTheme>,
+    /// The size its terminal starts at, until a view sizes it.
+    pub cols: Option<u16>,
+    pub rows: Option<u16>,
     pub compact_window_tokens: Option<u32>,
     pub model: Option<ModelName>,
     pub permission_mode: Option<PermissionMode>,
@@ -563,6 +566,8 @@ impl fmt::Debug for Launch {
             .field("project", &self.project)
             .field("name", &self.name)
             .field("theme", &self.theme)
+            .field("cols", &self.cols)
+            .field("rows", &self.rows)
             .field("compact_window_tokens", &self.compact_window_tokens)
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
@@ -776,6 +781,8 @@ impl Handle {
             cwd: launch.cwd,
             project: launch.project,
             theme: launch.theme,
+            cols: launch.cols,
+            rows: launch.rows,
             name: launch.name,
             role: launch.role,
             compact_window_tokens: launch.compact_window_tokens,
@@ -3392,6 +3399,8 @@ mod tests {
             project: None,
             name: None,
             theme: None,
+            cols: None,
+            rows: None,
             compact_window_tokens: None,
             model: None,
             permission_mode: None,

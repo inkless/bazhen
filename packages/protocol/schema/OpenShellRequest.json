@@ -2,6 +2,12 @@
   "$id": "OpenShellRequest",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "cols": {
+      "format": "uint16",
+      "maximum": 1000,
+      "minimum": 2,
+      "type": "integer"
+    },
     "cwd": {
       "minLength": 1,
       "type": "string"
@@ -16,6 +22,12 @@
     "linkedAgentId": {
       "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": "string"
+    },
+    "rows": {
+      "format": "uint16",
+      "maximum": 1000,
+      "minimum": 2,
+      "type": "integer"
     },
     "theme": {
       "enum": [

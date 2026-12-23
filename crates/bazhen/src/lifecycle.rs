@@ -395,6 +395,8 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         cwd: start_dir(p.value("dir").unwrap_or(".")),
         project: None,
         theme: None,
+        cols: None,
+        rows: None,
         name: name.clone(),
         role: None,
         compact_window_tokens,

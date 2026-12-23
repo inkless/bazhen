@@ -6,6 +6,9 @@ import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
+import { keepLastRoom } from "../../terminal/last-room.ts";
+import { StreamsContext } from "../../terminal/streams.ts";
+import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
 const { mount, unmount } = mounted();
@@ -73,10 +76,11 @@ function open(
     return path === "/v1/roles" ? roles() : others(path);
   };
   const page = mount(answer);
-  page.render(createElement(Page));
+  const streams = fakeStreams({ screen: "" });
+  page.render(createElement(StreamsContext, { value: streams }, createElement(Page)));
   const launches = () =>
     page.fake.sent.flatMap((s) => (s.type === "act" && LAUNCH.test(s.path) ? [s] : []));
-  return { launches, fake: page.fake };
+  return { launches, fake: page.fake, streams };
 }
 
 /** The path of a view it read once. */
@@ -872,6 +876,23 @@ describe("StartAgent", () => {
       [expect.stringContaining("no config folder")],
       1,
       ["/v1/agents"],
+    ]);
+  });
+
+  it("starts an agent at the room the page last gave a terminal, a try again under its key", async () => {
+    const replies = [() => refused(null, "no answer"), () => STARTED];
+    const { launches, streams } = open(() => replies.shift()?.());
+    await press("Solo");
+    type("Directory", "~/src/lark");
+    keepLastRoom(streams, { cols: 132, rows: 43 });
+    await press("Start");
+    keepLastRoom(streams, { cols: 90, rows: 30 });
+    await press("Start");
+    const [first, again] = launches();
+    expect([first?.body, again?.body, again?.key]).toEqual([
+      expect.objectContaining({ cols: 132, rows: 43 }),
+      expect.objectContaining({ cols: 90, rows: 30 }),
+      first?.key,
     ]);
   });
 

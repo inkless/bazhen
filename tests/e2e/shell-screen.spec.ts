@@ -488,3 +488,29 @@ test("a phone watching a shell opens at its live bottom, and scrolls past the gr
   await expect(size(page)).toContainText("this window");
   await phone.context().close();
 });
+
+test("a new shell starts at the room the page has for the one shown", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 820 });
+  await page.goto(appPage());
+  const newShell = page
+    .getByRole("navigation", { name: "Rail" })
+    .getByRole("button", { name: "New shell" });
+  /** Presses New shell, and gives the size it asked for once the shell is at its prompt. */
+  const press = async () => {
+    const answer = page.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().endsWith("/v1/shells"),
+    );
+    await newShell.click();
+    const answered = await answer;
+    const id = String(Reflect.get(Object(await answered.json()), "terminalId"));
+    closeLater(id);
+    await expect(page).toHaveURL(new RegExp(`/shells/${id}$`));
+    await expect.poll(() => screen(page, id), { timeout: 15_000 }).toMatch(PROMPT);
+    const sent = Object(answered.request().postDataJSON());
+    return { asked: `${sent.cols}x${sent.rows}`, grid: await terminalGrid(page, id) };
+  };
+  const first = await press();
+  const second = await press();
+  // The first view of a shell sizes it, so its grid is the page's own room.
+  expect([first.asked, second.asked]).toEqual(["undefinedxundefined", first.grid]);
+});
