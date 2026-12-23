@@ -50,6 +50,12 @@ describe("the toast for stored settings that can't be used", () => {
     expect(window.location.pathname).toBe("/settings");
   });
 
+  it("doesn't lead to Settings for the terminal keys alone, which aren't set there", () => {
+    expect(said(["bazhen.keyMap: not JSON"])).toEqual([
+      "Some settings on this device can't be used. bazhen.keyMap: not JSON.",
+    ]);
+  });
+
   it("lists only what is left once one is fixed", () => {
     expect(said(["a: not JSON", "b: empty"], ["b: empty"])).toEqual([
       "Some settings on this device can't be used. b: empty.Settings",

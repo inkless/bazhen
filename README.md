@@ -221,8 +221,8 @@ Each is stored under a key of its own:
 
 From the console, for example:
 `localStorage.setItem("bazhen.keyMap", '{"shift+enter": "\\u001b\\r"}')`. The page goes on without a
-terminal theme, font or key map it can't use, and says which and why in a notice that leads to
-Settings, and stays until you close it or none is left. A value it can't use stays stored until you
+terminal theme, font or key map it can't use, and says which and why in a notice
+that stays until you close it or none is left. A value it can't use stays stored until you
 replace it or go back to the default. A browser that keeps no site data keeps no settings either:
 Settings says so, and a change lasts until the page reloads.
 
