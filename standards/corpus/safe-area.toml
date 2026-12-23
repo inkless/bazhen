@@ -1,0 +1,91 @@
+# Cases of the standards check's safeAreaFailures(file, text): a file of the web that reads the
+# screen's safe area itself, where ui.md says it pads by the --edge-* lengths ui.css reads it into.
+# Each case is one file, and its findings are the TS check's messages for it.
+#
+# The [rules] patterns are the TS check's adapter only: the TS runner (scripts/standards-corpus.ts)
+# derives each finding's rule from its message through them. The Rust check emits the ids itself.
+
+[rules]
+"safe-area.reads-inset" = '^[^\s:]+:\d+: `safe-area-inset-[a-z-]+` is read outside'
+
+[[case]]
+name = "safe-area: a screen's stylesheet reads an inset, alone or in a sum"
+files = { "apps/web/src/screens/a/a.css" = '''
+.x {
+  padding-bottom: env(safe-area-inset-bottom);
+  margin-left: calc(8px + env(safe-area-inset-left, 0px));
+}
+''' }
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "apps/web/src/screens/a/a.css"
+line = 2
+text = "apps/web/src/screens/a/a.css:2: `safe-area-inset-bottom` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "apps/web/src/screens/a/a.css"
+line = 3
+text = "apps/web/src/screens/a/a.css:3: `safe-area-inset-left` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."
+
+[[case]]
+name = "safe-area: a stylesheet that pads by the edges, and only mentions an inset, passes"
+files = { "apps/web/src/screens/a/a.css" = '''
+/* Not env(safe-area-inset-bottom), which a box around this may have padded by. */
+.x {
+  padding-bottom: max(8px, var(--edge-bottom));
+}
+''' }
+
+[[case]]
+name = "safe-area: ui.css reads the insets into the edges, and nowhere else"
+files = { "packages/web-ui/src/ui.css" = '''
+:root {
+  --edge-top: env(safe-area-inset-top, 0px);
+}
+.toasts {
+  bottom: env(safe-area-inset-bottom);
+}
+''' }
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "packages/web-ui/src/ui.css"
+line = 5
+text = "packages/web-ui/src/ui.css:5: `safe-area-inset-bottom` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."
+
+[[case]]
+name = "safe-area: another stylesheet can't read the insets into edges of its own"
+files = { "apps/web/src/screens/a/a.css" = '''
+.x {
+  --edge-top: env(safe-area-inset-top, 0px);
+}
+''' }
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "apps/web/src/screens/a/a.css"
+line = 2
+text = "apps/web/src/screens/a/a.css:2: `safe-area-inset-top` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."
+
+[[case]]
+name = "safe-area: a script's style reads an inset, and its comment doesn't"
+files = { "apps/web/src/shell/A.tsx" = '''
+// Clear of env(safe-area-inset-right).
+export const A = () => <b style={{ right: "env(safe-area-inset-right)" }} />;
+''' }
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "apps/web/src/shell/A.tsx"
+line = 2
+text = "apps/web/src/shell/A.tsx:2: `safe-area-inset-right` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."
+
+[[case]]
+name = "safe-area: a page's own style block reads an inset"
+files = { "apps/web/index.html" = '''
+<style>
+  body { padding-top: env(safe-area-inset-top); }
+</style>
+''' }
+[[case.finding]]
+rule = "safe-area.reads-inset"
+file = "apps/web/index.html"
+line = 2
+text = "apps/web/index.html:2: `safe-area-inset-top` is read outside packages/web-ui/src/ui.css's --edge-* lengths; pad by var(--edge-<side>), which is 0 where a box around it already does (docs/standards/ui.md § The app shell)."

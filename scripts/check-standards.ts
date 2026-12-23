@@ -477,6 +477,40 @@ function checkFontWeights(): void {
   }
 }
 
+const EDGES_FILE = "packages/web-ui/src/ui.css";
+const INSET = /\bsafe-area-inset-[a-z-]+/;
+
+/**
+ * Where a file of the web reads the screen's safe area itself, each by its line, comments aside.
+ * Only `ui.css` does, once for each `--edge-*` length: a box inside one that keeps clear of an
+ * edge has 0 for it, which `env()` can't tell it, so a second reading pads twice.
+ */
+export function safeAreaFailures(file: string, text: string): string[] {
+  const read = file.endsWith(".css")
+    ? cssDeclarations(text)
+        .filter((d) => file !== EDGES_FILE || !d.property.startsWith("--edge-"))
+        .map((d) => ({ line: d.line, name: INSET.exec(d.value)?.[0] }))
+    : text.split("\n").map((source, i) => ({
+        line: i + 1,
+        name: COMMENT_LINE.test(source) ? undefined : INSET.exec(source)?.[0],
+      }));
+  return read.flatMap(({ line, name }) =>
+    name === undefined
+      ? []
+      : [
+          `${file}:${line}: \`${name}\` is read outside ${EDGES_FILE}'s --edge-* lengths; pad by ` +
+            "var(--edge-<side>), which is 0 where a box around it already does " +
+            "(docs/standards/ui.md § The app shell).",
+        ],
+  );
+}
+
+function checkSafeArea(): void {
+  for (const file of webFiles()) {
+    failures.push(...safeAreaFailures(file, readFileSync(join(root, file), "utf8")));
+  }
+}
+
 /** The repository's files, tracked or not yet added, as git sees them. */
 function repoFiles(): string[] {
   return execFileSync("git", ["ls-files", "-co", "--exclude-standard"], {
@@ -1043,6 +1077,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkPrimitives,
   checkBreakpoints,
   checkFontWeights,
+  checkSafeArea,
   checkStories,
   checkLayers,
   checkSignalChokepoints,
