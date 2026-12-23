@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
 import { type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN } from "./settings.ts";
@@ -78,6 +79,7 @@ it("remembers the room a terminal opened in, and each it is resized to", () => {
     {
       terminalId: "term",
       kind: () => "shell",
+      keyMap: () => DEFAULT_KEY_MAP,
       theme: "dark",
       settings: BUILT_IN,
       lateFont: null,

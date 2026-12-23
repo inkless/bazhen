@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DEFAULT_KEY_MAP } from "./keymap.ts";
+import { BUILT_IN } from "./settings.ts";
+import { fakeStreams } from "./terminal.fixture.ts";
+import { type Look, type TerminalView, showTerminal } from "./view.ts";
+
+/** A font that has loaded: happy-dom has no fonts. */
+class LoadedFont {
+  load() {
+    return Promise.resolve(this);
+  }
+}
+
+/** A loaded machine can take seconds, and a test attaches twice. */
+const ATTACHES = { timeout: 10_000 };
+const LIMIT_MS = 30_000;
+
+const views: TerminalView[] = [];
+
+beforeEach(() => {
+  vi.stubGlobal("FontFace", LoadedFont);
+  const fonts = Object.assign(new EventTarget(), { add: () => undefined });
+  Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+});
+
+afterEach(() => {
+  for (const view of views.splice(0)) view.hide();
+  document.body.replaceChildren();
+  Reflect.deleteProperty(document, "fonts");
+  vi.unstubAllGlobals();
+});
+
+const LOOK: Look = { kind: "shell", theme: "dark", keyMap: DEFAULT_KEY_MAP };
+const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", text]]) });
+
+/** What the fake daemon leaves for a test under `name`. */
+const story = (name: string): unknown => Reflect.get(globalThis, name);
+
+/** A terminal open on the page and attached to a fake daemon's. */
+async function shown(look: Look) {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  const view = showTerminal(fakeStreams({ screen: "$ " }), parent, {
+    terminalId: "term_story",
+    generation: 1,
+    look,
+    guardsClose: false,
+    settings: BUILT_IN,
+  });
+  views.push(view);
+  await expect.poll(() => view.state().status.kind, ATTACHES).toBe("attached");
+  return { view, parent };
+}
+
+it("repaints for a new theme, and not for new keys alone", { timeout: LIMIT_MS }, async () => {
+  const { view, parent } = await shown(LOOK);
+  const seen = new MutationObserver(() => undefined);
+  // xterm.js writes its colours to a style element of its own, afresh at each repaint.
+  for (const style of parent.querySelectorAll("style")) seen.observe(style, { childList: true });
+  view.look(boundTo("new"));
+  const forKeys = seen.takeRecords().length;
+  view.look({ ...boundTo("new"), theme: "light" });
+  expect([forKeys, seen.takeRecords().length > 0]).toEqual([0, true]);
+});
+
+it(
+  "sends what a key was bound to while the terminal was reconnecting",
+  { timeout: LIMIT_MS },
+  async () => {
+    const { view, parent } = await shown(boundTo("old"));
+    const press = () =>
+      parent
+        .querySelector("textarea")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "j", ctrlKey: true, bubbles: true }));
+    press();
+    Reflect.apply(Object(story("storyDrops")), undefined, []);
+    const lost = view.state().status.kind;
+    view.look(boundTo("new"));
+    await expect.poll(() => view.state().status.kind, ATTACHES).toBe("attached");
+    press();
+    expect([lost, story("storySent"), story("storyStreams")]).toEqual([
+      "reconnecting",
+      ["old", "new"],
+      { opened: 2, closed: 0 },
+    ]);
+  },
+);

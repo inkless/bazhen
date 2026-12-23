@@ -25,12 +25,12 @@ describe("a device's settings", () => {
   it("applies what is saved, and the default again once it is forgotten", () => {
     const { store, root } = fakeDevice();
     const applied = () => {
-      const { terminal, startTheme } = store.current().settings;
+      const { keys, terminal, startTheme } = store.current().settings;
       return [
         root.dataset["theme"],
         startTheme,
         terminal.fontFamily,
-        terminal.keyMap.has("shift+enter"),
+        [...keys],
         terminal.optionIsMeta,
       ];
     };
@@ -43,9 +43,9 @@ describe("a device's settings", () => {
     const saved = applied();
     for (const name of NAMES) store.forget(name);
     expect([defaults, saved, applied()]).toEqual([
-      [undefined, null, null, true, false],
-      ["dark", "light", '"Iosevka"', false, true],
-      [undefined, null, null, true, false],
+      [undefined, null, null, [], false],
+      ["dark", "light", '"Iosevka"', [["shift+enter", null]], true],
+      [undefined, null, null, [], false],
     ]);
   });
 
@@ -137,10 +137,11 @@ describe("a device's settings", () => {
   );
 
   it("keeps the terminals' settings the same object until one of them changes", () => {
-    const { store, otherTab } = fakeDevice({ "bazhen.keyMap": '{"shift+enter": null}' });
+    const { store, otherTab } = fakeDevice({ "bazhen.optionIsMeta": "true" });
     const terminal = () => store.current().settings.terminal;
     const opened = terminal();
     store.save("theme", "dark");
+    store.save("keyMap", '{"shift+enter": null}');
     otherTab("bazhen.terminalTheme", "light");
     const kept = terminal() === opened;
     otherTab("bazhen.fontFamily", "Iosevka");

@@ -158,9 +158,8 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 ### On every device
 
 Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
-device, within 30 seconds of a change to the file, with no restart and no reload. The web app
-applies `[app]` only: the daemon reads and serves `[terminal]`, but the app's terminals use their
-built-in keys and the device's own `bazhen.keyMap` (below).
+device, within 30 seconds of a change to the file, with no restart and no reload, in terminals
+already open too. A device's own `bazhen.keyMap` (below) goes over `[terminal]`, chord by chord.
 
 ```toml
 [terminal] # what a chord sends to the terminal's program, or false to unbind
@@ -186,11 +185,15 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `details.toggle`, `agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until
 you give it one. An action it doesn't name keeps
 its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
-they are now, and names each entry it couldn't apply and why. At most 200 actions are served.
+they are now, and names each entry it couldn't apply and why. It lists `[terminal]`'s chords too,
+without the text they send, and says where the app or the browser takes one first. At most 200
+actions and 200 terminal chords are served.
 
 A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
 entry it can't use, never stops the daemon: it is skipped, and the
-app's shortcut list says what was and why.
+app's shortcut list says what was and why. A mistake in the TOML itself, such as a quote left open,
+skips the whole file: until it is fixed, every key it sets goes back to what it would be without
+it, in open terminals too.
 
 Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
 `keys` view.
@@ -214,7 +217,7 @@ Each is stored under a key of its own:
   work with nothing installed, and it still draws whatever glyph and icon the family you name
   lacks, or the whole terminal if the device doesn't have that family. Leave out a generic family
   such as `monospace`: it draws the text itself, so the bundled font never does.
-- `bazhen.keyMap`: keys over the app's built-in ones, as JSON, such as
+- `bazhen.keyMap`: keys over the app's built-in ones and `keys.toml`'s, as JSON, such as
   `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.

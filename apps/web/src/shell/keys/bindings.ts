@@ -3,8 +3,13 @@ import { canonical, chordKeys } from "@bazhen/web-ui/keys.ts";
 import type { ServedKeys } from "../../subjects/keys.ts";
 import { DEFAULT_BINDINGS } from "./table.ts";
 
-/** Nothing set: every action keeps its default keys. */
-export const NOTHING_SERVED: ServedKeys = { app: [], problems: [], problemCount: 0 };
+/** Nothing set: every key keeps its default. */
+export const NOTHING_SERVED: ServedKeys = {
+  app: [],
+  terminal: [],
+  problems: [],
+  problemCount: 0,
+};
 
 /** The most problems shown; the rest are counted. */
 export const PROBLEMS_SHOWN = 20;
@@ -30,7 +35,7 @@ const UNSHIFTED: ReadonlyMap<string, string> = new Map(
  * and another modifier a key is read by where it sits, so Ctrl+Shift+? is Ctrl+Shift+/; without
  * one it is read by what it types, so Shift+? is ?.
  */
-function pressOf(chord: string, apple: boolean): string | null {
+export function pressOf(chord: string, apple: boolean): string | null {
   const taken = canonical(chord, "app");
   if (taken === null) return null;
   const modifiers = chordKeys(taken, apple).split("+");

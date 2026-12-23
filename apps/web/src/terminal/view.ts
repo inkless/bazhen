@@ -2,6 +2,7 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
+import type { KeyMap } from "./keymap.ts";
 import { type Recent, holdRecent } from "./recent.ts";
 import { type Session, openSession } from "./session.ts";
 import type { TerminalSettings } from "./settings.ts";
@@ -30,6 +31,7 @@ export const OPENING: ViewState = {
 export interface Look {
   readonly kind: TerminalKind;
   readonly theme: TuiTheme;
+  readonly keyMap: KeyMap;
 }
 
 /** What to show, and how. */
@@ -93,6 +95,7 @@ function openView(
         {
           terminalId,
           kind: () => now.kind,
+          keyMap: () => now.keyMap,
           theme: now.theme,
           settings,
           lateFont: inTime ? null : font.settled,
@@ -120,8 +123,9 @@ function openView(
       return () => void watchers.delete(changed);
     },
     look(next) {
+      const { theme } = now;
       now = next;
-      session?.paint(next.theme);
+      if (next.theme !== theme) session?.paint(next.theme);
     },
     session: () => session,
     show(parent) {

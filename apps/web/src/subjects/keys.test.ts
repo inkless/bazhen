@@ -15,10 +15,11 @@ afterEach(() => {
 });
 
 const GOTO = { id: "goto", chords: ["mod+j"] };
+const TEXT = { id: "ctrl+j", text: "s3cret" };
 const PROBLEM = { id: "0", key: "app.Goto", problem: "not a name" };
 const BODY: ViewBody = {
   fields: { problemCount: 21 },
-  lists: { app: [GOTO], problems: [PROBLEM] },
+  lists: { app: [GOTO], terminal: [TEXT], problems: [PROBLEM] },
 };
 
 function Seen({ seen }: { seen: Async<ServedKeys>[] }) {
@@ -45,7 +46,7 @@ describe("useKeys", () => {
       fake.changes(1, [{ op: "put", list: "app", row: { id: "goto", chords: ["mod+p"] } }]),
     );
     const changed = seen.at(-1);
-    const data = { app: [GOTO], problems: [PROBLEM], problemCount: 21 };
+    const data = { app: [GOTO], terminal: [TEXT], problems: [PROBLEM], problemCount: 21 };
     expect([fake.opened(1).view, seen[0], first, changed]).toEqual([
       "keys",
       { status: "loading" },
@@ -59,7 +60,24 @@ describe("useKeys", () => {
     const odd = { id: "s3cret", chords: "mod+k" };
     act(() => fake.view(1, { ...BODY, lists: { app: [odd, GOTO], problems: [] } }));
     expect([seen.at(-1), fake.logged, JSON.stringify(fake.details).includes("s3cret")]).toEqual([
-      { status: "ready", stale: false, data: { app: [GOTO], problems: [], problemCount: 21 } },
+      {
+        status: "ready",
+        stale: false,
+        data: { app: [GOTO], terminal: [], problems: [], problemCount: 21 },
+      },
+      ["a row of keys couldn't be read; it's left out"],
+      false,
+    ]);
+  });
+
+  it("leaves out a terminal's chord it can't read, and logs none of its text", () => {
+    const { fake, seen } = mount();
+    const odd = { id: "ctrl+k", text: ["s3cret"] };
+    act(() => fake.view(1, { ...BODY, lists: { app: [], terminal: [odd, TEXT], problems: [] } }));
+    expect([seen.at(-1), fake.logged, JSON.stringify(fake.details).includes("s3cret")]).toEqual([
+      expect.objectContaining({
+        data: { app: [], terminal: [TEXT], problems: [], problemCount: 21 },
+      }),
       ["a row of keys couldn't be read; it's left out"],
       false,
     ]);
@@ -69,7 +87,9 @@ describe("useKeys", () => {
     const { fake, seen } = mount();
     act(() => fake.view(1, { ...BODY, fields: { problemCount: "21" } }));
     expect([seen.at(-1), fake.logged]).toEqual([
-      expect.objectContaining({ data: { app: [GOTO], problems: [PROBLEM], problemCount: null } }),
+      expect.objectContaining({
+        data: { app: [GOTO], terminal: [TEXT], problems: [PROBLEM], problemCount: null },
+      }),
       ["the fields of keys couldn't be read"],
     ]);
   });

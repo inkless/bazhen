@@ -1,38 +1,48 @@
 import { describe, expect, it } from "vitest";
 import { APP_KEY_TABLE, DEFAULT_BINDINGS, KEY_GROUPS } from "./table.ts";
+import { DEFAULT_KEY_MAP, type KeyMap } from "../../terminal/keymap.ts";
 import { shortcutGroups } from "./shortcuts.ts";
 
+const groupsOf = (
+  filter: string,
+  apple: boolean,
+  bindings: Parameters<typeof shortcutGroups>[2],
+  keyMap: KeyMap = DEFAULT_KEY_MAP,
+) => shortcutGroups(filter, apple, bindings, keyMap);
+
 const labels = (filter: string, apple: boolean) =>
-  shortcutGroups(filter, apple, DEFAULT_BINDINGS).flatMap(({ rows }) =>
-    rows.map((row) => row.label),
-  );
+  groupsOf(filter, apple, DEFAULT_BINDINGS).flatMap(({ rows }) => rows.map((row) => row.label));
 
 /** The caveat a row shows on Apple's keyboards or the others. */
 const caveat = (apple: boolean, action: string) =>
-  shortcutGroups("", apple, DEFAULT_BINDINGS)
+  groupsOf("", apple, DEFAULT_BINDINGS)
     .flatMap((g) => g.rows)
     .find((r) => r.id === action)?.caveat;
 
 /** The row of `action` when it has `chords`, on Apple's keyboards or the others. */
 const boundRow = (action: string, chords: string[], apple = false) =>
-  shortcutGroups("", apple, [{ action, chords }])
+  groupsOf("", apple, [{ action, chords }])
     .flatMap((g) => g.rows)
     .find((r) => r.id === action);
 
 /** The labels of the rows `filter` keeps, off a Mac. */
 const found = (filter: string) =>
-  shortcutGroups(filter, false, DEFAULT_BINDINGS)
+  groupsOf(filter, false, DEFAULT_BINDINGS)
     .flatMap((g) => g.rows)
     .map((r) => r.label);
 
+const hasTerminalGroup = (keyMap: KeyMap) =>
+  groupsOf("", false, DEFAULT_BINDINGS, keyMap).some((g) => g.group === "In a terminal");
+
 describe("shortcutGroups", () => {
   it("lists every action unfiltered, grouped in the table's order, leaving out empty groups", () => {
-    const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
+    const groups = groupsOf("", false, DEFAULT_BINDINGS);
     expect(groups.map((g) => g.group)).toEqual([
       "Go",
       "Agent",
       "Shells",
       "View",
+      "In a terminal",
       "Outside a terminal: lists and views",
       "In Needs you",
     ]);
@@ -76,7 +86,7 @@ describe("shortcutGroups", () => {
   });
 
   it("lists nothing for a filter nothing holds", () => {
-    expect(shortcutGroups("zzz", false, DEFAULT_BINDINGS)).toEqual([]);
+    expect(groupsOf("zzz", false, DEFAULT_BINDINGS)).toEqual([]);
   });
 
   it("draws the keys an action is bound to, and drops a default's caveat with the default", () => {
@@ -103,7 +113,7 @@ describe("shortcutGroups", () => {
   });
 
   it("lists the lists' own keys: the fleet's rename after the app's, those of every list apart", () => {
-    const groups = shortcutGroups("", false, DEFAULT_BINDINGS);
+    const groups = groupsOf("", false, DEFAULT_BINDINGS);
     const rows = (group: string) =>
       groups.find((g) => g.group === group)?.rows.map((r) => [r.label, r.chords]);
     expect([rows("Agent"), rows("Outside a terminal: lists and views")]).toEqual([
@@ -125,9 +135,7 @@ describe("shortcutGroups", () => {
   });
 
   it("lists a Needs you card's keys in a group of their own", () => {
-    const group = shortcutGroups("", false, DEFAULT_BINDINGS).find(
-      (g) => g.group === "In Needs you",
-    );
+    const group = groupsOf("", false, DEFAULT_BINDINGS).find((g) => g.group === "In Needs you");
     expect(group?.rows.map((r) => [r.label, r.chords])).toEqual([
       ["Allow, or approve, the selected card", ["a"]],
       ["Deny", ["d"]],
@@ -147,11 +155,59 @@ describe("shortcutGroups", () => {
   });
 
   it("says which app action takes a list's key first", () => {
-    const groups = shortcutGroups("", false, [{ action: "goto", chords: ["f2", "j"] }]);
+    const groups = groupsOf("", false, [{ action: "goto", chords: ["f2", "j"] }]);
     const notes = groups.flatMap((g) => g.rows).filter((r) => /^(fleet\.rename|list\.)/.test(r.id));
     expect(notes.flatMap((r) => r.unreachable)).toEqual([
       "Go to has F2 too, and takes it first.",
       "Go to has J too, and takes it first.",
     ]);
+  });
+
+  it("lists what a terminal's chords send, and never the person's own text", () => {
+    const keyMap = new Map([
+      ["shift+enter", "\x1b\r"],
+      ["meta+.", "\x1b"],
+      ["ctrl+enter", "s3cret"],
+      ["ctrl+j", ""],
+    ]);
+    const group = groupsOf("", false, DEFAULT_BINDINGS, keyMap).find(
+      (g) => g.group === "In a terminal",
+    );
+    expect(group?.rows.map((r) => [r.label, r.chords, r.unreachable])).toEqual([
+      ["New line", ["shift+enter"], []],
+      ["Escape", ["meta+."], []],
+      ["Sends your text", ["ctrl+enter"], []],
+      ["Sends nothing", ["ctrl+j"], []],
+    ]);
+    expect(JSON.stringify(group)).not.toContain("s3cret");
+  });
+
+  it("has the terminal's group only while a chord is bound", () => {
+    expect([hasTerminalGroup(new Map([["ctrl+j", "x"]])), hasTerminalGroup(new Map())]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it.each([
+    ["ctrl+shift+k", false, ["The app takes it first, for Go to."]],
+    ["ctrl+shift+?", false, ["The app takes it first, for Keyboard shortcuts."]],
+    [
+      "ctrl+shift+}",
+      false,
+      ["The app takes it first, for Next shell, while an agent has another shell to show."],
+    ],
+    ["ctrl+shift+k", true, []],
+    ["meta+k", true, ["The app takes it first, for Go to."]],
+    ["ctrl+t", false, ["The browser keeps Ctrl+T for its tabs and windows."]],
+    ["meta+shift+{", true, ["The browser keeps ⇧⌘{ for its tabs and windows."]],
+    ["meta+shift+}", true, ["The browser keeps ⇧⌘} for its tabs and windows."]],
+    ["?", false, []],
+    ["f6", false, []],
+  ])("says what takes a terminal's %s first, on a Mac %s", (chord, apple, why) => {
+    const row = groupsOf("", apple, DEFAULT_BINDINGS, new Map([[chord, "x"]]))
+      .flatMap((g) => g.rows)
+      .find((r) => r.id === `terminal.${chord}`);
+    expect(row?.unreachable).toEqual(why);
   });
 });

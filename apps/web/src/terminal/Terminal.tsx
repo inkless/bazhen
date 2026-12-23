@@ -3,7 +3,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
-import { GuardsCloseContext, SettingsContext, useStreams } from "./streams.ts";
+import { GuardsCloseContext, KeyMapContext, SettingsContext, useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
 import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
@@ -31,17 +31,18 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const env = useStreams();
   const guardsClose = use(GuardsCloseContext);
   const settings = use(SettingsContext);
+  const keyMap = use(KeyMapContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
-  const look = useRef({ kind, theme });
+  const look = useRef({ kind, theme, keyMap });
   const [state, setState] = useState(OPENING);
   const hasBar = useWantsKeyBar();
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
-    look.current = { kind, theme };
+    look.current = { kind, theme, keyMap };
     view.current?.look(look.current);
-  }, [kind, theme]);
+  }, [kind, theme, keyMap]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {

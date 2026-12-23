@@ -1,3 +1,4 @@
+import type { KeyTextRow } from "@bazhen/protocol/web";
 import { MODIFIERS, canonical } from "@bazhen/web-ui/keys.ts";
 
 /** The parts of a keyboard event a key map reads. */
@@ -31,26 +32,41 @@ const QUOTED_MAX = 40;
 export const brief = (text: string) =>
   text.length > QUOTED_MAX ? `${text.slice(0, QUOTED_MAX - 1)}…` : text;
 
-export type ParsedKeyMap = { ok: true; map: KeyMap } | { ok: false; error: string };
+/** Chords to their text over another key map's, or to `null` to unbind them there. */
+export type KeyChanges = ReadonlyMap<string, string | null>;
+
+export const NO_CHANGES: KeyChanges = new Map();
 
 /**
- * A user's bindings over `defaults`; a map with any invalid entry is rejected whole. A chord bound
- * to `null` is unbound, which leaves the key to xterm.js.
+ * What a terminal's keys send: the platform's built-in ones, under what keys.toml binds on every
+ * device, under the device's `own`. A chord unbound is left to xterm.js.
  */
-export function parseKeyMap(raw: unknown, defaults: KeyMap): ParsedKeyMap {
+export function keyMapFrom(apple: boolean, served: readonly KeyTextRow[], own: KeyChanges): KeyMap {
+  const map = new Map(apple ? APPLE_KEY_MAP : DEFAULT_KEY_MAP);
+  for (const [chord, text] of [...served.map((row) => [row.id, row.text] as const), ...own]) {
+    if (text === null) map.delete(chord);
+    else map.set(chord, text);
+  }
+  return map;
+}
+
+export type ParsedKeyChanges = { ok: true; changes: KeyChanges } | { ok: false; error: string };
+
+/** A device's own keys as it stored them; with any invalid entry they are rejected whole. */
+export function parseKeyChanges(raw: unknown): ParsedKeyChanges {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, error: "not an object of chord to text" };
   }
-  const map = new Map(defaults);
+  const changes = new Map<string, string | null>();
   for (const [chord, text] of Object.entries(raw)) {
     const name = canonical(chord, "terminal");
     if (name === null) return { ok: false, error: `unknown chord "${brief(chord)}"` };
-    if (text === null) map.delete(name);
-    else if (typeof text === "string") map.set(name, text);
-    else
+    if (text !== null && typeof text !== "string") {
       return { ok: false, error: `"${brief(chord)}" must map to a string, or null to unbind it` };
+    }
+    changes.set(name, text);
   }
-  return { ok: true, map };
+  return { ok: true, changes };
 }
 
 /** The text `event` is bound to, or null to leave it to xterm.js. */

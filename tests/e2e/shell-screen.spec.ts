@@ -1,7 +1,10 @@
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import {
   appPage,
   atBottom,
+  daemonHome,
   expect,
   foregrounds,
   onAlternateScreen,
@@ -92,6 +95,25 @@ test("sends the text a device bound to a chord, and leaves one it unbound to the
   await page.keyboard.press("Control+Enter");
   await page.keyboard.press("Shift+Enter");
   await expect.poll(() => program.received(since)).toBe(hex("bound\r"));
+});
+
+test("sends what keys.toml comes to bind, in a terminal already open", async ({ page }) => {
+  // The daemon reads the file again within 30 seconds.
+  test.setTimeout(90_000);
+  const file = join(daemonHome(), "config/keys.toml");
+  const program = await probe(page);
+  await writeFile(file, '[terminal]\n"ctrl+f9" = "from the file"\n', { flag: "wx" });
+  try {
+    await expect(async () => {
+      const since = program.mark();
+      await page.keyboard.press("Control+F9");
+      await expect
+        .poll(() => program.received(since), { timeout: 1_000 })
+        .toBe(hex("from the file"));
+    }).toPass({ timeout: 45_000 });
+  } finally {
+    await rm(file);
+  }
 });
 
 test("sends Esc and the letter for Option+letter on a Mac that asked for it", async ({ page }) => {

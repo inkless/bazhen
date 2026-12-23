@@ -19,7 +19,7 @@ import { holdsTerminalFocus } from "./focus.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
-import { matchKey } from "./keymap.ts";
+import { type KeyMap, matchKey } from "./keymap.ts";
 import { keepLastRoom } from "./last-room.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
 import { swallowAnswered } from "./queries.ts";
@@ -44,6 +44,8 @@ export interface SessionOptions {
   readonly terminalId: string;
   /** Read at each turn of the wheel. */
   readonly kind: () => TerminalKind;
+  /** Read at each key, as it can change while the terminal is open. */
+  readonly keyMap: () => KeyMap;
   /** The terminal set its program was started for, which it is drawn in whatever the page's. */
   readonly theme: TuiTheme;
   readonly settings: TerminalSettings;
@@ -87,10 +89,9 @@ export interface Session {
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
-  { terminalId, kind, theme, settings, lateFont, guardsClose }: SessionOptions,
+  { terminalId, kind, keyMap, theme, settings, lateFont, guardsClose }: SessionOptions,
   events: SessionEvents,
 ): Session {
-  const { keyMap } = settings;
   const fontFamily = terminalFontFamily(settings.fontFamily);
   const font = isTouch() ? TOUCH_FONT_PX : FONT_PX;
   const term = new Xterm({
@@ -232,7 +233,7 @@ export function openSession(
     ),
   );
   term.attachCustomKeyEventHandler((event) => {
-    const text = matchKey(event, keyMap);
+    const text = matchKey(event, keyMap());
     if (text === null) return true;
     press(text);
     event.preventDefault();
@@ -241,7 +242,7 @@ export function openSession(
   const releaseF6 = keepF6(
     { window },
     holdsFocus,
-    () => keyMap,
+    keyMap,
     () => xtermPlatform(navigator.platform, term.options.macOptionIsMeta === true),
     press,
   );
@@ -308,7 +309,9 @@ export function openSession(
     },
     focus: () => term.focus(),
     press: (key) =>
-      press(barBytes(key, { keyMap, ctrl, appCursor: term.modes.applicationCursorKeysMode })),
+      press(
+        barBytes(key, { keyMap: keyMap(), ctrl, appCursor: term.modes.applicationCursorKeysMode }),
+      ),
     holdCtrl,
     shown(now) {
       presence.shown(now);

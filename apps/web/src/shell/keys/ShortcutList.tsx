@@ -4,7 +4,7 @@ import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
-import { useAppBindings } from "./AppKeys.tsx";
+import { useAppBindings, useTerminalKeyMap } from "./AppKeys.tsx";
 import type { AppBindings } from "./bindings.ts";
 import { type ShortcutGroup, shortcutGroups } from "./shortcuts.ts";
 import "./ShortcutList.css";
@@ -50,7 +50,7 @@ function Shortcuts(props: { platformChoice: boolean; apple: boolean }) {
   const [platform, setPlatform] = useState<Platform>(props.apple ? "mac" : "linux");
   const apple = platform === "mac";
   const bindings = useAppBindings(apple);
-  const groups = shortcutGroups(filter, apple, bindings.keys);
+  const groups = shortcutGroups(filter, apple, bindings.keys, useTerminalKeyMap(apple));
   return (
     <div className="shortcut-list">
       <div className="shortcut-controls">

@@ -82,6 +82,7 @@ describe("bindingsFrom", () => {
   it("shows the first problems, each under an id of its own, and counts the rest", () => {
     const { problems, problemCount } = bindingsFrom(
       {
+        ...NOTHING_SERVED,
         app: ["a", "b"].map((id) => ({ id, chords: [] })),
         problems: Array.from({ length: PROBLEMS_SHOWN - 1 }, (_, n) => problem(n)),
         problemCount: 30,
@@ -99,7 +100,7 @@ describe("bindingsFrom", () => {
   it("leaves the count of problems unknown when it can't be read, whatever it finds itself", () => {
     const app = [{ id: "a", chords: [] }];
     const { problems, problemCount } = bindingsFrom(
-      { app, problems: [], problemCount: null },
+      { ...NOTHING_SERVED, app, problemCount: null },
       LINUX,
     );
     expect([problems.length, problemCount]).toEqual([1, null]);
