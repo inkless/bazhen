@@ -7,7 +7,7 @@
 //! (`bazhen_falsify::ledger`); it only reads, so it runs anywhere. `falsify judges-rust --base
 //! <ref>` prints `rust=true` or `rust=false`, as GitHub Actions reads a step's outputs: whether a
 //! run would judge the branch's Rust. It only reads git, so it runs anywhere too. `falsify records
-//! --base <ref>` checks the branch's recorded Rust controls before a push; it runs no test and
+//! --base <ref>` checks the branch's recorded guards and controls before a push; it runs no test and
 //! builds nothing, so it runs anywhere as well.
 
 use std::ffi::OsString;
@@ -18,7 +18,9 @@ use std::process::ExitCode;
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::ledger::{self, Half, keep};
 use bazhen_falsify::rust_half::{Unjudged, check_records, stopped_by};
-use bazhen_falsify::vitest_half::{Judging, judge_args, judge_branch, judges_rust};
+use bazhen_falsify::vitest_half::{
+    Judging, check_typescript, judge_args, judge_branch, judges_rust,
+};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
 /// What a run does with its arguments.
@@ -30,7 +32,7 @@ enum Entry {
     Gather { half: Option<Half>, dir: PathBuf },
     /// Says whether a run would judge Rust, anywhere: `None` when the arguments name no base.
     JudgesRust { base: Option<String> },
-    /// Checks the branch's recorded Rust controls, anywhere, as it runs no test and builds
+    /// Checks the branch's recorded guards and controls, anywhere, as it runs no test and builds
     /// nothing: `None` when the arguments name no base.
     Records { base: Option<String> },
     /// Judges the branch.
@@ -122,7 +124,7 @@ fn main() -> ExitCode {
             say("usage: falsify records --base <ref>");
             ExitCode::from(2)
         }
-        Entry::Records { base: Some(base) } => tell_records(&env, &base),
+        Entry::Records { base: Some(base) } => tell_records(&root, &env, &base),
         Entry::Harness => {
             let mut out = std::io::stdout().lock();
             let listed = HARNESS
@@ -145,13 +147,18 @@ fn main() -> ExitCode {
     }
 }
 
-/// Says what is wrong with the branch's recorded Rust controls: 1 when falsify is sure to refuse
+/// Says what is wrong with the branch's recorded guards and controls: 1 when falsify is sure to refuse
 /// one, 0 with only warnings.
-fn tell_records(env: &Env, base: &str) -> ExitCode {
+fn tell_records(root: &Path, env: &Env, base: &str) -> ExitCode {
     let records = match std::env::current_dir()
         .map_err(Unjudged::from)
-        .and_then(|here| check_records(&here, env, base))
-    {
+        .and_then(|here| {
+            let (mut records, taken) = check_typescript(root, env, base)?;
+            let rust = check_records(&here, env, base, &taken)?;
+            records.refused.extend(rust.refused);
+            records.warned.extend(rust.warned);
+            Ok(records)
+        }) {
         Ok(records) => records,
         Err(why) => {
             say(&why.to_string());
@@ -168,7 +175,7 @@ fn tell_records(env: &Env, base: &str) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     say(&format!(
-        "falsify: {} of the branch's Rust records would fail CI's falsify. Reword the commits that \
+        "falsify: {} of the branch's records would fail CI's falsify. Reword the commits that \
          hold them.",
         records.refused.len()
     ));

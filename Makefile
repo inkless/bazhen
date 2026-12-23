@@ -307,7 +307,7 @@ falsify-judges-rust: ## Print rust=true or rust=false: whether falsify would jud
 	exec scripts/xtask.sh capped --memory 2G --time 10m -- scripts/xtask.sh falsify judges-rust $(value ARGS)
 
 .PHONY: falsify-records
-falsify-records: ## Check the branch's recorded Rust controls, running no test: ARGS='--base <ref>'
+falsify-records: ## Check the branch's recorded guards and controls, running no test: ARGS='--base <ref>'
 	exec scripts/xtask.sh capped --memory 2G --time 10m -- scripts/xtask.sh falsify records $(value ARGS)
 
 .PHONY: test-mutants-holder

@@ -333,6 +333,12 @@ pub struct Planned {
 }
 
 impl Planned {
+    /// The `Guard:` lines that name no new TypeScript test.
+    #[must_use]
+    pub fn guard_strays(&self) -> &[String] {
+        &self.strays
+    }
+
     /// The lines that name no new test: each `Guard:` line that names no new TypeScript test, and
     /// each `Control:` line that names neither one nor a Rust test of `rust_paths`.
     #[must_use]

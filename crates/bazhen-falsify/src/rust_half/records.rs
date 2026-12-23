@@ -17,6 +17,7 @@ use serde_json::Value;
 use super::breaks::{self, Answers, Checkout, RustBreak};
 use super::{TEST_BUILD, Unjudged, git, isolated};
 use crate::build_scope::{built_with, package_dir};
+use crate::changes::is_script;
 use crate::guards::{Break, breaks_of};
 use crate::moved_rust::{Tree, Written, is_test, shown, written};
 use crate::moved_targets::Side;
@@ -213,11 +214,13 @@ struct Target {
 fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
     let (mut new, mut old, mut cant_tell) = (Vec::new(), Vec::new(), None);
     // As falsify prints a test: its target, then its path.
-    let subject = subject.split_once(" › ").map_or(subject, |(_, path)| path);
+    let (of, subject) = subject.split_once(" › ").unwrap_or(("", subject));
+    // After a file, a TypeScript test's title is prose.
+    let titled = is_script(of);
     for (at, path) in paths_in(subject).into_iter().enumerate() {
         for target in targets {
             // A word of the subject's prose is no path a macro may have made a test at.
-            let meant = at == 0 || path.contains("::");
+            let meant = (at == 0 && !titled) || path.contains("::");
             let name = path.rsplit("::").next().unwrap_or(path);
             // What only a macro may make is of no use in prose, so a word there must be a `fn`'s.
             let known = if meant { &target.words } else { &target.fns };
@@ -261,6 +264,7 @@ fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
 /// each line that names none told in `records`.
 fn new_tests(
     commits: &[Break],
+    taken: &BTreeSet<String>,
     targets: &[Target],
     tree: &Tree<'_>,
     records: &mut Records,
@@ -268,7 +272,7 @@ fn new_tests(
     let mut added: Vec<RustTest> = Vec::new();
     for commit in commits {
         let short = commit.commit.get(..12).unwrap_or(&commit.commit);
-        for subject in commit.controls.iter().filter(|s| !s.contains(".ts")) {
+        for subject in commit.controls.iter().filter(|s| !taken.contains(*s)) {
             let line = format!("{short}: Control: {subject}");
             match named(subject, targets, tree) {
                 Named::New(tests) => {
@@ -284,9 +288,9 @@ fn new_tests(
                     tests.iter().map(shown).collect::<Vec<_>>().join(", ")
                 )),
                 Named::Nothing => records.refused.push(format!(
-                    "{line}\n  names no test of this branch. Name a new test by the whole path \
-                     nextest lists, such as `module::tests::name`, or say it in prose without the \
-                     Control: prefix."
+                    "{line}\n  names no test of this branch. Name a new Rust test by the whole path \
+                     nextest lists, such as `module::tests::name`, and a TypeScript one as \
+                     `<file> › <title>`, or say it in prose without the Control: prefix."
                 )),
                 Named::CantTell(why) => records.warned.push(format!(
                     "{line}\n  can't be matched to a test from the source ({why}), so CI's falsify \
@@ -370,13 +374,17 @@ fn refusals(
 }
 
 /// Checks the recorded Rust controls of the branch checked out in `here` since its merge base with
-/// `base`. A line that names a TypeScript file is left to the TypeScript half, which this doesn't
-/// check yet.
+/// `base`. The `Control:` subjects of `taken` are the TypeScript half's, which has checked them.
 ///
 /// # Errors
 ///
 /// No merge base, files not committed, or a git or cargo command that failed.
-pub fn check_records(here: &Path, env: &Env, base: &str) -> Result<Records, Unjudged> {
+pub fn check_records(
+    here: &Path,
+    env: &Env,
+    base: &str,
+    taken: &BTreeSet<String>,
+) -> Result<Records, Unjudged> {
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"], here, env)?.trim_end());
     let run = |args: &[&str]| git(args, &top, env);
     let base = run(&["merge-base", base, "HEAD"])?.trim_end().to_owned();
@@ -384,7 +392,7 @@ pub fn check_records(here: &Path, env: &Env, base: &str) -> Result<Records, Unju
     let mut records = Records::default();
     let commits: Vec<_> = breaks_of(&log)
         .into_iter()
-        .filter(|b| b.guards.is_empty() && b.controls.iter().any(|s| !s.contains(".ts")))
+        .filter(|b| b.guards.is_empty() && b.controls.iter().any(|s| !taken.contains(s)))
         .collect();
     if commits.is_empty() {
         return Ok(records);
@@ -435,7 +443,7 @@ pub fn check_records(here: &Path, env: &Env, base: &str) -> Result<Records, Unju
         crates: &crates,
     };
     let targets = targets_of(&tracked, &text);
-    let added = new_tests(&commits, &targets, &tree, &mut records);
+    let added = new_tests(&commits, taken, &targets, &tree, &mut records);
     let breaks = breaks::rust_breaks(&commits, &added);
     records.refused.extend(
         breaks::too_many(&breaks).map(|why| why.trim_start_matches("falsify: ").to_owned()),
@@ -568,7 +576,7 @@ mod tests {
                 "-m",
                 message,
             ])?;
-            check_records(&self.dir, &self.env, "main")
+            check_records(&self.dir, &self.env, "main", &BTreeSet::new())
         }
     }
 
@@ -606,7 +614,7 @@ mod tests {
         let before = fs::read(&named)?;
         fx.env
             .insert("GIT_INDEX_FILE".into(), named.clone().into_os_string());
-        let said = check_records(&fx.dir, &fx.env, "main")?;
+        let said = check_records(&fx.dir, &fx.env, "main", &BTreeSet::new())?;
         assert_eq!((said, fs::read(&named)?), (Records::default(), before));
         Ok(())
     }
