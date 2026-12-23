@@ -182,6 +182,9 @@ pub(crate) trait AttachmentLog: Send + Sync + 'static {
 
     fn granted(&self, terminal: &TerminalId, attachment: &AttachmentId, epoch: Epoch);
 
+    /// The terminal has this size now, as its stream told.
+    fn resized(&self, terminal: &TerminalId, size: Size);
+
     /// The epoch of the terminal's last grant, so a new one is always higher.
     ///
     /// # Errors
@@ -947,6 +950,7 @@ impl<R: Runtime, L: AttachmentLog> Shared<R, L> {
                 state.sized = true;
                 state.resizes += 1;
                 state.opening = None;
+                self.log.resized(&watched.terminal, size);
                 self.deliver(watched, &mut state, &Held::Geometry(size));
             }
             StreamEvent::Failed { what, message } => {
@@ -1572,8 +1576,12 @@ fn lease_frame(state: &State, id: &AttachmentId) -> StreamServerFrame {
     }
 }
 
+/// A side of a terminal, in cells, as the protocol and the store count them.
+pub(super) fn cells(side: u64) -> u16 {
+    u16::try_from(side).unwrap_or(u16::MAX)
+}
+
 fn geometry_frame(size: Size) -> StreamServerFrame {
-    let cells = |n: u64| u16::try_from(n).unwrap_or(u16::MAX);
     StreamServerFrame::Geometry {
         cols: cells(size.cols.get()),
         rows: cells(size.rows.get()),
@@ -2196,6 +2204,8 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub(crate) struct Book {
         events: Vec<String>,
+        /// The sizes recorded, apart from the events, which most tests compare whole.
+        sizes: Vec<Size>,
         closing: bool,
         refuse_exits: Option<String>,
         /// What else to note as an exit is recorded, once its recording has given every task a
@@ -2238,6 +2248,10 @@ pub(crate) mod tests {
 
         fn granted(&self, _: &TerminalId, attachment: &AttachmentId, epoch: Epoch) {
             self.push(format!("granted {attachment} {}", epoch.get()));
+        }
+
+        fn resized(&self, _: &TerminalId, size: Size) {
+            self.0.lock().unwrap().sizes.push(size);
         }
 
         fn epoch(&self, _: &TerminalId) -> impl Future<Output = Result<Epoch, String>> + Send {
@@ -3519,6 +3533,22 @@ pub(crate) mod tests {
                         vec![size(100, 40)]
                     )
                 );
+            });
+        }
+
+        #[test]
+        fn records_each_size_applied_whoever_asked_for_it_and_none_refused() {
+            runtime().block_on(async {
+                let h = H::new();
+                let a = h.interactive().await;
+                h.engage(&a).await;
+                h.resize(&a, size(90, 30)).await;
+                h.rt.refuse_resizes("writer lost");
+                h.resize(&a, size(100, 40)).await;
+                h.rt.terminal().sized_elsewhere(size(60, 50));
+                settle().await;
+                let recorded = h.log.0.lock().unwrap().sizes.clone();
+                assert_eq!(recorded, [size(90, 30), size(60, 50)]);
             });
         }
 

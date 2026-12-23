@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use bazhen_holder_proto::body::Exited;
+use bazhen_holder_proto::body::{Exited, Size};
 use bazhen_protocol::events::{
     AttachmentEndReason, AttachmentEnded, AttachmentStarted, LeaseGranted,
 };
@@ -14,7 +14,7 @@ use bazhen_store::{AppendError, NewEvent};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use super::hub::AttachmentLog;
+use super::hub::{AttachmentLog, cells};
 use super::lease::Epoch;
 use crate::shells::Shells;
 use crate::writer::{Closed, Writer};
@@ -112,6 +112,21 @@ impl AttachmentLog for StoreLog {
         });
     }
 
+    fn resized(&self, terminal: &TerminalId, size: Size) {
+        let id = terminal.clone();
+        let (cols, rows) = (cells(size.cols.get()), cells(size.rows.get()));
+        let queued = self.store.queue(move |store| {
+            if let Err(err) =
+                store.write(|w| w.note_terminal_size(id.as_str(), Some(cols), Some(rows)))
+            {
+                tracing::error!("bazhen: can't record the size of terminal {id}: {err}");
+            }
+        });
+        if queued.is_err() {
+            tracing::warn!("bazhen: a terminal's size went unrecorded: the store has closed");
+        }
+    }
+
     async fn epoch(&self, terminal: &TerminalId) -> Result<Epoch, LogError> {
         let id = terminal.clone();
         let epoch = self
@@ -150,7 +165,7 @@ impl AttachmentLog for StoreLog {
 
 #[cfg(test)]
 mod tests {
-    use bazhen_holder_proto::body::{ExitCode, ExitStatus, Generation};
+    use bazhen_holder_proto::body::{Cols, ExitCode, ExitStatus, Generation, Rows};
     use tokio_util::sync::CancellationToken;
     use tokio_util::task::TaskTracker;
 
@@ -240,6 +255,25 @@ mod tests {
                     Some(TerminalState::Running)
                 )
             );
+        });
+    }
+
+    #[test]
+    fn keeps_a_terminal_s_size_on_its_row_for_whatever_replaces_it() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let shell = h.open("a").await.unwrap();
+            let size = Size {
+                cols: Cols::new(132).unwrap(),
+                rows: Rows::new(43).unwrap(),
+            };
+            log(&h).resized(&TerminalId::parse(&shell).unwrap(), size);
+            let kept = h
+                .store
+                .run(move |store| store.reads().terminal_size(&shell).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(kept, (Some(132), Some(43)));
         });
     }
 

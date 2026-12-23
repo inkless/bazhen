@@ -74,6 +74,8 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("agent_sessions", "model"),
     ("agent_sessions", "permission_mode"),
     ("agent_sessions", "state_changed_event_id"),
+    ("terminals", "cols"),
+    ("terminals", "rows"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &[
     "labels",

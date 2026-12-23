@@ -312,7 +312,7 @@ impl Agents {
             Err(prior) => return Ok(prior),
         };
         let agent = found.agent_id.clone();
-        let (Some(_), Some(generation)) = (found.terminal_id.as_ref(), found.generation) else {
+        let (Some(lost), Some(generation)) = (found.terminal_id.clone(), found.generation) else {
             return Err(no_terminal(id));
         };
         let fresh = req.fresh == Some(true);
@@ -337,7 +337,8 @@ impl Agents {
                 runtime: Some(RUNTIME.to_owned()),
             },
         );
-        let (requested, environment) = self
+        let new = terminal.clone();
+        let (requested, environment, size) = self
             .write(move |w| {
                 if let Some(session) = &resuming {
                     refuse_taken(w, &requesting, session, held_alone, FRESH_INSTEAD)?;
@@ -349,7 +350,10 @@ impl Agents {
                 })?;
                 let environment = w.local_environment()?;
                 let change = AgentChange::RelaunchRequested(payload);
-                Ok((append(w, &requesting, Actor::User, change)?, environment))
+                let requested = append(w, &requesting, Actor::User, change)?;
+                let size = reads.terminal_size(lost.as_str())?;
+                w.note_terminal_size(new.as_str(), size.0, size.1)?;
+                Ok((requested, environment, size))
             })
             .await?;
         replaced(agent.clone()).await;
@@ -365,7 +369,7 @@ impl Agents {
         };
         let prompt_hash = again.prompt.hash.clone();
         match self
-            .start_new(&agent, recorded(&found), terminal, again)
+            .start_new(&agent, recorded(&found), terminal, size, again)
             .await
         {
             // Left requested, for the daemon to settle once it can tell.
@@ -465,15 +469,7 @@ impl Agents {
             Some(text) => Composed::given(&text),
             None => Composed::given(&self.told(launch.role.as_ref()).await?),
         };
-        let prompt_file = self
-            .deps
-            .prompts
-            .write(agent, &prompt.text)
-            .map_err(|err| {
-                AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
-            })?
-            .to_string_lossy()
-            .into_owned();
+        let prompt_file = self.file_prompt(agent, &prompt)?;
         Ok((prompt, prompt_file))
     }
 
@@ -532,12 +528,13 @@ impl Agents {
     }
 
     /// Starts the agent on the new terminal `terminal`, once the one it was lost on, `lost`, is
-    /// proved gone.
+    /// proved gone, at `size`, the columns and rows that one last had.
     async fn start_new(
         &self,
         agent: &AgentId,
         lost: Option<Recorded>,
         terminal: TerminalId,
+        (cols, rows): (Option<u16>, Option<u16>),
         again: Again<'_>,
     ) -> Result<Resumed, Failed> {
         self.refuse_unless_gone(agent, lost, &terminal).await?;
@@ -560,8 +557,8 @@ impl Agents {
             cwd,
             env: command.env,
             theme: command.theme,
-            cols: None,
-            rows: None,
+            cols,
+            rows,
             generation,
         };
         match self.deps.terminals.create(spec).await {
@@ -1184,6 +1181,58 @@ pub(crate) mod tests {
                 Some((true, resumed, generation + 1, Some(id.to_owned()))),
                 (AgentState::Starting, Some(generation + 1)),
             )
+        );
+    }
+
+    #[test]
+    fn relaunches_an_agent_at_the_size_it_last_had_and_again_if_lost_before_a_view_opened_it() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = lost(&stub);
+        let terminal = f.terminal_of(agent.as_str());
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| w.note_terminal_size(&terminal, Some(80), Some(24)))
+            }))
+            .unwrap()
+            .unwrap();
+        let relaunch = |f: &Fixture, key: &str, generation| {
+            runtime()
+                .block_on(f.agents.relaunch(
+                    agent.as_str(),
+                    &relaunching(key, generation, None),
+                    recording(f, &Calls::default()),
+                ))
+                .unwrap();
+            f.fake().created_at(&f.terminal_of(agent.as_str()))
+        };
+        let first = relaunch(&f, "r-1", generation);
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, _, generation) = ended(f, agent.clone(), AgentChange::Lost);
+        let second = relaunch(&f, "r-2", generation);
+        assert_eq!([first, second], [Some((Some(80), Some(24))); 2]);
+    }
+
+    #[test]
+    fn relaunches_an_agent_no_view_opened_at_the_size_it_was_launched_at() {
+        let f = stubbed(&StubHarness::new(pull()).resuming());
+        let launch = LaunchAgentRequest {
+            cols: Some(132),
+            rows: Some(43),
+            ..request("k-1")
+        };
+        let agent = runtime().block_on(f.launch(launch)).unwrap().agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, None),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        assert_eq!(
+            f.fake().created_at(&f.terminal_of(agent.as_str())),
+            Some((Some(132), Some(43)))
         );
     }
 

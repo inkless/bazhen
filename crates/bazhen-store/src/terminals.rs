@@ -11,12 +11,20 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId, Id, TerminalId};
 use bazhen_protocol::shells::{
     Foreground, NeedsRestart, Shell, TerminalState, TuiTheme, shell_command_line, shell_commands,
 };
+use bazhen_protocol::stream::VIEW_SIDE;
 use rusqlite::types::ToSql;
 use rusqlite::{OptionalExtension, Transaction};
 
 use crate::events::{AppendError, NewEvent, Reads, TerminalChange, Writer, int, unsigned};
 use crate::projections::At;
 use crate::snapshot::{SnapshotError, SnapshotView};
+
+/// A stored side of a terminal, in cells, if it is one a client may give.
+fn side(stored: Option<i64>) -> Option<u16> {
+    u16::try_from(stored?)
+        .ok()
+        .filter(|n| VIEW_SIDE.contains(n))
+}
 
 /// A step of a terminal's lifecycle, as the TypeScript daemon's `TerminalEvent` named it; only the
 /// steps a shell's or an agent's events take are here.
@@ -820,6 +828,23 @@ impl Reads<'_> {
             .map(Option::flatten)
     }
 
+    /// The columns and rows the terminal `id` names last had, each `None` while unknown, or if
+    /// what is stored is no size a client may give: a terminal can't start at it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn terminal_size(self, id: &str) -> rusqlite::Result<(Option<u16>, Option<u16>)> {
+        self.0
+            .query_row(
+                "SELECT cols, rows FROM terminals WHERE id = ?",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map(|found| found.map_or((None, None), |(cols, rows)| (side(cols), side(rows))))
+    }
+
     /// The environment this machine's terminals run in, once one is registered.
     ///
     /// # Errors
@@ -918,6 +943,25 @@ impl Writer<'_> {
         self.connection().execute(
             "UPDATE terminals SET report_token_hash = ? WHERE id = ? AND kind = 'shell'",
             (hash, id),
+        )?;
+        Ok(())
+    }
+
+    /// Keeps the size a terminal has, for the one that replaces it to start at.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn note_terminal_size(
+        &self,
+        id: &str,
+        cols: Option<u16>,
+        rows: Option<u16>,
+    ) -> rusqlite::Result<()> {
+        self.connection().execute(
+            "UPDATE terminals SET cols = ?1, rows = ?2
+             WHERE id = ?3 AND (cols IS NOT ?1 OR rows IS NOT ?2)",
+            (cols, rows, id),
         )?;
         Ok(())
     }
@@ -1813,6 +1857,99 @@ mod tests {
             )
             .unwrap();
         assert_eq!((command, kind.as_str()), (None, "tmux"));
+    }
+
+    #[test]
+    fn keeps_the_last_size_of_a_terminal_of_any_kind_with_no_event() {
+        let dir = TempDir::new("terminal-size");
+        let (mut store, terminal) = opened(&dir);
+        let other = TerminalId::mint(2, [4; 16]);
+        let environment = environment(&mut store);
+        change(
+            &mut store,
+            &other,
+            TerminalChange::Opened(TerminalOpened {
+                environment_id: environment,
+                cwd: "/".to_owned(),
+                linked_agent_id: None,
+                theme: None,
+                restart_of: None,
+                runtime: None,
+            }),
+        )
+        .unwrap();
+        store
+            .db
+            .execute(
+                "UPDATE terminals SET kind = 'agent' WHERE id = ?",
+                [terminal.as_str()],
+            )
+            .unwrap();
+        let newest = |store: &Store| -> i64 {
+            store
+                .db
+                .query_row("SELECT max(id) FROM events", (), |row| row.get(0))
+                .unwrap()
+        };
+        let before = newest(&store);
+        for (id, cols, rows) in [
+            (&terminal, 132, 43),
+            (&terminal, 80, 43),
+            (&terminal, 80, 24),
+            (&other, 50, 60),
+        ] {
+            store
+                .write(|w| w.note_terminal_size(id.as_str(), Some(cols), Some(rows)))
+                .unwrap();
+        }
+        let size = |id: &TerminalId| store.reads().terminal_size(id.as_str()).unwrap();
+        assert_eq!(
+            (size(&terminal), size(&other), newest(&store)),
+            ((Some(80), Some(24)), (Some(50), Some(60)), before)
+        );
+    }
+
+    #[test]
+    fn reads_a_stored_side_no_client_may_give_as_unknown_and_the_other_as_it_is() {
+        let dir = TempDir::new("terminal-size-bounds");
+        let (store, terminal) = opened(&dir);
+        let read = [
+            (0, 24),
+            (1, 24),
+            (2, 24),
+            (1000, 24),
+            (1001, 24),
+            (65536, 24),
+            (-1, 24),
+            (80, 0),
+            (80, 1001),
+        ]
+        .map(|(cols, rows)| {
+            store
+                .db
+                .execute(
+                    &format!("UPDATE terminals SET cols = {cols}, rows = {rows} WHERE id = ?"),
+                    [terminal.as_str()],
+                )
+                .unwrap();
+            store.reads().terminal_size(terminal.as_str()).unwrap()
+        });
+        let no_cols = (None, Some(24));
+        let no_rows = (Some(80), None);
+        assert_eq!(
+            read,
+            [
+                no_cols,
+                no_cols,
+                (Some(2), Some(24)),
+                (Some(1000), Some(24)),
+                no_cols,
+                no_cols,
+                no_cols,
+                no_rows,
+                no_rows
+            ]
+        );
     }
 
     #[test]

@@ -178,6 +178,15 @@ impl View {
         }
     }
 
+    /// The sizes the view was told its terminal has, in order, as columns and rows.
+    pub(crate) fn told_sizes(&self) -> Res<Vec<(u16, u16)>> {
+        let resizes = self.seen()?.resizes;
+        Ok(resizes
+            .iter()
+            .map(|(_, size)| (size.cols, size.rows))
+            .collect())
+    }
+
     /// Waits until what the view has had satisfies `done`, failing with `what` past the bound.
     pub(crate) fn wait_for(&self, what: &str, done: impl Fn(&Seen) -> bool) -> Res<Seen> {
         let (seen, changed) = &*self.seen;

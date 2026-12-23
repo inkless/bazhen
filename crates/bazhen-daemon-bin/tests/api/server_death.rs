@@ -6,10 +6,11 @@ use std::time::Duration;
 use bazhen_protocol::agents::{Agent, AgentState, LaunchAgentResponse};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::shells::TuiTheme;
+use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
-use crate::support::{BANNER, Daemon, Res, UP, terminal, wait_within};
+use crate::support::{BANNER, Daemon, Res, Size, UP, terminal, wait_within};
 
 /// Past mail woken on a session that has just started.
 const TURN: Duration = Duration::from_secs(60);
@@ -95,10 +96,18 @@ fn relaunches_a_lost_agent_on_a_new_terminal_on_its_session_with_mail_sent_while
         let relaunched = daemon.shown_agent(&agent)?;
         // The resumed session shows the conversation it had before its terminal ended.
         shows(&daemon, &agent, "remember this line")?;
+        // The prompt was typed in a view of 100x30, the size the lost terminal last had. Watching
+        // leaves a terminal's size alone, so it is told the one the agent started at.
+        let now = daemon.terminal_of(&agent)?;
+        let phone = Size { cols: 50, rows: 60 };
+        let watching = daemon.attached_view(&now, AttachmentMode::Observe, phone)?;
         daemon.message_becomes(&mail, MailboxState::Delivered, TURN)?;
         Ok((
             (lost.resumable, status, relaunched.state),
-            relaunched.terminal_id != lost.terminal_id,
+            (
+                relaunched.terminal_id != lost.terminal_id,
+                watching.told_sizes()?,
+            ),
             (
                 relaunched.generation,
                 lost.generation.map(|g| g + 1),
@@ -117,13 +126,13 @@ fn relaunches_a_lost_agent_on_a_new_terminal_on_its_session_with_mail_sent_while
         (started, new_terminal, generation, session, theme, stale),
         (
             (true, 200, AgentState::Running),
-            true,
+            (true, vec![(100, 30)]),
             next,
             before,
             TuiTheme::Light,
             None
         ),
-        "resumable, relaunched on a new terminal at the next generation, on its session, light, \
-         and showing nothing its lost process did"
+        "resumable, relaunched on a new terminal of the lost one's size, at the next generation, \
+         on its session, light, and showing nothing its lost process did"
     );
 }

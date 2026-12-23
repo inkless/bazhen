@@ -102,6 +102,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-22-agent-role-labels",
         "labels_each_agent_with_the_role_it_was_launched_in_unless_it_has_that_label",
     ),
+    (
+        "2026-12-22-terminal-size",
+        "reads_a_terminal_from_before_sizes_as_of_a_size_unknown",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

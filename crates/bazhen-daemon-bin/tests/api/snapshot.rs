@@ -305,17 +305,6 @@ fn shows_the_screen_at_the_driver_s_size_after_the_driver_resizes_it() {
     );
 }
 
-/// The sizes a view was told its terminal has, in order.
-fn told(view: &View) -> Res<Vec<(u16, u16)>> {
-    let frames = view.seen()?.frames.into_iter();
-    Ok(frames
-        .filter_map(|frame| match frame {
-            StreamServerFrame::Geometry { cols, rows } => Some((cols, rows)),
-            _ => None,
-        })
-        .collect())
-}
-
 /// One first view is as wide as a terminal starts, 120x40, which still counts as sizing it.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
@@ -335,7 +324,7 @@ fn keeps_the_size_of_the_first_view_to_open_it_until_another_drives_across_a_res
     let terminals = firsts.map(|size| {
         let terminal = daemon.shell_program(&["sleep", "600"]).unwrap();
         let first = daemon.attached_view(&terminal, Interactive, size).unwrap();
-        let sizes = told(&first).unwrap();
+        let sizes = first.told_sizes().unwrap();
         first.close();
         first.ended().unwrap();
         (terminal, sizes)
@@ -345,7 +334,7 @@ fn keeps_the_size_of_the_first_view_to_open_it_until_another_drives_across_a_res
     let phone = Size { cols: 50, rows: 60 };
     let seen = terminals.map(|(terminal, first)| {
         let view = daemon.attached_view(&terminal, Interactive, phone).unwrap();
-        let joined = told(&view).unwrap();
+        let joined = view.told_sizes().unwrap();
         view.drive().unwrap();
         view.wait_for("the driver's size", |seen| {
             seen.frames
@@ -384,12 +373,12 @@ fn starts_a_program_at_the_size_its_creator_gave_which_the_first_view_to_open_it
     let said = lines(&daemon.screen(&terminal).unwrap());
     let phone = Size { cols: 50, rows: 60 };
     let watching = daemon.attached_view(&terminal, Observe, phone).unwrap();
-    let watched = told(&watching).unwrap();
+    let watched = watching.told_sizes().unwrap();
     let first = daemon.attached_view(&terminal, Interactive, SIZE).unwrap();
-    let opened = told(&first).unwrap();
+    let opened = first.told_sizes().unwrap();
     let second = daemon.attached_view(&terminal, Interactive, phone).unwrap();
     assert_eq!(
-        (said, watched, opened, told(&second).unwrap()),
+        (said, watched, opened, second.told_sizes().unwrap()),
         (
             vec!["43 132".to_owned()],
             vec![(132, 43)],
