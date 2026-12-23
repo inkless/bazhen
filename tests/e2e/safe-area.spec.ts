@@ -221,6 +221,28 @@ for (const { place, options, insets } of [
   });
 }
 
+test("the button that closes a docked shell, drawn while a key has it, keeps clear of a notch", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, NOTCHED.options, NOTCHED.insets);
+  await page.addInitScript(`localStorage.setItem("bazhen.shells-dock", '{"hidden":false}')`);
+  const agentId = await startAgent(page, uniqueName("closes"));
+  await openShell(page, { linkedAgentId: agentId });
+  await page.goto(appPage(`/agents/${agentId}`));
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  await expect(dock.locator(".xterm-screen")).toBeVisible();
+  // Without the rail, the dock is at the screen's left edge.
+  await page.keyboard.press("Control+Shift+KeyB");
+  await expect(page.getByRole("navigation", { name: "Rail" })).toHaveCount(0);
+  const close = dock.locator(".tab-close-named").getByRole("button", { name: /^Close / });
+  await close.focus();
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => drawnOutside(page, NOTCHED.insets)).toEqual([]);
+  const [row, button] = await Promise.all([dock.boundingBox(), close.boundingBox()]);
+  expect(Math.round((button?.x ?? 0) - (row?.x ?? 0))).toBe(8 + NOTCHED.insets.left);
+  await page.context().close();
+});
+
 /** Opens Go to and does the action it finds for `words`. */
 async function goTo(page: Page, words: string) {
   await page.keyboard.press("Control+Shift+KeyK");

@@ -16,6 +16,7 @@
   --edge-bottom: 0px;
 }
 
+/* A row's named close button is placed from the row's edge, not within its padding. */
 :is(
     .terminal-head,
     .tab-bar,
@@ -25,7 +26,7 @@
     .agent-well-body,
     .dock-empty
   )
-  > * {
+  > :not(.tab-close-named) {
   --edge-right: 0px;
   --edge-left: 0px;
 }

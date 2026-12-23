@@ -213,7 +213,7 @@
 }
 
 [data-terminal] .tab-close-named {
-  inset-inline-start: var(--space-8);
+  inset-inline-start: calc(var(--space-8) + var(--edge-left));
   background: var(--color-terminal-head);
 }
 
