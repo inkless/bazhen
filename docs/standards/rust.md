@@ -759,7 +759,9 @@ would be a line every change to the protocol rewrites, so any two of them would 
 `crates/bazhen-protocol/src/id/files.rs` lists, which `make schema` writes and which changes only
 when a message is added or removed. `protocolId()` in `scripts/vite-plugins.ts` hashes the folder
 when the page is built. `make check` holds the list to the schema, and a test in `crates/bazhen`
-hashes the folder itself, so neither side drifts. The CLI compares the id with the daemon's
+hashes the folder itself, so neither side drifts. A listed file that is gone stops every Rust build,
+`make schema`'s own too: restore it from git, or drop its entry from the list, and run `make schema`
+again. The CLI compares the id with the daemon's
 `protocolId`, and calls one that differs another build.
 
 Two changes to the protocol can each be right alone, merge without a conflict and be wrong together,

@@ -420,10 +420,17 @@ describe("the page's protocol id", () => {
     try {
       const before = await protocolId(schema);
       expect(await served()).toContain(before);
-      writeFileSync(role, '{ "type": "integer" }');
+      const change = () => writeFileSync(role, '{ "type": "integer" }');
+      change();
       const after = await protocolId(schema);
       expect(after).not.toBe(before);
-      await expect.poll(served, { timeout: 10_000 }).toContain(after);
+      // A change made before the watcher has the file goes unseen, so it is made again each time,
+      // far enough apart for the plugin to see the files rest.
+      const changed = () => {
+        change();
+        return served();
+      };
+      await expect.poll(changed, { interval: 500, timeout: 10_000 }).toContain(after);
     } finally {
       await server.close();
       rmSync(root, { recursive: true, force: true });

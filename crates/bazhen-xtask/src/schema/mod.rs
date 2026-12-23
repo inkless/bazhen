@@ -66,6 +66,16 @@ const TRACKED: &[&str] = &[
     ":(glob)packages/protocol/schema/*.json",
 ];
 
+/// The files there git doesn't track, ignored ones too: the web hashes every file in the folder into
+/// the protocol id, and the Rust crates only the published ones, so one left over would split them.
+const UNTRACKED: &[&str] = &[
+    "git",
+    "ls-files",
+    "--others",
+    "--",
+    ":(glob)packages/protocol/schema/*.json",
+];
+
 /// The list of the published files the Rust crates hash into the protocol id.
 const RUST_FILES: &str = "crates/bazhen-protocol/src/id/files.rs";
 
@@ -274,11 +284,16 @@ fn write_schema(
         Ok(constants) => constants,
         Err(problems) => return problems,
     };
-    let tracked: BTreeSet<String> = match host.output(TRACKED, env) {
-        Ok(Some(listed)) => listed.lines().map(str::to_owned).collect(),
-        Ok(None) => return vec![format!("`{}` failed", TRACKED.join(" "))],
-        Err(error) => return vec![format!("git: {error}")],
+    let mut list = |argv: &[&str]| match host.output(argv, env) {
+        Ok(Some(listed)) => Ok(listed.lines().map(str::to_owned).collect()),
+        Ok(None) => Err(vec![format!("`{}` failed", argv.join(" "))]),
+        Err(error) => Err(vec![format!("git: {error}")]),
     };
+    let (tracked, untracked): (BTreeSet<String>, BTreeSet<String>) =
+        match list(TRACKED).and_then(|tracked| Ok((tracked, list(UNTRACKED)?))) {
+            Ok(listed) => listed,
+            Err(problems) => return problems,
+        };
     let mut problems = match host.read(&places.root.join(CHECKS)) {
         Ok(text) => unmatched_checks(&source.checks, text.as_deref()),
         Err(error) => vec![format!("{CHECKS}: {error}")],
@@ -287,18 +302,22 @@ fn write_schema(
         .iter()
         .map(|(name, text)| (format!("{PROTOCOL_SCHEMAS}/{name}"), text.clone()))
         .collect();
-    let stale: Vec<&String> = tracked
-        .iter()
-        .filter(|path| !outputs.iter().any(|(written, _)| written == *path))
-        .collect();
+    let unwritten = |path: &&String| !outputs.iter().any(|(written, _)| written == *path);
+    let stale: Vec<&String> = tracked.iter().filter(unwritten).collect();
+    problems.extend(untracked.iter().filter(unwritten).map(|path| {
+        format!(
+            "{path}: git doesn't track it and no message has it: delete it or move it, as every \
+             file there counts toward the protocol id"
+        )
+    }));
     outputs.push((RUST_FILES.to_owned(), files::rust_files(published.keys())));
     outputs.push((GENERATED.to_owned(), source.text));
     outputs.push((CONSTANTS.to_owned(), constants));
     if check {
         for (path, text) in &outputs {
-            let untracked = path.starts_with(PROTOCOL_SCHEMAS) && !tracked.contains(path);
+            let unstaged = path.starts_with(PROTOCOL_SCHEMAS) && !tracked.contains(path);
             match host.read(&places.root.join(path)) {
-                Ok(Some(committed)) if committed == *text && !untracked => {}
+                Ok(Some(committed)) if committed == *text && !unstaged => {}
                 Ok(_) => problems.push(format!(
                     "{path} isn't what the Rust protocol writes: run `cargo xtask schema`, and \
                      commit what it writes"
@@ -589,6 +608,8 @@ mod tests {
         let tree = tree(defs);
         let published = tree.keys().filter(|p| p.starts_with(PROTOCOL_SCHEMAS));
         host.printed.insert(TRACKED.join(" "), listed(published));
+        host.printed
+            .insert(UNTRACKED.join(" "), Some(String::new()));
         for (path, text) in tree {
             host.files.insert(Path::new("/a/repo").join(path), text);
         }
@@ -854,6 +875,7 @@ mod tests {
                 EMIT.join(" "),
                 EMIT_WORK.join(" "),
                 TRACKED.join(" "),
+                UNTRACKED.join(" "),
                 judged()
             ]
         );
@@ -913,6 +935,24 @@ mod tests {
             err.contains(&format!("{role} isn't what the Rust protocol writes")),
             "an untracked file passed: {err}"
         );
+    }
+
+    #[test]
+    fn reports_an_untracked_file_no_message_has_and_leaves_it_though_it_reads_as_generated() {
+        let gone = format!("{PROTOCOL_SCHEMAS}/Gone.json");
+        let written = tree(&json!({ "Gone": { "type": "string" } }))[&gone].clone();
+        for check in [true, false] {
+            let mut host = fake(&json!({ "Role": { "type": "string" } }));
+            host.printed.insert(UNTRACKED.join(" "), listed([&gone]));
+            host.files
+                .insert(Path::new("/a/repo").join(&gone), written.clone());
+            let (exit, err) = ran(&mut host, check);
+            assert_eq!((exit, host.removed.len()), (Exit::Failed, 0), "{err}");
+            assert!(
+                err.contains(&format!("{gone}: git doesn't track it")),
+                "{err}"
+            );
+        }
     }
 
     #[test]
@@ -1077,6 +1117,7 @@ mod tests {
                 EMIT.join(" "),
                 EMIT_WORK.join(" "),
                 TRACKED.join(" "),
+                UNTRACKED.join(" "),
                 judged(),
                 leaks::TREE.join(" "),
                 leaks::METADATA.join(" ")

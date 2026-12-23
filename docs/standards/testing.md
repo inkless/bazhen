@@ -219,7 +219,7 @@ judged as below.
   base's. A script's committed
   output is reverted with it (`.oxlintrc.json` with `scripts/lint-config.ts`; the protocol's
   schema and fixtures with their sources), listed in `GENERATED` in
-  `crates/bazhen-falsify/src/changes.rs`, and the protocol id the Rust crates speak with them.
+  `crates/bazhen-falsify/src/changes.rs`, and the list of schema files the Rust crates hash with them.
   A test that runs a Rust binary finds it in the repository's target folder. When a judged test,
   or anything its imports (relative, or a workspace package's exports) or the source paths it
   names lead to, names one (`target/<profile>/<name>`, as the e2e config and

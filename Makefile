@@ -81,7 +81,7 @@ schema-check:
 	$(MAKE) install
 	exec node scripts/protocol-schema.ts --check $(value ARGS)
 
-# The Rust protocol's published schema, its id and the web's zod first, then the fixtures.
+# The Rust protocol's published schema, the list of its files and the web's zod first, then the fixtures.
 .PHONY: schema
 schema: ## Regenerate the protocol's schema and fixtures
 	$(MAKE) rust-schema

@@ -177,8 +177,8 @@ mod tests {
         }
     }
 
-    // The schema's run writes the protocol's id into a crate every Rust build includes: a run
-    // that rewrote it unchanged would leave each of those builds stale.
+    // The schema's run writes files a crate every Rust build includes is built from: a run that
+    // rewrote them unchanged would leave each of those builds stale.
     #[test]
     fn writes_a_file_only_when_its_bytes_differ_so_one_unchanged_keeps_its_mtime()
     -> Result<(), Box<dyn std::error::Error>> {
