@@ -183,7 +183,8 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `mod+/`.
 
 `[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
-`details.toggle`, `agent.previous`, `agent.next` and `shortcuts`. An action it doesn't name keeps
+`details.toggle`, `agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until
+you give it one. An action it doesn't name keeps
 its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
 they are now, and names each entry it couldn't apply and why. At most 200 actions are served.
 
@@ -197,7 +198,11 @@ Only the human reads the file through the daemon: an agent is refused `GET /v1/k
 ### On each device
 
 The web app's own settings stay in the browser that sets them, in its local storage, and nothing
-syncs them: set them from the page's developer console, then reload.
+syncs them. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
+change there applies at once, in the browser's other tabs too, and each setting can go back to its
+default. `bazhen.keyMap` isn't there yet: set it from the page's developer console, then reload.
+
+Each is stored under a key of its own:
 
 - `bazhen.theme`: `light` or `dark` for the page, rather than the system's.
 - `bazhen.terminalTheme`: `light` or `dark` for the terminals of the agents and standalone shells
@@ -214,9 +219,12 @@ syncs them: set them from the page's developer console, then reload.
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 
-For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term"')`. The page
-goes on without a terminal theme, font or key map it can't use, and says which and why in a notice
-that stays until you close it.
+From the console, for example:
+`localStorage.setItem("bazhen.keyMap", '{"shift+enter": "\\u001b\\r"}')`. The page goes on without a
+terminal theme, font or key map it can't use, and says which and why in a notice that leads to
+Settings, and stays until you close it or none is left. A value it can't use stays stored until you
+replace it or go back to the default. A browser that keeps no site data keeps no settings either:
+Settings says so, and a change lasts until the page reloads.
 
 ### Reaching Bazhen from another device
 

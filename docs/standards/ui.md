@@ -130,8 +130,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
-dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
-`dark`) in local storage, which sets `data-theme` on `<html>`, as the gallery's theme switch does. More contrast, coarse input and
+dark preference picks the side. A device can pin one in Settings, which stores `bazhen.theme` (`light` or
+`dark`) in local storage and sets `data-theme` on `<html>`, as the gallery's theme switch does. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
@@ -230,7 +230,7 @@ place, on the same stream, as a new one would give up the lease.
 
 An agent's TUI picks its colours once, as it starts, so its terminal is drawn in the theme it
 was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
-device can choose one by storing `bazhen.terminalTheme`, which it sends as it starts an agent or a
+device can choose one in Settings (`bazhen.terminalTheme`), which it sends as it starts an agent or a
 standalone shell, or respawns or relaunches an agent; a shell beside an agent opens in the agent's.
 The daemon passes an agent's to its harness:
 
@@ -320,7 +320,7 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
 - `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
-- `ThemeSwitch`, the header's System / Light / Dark choice, a `SegmentedControl`.
+- `ThemeSwitch`, the gallery's System / Light / Dark choice, a `SegmentedControl`.
 - `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
   only read out where a heading beside it already says it). Escape clears it, and an Escape in it
   empty goes on to what holds it, such as a sheet that closes.
@@ -651,7 +651,8 @@ LAN on a current OS.
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
 settings only through one module, the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
-nothing, and a write that fails lasts until the page reloads. `index.html`'s theme script, which
+nothing, and a write that fails is dropped. The device's settings (`apps/web/src/shell/device-settings.ts`)
+read each write back, so one that was dropped still applies until the page reloads, and Settings says it isn't kept. `index.html`'s theme script, which
 runs before any module, guards its own read.
 
 On a Linux, Windows or ChromeOS desktop a browser tab keeps Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W
