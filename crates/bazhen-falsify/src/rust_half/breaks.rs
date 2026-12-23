@@ -6,9 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use bazhen_rails::Env;
 use serde_json::Value;
 
 use super::Limits;
@@ -454,26 +455,78 @@ fn patched(args: &[&str], said: Said) -> Result<Result<String, String>, Unjudged
     }
 }
 
+/// The checkout a check of breaks reads HEAD from, and the environment its git runs in.
+#[derive(Clone, Copy)]
+pub(super) struct Checkout<'a> {
+    pub(super) dir: &'a Path,
+    pub(super) env: &'a Env,
+}
+
+/// What the check of breaks asks beside the source: falsify answers from nextest's list and from
+/// cargo ([`ByBuild`]).
+pub(super) trait Answers {
+    /// The package `test` is in, or why it can't be told.
+    fn package(&self, test: &RustTest) -> Result<String, String>;
+
+    /// `cargo metadata` of the tree, or why it can't be had.
+    fn metadata(&self) -> Result<Result<Value, String>, Unjudged>;
+
+    /// The files under `root`, by their paths in it, that `package`'s non-test build compiles, or
+    /// why they can't be told.
+    fn compiled(
+        &self,
+        package: &str,
+        root: &str,
+    ) -> Result<Result<BTreeSet<String>, String>, Unjudged>;
+}
+
+/// The answers of nextest's list `report` and of cargo, which builds a crate to say what it
+/// compiles.
+pub(super) struct ByBuild<'a> {
+    pub(super) runner: &'a Runner,
+    pub(super) report: &'a Value,
+}
+
+impl Answers for ByBuild<'_> {
+    fn package(&self, test: &RustTest) -> Result<String, String> {
+        packages_of(self.report, std::slice::from_ref(test))
+            .map(|owners| owners.into_iter().next().unwrap_or_default())
+            .map_err(|e| e.to_string())
+    }
+
+    fn metadata(&self) -> Result<Result<Value, String>, Unjudged> {
+        self.runner.metadata()
+    }
+
+    fn compiled(
+        &self,
+        package: &str,
+        root: &str,
+    ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
+        self.runner.compiled(package, root)
+    }
+}
+
 /// HEAD's tree on an index of falsify's own, where one break is applied to be read: the worktree
 /// stays as it is.
 struct OnIndex<'a> {
-    runner: &'a Runner,
+    checkout: Checkout<'a>,
     index: ScratchIndex,
 }
 
 impl<'a> OnIndex<'a> {
-    fn new(runner: &'a Runner) -> Result<Self, Unjudged> {
+    fn new(checkout: Checkout<'a>) -> Result<Self, Unjudged> {
         let on = Self {
-            runner,
-            index: ScratchIndex::new(&runner.env)?,
+            checkout,
+            index: ScratchIndex::new(checkout.env)?,
         };
         on.read(&["read-tree", "HEAD"])?;
         Ok(on)
     }
 
     fn git(&self, args: &[&str], input: Option<&str>) -> Result<Said, Unjudged> {
-        let checkout = (self.runner.dir.as_path(), &self.runner.env);
-        self.index.git(checkout, args, input)
+        self.index
+            .git((self.checkout.dir, self.checkout.env), args, input)
     }
 
     fn read(&self, args: &[&str]) -> Result<String, Unjudged> {
@@ -483,7 +536,7 @@ impl<'a> OnIndex<'a> {
     /// The text of `path` at `rev`, or in the index when that is empty.
     fn text(&self, rev: &str, path: &str) -> Result<String, Unjudged> {
         let args = ["cat-file", "blob", &format!("{rev}:{path}")];
-        let checkout = (self.runner.dir.as_path(), &self.runner.env);
+        let checkout = (self.checkout.dir, self.checkout.env);
         surely(&args, self.index.git_exactly(checkout, &args)?)
     }
 
@@ -665,6 +718,8 @@ fn script_refusal(
 /// What the check of each break reads once: the worktree's root, cargo's metadata, what each
 /// crate's non-test build compiles, and the module files compiled only under a gate.
 struct Known<'a> {
+    checkout: Checkout<'a>,
+    answers: &'a dyn Answers,
     root: String,
     sources: &'a BTreeMap<String, String>,
     metadata: Option<Result<Value, String>>,
@@ -676,16 +731,13 @@ struct Known<'a> {
 impl Known<'_> {
     /// The scripts [`SCRIPT_GUARDS`] name at HEAD, each with why no break may change it, read
     /// through git the first time it is asked; or why they can't be told.
-    fn guarded(
-        &mut self,
-        runner: &Runner,
-    ) -> Result<Result<BTreeMap<String, String>, String>, Unjudged> {
+    fn guarded(&mut self) -> Result<Result<BTreeMap<String, String>, String>, Unjudged> {
         if let Some(guarded) = &self.guarded {
             return Ok(guarded.clone());
         }
         let mut out = Ok(BTreeMap::new());
         for (file, what) in SCRIPT_GUARDS {
-            let at_head = |args: &[&str]| git(args, &runner.dir, &runner.env);
+            let at_head = |args: &[&str]| git(args, self.checkout.dir, self.checkout.env);
             if at_head(&["ls-tree", "--full-tree", "--name-only", "HEAD", "--", file])?.is_empty() {
                 continue;
             }
@@ -713,23 +765,22 @@ impl Known<'_> {
     /// ([`script_refusal`]), if it may not.
     fn script_refusal(
         &mut self,
-        runner: &Runner,
         (path, name): (&str, &str),
         package: &str,
     ) -> Result<Option<String>, Unjudged> {
-        let refused = match self.guarded(runner)? {
+        let refused = match self.guarded()? {
             Ok(refused) => refused,
             Err(why) => return Ok(Some(format!("{path} can't be checked: {why}"))),
         };
         if self.metadata.is_none() {
-            self.metadata = Some(runner.metadata()?);
+            self.metadata = Some(self.answers.metadata()?);
         }
         let dir = match &self.metadata {
             Some(Ok(metadata)) => package_dir(metadata, &self.root, package),
             Some(Err(why)) => return Ok(Some(format!("{path} can't be checked: {why}"))),
             None => None,
         };
-        let compiled = match self.compiled(runner, package)? {
+        let compiled = match self.compiled(package)? {
             Ok(compiled) => compiled,
             Err(why) => return Ok(Some(format!("{path} can't be checked: {why}"))),
         };
@@ -742,15 +793,11 @@ impl Known<'_> {
     }
 
     /// What `package`'s non-test build compiles, built the first time it is asked.
-    fn compiled(
-        &mut self,
-        runner: &Runner,
-        package: &str,
-    ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
+    fn compiled(&mut self, package: &str) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
         if let Some(files) = self.compiled.get(package) {
             return Ok(files.clone());
         }
-        let files = runner.compiled(package, &self.root)?;
+        let files = self.answers.compiled(package, &self.root)?;
         self.compiled.insert(package.to_owned(), files.clone());
         Ok(files)
     }
@@ -759,12 +806,12 @@ impl Known<'_> {
     /// crate (`gated_module_files`), found the first time it is asked. With no metadata, only
     /// those under tests: a Rust file's break is refused anyway when its dev-only features can't
     /// be told.
-    fn gated(&mut self, runner: &Runner) -> Result<BTreeMap<String, Gate>, Unjudged> {
+    fn gated(&mut self) -> Result<BTreeMap<String, Gate>, Unjudged> {
         if let Some(gated) = &self.gated {
             return Ok(gated.clone());
         }
         if self.metadata.is_none() {
-            self.metadata = Some(runner.metadata()?);
+            self.metadata = Some(self.answers.metadata()?);
         }
         let by_dir = match &self.metadata {
             Some(Ok(metadata)) => dev_only_features(metadata, &self.root),
@@ -784,13 +831,9 @@ impl Known<'_> {
 
     /// The dev-only features of the crate `path` is in, read from cargo's metadata the first time
     /// it is asked, or why they can't be told.
-    fn dev_features(
-        &mut self,
-        runner: &Runner,
-        path: &str,
-    ) -> Result<Result<Vec<String>, String>, Unjudged> {
+    fn dev_features(&mut self, path: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
         if self.metadata.is_none() {
-            self.metadata = Some(runner.metadata()?);
+            self.metadata = Some(self.answers.metadata()?);
         }
         Ok(match &self.metadata {
             Some(Ok(metadata)) => Ok(dev_only_features(metadata, &self.root)
@@ -836,7 +879,7 @@ fn broken_diffs(
         if let Some(why) = adds_track_caller(path, (head, text), diff) {
             return Ok(Err(why));
         }
-        let features = match known.dev_features(on.runner, path)? {
+        let features = match known.dev_features(path)? {
             Ok(features) => features,
             Err(why) => return Ok(Err(format!("can't be checked: {why}"))),
         };
@@ -866,14 +909,16 @@ fn broken_diffs(
 /// `#[track_caller]` (`adds_track_caller`); and change no code compiled only for tests
 /// (`changes_test_code`).
 pub(super) fn check<'a>(
-    runner: &Runner,
-    report: &Value,
+    checkout: Checkout<'_>,
+    answers: &dyn Answers,
     sources: &BTreeMap<String, String>,
     breaks: &'a [RustBreak],
     runnable: &BTreeSet<String>,
 ) -> Result<Vec<Checked<'a>>, Unjudged> {
     let mut known = Known {
-        root: runner.dir.canonicalize()?.to_string_lossy().into_owned(),
+        checkout,
+        answers,
+        root: checkout.dir.canonicalize()?.to_string_lossy().into_owned(),
         sources,
         metadata: None,
         compiled: BTreeMap::new(),
@@ -900,15 +945,15 @@ pub(super) fn check<'a>(
             c.refuse_all(&tests, &format!("commit {short} holds no ```diff block"));
             Vec::new()
         } else {
-            let on = on.insert(OnIndex::new(runner)?);
+            let on = on.insert(OnIndex::new(checkout)?);
             on.apply(&brk.patch)?.unwrap_or_else(|why| {
                 c.refuse_all(&tests, &format!("the break in {short} {why}"));
                 Vec::new()
             })
         };
         for t in tests.iter().filter(|_| !paths.is_empty()) {
-            let package = match packages_of(report, &[(*t).clone()]) {
-                Ok(owners) => owners.into_iter().next().unwrap_or_default(),
+            let package = match answers.package(t) {
+                Ok(package) => package,
                 Err(e) => {
                     c.refuse_all(&[t], &format!("its crate can't be told: {e}"));
                     continue;
@@ -916,10 +961,10 @@ pub(super) fn check<'a>(
             };
             for path in &paths {
                 let refusal = if let Some(name) = script_name(path) {
-                    known.script_refusal(runner, (path, name), &package)?
+                    known.script_refusal((path, name), &package)?
                 } else {
-                    let compiled = known.compiled(runner, &package)?;
-                    let gated = known.gated(runner)?;
+                    let compiled = known.compiled(&package)?;
+                    let gated = known.gated()?;
                     unbuilt_refusal(path, &package, &gated, &compiled)
                 };
                 if let Some(why) = refusal {
@@ -1168,6 +1213,21 @@ mod tests {
             })
         }
 
+        fn checkout(&self) -> Checkout<'_> {
+            Checkout {
+                dir: &self.runner.dir,
+                env: &self.runner.env,
+            }
+        }
+
+        /// Answers from a list that holds no test.
+        fn answers(&self) -> ByBuild<'_> {
+            ByBuild {
+                runner: &self.runner,
+                report: &Value::Null,
+            }
+        }
+
         /// Why `patch` is refused as the break of a test, `runnable` or not.
         fn refused(&self, patch: &str, runnable: bool) -> Result<Vec<String>, Unjudged> {
             let test = test("tests::a");
@@ -1178,8 +1238,8 @@ mod tests {
             };
             let runnable = runnable.then(|| test.key()).into_iter().collect();
             let checked = check(
-                &self.runner,
-                &Value::Null,
+                self.checkout(),
+                &self.answers(),
                 &BTreeMap::new(),
                 std::slice::from_ref(&brk),
                 &runnable,
@@ -1283,11 +1343,14 @@ mod tests {
             ("utf-8-broken", &valid[..], &invalid[..], ":"),
         ] {
             let on = OnRepo::new(name, head)?;
-            let index = OnIndex::new(&on.runner)?;
+            let index = OnIndex::new(on.checkout())?;
             fs::write(on.runner.dir.join(LIB), broken)?;
             index.read(&["update-index", LIB])?;
             let sources = BTreeMap::new();
+            let answers = on.answers();
             let mut known = Known {
+                checkout: on.checkout(),
+                answers: &answers,
                 root: String::new(),
                 sources: &sources,
                 metadata: Some(Err("not read".to_owned())),

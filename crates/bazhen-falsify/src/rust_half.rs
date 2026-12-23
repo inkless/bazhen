@@ -1139,7 +1139,18 @@ fn check_breaks<'a>(
     if candidates.by_controls.is_empty() {
         return Ok(Vec::new());
     }
-    breaks::check(runner, report, sources, breaks, &candidates.runnable_keys)
+    let checkout = breaks::Checkout {
+        dir: &runner.dir,
+        env: &runner.env,
+    };
+    let answers = breaks::ByBuild { runner, report };
+    breaks::check(
+        checkout,
+        &answers,
+        sources,
+        breaks,
+        &candidates.runnable_keys,
+    )
 }
 
 /// The keys of the `tests` that `holds` of.
