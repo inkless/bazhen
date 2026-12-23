@@ -150,13 +150,15 @@ afresh, and once they pass the rail copies the baselines, the `-snapshots` folde
 that is gone takes its baselines with it, as the test that holds the baselines to the stories
 deletes them while redrawing. A filter or shard after `--` (`ARGS='-- -g <story>'`) redraws only the
 stories it runs: the image holds the worktree's baselines and Playwright writes only those it draws,
-so the rest come back as they were, and a gone story's too unless the run includes that test. On an
-Arm host, `ARGS='--platform linux/amd64'` draws them under emulation, where a full redraw takes
-about 29 minutes, over the 15 minute cap on the run inside the renderer: redraw only the changed
-stories there, with `-g`. An amd64 host redraws the whole set. The baselines and the report are the
-only paths it copies out of a container, and test-real copies none. `scripts/xtask.sh test-real
---pins` prints the image's build arguments, a `NAME=VALUE` line each, and looks at nothing else of
-the machine, so CI's gallery job builds on the pins a run would.
+so the rest come back as they were, and a gone story's too unless the run includes that test. With
+no filter every test of the gallery runs, too many for one worker under the 15 minute cap on the run
+inside the renderer. So redraw the whole set with `make gallery-baselines ARGS='-- -g baseline'`,
+which runs the tests that have a picture and that one, in about 2 minutes on an amd64 host once the
+image is built. On an Arm host, `ARGS='--platform linux/amd64'` draws them under emulation, slowly:
+redraw only the changed stories there. The baselines and the report are the only paths it copies out
+of a container, and test-real copies none. `scripts/xtask.sh test-real --pins` prints the image's
+build arguments, a `NAME=VALUE` line each, and looks at nothing else of the machine, so CI's gallery
+job builds on the pins a run would.
 
 **Remove every scratch Docker image and container you build,** by its own tag or name, when you
 are done with it. Several agents share one Docker host, so never prune, and never remove an image

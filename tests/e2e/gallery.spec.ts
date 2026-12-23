@@ -124,9 +124,9 @@ async function passesAxe(page: Page): Promise<void> {
 }
 
 /**
- * The one test of `id` in one scheme at one size, which opens it once for every check. Each check
- * is soft, so one that fails hides none after it; only a story that never draws ends the test, as
- * nothing is left to check but the errors.
+ * The one test of `id` in one scheme at one size, which opens it once for every check. Once the
+ * story has drawn each check is soft, so one that fails hides none after it. A story `drawn` gives
+ * up on, such as one still busy or missing a face, ends the test there, but for the page's errors.
  */
 function holds(id: string, scheme: Scheme, size: Size): void {
   const shot = pictured(id, scheme, size);

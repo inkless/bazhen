@@ -513,18 +513,19 @@ scheme. That page is what tests and screenshots read.
 
 `tests/e2e/gallery.spec.ts` opens every story alone, once in each scheme at each width, 390×844 and
 1280×800, and makes every check of it on that one page: that it draws in its scheme, its picture
-where it has a baseline, axe, and that nothing threw or logged an error. A check that fails hides
-none of the others. It covers every story file for the standards check's sibling-test rule. It needs
-no daemon. It runs in one renderer, not in e2e: the browser stage of `tests/real/Dockerfile`, a
-Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing with
-libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
-refuses to run outside it. `make test-gallery` runs it there on any Docker host, building the
-renderer with docker where it isn't in it, and so does CI's gallery job, for a change to the
-clients, the design, the browser suite but its other specs, or a crate the rail builds on (`cargo
-xtask affected`). `make gallery-baselines` redraws its baselines there and copies back only the
-spec's folder of snapshots, beside the run's report; on an Arm Mac, `ARGS='--platform linux/amd64'`
-draws them for the platform CI draws them on, too slowly to redraw them all under its 15 minute cap,
-so redraw only the changed stories there (`testing.md`).
+where it has a baseline, axe, and that nothing threw or logged an error. Once the story has drawn, a
+check that fails hides none after it; one that never draws, or whose faces don't load, fails there,
+with the page's errors still reported. It covers every story file for the standards check's
+sibling-test rule. It needs no daemon. It runs in one renderer, not in e2e: the browser stage of
+`tests/real/Dockerfile`, a Chromium on the Debian of a node image pinned by digest
+(`tests/real/node-image`), drawing with libraries and fonts from a dated snapshot of the Debian
+archive. `tests/e2e/gallery.config.ts` refuses to run outside it. `make test-gallery` runs it there
+on any Docker host, building the renderer with docker where it isn't in it, and so does CI's gallery
+job, for a change to the clients, the design, the browser suite but its other specs, or a crate the
+rail builds on (`cargo xtask affected`). `make gallery-baselines` redraws its baselines there and
+copies back only the spec's folder of snapshots, beside the run's report; on an Arm Mac,
+`ARGS='--platform linux/amd64'` draws them for the platform CI draws them on, slowly, so redraw only
+the changed stories there (`testing.md`).
 
 It compares a full-page screenshot of every `packages/web-ui` story, in light at 1280×800, with its
 baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any amount of colour

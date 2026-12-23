@@ -15,6 +15,9 @@ export default defineConfig({
   // --shard; each leg runs one worker, one browser in the run's memory cap.
   fullyParallel: true,
   workers: 1,
+  // A story's one test loads it, takes its picture and runs axe, which on a loaded runner nears
+  // Playwright's default of 30 s.
+  timeout: 60_000,
   reporter: [["list"], ["html", { open: "never" }], ["./support/shard-reporter.ts"]],
   // One renderer draws every baseline, so a name needs no platform or project, and a pixel that
   // differs is a change. A missing baseline fails: only --update writes them.
