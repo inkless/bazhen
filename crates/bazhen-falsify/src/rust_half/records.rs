@@ -255,10 +255,11 @@ struct Target {
 fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
     let (mut new, mut old, mut cant_tell, mut perhaps) = (Vec::new(), Vec::new(), None, None);
     // As falsify prints a test: its target, then its path. Any other ` › ` is the line's prose, but
-    // for a file's: after it, a TypeScript test's title is.
+    // for a file's: after it, a TypeScript test's title is. A file the prose names comes after the
+    // `: ` that ends a test's name.
     let of = subject.split_once(" › ").filter(|(of, _)| {
         let of = of.split_once("::bin/").map_or(*of, |(package, _)| package);
-        is_script(of) || targets.iter().any(|t| t.name == of)
+        (is_script(of) && !of.contains(": ")) || targets.iter().any(|t| t.name == of)
     });
     let titled = of.is_some_and(|(of, _)| is_script(of));
     let subject = of.map_or(subject, |(_, path)| path);
@@ -481,7 +482,10 @@ pub fn check_records(
             "falsify: records are checked against what is committed, and these aren't:\n{changed}"
         )));
     }
-    let tracked: Vec<String> = run(&["ls-files"])?.lines().map(str::to_owned).collect();
+    let tracked: Vec<String> = run(&["ls-files", "-z"])?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect();
     let read: RefCell<BTreeMap<(bool, String), Option<String>>> = RefCell::default();
     let text = |side: Side, path: &str| {
         let key = (side == Side::Base, path.to_owned());
@@ -516,12 +520,21 @@ pub fn check_records(
         crates: &crates,
     };
     let changed = run(&["diff", "--name-only", "--no-renames", "-z", &base, "HEAD"])?;
-    let changed = changed.split('\0').map(str::to_owned).collect();
+    let changed = changed
+        .split('\0')
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
     let targets = targets_of(&tracked, &changed, &text);
-    let regated = !run(&["diff", "--name-only", &base, "HEAD", "--", "*Cargo.toml"])?.is_empty()
-        || run(&["diff", "-U0", &base, "HEAD", "--", "*.rs"])?
-            .lines()
-            .any(|l| l.starts_with('-') && !l.starts_with("--- ") && l.contains("cfg"));
+    // A `cfg` may span lines, so a change anywhere in a file that had one may be to it. A bare
+    // `cfg(test)` hides no test from nextest.
+    let regated = changed.iter().any(|file| {
+        Path::new(file)
+            .file_name()
+            .is_some_and(|name| name == "Cargo.toml")
+            || Path::new(file).extension().is_some_and(|e| e == "rs")
+                && text(Side::Base, file)
+                    .is_some_and(|source| source.replace("#[cfg(test)]", "").contains("cfg"))
+    });
     let added = new_tests(&commits, taken, &targets, &tree, regated, &mut records);
     let breaks = breaks::rust_breaks(&commits, &added);
     records.refused.extend(
@@ -977,6 +990,54 @@ mod tests {
         let said = fx.records(&format!("control\n\n{BREAKS_A}\n{CONTROLS_NEW}\n"));
         let said = said.map_err(|e| e.to_string());
         assert_eq!(said, Ok(Records::default()));
+        Ok(())
+    }
+
+    #[test]
+    fn finds_a_test_named_before_a_file_and_an_arrow_its_prose_holds() -> Result<(), Unjudged> {
+        let fx = Fixture::new("file")?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::new: drew a.ts › Open -> fails\n"
+        ))?;
+        assert_eq!(said, Records::default());
+        Ok(())
+    }
+
+    #[test]
+    fn only_warns_of_a_test_the_base_has_once_a_line_inside_a_cfg_changes() -> Result<(), Unjudged>
+    {
+        let fx = Fixture::new("inside")?;
+        let gated = |on: &str| {
+            LIB_AT_BASE.replace(
+                "    #[test]\n",
+                &format!(
+                    "    #[cfg(any(\n{on}        target_os = \"macos\",\n    ))]\n    #[test]\n"
+                ),
+            )
+        };
+        fx.git(&["checkout", "--quiet", "main"])?;
+        fx.write(LIB, &gated(""))?;
+        fx.git(&["commit", "--quiet", "-am", "gated at the base"])?;
+        fx.git(&["checkout", "--quiet", "-B", "work"])?;
+        fx.write(LIB, &gated("        target_os = \"linux\",\n"))?;
+        fx.git(&["commit", "--quiet", "-am", "on Linux too"])?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::old: return 2 -> fails\n"
+        ))?;
+        only_warned(&said, "the branch changes a cfg or a manifest");
+        Ok(())
+    }
+
+    #[test]
+    fn finds_a_test_in_a_file_whose_name_git_quotes() -> Result<(), Unjudged> {
+        let fx = Fixture::new("quoted")?;
+        fx.write("crates/x/tests/é.rs", "#[test]\nfn inside() {}\n")?;
+        fx.git(&["add", "."])?;
+        fx.git(&["commit", "--quiet", "-m", "a test file"])?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: inside: return 2 -> fails\n"
+        ))?;
+        assert_eq!(said, Records::default());
         Ok(())
     }
 }
