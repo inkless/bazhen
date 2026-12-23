@@ -149,7 +149,7 @@ describe("the page", () => {
     openPage("/settings", { "bazhen.keyMap": "x", "bazhen.fontFamily": "" });
     act(() => navigate({ name: "needs-you" }));
     expect([...document.querySelectorAll(".toast-failure")].map((t) => t.textContent)).toEqual([
-      "Some settings on this device can't be used. bazhen.keyMap: not JSON. bazhen.fontFamily: empty.Settings",
+      "Some settings on this device can't be used. bazhen.keyMap: not JSON: line 1 needs a { to start with. bazhen.fontFamily: empty.Settings",
     ]);
   });
 

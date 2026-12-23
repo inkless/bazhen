@@ -34,15 +34,15 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const keyMap = use(KeyMapContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
-  const look = useRef({ kind, theme, keyMap });
+  const look = useRef({ kind, theme, keyMap, settings });
   const [state, setState] = useState(OPENING);
   const hasBar = useWantsKeyBar();
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
-    look.current = { kind, theme, keyMap };
+    look.current = { kind, theme, keyMap, settings };
     view.current?.look(look.current);
-  }, [kind, theme, keyMap]);
+  }, [kind, theme, keyMap, settings]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {
@@ -52,7 +52,6 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       generation,
       look: look.current,
       guardsClose,
-      settings,
     });
     view.current = now;
     const read = () => setState(now.state());
@@ -63,7 +62,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
       view.current = null;
       now.hide();
     };
-  }, [env, terminalId, generation, guardsClose, settings]);
+  }, [env, terminalId, generation, guardsClose]);
 
   const { status, grid, notice, follow, sight, ctrl } = state;
   const driven = drivenWords(status, grid);

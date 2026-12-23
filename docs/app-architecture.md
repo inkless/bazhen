@@ -327,8 +327,9 @@ narrowed by it.
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.
 It checks a value as loading does and stores nothing it can't use, leaves a stored one it can't use
-as it is until the person replaces it, and follows the device's other tabs. A terminal opens its
-stream again when its settings change, so they stay the same object until one of them does.
+as it is until the person replaces it, and follows the device's other tabs. An open terminal
+takes a new font, Option key or key map on the stream it has; one held off the page, where a font
+can't be measured, takes the font as it is shown again.
 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,

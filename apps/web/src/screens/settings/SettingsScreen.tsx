@@ -2,7 +2,7 @@ import "./settings.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SegmentedControl, type Segment } from "@bazhen/web-ui/SegmentedControl.tsx";
-import { type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
+import { type ChangeEvent, type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
 import {
   type DeviceStore,
   type SettingName,
@@ -30,6 +30,8 @@ const OPTION_KEY = [
   { id: UNSET, label: "Types characters" },
   { id: "true", label: "Sends Alt" },
 ] as const;
+
+const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /** What this device keeps for itself, each setting applied as it is chosen or saved. */
 export function SettingsScreen() {
@@ -59,7 +61,26 @@ export function SettingsScreen() {
             For the agents and shells you start, respawn or relaunch from this device. One that is
             running keeps its theme. By default a new one is dark.
           </Choice>
-          <FontField device={device} />
+          <TextField
+            device={device}
+            name="fontFamily"
+            label="Terminal font"
+            placeholder={'"Iosevka Term"'}
+          >
+            A font installed on this device, or a few with commas between them. The font Bazhen
+            comes with draws whatever yours lacks, so leave out <code>monospace</code>.
+          </TextField>
+          <TextField
+            device={device}
+            name="keyMap"
+            label="Terminal keys"
+            placeholder={KEYS_EXAMPLE}
+            rows={5}
+          >
+            What keys send in a terminal on this device, over the ones in keys.toml, as JSON:{" "}
+            <code>{KEYS_EXAMPLE}</code> has Shift+Enter send Esc and Enter. <code>null</code>{" "}
+            unbinds a key. The list of keyboard shortcuts shows every key that applies.
+          </TextField>
           {isApple(navigator.userAgent) && (
             <Choice device={device} name="optionIsMeta" label="Option key" items={OPTION_KEY}>
               In a terminal, Option can type the characters it puts on keys, or send Alt with the
@@ -113,17 +134,27 @@ function Choice({ device, name, label, items, children }: ChoiceProps) {
 
 const unusable = (why: string) => `What is stored can't be used, so the default applies: ${why}.`;
 
-/** The font terminals are drawn in, kept as typed until it is saved. */
-function FontField({ device }: { device: DeviceStore }) {
+interface TextFieldProps {
+  readonly device: DeviceStore;
+  readonly name: SettingName;
+  readonly label: string;
+  readonly placeholder: string;
+  /** The lines it shows, for text that may take several. */
+  readonly rows?: number;
+  readonly children: ReactNode;
+}
+
+/** A setting typed as text, kept as typed until it is saved. */
+function TextField({ device, name, label, placeholder, rows, children }: TextFieldProps) {
   const id = useId();
-  const { text, why } = useDeviceState(device).stored.fontFamily;
+  const { text, why } = useDeviceState(device).stored[name];
   /** What is typed and not saved, or null, which shows what is stored, as another tab changes it too. */
   const [draft, setDraft] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [done, setDone] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const useDefault = () => {
-    device.forget("fontFamily");
+    device.forget(name);
     setDraft(null);
     setRefusal(null);
     setDone("Using the default.");
@@ -135,7 +166,7 @@ function FontField({ device }: { device: DeviceStore }) {
       useDefault();
       return;
     }
-    const refused = device.save("fontFamily", typed);
+    const refused = device.save(name, typed);
     setRefusal(refused);
     if (refused === null) {
       setDraft(null);
@@ -148,32 +179,33 @@ function FontField({ device }: { device: DeviceStore }) {
   };
   const stored = draft === null && why !== null ? unusable(why) : null;
   const problem = refusal === null ? stored : `Not saved: ${refusal}.`;
+  const field = {
+    id: `${id}-text`,
+    value: draft ?? text ?? "",
+    placeholder,
+    "aria-invalid": problem !== null,
+    "aria-describedby": `${id}-help ${id}-why`,
+    autoCapitalize: "off",
+    autoCorrect: "off",
+    autoComplete: "off",
+    spellCheck: false,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setDraft(event.target.value);
+      setRefusal(null);
+      setDone("");
+    },
+  };
   return (
     <form className="settings-item" onSubmit={submit}>
       <h2>
-        <label htmlFor={`${id}-font`}>Terminal font</label>
+        <label htmlFor={field.id}>{label}</label>
       </h2>
-      <input
-        ref={input}
-        id={`${id}-font`}
-        value={draft ?? text ?? ""}
-        placeholder={'"Iosevka Term"'}
-        aria-invalid={problem !== null}
-        aria-describedby={`${id}-help ${id}-why`}
-        autoCapitalize="off"
-        autoCorrect="off"
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setRefusal(null);
-          setDone("");
-        }}
-      />
-      <p id={`${id}-help`}>
-        A font installed on this device, or a few with commas between them. The font Bazhen comes
-        with draws whatever yours lacks, so leave out <code>monospace</code>.
-      </p>
+      {rows === undefined ? (
+        <input ref={input} {...field} />
+      ) : (
+        <textarea ref={input} {...field} rows={rows} />
+      )}
+      <p id={`${id}-help`}>{children}</p>
       {problem !== null && (
         <p id={`${id}-why`} role="alert" className="settings-problem">
           {problem}

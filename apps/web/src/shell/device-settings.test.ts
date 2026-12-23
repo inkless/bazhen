@@ -61,7 +61,7 @@ describe("a device's settings", () => {
     ]).toEqual([
       "an empty name between its commas",
       '"blue" is not light or dark',
-      "not JSON",
+      "not JSON: line 1 needs a { to start with",
       '"blue" is not light or dark',
       '"yes" is not true or false',
       [["bazhen.fontFamily", "Iosevka"]],
@@ -106,6 +106,19 @@ describe("a device's settings", () => {
     ]);
   });
 
+  it("keeps the curly quotes it needn't make straight for the text to be used", () => {
+    const { store, items } = fakeDevice();
+    store.save("keyMap", "{“ctrl+j”: “it’s”}");
+    expect(items.get("bazhen.keyMap")).toBe('{"ctrl+j": "it’s"}');
+  });
+
+  it.each([
+    ["{“ctrl+j”: “x”", "not JSON: line 1 needs a comma or a } before what comes next"],
+    ['{"hyper+j": "say “hi”"}', 'unknown chord "hyper+j"'],
+  ])("says what is wrong with %s beside its curly quotes", (text, why) => {
+    expect(fakeDevice().store.save("keyMap", text)).toBe(why);
+  });
+
   it("applies a change the browser doesn't keep, and says it isn't kept", () => {
     const { store, root } = fakeDevice({}, { blocked: true });
     const before = store.current().isKept;
@@ -135,18 +148,6 @@ describe("a device's settings", () => {
       expect([stored.theme.text, root.dataset["theme"], isKept]).toEqual(["light", "light", true]);
     },
   );
-
-  it("keeps the terminals' settings the same object until one of them changes", () => {
-    const { store, otherTab } = fakeDevice({ "bazhen.optionIsMeta": "true" });
-    const terminal = () => store.current().settings.terminal;
-    const opened = terminal();
-    store.save("theme", "dark");
-    store.save("keyMap", '{"shift+enter": null}');
-    otherTab("bazhen.terminalTheme", "light");
-    const kept = terminal() === opened;
-    otherTab("bazhen.fontFamily", "Iosevka");
-    expect([kept, terminal() === opened]).toEqual([true, false]);
-  });
 
   it("follows another tab's change, and leaves its other settings alone", () => {
     const { store, items, otherTab } = fakeDevice({ "bazhen.fontFamily": "Menlo" });

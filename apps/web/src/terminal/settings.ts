@@ -1,4 +1,5 @@
 import { TuiTheme, parseJson } from "@bazhen/protocol/web";
+import { misplaced } from "./key-json.ts";
 import { type KeyChanges, NO_CHANGES, brief, parseKeyChanges } from "./keymap.ts";
 
 /** Where a device keeps its own terminal settings. */
@@ -104,7 +105,7 @@ function readFontFamily(stored: string): Read<string> {
 
 function readKeys(stored: string): Read<KeyChanges> {
   const json = parseJson(stored);
-  if (json === undefined) return { why: "not JSON" };
+  if (json === undefined) return { why: `not JSON: ${misplaced(stored) ?? "it can't be read"}` };
   const parsed = parseKeyChanges(json);
   return parsed.ok ? { value: parsed.changes } : { why: parsed.error };
 }
@@ -114,6 +115,14 @@ function readStartTheme(stored: string): Read<TuiTheme> {
   return parsed.success
     ? { value: parsed.data }
     : { why: `${JSON.stringify(brief(stored))} is not light or dark` };
+}
+
+const READERS = { keyMap: readKeys, fontFamily: readFontFamily, terminalTheme: readStartTheme };
+
+/** Why `stored` can't be used for the setting `name`, or null where it can. */
+export function whyUnusable(name: keyof typeof READERS, stored: string): string | null {
+  const found = READERS[name](stored);
+  return "why" in found ? found.why : null;
 }
 
 /** This device's settings from its `storage`. */

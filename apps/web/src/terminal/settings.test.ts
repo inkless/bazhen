@@ -44,7 +44,7 @@ describe("a device's terminal settings", () => {
   });
 
   it.each([
-    ["{shift+enter: 1}", "not JSON"],
+    ["{shift+enter: 1}", "not JSON: line 1 needs a key in double quotes"],
     ["null", "not an object of chord to text"],
     ["[]", "not an object of chord to text"],
     ['{"hyper+enter":"x"}', 'unknown chord "hyper+enter"'],
@@ -123,7 +123,7 @@ describe("a device's terminal settings", () => {
     });
     expect([terminal.optionIsMeta, problems]).toEqual([
       true,
-      ["bazhen.keyMap: not JSON", "bazhen.fontFamily: empty"],
+      ["bazhen.keyMap: not JSON: line 1 needs a { to start with", "bazhen.fontFamily: empty"],
     ]);
   });
 });

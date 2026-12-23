@@ -6,13 +6,14 @@ import {
   THEME_KEY,
   type ThemeHost,
 } from "@bazhen/web-ui/theme.ts";
+import { parseJson } from "@bazhen/protocol/web";
 import { createContext, use, useSyncExternalStore } from "react";
 import { brief } from "../terminal/keymap.ts";
 import {
   type DeviceSettings,
   SETTINGS_KEYS,
-  type TerminalSettings,
   loadSettings,
+  whyUnusable,
 } from "../terminal/settings.ts";
 
 /** Each setting a device keeps for itself, and the key it is stored under. */
@@ -65,13 +66,14 @@ const oneOf = (values: readonly string[], text: string) =>
 function whyNot(name: SettingName, text: string): string | null {
   if (name === "theme") return text === "system" ? null : oneOf(["light", "dark"], text);
   if (name === "optionIsMeta") return oneOf(["true", "false"], text);
-  const key = STORED_AS[name];
-  const { problems } = loadSettings({ read: (asked) => (asked === key ? text : null) });
-  return problems[0]?.slice(`${key}: `.length) ?? null;
+  return whyUnusable(name, text);
 }
 
-/** `text` with the curly quotes a phone may type made straight. */
-const straightened = (text: string) => text.replace(/[“”„]/gu, '"').replace(/[‘’‚]/gu, "'");
+/** `text`, then with the curly quotes a phone may type made straight: the double ones, then all. */
+function withStraightQuotes(text: string): readonly string[] {
+  const doubles = text.replace(/[“”„]/gu, '"');
+  return [text, doubles, doubles.replace(/[‘’‚]/gu, "'")];
+}
 
 /**
  * `storage`, but for what it doesn't keep: with site data blocked a write is dropped in silence, so
@@ -105,22 +107,13 @@ export const windowPage = (win: Window): Pick<ThemeHost, "root" | "events"> => (
 export function createDeviceStore({ storage, root, events }: DevicePage): DeviceStore {
   const wakes = new Set<() => void>();
   const held = heldOver(storage, () => change());
-  let last: { readonly texts: string; readonly terminal: TerminalSettings } | null = null;
-  /** `terminal`, or the equal one before it: an open terminal starts its stream again for another. */
-  const sameTerminal = (terminal: TerminalSettings): TerminalSettings => {
-    const { optionIsMeta, fontFamily } = SETTINGS_KEYS;
-    const texts = JSON.stringify([optionIsMeta, fontFamily].map((key) => held.read(key)));
-    if (last?.texts !== texts) last = { texts, terminal };
-    return last.terminal;
-  };
   const readAll = (): DeviceState => {
-    const settings = loadSettings(held);
     const setting = (name: SettingName): StoredSetting => {
       const text = held.read(STORED_AS[name]);
       return { text, why: text === null ? null : whyNot(name, text) };
     };
     return {
-      settings: { ...settings, terminal: sameTerminal(settings.terminal) },
+      settings: loadSettings(held),
       stored: {
         theme: setting("theme"),
         terminalTheme: setting("terminalTheme"),
@@ -150,15 +143,15 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
   return {
     current: () => state,
     save(name, text) {
-      const why = whyNot(name, text);
-      if (why === null) {
-        put(name, text);
+      const tries = withStraightQuotes(text);
+      const used = tries.find((each) => whyNot(name, each) === null);
+      if (used !== undefined) {
+        put(name, used);
         return null;
       }
-      const straight = straightened(text);
-      if (whyNot(name, straight) !== null) return why;
-      put(name, straight);
-      return null;
+      // Straight quotes could only break what is JSON as it was typed.
+      const isJson = parseJson(text) !== undefined;
+      return whyNot(name, isJson ? text : (tries.at(-1) ?? text));
     },
     forget: (name) => put(name, null),
     watch(wake) {

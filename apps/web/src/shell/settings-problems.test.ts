@@ -42,18 +42,12 @@ describe("the toast for stored settings that can't be used", () => {
 
   it("leads to Settings", () => {
     window.history.replaceState(null, "", "/tasks");
-    said(["a: not JSON"]);
+    said(["bazhen.keyMap: not JSON"]);
     const button = [...document.querySelectorAll("button")].find(
       (b) => b.textContent === "Settings",
     );
     act(() => button?.click());
     expect(window.location.pathname).toBe("/settings");
-  });
-
-  it("doesn't lead to Settings for the terminal keys alone, which aren't set there", () => {
-    expect(said(["bazhen.keyMap: not JSON"])).toEqual([
-      "Some settings on this device can't be used. bazhen.keyMap: not JSON.",
-    ]);
   });
 
   it("lists only what is left once one is fixed", () => {
