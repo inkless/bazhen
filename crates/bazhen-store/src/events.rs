@@ -1190,9 +1190,9 @@ mod tests {
         for sql in [LAST_EVENT, crate::agents::LAST_FAILURE] {
             let steps = plan(sql);
             assert!(
-                steps
-                    .iter()
-                    .any(|step| step.contains("INDEX events_entity")),
+                steps.iter().any(
+                    |step| step.contains("INDEX events_entity (entity_type=? AND entity_id=?)")
+                ),
                 "{sql}: {steps:?}"
             );
         }

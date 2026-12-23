@@ -111,15 +111,15 @@ struct AgentRow {
 }
 
 /// Each agent as the protocol has it, `{}` choosing which and in what order.
-const AGENT_ROWS: &str =
+pub(crate) const AGENT_ROWS: &str =
     "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
            a.launched_by, a.role, a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
            a.transcript, t.restart_protocol, n.text, n.about, n.at,
-           (SELECT ts FROM events WHERE id = (
+           CASE WHEN a.state = 'starting' THEN (SELECT ts FROM events WHERE id = (
               SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
                 AND type IN ('agent.launched', 'agent.respawn_requested',
-                             'agent.relaunch_requested'))),
+                             'agent.relaunch_requested'))) END,
            (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
            a.permission_mode
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
