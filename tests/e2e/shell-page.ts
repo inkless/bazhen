@@ -32,13 +32,16 @@ export async function closeOpenedShells(page: Page): Promise<void> {
   }
 }
 
+/** Has `closeOpenedShells` close the shell of `id`, which the page opened itself. */
+export const closeLater = (id: string) => void opened.push(id);
+
 /** Opens a shell over the API, standalone in a folder or an agent's, and answers its id. */
 export async function openShell(
   page: Page,
   where: { cwd: string } | { linkedAgentId: string },
 ): Promise<string> {
   const id = String(Reflect.get(await post(page, "/v1/shells", where), "terminalId"));
-  opened.push(id);
+  closeLater(id);
   return id;
 }
 

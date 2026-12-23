@@ -11,7 +11,16 @@ import {
   test,
   viewportTop,
 } from "./page.ts";
-import { closeOpenedShells, input, probe, PROMPT, run, shell, size } from "./shell-page.ts";
+import {
+  closeLater,
+  closeOpenedShells,
+  input,
+  probe,
+  PROMPT,
+  run,
+  shell,
+  size,
+} from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
 // The web app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
@@ -69,6 +78,47 @@ test("sends Enter, Shift+Enter and F6 from a shell's page to its program", async
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.press("F6");
   await expect.poll(() => program.received(since)).toBe(hex("\r\x1b\r\x1b[17~"));
+});
+
+test("sends the text a device bound to a chord, and leaves one it unbound to the terminal", async ({
+  page,
+}) => {
+  const keys = JSON.stringify({ "ctrl+enter": "bound", "shift+enter": null });
+  await page.addInitScript({
+    content: `localStorage.setItem("bazhen.keyMap", ${JSON.stringify(keys)});`,
+  });
+  const program = await probe(page);
+  const since = program.mark();
+  await page.keyboard.press("Control+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await expect.poll(() => program.received(since)).toBe(hex("bound\r"));
+});
+
+test("sends Esc and the letter for Option+letter on a Mac that asked for it", async ({ page }) => {
+  await page.addInitScript({
+    content: `Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+      localStorage.setItem("bazhen.optionIsMeta", "true");`,
+  });
+  const program = await probe(page);
+  const since = program.mark();
+  await page.keyboard.press("Alt+KeyB");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1bb"));
+});
+
+test("starts a new shell in the terminal theme the device chose, whatever the page's", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.addInitScript({ content: `localStorage.setItem("bazhen.terminalTheme", "light");` });
+  await page.goto(appPage());
+  await page
+    .getByRole("navigation", { name: "Rail" })
+    .getByRole("button", { name: "New shell" })
+    .click();
+  await expect(page).toHaveURL(/\/shells\/term_/);
+  closeLater(new URL(page.url()).pathname.replace("/shells/", ""));
+  await expect(page.locator(".terminal")).toHaveAttribute("data-terminal", "light");
 });
 
 test("the new app's keys work from a shell's terminal, and a chord the app doesn't bind reaches its program", async ({

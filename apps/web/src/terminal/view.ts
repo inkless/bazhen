@@ -1,11 +1,10 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import { terminalFont } from "@bazhen/web-ui/font.ts";
-import { isApple } from "@bazhen/web-ui/keys.ts";
 import type { GridSize, StreamEnv, StreamStatus } from "../client/terminal-stream.ts";
 import { FOLLOWING, type Follow } from "./follow.ts";
-import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./keymap.ts";
 import { type Recent, holdRecent } from "./recent.ts";
 import { type Session, openSession } from "./session.ts";
+import type { TerminalSettings } from "./settings.ts";
 import { type Sight, WHOLE } from "./sight.ts";
 import type { TerminalKind } from "./wheel.ts";
 
@@ -40,6 +39,7 @@ interface Shows {
   readonly look: Look;
   /** Whether a close of the page asks first while Ctrl is down in it. */
   readonly guardsClose: boolean;
+  readonly settings: TerminalSettings;
 }
 
 /**
@@ -65,7 +65,7 @@ interface Held extends TerminalView {
 
 function openView(
   env: StreamEnv,
-  { terminalId, look, guardsClose }: Omit<Shows, "generation">,
+  { terminalId, look, guardsClose, settings }: Omit<Shows, "generation">,
   gone: () => void,
 ): Held {
   const host = document.createElement("div");
@@ -94,7 +94,7 @@ function openView(
           terminalId,
           kind: () => now.kind,
           theme: now.theme,
-          keyMap: isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
+          settings,
           lateFont: inTime ? null : font.settled,
           guardsClose,
         },
@@ -153,7 +153,7 @@ const pools = new WeakMap<StreamEnv, Recent<Held>>();
 export function showTerminal(
   env: StreamEnv,
   parent: HTMLElement,
-  { terminalId, generation, look, guardsClose }: Shows,
+  { terminalId, generation, look, guardsClose, settings }: Shows,
 ): TerminalView {
   const recent = pools.get(env) ?? holdRecent<Held>(env);
   pools.set(env, recent);
@@ -161,7 +161,8 @@ export function showTerminal(
   // Its stream would follow the terminal to the program started in it since.
   recent.dropWhere((held) => held !== key && held.startsWith(`${terminalId}:`));
   const view =
-    recent.take(key) ?? openView(env, { terminalId, look, guardsClose }, () => recent.drop(key));
+    recent.take(key) ??
+    openView(env, { terminalId, look, guardsClose, settings }, () => recent.drop(key));
   view.look(look);
   view.show(parent);
   return {

@@ -1,4 +1,5 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import type { ReactNode } from "react";
 import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
@@ -25,7 +26,9 @@ import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
-import { GuardsCloseContext, StreamsContext } from "./terminal/streams.ts";
+import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./terminal/keymap.ts";
+import { loadSettings } from "./terminal/settings.ts";
+import { GuardsCloseContext, SettingsContext, StreamsContext } from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
 export interface App {
@@ -70,7 +73,7 @@ const SCREENS: Screens = {
  * The shell and what runs beside it, or the pairing form in their place while this browser is
  * unpaired, as every view and action is refused then. The address stays, so pairing shows its screen.
  */
-function PairedPage() {
+function PairedPage({ settingsProblems }: { settingsProblems: readonly string[] }) {
   const { link } = useConnection();
   if (link === "unpaired") return <PairBrowser />;
   return (
@@ -79,6 +82,7 @@ function PairedPage() {
       <Shell
         screens={SCREENS}
         startAgent={StartAgent}
+        settingsProblems={settingsProblems}
         rail={
           <>
             <RailFleet />
@@ -102,6 +106,10 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
+  const settings = loadSettings(
+    host.storage,
+    isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
+  );
   const stores: Stores = {
     client,
     views,
@@ -109,13 +117,16 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
+    startTheme: settings.startTheme,
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => (
     <HostContext value={host}>
       <StoresContext value={stores}>
         <StreamsContext value={streams}>
-          <GuardsCloseContext value={guardsClose}>{children}</GuardsCloseContext>
+          <GuardsCloseContext value={guardsClose}>
+            <SettingsContext value={settings.terminal}>{children}</SettingsContext>
+          </GuardsCloseContext>
         </StreamsContext>
       </StoresContext>
     </HostContext>
@@ -124,7 +135,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     Root,
     Page: () => (
       <Root>
-        <PairedPage />
+        <PairedPage settingsProblems={settings.problems} />
       </Root>
     ),
     dispose: () => {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, use } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.tsx";
@@ -7,8 +7,10 @@ import { useHost } from "./host/hooks.ts";
 import { fakeHost } from "./host/host.fixture.ts";
 import { type Host, browserHost } from "./host/host.ts";
 import { navigate } from "./shell/router.tsx";
+import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
+import { SettingsContext } from "./terminal/streams.ts";
 import { fakeStreams } from "./terminal/terminal.fixture.ts";
 
 const STREAMS = fakeStreams({ screen: "" });
@@ -62,6 +64,21 @@ describe("createApp", () => {
     expect(badges).toEqual([0]);
   });
 
+  it("hands its screens the settings this device stored", () => {
+    const { host, stored } = fakeHost();
+    stored.set("bazhen.fontFamily", "Iosevka").set("bazhen.terminalTheme", "light");
+    const app = createApp(fakeStores().client, host, STREAMS);
+    const seen: unknown[] = [];
+    const Reader = () => {
+      seen.push([use(SettingsContext).fontFamily, useStores().startTheme]);
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    act(() => root.render(createElement(app.Root, null, createElement(Reader))));
+    expect(seen).toEqual([['"Iosevka"', "light"]]);
+  });
+
   it("closes every view its screens opened when disposed", () => {
     const { fake, app } = start();
     app.dispose();
@@ -70,10 +87,11 @@ describe("createApp", () => {
 });
 
 /** The app's whole page at `path`, over a fake client and host, drawn into the document. */
-function openPage(path: string) {
+function openPage(path: string, stored: Record<string, string> = {}) {
   window.history.replaceState(null, "", path);
   const fake = fakeStores();
   const host = fakeHost();
+  for (const [key, value] of Object.entries(stored)) host.host.storage.write(key, value);
   const app = createApp(fake.stores.client, host.host, STREAMS);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -123,6 +141,14 @@ describe("the page", () => {
     const { sent } = openPage("/needs-you");
     act(() => navigate({ name: "settings" }));
     expect(opensOf(sent, "agents")).toEqual([{ live: 200, ended: 0 }]);
+  });
+
+  it("says once, in one toast that stays, which stored settings can't be used and why", () => {
+    openPage("/settings", { "bazhen.keyMap": "x", "bazhen.fontFamily": "" });
+    act(() => navigate({ name: "needs-you" }));
+    expect([...document.querySelectorAll(".toast-failure")].map((t) => t.textContent)).toEqual([
+      "Some settings on this device can't be used. bazhen.keyMap: not JSON. bazhen.fontFamily: empty.",
+    ]);
   });
 
   it("runs Needs you's signals once, across every move", () => {

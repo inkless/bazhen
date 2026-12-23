@@ -127,6 +127,7 @@ export function fakeStores(
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),
+    startTheme: null,
     log,
   };
 
