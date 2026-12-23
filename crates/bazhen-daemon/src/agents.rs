@@ -889,6 +889,11 @@ impl Agents {
         let project = project_of(req.project.as_ref(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
+        // A given prompt is the launch's instructions, so a request with one can't also ask for none.
+        debug_assert!(
+            given.is_none() || req.instructions.is_none(),
+            "a launch given its prompt names no instructions"
+        );
         // Written before the launch is recorded, so a write that fails records nothing.
         let prompt = match (&given, req.instructions) {
             (Some(given), _) => Composed::given(&given.prompt),

@@ -1295,11 +1295,21 @@ fn after_config_read(socket: &Value, server: &Server) -> Value {
     Value::Array(sent)
 }
 
+/// The recorded case whose resume the Rust adapter makes otherwise on purpose. The TypeScript daemon
+/// had no launch with no instructions, so its adapter sent a thread that lost its own nothing; the
+/// Rust adapter tells the thread they are gone.
+const TOLD_THEY_ARE_GONE: &str = "changed with no instructions";
+
+/// What a thread resumed with its instructions gone is told.
+const GONE: &str = "Your instructions have changed. The ones this thread was given earlier no \
+    longer apply, and none replace them.";
+
 #[test]
 fn launches_and_resumes_as_the_typescript_adapter_did() {
     let cases = fixture("starts.json");
     let cases = cases.as_array().unwrap();
     assert_eq!(cases.len(), 11);
+    let mut diverged = 0;
     for case in cases {
         let name = &case["name"];
         let starts = launch::Starts {
@@ -1329,7 +1339,18 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let resumed = codex.resume(&request, &session, Some(&server)).unwrap();
         let resumed = started(ready(resumed));
         let mut want = case["resume"].clone();
-        let requests = want.as_object_mut().unwrap().remove("requests").unwrap();
+        let mut requests = want.as_object_mut().unwrap().remove("requests").unwrap();
+        if name == TOLD_THEY_ARE_GONE {
+            requests.as_array_mut().unwrap().push(json!({
+                "method": "thread/inject_items",
+                "params": { "threadId": THREAD, "items": [{
+                    "type": "message",
+                    "role": "developer",
+                    "content": [{ "type": "input_text", "text": GONE }],
+                }] },
+            }));
+            diverged += 1;
+        }
         assert_eq!(
             after_config_read(&case["socket"], &server),
             requests,
@@ -1337,6 +1358,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         );
         assert_eq!(resumed, want, "{name} resume");
     }
+    assert_eq!(diverged, 1);
 }
 
 /// A `config/read` answer whose policy is `policy`, each of whose `paths` came from a layer of kind
@@ -2485,6 +2507,33 @@ fn a_thread_given_no_instructions_is_told_only_whose_it_is() {
         bound_with(&server),
         "This thread belongs to an agent that Bazhen runs."
     );
+}
+
+#[test]
+fn a_thread_resumed_with_its_instructions_gone_is_told_they_no_longer_apply() {
+    let request = LaunchRequest {
+        agent: Some(agent()),
+        instructions: None,
+        instructions_changed: true,
+        ..launch_request(&json!({}))
+    };
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: THREAD.to_owned(),
+    };
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    ready(codex.resume(&request, &session, Some(&server)).unwrap()).unwrap();
+    let injected: Vec<_> = server
+        .sent()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["method"] == "thread/inject_items")
+        .map(|m| m["params"]["items"][0]["content"][0]["text"].clone())
+        .collect();
+    assert_eq!(injected, [GONE]);
 }
 
 #[test]

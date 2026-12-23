@@ -486,6 +486,13 @@ it in its thread's first item. An edit to the role's file reaches the agent at i
 until then the state snapshot marks its prompt changed. Given a role it wasn't launched in, an
 agent's brief carries that role's prompt the first time.
 
+A launch request outside a role may name `instructions: "none"`, and the agent then starts with none
+of Bazhen's instructions, at its launch and at each restart. A launch in a role refuses it. Such an
+agent keeps Bazhen's hooks, its permission to run `bazhen` commands and, on Codex, the `bazhen`
+tools; its Codex thread still opens with one line saying that it belongs to an agent Bazhen runs. A
+blank `fleet.md` or `role.md` does the same for the agents it words: their harness is handed no
+instructions, rather than empty ones.
+
 The human assigns any role. As shipped, a lead gives work to workers, reviewers or other leads,
 and a worker or reviewer to no one; a worker holds one task at a time. A task has one lead, so a
 lead hands another lead a part of its task, as a subtask, with `tasks delegate`. `coordinator` is
