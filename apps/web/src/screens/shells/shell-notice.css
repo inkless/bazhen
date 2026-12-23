@@ -4,7 +4,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
+  padding-block: var(--space-8);
+  padding-inline: calc(var(--space-12) + var(--edge-left)) calc(var(--space-12) + var(--edge-right));
   background: var(--color-terminal-head);
   color: var(--color-terminal-muted);
   font: var(--typography-body-sm);

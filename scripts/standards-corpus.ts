@@ -62,6 +62,7 @@ export const FAMILIES: Readonly<Record<string, Family>> = {
   },
   suppressions: { run: check.suppressionFailures, params: [FILE, TEXT] },
   "font-weights": { run: check.fontWeightFailures, params: [FILE, TEXT] },
+  "safe-area": { run: check.safeAreaFailures, params: [FILE, TEXT] },
 };
 
 /** The arguments `family` takes for case `c`; throws on what the case can't give. */

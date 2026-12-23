@@ -8,9 +8,17 @@
   box-sizing: border-box;
   display: grid;
   overflow-y: auto;
-  padding: var(--space-24) var(--space-16);
+  padding: max(var(--space-24), var(--edge-top)) max(var(--space-16), var(--edge-right))
+    max(var(--space-24), var(--edge-bottom)) max(var(--space-16), var(--edge-left));
   background: var(--color-bg);
   color: var(--color-text);
+}
+
+.pairing > * {
+  --edge-top: 0px;
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
 }
 
 /* Auto margins centre it, and give way where it is taller than the page. */

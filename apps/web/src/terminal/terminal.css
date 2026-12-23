@@ -2,15 +2,33 @@
 :root {
   --terminal-well-least: 6rem;
   --terminal-status-height: calc(30px + var(--stroke-hairline));
-  --key-bar-inset: env(safe-area-inset-bottom, 0px);
-  --key-bar-height: calc(
-    var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline) + var(--key-bar-inset)
-  );
+  --key-bar-height: calc(var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline));
 }
 
-/* The keyboard covers the home indicator. */
-:root[data-keyboard] {
-  --key-bar-inset: 0px;
+/* The innermost of a terminal's surfaces clears the screen's foot, so that a terminal does it in the
+   ground of its last row. Each row clears the sides itself, its own ground reaching them. */
+[data-terminal]:not(:has([data-terminal])) {
+  box-sizing: border-box;
+  padding-block-end: var(--edge-bottom);
+}
+
+[data-terminal]:not(:has([data-terminal])) > * {
+  --edge-bottom: 0px;
+}
+
+/* A row's named close button is placed from the row's edge, not within its padding. */
+:is(
+    .terminal-head,
+    .tab-bar,
+    .shell-notice,
+    .terminal-status,
+    .key-bar,
+    .agent-well-body,
+    .dock-empty
+  )
+  > :not(.tab-close-named) {
+  --edge-right: 0px;
+  --edge-left: 0px;
 }
 
 .terminal {
@@ -21,6 +39,11 @@
   min-height: 0;
 }
 
+/* Not xterm.js's own element, which has the class too. */
+.terminal[data-terminal] {
+  background: var(--color-terminal-head);
+}
+
 .terminal-well {
   position: relative;
   display: flex;
@@ -28,11 +51,13 @@
   flex-direction: column;
   min-height: var(--terminal-well-least);
   overflow: hidden;
+  background: var(--color-terminal-bg);
 }
 
 .terminal-host {
   flex: 1;
   min-height: 0;
+  margin-inline: var(--edge-left) var(--edge-right);
   overflow: auto;
   /* Bars would take room from the grid as it is fitted; a wheel or a swipe pans it. */
   scrollbar-width: none;
@@ -96,10 +121,10 @@
 [data-terminal] .terminal-words {
   position: absolute;
   top: var(--space-12);
-  right: var(--space-12);
-  left: var(--space-12);
+  right: calc(var(--space-12) + var(--edge-right));
+  left: calc(var(--space-12) + var(--edge-left));
   width: fit-content;
-  max-width: calc(100% - 2 * var(--space-12));
+  max-width: calc(100% - 2 * var(--space-12) - var(--edge-left) - var(--edge-right));
   margin: 0 auto;
   padding: var(--space-6) var(--space-12);
   border: var(--stroke-hairline) solid var(--color-terminal-line);
@@ -119,7 +144,7 @@
 
 [data-terminal] .terminal-live {
   position: absolute;
-  right: var(--space-16);
+  right: calc(var(--space-16) + var(--edge-right));
   bottom: var(--space-14);
 }
 
@@ -138,7 +163,7 @@
   align-items: center;
   box-sizing: border-box;
   height: var(--terminal-status-height);
-  padding: 0 var(--space-14);
+  padding: 0 calc(var(--space-14) + var(--edge-right)) 0 calc(var(--space-14) + var(--edge-left));
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
   color: var(--color-terminal-muted);
@@ -195,7 +220,7 @@
   flex: none;
   box-sizing: border-box;
   min-height: var(--key-bar-height);
-  padding: 0 env(safe-area-inset-right) var(--key-bar-inset) env(safe-area-inset-left);
+  padding: 0 var(--edge-right) 0 var(--edge-left);
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
 }

@@ -611,8 +611,20 @@ below the fold. So:
   from focus alone: a terminal losing focus as the keyboard closes would otherwise bring the
   chrome back while the app is still short, and the program would be resized twice. The key bar's
   Close keyboard does that where Safari's own accessory bar may not show.
-- The viewport meta has `viewport-fit=cover`, so the app pads itself clear of the notch and the
-  home indicator with `env(safe-area-inset-*)`.
+- The viewport meta has `viewport-fit=cover`, so the app is drawn under the notch, the corners and
+  the home indicator. No words or controls sit there, and grounds still reach the screen's edge.
+  How far in each edge reaches is `--edge-top`, `--edge-right`, `--edge-bottom` and `--edge-left`
+  (`ui.css`), the only reading of `env(safe-area-inset-*)`, which the standards check holds the web
+  to. With the soft keyboard up `--edge-bottom` is 0, as the keyboard covers the home indicator.
+- The edges are inherited, so none is counted twice: a box that pads by an edge sets it to 0 for
+  its children, and boxes that share a row or a column set to 0 the edges they don't touch. A
+  region adds the edge to its own padding; what floats takes the larger of its gap and the edge.
+- The shell's regions clear the edges, so a screen does nothing for them. A screen with a terminal
+  is the exception: any `[data-terminal]` in the centre turns the centre's own padding off, so the
+  terminal's colours reach the edge and its rows pad instead, always outside `.terminal-host`'s
+  box, whose size is the program's. So a terminal fills its screen. A small one set among other
+  content would leave that content under a notch, and needs a rule of its own first. A menu, popover or tooltip isn't kept clear yet, as the app draws none:
+  the first screen to use one bounds it by the edges.
 
 ## Responsiveness
 

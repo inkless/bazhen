@@ -1,8 +1,9 @@
 /* What G waits for, over the bottom of the page. */
 .page-keys {
   position: fixed;
-  inset-block-end: var(--space-20);
-  inset-inline: var(--space-12);
+  bottom: max(var(--space-20), var(--edge-bottom));
+  right: max(var(--space-12), var(--edge-right));
+  left: max(var(--space-12), var(--edge-left));
   z-index: var(--z-toast);
   display: flex;
   justify-content: center;

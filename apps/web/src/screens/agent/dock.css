@@ -22,7 +22,8 @@
 }
 
 /* The least height of the agent's terminal and of its dock, whose bar takes two lines where it is
-   narrow. A line is as tall as its buttons or tabs, or as their text where that is larger. */
+   narrow and which is at the screen's foot. A line is as tall as its buttons or tabs, or as their
+   text where that is larger. */
 .agent-room {
   --key-bar-least: 0px;
   --terminal-least: calc(
@@ -36,11 +37,11 @@
         var(--terminal-tab-bar-least),
         max(var(--dock-buttons), var(--dock-tabs)) + var(--stroke-hairline)
       ) +
-      var(--stroke-hairline) + var(--terminal-least)
+      var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
   );
   --narrow-dock-least: calc(
     2 * var(--space-6) + var(--dock-tabs) + var(--space-4) + var(--dock-buttons) + 2 *
-      var(--stroke-hairline) + var(--terminal-least)
+      var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
   );
   display: flex;
   flex: 1;
@@ -76,6 +77,11 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: var(--agent-least);
+}
+
+/* Its dock is under it, at the screen's foot. */
+.docked-room-main:not(:last-child) {
+  --edge-bottom: 0px;
 }
 
 .dock[data-terminal] {
@@ -124,6 +130,15 @@
 
   .docked-room-panes[data-position="right"] > .docked-room-main {
     min-inline-size: 260px;
+  }
+
+  .docked-room-panes[data-position="right"] > .docked-room-main:not(:last-child) {
+    --edge-right: 0px;
+    --edge-bottom: inherit;
+  }
+
+  .docked-room-panes[data-position="right"] > .dock {
+    --edge-left: 0px;
   }
 
   .docked-room-panes[data-position="right"] > .dock[data-terminal] {
@@ -176,7 +191,7 @@
   flex: none;
   box-sizing: border-box;
   min-block-size: var(--terminal-tab-bar-least);
-  padding-inline: var(--space-8);
+  padding-inline: calc(var(--space-8) + var(--edge-left)) calc(var(--space-8) + var(--edge-right));
   border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
   color: var(--color-terminal-muted);
@@ -198,7 +213,7 @@
 }
 
 [data-terminal] .tab-close-named {
-  inset-inline-start: var(--space-8);
+  inset-inline-start: calc(var(--space-8) + var(--edge-left));
   background: var(--color-terminal-head);
 }
 
@@ -269,7 +284,8 @@
 
 [data-terminal] .dock-empty {
   margin: 0;
-  padding: var(--space-12) 14px;
+  padding-block: var(--space-12);
+  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
   color: var(--color-terminal-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
