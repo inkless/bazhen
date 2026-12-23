@@ -118,7 +118,7 @@ test("starts a new shell in the terminal theme the device chose, whatever the pa
     .click();
   await expect(page).toHaveURL(/\/shells\/term_/);
   closeLater(new URL(page.url()).pathname.replace("/shells/", ""));
-  await expect(page.locator(".terminal")).toHaveAttribute("data-terminal", "light");
+  await expect(page.locator("section.terminal")).toHaveAttribute("data-terminal", "light");
 });
 
 test("the new app's keys work from a shell's terminal, and a chord the app doesn't bind reaches its program", async ({
