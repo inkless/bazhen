@@ -23,6 +23,7 @@ import {
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -97,11 +98,13 @@ function aboutOf(error: unknown, launch: AgentLaunch): About {
 }
 
 /**
- * Asks for the launch, one at a time, and opens the new agent's page. `onGone` is called when it is
- * refused as what it names has gone, and it names a conversation.
+ * Asks for the launch, one at a time, at the room the page last had for a terminal, and opens the
+ * new agent's page. `onGone` is called when it is refused as what it names has gone, and it names a
+ * conversation.
  */
 function useStart(onStarted: Starting["onStarted"], onGone: () => void) {
   const actions = useLaunchActions();
+  const lastRoom = useLastRoom();
   const { show } = useToast();
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
@@ -117,10 +120,11 @@ function useStart(onStarted: Starting["onStarted"], onGone: () => void) {
     setPending(true);
     setRefused(null);
     const go = navigateFromHere();
+    // Without its size, so a try again from a window resized since is the same launch.
     const asked = JSON.stringify(launch);
     const key = unsettled.current?.asked === asked ? unsettled.current.key : actions.newKey();
     unsettled.current = { asked, key };
-    actions.launch(launch, key).then(
+    actions.launch({ ...launch, ...lastRoom() }, key).then(
       (id) => {
         onStarted(() => go({ name: "agent", id }));
         void announce(id, launch.name);

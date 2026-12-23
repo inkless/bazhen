@@ -366,7 +366,7 @@ interactive view to open it sizes it, before its screen is drawn. That view goes
 it is open and shown, until any view drives: a page measures again as its font arrives. The holder
 remembers that a size was set (`sized`), so no later view does this, across the daemon's restarts
 too.
-A shell the page opens starts at the room the page last had for a terminal
+A shell or an agent the page starts gets the room the page last had for a terminal
 (`terminal/last-room.ts`), so its program first draws at about the size it will have. That is a
 guess and not a sizing: the first open still corrects it. With no terminal shown yet the page sends
 none, and the daemon starts it at 120x40.
