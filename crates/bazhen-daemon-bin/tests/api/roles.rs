@@ -49,10 +49,8 @@ fn is_refused_a_role_that_needs_a_project_in_none_and_launched_in_its_folders() 
     let lead = daemon.launch_agent_with(json!({ "idempotencyKey": "lead", "role": "lead" }))?;
     let shown = daemon.shown_agent(&lead.agent_id.to_string())?;
     let folder = daemon.work().rsplit('/').next().map(str::to_owned);
-    assert_eq!(
-        (refused.status, refused.error()?.error, none_started),
-        (409, ErrorCode::NeedUnmet, true)
-    );
+    assert_eq!((refused.status, none_started), (409, true));
+    assert_eq!(refused.error()?.error, ErrorCode::NeedUnmet);
     assert_eq!(
         (shown.role, Some(shown.project)),
         (Role::parse("lead"), folder)
