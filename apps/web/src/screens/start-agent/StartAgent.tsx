@@ -21,6 +21,7 @@ import {
   useLaunchActions,
   useRoles,
 } from "../../subjects/launch.ts";
+import { useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
@@ -28,6 +29,7 @@ import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
 import { type ProjectChoice, ProjectField } from "./ProjectField.tsx";
 import "./start-agent.css";
@@ -61,6 +63,12 @@ function droppedMode(harness: HarnessId, picked: PermissionMode | null): string 
   const words = other && modeName(other.id, picked);
   return `${harnessName(harness)} has no “${words}”, so its permissions are Default.`;
 }
+
+/** Says that the model picked for `of` is dropped, as `harness` has models of its own. */
+const droppedModel = (harness: HarnessId, picked: PickedModel | null) =>
+  picked === null || picked.of === harness
+    ? null
+    : `${picked.model.name} is ${harnessName(picked.of)}'s, so the model is Default.`;
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
 export function StartAgent({ isOpen, onOpenChange, onStarted }: Starting) {
@@ -355,15 +363,20 @@ function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
   );
 }
 
+/** A model picked, and the harness it is one of. */
+interface PickedModel {
+  readonly of: HarnessId;
+  readonly model: HarnessModel;
+}
+
 function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [directory, setDirectory] = useState("");
   const [harness, setHarness] = useState<HarnessId>("claude-code");
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
-  const [pickedModel, setPickedModel] = useState<{ of: HarnessId; model: HarnessModel } | null>(
-    null,
-  );
+  const models = useModelLists();
+  const [pickedModel, setPickedModel] = useState<PickedModel | null>(null);
   /** Each harness has models of its own, so one picked holds for its own alone. */
   const model = pickedModel?.of === harness ? pickedModel.model : null;
   /** The conversation picked to go on from, and what lists it. */
@@ -430,7 +443,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     name.trim() || defaultName,
     harnessName(harness),
     role?.title,
-    model === null ? null : `model: ${model.name}`,
+    model === null ? null : `model: ${modelLabel(model, models.of(harness))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
     cwd || "no directory yet",
@@ -452,7 +465,11 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           <div className="start-agent-foot">
             <p className="start-agent-summary">{summary.filter(Boolean).join(" · ")}</p>
             <p className="start-agent-wait" role="status">
-              {pending ? waitOf(projects, harness) : droppedMode(harness, pickedMode)}
+              {pending
+                ? waitOf(projects, harness)
+                : [droppedMode(harness, pickedMode), droppedModel(harness, pickedModel)]
+                    .filter(Boolean)
+                    .join(" ")}
             </p>
           </div>
           <Button
@@ -557,6 +574,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         <Problem id={`${id}-name`} why={nameWrong} />
         <MoreField
           harness={harness}
+          models={models}
           model={model}
           mode={mode}
           cwd={cwd}

@@ -306,6 +306,12 @@ const listing =
   (path: string) =>
     path.includes("/sessions?") ? { sessions: lists.shift() } : noAnswer();
 const pastOf = () => ({ sessions: [PAST], models: MODELS });
+/** How many times a harness's models were read. */
+const modelReads = (fake: ReturnType<typeof open>["fake"]) =>
+  fake.sent.filter((s) => s.type === "get" && s.path.endsWith("/models")).length;
+/** Answers each read of the models with the next of `lists`, and nothing else. */
+const failingFirst = (lists: unknown[]) => (path: string) =>
+  path.endsWith("/models") ? lists.shift() : noAnswer();
 const pickModel = (id: string) =>
   act(() => {
     const select = document.querySelector("select");
@@ -762,17 +768,40 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("starts on the model picked, which it names", async () => {
-    const { launches } = open(() => STARTED, pastOf);
+  it("starts on the model picked, folded or not, in a role or in none", async () => {
+    const { launches, fake } = open(() => refused("unavailable", "busy"), pastOf);
     type("Directory", "~/src/lark");
     await press("More");
     pickModel("opus");
+    await press("Fewer options");
     const said = summary();
     await press("Start");
-    expect([said, launches().map((l) => l.body)]).toEqual([
+    pickRole("worker");
+    await press("More");
+    const shown = document.querySelector("select")?.value;
+    await press("Start");
+    expect([said, shown, launches().map((l) => [l.path, l.body])]).toEqual([
       expect.stringContaining("Plain · model: Opus ·"),
-      [expect.objectContaining({ model: "opus" })],
+      "opus",
+      [
+        ["/v1/agents", expect.objectContaining({ model: "opus" })],
+        ["/v1/roles/worker/agents", expect.objectContaining({ model: "opus" })],
+      ],
     ]);
+    expect(modelReads(fake)).toBe(1);
+  });
+
+  it("asks for the models again once a list has failed, when asked to", async () => {
+    const lists = [refused("unavailable", "it exited with 1"), { models: MODELS }];
+    open(() => STARTED, failingFirst(lists));
+    await press("More");
+    const before = document.querySelectorAll("option").length;
+    await press("Ask for its models again");
+    expect([
+      before,
+      document.querySelectorAll("option").length,
+      document.activeElement?.tagName,
+    ]).toEqual([1, 2, "SELECT"]);
   });
 
   it("gives a start on another model a key of its own", async () => {
@@ -785,16 +814,16 @@ describe("StartAgent", () => {
     expect(new Set(launches().map((l) => l.key)).size).toBe(2);
   });
 
-  it("starts another harness on its own model, and not on the one picked", async () => {
+  it("says that another harness lacks the model picked, and starts on its default", async () => {
     const { launches } = open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     await press("More");
     pickModel("opus");
     pickHarness("codex");
-    const said = summary();
+    const said = [summary(), notice()];
     await press("Start");
     expect([said, launches().map((l) => "model" in l.body)]).toEqual([
-      expect.not.stringContaining("model"),
+      [expect.not.stringContaining("model"), "Opus is Claude Code's, so the model is Default."],
       [false],
     ]);
   });

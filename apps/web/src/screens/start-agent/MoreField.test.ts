@@ -3,10 +3,13 @@ import { type HarnessId, LaunchAgentRequest, type PermissionMode } from "@bazhen
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ModelLists } from "../../subjects/models.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { type FolderStatus, MoreField } from "./MoreField.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const UNREAD: ModelLists = { of: () => ({ status: "reading" }), ask: () => undefined };
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -28,6 +31,7 @@ function pressEach(harness: HarnessId) {
       createElement(MoreField, {
         harness,
         mode,
+        models: UNREAD,
         model: null,
         onModel: () => undefined,
         cwd: "",
@@ -96,6 +100,7 @@ async function conversationIn(
   const field = createElement(MoreField, {
     harness: "claude-code",
     mode: null,
+    models: UNREAD,
     model: null,
     onModel: () => undefined,
     cwd,

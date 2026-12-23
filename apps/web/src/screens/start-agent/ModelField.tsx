@@ -1,33 +1,62 @@
 import type { HarnessId, HarnessModel } from "@bazhen/protocol/web";
-import { useId } from "react";
-import { type OfferedModels, useModels } from "../../subjects/models.ts";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { useEffect, useId, useRef } from "react";
+import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
 import { harnessName } from "../agent/agent.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 
-/** What there is to say of the model chosen, and of the list it is chosen from. */
-function wordsOf(harness: HarnessId, model: HarnessModel | null, found: OfferedModels): string {
-  if (model !== null) return model.description ?? "";
-  const byDefault = `Default is the model that ${harnessName(harness)}'s own settings pick.`;
-  if (found.status === "reading") return `${byDefault} Asking it for the others…`;
-  if (found.status === "failed") {
-    return `${byDefault} Couldn't read the others: ${failureOf(found.error)}`;
+/** The models of `found`, none until they are read. */
+const modelsOf = (found: OfferedModels) => (found.status === "ready" ? found.models : []);
+
+/** The words for `model` among those of `found`: its name, and its id if another has that name. */
+export function modelLabel(model: HarnessModel, found: OfferedModels): string {
+  const isShared = modelsOf(found).some(({ id, name }) => name === model.name && id !== model.id);
+  return isShared ? `${model.name} (${model.id})` : model.name;
+}
+
+/** What the model chosen is. A harness may keep to the model of a conversation it goes on from. */
+function choiceWords({ harness, model, isContinued }: ModelFieldProps): string {
+  // Ended as a sentence, as another may follow it.
+  if (model !== null) return (model.description ?? "").replace(/[^.!?]$/, "$&.");
+  const name = harnessName(harness);
+  return isContinued
+    ? `Default leaves the model to ${name}, which may keep the conversation's own.`
+    : `Default is the model that ${name}'s own settings pick.`;
+}
+
+/** What there is to say of the list, whatever is chosen; nothing when it is as it should be. */
+function listWords({ harness, model }: ModelFieldProps, found: OfferedModels): string {
+  const name = harnessName(harness);
+  if (found.status === "reading") return `Asking ${name} for its models…`;
+  if (found.status === "failed") return `Couldn't read its models: ${failureOf(found.error)}`;
+  if (model !== null && !found.models.some(({ id }) => id === model.id)) {
+    return `${name} doesn't list ${model.name} now.`;
   }
-  return byDefault;
+  return found.models.length === 0 ? `${name} offered no models.` : "";
 }
 
 export interface ModelFieldProps {
   readonly harness: HarnessId;
-  /** The model chosen, or null to name none, which leaves it to the harness's settings. */
+  readonly models: ModelLists;
+  /** The model chosen, or null to name none, which leaves it to the harness. */
   readonly model: HarnessModel | null;
+  /** Whether the agent goes on from a past conversation. */
+  readonly isContinued: boolean;
   readonly isDisabled: boolean;
   readonly onModel: (model: HarnessModel | null) => void;
 }
 
 /** The model to start on, among those the harness offers, which it is asked for as this is drawn. */
-export function ModelField({ harness, model, isDisabled, onModel }: ModelFieldProps) {
+export function ModelField(props: ModelFieldProps) {
+  const { harness, models, model, isDisabled, onModel } = props;
   const id = useId();
-  const found = useModels(harness);
-  const listed = found.status === "ready" ? found.models : [];
+  const select = useRef<HTMLSelectElement>(null);
+  const { ask } = models;
+  useEffect(() => {
+    ask(harness);
+  }, [ask, harness]);
+  const found = models.of(harness);
+  const listed = modelsOf(found);
   // The one chosen is offered whatever the list says, so what shows is what a start asks for.
   const isListed = model === null || listed.some((one) => one.id === model.id);
   const offered = isListed ? listed : [model, ...listed];
@@ -36,6 +65,7 @@ export function ModelField({ harness, model, isDisabled, onModel }: ModelFieldPr
       <label className="start-agent-field">
         <span className="start-agent-label">Model</span>
         <select
+          ref={select}
           value={model?.id ?? ""}
           disabled={isDisabled}
           aria-describedby={id}
@@ -46,14 +76,27 @@ export function ModelField({ harness, model, isDisabled, onModel }: ModelFieldPr
           <option value="">Default</option>
           {offered.map((one) => (
             <option key={one.id} value={one.id}>
-              {one.name}
+              {modelLabel(one, found)}
             </option>
           ))}
         </select>
       </label>
       <p id={id} role="status" className="start-agent-hint">
-        {wordsOf(harness, model, found)}
+        {[choiceWords(props), listWords(props, found)].filter(Boolean).join(" ")}
       </p>
+      {found.status === "failed" && (
+        <Button
+          size="sm"
+          isDisabled={isDisabled}
+          onPress={() => {
+            // The button goes as the harness is asked, so focus goes to what it asks for.
+            select.current?.focus();
+            ask(harness);
+          }}
+        >
+          Ask for its models again
+        </Button>
+      )}
     </div>
   );
 }

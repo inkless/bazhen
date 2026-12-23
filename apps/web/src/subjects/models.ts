@@ -1,32 +1,45 @@
 import { type HarnessId, type HarnessModel, HarnessModelsResponse } from "@bazhen/protocol/web";
-import { useEffect, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 
-/** The models a harness offers now, or why it can't be asked. */
+/** The models a harness offers, or why it can't be asked. */
 export type OfferedModels =
   | { readonly status: "reading" }
   | { readonly status: "ready"; readonly models: readonly HarnessModel[] }
   | { readonly status: "failed"; readonly error: unknown };
 
-/**
- * The models `harness` offers, asked of it as this is first drawn and on each change of harness.
- * The daemon asks the harness itself each time, which can take seconds.
- */
-export function useModels(harness: HarnessId): OfferedModels {
+/** The models of each harness asked for, kept for as long as what uses this is drawn. */
+export interface ModelLists {
+  /** What `harness` answered; still to come for one that hasn't been asked. */
+  readonly of: (harness: HarnessId) => OfferedModels;
+  /**
+   * Asks `harness` for its models, unless it has answered or is being asked: the daemon runs or
+   * calls the harness itself each time, which can take seconds. One that failed is asked again.
+   */
+  readonly ask: (harness: HarnessId) => void;
+}
+
+const READING: OfferedModels = { status: "reading" };
+
+export function useModelLists(): ModelLists {
   const { client } = useStores();
-  const [answer, setAnswer] = useState<{ of: HarnessId; found: OfferedModels } | null>(null);
-  useEffect(() => {
-    let current = true;
-    const land = (found: OfferedModels) => {
-      if (current) setAnswer({ of: harness, found });
-    };
-    client.get(`/v1/harnesses/${harness}/models`, HarnessModelsResponse).then(
-      ({ models }) => land({ status: "ready", models }),
-      (error: unknown) => land({ status: "failed", error }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [client, harness]);
-  return answer?.of === harness ? answer.found : { status: "reading" };
+  const [lists, setLists] = useState<Partial<Record<HarnessId, OfferedModels>>>({});
+  const asked = useRef(new Set<HarnessId>());
+  const ask = useCallback(
+    (harness: HarnessId) => {
+      if (asked.current.has(harness)) return;
+      asked.current.add(harness);
+      const land = (found: OfferedModels) => setLists((now) => ({ ...now, [harness]: found }));
+      land(READING);
+      client.get(`/v1/harnesses/${harness}/models`, HarnessModelsResponse).then(
+        ({ models }) => land({ status: "ready", models }),
+        (error: unknown) => {
+          asked.current.delete(harness);
+          land({ status: "failed", error });
+        },
+      );
+    },
+    [client],
+  );
+  return useMemo(() => ({ of: (harness) => lists[harness] ?? READING, ask }), [lists, ask]);
 }
