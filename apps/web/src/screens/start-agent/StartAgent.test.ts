@@ -6,7 +6,6 @@ import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
-import { shellBody, shellsBody, wireShell } from "../shells/shells.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
 const { mount, unmount } = mounted();
@@ -14,6 +13,7 @@ afterEach(() => {
   unmount();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const ID = wireId("agent", 4);
@@ -121,14 +121,6 @@ const wrong = (label: string) => {
 };
 const dialogs = () => document.querySelectorAll("[role=dialog]").length;
 
-/** Shell `n`, opened in `cwd` after those of a lower number, and agent `agent`'s if one is given. */
-const at = (n: number, cwd: string, agent?: number) =>
-  wireShell(n, {
-    cwd,
-    openedAt: `2026-12-20T10:0${n}:00Z`,
-    linkedAgentId: agent === undefined ? null : wireId("agent", agent),
-  });
-
 /** Answers the fleet's view with the live agents of `groups`. */
 function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
   const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
@@ -157,9 +149,16 @@ const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')
 /** What the agent whose view is at `path` says of its project, each agent in a folder of its own. */
 const cardAt = (project: string) => (path: string) => card(project, `/src/${path.slice(-1)}`);
 
-const card = (project: string, cwd = "/src/lark") => ({
+const card = (project: string, cwd = "/src/lark", lastStartedAt?: string) => ({
   at: 1,
-  body: { fields: {}, lists: { agent: [wireCard({ project, cwd })] } },
+  body: {
+    fields: {},
+    lists: {
+      agent: [
+        wireCard({ project, cwd, ...(lastStartedAt === undefined ? {} : { lastStartedAt }) }),
+      ],
+    },
+  },
 });
 
 const projectRows = () => [
@@ -223,43 +222,30 @@ function layRoles(height: number) {
   };
 }
 
-/** Answers the shells view with `rows`. */
-function list(fake: ReturnType<typeof open>["fake"], ...rows: ReturnType<typeof at>[]) {
-  const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "shells");
-  for (const { sub } of asked) act(() => fake.view(sub, shellsBody(rows)));
+/** Answers the view of the folders used last with `folders`, the latest first. */
+function used(fake: ReturnType<typeof open>["fake"], ...folders: string[]) {
+  const rows = folders.map((folder, i) => ({
+    id: `dir_${i}`,
+    folder,
+    usedAt: "2026-12-20T10:00:00Z",
+  }));
+  const fields = { folderCount: rows.length, tooLongCount: 0 };
+  const asked = fake.sent
+    .filter((s) => s.type === "open")
+    .filter((s) => s.view === "recent_folders");
+  for (const { sub } of asked) act(() => fake.view(sub, { fields, lists: { folders: rows } }));
+}
+
+/** How many subscriptions to the folders used last are open. */
+function following(fake: ReturnType<typeof open>["fake"]) {
+  const closed = fake.sent.flatMap((s) => (s.type === "close" ? [s.sub] : []));
+  return fake.sent
+    .flatMap((s) => (s.type === "open" && s.view === "recent_folders" ? [s.sub] : []))
+    .filter((sub) => !closed.includes(sub)).length;
 }
 
 const recent = () =>
   [...document.querySelectorAll('[role="group"] button')].map((b) => b.textContent);
-
-/** Draws the page, whose reads of a shell wait until each is answered, by its shell's number. */
-function openReads() {
-  const waiting = new Map<string, PromiseWithResolvers<unknown>>();
-  const { fake } = open(
-    () => STARTED,
-    (path) => {
-      const read = Promise.withResolvers<unknown>();
-      waiting.set(path, read);
-      return read.promise;
-    },
-  );
-  const settle = (n: number, how: (read: PromiseWithResolvers<unknown>) => void) =>
-    act(async () => {
-      const read = waiting.get(`/v1/views/shell?id=${wireId("term", n)}`);
-      expect(read).toBeDefined();
-      if (read !== undefined) how(read);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  const reads = {
-    answer: (n: number, cwd: string) =>
-      settle(n, (read) => read.resolve({ at: 1, body: shellBody(n, { cwd }) })),
-    fail: (n: number, message: string) =>
-      settle(n, (read) =>
-        read.reject(Object.assign(new Error(message), { problem: { code: "not_found", message } })),
-      ),
-  };
-  return { fake, reads };
-}
 
 describe("StartAgent", () => {
   it("can't start until there is a directory", () => {
@@ -276,7 +262,9 @@ describe("StartAgent", () => {
       document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
     );
     await press("Start");
-    expect(launches().map((l) => l.body)).toEqual([{ harness: "codex", cwd: "~/src/lark" }]);
+    expect(launches().map((l) => l.body)).toEqual([
+      { harness: "codex", cwd: "~/src/lark", project: { none: true } },
+    ]);
   });
 
   it("closes once started, says so, and opens the new agent's page", async () => {
@@ -421,84 +409,26 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("offers the folders of the shells opened last, and takes the whole of the one pressed", async () => {
-    const whole = "/src/d/whose/rest/the/list/cut";
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"), at(2, "/src/b"), at(3, "/src/c"), at(4, "/src/d"), at(5, "/src/c"));
+  it("offers the three folders used last, and takes the one pressed", async () => {
+    const { fake } = open(() => STARTED);
+    used(fake, "/src/d", "/src/c", "/src/b", "/src/a");
     const offered = recent();
-    await press("/src/d");
-    await reads.answer(4, whole);
-    expect([offered, field("Directory")?.value]).toEqual([["/src/c", "/src/d", "/src/b"], whole]);
-  });
-
-  it("offers two folders the list may have cut alike as two", () => {
-    const { fake } = openReads();
-    const cut = `/src/${"long/".repeat(39)}`;
-    list(fake, at(1, cut), at(2, cut));
-    expect(recent()).toEqual([cut, cut]);
-  });
-
-  it("drops the read of an older press that answers after the newer one", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"), at(2, "/src/b"));
-    await press("/src/a");
-    await press("/src/b");
-    await reads.answer(2, "/src/b");
-    await reads.answer(1, "/src/a");
-    expect(field("Directory")?.value).toBe("/src/b");
-  });
-
-  it("drops the read of an older press that answers before the newer one", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"), at(2, "/src/b"));
-    await press("/src/a");
-    await press("/src/b");
-    await reads.answer(1, "/src/a");
-    const between = [field("Directory")?.value, button("Start")?.disabled];
-    await reads.answer(2, "/src/b");
-    expect([between, field("Directory")?.value]).toEqual([["", true], "/src/b"]);
-  });
-
-  it("says nothing of a dropped read that fails late", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"), at(2, "/src/b"));
-    await press("/src/a");
-    await press("/src/b");
-    await reads.answer(2, "/src/b");
-    await reads.fail(1, "no such shell");
-    expect([alerts(), field("Directory")?.value]).toEqual([[], "/src/b"]);
-  });
-
-  it("keeps a directory typed while a folder is read", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"));
-    await press("/src/a");
-    type("Directory", "~/typed");
-    await reads.answer(1, "/src/a");
-    expect(field("Directory")?.value).toBe("~/typed");
-  });
-
-  it("can't start while a folder is read", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"));
-    type("Directory", "~/typed");
-    await press("/src/a");
-    const during = button("Start")?.disabled;
-    await reads.answer(1, "/src/a");
-    expect([during, button("Start")?.disabled]).toEqual([true, false]);
-  });
-
-  it("says why a folder can't be had, and leaves Directory as it was, not marked wrong", async () => {
-    const { fake, reads } = openReads();
-    list(fake, at(1, "/src/a"));
-    type("Directory", "~/typed");
-    await press("/src/a");
-    await reads.fail(1, "no such shell");
-    expect([alerts(), field("Directory")?.value, wrong("Directory")]).toEqual([
-      [expect.stringContaining("no such shell")],
-      "~/typed",
-      ["false", null],
+    await press("/src/c");
+    expect([offered, field("Directory")?.value]).toEqual([
+      ["/src/d", "/src/c", "/src/b"],
+      "/src/c",
     ]);
+  });
+
+  it("asks for Solo's default name in no project", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { fake } = open(() => STARTED);
+    type("Directory", "~/src/lark");
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    const asked = fake.sent
+      .filter((s) => s.type === "act")
+      .filter((s) => s.path === "/v1/agents/default-name");
+    expect(asked.map((s) => s.body)).toEqual([{ cwd: "~/src/lark", project: { none: true } }]);
   });
 
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
@@ -608,7 +538,12 @@ describe("StartAgent", () => {
         ["worker", false],
         ["", false],
       ],
-      [["/v1/roles/lead/agents", { harness: "claude-code", cwd: "~/src/lark" }]],
+      [
+        [
+          "/v1/roles/lead/agents",
+          { harness: "claude-code", cwd: "~/src/lark", project: { none: true } },
+        ],
+      ],
     ]);
   });
 
@@ -717,13 +652,46 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("offers a project the folders of its own agents alone", async () => {
-    const { fake } = open(() => STARTED, cardAt("lark"));
-    fleet(fake, [["lark", [1, 2]]]);
-    list(fake, at(1, "/src/lark", 1), at(2, "/src/other", 3), at(3, "/src/mine"));
+  it("offers a project its own agents' folders, the last started in first, each once", async () => {
+    const cards = [
+      card("lark", "/src/lark", "2026-12-20T10:01:00Z"),
+      card("lark", "/src/wren", "2026-12-20T10:03:00Z"),
+      card("lark", "/src/lark", "2026-12-20T10:02:00Z"),
+    ];
+    const { fake } = open(
+      () => STARTED,
+      () => cards.shift(),
+    );
+    fleet(fake, [["lark", [1, 2, 3]]]);
+    used(fake, "/src/mine");
     const solo = recent();
     await choose("lark");
-    expect([solo, recent()]).toEqual([["/src/mine", "/src/other", "/src/lark"], ["/src/lark"]]);
+    const offered = recent();
+    await press("/src/lark");
+    expect([solo, offered, field("Directory")?.value]).toEqual([
+      ["/src/mine"],
+      ["/src/wren", "/src/lark"],
+      "/src/lark",
+    ]);
+  });
+
+  it("reads the newest agents of a project that has many", async () => {
+    const { fake } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", Array.from({ length: 13 }, (_, i) => i + 1)]]);
+    await choose("lark");
+    const read = fake.sent.flatMap(viewRead);
+    expect([read.length, read.some((path) => path.endsWith(wireId("agent", 1)))]).toEqual([
+      12,
+      false,
+    ]);
+  });
+
+  it("follows the folders last used only while Solo is chosen", async () => {
+    const { fake } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1, 2]]]);
+    const solo = following(fake);
+    await choose("lark");
+    expect([solo, following(fake)]).toEqual([1, 0]);
   });
 
   it("starts from an empty form each time it opens", async () => {

@@ -3,6 +3,7 @@ import {
   DefaultAgentNameResponse,
   type LaunchAgentRequest,
   LaunchAgentResponse,
+  type NameOrNone,
   type RoleDefinition,
   RolesResponse,
   ViewResponse,
@@ -28,7 +29,7 @@ const cardRead = {
  */
 const WHOLE_NAME_BYTES = 960;
 
-/** The most agents of a project read for its folder. */
+/** The most agents of a project read for its folders. */
 const MOST_READ = 12;
 
 /** What a project's live agents tell of it. */
@@ -43,6 +44,8 @@ export interface ProjectFacts {
    * own, or when not all could be read.
    */
   readonly folder: string | null;
+  /** The folders of those read, each once, the one an agent last started in first. */
+  readonly folders: readonly string[];
 }
 
 /** Starting an agent. It posts once under the key given, and rejects with a ProblemError. */
@@ -73,7 +76,9 @@ export function useLaunchActions(): LaunchActions {
       },
       nameOf: async (id) => (await card(id)).name,
       projectOf: async (ids) => {
-        const reads = await Promise.allSettled(ids.slice(0, MOST_READ).map(card));
+        // An id begins with when its agent was made, so these are the newest.
+        const newest = ids.toSorted((a, b) => b.localeCompare(a)).slice(0, MOST_READ);
+        const reads = await Promise.allSettled(newest.map(card));
         const cards = reads.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
         const [first] = cards;
         if (first === undefined) {
@@ -85,6 +90,13 @@ export function useLaunchActions(): LaunchActions {
         return {
           name: bytes > WHOLE_NAME_BYTES ? null : first.project,
           folder: isOneFolder ? first.cwd : null,
+          folders: [
+            ...new Set(
+              cards
+                .toSorted((a, b) => (b.lastStartedAt ?? "").localeCompare(a.lastStartedAt ?? ""))
+                .map(({ cwd }) => cwd),
+            ),
+          ],
         };
       },
     };
@@ -132,12 +144,12 @@ export function useRoles(isWanted: boolean): Roles {
 const SETTLE_MS = 300;
 
 /**
- * What an agent started in `cwd`, in `project` if one is given, with no name would be called, once
+ * What an agent started in `cwd` and `project`, with no name would be called, once
  * both have stood for `settleMs`; null until then, and for a folder the daemon gives no name for.
  */
 export function useDefaultName(
   cwd: string,
-  project: string | undefined,
+  project: NameOrNone | undefined,
   settleMs = SETTLE_MS,
 ): string | null {
   const { client } = useStores();

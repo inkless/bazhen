@@ -70,6 +70,18 @@ test("an agent is started from another's terminal, through Go to, and its page o
   await expect(
     page.getByRole("navigation", { name: "Rail" }).locator('[aria-current="page"]'),
   ).toContainText(name);
+  const started: unknown = await (await page.request.get("/v1/state")).json();
+  expect(Reflect.get(Object(started), "agents")).toContainEqual(
+    expect.objectContaining({ name, project: "", cwd: workDir() }),
+  );
+
+  // The folder it started in is offered to the next one.
+  await page.getByRole("button", { name: "Start an agent" }).click();
+  await dialog
+    .getByRole("group", { name: "Recent" })
+    .getByRole("button", { name: workDir(), exact: true })
+    .click();
+  await expect(dialog.getByRole("textbox", { name: "Directory" })).toHaveValue(workDir());
 });
 
 test("an agent is started in a project, as a Worker, in the folder of its agents", async ({
