@@ -764,7 +764,11 @@ hashes the folder itself, so neither side drifts. The CLI compares the id with t
 
 Two changes to the protocol can each be right alone, merge without a conflict and be wrong together,
 as when one puts a type in a new message and the other changes that type. `make rust-schema-check`
-fails on the two together, not on either branch by itself.
+fails on the two together, not on either branch by itself. CI runs it on a pull request merged with
+main as main was when the run started, and nothing makes a branch catch up before it merges, so two
+that were both green can still turn main red. **Before you merge a change to the protocol,** merge it
+with today's main in a scratch clone and run `make rust-schema-check` there, unless main's protocol
+hasn't changed since its CI run started. Nothing enforces this step.
 
 A `serde_json::Value` read from JSON from outside, whole or as a field, goes through `bazhen_json`:
 `from_slice` for bytes and `#[serde(deserialize_with = "bazhen_json::value")]` for a field. With the
