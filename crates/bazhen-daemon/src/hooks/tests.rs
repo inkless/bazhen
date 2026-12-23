@@ -1249,6 +1249,98 @@ fn makes_a_first_launch_ready_on_a_prompt_its_tui_gave_before_the_launch_recorde
     );
 }
 
+/// The token the fixture's one agent was started with.
+fn token_of(f: &Fixture) -> String {
+    let file = std::fs::read_dir(f.dir.path().join("run/agents"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "token"))
+        .unwrap();
+    std::fs::read_to_string(file).unwrap().trim().to_owned()
+}
+
+/// How the TUI's `SessionStart` waiter is answered, presenting `token` as the hook client does: its
+/// status, or none once it is held.
+async fn waiter_answered(f: &Fixture, token: &str) -> Option<u16> {
+    let payload = session_start("session-1", "startup");
+    let hook = f.request(HOOK_PROTOCOL_VERSION, "wait", &payload);
+    let mut answered = std::pin::pin!(taken(
+        &f.shared,
+        hook,
+        Some(token.to_owned()),
+        Some(its_tui()),
+        Connection::default(),
+        Instant::now(),
+    ));
+    tokio::time::timeout(DEADLINE, async {
+        loop {
+            tokio::select! {
+                biased;
+                reply = &mut answered => return Some(reply.status().as_u16()),
+                () = tokio::time::sleep(POLL) => {}
+            }
+            if f.shared.hooks.holds_waiter(&f.agent) {
+                return None;
+            }
+        }
+    })
+    .await
+    .expect("the waiter was neither answered nor held by the deadline")
+}
+
+#[test]
+fn asks_a_waiter_again_while_its_launch_is_unrecorded_and_holds_it_once_it_is_recorded() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        ..
+    } = launching(Duration::from_millis(50));
+    let token = token_of(&f);
+    let answers = rt.block_on(async {
+        let first = waiter_answered(&f, &token).await;
+        let still = waiter_answered(&f, &token).await;
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        (first, still, waiter_answered(&f, &token).await)
+    });
+    assert_eq!(
+        (answers, f.of("agent.ready")),
+        (
+            (Some(503), Some(503), None),
+            vec![json!({ "sign": "claude_hook" })]
+        )
+    );
+}
+
+#[test]
+fn ends_a_waiter_once_its_launch_has_failed() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        fake,
+    } = launching(Duration::from_millis(50));
+    let token = token_of(&f);
+    let answers = rt.block_on(async {
+        let pending = waiter_answered(&f, &token).await;
+        fake.set(|state| {
+            state.creates_refused = Some(crate::terminals::TerminalError::ProcessState(
+                "refused".to_owned(),
+            ));
+        });
+        held.go.add_permits(1);
+        let _ = launch.await.unwrap();
+        (pending, waiter_answered(&f, &token).await)
+    });
+    assert_eq!(
+        (answers, f.of("agent.failed").len()),
+        ((Some(503), Some(200)), 1)
+    );
+}
+
 #[test]
 fn logs_a_prompt_its_tui_gave_that_an_agent_on_no_session_refused_and_none_from_another_session() {
     let said = crate::shells::tests::Said::default();

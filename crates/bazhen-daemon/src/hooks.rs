@@ -493,6 +493,13 @@ async fn taken(
         }
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
+        Ok(Answering::Unrecorded) => {
+            tracing::warn!(
+                "bazhen: agent {}'s start isn't recorded yet; the waiter retries",
+                quoted(said.as_str())
+            );
+            retry_soon(UNBOUND)
+        }
         Err(why) => {
             dropped(event.as_str(), said.as_str(), &why);
             framed(&quiet())
@@ -712,6 +719,8 @@ async fn write<T: Send + 'static>(
 #[derive(Debug)]
 enum Answering {
     Quiet,
+    /// A waiter's hook, its agent's start still being recorded: its client asks again.
+    Unrecorded,
     Now(HookReply),
     /// Held, until mail or a newer waiter answers it.
     Held(Waiting),
@@ -856,16 +865,15 @@ impl Hooks {
             transcript(&shared.store, agent, &origin).await?;
         }
         if asks_owner && !passes.owner {
-            let unbound = may_own
-                && binding_of(&shared.store, agent)
-                    .await?
-                    .is_some_and(|binding| binding.session.is_none());
-            let why = match &origin.session {
-                _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
-                _ if unbound => UNBOUND.to_owned(),
-                Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
-                None => "session none isn't the agent's".to_owned(),
-            };
+            let binding = binding_of(&shared.store, agent).await?.filter(|_| may_own);
+            let Unowned {
+                why,
+                unbound,
+                unrecorded,
+            } = unowned(binding.as_ref(), &origin);
+            if unrecorded && matches!(ingested.reply, Reply::Hold(Held::Waiter)) {
+                return Ok(Answering::Unrecorded);
+            }
             if owned(ingested.reply_gate) {
                 return Err(why);
             }
@@ -1575,6 +1583,36 @@ impl Hooks {
         };
         let wait = within.map_or(self.start_wait, |within| within.min(self.start_wait));
         tokio::time::timeout(wait, recorded).await.unwrap_or(Ok(()))
+    }
+}
+
+/// Why a hook that asks to speak for its agent doesn't.
+struct Unowned {
+    why: String,
+    /// The agent is on no session.
+    unbound: bool,
+    /// The agent's start is still being recorded, or was just now: the same hook may yet own it,
+    /// and a waiter ended here would leave the agent none.
+    unrecorded: bool,
+}
+
+/// Why a hook from `origin` doesn't own the agent, whose `binding` is given where the hook may own
+/// one, read since it was found not to.
+fn unowned(binding: Option<&AgentBinding>, origin: &Origin) -> Unowned {
+    let unbound = binding.is_some_and(|binding| binding.session.is_none());
+    let unrecorded = binding.is_some_and(|binding| {
+        binding::in_session(binding, origin) || (unbound && binding::starting(binding))
+    });
+    let why = match &origin.session {
+        _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
+        _ if unbound => UNBOUND.to_owned(),
+        Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
+        None => "session none isn't the agent's".to_owned(),
+    };
+    Unowned {
+        why,
+        unbound,
+        unrecorded,
     }
 }
 
