@@ -110,6 +110,7 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDef
         grants: settings.grants,
         single_per_task: settings.single_per_task,
         max_active_tasks: settings.max_active_tasks,
+        needs: settings.needs,
         prompt: prompt.to_owned(),
         source,
     })
@@ -213,14 +214,19 @@ struct Settings {
     grants: Vec<Role>,
     single_per_task: bool,
     max_active_tasks: Option<u64>,
+    needs: Vec<String>,
 }
 
-const KEYS: [&str; 5] = [
+/// What a role can need.
+const NEEDS: [&str; 1] = ["project"];
+
+const KEYS: [&str; 6] = [
     "title",
     "description",
     "grants",
     "singlePerTask",
     "maxActiveTasks",
+    "needs",
 ];
 
 /// The front matter's settings, or the first issue zod's strict schema finds: each key's in the
@@ -250,6 +256,11 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         Some(Value::Number(n)) => Some(positive_int(*n)?),
         got => return Err(Issue::expected("maxActiveTasks", "number", got)),
     };
+    let needs = match get("needs") {
+        None => Vec::new(),
+        Some(Value::Array(items)) => needs(items)?,
+        got => return Err(Issue::expected("needs", "array", got)),
+    };
     let unknown: Vec<&str> = entries
         .iter()
         .map(|(k, _)| k.as_str())
@@ -273,6 +284,7 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         grants,
         single_per_task,
         max_active_tasks,
+        needs,
     })
 }
 
@@ -315,6 +327,25 @@ fn grants(items: &[Value]) -> Result<Vec<Role>, Issue> {
             })
         })
         .collect()
+}
+
+/// The needs a list names, each once.
+fn needs(items: &[Value]) -> Result<Vec<String>, Issue> {
+    let mut named: Vec<String> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let path = format!("needs.{i}");
+        let Value::String(s) = item else {
+            return Err(Issue::expected(path, "string", Some(item)));
+        };
+        if !NEEDS.contains(&s.as_str()) {
+            let known = NEEDS.join(", ");
+            return Err(Issue::at(path, format!("a role can need only {known}")));
+        }
+        if !named.contains(s) {
+            named.push(s.clone());
+        }
+    }
+    Ok(named)
 }
 
 /// `z.int().positive()`: a finite whole number within JavaScript's safe integers, above zero.

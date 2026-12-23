@@ -346,29 +346,32 @@ fn records_the_humans_task_events_naming_the_human_as_the_core_did_and_an_agents
 #[test]
 fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
     let f = fixture();
-    f.role_file("tester", "---\ntitle: Tester\n---\nTest it.\n");
+    f.role_file(
+        "tester",
+        "---\ntitle: Tester\nneeds: [project]\n---\nTest it.\n",
+    );
     let (status, body) = send(&f, &router(&f, true), "GET", "/v1/roles", None);
-    let keys: Vec<Value> = body["roles"]
+    let roles: Vec<Value> = body["roles"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|role| role["key"].clone())
+        .map(|role| json!([role["key"], role["needs"]]))
         .collect();
     assert_eq!(
         (
             status,
             serde_json::from_value::<bazhen_protocol::roles::RolesResponse>(body.clone()).is_ok(),
-            keys,
+            roles,
             body["problems"].clone()
         ),
         (
             200,
             true,
             vec![
-                json!("lead"),
-                json!("worker"),
-                json!("reviewer"),
-                json!("tester")
+                json!(["lead", ["project"]]),
+                json!(["worker", []]),
+                json!(["reviewer", []]),
+                json!(["tester", ["project"]])
             ],
             json!([])
         )

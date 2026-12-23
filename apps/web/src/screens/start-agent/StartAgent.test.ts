@@ -46,6 +46,7 @@ const roleOf = (key: string, title: string) => ({
   grants: [],
   singlePerTask: false,
   maxActiveTasks: null,
+  needs: [],
   prompt: "",
   source: "builtin",
 });

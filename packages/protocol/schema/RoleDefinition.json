@@ -25,6 +25,12 @@
         "null"
       ]
     },
+    "needs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "prompt": {
       "type": "string"
     },
@@ -49,6 +55,7 @@
     "grants",
     "singlePerTask",
     "maxActiveTasks",
+    "needs",
     "prompt",
     "source"
   ],

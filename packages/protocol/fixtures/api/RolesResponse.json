@@ -13,6 +13,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -26,6 +29,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -55,6 +59,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -68,6 +75,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -100,6 +108,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "builtin"
         },
@@ -113,6 +124,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -137,6 +149,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "builtin"
         },
@@ -150,6 +165,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -177,6 +193,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -190,6 +209,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "user"
         }
@@ -214,6 +234,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -227,6 +250,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "user"
         }
@@ -254,6 +278,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user",
           "fieldFromANewerDaemon": {
@@ -272,6 +299,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin",
           "fieldFromANewerDaemon": {
@@ -321,6 +349,9 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": [
+            "project"
+          ],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -334,6 +365,7 @@
           ],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }

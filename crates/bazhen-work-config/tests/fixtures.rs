@@ -36,6 +36,15 @@ fn rows<'a>(value: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
         .ok_or_else(|| format!("no {key} array"))
 }
 
+/// The definitions in a frozen fixture, from before a role said what it needs: each needs nothing.
+fn frozen(value: &Value) -> Result<RoleDefinition> {
+    let mut role = value.clone();
+    role.as_object_mut()
+        .ok_or_else(|| format!("{value}: not a role"))?
+        .insert("needs".to_owned(), json!([]));
+    decode(&role)
+}
+
 fn str_of<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
     value[key]
         .as_str()
@@ -45,14 +54,17 @@ fn str_of<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
 #[test]
 fn resolves_role_files_as_packages_core_does() -> Result<()> {
     let fixture = read("core", "roles.json")?;
-    let builtins: Vec<RoleDefinition> = decode(&fixture["builtins"])?;
+    let builtins: Vec<RoleDefinition> = rows(&fixture, "builtins")?
+        .iter()
+        .map(frozen)
+        .collect::<Result<_>>()?;
     for case in rows(&fixture, "cases")? {
         let user: Vec<UserRole> = rows(case, "user")?
             .iter()
             .map(|u| {
                 Ok(UserRole {
                     file: str_of(u, "file")?.to_owned(),
-                    role: decode(&u["role"])?,
+                    role: frozen(&u["role"])?,
                 })
             })
             .collect::<Result<_>>()?;
@@ -64,7 +76,10 @@ fn resolves_role_files_as_packages_core_does() -> Result<()> {
                 problem: s.words,
             })
             .collect();
-        let roles: Vec<RoleDefinition> = decode(&case["roles"])?;
+        let roles: Vec<RoleDefinition> = rows(case, "roles")?
+            .iter()
+            .map(frozen)
+            .collect::<Result<_>>()?;
         let want: Vec<RoleProblem> = decode(&case["problems"])?;
         assert_eq!(
             (book.roles(), problems),

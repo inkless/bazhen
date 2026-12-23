@@ -116,6 +116,7 @@ mod tests {
             grants: grants.iter().map(|g| key(g)).collect(),
             single_per_task: true,
             max_active_tasks: Some(3),
+            needs: Vec::new(),
             prompt: name.to_owned(),
             source: RoleSource::Builtin,
         }
