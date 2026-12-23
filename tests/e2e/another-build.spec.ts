@@ -74,7 +74,9 @@ test("a page asks to be reloaded when the restarted daemon refuses its terminal'
   await expect(updated(page)).toBeVisible();
 });
 
-test("a shell opens and is typed in when the browser blocks site data", async ({ page }) => {
+test("a shell opens and is typed in, in the system's theme, when the browser blocks site data", async ({
+  page,
+}) => {
   // As Safari does with all cookies blocked: reaching either of the page's storages throws.
   await page.addInitScript({
     content: `for (const name of ["localStorage", "sessionStorage"])
@@ -83,6 +85,7 @@ test("a shell opens and is typed in when the browser blocks site data", async ({
       });`,
   });
   const id = await shell(page);
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
   await expect(input(page)).toBeFocused();
   await run(page, "echo typed-with-storage-blocked");
   await expect.poll(() => screen(page, id)).toMatch(/^typed-with-storage-blocked$/m);
