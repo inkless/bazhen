@@ -373,6 +373,36 @@ revoke again each device you revoked since. A store that even that connection ca
 corrupt one, leaves the daemon unable to tell you from an agent, so it refuses every call, `stop`
 included, with a 503 saying so, until its process is ended.
 
+### Going back to an older build
+
+A new build may upgrade the database, `~/.local/share/bazhen/bazhen.db`, when it first starts, and
+an older build then refuses to open it. So before an upgrade changes anything, the daemon copies the
+database beside it, to `bazhen-before-upgrade-<UTC time>.db`, readable by you alone. If it can't, as
+on a full disk, it upgrades nothing and refuses to start, saying why; what runs in your terminals
+runs on. It keeps the last three copies, and removes older ones only once an upgrade is done.
+Copies the same migrations had run on count as one, the newest. A start that upgrades nothing
+makes no copy.
+
+Going back loses everything Bazhen recorded since the copy. Before you do, close the terminals
+you opened since, while the newer build still lists them. Then:
+
+1. Stop the daemon: `bazhen stop`.
+2. Move `bazhen.db`, and `bazhen.db-wal` and `bazhen.db-shm` if they exist, to another folder.
+   Leave none behind: a `bazhen.db-wal` holds changes to the database it was written beside.
+3. Copy the copy to `bazhen.db`. The older build names the newest one it can open when it refuses to
+   start, unless it is from before Bazhen made copies: then take the newest from before the upgrade.
+4. Start the older build.
+
+Then, as it knows nothing of what came after the copy:
+
+- **Revoke again each device you revoked since** (`bazhen devices revoke <id>`). Until you do, it
+  can get back in.
+- **A terminal opened since runs on, unseen, until you end it.** `bazhen doctor` lists every
+  terminal's holder, by the terminal's id and the holder's pid. End one you know is left over with
+  `kill <pid>`, which hangs it up as closing a terminal's window does;
+  [docs/holder.md](docs/holder.md) says what can outlive that.
+- Reload each Bazhen page left open.
+
 ## Tasks
 
 A task is a title and a brief, given to agents as its lead, worker or reviewer. Giving an agent

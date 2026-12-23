@@ -1,0 +1,235 @@
+use std::os::unix::fs::symlink;
+
+use super::*;
+use crate::testing::TempDir;
+use crate::{Migration, Store};
+
+const fn migration(name: &'static str, sql: &'static str) -> Migration {
+    Migration {
+        name,
+        sql,
+        run: None,
+    }
+}
+
+/// Five upgrades in a row, the first making the table the rest are told apart by.
+const STEPS: [Migration; 5] = [
+    migration(
+        "2026-01-01-a",
+        "CREATE TABLE a (word TEXT) STRICT; INSERT INTO a VALUES ('first');",
+    ),
+    migration("2026-01-02-b", "CREATE TABLE b (id INTEGER) STRICT;"),
+    migration("2026-01-03-c", "CREATE TABLE c (id INTEGER) STRICT;"),
+    migration("2026-01-04-d", "CREATE TABLE d (id INTEGER) STRICT;"),
+    migration("2026-01-05-e", "CREATE TABLE e (id INTEGER) STRICT;"),
+];
+
+const FAILS: Migration = migration("2026-01-09-fails", "SELECT * FROM nowhere;");
+
+fn made(path: &Path) -> Vec<PathBuf> {
+    Copies::of(path).unwrap().made().unwrap()
+}
+
+fn upgrade(path: &Path, steps: usize) {
+    drop(Store::open_with(path, &STEPS[..steps]).unwrap());
+}
+
+fn names_of(steps: usize) -> BTreeSet<String> {
+    STEPS[..steps].iter().map(|m| m.name.to_owned()).collect()
+}
+
+/// How many migrations each copy of the database at `path` had run, newest first.
+fn steps_run(path: &Path) -> Vec<usize> {
+    made(path)
+        .iter()
+        .map(|copy| ran_by(copy).unwrap().len())
+        .collect()
+}
+
+fn words(path: &Path) -> Vec<String> {
+    Connection::open(path)
+        .unwrap()
+        .prepare("SELECT word FROM a ORDER BY word")
+        .unwrap()
+        .query_map((), |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn copies_all_the_database_held_its_write_ahead_log_included_before_a_migration_runs() {
+    let dir = TempDir::new("copy-whole");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    // Left open, so what it wrote stays in the log alone.
+    let writer = Connection::open(&path).unwrap();
+    writer
+        .execute_batch("PRAGMA wal_autocheckpoint = 0; INSERT INTO a VALUES ('logged');")
+        .unwrap();
+    let logged = std::fs::metadata(dir.db("a.db-wal")).unwrap().len();
+    upgrade(&path, 2);
+    let copies = made(&path);
+    assert_eq!((logged > 0, copies.len()), (true, 1));
+    assert_eq!(
+        (ran_by(&copies[0]).unwrap(), words(&copies[0])),
+        (names_of(1), vec!["first".to_owned(), "logged".to_owned()])
+    );
+}
+
+#[test]
+fn makes_a_copy_only_its_user_can_read_and_leaves_no_partial_one() {
+    let dir = TempDir::new("copy-private");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    std::fs::write(dir.db("a-before-upgrade.partial"), "a killed start's").unwrap();
+    upgrade(&path, 2);
+    let mode = std::fs::metadata(&made(&path)[0])
+        .unwrap()
+        .permissions()
+        .mode();
+    let mut left: Vec<_> = std::fs::read_dir(dir.db(""))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    left.sort();
+    assert_eq!(
+        (mode & 0o777, left),
+        (0o600, vec![made(&path)[0].clone(), path])
+    );
+}
+
+#[test]
+fn makes_no_copy_of_a_new_database_an_upgraded_one_or_a_newer_builds() {
+    let dir = TempDir::new("copy-none");
+    let path = dir.db("a.db");
+    upgrade(&path, 2);
+    upgrade(&path, 2);
+    let refused = Store::open_with(&path, &[STEPS[0], STEPS[2]]);
+    assert!(
+        matches!(&refused, Err(OpenError::SchemaTooNew(_))),
+        "{refused:?}"
+    );
+    assert_eq!(made(&path), [] as [PathBuf; 0]);
+}
+
+#[test]
+fn runs_no_migration_when_the_copy_cant_be_made() {
+    let dir = TempDir::new("copy-fails");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    let partial = dir.db("a-before-upgrade.partial");
+    std::fs::create_dir(&partial).unwrap();
+    let refused = Store::open_with(&path, &STEPS[..2]);
+    assert!(
+        matches!(&refused, Err(OpenError::NotCopied { path: at, reason })
+            if *at == path && reason.contains("a-before-upgrade.partial")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        (ran_by(&path).unwrap(), partial.is_dir()),
+        (names_of(1), true)
+    );
+}
+
+#[test]
+fn keeps_the_last_three_copies_and_every_file_that_only_looks_like_one() {
+    let dir = TempDir::new("copy-three");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    let others = [
+        "a-before-upgrade-20200101T000000000Z.db.bak",
+        "a-before-upgrade-mine.db",
+        "a-before-upgrade-20200101T00000000xZ.db",
+        "b-before-upgrade-20200101T000000000Z.db",
+    ]
+    .map(|name| dir.db(name));
+    for other in &others {
+        std::fs::write(other, "").unwrap();
+    }
+    let link = dir.db("a-before-upgrade-20200101T000000001Z.db");
+    symlink(&others[0], &link).unwrap();
+    let folder = dir.db("a-before-upgrade-20200101T000000002Z.db");
+    std::fs::create_dir(&folder).unwrap();
+    for steps in 2..=5 {
+        upgrade(&path, steps);
+    }
+    assert_eq!(steps_run(&path), [4, 3, 2]);
+    assert!(others.iter().all(|other| other.exists()));
+    assert!(link.is_symlink() && folder.is_dir());
+}
+
+#[test]
+fn removes_no_older_copy_when_a_migration_fails_and_leaves_one_however_often_it_does() {
+    let dir = TempDir::new("copy-failing");
+    let path = dir.db("a.db");
+    for steps in 1..=4 {
+        upgrade(&path, steps);
+    }
+    let failing = [STEPS[0], STEPS[1], STEPS[2], STEPS[3], FAILS];
+    let kept: Vec<_> = (0..4)
+        .map(|_| {
+            assert!(Store::open_with(&path, &failing).is_err());
+            steps_run(&path)
+        })
+        .collect();
+    assert_eq!(kept, vec![vec![4, 3, 2, 1]; 4]);
+}
+
+#[test]
+fn keeps_the_copy_just_made_when_the_clock_was_set_back() {
+    let dir = TempDir::new("copy-clock");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    for n in 0..3 {
+        std::fs::write(
+            dir.db(&format!("a-before-upgrade-2999010{n}T000000000Z.db")),
+            "",
+        )
+        .unwrap();
+    }
+    upgrade(&path, 2);
+    let copies = made(&path);
+    let readable: Vec<_> = copies.iter().filter_map(|copy| ran_by(copy).ok()).collect();
+    assert_eq!((copies.len(), readable), (3, vec![names_of(1)]));
+}
+
+#[test]
+fn goes_back_to_the_newest_copy_this_build_can_open() {
+    const NEWER: Migration = migration(
+        "2999-01-01-newer",
+        "CREATE TABLE newer (id INTEGER) STRICT;",
+    );
+    const NEWEST: Migration = migration(
+        "2999-01-02-newest",
+        "CREATE TABLE newest (id INTEGER) STRICT;",
+    );
+    let dir = TempDir::new("copy-back");
+    let path = dir.db("a.db");
+    let before = Store::open(&path).unwrap();
+    let host = before.host_id().cloned();
+    drop(before);
+    assert_eq!(copy_to_go_back_to(&path, &[]), None);
+    let mut later = MIGRATIONS.to_vec();
+    for newer in [NEWER, NEWEST] {
+        later.push(newer);
+        drop(Store::open_with(&path, &later).unwrap());
+    }
+    std::fs::write(
+        dir.db("a-before-upgrade-29990101T000000000Z.db"),
+        "no database",
+    )
+    .unwrap();
+    assert!(matches!(
+        Store::open(&path),
+        Err(OpenError::SchemaTooNew(_))
+    ));
+
+    let copy = copy_to_go_back_to(&path, &[]).unwrap();
+    assert_eq!(made(&path).iter().position(|c| *c == copy), Some(2));
+    // As the message says to: the database aside, the copy in its place.
+    std::fs::rename(&path, dir.db("aside.db")).unwrap();
+    std::fs::copy(&copy, &path).unwrap();
+    let back = Store::open(&path).unwrap();
+    assert_eq!(back.host_id().cloned(), host);
+}

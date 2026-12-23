@@ -12,6 +12,7 @@ mod attachments;
 mod attention;
 #[cfg(test)]
 mod commute;
+mod copies;
 mod devices;
 mod events;
 #[cfg(test)]
@@ -56,6 +57,7 @@ pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
+pub use copies::copy_to_go_back_to;
 pub use devices::{
     DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,
@@ -105,6 +107,9 @@ pub enum OpenError {
     /// The database has run migrations this build doesn't know, so a newer build wrote it.
     #[error("database has migrations this build doesn't know, from a newer one: {}", .0.join(", "))]
     SchemaTooNew(Vec<String>),
+    /// Migrations would change the database, and it couldn't be copied first, so none ran.
+    #[error("the database at {} can't be copied: {reason}", path.display())]
+    NotCopied { path: PathBuf, reason: String },
     /// The database's host id isn't one, so whatever wrote it wasn't a Bazhen daemon.
     #[error("database's host id isn't one: {0:?}")]
     HostId(String),
@@ -201,7 +206,7 @@ impl Store {
             referenced: String::new(),
             kinds: Arc::new(Kinds::new(layers)),
         };
-        store.migrate(core)?;
+        store.migrate(path, core)?;
         store.host = store.ensure_host()?;
         store.referenced = events::referenced_events(&store.db)?;
         Ok(store)
@@ -369,13 +374,12 @@ impl Store {
         })
     }
 
-    fn migrate(&mut self, core: &[Migration]) -> Result<(), OpenError> {
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        name_numbered_migrations(&tx)?;
-        tx.commit()?;
-        let done = applied(&self.db)?;
+    fn migrate(&mut self, path: &Path, core: &[Migration]) -> Result<(), OpenError> {
+        let done = ran(&self.db)?;
+        let unknown = unknown(&done, core, &self.layers);
+        if !unknown.is_empty() {
+            return Err(OpenError::SchemaTooNew(unknown));
+        }
         // The core's, its schema ungated, then each layer's, gated to what the layer owns.
         let segments: Vec<(&[Migration], RunsAs)> = std::iter::once((core, None))
             .chain(
@@ -384,19 +388,21 @@ impl Store {
                     .map(|s| (s.migrations, Some((s.name, s.owns)))),
             )
             .collect();
-        let unknown: Vec<String> = done
-            .iter()
-            .filter(|name| {
-                !segments
-                    .iter()
-                    .flat_map(|(migrations, _)| *migrations)
-                    .any(|m| m.name == name.as_str())
-            })
-            .cloned()
-            .collect();
-        if !unknown.is_empty() {
-            return Err(OpenError::SchemaTooNew(unknown));
-        }
+        let upgrades = !done.is_empty()
+            && segments
+                .iter()
+                .flat_map(|(migrations, _)| *migrations)
+                .any(|m| !done.contains(m.name));
+        let copy = if upgrades {
+            Some(copies::make(&self.db, path, &done)?)
+        } else {
+            None
+        };
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        name_numbered_migrations(&tx)?;
+        tx.commit()?;
         self.missed = segments
             .iter()
             .flat_map(|(migrations, _)| hole_fills(migrations, &done))
@@ -430,6 +436,9 @@ impl Store {
                 (m.name, now()),
             )?;
             tx.commit()?;
+        }
+        if let Some(copy) = copy {
+            copies::keep_newest(path, &copy);
         }
         Ok(())
     }
@@ -514,24 +523,60 @@ fn applied(db: &Connection) -> Result<BTreeSet<String>, rusqlite::Error> {
         .collect()
 }
 
-/// Records, by name, the migrations a database the numbering runner left at version n has run:
-/// the first n. Then marks `schema_version` so that runner refuses it.
-fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT",
-    )?;
+/// The migrations a database has run, by name, whichever runner ran them: read without writing.
+fn ran(db: &Connection) -> Result<BTreeSet<String>, OpenError> {
+    let named = db
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migrations'",
+            (),
+            |_| Ok(()),
+        )
+        .optional()?;
+    let mut ran = match named {
+        Some(()) => applied(db)?,
+        None => BTreeSet::new(),
+    };
+    ran.extend(numbered(db)?.iter().map(|&name| name.to_owned()));
+    Ok(ran)
+}
+
+/// The migrations in `ran` that neither `core` nor any of `layers` names.
+fn unknown(ran: &BTreeSet<String>, core: &[Migration], layers: &[Segment]) -> Vec<String> {
+    let known: BTreeSet<&str> = core
+        .iter()
+        .chain(layers.iter().flat_map(|layer| layer.migrations))
+        .map(|m| m.name)
+        .collect();
+    ran.iter()
+        .filter(|name| !known.contains(name.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The migrations a database the numbering runner left at version n has run: the first n. None
+/// once they are named.
+fn numbered(db: &Connection) -> Result<&'static [&'static str], OpenError> {
     let version: i64 = db.query_row(
         "SELECT coalesce(max(version), 0) FROM schema_version",
         (),
         |row| row.get(0),
     )?;
     if version == NAMED_MIGRATIONS_VERSION {
-        return Ok(());
+        return Ok(&[]);
     }
-    let numbered = usize::try_from(version)
+    usize::try_from(version)
         .ok()
         .and_then(|v| NUMBERED_MIGRATIONS.get(..v))
-        .ok_or_else(|| OpenError::SchemaTooNew(vec![format!("version {version}")]))?;
+        .ok_or_else(|| OpenError::SchemaTooNew(vec![format!("version {version}")]))
+}
+
+/// Records, by name, the migrations the numbering runner ran, then marks `schema_version` so that
+/// runner refuses the database.
+fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT",
+    )?;
+    let numbered = numbered(db)?;
     let at = now();
     for name in numbered {
         db.execute(

@@ -1,0 +1,212 @@
+//! The copies of the database made before migrations change it: complete, private, beside it, and
+//! the last few kept, so a build from before the migrations has a database it can open.
+
+use std::collections::BTreeSet;
+use std::fs::{File, OpenOptions, Permissions};
+use std::io::ErrorKind;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OpenFlags};
+
+use crate::{MIGRATIONS, OpenError, Segment};
+
+/// How many copies an upgrade leaves.
+const KEPT: usize = 3;
+
+/// `YYYYMMDDTHHMMSSmmmZ`, its digits as `0`: when a copy was made, in UTC, so names sort by it.
+const STAMP: &str = "00000000T000000000Z";
+
+/// Where one database's copies are.
+struct Copies<'a> {
+    folder: &'a Path,
+    stem: &'a str,
+}
+
+impl<'a> Copies<'a> {
+    fn of(database: &'a Path) -> Result<Self, String> {
+        let folder = database.parent().filter(|p| !p.as_os_str().is_empty());
+        let stem = database.file_stem().and_then(|stem| stem.to_str());
+        match stem {
+            Some(stem) => Ok(Self {
+                folder: folder.unwrap_or_else(|| Path::new(".")),
+                stem,
+            }),
+            None => Err("its name isn't UTF-8".to_owned()),
+        }
+    }
+
+    /// The name doesn't begin with the database's, so moving `bazhen.db*` aside leaves the copies.
+    fn at(&self, stamp: &str) -> PathBuf {
+        self.folder
+            .join(format!("{}-before-upgrade-{stamp}.db", self.stem))
+    }
+
+    fn partial(&self) -> PathBuf {
+        self.folder
+            .join(format!("{}-before-upgrade.partial", self.stem))
+    }
+
+    /// The complete copies, newest first: each a regular file of this user's, named as [`make`]
+    /// names one.
+    fn made(&self) -> std::io::Result<Vec<PathBuf>> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(self.folder)? {
+            let entry = entry?;
+            let named = entry.file_name().to_str().is_some_and(|name| {
+                name.strip_prefix(self.stem)
+                    .and_then(|rest| rest.strip_prefix("-before-upgrade-"))
+                    .and_then(|rest| rest.strip_suffix(".db"))
+                    .is_some_and(is_stamp)
+            });
+            if named && ours(&entry.path())? {
+                found.push(entry.path());
+            }
+        }
+        found.sort_unstable();
+        found.reverse();
+        Ok(found)
+    }
+}
+
+fn is_stamp(text: &str) -> bool {
+    text.len() == STAMP.len()
+        && text.bytes().zip(STAMP.bytes()).all(|(got, want)| {
+            if want == b'0' {
+                got.is_ascii_digit()
+            } else {
+                got == want
+            }
+        })
+}
+
+/// Whether `path` itself, no link followed, is a regular file of this user's.
+fn ours(path: &Path) -> std::io::Result<bool> {
+    let meta = std::fs::symlink_metadata(path)?;
+    Ok(meta.is_file() && meta.uid() == rustix::process::getuid().as_raw())
+}
+
+/// Copies the database `db` has open at `path`, which has run `ran`: one consistent snapshot,
+/// what its write-ahead log holds included, flushed to disk before it has a copy's name. It takes
+/// the place of older copies that had run the same migrations, so starts that fail over and over
+/// leave one.
+///
+/// # Errors
+///
+/// [`OpenError::NotCopied`]; no partial copy is left then, unless it can't be removed.
+pub(crate) fn make(
+    db: &Connection,
+    path: &Path,
+    ran: &BTreeSet<String>,
+) -> Result<PathBuf, OpenError> {
+    let failed = |reason: String| OpenError::NotCopied {
+        path: path.to_owned(),
+        reason,
+    };
+    let copies = Copies::of(path).map_err(failed)?;
+    let older = copies.made().map_err(|err| failed(err.to_string()))?;
+    let stamp = crate::now().replace(['-', ':', '.'], "");
+    let copy = copies.at(&stamp);
+    let bytes = std::fs::metadata(path).map_or(0, |meta| meta.len());
+    tracing::info!(
+        "bazhen: copying the database ({bytes} bytes) to {} before upgrading it",
+        copy.display()
+    );
+    let partial = copies.partial();
+    write(db, &partial, &copy, copies.folder)
+        .map_err(|reason| failed(format!("{}: {reason}", copy.display())))?;
+    tracing::info!("bazhen: copied the database");
+    for old in older {
+        if ran_by(&old).is_ok_and(|by| by == *ran) {
+            remove(&old);
+        }
+    }
+    Ok(copy)
+}
+
+fn write(db: &Connection, partial: &Path, copy: &Path, folder: &Path) -> Result<(), String> {
+    // One a start killed midway left. Anything else at the name is left, and refused below.
+    if ours(partial).unwrap_or(false) {
+        std::fs::remove_file(partial).map_err(|err| err.to_string())?;
+    }
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(partial)
+        .map_err(|err| format!("{}: {err}", partial.display()))?;
+    let written = fill(db, &file, partial).and_then(|()| {
+        if std::fs::symlink_metadata(copy).is_ok() {
+            return Err(std::io::Error::from(ErrorKind::AlreadyExists).to_string());
+        }
+        std::fs::rename(partial, copy).map_err(|err| err.to_string())
+    });
+    if written.is_err() {
+        // The reason it wasn't written says more than why its remains couldn't be removed.
+        let _ = std::fs::remove_file(partial);
+    }
+    written?;
+    File::open(folder)
+        .and_then(|folder| folder.sync_all())
+        .map_err(|err| err.to_string())
+}
+
+fn fill(db: &Connection, file: &File, partial: &Path) -> Result<(), String> {
+    // The umask may have taken bits the owner needs.
+    file.set_permissions(Permissions::from_mode(0o600))
+        .map_err(|err| err.to_string())?;
+    let into = partial.to_str().ok_or("its path isn't UTF-8")?;
+    db.execute("VACUUM INTO ?1", [into])
+        .map_err(|err| err.to_string())?;
+    // SQLite doesn't flush what VACUUM INTO writes.
+    file.sync_all().map_err(|err| err.to_string())
+}
+
+/// Removes all copies of the database at `path` but `made`, just made, and the newest others. A
+/// clock set back can date `made` before them. One that can't be removed is only said: the
+/// database is upgraded either way.
+pub(crate) fn keep_newest(path: &Path, made: &Path) {
+    match Copies::of(path).map(|copies| copies.made()) {
+        Ok(Ok(all)) => all
+            .iter()
+            .filter(|copy| *copy != made)
+            .skip(KEPT - 1)
+            .for_each(|old| remove(old)),
+        Ok(Err(err)) => {
+            tracing::warn!("bazhen: old copies of the database can't be listed: {err}");
+        }
+        Err(reason) => {
+            tracing::warn!("bazhen: old copies of the database can't be listed: {reason}");
+        }
+    }
+}
+
+fn remove(old: &Path) {
+    if let Err(err) = std::fs::remove_file(old) {
+        tracing::warn!(
+            "bazhen: an old copy of the database, {}, can't be removed: {err}",
+            old.display()
+        );
+    }
+}
+
+/// The migrations the copy at `path` had run, read without writing to it.
+fn ran_by(path: &Path) -> Result<BTreeSet<String>, OpenError> {
+    crate::ran(&Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?)
+}
+
+/// The newest copy of the database at `path` that this build, with `layers`, can open: what to go
+/// back to when it refuses the database as a newer build's. None when there is no such copy; one
+/// that can't be read is passed over.
+pub fn copy_to_go_back_to(path: &Path, layers: &[Segment]) -> Option<PathBuf> {
+    let copies = Copies::of(path).ok()?;
+    copies.made().ok()?.into_iter().find(|copy| {
+        ran_by(copy).is_ok_and(|ran| crate::unknown(&ran, MIGRATIONS, layers).is_empty())
+    })
+}
+
+#[cfg(test)]
+mod tests;

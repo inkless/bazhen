@@ -228,20 +228,8 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
     let path = PathBuf::from(&p.data).join("bazhen.db");
     Step::Store.begins();
-    let mut store = Store::open_layered(&path, &segments).map_err(|err| match err {
-        OpenError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
-            Refused::Said(format!(
-                "bazhen can't open {} as its own ({}): check who owns it",
-                path.display(),
-                errno_name(&io)
-            ))
-        }
-        OpenError::Layers(clashes) => Refused::Said(format!(
-            "bazhen won't start: its layers clash: {}",
-            clashes.join("; ")
-        )),
-        other => Refused::Said(other.to_string()),
-    })?;
+    let mut store = Store::open_layered(&path, &segments)
+        .map_err(|err| Refused::Said(unopened(&err, &path, &segments)))?;
     if !store.missed().is_empty() {
         tracing::warn!(
             "bazhen: running migrations this database missed, after later ones it has run: {}",
@@ -272,6 +260,45 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     let store = writer::start(store, &path)
         .map_err(|err| Refused::Said(format!("bazhen can't start its store: {err}")))?;
     Ok((lock, store))
+}
+
+/// Why the database at `path` wasn't opened, and what the person can do about it.
+fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) -> String {
+    let db = path.display();
+    match err {
+        OpenError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => format!(
+            "bazhen can't open {db} as its own ({}): check who owns it",
+            errno_name(io)
+        ),
+        OpenError::Layers(clashes) => format!(
+            "bazhen won't start: its layers clash: {}",
+            clashes.join("; ")
+        ),
+        OpenError::NotCopied { reason, .. } => format!(
+            "bazhen won't start: this build must upgrade {db}, and it can't make the copy it \
+             makes first: {reason}. The database is unchanged: fix that, as by freeing disk \
+             space, and start again, or start the build you ran before"
+        ),
+        OpenError::SchemaTooNew(unknown) => {
+            let newer = format!(
+                "bazhen won't start: a newer build upgraded {db}, which this one can't open \
+                 (it doesn't know {}). Start the newer build",
+                unknown.join(", ")
+            );
+            match bazhen_store::copy_to_go_back_to(path, segments) {
+                None => format!("{newer}: no copy this build can open is beside the database"),
+                Some(copy) => format!(
+                    "{newer}, or go back to the copy made before that upgrade, losing \
+                     everything since: move {db}, {db}-wal and {db}-shm, those that exist, to \
+                     another folder, copy {} to {db}, and start this build again. Then revoke \
+                     again each device you revoked since the copy was made: until you do, it can \
+                     get back in",
+                    copy.display()
+                ),
+            }
+        }
+        other => other.to_string(),
+    }
 }
 
 /// `EPERM` or `EACCES`, as Node names the code.
@@ -2832,6 +2859,69 @@ mod tests {
         assert!(
             matches!(&refused, Err(Refused::Said(said)) if said.contains("bazhen.db")),
             "{refused:?}"
+        );
+    }
+
+    const NEWER: bazhen_store::Migration = bazhen_store::Migration {
+        name: "2999-01-01-newer",
+        sql: "CREATE TABLE newer (id INTEGER) STRICT;",
+        run: None,
+    };
+
+    /// A home whose database this build has run on, and its path.
+    fn ran_before(home: &TempDir) -> (Startup, PathBuf) {
+        let startup = startup(home.path());
+        std::fs::create_dir_all(&startup.paths.data).unwrap();
+        let db = Path::new(&startup.paths.data).join("bazhen.db");
+        let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
+        drop(Store::open_layered(&db, &segments).unwrap());
+        (startup, db)
+    }
+
+    #[test]
+    fn refuses_a_newer_builds_database_naming_the_copy_to_go_back_to_and_the_devices_to_revoke() {
+        let home = TempDir::new("newer");
+        let (startup, db) = ran_before(&home);
+        let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
+        let newer: Vec<_> = bazhen_store::MIGRATIONS
+            .iter()
+            .copied()
+            .chain([NEWER])
+            .collect();
+        drop(Store::open_segments(&db, &newer, &segments).unwrap());
+        let copy = bazhen_store::copy_to_go_back_to(&db, &segments).unwrap();
+        let said = prepare(&startup, QUICK.drain).unwrap_err().to_string();
+        std::fs::remove_file(&copy).unwrap();
+        let without = prepare(&startup, QUICK.drain).unwrap_err().to_string();
+        assert!(
+            said.contains(NEWER.name)
+                && said.contains(&format!("copy {} to {}", copy.display(), db.display()))
+                && said.contains("revoke again each device")
+                && !said.contains('\n'),
+            "{said}"
+        );
+        assert!(
+            without.contains("no copy this build can open") && !without.contains("go back to"),
+            "{without}"
+        );
+    }
+
+    #[test]
+    fn refuses_to_upgrade_a_database_it_cant_copy_saying_why_and_that_it_changed_nothing() {
+        let home = TempDir::new("uncopied");
+        let (startup, db) = ran_before(&home);
+        let last = bazhen_store::MIGRATIONS.last().unwrap().name;
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .execute("DELETE FROM migrations WHERE name = ?1", [last])
+            .unwrap();
+        std::fs::create_dir(db.with_file_name("bazhen-before-upgrade.partial")).unwrap();
+        let said = prepare(&startup, QUICK.drain).unwrap_err().to_string();
+        assert!(
+            said.contains("bazhen-before-upgrade.partial")
+                && said.contains("File exists")
+                && said.contains("The database is unchanged"),
+            "{said}"
         );
     }
 
