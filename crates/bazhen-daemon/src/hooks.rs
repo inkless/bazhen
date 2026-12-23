@@ -26,6 +26,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
+use bazhen_core::cost::Spent;
 use bazhen_harness::{
     Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
     Report, SessionRef, Settled, ToolKey,
@@ -768,6 +769,25 @@ impl Passes {
     }
 }
 
+/// Counts what `agent`'s session `session` says it has spent by `now` to the day `now` is on this
+/// machine. A count that fails is logged, and what else came with it goes on. The session's next
+/// report makes it up, unless the failed one was the session's first, of which the next can't tell
+/// what was new.
+pub(crate) fn count_spent(
+    store: &mut Store,
+    agent: &AgentId,
+    session: &str,
+    spent: &Spent,
+    now: jiff::Timestamp,
+) {
+    let day = now.to_zoned(jiff::tz::TimeZone::system()).date();
+    let counted: Result<_, bazhen_store::AppendError> =
+        store.write(|w| Ok(w.count_spent(agent, session, spent, day)?));
+    if let Err(err) = counted {
+        tracing::warn!("can't count what agent {agent} spent: {err}");
+    }
+}
+
 impl Hooks {
     /// Hooks whose start wait is `start_wait`.
     pub(crate) fn waiting(start_wait: Duration) -> Self {
@@ -973,12 +993,12 @@ impl Hooks {
         let session = origin.session.as_ref().map(|session| session.id.as_str());
         let mut asked = None;
         for keyed in observed {
-            let ours = matches!(&keyed.key, Key::Agent(id) if id == agent);
-            if !ours {
+            if !matches!(&keyed.key, Key::Agent(id) if id == agent) {
                 continue;
             }
-            if let (Observed::Usage(usage), Gate::InSession) = (&keyed.fact, keyed.gate) {
-                self.usage(shared, agent, origin, usage).await?;
+            if let (Observed::Usage { usage, spent }, Gate::InSession) = (&keyed.fact, keyed.gate) {
+                self.usage(shared, agent, origin, usage, spent.as_ref())
+                    .await?;
                 continue;
             }
             if !passes.passes(keyed.gate) {
@@ -994,7 +1014,8 @@ impl Hooks {
                     self.ready(shared, agent, *sign, passes, peer).await?;
                     continue;
                 }
-                Observed::Usage(usage) => {
+                // Its session isn't checked, so what it spent isn't counted.
+                Observed::Usage { usage, .. } => {
                     let (limits, agent, usage) =
                         (Arc::clone(&self.limits), agent.clone(), usage.clone());
                     let now = jiff::Timestamp::now();
@@ -1564,9 +1585,11 @@ impl Hooks {
         agent: &AgentId,
         origin: &Origin,
         usage: &Usage,
+        spent: Option<&Spent>,
     ) -> Result<(), String> {
         let (reports, limits) = (Arc::clone(&self.reports), Arc::clone(&self.limits));
         let (id, origin, usage) = (agent.clone(), origin.clone(), usage.clone());
+        let spent = spent.cloned();
         let unused = shared
             .store
             .run(
@@ -1579,7 +1602,12 @@ impl Hooks {
                             return Ok(Some("it came from no session of its own during its start"));
                         };
                         let stamp = store.reads().latest_event_id()?;
-                        reports.remember(&id, StatusLine { usage, session }, stamp);
+                        let line = StatusLine {
+                            usage,
+                            spent,
+                            session,
+                        };
+                        reports.remember(&id, line, stamp);
                         return Ok(None);
                     }
                     if !binding::in_session(&binding, &origin) {
@@ -1588,6 +1616,9 @@ impl Hooks {
                     reports.forget(&id);
                     let now = jiff::Timestamp::now();
                     store.write(|w| limits.usage(w, &id, &usage, now))?;
+                    if let (Some(session), Some(spent)) = (&origin.session, &spent) {
+                        count_spent(store, &id, &session.id, spent, now);
+                    }
                     Ok(None)
                 },
             )

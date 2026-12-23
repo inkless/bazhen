@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, Waiting};
+use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::mail_events::ApprovalDecision;
@@ -355,6 +356,77 @@ fn the_idle_after_a_failed_turn_doesnt_hide_it_until_a_turn_starts() {
     );
     let idle = notify(&codex, Some(&a), "thread/status/changed", &status("idle"));
     assert_eq!(idle, vec![activity(ActivityValue::Idle, None)]);
+}
+
+/// A token report of the turn `turn`, as Codex sends one, its total and its latest call each given
+/// as input, cached input and output tokens, with twice the output written to the cache.
+fn token_usage(turn: &str, total: [u64; 3], last: [u64; 3]) -> Value {
+    let breakdown = |[input, cached, output]: [u64; 3]| {
+        json!({
+            "cacheWriteInputTokens": 2 * output, "cachedInputTokens": cached, "inputTokens": input,
+            "outputTokens": output, "reasoningOutputTokens": 0, "totalTokens": input + output,
+        })
+    };
+    json!({
+        "threadId": THREAD, "turnId": turn,
+        "tokenUsage": {
+            "last": breakdown(last), "modelContextWindow": 258_400, "total": breakdown(total),
+        },
+    })
+}
+
+fn tokens([input_tokens, cached_input_tokens, output_tokens]: [u64; 3]) -> Spend {
+    Spend {
+        usd_micros: 0,
+        input_tokens,
+        cached_input_tokens,
+        cache_write_input_tokens: 2 * output_tokens,
+        output_tokens,
+    }
+}
+
+#[test]
+fn a_token_report_gives_its_latest_call_as_new_only_in_a_turn_seen_to_start_on_its_thread() {
+    let codex = harness();
+    let a = agent();
+    let (total, last) = ([50, 20, 25], [10, 4, 5]);
+    let method = "thread/tokenUsage/updated";
+    let report = |turn: &str| {
+        let params = token_usage(turn, total, last);
+        notify(&codex, Some(&a), method, &params)
+    };
+    let before = report("t1");
+    notify(&codex, Some(&a), "turn/started", &turn(None));
+    let during = report("t1");
+    let other = report("t0");
+    notify(&codex, None, method, &token_usage("t1", total, last));
+    let forgotten = report("t1");
+    let spent = |fresh| {
+        vec![on(
+            THREAD,
+            Observed::Spent(Spent {
+                model: None,
+                total: tokens(total),
+                fresh,
+            }),
+        )]
+    };
+    let none = spent(Spend::default());
+    assert_eq!(
+        [before, during, other, forgotten],
+        [none.clone(), spent(tokens(last)), none.clone(), none]
+    );
+}
+
+#[test]
+fn a_token_report_whose_total_is_no_count_says_nothing() {
+    let codex = harness();
+    let mut negative = token_usage("t1", [1, 0, 1], [1, 0, 1]);
+    negative["tokenUsage"]["total"]["inputTokens"] = json!(-1);
+    let mut unsaid = token_usage("t1", [1, 0, 1], [1, 0, 1]);
+    unsaid["tokenUsage"]["total"] = json!({});
+    let read = |params| notify(&codex, Some(&agent()), "thread/tokenUsage/updated", params);
+    assert_eq!([read(&negative), read(&unsaid)], [vec![], vec![]]);
 }
 
 #[test]

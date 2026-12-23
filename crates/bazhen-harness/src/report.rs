@@ -1,6 +1,7 @@
 //! What a harness reports, and the facts and reply an adapter reads from it.
 
 use crate::launch::SessionRef;
+use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, Usage, UsageLimit};
 use bazhen_protocol::ids::AgentId;
@@ -197,7 +198,13 @@ pub enum Observed {
         sign: CompactedSign,
     },
     Activity(HarnessActivity),
-    Usage(Usage),
+    Usage {
+        usage: Usage,
+        /// What the session has spent, when the report says.
+        spent: Option<Spent>,
+    },
+    /// What the session has spent, from a harness that reports it apart from its usage.
+    Spent(Spent),
     /// The account's usage limits, under [`Key::Account`].
     AccountLimits(Vec<UsageLimit>),
     /// The server unloaded the session, so its facts stop until [`crate::Session::reload`] picks
@@ -299,7 +306,12 @@ impl std::fmt::Debug for Observed {
                 .finish(),
             Self::Compacted { sign } => f.debug_struct("Compacted").field("sign", sign).finish(),
             Self::Activity(value) => f.debug_tuple("Activity").field(value).finish(),
-            Self::Usage(value) => f.debug_tuple("Usage").field(value).finish(),
+            Self::Usage { usage, spent } => f
+                .debug_struct("Usage")
+                .field("usage", usage)
+                .field("spent", spent)
+                .finish(),
+            Self::Spent(value) => f.debug_tuple("Spent").field(value).finish(),
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Resumed => f.write_str("Resumed"),

@@ -25,6 +25,7 @@ use crate::{
     Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
     Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
 };
+use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
 use bazhen_protocol::shells::TuiTheme;
@@ -60,6 +61,8 @@ struct Threads {
     /// before its items, so whether it is the new server's own waits for the first one.
     first_item: HashSet<String>,
     labels: HashMap<String, &'static str>,
+    /// The latest turn each thread was seen to start, on any connection.
+    turns: HashMap<String, String>,
     /// The server's requests no one has answered, by id as JSON text, to the thread and tool call
     /// each is for.
     requests: HashMap<String, (String, ToolKey)>,
@@ -82,6 +85,7 @@ impl Threads {
         self.cut_off.remove(thread);
         self.first_item.remove(thread);
         self.labels.remove(thread);
+        self.turns.remove(thread);
         self.requests.retain(|_, (on, _)| on != thread);
         self.questions.retain(|_, (on, _)| on != thread);
     }
@@ -93,6 +97,18 @@ impl Threads {
         if self.seen.len() > SEEN {
             self.seen.pop_front();
         }
+    }
+
+    /// What the thread has spent, as a fact. The total of a thread copied from another holds the
+    /// other's; a call in a turn seen to start is this thread's own.
+    fn spent(&self, thread: &str, usage: &signals::TokenUsage) -> Keyed {
+        let ours = self.turns.get(thread) == Some(&usage.turn_id);
+        let spent = Spent {
+            model: None,
+            total: usage.total,
+            fresh: usage.last.filter(|_| ours).unwrap_or_default(),
+        };
+        on(thread, Observed::Spent(spent))
     }
 
     /// The thread's activity as a fact, with the error a failed turn names or the thread's label.
@@ -242,8 +258,13 @@ impl Codex {
             } else if !(status.activity == ActivityValue::Idle && t.failed.contains(&thread)) {
                 out.push(t.signal(&thread, status.activity, None));
             }
+        } else if let Some(usage) = signals::read_token_usage(method, params) {
+            out.push(t.spent(&thread, &usage));
         } else if let Some(turn) = signals::read_turn(method, params) {
             if turn.started {
+                if let Some(id) = turn.id {
+                    t.turns.insert(thread.clone(), id);
+                }
                 t.failed.remove(&thread);
                 if t.labels.get(&thread) == Some(&INTERRUPTED) {
                     t.labels.remove(&thread);

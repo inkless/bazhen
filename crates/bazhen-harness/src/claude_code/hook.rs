@@ -3,11 +3,12 @@
 
 use super::APPROVAL_WAIT_MS;
 use crate::js::Js;
-use crate::text::{iso_of_unix_seconds, utf16_len, whole};
+use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
 use crate::{
     Gate, HarnessActivity, Held, Ingested, Keyed, LimitStop, Observed, Origin, Reply, SentMessage,
     SessionRef, ToolKey,
 };
+use bazhen_core::cost::{Spend, Spent};
 use bazhen_core::mail::mail_label;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{
@@ -58,9 +59,11 @@ pub(super) enum Hook {
         /// A `PostToolUse`, whose reply can fold mail into the turn; a failed call's can't.
         fold: Option<Fold>,
     },
-    /// The status line redrew, saying which model runs and how full its context is.
+    /// The status line redrew, saying which model runs and how full its context is, and what it has
+    /// cost.
     Statusline {
         usage: Usage,
+        spent: Option<Spent>,
     },
     SubagentStarted {
         id: String,
@@ -125,9 +128,11 @@ impl std::fmt::Debug for Hook {
                 .field("use_id", use_id)
                 .field("fold", fold)
                 .finish(),
-            Self::Statusline { usage } => {
-                f.debug_struct("Statusline").field("usage", usage).finish()
-            }
+            Self::Statusline { usage, spent } => f
+                .debug_struct("Statusline")
+                .field("usage", usage)
+                .field("spent", spent)
+                .finish(),
             Self::SubagentStarted { id } => {
                 f.debug_struct("SubagentStarted").field("id", id).finish()
             }
@@ -298,7 +303,9 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
                 }
             }
         }
-        Hook::Statusline { usage } => facts.push((in_session, Observed::Usage(usage))),
+        Hook::Statusline { usage, spent } => {
+            facts.push((in_session, Observed::Usage { usage, spent }));
+        }
         // What a subagent does is the agent's activity, from its session alone; the requests a
         // stopped one made are over whoever's session it ran in.
         Hook::SubagentStarted { id } => {
@@ -342,6 +349,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
         },
         "statusline" => Hook::Statusline {
             usage: usage_of(payload),
+            spent: spent_of(payload),
         },
         "SubagentStart" | "SubagentStop" => match str_field(payload, "agent_id") {
             Some(id) if !id.is_empty() => {
@@ -593,6 +601,31 @@ fn usage_of(payload: &Js) -> Usage {
             .and_then(|size| format!("{size:.0}").parse().ok()),
         limits: (!limits.is_empty()).then_some(limits),
     }
+}
+
+/// What a status line's input says its session has cost, which Claude Code estimates.
+fn spent_of(payload: &Js) -> Option<Spent> {
+    let dollars = payload
+        .field("cost")?
+        .field("total_cost_usd")?
+        .as_number()?;
+    let total = Spend {
+        usd_micros: count(dollars * 1e6)?,
+        ..Spend::default()
+    };
+    let model = payload
+        .field("model")
+        .and_then(|m| m.field("id"))
+        .and_then(Js::as_str)
+        .filter(|id| !id.is_empty())
+        .map(|id| whole(id, 200).to_owned());
+    Some(Spent {
+        model,
+        total,
+        // A session's first status line comes before it spends anything, or carries what the
+        // session it resumes or copies spent.
+        fresh: Spend::default(),
+    })
 }
 
 /// Each usage limit a status line's `rate_limits` gives with its share used, by Claude Code's

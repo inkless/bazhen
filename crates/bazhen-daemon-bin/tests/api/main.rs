@@ -15,6 +15,7 @@ mod codex_launch;
 mod codex_modes;
 mod codex_past;
 mod codex_threads;
+mod costs;
 mod daemon_process;
 mod events;
 mod external_origin;

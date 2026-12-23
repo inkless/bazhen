@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use bazhen_core::cost::Spent;
 use bazhen_harness::SessionRef;
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::ReadySign;
@@ -66,6 +67,7 @@ pub(crate) struct Sign {
 #[derive(Debug, Clone)]
 pub(crate) struct StatusLine {
     pub(crate) usage: Usage,
+    pub(crate) spent: Option<Spent>,
     /// The session it came from, which the start must bind the agent to.
     pub(crate) session: SessionRef,
 }
@@ -403,6 +405,9 @@ impl<S: Source> Follower<S> {
                     if binding.is_some_and(|b| crate::hooks::binding::on(&b, &report.session)) {
                         let now = jiff::Timestamp::now();
                         store.write(|w| limits.usage(w, &id, &report.usage, now))?;
+                        if let Some(spent) = &report.spent {
+                            crate::hooks::count_spent(store, &id, &report.session.id, spent, now);
+                        }
                     } else {
                         tracing::debug!(
                             "dropped usage agent {id} reported while its start was recorded: the \
