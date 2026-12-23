@@ -11,12 +11,20 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId, Id, TerminalId};
 use bazhen_protocol::shells::{
     Foreground, NeedsRestart, Shell, TerminalState, TuiTheme, shell_command_line, shell_commands,
 };
+use bazhen_protocol::stream::VIEW_SIDE;
 use rusqlite::types::ToSql;
 use rusqlite::{OptionalExtension, Transaction};
 
 use crate::events::{AppendError, NewEvent, Reads, TerminalChange, Writer, int, unsigned};
 use crate::projections::At;
 use crate::snapshot::{SnapshotError, SnapshotView};
+
+/// A stored side of a terminal, in cells, if it is one a client may give.
+fn side(stored: Option<i64>) -> Option<u16> {
+    u16::try_from(stored?)
+        .ok()
+        .filter(|n| VIEW_SIDE.contains(n))
+}
 
 /// A step of a terminal's lifecycle, as the TypeScript daemon's `TerminalEvent` named it; only the
 /// steps a shell's or an agent's events take are here.
@@ -820,7 +828,8 @@ impl Reads<'_> {
             .map(Option::flatten)
     }
 
-    /// The columns and rows the terminal `id` names last had, each `None` while unknown.
+    /// The columns and rows the terminal `id` names last had, each `None` while unknown, or if
+    /// what is stored is no size a client may give: a terminal can't start at it.
     ///
     /// # Errors
     ///
@@ -833,7 +842,7 @@ impl Reads<'_> {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
-            .map(Option::unwrap_or_default)
+            .map(|found| found.map_or((None, None), |(cols, rows)| (side(cols), side(rows))))
     }
 
     /// The environment this machine's terminals run in, once one is registered.
@@ -1897,6 +1906,49 @@ mod tests {
         assert_eq!(
             (size(&terminal), size(&other), newest(&store)),
             ((Some(80), Some(24)), (Some(50), Some(60)), before)
+        );
+    }
+
+    #[test]
+    fn reads_a_stored_side_no_client_may_give_as_unknown_and_the_other_as_it_is() {
+        let dir = TempDir::new("terminal-size-bounds");
+        let (store, terminal) = opened(&dir);
+        let read = [
+            (0, 24),
+            (1, 24),
+            (2, 24),
+            (1000, 24),
+            (1001, 24),
+            (65536, 24),
+            (-1, 24),
+            (80, 0),
+            (80, 1001),
+        ]
+        .map(|(cols, rows)| {
+            store
+                .db
+                .execute(
+                    &format!("UPDATE terminals SET cols = {cols}, rows = {rows} WHERE id = ?"),
+                    [terminal.as_str()],
+                )
+                .unwrap();
+            store.reads().terminal_size(terminal.as_str()).unwrap()
+        });
+        let no_cols = (None, Some(24));
+        let no_rows = (Some(80), None);
+        assert_eq!(
+            read,
+            [
+                no_cols,
+                no_cols,
+                (Some(2), Some(24)),
+                (Some(1000), Some(24)),
+                no_cols,
+                no_cols,
+                no_cols,
+                no_rows,
+                no_rows
+            ]
         );
     }
 
