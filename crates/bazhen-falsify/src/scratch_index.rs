@@ -27,6 +27,23 @@ pub(crate) fn git_with(
     env: &Env,
     input: Option<&str>,
 ) -> Result<Said, Unjudged> {
+    git_read(args, dir, env, (input, Reads::Lossily))
+}
+
+/// How what git printed is read as text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reads {
+    Lossily,
+    /// Ending the run on what isn't UTF-8.
+    Exactly,
+}
+
+fn git_read(
+    args: &[&str],
+    dir: &Path,
+    env: &Env,
+    (input, reads): (Option<&str>, Reads),
+) -> Result<Said, Unjudged> {
     let mut child = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -65,6 +82,12 @@ pub(crate) fn git_with(
     }
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     Ok(if out.status.success() {
+        if reads == Reads::Exactly && std::str::from_utf8(&out.stdout).is_err() {
+            return Err(Unjudged::Refused(format!(
+                "falsify: git {} printed what isn't valid UTF-8",
+                args.join(" ")
+            )));
+        }
         Ok(text(&out.stdout))
     } else {
         Err((out.status.code(), text(&out.stderr).trim().to_owned()))
@@ -98,9 +121,28 @@ impl ScratchIndex {
     /// is the checkout's own.
     pub(crate) fn git(
         &self,
-        (top, env): (&Path, &Env),
+        checkout: (&Path, &Env),
         args: &[&str],
         input: Option<&str>,
+    ) -> Result<Said, Unjudged> {
+        self.read(checkout, args, (input, Reads::Lossily))
+    }
+
+    /// What `git` (`args`), as [`Self::git`], printed of a file. One that isn't UTF-8 ends the run:
+    /// read lossily, two different files could look the same.
+    pub(crate) fn git_exactly(
+        &self,
+        checkout: (&Path, &Env),
+        args: &[&str],
+    ) -> Result<Said, Unjudged> {
+        self.read(checkout, args, (None, Reads::Exactly))
+    }
+
+    fn read(
+        &self,
+        (top, env): (&Path, &Env),
+        args: &[&str],
+        input: (Option<&str>, Reads),
     ) -> Result<Said, Unjudged> {
         let own = top.join(git(&["rev-parse", "--git-path", "index"], top, env)?.trim());
         let real = |p: &Path| fs::canonicalize(p).ok();
@@ -123,7 +165,7 @@ impl ScratchIndex {
         }
         let mut env = isolated(env);
         env.insert("GIT_INDEX_FILE".into(), self.index.clone().into_os_string());
-        git_with(args, top, &env, input)
+        git_read(args, top, &env, input)
     }
 }
 

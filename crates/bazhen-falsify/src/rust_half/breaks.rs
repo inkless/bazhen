@@ -480,6 +480,13 @@ impl<'a> OnIndex<'a> {
         surely(args, self.git(args, None)?)
     }
 
+    /// The text of `path` at `rev`, or in the index when that is empty.
+    fn text(&self, rev: &str, path: &str) -> Result<String, Unjudged> {
+        let args = ["cat-file", "blob", &format!("{rev}:{path}")];
+        let checkout = (self.runner.dir.as_path(), &self.runner.env);
+        surely(&args, self.index.git_exactly(checkout, &args)?)
+    }
+
     /// Applies `patch`: the files it modifies, or why it may not be a break. It doesn't read as a
     /// patch, doesn't apply to HEAD, or does more than modify text.
     fn apply(&self, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
@@ -808,8 +815,8 @@ fn broken_diffs(
     let mut heads = Vec::new();
     let mut broken = Vec::new();
     for path in paths {
-        heads.push(on.read(&["cat-file", "blob", &format!("HEAD:{path}")])?);
-        let text = on.read(&["cat-file", "blob", &format!(":{path}")])?;
+        heads.push(on.text("HEAD", path)?);
+        let text = on.text("", path)?;
         let diff = [
             "diff",
             "--cached",
@@ -886,13 +893,14 @@ pub(super) fn check<'a>(
             .iter()
             .filter(|t| runnable.contains(&t.key()))
             .collect();
-        let on = OnIndex::new(runner)?;
+        let mut on = None;
         let paths = if tests.is_empty() {
             Vec::new()
         } else if brk.patch.is_empty() {
             c.refuse_all(&tests, &format!("commit {short} holds no ```diff block"));
             Vec::new()
         } else {
+            let on = on.insert(OnIndex::new(runner)?);
             on.apply(&brk.patch)?.unwrap_or_else(|why| {
                 c.refuse_all(&tests, &format!("the break in {short} {why}"));
                 Vec::new()
@@ -925,8 +933,11 @@ pub(super) fn check<'a>(
             .copied()
             .filter(|t| !c.refused.contains_key(&t.key()))
             .collect();
-        if !open.is_empty() && !paths.is_empty() {
-            match broken_diffs(&on, &mut known, &paths)? {
+        if let Some(on) = &on
+            && !open.is_empty()
+            && !paths.is_empty()
+        {
+            match broken_diffs(on, &mut known, &paths)? {
                 Ok(diffs) => c.diffs = diffs,
                 Err(why) => c.refuse_all(&open, &format!("the break in {short} {why}")),
             }
@@ -1078,6 +1089,9 @@ pub(super) fn run_breaks(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
+    use bazhen_rails::Env;
     use serde_json::json;
 
     use super::*;
@@ -1096,6 +1110,189 @@ mod tests {
             controls: controls.iter().map(|c| (*c).to_owned()).collect(),
             patch: patch.to_owned(),
         }
+    }
+
+    /// A repository whose one commit holds a crate's source, and a runner on it.
+    struct OnRepo {
+        runner: Runner,
+    }
+
+    impl Drop for OnRepo {
+        fn drop(&mut self) {
+            // A folder it can't delete is only space in the temporary folder.
+            let _ = fs::remove_dir_all(&self.runner.dir);
+        }
+    }
+
+    const LIB: &str = "crates/x/src/lib.rs";
+
+    impl OnRepo {
+        fn new(name: &str, lib: &[u8]) -> Result<Self, Unjudged> {
+            let on = Self::bare(name)?;
+            fs::create_dir_all(on.runner.dir.join("crates/x/src"))?;
+            fs::write(on.runner.dir.join(LIB), lib)?;
+            let steps: [&[&str]; 5] = [
+                &["init", "--quiet", "--initial-branch=main"],
+                &["config", "user.name", "Falsify Test"],
+                &["config", "user.email", "falsify@example.com"],
+                &["add", "."],
+                &["commit", "--quiet", "-m", "head"],
+            ];
+            for args in steps {
+                git(args, &on.runner.dir, &on.runner.env)?;
+            }
+            Ok(on)
+        }
+
+        /// A runner on a folder that is no repository, so any git call there fails.
+        fn bare(name: &str) -> Result<Self, Unjudged> {
+            let dir =
+                std::env::temp_dir().join(format!("falsify-breaks-{name}-{}", std::process::id()));
+            fs::create_dir_all(&dir)?;
+            let mut env: Env = ["PATH", "HOME"]
+                .iter()
+                .filter_map(|k| Some((OsString::from(k), std::env::var_os(k)?)))
+                .collect();
+            env.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
+            env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+            Ok(Self {
+                runner: Runner {
+                    dir: dir.clone(),
+                    scratch: dir.clone(),
+                    rail_root: dir,
+                    env,
+                    cargo_env: Env::new(),
+                    timeout_ms: 0,
+                    timeout_set: false,
+                },
+            })
+        }
+
+        /// Why `patch` is refused as the break of a test, `runnable` or not.
+        fn refused(&self, patch: &str, runnable: bool) -> Result<Vec<String>, Unjudged> {
+            let test = test("tests::a");
+            let brk = RustBreak {
+                commit: "0123456789abcdef".to_owned(),
+                patch: patch.to_owned(),
+                tests: vec![test.clone()],
+            };
+            let runnable = runnable.then(|| test.key()).into_iter().collect();
+            let checked = check(
+                &self.runner,
+                &Value::Null,
+                &BTreeMap::new(),
+                std::slice::from_ref(&brk),
+                &runnable,
+            )?;
+            Ok(checked
+                .into_iter()
+                .flat_map(|c| c.refused.into_values())
+                .collect())
+        }
+    }
+
+    #[test]
+    fn takes_only_git_s_exit_1_for_a_refusal_of_the_patch() {
+        let said = |code| patched(&["apply"], Err((code, "why".to_owned())));
+        assert!(matches!(said(Some(1)), Ok(Err(why)) if why == "why"));
+        for code in [Some(128), None] {
+            assert!(
+                matches!(said(code), Err(Unjudged::Refused(why)) if why.contains("not by refusing")),
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_break_of_a_file_head_lacks_or_that_does_more_than_modify_text()
+    -> Result<(), Unjudged> {
+        let on = OnRepo::new("reshapes", b"fn a() -> u8 {\n    1\n}\n")?;
+        let header = format!("diff --git a/{LIB} b/{LIB}\n");
+        let only_text = "must only modify text";
+        fs::write(on.runner.dir.join(LIB), b"\0")?;
+        let binary = git(&["diff", "--binary"], &on.runner.dir, &on.runner.env)?;
+        assert!(binary.contains("GIT binary patch"), "{binary}");
+        for (name, patch, why) in [
+            (
+                "missing",
+                "--- a/crates/x/src/gone.rs\n+++ b/crates/x/src/gone.rs\n@@ -1 +1 @@\n-1\n+2\n"
+                    .to_owned(),
+                "crates/x/src/gone.rs: does not exist in index",
+            ),
+            (
+                "creates",
+                "diff --git a/n.rs b/n.rs\nnew file mode 100644\n--- /dev/null\n+++ b/n.rs\n\
+                 @@ -0,0 +1 @@\n+x\n"
+                    .to_owned(),
+                only_text,
+            ),
+            (
+                "renames",
+                format!(
+                    "diff --git a/{LIB} b/y.rs\nsimilarity index 100%\nrename from {LIB}\n\
+                     rename to y.rs\n"
+                ),
+                only_text,
+            ),
+            (
+                "mode",
+                format!("{header}old mode 100644\nnew mode 100755\n"),
+                only_text,
+            ),
+            (
+                "binary, its bytes left out",
+                format!(
+                    "{header}index 1111111..2222222 100644\nBinary files a/{LIB} and b/{LIB} \
+                     differ\n"
+                ),
+                "cannot apply binary patch",
+            ),
+            ("binary", binary, only_text),
+        ] {
+            let refused = on.refused(&patch, true)?;
+            assert!(
+                matches!(refused.as_slice(), [one] if one.contains(why)),
+                "{name}: {refused:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn runs_no_git_for_a_break_with_no_patch_or_no_test_to_run() -> Result<(), Unjudged> {
+        let on = OnRepo::bare("no-git")?;
+        let none = on.refused("", true);
+        assert!(
+            matches!(&none, Ok(why) if *why == ["commit 0123456789ab holds no ```diff block"]),
+            "{none:?}"
+        );
+        let elsewhere = on.refused("a patch", false);
+        assert!(
+            matches!(&elsewhere, Ok(why) if why.is_empty()),
+            "{elsewhere:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ends_the_run_on_a_broken_file_that_isn_t_utf_8() -> Result<(), Unjudged> {
+        let on = OnRepo::new("utf-8", b"// \xff\nfn a() -> u8 {\n    1\n}\n")?;
+        let index = OnIndex::new(&on.runner)?;
+        let sources = BTreeMap::new();
+        let mut known = Known {
+            root: String::new(),
+            sources: &sources,
+            metadata: Some(Err("not read".to_owned())),
+            compiled: BTreeMap::new(),
+            gated: None,
+            guarded: None,
+        };
+        let read = broken_diffs(&index, &mut known, &[LIB.to_owned()]);
+        assert!(
+            matches!(&read, Err(Unjudged::Refused(why)) if why.contains("lib.rs printed what isn't valid UTF-8")),
+            "{read:?}"
+        );
+        Ok(())
     }
 
     #[test]
