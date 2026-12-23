@@ -79,6 +79,7 @@ pub(crate) struct Upgrade<'a> {
     pub(crate) origin: Option<&'a str>,
     pub(crate) host: Option<&'a str>,
     pub(crate) cookie: Option<&'a str>,
+    pub(crate) headers: &'a [(&'a str, &'a str)],
 }
 
 /// An upgrade the daemon refused, by the status it answered.
@@ -160,6 +161,12 @@ impl EventStream {
             if let Some(value) = value {
                 headers.insert(name, HeaderValue::from_str(value)?);
             }
+        }
+        for (name, value) in upgrade.headers {
+            headers.insert(
+                HeaderName::from_bytes(name.as_bytes())?,
+                HeaderValue::from_str(value)?,
+            );
         }
         let conn = via.connect()?;
         let kept = conn.try_clone()?;
