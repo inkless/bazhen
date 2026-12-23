@@ -110,6 +110,10 @@ pub enum OpenError {
     /// Migrations would change the database, and it couldn't be copied first, so none ran.
     #[error("the database at {} can't be copied: {reason}", path.display())]
     NotCopied { path: PathBuf, reason: String },
+    /// Another process ran migrations on the database between this open's reading which had run
+    /// and its running the rest, so it ran none.
+    #[error("another process upgraded the database meanwhile")]
+    UpgradedMeanwhile,
     /// The database was copied to `copy`, then a migration, or what opening it does after them,
     /// failed. None of it stays: the database is as it was.
     #[error("the database can't be upgraded: {why}")]
@@ -224,13 +228,14 @@ impl Store {
                 .chain(layers.iter().flat_map(|layer| layer.migrations))
                 .any(|m| !done.contains(m.name));
         if upgrades {
-            let copy = copies::make(&store.db, path, &done)?;
-            store
-                .ready(core, &done)
-                .map_err(|why| OpenError::NotUpgraded {
+            let copy = copies::make(&store.db, path)?;
+            store.ready(core, &done).map_err(|why| match why {
+                OpenError::UpgradedMeanwhile => why,
+                why => OpenError::NotUpgraded {
                     copy: copy.clone(),
                     why: Box::new(why),
-                })?;
+                },
+            })?;
             copies::keep_newest(&store.db, path, &copy);
             store.copy = Some(copy);
         } else {
@@ -246,6 +251,10 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Daemons with run folders of their own share no lock, so `done` may be out of date.
+        if ran(&tx)? != *done {
+            return Err(OpenError::UpgradedMeanwhile);
+        }
         self.missed = migrate(&tx, &self.gate, (core, &self.layers), done)?;
         self.host = ensure_host(&tx)?;
         self.referenced = events::referenced_events(&tx)?;

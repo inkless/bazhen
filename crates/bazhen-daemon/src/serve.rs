@@ -300,6 +300,10 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
              makes first: {reason}. The database is unchanged: fix that, as by freeing disk \
              space, and start again, or start the build you ran before"
         ),
+        OpenError::UpgradedMeanwhile => format!(
+            "bazhen won't start: another daemon upgraded {db} while this one was starting, so this \
+             one changed nothing. Stop that daemon before you start this one"
+        ),
         OpenError::NotUpgraded { copy, why } => format!(
             "bazhen won't start: upgrading {db} failed: {why}. The upgrade was undone whole, so \
              the database is as it was: start the build you ran before. The copy made first is {}",

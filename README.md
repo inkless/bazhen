@@ -379,17 +379,19 @@ A new build may upgrade the database, `~/.local/share/bazhen/bazhen.db`, when it
 an older build then refuses to open it. So before an upgrade changes anything, the daemon copies the
 database beside it, to `bazhen-before-upgrade-<UTC time>.db`, readable by you alone. If it can't, as
 on a full disk, it upgrades nothing and refuses to start, saying why; what runs in your terminals
-runs on. It keeps the last three copies, and removes older ones only once an upgrade is done.
+runs on. It keeps the last three copies, and removes older ones only once an upgrade is done. It
+leaves alone, and doesn't count, a copy it can't read or one of another database that was here.
 Copies of one database that the same migrations had run on count as one, the newest. A start that
 upgrades nothing makes no copy.
 
 Each copy is about as big as the database, so three take three times its size, and an upgrade
-briefly needs room for a fourth. On a deliberately extreme estimate, 25 agents working all day,
-every day for a year, that is a database of 12 GB and 36 GB of copies. A copy also keeps what has
-since been erased from the database, so delete the copies too if something must be gone, and
-`bazhen-before-upgrade.partial`, which a start killed while copying leaves until the next one. A big
-database takes a while to copy: `bazhen start` stops waiting after two minutes, but the daemon runs
-on, and `bazhen status` says when it answers.
+briefly needs room for a fourth, and for its own changes, in `bazhen.db-wal`, until it is done: as
+much again if it rewrites most of the database. On a deliberately extreme estimate, 25 agents
+working all day, every day for a year, that is a database of 12 GB and 36 GB of copies. A copy also
+keeps what has since been erased from the database, so delete the copies too if something must be
+gone, and `bazhen-before-upgrade.partial`, which a start killed while copying leaves until the next
+one. A big database takes a while to copy: `bazhen start` stops waiting after two minutes, but the
+daemon runs on, and `bazhen status` says when it answers.
 
 An upgrade that fails is undone whole: the database is as it was, and the older build still opens
 it. The next start tries again from the beginning.

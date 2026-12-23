@@ -86,7 +86,7 @@ fn ours(path: &Path) -> std::io::Result<bool> {
     Ok(meta.is_file() && meta.uid() == rustix::process::getuid().as_raw())
 }
 
-/// Copies the database `db` has open at `path`, which has run `ran`: one consistent snapshot,
+/// Copies the database `db` has open at `path`: one consistent snapshot,
 /// what its write-ahead log holds included, flushed to disk before it has a copy's name. It takes
 /// the place of older copies of the same host's database that had run the same migrations, so
 /// starts that fail over and over leave one. Another host's stays: a person going back may have
@@ -95,11 +95,7 @@ fn ours(path: &Path) -> std::io::Result<bool> {
 /// # Errors
 ///
 /// [`OpenError::NotCopied`]; no partial copy is left then, unless it can't be removed.
-pub(crate) fn make(
-    db: &Connection,
-    path: &Path,
-    ran: &BTreeSet<String>,
-) -> Result<PathBuf, OpenError> {
+pub(crate) fn make(db: &Connection, path: &Path) -> Result<PathBuf, OpenError> {
     let failed = |reason: String| OpenError::NotCopied {
         path: path.to_owned(),
         reason,
@@ -116,25 +112,31 @@ pub(crate) fn make(
     let partial = copies.partial();
     write(db, &partial, &copy, copies.folder)
         .map_err(|reason| failed(format!("{}: {reason}", copy.display())))?;
+    // Read from the copy, not the database, which another process may have changed since.
+    let holds = held_by(&copy)
+        .map_err(|err| failed(format!("{} can't be read back: {err}", copy.display())))?;
     tracing::info!("bazhen: copied the database");
-    // Unread, no older copy is known to be this host's, so all stay.
-    if let Ok(host) = crate::host_of(db) {
-        for old in older {
-            if held_by(&old).is_ok_and(|held| held == (host.clone(), ran.clone())) {
-                remove(&old);
-            }
+    for old in older {
+        if held_by(&old).is_ok_and(|held| held == holds) {
+            remove(&old);
         }
     }
     Ok(copy)
 }
 
 /// Removes the partial copy a start killed midway left of the database at `path`: it can be as
-/// big, and holds what the database does. Anything else at its name is left, and [`make`] refuses.
+/// big, and holds what the database does. Its journal goes too. Anything else at its name is left, and [`make`] refuses.
 pub(crate) fn clear_partial(path: &Path) {
-    if let Ok(copies) = Copies::of(path)
-        && ours(&copies.partial()).unwrap_or(false)
-    {
-        remove(&copies.partial());
+    let Ok(copies) = Copies::of(path) else {
+        return;
+    };
+    let partial = copies.partial();
+    // SQLite's journal of it, which it would otherwise play back into the next partial copy.
+    let journal = partial.with_extension("partial-journal");
+    for left in [partial, journal] {
+        if ours(&left).unwrap_or(false) {
+            remove(&left);
+        }
     }
 }
 

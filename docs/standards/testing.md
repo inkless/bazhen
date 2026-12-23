@@ -1080,11 +1080,11 @@ A test owns everything it touches and leaves nothing behind.
 - **Migrations.** Each is a file in `crates/bazhen-store/src/migrations/`, named `YYYY-MM-DD-slug`
   for the day it was written, and appended to `MIGRATIONS`. A database runs every migration it
   hasn't recorded, in list order and in one transaction, so one never ends that transaction, and
-  sets no pragma SQLite ignores inside one, as `foreign_keys`. One may build only on migrations that were on main when it was
-  written; two written in parallel must not depend on each other, and when their appends conflict,
-  keep both. A migration on main is never edited, renamed or removed. `make check` holds those in
-  the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`, against the merge
-  base with main: each name is listed once, with its SQL from its own file in
+  sets no pragma SQLite ignores inside one, as `foreign_keys`. One may build only on migrations that
+  were on main when it was written; two written in parallel must not depend on each other, and when
+  their appends conflict, keep both. A migration on main is never edited, renamed or removed.
+  `make check` holds those in the Rust store's list, `MIGRATIONS` in
+  `crates/bazhen-store/src/migrations.rs`, against the merge base with main: each name is listed once, with its SQL from its own file in
   `crates/bazhen-store/src/migrations/`; each file on main there but `tests.rs` is unchanged byte
   for byte, the migrations on main keep their order, each entry on main keeps its text, and so does the code its `run` calls and `sql`'s, each
   item of it (a `format!` capture among them) defined once and calling only items of the file, std's

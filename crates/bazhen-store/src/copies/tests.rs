@@ -121,10 +121,29 @@ fn an_ordinary_start_removes_the_partial_copy_a_killed_one_left() {
     let dir = TempDir::new("copy-partial");
     let path = dir.db("a.db");
     upgrade(&path, 1);
-    let partial = dir.db("a-before-upgrade.partial");
-    std::fs::write(&partial, "a killed start's").unwrap();
+    let left = [
+        "a-before-upgrade.partial",
+        "a-before-upgrade.partial-journal",
+    ];
+    for name in left {
+        std::fs::write(dir.db(name), "a killed start's").unwrap();
+    }
     upgrade(&path, 1);
-    assert!(!partial.exists());
+    assert_eq!(left.map(|name| dir.db(name).exists()), [false, false]);
+}
+
+#[test]
+fn runs_no_migration_on_a_database_another_process_upgraded_after_it_was_read() {
+    let dir = TempDir::new("copy-raced");
+    let path = dir.db("a.db");
+    let mut store = Store::open_with(&path, &STEPS[..2]).unwrap();
+    let raced = store.ready(&STEPS[..3], &names_of(1));
+    assert!(
+        matches!(raced, Err(OpenError::UpgradedMeanwhile)),
+        "{raced:?}"
+    );
+    drop(store);
+    assert_eq!(ran_by(&path).unwrap(), names_of(2));
 }
 
 #[test]
