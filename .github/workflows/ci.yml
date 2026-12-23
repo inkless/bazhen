@@ -453,14 +453,14 @@ jobs:
   # The gallery's stories, drawn in the renderer their baselines were drawn in: the gallery stage of
   # tests/real/Dockerfile, which is test-real's browser stage with the repository's packages, so CI,
   # `make test-gallery` and `make gallery-baselines` on any Docker host, and `make test-real
-  # ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to the client or the
-  # design (`select`), and reaches no network once the image is built. The image's layers are kept
-  # in GitHub Actions' cache, so a change to source alone rebuilds only the last ones. The
-  # branch ruleset requires `gallery`, below, which stands for the shards. Its tests run in four
-  # shards side by side, each on one worker in a renderer of its own: in three, a slow runner's
-  # would take about the 15 minutes the run in the renderer has. Each test is a group of its own
-  # (gallery.config.ts), so between them the shards run each test once, and a shard dealt none
-  # fails.
+  # ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to the clients, the
+  # design, the browser suite but its other specs, or a crate the rail builds on (`select`), and
+  # reaches no network once the image is built. The image's layers are kept in GitHub Actions'
+  # cache, so a change to source alone rebuilds only the last ones. The branch ruleset requires
+  # `gallery`, below, which stands for the shards. Its tests run in four shards side by side, each
+  # on one worker in a renderer of its own: in three, a slow runner's would take about the 15
+  # minutes the run in the renderer has. Each test is a group of its own (gallery.config.ts), so
+  # between them the shards run each test once, and a shard dealt none fails.
   gallery-run:
     name: gallery (renderer ${{ matrix.shard }}/4)
     needs: select
@@ -531,7 +531,7 @@ jobs:
           if-no-files-found: ignore
 
   # The gallery's verdict under a name that stays put, as `api` stands for its suites: it passes
-  # only when the run did, or `select` said the change draws nothing of the client
+  # only when the run did, or `select` said the change can't alter what it draws
   # (`make job-passed`), and a cancelled run cancels it.
   gallery:
     needs: [select, gallery-run]
