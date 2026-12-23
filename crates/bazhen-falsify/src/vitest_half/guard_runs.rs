@@ -24,7 +24,7 @@ use super::{
 };
 use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
-use crate::changes::{Change, is_revertible, is_web_test};
+use crate::changes::{Change, is_revertible};
 use crate::guards::{
     BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes, unapplied,
 };
@@ -33,7 +33,7 @@ use crate::related::{imported_scripts, related_reverts};
 use crate::report::{Cases, Outcome, Report, Span};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
 use crate::text::{clipped, printable};
-use crate::verdicts::Judged;
+use crate::verdicts::{Judged, needs_no_control};
 
 /// The folder the workspace's crates are under.
 const CRATES: &str = "crates/";
@@ -316,12 +316,11 @@ type Under = Option<Vec<(String, Option<String>)>>;
 /// Whether `r` is a web test reverting gave no verdict, which HEAD's run judges: it has no breaks,
 /// as its `Control:` lines are set aside.
 fn judged_at_head(r: &Judged) -> bool {
-    r.outcome == Outcome::Invalid && is_web_test(&r.test.file)
+    r.outcome == Outcome::Invalid && needs_no_control(&r.test)
 }
 
 /// The verdict HEAD's run, `at_head`, gives `r`, a web test it judges: UNJUDGED when it passes
-/// there, else it stays INVALID and is told why. One whose title falsify couldn't read passes
-/// when every test of its file does. `unreported` holds why a file's run left no report.
+/// there, else it stays INVALID and is told why. `unreported` holds why a file's run left no report.
 fn by_head(
     r: &mut Judged,
     at_head: &Report,
@@ -330,12 +329,7 @@ fn by_head(
 ) {
     let (file, title) = (&r.test.file, &r.test.title);
     let cases = at_head.cases(file, title, spans);
-    let passed = if *title == unparsed_in(file) {
-        at_head.file_passed(file)
-    } else {
-        cases.as_ref().is_some_and(Cases::passed)
-    };
-    if passed {
+    if cases.as_ref().is_some_and(Cases::passed) {
         r.outcome = Outcome::Unjudged;
         return;
     }
@@ -961,7 +955,6 @@ mod tests {
         );
         let passes = ran(vec![case("caps", false, FILE)], None);
         let invalid = |why: &str| (Outcome::Invalid, Some(why.to_owned()));
-        let unread = unparsed_in(FILE);
         assert_eq!(
             [
                 judge("caps", &passes, &[]),
@@ -974,8 +967,6 @@ mod tests {
                     &[(FILE, "the unit run: it hung")]
                 ),
                 judge("caps", &Report::default(), &[]),
-                judge(&unread, &passes, &[]),
-                judge(&unread, &ran(vec![], None), &[]),
             ],
             [
                 (Outcome::Unjudged, None),
@@ -984,23 +975,24 @@ mod tests {
                 invalid("Error: boom"),
                 invalid("no report from the unit run: it hung"),
                 invalid("the run has no result of it"),
-                (Outcome::Unjudged, None),
-                invalid("the run has no result of it"),
             ]
         );
     }
 
     #[test]
-    fn leaves_to_head_s_run_only_a_web_test_reverting_gave_no_verdict() {
-        let of =
-            |file: &str, outcome| judged_at_head(&Judged::new(TestRef::new(file, "t"), outcome));
+    fn leaves_to_head_s_run_only_a_web_test_reverting_gave_no_verdict_whose_title_it_can_read() {
+        const WEB: &str = "apps/web/src/a.test.ts";
+        let of = |file: &str, title: &str, outcome| {
+            judged_at_head(&Judged::new(TestRef::new(file, title), outcome))
+        };
         assert_eq!(
             [
-                of("apps/web/src/a.test.ts", Outcome::Invalid),
-                of("apps/web/src/a.test.ts", Outcome::Survived),
-                of("scripts/a.test.ts", Outcome::Invalid),
+                of(WEB, "t", Outcome::Invalid),
+                of(WEB, "t", Outcome::Survived),
+                of(WEB, &unparsed_in(WEB), Outcome::Invalid),
+                of("scripts/a.test.ts", "t", Outcome::Invalid),
             ],
-            [true, false, false]
+            [true, false, false, false]
         );
     }
 

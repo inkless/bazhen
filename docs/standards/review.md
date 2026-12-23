@@ -16,8 +16,8 @@ already checked (listed at the end).
 4. **Tests.** A gallery story needs no control, and a web test needs no `Control:` line; every
    other test needs its control (`testing.md` § Falsification). For each web test falsify prints as
    UNJUDGED, nothing but its author's word and your reading says it can fail. Look first at those it
-   prints as `passes without the change, and imports nothing it changed`, or on a branch that
-   changes no source: would the test fail with the behaviour it names gone? For each new test, ask _what change to the source would make this fail?_ Then
+   lists as `nothing shows that these can fail`, and most of all one it prints as `passes without
+   the change, and imports nothing it changed`: would the test fail with the behaviour it names gone? For each new test, ask _what change to the source would make this fail?_ Then
    check the falsify result says the same. For a CONTROLLED test, does its `Control:` commit's break
    undo the behaviour the test names, and does the assertion line falsify prints under it fail on that
    behaviour? Falsify lets a control's break change any source under a workspace package the test

@@ -270,13 +270,6 @@ impl Report {
         matches.next().is_none().then(|| Cases(vec![one]))
     }
 
-    /// Whether the report has results of `file`, and every one passed.
-    #[must_use]
-    pub fn file_passed(&self, file: &str) -> bool {
-        self.suite(file)
-            .is_some_and(|s| !s.tests.is_empty() && s.tests.iter().all(|a| a.status == "passed"))
-    }
-
     /// Whether the report has results of the test, and each ran to an end.
     #[must_use]
     pub fn finished(&self, file: &str, title: &str, spans: &[Span]) -> bool {

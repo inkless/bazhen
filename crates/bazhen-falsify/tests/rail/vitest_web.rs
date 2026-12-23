@@ -187,3 +187,18 @@ fn still_fails_a_surviving_web_test_until_a_guard_s_break_fails_it() -> Result<(
         Ok((survived, of(leg, &ran)?))
     })
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn fails_a_web_test_whose_title_it_can_t_read_asking_a_literal_one() -> Result<()> {
+    bazhen_test_signal::require_sandbox().unwrap();
+    judged(&(Some(1), true, false), |leg| {
+        let test = "import { s } from \"./w.ts\";\nit(name, () => {});\n";
+        let ran = leg.change_script(WEB_SOURCE, (WEB_TEST, test), &[PASSES])?;
+        Ok((
+            ran.status,
+            (ran.output).contains(&format!("Give each test a literal title:\n  {WEB_TEST}")),
+            ran.output.contains("UNJUDGED"),
+        ))
+    })
+}

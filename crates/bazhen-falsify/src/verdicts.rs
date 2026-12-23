@@ -194,22 +194,34 @@ pub fn strays_error(strays: &[String]) -> Option<String> {
 pub fn set_aside_note(set_aside: &[String]) -> Option<String> {
     (!set_aside.is_empty()).then(|| {
         format!(
-            "falsify: web tests need no Control: line, so these were ignored and their breaks \
-             didn't run:\n{}",
+            "falsify: web tests need no Control: line, so these were ignored:\n{}",
             indented(set_aside)
         )
     })
 }
 
-/// Why an UNJUDGED test may pass whatever the code does, if reverting couldn't rule that out: it
-/// ran against the base's source or an unchanged one, and nothing it imports had changed.
-fn may_be_weak(r: &Judged, reverted: bool) -> Option<&'static str> {
+/// Whether `t` needs no `Control:` line: a web test, unless its title can't be read, which leaves
+/// its results untold from its file's others.
+#[must_use]
+pub fn needs_no_control(t: &TestRef) -> bool {
+    is_web_test(&t.file) && t.title != unparsed_in(&t.file)
+}
+
+/// Why nothing shows that an UNJUDGED test can fail, if nothing does: falsify never saw it fail
+/// against the base's source.
+fn may_be_weak(r: &Judged, reverted: bool) -> Option<String> {
     if r.outcome != Outcome::Unjudged {
         None
     } else if r.unrelated {
-        Some("passes without the change, and imports nothing it changed")
+        Some("passes without the change, and imports nothing it changed".to_owned())
     } else if !reverted {
-        Some("the branch changes no source to revert")
+        Some("the branch changes no source to revert".to_owned())
+    } else if let Some(run) = &r.no_report {
+        Some(format!(
+            "unfinished without the change: no report from {run}"
+        ))
+    } else if r.failure.is_none() {
+        Some("no pass or fail without the change".to_owned())
     } else {
         None
     }
@@ -255,7 +267,7 @@ fn web_failures(found: &Found<'_>) -> Option<String> {
     let lines: Vec<String> = found
         .results
         .iter()
-        .filter(|r| r.outcome == Outcome::Invalid && is_web_test(&r.test.file))
+        .filter(|r| r.outcome == Outcome::Invalid && needs_no_control(&r.test))
         .map(|r| named(&r.test))
         .collect();
     (!lines.is_empty()).then(|| {
@@ -564,7 +576,7 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
             .results
             .iter()
             .filter(|r| !r.rust && r.by_name.is_some() == by_name && r.outcome == Outcome::Invalid)
-            .filter(|r| !is_web_test(&r.test.file))
+            .filter(|r| !needs_no_control(&r.test))
             .filter(|r| !by_name || !named_by_controls.contains(&r.test))
             .collect()
     };
@@ -896,6 +908,11 @@ mod tests {
                 unrelated: true,
                 ..Judged::new(t(WEB, "passed"), Outcome::Unjudged)
             },
+            Judged {
+                no_report: Some("the unit run: it was stopped".to_owned()),
+                ..Judged::new(t(WEB, "unfinished"), Outcome::Unjudged)
+            },
+            Judged::new(t(WEB, "skipped"), Outcome::Unjudged),
         ];
         let rust = Judgement::default();
         let renames = BTreeMap::new();
@@ -916,15 +933,21 @@ mod tests {
                          nothing it changed)"
                     ),
                     format!(
-                        "falsify: web tests need no Control: line, so these were ignored and \
-                         their breaks didn't run:\n  Control: {WEB} › gone: x"
+                        "  UNJUDGED {WEB} › unfinished (unfinished without the change: no \
+                         report from the unit run: it was stopped)"
                     ),
-                    "falsify: 2 web tests were not judged: reverting the change gave no verdict. \
+                    format!("  UNJUDGED {WEB} › skipped (no pass or fail without the change)"),
+                    format!(
+                        "falsify: web tests need no Control: line, so these were \
+                         ignored:\n  Control: {WEB} › gone: x"
+                    ),
+                    "falsify: 4 web tests were not judged: reverting the change gave no verdict. \
                      Each passes at HEAD."
                         .to_owned(),
                     format!(
                         "falsify: of those, nothing shows that these can fail. Break the code \
-                         each names by hand, and watch it fail:\n  {WEB} › passed"
+                         each names by hand, and watch it fail:\n  {WEB} › passed\n  {WEB} › \
+                         unfinished\n  {WEB} › skipped"
                     ),
                 ],
                 err: vec![],
@@ -950,6 +973,26 @@ mod tests {
                      names by hand, and watch it fail:\n  {WEB} › new"
                 )),
                 0
+            )
+        );
+    }
+
+    #[test]
+    fn asks_a_literal_title_of_a_web_test_whose_title_it_can_t_read() {
+        let results = [Judged::new(t(WEB, &unparsed_in(WEB)), Outcome::Invalid)];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let told = told(&found(&results, &rust, &renames, ""));
+        assert_eq!(
+            (told.err.get(1..), told.code),
+            (
+                Some(
+                    &[format!(
+                        "Falsify couldn't read the titles of new tests in these files, so it \
+                         can't check a control of them. Give each test a literal title:\n  {WEB}"
+                    )][..]
+                ),
+                1
             )
         );
     }

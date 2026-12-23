@@ -298,20 +298,22 @@ a web test needs no `Control:` line.
   `packages/web-ui/`, whatever it imports. Falsify still reverts the change under it, so one that
   SURVIVED still fails the check until it is fixed or a `Guard:` holds. One reverting gives no
   verdict runs at HEAD instead. If every case passes there it is UNJUDGED, and the check passes; if
-  not, it stays INVALID with the reason, and the check fails. Falsify counts the UNJUDGED tests at
-  the end, and names those that nothing shows can fail: a test that passes without the change and
-  imports nothing it changed, and every one on a branch with no source change to revert.
+  not, it stays INVALID with the reason, and the check fails. One whose title falsify can't read
+  isn't run there, and fails the check until it has a literal title. Falsify counts the UNJUDGED
+  tests at the end, and names those it never saw fail without the change, each with why: a test that
+  passed and imports nothing the branch changed, one that hadn't finished when its run ended, one
+  that was skipped or has no result, and every one on a branch with no source change to revert.
 
   So an UNJUDGED test is yours to check. Break the code it names by hand, watch it fail on its
   assertion, and restore the code; there is nothing to record. Do it above all for a test that
   something does nothing, or of an order, of history or of focus: such a test often passes with the
-  code it covers gone. A `Control:` line for a web test is ignored, and its break doesn't run:
-  falsify prints the line and goes on. A `Control:` line that names a spec under `tests/e2e/` isn't
-  a web test's, and fails the check as one naming no new test, since falsify never judges those
-  specs.
+  code it covers gone. A `Control:` line for a web test is ignored: falsify prints the line and goes
+  on, and still runs the break for any other line in its commit. A `Control:` line that names a spec
+  under `tests/e2e/` isn't a web test's, and fails the check as one naming no new test, since
+  falsify never judges those specs.
 
-- **Controls for INVALID tests.** For any test but a web one, break the code the test exercises: swap a comparison, delete a
-  branch, or return a constant. Write the break as a guard's is written (below), a commit on the
+- **Controls for INVALID tests.** For any test but a web one, break the code the test exercises:
+  swap a comparison, delete a branch, or return a constant. Write the break as a guard's is written (below), a commit on the
   branch whose message holds ` ```diff ` blocks against HEAD, with a line naming each test it
   breaks, by its file and title as falsify prints them:
   `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify checks the break
