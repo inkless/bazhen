@@ -258,6 +258,25 @@ function following(fake: ReturnType<typeof open>["fake"]) {
 const recent = () =>
   [...document.querySelectorAll('[role="group"] button')].map((b) => b.textContent);
 
+const summary = () => document.querySelector(".start-agent-summary")?.textContent;
+
+/** What is said by Start besides the summary. */
+const notice = () => document.querySelector(".start-agent-wait")?.textContent;
+
+/** The permissions More offers; none while it is folded. */
+const modeLabels = () => [...document.querySelectorAll<HTMLElement>(".start-agent-more label")];
+const modes = () => modeLabels().map((label) => label.textContent);
+const pickMode = (name: string) =>
+  act(() =>
+    modeLabels()
+      .find((label) => label.textContent === name)
+      ?.click(),
+  );
+const pickHarness = (id: string) =>
+  act(() =>
+    document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
+  );
+
 describe("StartAgent", () => {
   it("can't start until there is a directory", () => {
     open(() => STARTED);
@@ -269,9 +288,7 @@ describe("StartAgent", () => {
   it("starts what was chosen, with no name when none was typed", async () => {
     const { launches } = open(() => STARTED);
     type("Directory", " ~/src/lark ");
-    await act(async () =>
-      document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
-    );
+    pickHarness("codex");
     await press("Start");
     expect(launches().map((l) => l.body)).toEqual([
       { harness: "codex", cwd: "~/src/lark", project: { none: true }, instructions: "none" },
@@ -615,6 +632,92 @@ describe("StartAgent", () => {
         "/v1/agents",
         { harness: "claude-code", cwd: "~/src/lark", project: "lark", instructions: "none" },
       ],
+    ]);
+  });
+
+  it("starts an agent in the permissions picked, in a role or in none", async () => {
+    const { launches } = open(() => refused("unavailable", "busy"));
+    type("Directory", "~/src/lark");
+    await press("More");
+    const offered = modes();
+    pickMode("Plan only");
+    const said = summary();
+    await press("Start");
+    pickRole("worker");
+    await press("Start");
+    expect([offered, said, launches().map((l) => [l.path, l.body])]).toEqual([
+      ["Default", "Ask first", "Accept edits", "Plan only"],
+      expect.stringContaining("Plain · permissions: Plan only"),
+      [
+        ["/v1/agents", expect.objectContaining({ permissionMode: "plan" })],
+        ["/v1/roles/worker/agents", expect.objectContaining({ permissionMode: "plan" })],
+      ],
+    ]);
+  });
+
+  it("keeps the permissions picked for another harness that offers them", async () => {
+    const { launches } = open(() => STARTED);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickMode("Ask first");
+    await press("Fewer options");
+    pickHarness("codex");
+    const said = [summary(), notice()];
+    await press("Start");
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      [expect.stringContaining("Codex · Plain · permissions: Ask ·"), ""],
+      [expect.objectContaining({ harness: "codex", permissionMode: "ask" })],
+    ]);
+  });
+
+  it("says that a harness lacks the permissions picked, and starts in its default", async () => {
+    const { launches } = open(() => STARTED);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickMode("Plan only");
+    await press("Fewer options");
+    pickHarness("codex");
+    const said = [summary(), notice()];
+    await press("Start");
+    expect([said, launches().map((l) => "permissionMode" in l.body)]).toEqual([
+      [
+        expect.not.stringContaining("permissions"),
+        "Codex has no “Plan only”, so its permissions are Default.",
+      ],
+      [false],
+    ]);
+  });
+
+  it("takes up the permissions picked again, back at the harness that offers them", async () => {
+    open(() => STARTED);
+    await press("More");
+    pickMode("Plan only");
+    pickHarness("codex");
+    pickHarness("claude-code");
+    expect([summary(), notice()]).toEqual([expect.stringContaining("permissions: Plan only"), ""]);
+  });
+
+  it("gives a start in other permissions a key of its own", async () => {
+    const { launches } = open(() => refused(null, "couldn't reach the daemon"));
+    type("Directory", "~/src/lark");
+    await press("More");
+    await press("Start");
+    pickMode("Plan only");
+    await press("Start");
+    expect(new Set(launches().map((l) => l.key)).size).toBe(2);
+  });
+
+  it("keeps the permissions picked as More folds, and starts in them", async () => {
+    const { launches } = open(() => STARTED);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickMode("Accept edits");
+    await press("Fewer options");
+    const folded = modes();
+    await press("Start");
+    expect([folded, launches().map((l) => l.body)]).toEqual([
+      [],
+      [expect.objectContaining({ permissionMode: "acceptEdits" })],
     ]);
   });
 

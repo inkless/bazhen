@@ -26,6 +26,8 @@ export type SegmentedControlProps<Id extends string> = Shared<Id> &
     | {
         /** It picks a value or filters a list: a radio group. */
         mode: "radio";
+        /** The id of words that say more of the choice, read out with its label. */
+        describedBy?: string;
         children?: never;
       }
   );
@@ -84,6 +86,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
   return (
     <RadioGroup
       aria-label={label}
+      {...(props.describedBy === undefined ? {} : { "aria-describedby": props.describedBy })}
       className="segmented"
       orientation="horizontal"
       value={reachable ? selected : null}

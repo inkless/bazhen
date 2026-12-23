@@ -1,4 +1,10 @@
-import type { HarnessId, NameOrNone, RoleDefinition, StartPhase } from "@bazhen/protocol/web";
+import type {
+  HarnessId,
+  NameOrNone,
+  PermissionMode,
+  RoleDefinition,
+  StartPhase,
+} from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
@@ -19,6 +25,7 @@ import { refusalOf } from "../../subjects/refusal.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { modeName, MoreField } from "./MoreField.tsx";
 import { type ProjectChoice, ProjectField } from "./ProjectField.tsx";
 import "./start-agent.css";
 
@@ -42,6 +49,14 @@ function waitOf(projects: readonly Project[], harness: HarnessId): string | null
     .flatMap(({ agents }) => agents)
     .find((agent) => agent.harness === harness && agent.startPhase !== null)?.startPhase;
   return phase == null ? null : WAITS_ON[phase](harnessName(harness));
+}
+
+/** Says that `picked` is dropped, as `harness` lacks it: Default may ask less than it did. */
+function droppedMode(harness: HarnessId, picked: PermissionMode | null): string | null {
+  if (picked === null || modeName(harness, picked)) return null;
+  const other = HARNESSES.find(({ id }) => modeName(id, picked));
+  const words = other && modeName(other.id, picked);
+  return `${harnessName(harness)} has no “${words}”, so its permissions are Default.`;
 }
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
@@ -333,6 +348,9 @@ function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
 function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [directory, setDirectory] = useState("");
   const [harness, setHarness] = useState<HarnessId>("claude-code");
+  const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
+  /** The mode picked where the harness offers it, and none where it doesn't. */
+  const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const { start, pending, refused, forgetRefusal } = useStart(onStarted);
@@ -371,6 +389,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       cwd,
       ...(project.project === undefined ? {} : { project: project.project }),
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
+      ...(mode === null ? {} : { permissionMode: mode }),
     };
     if (name.trim() === "") {
       start(asked);
@@ -385,6 +404,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     name.trim() || defaultName,
     harnessName(harness),
     role?.title,
+    mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     cwd || "no directory yet",
   ];
   return (
@@ -404,7 +424,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           <div className="start-agent-foot">
             <p className="start-agent-summary">{summary.filter(Boolean).join(" · ")}</p>
             <p className="start-agent-wait" role="status">
-              {pending ? waitOf(projects, harness) : null}
+              {pending ? waitOf(projects, harness) : droppedMode(harness, pickedMode)}
             </p>
           </div>
           <Button
@@ -507,6 +527,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           />
         </label>
         <Problem id={`${id}-name`} why={nameWrong} />
+        <MoreField harness={harness} mode={mode} isDisabled={pending} onMode={setPickedMode} />
         <Problem id={`${id}-start`} why={refusalFor(null)} />
       </form>
     </Dialog>

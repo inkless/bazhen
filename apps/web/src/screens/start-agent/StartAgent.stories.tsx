@@ -1,4 +1,5 @@
 import { Overlaid, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { type ReactNode, useEffect } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { projectsBody } from "../../shell/projects.fixture.ts";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
@@ -57,6 +58,24 @@ const FOLDERS = {
   },
 };
 
+/** Presses what each of `selectors` finds in turn, once the form is drawn. */
+function Pressed({ selectors, children }: { selectors: string; children: ReactNode }) {
+  useEffect(() => {
+    let frame = 0;
+    // One to a frame, so each is drawn before the next; cancelled, or strict mode would press twice.
+    const press = ([selector, ...rest]: readonly string[]) => {
+      if (selector === undefined) return;
+      frame = requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(selector)?.click();
+        press(rest);
+      });
+    };
+    press(selectors.split(", "));
+    return () => cancelAnimationFrame(frame);
+  }, [selectors]);
+  return children;
+}
+
 const Opened = ({ serve }: Pick<FakeAppProps, "serve">) => (
   <FakeApp answer={answer} {...(serve === undefined ? {} : { serve })}>
     <ProjectsProvider>
@@ -78,4 +97,18 @@ export const Recent = () => (
       return view === "agents" ? { body: projectsBody([["lark", [1]]]) } : undefined;
     }}
   />
+);
+
+/** With More unfolded. */
+export const More = () => (
+  <Pressed selectors=".start-agent-more > button">
+    <Opened />
+  </Pressed>
+);
+
+/** With permissions picked that the harness chosen since lacks. */
+export const Dropped = () => (
+  <Pressed selectors='.start-agent-more > button, [value="plan"], [value="codex"]'>
+    <Opened />
+  </Pressed>
 );

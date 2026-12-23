@@ -37,6 +37,26 @@
   gap: var(--space-8);
 }
 
+/* The mockup's choices take a second line where a phone has no room for one. */
+.start-agent-field .segmented {
+  flex-wrap: wrap;
+}
+
+.start-agent-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+/* Its words in line with the fields' edge, as it has none of its own to line up. */
+.start-agent-more > button {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--space-10));
+}
+/* With the form's own space under it, once it is scrolled to. */
+.start-agent-more > .start-agent-field {
+  scroll-margin-block-end: var(--space-16);
+}
+
 .start-agent-label,
 .start-agent-roles > legend {
   color: var(--color-text-muted);
@@ -257,6 +277,7 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
+.start-agent-hint,
 .start-agent-problem,
 .start-agent-summary,
 .start-agent-wait {
@@ -265,6 +286,12 @@
 
 .start-agent-problem {
   color: var(--color-tone-danger-fg);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.start-agent-hint {
+  color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
 }
