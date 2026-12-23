@@ -5,7 +5,8 @@ import "./attach.css";
 
 /**
  * The command that opens a terminal in the person's own terminal window, and its Copy. A page with
- * no clipboard, as one served over plain http to another device, has the command alone to select.
+ * no clipboard, as one served over plain http to another device, has the command alone, which the
+ * keyboard reaches and selects whole.
  */
 export function AttachCommand({ command }: { command: string }) {
   const host = useHost();
@@ -21,9 +22,18 @@ export function AttachCommand({ command }: { command: string }) {
     );
   return (
     <div className="attach-line">
-      <code className="attach-command">{command}</code>
+      <code
+        className="attach-command"
+        role="textbox"
+        aria-readonly="true"
+        aria-label="Attach command"
+        tabIndex={0}
+        onFocus={(event) => getSelection()?.selectAllChildren(event.currentTarget)}
+      >
+        {command}
+      </code>
       {host.capabilities.has("copy") && (
-        <Button size="sm" onPress={() => void copy()}>
+        <Button size="sm" aria-label="Copy the attach command" onPress={() => void copy()}>
           Copy
         </Button>
       )}

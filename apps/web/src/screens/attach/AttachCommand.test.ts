@@ -25,8 +25,9 @@ function drawn(over: Partial<Host> = {}) {
 
 const pressCopy = () =>
   act(async () =>
-    [...document.querySelectorAll("button")].find((b) => b.textContent === "Copy")?.click(),
+    document.querySelector<HTMLElement>('button[aria-label="Copy the attach command"]')?.click(),
   );
+
 /** Each toast: whether it interrupts a reader or waits, and what it says. */
 const toasts = () =>
   [...document.querySelectorAll(".toast-content")].map((e) => [
@@ -59,5 +60,12 @@ describe("AttachCommand", () => {
       COMMAND,
       null,
     ]);
+  });
+
+  it("selects the whole command once the keyboard reaches it", () => {
+    const { element } = drawn({ capabilities: new Set() });
+    const command = element.querySelector<HTMLElement>('[aria-label="Attach command"]');
+    act(() => command?.focus());
+    expect([command?.tabIndex, getSelection()?.toString()]).toEqual([0, COMMAND]);
   });
 });
