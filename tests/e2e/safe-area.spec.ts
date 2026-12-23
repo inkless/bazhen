@@ -1,6 +1,6 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { appPage, expect, screen, startAgent, test, uniqueName } from "./page.ts";
-import { drawnOutside, fillPanes, type Insets, setInsets } from "./safe-area.ts";
+import { drawnOutside, fillPanes, gapsOf, type Insets, setInsets } from "./safe-area.ts";
 import { closeOpenedShells, input, openShell, shell, size } from "./shell-page.ts";
 import { resizesSent, rowsToSpare, softKeyboard } from "./soft-keyboard.ts";
 import { answerPatched } from "./support/state-route.ts";
@@ -72,6 +72,42 @@ for (const { name, options, insets } of DEVICES) {
         expect(await drawnOutside(page, insets), `${path}, ${region}`).toEqual([]);
       });
     }
+    await page.context().close();
+  });
+}
+
+const NOTCHED = DEVICES[5];
+const PADDED_ONCE = [
+  { region: "the rail", at: ".bz-shell-rail", on: NOTCHED, edges: ["bottom", "left"] },
+  { region: "Details", at: ".bz-shell-details", on: NOTCHED, edges: ["right", "bottom"] },
+  {
+    region: "the centre",
+    at: ".bz-shell-centre",
+    on: DEVICES[1],
+    edges: ["right", "bottom", "left"],
+  },
+  { region: "a sheet", at: ".sheet", on: DEVICES[1], edges: ["right", "bottom", "left"] },
+] as const;
+
+for (const { region, at, on, edges } of PADDED_ONCE) {
+  test(`${region} is padded once by each edge of the screen it is at, not twice`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser, on.options, { top: 0, right: 0, bottom: 0, left: 0 });
+    await page.goto(appPage(region === "the centre" ? "/needs-you" : "/agents/a"));
+    await expect(page.getByRole("main")).toBeVisible();
+    if (region === "a sheet") {
+      await goTo(page, "keyboard shortcuts");
+      await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    }
+    await fillPanes(page);
+    const without = await gapsOf(page, at);
+    await setInsets(page, on.insets);
+    const added = async () => {
+      const gaps = await gapsOf(page, at);
+      return edges.map((edge) => [edge, Math.round(gaps[edge] - without[edge])]);
+    };
+    await expect.poll(added).toEqual(edges.map((edge) => [edge, on.insets[edge]]));
     await page.context().close();
   });
 }
@@ -156,16 +192,17 @@ for (const { place, options, insets } of [
     await page.goto(appPage(`/agents/${agentId}`));
     await expect(page.locator(".terminal-well .xterm-screen")).toHaveCount(2);
     await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
-    /** The room each pane leaves around its terminal's rows and keys: right, bottom, left. */
+    /** The room each pane leaves right of its grid, under its last row, and left of its grid. */
     const spare = await page.evaluate<number[][]>(`[".docked-room-main", ".dock"].map((name) => {
       const pane = document.querySelector(name);
       const box = pane.getBoundingClientRect();
+      const host = pane.querySelector(".terminal-host").getBoundingClientRect();
       const rows = [...pane.querySelectorAll(".terminal > *")]
         .map((row) => row.getBoundingClientRect()).filter((row) => row.height > 1);
       return [
-        box.right - Math.max(...rows.map((row) => row.right)),
+        box.right - host.right,
         box.bottom - Math.max(...rows.map((row) => row.bottom)),
-        Math.min(...rows.map((row) => row.left)) - box.left - pane.clientLeft,
+        host.left - box.left - pane.clientLeft,
       ].map(Math.round);
     })`);
     const { right, bottom } = insets;
@@ -224,15 +261,30 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
     });
   }
 
-  test(`a toast keeps clear of the screen's edges on ${name}`, async ({ browser }) => {
+  test(`a toast keeps clear of the screen's edges on ${name}, and no further in`, async ({
+    browser,
+  }) => {
     const page = await newPage(browser, options, insets);
     // Another build's daemon: a toast that stays says so.
     await page.route("**/v1/health", (route) =>
       answerPatched(route, (health) => ({ ...health, protocolId: "another" })),
     );
     await page.goto(appPage("/needs-you"));
-    await expect(page.locator(".toasts .toast")).toBeVisible();
+    const toast = page.locator(".toasts .toast");
+    await expect(toast).toBeVisible();
     await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const box = await toast.boundingBox();
+    // Its own gap is 12px, or 20px from 600px wide, where it sits at the right.
+    const gap = width < 600 ? 12 : 20;
+    expect(Math.round(height - (box?.y ?? 0) - (box?.height ?? 0))).toBe(
+      Math.max(gap, insets.bottom),
+    );
+    if (width >= 600) {
+      expect(Math.round(width - (box?.x ?? 0) - (box?.width ?? 0))).toBe(
+        Math.max(gap, insets.right),
+      );
+    }
     await page.context().close();
   });
 

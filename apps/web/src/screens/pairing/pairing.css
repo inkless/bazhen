@@ -14,6 +14,13 @@
   color: var(--color-text);
 }
 
+.pairing > * {
+  --edge-top: 0px;
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
+}
+
 /* Auto margins centre it, and give way where it is taller than the page. */
 .pairing-form {
   display: flex;

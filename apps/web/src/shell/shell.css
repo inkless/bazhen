@@ -191,7 +191,8 @@ body {
   display: flex;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-8);
+  padding-block: var(--space-8);
+  padding-inline: calc(var(--space-8) + var(--edge-left)) calc(var(--space-8) + var(--edge-right));
 }
 
 .bz-shell-rail {
@@ -327,16 +328,27 @@ body {
 }
 
 /* So a screen needs nothing of its own to keep clear of the screen's edges. A terminal's colours
-   reach them instead (terminal.css), and what is drawn over it keeps to its width. */
+   reach them instead (terminal.css), and so do those of what the shell draws over it. */
 .bz-shell-centre:not(:has([data-terminal])) {
   padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
 }
 
-.bz-shell-centre:has([data-terminal]) > :not([data-terminal], :has([data-terminal])) {
+.bz-shell-centre:has([data-terminal])
+  > :not([data-terminal], :has([data-terminal]), .bz-shell-bar, .bz-shell-banner-slot) {
   margin-inline: var(--edge-left) var(--edge-right);
 }
 
-:is(.bz-shell-centre:not(:has([data-terminal])), .bz-shell-rail, .bz-shell-details) > * {
+:is(
+    .bz-shell-centre:not(:has([data-terminal])),
+    .bz-shell-rail,
+    .bz-shell-strip,
+    .bz-shell-details,
+    .bz-shell-top,
+    .bz-shell-bar,
+    .bz-shell-banner
+  )
+  > *,
+.bz-shell[data-size="compact"] > .tabs > .tab-list > * {
   --edge-right: 0px;
   --edge-bottom: 0px;
   --edge-left: 0px;
@@ -367,7 +379,8 @@ body {
   align-items: center;
   gap: var(--space-8);
   margin: 0;
-  padding: var(--space-8) var(--space-12);
+  padding-block: var(--space-8);
+  padding-inline: calc(var(--space-12) + var(--edge-left)) calc(var(--space-12) + var(--edge-right));
   background: var(--color-surface-raised);
   border-block-end: 1px solid var(--color-border-strong);
   color: var(--color-text);

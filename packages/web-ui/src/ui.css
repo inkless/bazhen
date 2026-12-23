@@ -715,7 +715,7 @@ pre {
   outline: none;
 }
 
-.sheet-content > * {
+:is(.modal-overlay, .sheet-content) > * {
   --edge-top: 0px;
   --edge-right: 0px;
   --edge-bottom: 0px;

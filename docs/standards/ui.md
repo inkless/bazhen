@@ -619,9 +619,11 @@ below the fold. So:
 - The edges are inherited, so none is counted twice: a box that pads by an edge sets it to 0 for
   its children, and boxes that share a row or a column set to 0 the edges they don't touch. A
   region adds the edge to its own padding; what floats takes the larger of its gap and the edge.
-- The shell's regions clear the edges, so a screen does nothing for them. A terminal is the
-  exception: its surfaces pad, in the terminal's colours, always outside `.terminal-host`, whose
-  size is the program's. A menu, popover or tooltip isn't kept clear yet, as the app draws none:
+- The shell's regions clear the edges, so a screen does nothing for them. A screen with a terminal
+  is the exception: any `[data-terminal]` in the centre turns the centre's own padding off, so the
+  terminal's colours reach the edge and its rows pad instead, always outside `.terminal-host`'s
+  box, whose size is the program's. So a terminal fills its screen. A small one set among other
+  content would leave that content under a notch, and needs a rule of its own first. A menu, popover or tooltip isn't kept clear yet, as the app draws none:
   the first screen to use one bounds it by the edges.
 
 ## Responsiveness

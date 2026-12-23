@@ -86,3 +86,22 @@ export const drawnOutside = (page: Page, { top, right, bottom, left }: Insets) =
     }
     return [...new Set(out)];
   })()`);
+
+/**
+ * How far the last row `fillPanes` put in `region` is from each edge of the window, with every
+ * scroller at its end.
+ */
+export const gapsOf = (page: Page, region: string) =>
+  page.evaluate<Insets>(`(() => {
+    const region = document.querySelector(${JSON.stringify(region)});
+    for (const element of region.querySelectorAll("*")) element.scrollTop = element.scrollHeight;
+    region.scrollTop = region.scrollHeight;
+    const row = [...region.querySelectorAll("button")].findLast((b) => b.textContent === "Row 59");
+    const box = row.getBoundingClientRect();
+    return {
+      top: box.top,
+      right: window.innerWidth - box.right,
+      bottom: window.innerHeight - box.bottom,
+      left: box.left,
+    };
+  })()`);

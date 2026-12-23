@@ -191,7 +191,7 @@
   flex: none;
   box-sizing: border-box;
   min-block-size: var(--terminal-tab-bar-least);
-  padding-inline: var(--space-8);
+  padding-inline: calc(var(--space-8) + var(--edge-left)) calc(var(--space-8) + var(--edge-right));
   border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
   color: var(--color-terminal-muted);
@@ -284,7 +284,8 @@
 
 [data-terminal] .dock-empty {
   margin: 0;
-  padding: var(--space-12) 14px;
+  padding-block: var(--space-12);
+  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
   color: var(--color-terminal-muted);
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
