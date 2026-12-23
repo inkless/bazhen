@@ -511,6 +511,26 @@ impl Daemon {
             .collect())
     }
 
+    /// The pid of the `bazhen mcp` that Codex runs for the agent's thread.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn mcp_helper(&self, agent: &str) -> Res<String> {
+        let socket = format!("BAZHEN_SOCKET={}", self.socket().display());
+        let agent_id = format!("BAZHEN_AGENT_ID={agent}");
+        let mut found = Vec::new();
+        for entry in fs::read_dir("/proc")?.flatten() {
+            let read = |name| fs::read(entry.path().join(name)).unwrap_or_default();
+            let (args, env) = (read("cmdline"), read("environ"));
+            let has = |var: &String| env.split(|b| *b == 0).any(|v| v == var.as_bytes());
+            if args.split(|b| *b == 0).nth(1) == Some(b"mcp") && has(&socket) && has(&agent_id) {
+                found.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+        match found.as_slice() {
+            [pid] => Ok(pid.clone()),
+            _ => Err(format!("expected one bazhen mcp for {agent}, found {found:?}").into()),
+        }
+    }
+
     /// The environment the agent's process runs with, as its own tools see it.
     #[cfg(target_os = "linux")]
     pub(crate) fn agent_env(&self, agent: &str) -> Res<std::collections::BTreeMap<String, String>> {
