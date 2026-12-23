@@ -61,7 +61,7 @@ describe("what the well says over the screen", () => {
 
 describe("what the status row says of a view's place", () => {
   it("is that it follows new output, while attached to get any", () => {
-    const now = { following: true, behind: 0 };
+    const now = { following: true, behind: 0, alternate: false };
     expect([
       followWords(attached(), now),
       followWords({ kind: "reconnecting", why: null }, now),
@@ -69,20 +69,23 @@ describe("what the status row says of a view's place", () => {
   });
 
   it("is that its place is held once scrolled back, and that output came in only if some did", () => {
-    expect([0, 3].map((behind) => followWords(attached(), { following: false, behind }))).toEqual([
-      "Position held",
-      "Position held · new output below",
-    ]);
+    expect(
+      [0, 3].map((behind) =>
+        followWords(attached(), { following: false, behind, alternate: false }),
+      ),
+    ).toEqual(["Position held", "Position held · new output below"]);
+  });
+
+  it("is nothing on a program's alternate screen, which may be scrolled back itself", () => {
+    expect(followWords(attached(), { following: true, behind: 0, alternate: true })).toBeNull();
   });
 });
 
 describe("the button back to the newest output", () => {
   it("counts the lines that came in, if any did", () => {
-    expect([0, 1, 12].map((behind) => liveWords({ following: false, behind }))).toEqual([
-      "Back to live ↓",
-      "1 new line · Live ↓",
-      "12 new lines · Live ↓",
-    ]);
+    expect(
+      [0, 1, 12].map((behind) => liveWords({ following: false, behind, alternate: false })),
+    ).toEqual(["Back to live ↓", "1 new line · Live ↓", "12 new lines · Live ↓"]);
   });
 });
 

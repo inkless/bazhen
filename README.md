@@ -129,6 +129,9 @@ swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 after that it takes the size of the view last typed in, and opening or closing one leaves it. When another view drives at a different
 size, lines in a passive CLI view can wrap and scroll differently. Web views use the holder's grid.
 
+A program that takes the mouse, as Claude Code's full screen does, gets a drag in the web app too. To
+select its text in the page instead, hold Shift as you drag, or Option on a Mac.
+
 Terminals run on holders only, and need no tmux. A terminal an earlier Bazhen left on tmux is
 marked lost the first time the daemon starts, and its tmux server is left alone: stop it yourself.
 A lost shell restarts on a holder, in the same directory.

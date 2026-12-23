@@ -25,8 +25,15 @@ export function wellWords(status: StreamStatus): string | null {
     : "The daemon sent something this page can't read. Reload the page to try again.";
 }
 
-/** What the status row says of the view's place in the output, or null with nothing to follow. */
-export function followWords(status: StreamStatus, { following, behind }: Follow): string | null {
+/**
+ * What the status row says of the view's place in the output, or null with nothing to follow or on
+ * a program's alternate screen, where the program may have scrolled back.
+ */
+export function followWords(
+  status: StreamStatus,
+  { following, behind, alternate }: Follow,
+): string | null {
+  if (alternate) return null;
   if (!following) return behind > 0 ? "Position held · new output below" : "Position held";
   return status.kind === "attached" ? "Following new output" : null;
 }

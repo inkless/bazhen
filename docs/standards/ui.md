@@ -214,12 +214,18 @@ each glyph it has drawn. So a terminal opens once every bundled face has loaded 
 fits again. A face that fails opens it on the fallback stack rather than not at all.
 
 The wheel, a trackpad and a swipe scroll the page's own scrollback on the normal screen. A program
-that asked for the mouse gets them as mouse reports, and one on the alternate screen that didn't
-gets arrow keys if it is a shell's; an agent's gets nothing, as it would recall its prompts
-(`apps/web/src/terminal/wheel.ts`). None of them takes the terminal over. A quick swipe glides on
-after the finger lifts, except under reduced motion, until the next key or touch. A terminal
-scrolled back holds its place, its status row says so, and a button counts the lines that came in
-and goes back to live.
+that asked for the mouse gets them as mouse reports; a swipe sends one for each row the finger
+crosses, and how far that scrolls is the program's to choose. On the alternate screen, a program
+that didn't ask gets arrow keys if it is a shell's; an agent's gets nothing, as it would recall its
+prompts (`apps/web/src/terminal/wheel.ts`). None of them takes the terminal over. A quick swipe
+glides on after the finger lifts, except under reduced motion, until the next key or touch. Its
+reports then go in bursts with a pause between, as Claude Code scrolls further for each report that
+follows another within 40 ms. A terminal scrolled back holds its place, its status row says so, and
+a button counts the lines that came in and goes back to live. On the alternate screen the row says
+nothing of the place, as the program may have scrolled back itself.
+
+While a program has the mouse, a drag is the program's. Shift-drag selects text in the page instead,
+or Option-drag on a Mac, where xterm.js ignores Shift; Option-click then sends no arrow keys.
 
 A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
 to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);

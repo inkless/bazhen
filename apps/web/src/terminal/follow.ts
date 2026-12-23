@@ -4,9 +4,11 @@ export interface Follow {
   readonly following: boolean;
   /** The lines that came in since the view was scrolled back. */
   readonly behind: number;
+  /** The program is on its alternate screen, whose place in the output only the program knows. */
+  readonly alternate: boolean;
 }
 
-export const FOLLOWING: Follow = { following: true, behind: 0 };
+export const FOLLOWING: Follow = { following: true, behind: 0, alternate: false };
 
 interface Disposable {
   dispose(): void;
@@ -51,7 +53,7 @@ export function watchFollow(term: Followed, changed: (now: Follow) => void): () 
   const look = (): Follow => {
     const buffer = term.buffer.active;
     // The alternate screen has no scrollback; the normal one keeps its place under it.
-    if (buffer.type === "alternate") return FOLLOWING;
+    if (buffer.type === "alternate") return { ...FOLLOWING, alternate: true };
     if (buffer.viewportY >= buffer.baseY) {
       left?.dispose();
       left = undefined;
@@ -61,10 +63,16 @@ export function watchFollow(term: Followed, changed: (now: Follow) => void): () 
     }
     left ??= term.registerMarker(-buffer.cursorY);
     behind = count();
-    return { following: false, behind };
+    return { following: false, behind, alternate: false };
   };
   const tell = (now: Follow) => {
-    if (now.following === last.following && now.behind === last.behind) return;
+    if (
+      now.following === last.following &&
+      now.behind === last.behind &&
+      now.alternate === last.alternate
+    ) {
+      return;
+    }
     last = now;
     changed(now);
   };

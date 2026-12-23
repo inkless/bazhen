@@ -1106,15 +1106,22 @@ async function touchStory(
   return { context, page, cdp: await context.newCDPSession(page) };
 }
 
-/** A quick swipe of 150 px down the terminal: its events are 10 ms apart, however late sent. */
-async function flick(page: Page, cdp: CDPSession): Promise<void> {
+/**
+ * A quick swipe of ten steps, 150 px down the terminal unless told otherwise: its events are 10 ms
+ * apart, however late sent.
+ */
+async function flick(
+  page: Page,
+  cdp: CDPSession,
+  { from = 20, step: by = 15 } = {},
+): Promise<void> {
   const box = await page.locator(".terminal-host").boundingBox();
-  const { x, y } = { x: (box?.x ?? 0) + 60, y: (box?.y ?? 0) + 20 };
+  const { x, y } = { x: (box?.x ?? 0) + 60, y: (box?.y ?? 0) + from };
   const start = Date.now() / 1000;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", step: number) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: type === "touchEnd" ? [] : [{ x, y: y + step * 15 }],
+      touchPoints: type === "touchEnd" ? [] : [{ x, y: y + step * by }],
       timestamp: start + step * 0.01,
     });
   await send("touchStart", 0);
@@ -1145,6 +1152,150 @@ test("a flick stops where the finger lifts when the system asks for less motion"
   expect(await gliding(page)).toBe(false);
   await expect.poll(() => terminalTop(page)).toBeLessThan(live);
   await context.close();
+});
+
+/** Puts the story's program on the alternate screen, with the mouse. */
+const takesTheMouse = (page: Page) =>
+  read(
+    page,
+    "globalThis.storyPrints('\\x1b[?1049h\\x1b[?1000h\\x1b[?1002h\\x1b[?1006h\\x1b[Htwo words')",
+  );
+
+test("a swipe sends a full-screen program with the mouse a wheel report for each row the finger moves", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  const following = page.getByText("Following new output");
+  await expect(following).toBeVisible();
+  await takesTheMouse(page);
+  // The program may have scrolled back, which the page can't tell.
+  await expect(following).toHaveCount(0);
+  const rows = Number(/×(\d+)/.exec(await page.locator(".terminal-size").innerText())?.[1]);
+  const screen = await page.locator(".xterm-screen").boundingBox();
+  const moved = Math.floor(150 / ((screen?.height ?? 0) / rows));
+  await flick(page, cdp);
+  const reports = async () => String(await sentInStory(page)).split("\u001b[<64;").length - 1;
+  await expect.poll(reports).toBeGreaterThanOrEqual(moved - 1);
+  expect(await reports()).toBeLessThanOrEqual(moved + 1);
+  await context.close();
+});
+
+/** Takes over the page's animation frames, which then run only in `framesOf`. */
+const holdFrames = (page: Page) =>
+  read(
+    page,
+    "(() => { globalThis.heldFrames = []; globalThis.requestAnimationFrame = (run) => heldFrames.push(run); })()",
+  );
+/** Runs `count` frames 16 ms apart: the wheel reports each sent, and how far down it was panned. */
+const framesOf = (page: Page, count: number) =>
+  page.evaluate<{ reports: number; top: number }[]>(`Array.from({ length: ${count} }, (_, n) => {
+    const reports = () => storySent.join("").split("\\u001b[<6").length - 1;
+    const before = reports();
+    for (const run of heldFrames.splice(0)) run(1_000 + n * 16);
+    return { reports: reports() - before, top: document.querySelector(".terminal-host").scrollTop };
+  })`);
+
+test("a glide sends a full-screen program with the mouse at most four wheel reports at once, 60 ms apart", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "no-preference", "terminal--driving");
+  await takesTheMouse(page);
+  await holdFrames(page);
+  await flick(page, cdp);
+  await expect.poll(() => gliding(page)).toBe(true);
+  // The first frame starts the glide's clock. 60 ms is over in the fourth after it, and so on.
+  const reports = (await framesOf(page, 13)).map((frame) => frame.reports);
+  expect(reports.flatMap((sent, frame) => (sent > 0 ? [frame] : []))).toEqual([4, 8, 12]);
+  expect(Math.max(...reports)).toBe(4);
+  await context.close();
+});
+
+test("a glide pans a grid larger than the view in every frame, though its program has the mouse", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(
+    browser,
+    "no-preference",
+    "terminal--watching-larger",
+  );
+  await takesTheMouse(page);
+  await expect.poll(() => pannedTo(page)).toMatchObject({ top: 0 });
+  await holdFrames(page);
+  await flick(page, cdp, { from: 120, step: -4 });
+  await expect.poll(() => gliding(page)).toBe(true);
+  const tops = (await framesOf(page, 5)).map((frame) => frame.top);
+  expect(tops).toEqual([...new Set(tops)].toSorted((a, b) => a - b));
+  await context.close();
+});
+
+/** The driving story on a Mac, and its mouse over the terminal's cells. */
+async function macStory(page: Page) {
+  await page.addInitScript(
+    "Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })",
+  );
+  await drawn(page, "terminal--driving", "dark");
+  const at = async (col: number, row: number) => {
+    const screen = await page.locator(".xterm-screen").boundingBox();
+    const size = /(\d+)×(\d+)/.exec(await page.locator(".terminal-size").innerText());
+    if (screen === null || size === null) throw new Error("no terminal on the page");
+    return [
+      screen.x + (col * screen.width) / Number(size[1]) + 1,
+      screen.y + ((row + 0.5) * screen.height) / Number(size[2]),
+    ] as const;
+  };
+  return {
+    /** Presses at the start of one cell and lets go at the start of another, or of the same. */
+    drag: async (from: readonly [number, number], to = from) => {
+      await page.mouse.move(...(await at(...from)));
+      await page.mouse.down();
+      if (to !== from) await page.mouse.move(...(await at(...to)), { steps: 5 });
+      await page.mouse.up();
+    },
+    copied: () =>
+      read(
+        page,
+        "(() => { const clipboardData = new DataTransfer(); document.querySelector('.terminal .xterm-helper-textarea').dispatchEvent(new ClipboardEvent('copy', { clipboardData, bubbles: true, cancelable: true })); return clipboardData.getData('text/plain'); })()",
+      ),
+  };
+}
+
+test("on a Mac, Option-drag selects a full-screen program's text though it has the mouse, and Option-click sends it no arrows", async ({
+  page,
+}) => {
+  const { drag, copied } = await macStory(page);
+  await takesTheMouse(page);
+  await read(page, "globalThis.storyPrints('\\r\\n\\n\\n\\n')");
+  await expect.poll(() => terminalScreen(page)).toMatch(/^two words/);
+  await drag([0, 0], [9, 0]);
+  await expect.poll(() => sentInStory(page)).toContain("\u001b[<0;");
+  expect(await copied()).toBe("");
+  const sent = await sentInStory(page);
+  await page.keyboard.down("Alt");
+  await drag([0, 0], [9, 0]);
+  expect(await copied()).toBe("two words");
+  await drag([3, 0]);
+  await page.keyboard.up("Alt");
+  expect(await sentInStory(page)).toBe(sent);
+});
+
+test("on a Mac, Option-drag selects a block at a shell's prompt, and Option-click moves its cursor", async ({
+  page,
+}) => {
+  const { drag, copied } = await macStory(page);
+  // A program that had the mouse and gave it back.
+  await takesTheMouse(page);
+  await read(
+    page,
+    "globalThis.storyPrints('\\x1b[?1002l\\x1b[?1000l\\x1b[?1049l\\x1b[2J\\x1b[Habcdef\\r\\nghijkl')",
+  );
+  await expect.poll(() => terminalScreen(page)).toMatch(/^abcdef\nghijkl/);
+  await page.keyboard.down("Alt");
+  await drag([0, 0], [2, 1]);
+  expect(await copied()).toBe("ab\ngh");
+  expect(await sentInStory(page)).toBe("");
+  await drag([3, 1]);
+  await page.keyboard.up("Alt");
+  expect(await sentInStory(page)).toBe("\u001b[D".repeat(3));
 });
 
 test("a terminal whose theme changes keeps its place, its stream and the lease", async ({
