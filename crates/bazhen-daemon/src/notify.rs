@@ -49,9 +49,7 @@ fn says(kind: Option<&AttentionKind>) -> &'static str {
         Some(AttentionKind::Undeliverable) => "A message could not be delivered",
         Some(AttentionKind::Escalation) => "The agent needs you",
         Some(AttentionKind::TaskDone) => "A task is done",
-        Some(AttentionKind::StuckStarting) => {
-            "An agent hasn't started: look for a dialog in its terminal"
-        }
+        Some(AttentionKind::StuckStarting) => "An agent hasn't started: see Needs you",
         Some(AttentionKind::Unknown(_)) => "Something needs you",
     }
 }

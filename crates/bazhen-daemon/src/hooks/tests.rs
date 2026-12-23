@@ -1,7 +1,10 @@
 use std::sync::Mutex as StdMutex;
 
-use bazhen_harness::UNTRACKED;
-use bazhen_protocol::agents::{LaunchAgentRequest, LaunchAgentResponse};
+use bazhen_harness::{BoxFuture, UNTRACKED};
+use bazhen_protocol::agents::{
+    ExternalRefKind, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
+};
+use bazhen_store::{AgentChange, NewEvent};
 use rustix::process::Pid;
 use serde_json::{Value, json};
 use tokio_util::task::TaskTracker;
@@ -1249,21 +1252,31 @@ fn makes_a_first_launch_ready_on_a_prompt_its_tui_gave_before_the_launch_recorde
     );
 }
 
-/// The token the fixture's one agent was started with.
-fn token_of(f: &Fixture) -> String {
-    let file = std::fs::read_dir(f.dir.path().join("run/agents"))
+/// The token of each start of the fixture's one agent.
+fn tokens_of(f: &Fixture) -> Vec<String> {
+    std::fs::read_dir(f.dir.path().join("run/agents"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .find(|path| path.extension().is_some_and(|ext| ext == "token"))
-        .unwrap();
-    std::fs::read_to_string(file).unwrap().trim().to_owned()
+        .filter(|path| path.extension().is_some_and(|ext| ext == "token"))
+        .map(|path| std::fs::read_to_string(path).unwrap().trim().to_owned())
+        .collect()
 }
 
-/// How the TUI's `SessionStart` waiter is answered, presenting `token` as the hook client does: its
-/// status, or none once it is held.
+/// The token the fixture's one agent was started with.
+fn token_of(f: &Fixture) -> String {
+    tokens_of(f).pop().unwrap()
+}
+
+/// How the waiter of the TUI's start of `session-1` is answered: see [`answered`].
 async fn waiter_answered(f: &Fixture, token: &str) -> Option<u16> {
-    let payload = session_start("session-1", "startup");
-    let hook = f.request(HOOK_PROTOCOL_VERSION, "wait", &payload);
+    answered(f, token, 77, &session_start("session-1", "startup")).await
+}
+
+/// How a waiter its TUI runs as the process `pid` is answered, presenting `token` as the hook
+/// client does: its status, or none once it is held.
+async fn answered(f: &Fixture, token: &str, pid: i64, payload: &Value) -> Option<u16> {
+    let mut hook = f.request(HOOK_PROTOCOL_VERSION, "wait", payload);
+    hook.pid = pid;
     let mut answered = std::pin::pin!(taken(
         &f.shared,
         hook,
@@ -1311,6 +1324,125 @@ fn asks_a_waiter_again_while_its_launch_is_unrecorded_and_holds_it_once_it_is_re
             (Some(503), Some(503), None),
             vec![json!({ "sign": "claude_hook" })]
         )
+    );
+}
+
+#[test]
+fn keeps_the_agent_on_the_session_its_tui_cleared_to_while_a_waiter_was_to_ask_again() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        ..
+    } = launching(Duration::from_millis(50));
+    let token = token_of(&f);
+    let answers = rt.block_on(async {
+        let early = waiter_answered(&f, &token).await;
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        // Its first waiter is yet to ask again as the TUI goes on to another session.
+        let cleared = answered(&f, &token, 78, &session_start("session-2", "clear")).await;
+        (early, cleared, waiter_answered(&f, &token).await)
+    });
+    assert_eq!(
+        (answers, f.session()),
+        ((Some(503), None, Some(200)), Some("session-2".to_owned()))
+    );
+}
+
+#[test]
+fn forgets_a_waiter_that_was_to_ask_again_once_its_agent_has_closed() {
+    let Launching { rt, f, .. } = launching(Duration::from_millis(50));
+    let token = token_of(&f);
+    let hooks = &f.shared.hooks;
+    let early = rt.block_on(waiter_answered(&f, &token));
+    let kept = hooks.turn_claims(&f.agent);
+    hooks.forget_asks(&f.agent);
+    assert_eq!(
+        (early, kept, hooks.turn_claims(&f.agent)),
+        (Some(503), Some(0), None)
+    );
+}
+
+#[test]
+fn has_a_hook_ask_again_only_while_the_agent_starts_or_once_it_is_on_the_hooks_session() {
+    use super::binding::tests::{binding, origin};
+    let from = origin(Some("s-1"));
+    let of = |state, terminal, session| {
+        let read = unowned(Some(&binding(state, Some(terminal), session)), &from);
+        (read.why, read.unbound, read.unrecorded)
+    };
+    let not_its = || "session \"s-1\" isn't the agent's".to_owned();
+    assert_eq!(
+        [
+            of("running", "running", Some("s-1")),
+            of("running", "running", Some("s-2")),
+            of("starting", "starting", Some("s-2")),
+            of("starting", "starting", None),
+            of("running", "running", None),
+        ],
+        [
+            (not_its(), false, true),
+            (not_its(), false, false),
+            (not_its(), false, true),
+            (UNBOUND.to_owned(), true, true),
+            (UNBOUND.to_owned(), true, false),
+        ]
+    );
+}
+
+#[test]
+fn asks_the_waiter_of_a_fresh_relaunch_again_until_it_is_recorded() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        fake,
+    } = launching(Duration::from_millis(50));
+    let answers = rt.block_on(async {
+        held.go.add_permits(1);
+        let launched = launch.await.unwrap().unwrap();
+        let before = tokens_of(&f);
+        // Lost on another session than the one its relaunch starts.
+        let agent = f.agent.clone();
+        write(&f.shared.store, move |w| {
+            w.bind_session(&agent, ExternalRefKind::ClaudeSession, "session-0")?;
+            w.append(&NewEvent::Agent {
+                agent,
+                actor: "system".to_owned(),
+                change: AgentChange::Lost,
+            })
+        })
+        .await
+        .unwrap();
+        fake.gone(launched.terminal_id.unwrap().as_str());
+        let gate = crate::terminals::fake::Held::shut();
+        fake.set(|state| state.hold_creates = Some(gate.clone()));
+        let (agents, id) = (f.shared.agents.clone().unwrap(), f.agent.clone());
+        let relaunch = TaskTracker::new().spawn(async move {
+            let req = RelaunchAgentRequest {
+                idempotency_key: "r-1".to_owned(),
+                generation: 0,
+                theme: None,
+                fresh: Some(true),
+            };
+            let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(std::future::ready(())) };
+            agents.relaunch(id.as_str(), &req, replaced).await
+        });
+        gate.reached().await;
+        let mut minted = tokens_of(&f);
+        minted.retain(|token| !before.contains(token));
+        let token = minted.pop().unwrap();
+        let early = waiter_answered(&f, &token).await;
+        gate.go.add_permits(1);
+        relaunch.await.unwrap().unwrap();
+        (early, waiter_answered(&f, &token).await)
+    });
+    assert_eq!(
+        (answers, f.session()),
+        ((Some(503), None), Some("session-1".to_owned()))
     );
 }
 

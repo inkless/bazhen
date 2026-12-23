@@ -368,6 +368,7 @@ impl<S: Source> Follower<S> {
             hooks.signs.forget(&agent);
             hooks.reports.forget(&agent);
             hooks.forget_lines(&agent);
+            hooks.forget_asks(&agent);
         }
     }
 
@@ -570,7 +571,8 @@ fn unanswered(deadline: Duration) -> String {
     let seconds = deadline.as_secs_f64().round();
     format!(
         "Its terminal hasn't answered after {seconds} s, so it may not have started. Bazhen keeps \
-         checking; close the agent if it doesn't come up."
+         checking. If its terminal opens, look there for a dialog to answer; close the agent if \
+         it doesn't come up."
     )
 }
 

@@ -295,7 +295,8 @@ fn tells_the_human_at_once_of_a_start_from_before_a_restart_that_has_waited_its_
 }
 
 const UNANSWERED: &str = "Its terminal hasn't answered after 1 s, so it may not have started. Bazhen \
-                          keeps checking; close the agent if it doesn't come up.";
+                          keeps checking. If its terminal opens, look there for a dialog to \
+                          answer; close the agent if it doesn't come up.";
 
 #[test]
 fn tells_the_human_once_of_a_launch_whose_terminal_hasnt_answered_and_closes_it_once_it_is_up() {
@@ -336,8 +337,12 @@ fn tells_the_human_once_of_a_launch_whose_terminal_hasnt_answered_and_closes_it_
 fn tells_the_human_of_a_respawn_whose_terminal_hasnt_answered() {
     let f = fixture();
     runtime().block_on(async {
+        let source = Watched::new(&f, 0);
+        let booted = Arc::clone(&source.booted);
+        let following = following(&f, source, SOON);
+        // Asked for once the follower reads the log as it grows, not found waiting at its boot.
+        assert!(eventually(|| booted.load(Ordering::SeqCst)).await);
         f.starting().await;
-        let following = follows(&f, SOON);
         assert!(eventually(|| !f.stuck().is_empty()).await);
         assert_eq!(f.stuck(), vec![UNANSWERED.to_owned()]);
         assert!(following.stopped().await);

@@ -57,7 +57,7 @@ pub(crate) fn starting(binding: &AgentBinding) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use bazhen_protocol::agents::{ExternalRef, ExternalRefKind};
     use bazhen_protocol::ids::EnvironmentId;
     use rustix::process::Pid;
@@ -139,7 +139,11 @@ mod tests {
         );
     }
 
-    fn binding(state: &str, terminal: Option<&str>, session: Option<&str>) -> AgentBinding {
+    pub(in crate::hooks) fn binding(
+        state: &str,
+        terminal: Option<&str>,
+        session: Option<&str>,
+    ) -> AgentBinding {
         AgentBinding {
             state: state.to_owned(),
             harness: "claude-code".to_owned(),
@@ -156,7 +160,7 @@ mod tests {
         }
     }
 
-    fn origin(session: Option<&str>) -> Origin {
+    pub(in crate::hooks) fn origin(session: Option<&str>) -> Origin {
         Origin {
             session: session.map(|id| SessionRef {
                 kind: ExternalRefKind::ClaudeSession,

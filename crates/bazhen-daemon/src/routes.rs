@@ -297,8 +297,8 @@ pub fn fail(status: StatusCode, error: ErrorCode, message: &str) -> Response {
     (status, axum::Json(body)).into_response()
 }
 
-/// A 503 that asks the caller to try again in a second: its process changed while it was read, or
-/// wasn't read in time, and soon it may be.
+/// A 503 that asks the caller to try again in a second, for `reason`: its process changed while it
+/// was read, or wasn't read in time, or its agent's start isn't recorded yet, and soon it may be.
 pub(crate) fn retry_soon(reason: &str) -> Response {
     let mut response = fail(
         StatusCode::SERVICE_UNAVAILABLE,
