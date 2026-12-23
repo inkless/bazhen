@@ -370,6 +370,8 @@ A shell or an agent the page starts gets the room the page last had for a termin
 (`terminal/last-room.ts`), so its program first draws at about the size it will have. That is a
 guess and not a sizing: the first open still corrects it. With no terminal shown yet the page sends
 none, and the daemon starts it at 120x40.
+The daemon also keeps the size each terminal last had, so restarting a lost shell or relaunching a
+lost agent starts the new terminal at it: a guess too, which the first open corrects.
 A view nobody can see says so (`shown`): it gives up the lease, leaves the size alone, and takes the
 lease again only by typing once shown. Each attachment starts out shown. In the web app that is a
 terminal kept once hidden, and every terminal of a page in the background. A program that asked for

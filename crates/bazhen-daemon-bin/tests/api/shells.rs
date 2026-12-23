@@ -3,7 +3,7 @@
 use bazhen_protocol::stream::AttachmentMode;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, View, wait_until};
+use crate::support::{Daemon, Res, Size, View, wait_until};
 
 /// A view driving the shell `terminal`.
 fn driving(daemon: &Daemon, terminal: &str) -> Res<View> {
@@ -174,6 +174,12 @@ fn shows_as_lost_once_its_terminal_ended_while_the_daemon_was_down_and_restarts_
         daemon.terminal_cwd(&replacement).unwrap(),
         format!("{}/moved", daemon.work())
     );
+    // Watching leaves a terminal's size alone, so it is told the one the shell started at.
+    let phone = Size { cols: 50, rows: 60 };
+    let watching = daemon
+        .attached_view(&replacement, AttachmentMode::Observe, phone)
+        .unwrap();
+    assert_eq!(watching.told_sizes().unwrap(), [(100, 30)]);
     assert!(daemon.shell_of(&terminal).unwrap().is_none());
 }
 
