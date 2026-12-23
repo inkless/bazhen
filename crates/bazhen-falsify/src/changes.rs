@@ -139,12 +139,12 @@ const GENERATED: [Generated; 6] = [
         sources: &["scripts/protocol-schema.ts", "scripts/number-fixtures.ts"],
         outputs: &["packages/protocol/fixtures/numbers/"],
     },
-    // `cargo xtask schema` publishes the schema, and writes the protocol id and the web's zod, from
-    // the types of the Rust protocol and the holder's bodies, and both read bazhen-json. A crate is
-    // reverted only for a test that runs a binary or reads the protocol's shadow, so only then are
-    // these. The zod and the TypeScript id, under src/gen/,
-    // are source the check reverts whenever it reverts TypeScript, so they are listed too: one
-    // reverted alone would leave an id that no longer hashes the schema beside it.
+    // `cargo xtask schema` publishes the schema, and writes the list of its files and the web's
+    // zod, from the types of the Rust protocol and the holder's bodies, and both read bazhen-json.
+    // A crate is reverted only for a test that runs a binary or reads the protocol's shadow, so
+    // only then are these. The zod, under src/gen/, is source the check reverts whenever it
+    // reverts TypeScript, so it is listed too. A list of files reverted alone could name a schema
+    // that isn't there.
     Generated {
         sources: &[
             "packages/protocol/src/gen/",
@@ -156,7 +156,7 @@ const GENERATED: [Generated; 6] = [
         outputs: &[
             "packages/protocol/schema/",
             "packages/protocol/src/gen/",
-            "crates/bazhen-protocol/src/id.rs",
+            "crates/bazhen-protocol/src/id/files.rs",
         ],
     },
     // It writes the holder protocol's fixtures from bazhen-holder-proto, and the role files' from

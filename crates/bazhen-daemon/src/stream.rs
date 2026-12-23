@@ -52,7 +52,7 @@ pub(crate) fn on_holders(
                     .map(|found| found.is_some())
             })
         }),
-        protocol_id: Arc::from(bazhen_protocol::id::PROTOCOL_ID),
+        protocol_id: Arc::from(bazhen_protocol::id::protocol_id()),
         closing: closing::ClosingBudget::new(closing::MAX_CLOSING_BYTES),
         tasks: tracker.clone(),
         hub,

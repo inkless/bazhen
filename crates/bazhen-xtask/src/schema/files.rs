@@ -1,7 +1,7 @@
 //! The protocol as it is published in `packages/protocol/schema/`: one JSON Schema a message, with
 //! every type it names written in place; the event types' payloads in `events.json`; and what no
-//! schema says in `semantics.json`. Their hash is the protocol id, which a client compares with
-//! the daemon's to know it may read its messages.
+//! schema says in `semantics.json`. Their hash is the protocol id (`bazhen_protocol::id`), which a
+//! client compares with the daemon's to know it may read its messages.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -73,8 +73,9 @@ pub(crate) fn published(document: &Value) -> Result<BTreeMap<String, String>, Ve
     }
 }
 
-/// The protocol id of `files`: the SHA-256, in hex, of each `name\0content\0` in name order.
-pub(crate) fn protocol_id(files: &BTreeMap<String, String>) -> String {
+/// The SHA-256, in hex, of each `name\0content\0` of `files` in name order, as the protocol id is
+/// taken of the published ones.
+pub(crate) fn files_hash(files: &BTreeMap<String, String>) -> String {
     let mut hash = Sha256::new();
     for (name, content) in files {
         hash.update(name.as_bytes());
@@ -89,30 +90,20 @@ pub(crate) fn protocol_id(files: &BTreeMap<String, String>) -> String {
         .collect()
 }
 
-/// The Rust source that names `id` as the protocol the Rust crates speak.
-pub(crate) fn rust_id(id: &str) -> String {
-    format!(
-        "//! The protocol this build speaks. Written by `cargo xtask schema`, and held to it by its\n\
-         //! `--check`: don't edit it by hand.\n\
-         \n\
-         /// The SHA-256, in hex, of every file in packages/protocol/schema/, each `name\\0content\\0` in\n\
-         /// name order. A daemon that answers with another is another build, to restart.\n\
-         pub const PROTOCOL_ID: &str = \"{id}\";\n"
-    )
-}
-
-/// The TypeScript module that names `id` as the protocol a TypeScript build speaks.
-pub(crate) fn typescript_id(id: &str) -> String {
-    format!(
-        "// The protocol this build speaks. Written by `cargo xtask schema`, and held to it by its\n\
-         // `--check`: don't edit it by hand.\n\
-         \n\
-         /**\n \
-         * The SHA-256, in hex, of every file in packages/protocol/schema/, each `name\\0content\\0` in\n \
-         * name order.\n \
-         */\n\
-         export const PROTOCOL_ID = \"{id}\";\n"
-    )
+/// The Rust source that lists `files`, the published schema, for `bazhen_protocol::id` to hash.
+pub(crate) fn rust_files<'a>(files: impl IntoIterator<Item = &'a String>) -> String {
+    let mut text = "//! The published schema's files, in name order. Written by `cargo xtask schema`, and held to \
+                    it by its\n//! `--check`: don't edit it by hand.\n\n\
+                    pub(super) const FILES: &[(&str, &str)] = &[\n"
+        .to_owned();
+    for name in files {
+        let _ = write!(
+            text,
+            "    (\n        \"{name}\",\n        \
+             include_str!(\"../../../../packages/protocol/schema/{name}\"),\n    ),\n"
+        );
+    }
+    text + "];\n"
 }
 
 /// The largest integer a JavaScript number holds exactly, `Number.MAX_SAFE_INTEGER`.
@@ -418,19 +409,26 @@ mod tests {
         ]);
         // printf 'A.json\0{}\0B.json\0[]\0' | sha256sum, as filesHash's own test pins it.
         assert_eq!(
-            protocol_id(&files),
+            files_hash(&files),
             "d369cd33e49c31c1d6c74cf3f2a4646c21f39d4aae5029bccf4c1bb3133166f1"
         );
         let shifted = BTreeMap::from([("A.jsonB.json".to_owned(), String::new())]);
         let named = BTreeMap::from([("A.json".to_owned(), "B.json".to_owned())]);
-        assert_ne!(protocol_id(&shifted), protocol_id(&named));
+        assert_ne!(files_hash(&shifted), files_hash(&named));
     }
 
     #[test]
-    fn writes_the_id_as_rust_and_as_typescript() {
-        let id = "ab".repeat(32);
-        assert!(rust_id(&id).ends_with(&format!("pub const PROTOCOL_ID: &str = \"{id}\";\n")));
-        assert!(typescript_id(&id).ends_with(&format!("export const PROTOCOL_ID = \"{id}\";\n")));
+    fn lists_each_file_by_its_name_with_an_include_of_it() {
+        let files = ["A.json".to_owned(), "b.json".to_owned()];
+        let text = rust_files(&files);
+        let (_, list) = text.split_once("= &[\n").unwrap();
+        assert_eq!(
+            list,
+            "    (\n        \"A.json\",\n        \
+             include_str!(\"../../../../packages/protocol/schema/A.json\"),\n    ),\n    (\n        \
+             \"b.json\",\n        \
+             include_str!(\"../../../../packages/protocol/schema/b.json\"),\n    ),\n];\n"
+        );
     }
 
     #[test]

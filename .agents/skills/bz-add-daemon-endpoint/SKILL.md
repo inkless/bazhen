@@ -31,7 +31,8 @@ Never rename, remove or tighten anything that has shipped: every client on `/v1`
    each again with a field no version defines.
 3. **Run `make schema`** and commit everything it writes, in the same commit: the JSON Schema in
    `packages/protocol/schema/`, the web's zod and constants in `packages/protocol/src/gen/`, the
-   API fixtures in `packages/protocol/fixtures/api/`, and the protocol id. Its check fails on any
+   API fixtures in `packages/protocol/fixtures/api/`, and the list of
+   schema files the Rust crates hash, `crates/bazhen-protocol/src/id/files.rs`. Its check fails on any
    place of the schema no example holds and names it: add the example and run it again. Review the
    diff of `packages/protocol/fixtures/api/`; a changed `parsed` changes what a wire reads as. A
    change the schema can't show, such as a new rule in an `EdgeCheck` or what the daemon does with

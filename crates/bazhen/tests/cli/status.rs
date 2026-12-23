@@ -8,7 +8,7 @@ use bazhen::bazhen_protocol::{agents, daemon};
 use serde_json::json;
 
 use crate::support::fixtures::{
-    AGENT, ANOTHER_BUILD, OTHER, SHORT_ID, THIRD, agent, health, snapshot,
+    AGENT, ANOTHER_BUILD, OTHER, THIRD, agent, health, short_id, snapshot,
 };
 use crate::support::{FakeDaemon, Ran, Res, Running, Scene, hold_lock};
 
@@ -55,6 +55,7 @@ fn stop_after(s: &mut Scene, after: Duration) -> Res<Running> {
 
 #[test]
 fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state() -> Res<()> {
+    let ours = short_id();
     let s = Scene::new()?;
     s.daemon.answer::<daemon::HealthResponse>(
         HEALTH,
@@ -71,7 +72,7 @@ fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state(
     assert_eq!(
         s.bazhen(&["status"])?,
         ok(&format!(
-            "bazhen 0.1.0 (protocol {SHORT_ID}), running\nholder: not-running\nagents: 2 running, 1 closed\n"
+            "bazhen 0.1.0 (protocol {ours}), running\nholder: not-running\nagents: 2 running, 1 closed\n"
         ))
     );
     Ok(())
@@ -81,6 +82,7 @@ fn status_says_the_daemons_version_each_runtime_and_its_agents_counted_by_state(
 /// asking for its agents, which are read from the store.
 #[test]
 fn status_says_a_store_the_daemon_cant_open_and_fails_without_asking_for_its_agents() -> Res<()> {
+    let ours = short_id();
     let s = Scene::new()?;
     s.daemon.answer::<daemon::HealthResponse>(
         HEALTH,
@@ -95,7 +97,7 @@ fn status_says_a_store_the_daemon_cant_open_and_fails_without_asking_for_its_age
             Ran {
                 code: 1,
                 stdout: format!(
-                    "bazhen 0.1.0 (protocol {SHORT_ID}), running\nstore: can't be read (unable to \
+                    "bazhen 0.1.0 (protocol {ours}), running\nstore: can't be read (unable to \
                      open database file: /h/bazhen.db); restart the daemon with `bazhen stop`, \
                      then `bazhen start`\nholder: healthy holder/1.2\n"
                 ),
@@ -111,6 +113,7 @@ fn status_says_a_store_the_daemon_cant_open_and_fails_without_asking_for_its_age
 /// this CLI can read the health of, a failure when it reports tmux or predates protocol ids.
 #[test]
 fn status_says_a_daemon_of_another_build_is_one_to_restart() -> Res<()> {
+    let ours = short_id();
     let s = Scene::new()?;
     s.daemon
         .answer::<agents::StateSnapshot>("GET /v1/state", snapshot(json!({})))?;
@@ -124,7 +127,7 @@ fn status_says_a_daemon_of_another_build_is_one_to_restart() -> Res<()> {
         other.stdout.lines().take(2).collect::<Vec<_>>(),
         [
             "bazhen 0.1.0 (protocol ffffffffffff), running".to_owned(),
-            format!("  warning: this CLI speaks protocol {SHORT_ID}; {ANOTHER_BUILD}"),
+            format!("  warning: this CLI speaks protocol {ours}; {ANOTHER_BUILD}"),
         ]
     );
     let mut tmux = health(json!({ "protocolId": "f".repeat(64) }));

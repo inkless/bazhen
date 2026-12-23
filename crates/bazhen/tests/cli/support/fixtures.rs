@@ -3,7 +3,7 @@
 //! type, fails its test at once; a field the protocol doesn't know is dropped, as the daemon would.
 //! Each builder takes `over`, an object whose fields replace the fixture's.
 
-use bazhen::bazhen_protocol::id::PROTOCOL_ID;
+use bazhen::bazhen_protocol::id::protocol_id;
 use serde_json::{Value, json};
 
 pub(crate) const AGENT: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -163,7 +163,7 @@ pub(crate) fn health(over: Value) -> Value {
         json!({
             "status": "ok",
             "appVersion": "0.1.0",
-            "protocolId": PROTOCOL_ID,
+            "protocolId": protocol_id(),
             "runtimes": [{ "kind": "holder", "state": "healthy", "version": "holder/1.2" }],
         }),
         over,
@@ -171,17 +171,17 @@ pub(crate) fn health(over: Value) -> Value {
 }
 
 /// The protocol id as the CLI shows it, its first 12 characters.
-pub(crate) const SHORT_ID: &str = match PROTOCOL_ID.split_at_checked(12) {
-    Some((short, _)) => short,
-    None => PROTOCOL_ID,
-};
+pub(crate) fn short_id() -> &'static str {
+    let id = protocol_id();
+    id.get(..12).unwrap_or(id)
+}
 
 /// What the daemon runs with, as `/v1/daemon/doctor` says it.
 pub(crate) fn doctor(over: Value) -> Value {
     with(
         json!({
             "appVersion": "0.1.0",
-            "protocolId": PROTOCOL_ID,
+            "protocolId": protocol_id(),
             "runtimes": [{ "kind": "holder", "state": "healthy", "version": "holder/1.2" }],
             "hookClient": { "path": "/repo/target/release/bazhen-hook", "fallback": false },
             "config": { "path": "/home/u/.config/bazhen/config.toml", "found": true },

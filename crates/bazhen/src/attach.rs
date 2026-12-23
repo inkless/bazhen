@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use bazhen_client::Caller;
 use bazhen_protocol::agents::{Agent, AgentState, ExitStatus, HarnessId, StateSnapshot};
-use bazhen_protocol::id::PROTOCOL_ID;
+use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::ids::is_id;
 use bazhen_protocol::waits::{AgentCondition, WaitCondition, WaitRequest, WaitResponse};
 use serde::Deserialize;
@@ -90,7 +90,7 @@ pub(crate) fn run(
         return straight(&holders, socket, daemon, target, &detach, out);
     }
     match daemon.get::<Answering>("/v1/health", CALL) {
-        Ok(health) if health.protocol_id != PROTOCOL_ID => {
+        Ok(health) if health.protocol_id != protocol_id() => {
             out.err(ANOTHER_BUILD);
             return Ok(Exit::Failed);
         }

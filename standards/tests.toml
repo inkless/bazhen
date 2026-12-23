@@ -9,7 +9,6 @@ COUNTED_KILLS_TARGETS = ["test-falsify", "test-falsify-base", "test-mutants-hold
 # entry names that test, and the check fails if it disappears.
 [COVERED_ELSEWHERE]
 "packages/protocol/src/gen/constants.ts" = "packages/protocol/src/web.test.ts"
-"packages/protocol/src/gen/id.ts" = "scripts/protocol-schema.medium.test.ts"
 "packages/protocol/src/gen/protocol.ts" = "packages/protocol/src/gen-protocol.medium.test.ts"
 "scripts/child-process.ts" = "scripts/signal-paths.test.ts"
 "scripts/web-public.ts" = "scripts/web-build.medium.test.ts"

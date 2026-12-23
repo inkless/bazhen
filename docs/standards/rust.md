@@ -753,11 +753,24 @@ The web's terminal takes its widths from there, so the cursor on the page stays 
 is, and `scripts/terminal-widths.medium.test.ts` holds xterm.js to them. After an upgrade of
 alacritty or `unicode-width`, run `make schema` and commit what changes.
 
-`make schema` also writes the hash of `packages/protocol/schema/` as the protocol id, to
-`crates/bazhen-protocol/src/id.rs` for the Rust crates and to `packages/protocol/src/gen/id.ts` for
-`protocolId()`, so the Rust crates and the web speak one id. `make check` holds both to the schema,
-and a test in `crates/bazhen` hashes the schema itself, so neither side drifts. The CLI compares
-it with the daemon's `protocolId`, and calls one that differs another build.
+The protocol id is the hash of `packages/protocol/schema/`, and no file holds it: a committed one
+would be a line every change to the protocol rewrites, so any two of them would conflict.
+`protocol_id()` in `crates/bazhen-protocol/src/id.rs` hashes the files that
+`crates/bazhen-protocol/src/id/files.rs` lists, which `make schema` writes and which changes only
+when a message is added or removed. `protocolId()` in `scripts/vite-plugins.ts` hashes the folder
+when the page is built. `make check` holds the list to the schema, and a test in `crates/bazhen`
+hashes the folder itself, so neither side drifts. A listed file that is gone stops every Rust build,
+`make schema`'s own too: restore it from git, or drop its entry from the list, and run `make schema`
+again. The CLI compares the id with the daemon's
+`protocolId`, and calls one that differs another build.
+
+Two changes to the protocol can each be right alone, merge without a conflict and be wrong together,
+as when one puts a type in a new message and the other changes that type. `make rust-schema-check`
+fails on the two together, not on either branch by itself. CI runs it on a pull request merged with
+main as main was when the run started, and nothing makes a branch catch up before it merges, so two
+that were both green can still turn main red. **Before you merge a change to the protocol,** merge it
+with today's main in a scratch clone and run `make rust-schema-check` there, unless main's protocol
+hasn't changed since its CI run started. Nothing enforces this step.
 
 A `serde_json::Value` read from JSON from outside, whole or as a field, goes through `bazhen_json`:
 `from_slice` for bytes and `#[serde(deserialize_with = "bazhen_json::value")]` for a field. With the

@@ -6,7 +6,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use bazhen_protocol::id::PROTOCOL_ID;
+use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::stream::{AttachmentMode, StreamClientFrame, StreamServerFrame};
 use tungstenite::client::IntoClientRequest as _;
 use tungstenite::handshake::HandshakeError;
@@ -147,7 +147,7 @@ impl View {
         socket.get_ref().reads_within(TURN)?;
         // The writes stay bounded: one the daemon stops reading fails the test.
         let hello = StreamClientFrame::Hello {
-            protocol_id: Some(PROTOCOL_ID.to_owned()),
+            protocol_id: Some(protocol_id().to_owned()),
             mode,
             cols: opening.size.cols,
             rows: opening.size.rows,

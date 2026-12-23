@@ -3,7 +3,7 @@
 
 use bazhen_protocol::agents::ExitStatus;
 use bazhen_protocol::detach_keys::DetachKeys;
-use bazhen_protocol::id::PROTOCOL_ID;
+use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::input::has_keystrokes;
 use bazhen_protocol::stream::{AttachmentMode, EndedReason, StreamClientFrame, StreamServerFrame};
 
@@ -183,7 +183,7 @@ impl Attachment {
     #[must_use]
     pub fn hello(size: Size) -> StreamClientFrame {
         StreamClientFrame::Hello {
-            protocol_id: Some(PROTOCOL_ID.to_owned()),
+            protocol_id: Some(protocol_id().to_owned()),
             mode: AttachmentMode::Interactive,
             cols: size.cols,
             rows: size.rows,
