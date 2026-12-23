@@ -8,12 +8,7 @@ import {
 } from "@bazhen/web-ui/theme.ts";
 import { createContext, use, useSyncExternalStore } from "react";
 import { brief } from "../terminal/keymap.ts";
-import {
-  type DeviceSettings,
-  SETTINGS_KEYS,
-  type TerminalSettings,
-  loadSettings,
-} from "../terminal/settings.ts";
+import { type DeviceSettings, SETTINGS_KEYS, loadSettings } from "../terminal/settings.ts";
 
 /** Each setting a device keeps for itself, and the key it is stored under. */
 export const STORED_AS = { theme: THEME_KEY, ...SETTINGS_KEYS } as const;
@@ -105,22 +100,13 @@ export const windowPage = (win: Window): Pick<ThemeHost, "root" | "events"> => (
 export function createDeviceStore({ storage, root, events }: DevicePage): DeviceStore {
   const wakes = new Set<() => void>();
   const held = heldOver(storage, () => change());
-  let last: { readonly texts: string; readonly terminal: TerminalSettings } | null = null;
-  /** `terminal`, or the equal one before it: an open terminal starts its stream again for another. */
-  const sameTerminal = (terminal: TerminalSettings): TerminalSettings => {
-    const { optionIsMeta, fontFamily } = SETTINGS_KEYS;
-    const texts = JSON.stringify([optionIsMeta, fontFamily].map((key) => held.read(key)));
-    if (last?.texts !== texts) last = { texts, terminal };
-    return last.terminal;
-  };
   const readAll = (): DeviceState => {
-    const settings = loadSettings(held);
     const setting = (name: SettingName): StoredSetting => {
       const text = held.read(STORED_AS[name]);
       return { text, why: text === null ? null : whyNot(name, text) };
     };
     return {
-      settings: { ...settings, terminal: sameTerminal(settings.terminal) },
+      settings: loadSettings(held),
       stored: {
         theme: setting("theme"),
         terminalTheme: setting("terminalTheme"),

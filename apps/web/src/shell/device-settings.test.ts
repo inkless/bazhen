@@ -136,18 +136,6 @@ describe("a device's settings", () => {
     },
   );
 
-  it("keeps the terminals' settings the same object until one of them changes", () => {
-    const { store, otherTab } = fakeDevice({ "bazhen.optionIsMeta": "true" });
-    const terminal = () => store.current().settings.terminal;
-    const opened = terminal();
-    store.save("theme", "dark");
-    store.save("keyMap", '{"shift+enter": null}');
-    otherTab("bazhen.terminalTheme", "light");
-    const kept = terminal() === opened;
-    otherTab("bazhen.fontFamily", "Iosevka");
-    expect([kept, terminal() === opened]).toEqual([true, false]);
-  });
-
   it("follows another tab's change, and leaves its other settings alone", () => {
     const { store, items, otherTab } = fakeDevice({ "bazhen.fontFamily": "Menlo" });
     let woken = 0;

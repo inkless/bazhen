@@ -72,6 +72,8 @@ export interface Session {
   followCursor(): void;
   /** Draws in another terminal set, on the same stream. */
   paint(theme: TuiTheme): void;
+  /** Takes the device's settings as they are now, on the same stream. */
+  use(settings: TerminalSettings): void;
   focus(): void;
   /** Types a key of the key bar. */
   press(key: BarKey): void;
@@ -92,7 +94,7 @@ export function openSession(
   { terminalId, kind, keyMap, theme, settings, lateFont, guardsClose }: SessionOptions,
   events: SessionEvents,
 ): Session {
-  const fontFamily = terminalFontFamily(settings.fontFamily);
+  let fontFamily = terminalFontFamily(settings.fontFamily);
   const font = isTouch() ? TOUCH_FONT_PX : FONT_PX;
   const term = new Xterm({
     theme: terminalTheme(theme),
@@ -257,9 +259,16 @@ export function openSession(
   };
   host.addEventListener("focusout", left);
 
+  /** Whether the cell was measured in a font that has been replaced since. */
+  let isStale = false;
   const refit = () => {
-    // Off the page, so it has no room to pass on.
+    // Off the page, so it has no room to pass on, and a font can't be measured.
     if (host.clientWidth === 0) return;
+    if (isStale) {
+      isStale = false;
+      remeasure(term, fontFamily);
+      sight.remeasure();
+    }
     sight.draw();
     const size = measure();
     if (size === null) return;
@@ -271,8 +280,7 @@ export function openSession(
   const unwatchPixels = watchPixels(host, refit);
   void lateFont?.then(() => {
     if (closed) return;
-    remeasure(term, fontFamily);
-    sight.remeasure();
+    isStale = true;
     refit();
   });
   const unexpose = exposeForTests(terminalId, term, () => scroll.gliding());
@@ -307,6 +315,14 @@ export function openSession(
     paint(next) {
       term.options.theme = terminalTheme(next);
     },
+    use(next) {
+      term.options.macOptionIsMeta = next.optionIsMeta;
+      const family = terminalFontFamily(next.fontFamily);
+      if (family === fontFamily) return;
+      fontFamily = family;
+      isStale = true;
+      refit();
+    },
     focus: () => term.focus(),
     press: (key) =>
       press(
@@ -319,16 +335,18 @@ export function openSession(
       holdCtrl(false);
       dropRenderer();
       dropRenderer = now ? loadRenderer(term) : () => {};
-      if (now) sight.shown();
+      if (!now) return;
+      if (isStale) refit();
+      sight.shown();
     },
     close,
   };
 }
 
 /**
- * Measures the cell and draws every glyph again, for a font that arrived after the terminal
- * opened. xterm.js measures only when its family changes, and the WebGL renderer would keep the
- * glyphs it drew in the fallback font, so the family is changed and changed back.
+ * Measures the cell and draws every glyph again in `family`, which may be the one before, now that
+ * its font has arrived. xterm.js measures only when its family changes, and the WebGL renderer would keep the
+ * glyphs it drew in the fallback font, so the family is changed on the way.
  */
 function remeasure(term: Xterm, family: string): void {
   term.options.fontFamily = "monospace";

@@ -32,6 +32,7 @@ export interface Look {
   readonly kind: TerminalKind;
   readonly theme: TuiTheme;
   readonly keyMap: KeyMap;
+  readonly settings: TerminalSettings;
 }
 
 /** What to show, and how. */
@@ -41,7 +42,6 @@ interface Shows {
   readonly look: Look;
   /** Whether a close of the page asks first while Ctrl is down in it. */
   readonly guardsClose: boolean;
-  readonly settings: TerminalSettings;
 }
 
 /**
@@ -67,7 +67,7 @@ interface Held extends TerminalView {
 
 function openView(
   env: StreamEnv,
-  { terminalId, look, guardsClose, settings }: Omit<Shows, "generation">,
+  { terminalId, look, guardsClose }: Omit<Shows, "generation">,
   gone: () => void,
 ): Held {
   const host = document.createElement("div");
@@ -97,7 +97,7 @@ function openView(
           kind: () => now.kind,
           keyMap: () => now.keyMap,
           theme: now.theme,
-          settings,
+          settings: now.settings,
           lateFont: inTime ? null : font.settled,
           guardsClose,
         },
@@ -123,9 +123,10 @@ function openView(
       return () => void watchers.delete(changed);
     },
     look(next) {
-      const { theme } = now;
+      const { theme, settings } = now;
       now = next;
       if (next.theme !== theme) session?.paint(next.theme);
+      if (next.settings !== settings) session?.use(next.settings);
     },
     session: () => session,
     show(parent) {
@@ -157,7 +158,7 @@ const pools = new WeakMap<StreamEnv, Recent<Held>>();
 export function showTerminal(
   env: StreamEnv,
   parent: HTMLElement,
-  { terminalId, generation, look, guardsClose, settings }: Shows,
+  { terminalId, generation, look, guardsClose }: Shows,
 ): TerminalView {
   const recent = pools.get(env) ?? holdRecent<Held>(env);
   pools.set(env, recent);
@@ -165,8 +166,7 @@ export function showTerminal(
   // Its stream would follow the terminal to the program started in it since.
   recent.dropWhere((held) => held !== key && held.startsWith(`${terminalId}:`));
   const view =
-    recent.take(key) ??
-    openView(env, { terminalId, look, guardsClose, settings }, () => recent.drop(key));
+    recent.take(key) ?? openView(env, { terminalId, look, guardsClose }, () => recent.drop(key));
   view.look(look);
   view.show(parent);
   return {

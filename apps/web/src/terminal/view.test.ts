@@ -31,7 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const LOOK: Look = { kind: "shell", theme: "dark", keyMap: DEFAULT_KEY_MAP };
+const LOOK: Look = { kind: "shell", theme: "dark", keyMap: DEFAULT_KEY_MAP, settings: BUILT_IN };
 const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", text]]) });
 
 /** What the fake daemon leaves for a test under `name`. */
@@ -46,7 +46,6 @@ async function shown(look: Look) {
     generation: 1,
     look,
     guardsClose: false,
-    settings: BUILT_IN,
   });
   views.push(view);
   await expect.poll(() => view.state().status.kind, ATTACHES).toBe("attached");
