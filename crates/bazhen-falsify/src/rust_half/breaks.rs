@@ -23,6 +23,7 @@ use crate::guards::{Break, numstat_paths, reshapes, unapplied};
 use crate::mutants::{Unmutate, hunks, unmutate};
 use crate::nextest::{RustTest, TestEvent, nextest_filter, packages_of, test_events};
 use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rust_code};
+use crate::scratch_index::{Said, ScratchIndex, surely};
 use crate::shard::Shard;
 use crate::test_code::{TestCode, failed_on_assertion};
 
@@ -388,22 +389,6 @@ impl Runner {
         Ok(Ok(files))
     }
 
-    /// `git apply --recount <flags> <file>` in the worktree: what it printed, or what it said when
-    /// it refused the patch, which is exit 1. Any other failure is git's own and ends the run.
-    fn git_apply(&self, flags: &[&str], file: &str) -> Result<Result<String, String>, Unjudged> {
-        let mut args = vec!["apply", "--recount"];
-        args.extend(flags);
-        args.push(file);
-        match git_said(&args, &self.dir, &self.env)? {
-            Ok(out) => Ok(Ok(out)),
-            Err((Some(1), said)) => Ok(Err(said)),
-            Err((_, said)) => Err(Unjudged::Refused(format!(
-                "falsify: git {} failed, and not by refusing the patch: {said}",
-                args.join(" ")
-            ))),
-        }
-    }
-
     /// Applies the break `patch`, which changes `paths`, runs `body`, and undoes the break,
     /// whatever happened, proving each file as it was.
     fn with_break<T>(
@@ -418,7 +403,8 @@ impl Runner {
         let patch_file = self.dir.join("falsify-break.patch");
         fs::write(&patch_file, patch)?;
         let file = patch_file.to_string_lossy().into_owned();
-        let ran = match self.git_apply(&[], &file)? {
+        let apply = ["apply", "--recount", &file];
+        let ran = match patched(&apply, git_said(&apply, &self.dir, &self.env)?)? {
             Ok(_) => body(),
             Err(said) => Err(Unjudged::Refused(format!(
                 "falsify: couldn't apply the break in {short}: {}",
@@ -455,33 +441,82 @@ fn is_rust(path: &str) -> bool {
         .is_some_and(|e| e == "rs")
 }
 
-/// The files `patch` modifies, as `git apply` reads it in the worktree without applying it, or
-/// why it may not be a break: it doesn't read as a patch, or it does more than modify text.
-fn break_paths(runner: &Runner, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
-    let patch_file = runner.dir.join("falsify-break.patch");
-    fs::write(&patch_file, patch)?;
-    let file = patch_file.to_string_lossy().into_owned();
-    let read = |flags: &[&str]| runner.git_apply(flags, &file);
-    let (numstat, summary) = match (read(&["--numstat", "-z"])?, read(&["--summary"])?) {
-        (Ok(numstat), Ok(summary)) => (numstat, summary),
-        (Err(said), _) | (_, Err(said)) => {
-            return Ok(Err(format!(
-                "doesn't read as a patch: {}",
-                said.replace('\n', "; ")
-            )));
-        }
-    };
-    if let Err(said) = read(&["--check"])? {
-        return Ok(Err(unapplied(&said)));
+/// What `git apply` (`args`) printed, or what it said when it refused the patch, which is exit 1.
+/// Any other failure is git's own and ends the run.
+fn patched(args: &[&str], said: Said) -> Result<Result<String, String>, Unjudged> {
+    match said {
+        Ok(out) => Ok(Ok(out)),
+        Err((Some(1), said)) => Ok(Err(said)),
+        Err((_, said)) => Err(Unjudged::Refused(format!(
+            "falsify: git {} failed, and not by refusing the patch: {said}",
+            args.join(" ")
+        ))),
     }
-    Ok(match numstat_paths(&numstat) {
-        Some(paths) if !reshapes(&summary) => Ok(paths),
-        _ => Err(
-            "must only modify text: it may not create, delete, rename or copy a file, change \
-                  a mode, or be binary"
-                .to_owned(),
-        ),
-    })
+}
+
+/// HEAD's tree on an index of falsify's own, where one break is applied to be read: the worktree
+/// stays as it is.
+struct OnIndex<'a> {
+    runner: &'a Runner,
+    index: ScratchIndex,
+}
+
+impl<'a> OnIndex<'a> {
+    fn new(runner: &'a Runner) -> Result<Self, Unjudged> {
+        let on = Self {
+            runner,
+            index: ScratchIndex::new(&runner.env)?,
+        };
+        on.read(&["read-tree", "HEAD"])?;
+        Ok(on)
+    }
+
+    fn git(&self, args: &[&str], input: Option<&str>) -> Result<Said, Unjudged> {
+        let checkout = (self.runner.dir.as_path(), &self.runner.env);
+        self.index.git(checkout, args, input)
+    }
+
+    fn read(&self, args: &[&str]) -> Result<String, Unjudged> {
+        surely(args, self.git(args, None)?)
+    }
+
+    /// The text of `path` at `rev`, or in the index when that is empty.
+    fn text(&self, rev: &str, path: &str) -> Result<String, Unjudged> {
+        let args = ["cat-file", "blob", &format!("{rev}:{path}")];
+        let checkout = (self.runner.dir.as_path(), &self.runner.env);
+        surely(&args, self.index.git_exactly(checkout, &args)?)
+    }
+
+    /// Applies `patch`: the files it modifies, or why it may not be a break. It doesn't read as a
+    /// patch, doesn't apply to HEAD, or does more than modify text.
+    fn apply(&self, patch: &str) -> Result<Result<Vec<String>, String>, Unjudged> {
+        let apply = |flags: &[&str]| {
+            let mut args = vec!["apply", "--recount"];
+            args.extend(flags);
+            args.push("-");
+            patched(&args, self.git(&args, Some(patch))?)
+        };
+        let (numstat, summary) = match (apply(&["--numstat", "-z"])?, apply(&["--summary"])?) {
+            (Ok(numstat), Ok(summary)) => (numstat, summary),
+            (Err(said), _) | (_, Err(said)) => {
+                return Ok(Err(format!(
+                    "doesn't read as a patch: {}",
+                    said.replace('\n', "; ")
+                )));
+            }
+        };
+        if let Err(said) = apply(&["--cached"])? {
+            return Ok(Err(unapplied(&said)));
+        }
+        Ok(match numstat_paths(&numstat) {
+            Some(paths) if !reshapes(&summary) => Ok(paths),
+            _ => Err(
+                "must only modify text: it may not create, delete, rename or copy a file, change \
+                 a mode, or be binary"
+                    .to_owned(),
+            ),
+        })
+    }
 }
 
 /// Why a break may not change `path` for a test of `package`, whose non-test build compiles
@@ -769,31 +804,31 @@ impl Known<'_> {
     }
 }
 
-/// Each of `paths` as the break `patch` leaves it, with its diff against HEAD at no context, or
-/// why the break may not run: it adds a `#[track_caller]`, changes code compiled only for tests,
-/// or changes no code at all.
-fn broken_texts(
-    runner: &Runner,
+/// The diff against HEAD, at no context, of each of `paths`, which the break applied `on` an index
+/// changes; or why the break may not run: it adds a `#[track_caller]`, changes code compiled only
+/// for tests, or changes no code at all.
+fn broken_diffs(
+    on: &OnIndex<'_>,
     known: &mut Known<'_>,
-    (short, patch, paths): (&str, &str, &[String]),
+    paths: &[String],
 ) -> Result<Result<Vec<(String, String)>, String>, Unjudged> {
     let mut heads = Vec::new();
+    let mut broken = Vec::new();
     for path in paths {
-        heads.push(fs::read_to_string(runner.dir.join(path))?);
+        heads.push(on.text("HEAD", path)?);
+        let text = on.text("", path)?;
+        let diff = [
+            "diff",
+            "--cached",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "HEAD",
+            "--",
+            path,
+        ];
+        broken.push((text, on.read(&diff)?));
     }
-    let broken = runner.with_break((short, patch, paths), || {
-        let mut each = Vec::new();
-        for path in paths {
-            let text = fs::read_to_string(runner.dir.join(path))?;
-            let diff = git(
-                &["diff", "-U0", "--no-color", "--no-ext-diff", "--", path],
-                &runner.dir,
-                &runner.env,
-            )?;
-            each.push((text, diff));
-        }
-        Ok(each)
-    })?;
     for ((path, head), (text, diff)) in paths.iter().zip(&heads).zip(&broken) {
         if !is_rust(path) {
             continue;
@@ -801,7 +836,7 @@ fn broken_texts(
         if let Some(why) = adds_track_caller(path, (head, text), diff) {
             return Ok(Err(why));
         }
-        let features = match known.dev_features(runner, path)? {
+        let features = match known.dev_features(on.runner, path)? {
             Ok(features) => features,
             Err(why) => return Ok(Err(format!("can't be checked: {why}"))),
         };
@@ -858,13 +893,15 @@ pub(super) fn check<'a>(
             .iter()
             .filter(|t| runnable.contains(&t.key()))
             .collect();
+        let mut on = None;
         let paths = if tests.is_empty() {
             Vec::new()
         } else if brk.patch.is_empty() {
             c.refuse_all(&tests, &format!("commit {short} holds no ```diff block"));
             Vec::new()
         } else {
-            break_paths(runner, &brk.patch)?.unwrap_or_else(|why| {
+            let on = on.insert(OnIndex::new(runner)?);
+            on.apply(&brk.patch)?.unwrap_or_else(|why| {
                 c.refuse_all(&tests, &format!("the break in {short} {why}"));
                 Vec::new()
             })
@@ -896,8 +933,11 @@ pub(super) fn check<'a>(
             .copied()
             .filter(|t| !c.refused.contains_key(&t.key()))
             .collect();
-        if !open.is_empty() && !paths.is_empty() {
-            match broken_texts(runner, &mut known, (short, &brk.patch, &paths))? {
+        if let Some(on) = &on
+            && !open.is_empty()
+            && !paths.is_empty()
+        {
+            match broken_diffs(on, &mut known, &paths)? {
                 Ok(diffs) => c.diffs = diffs,
                 Err(why) => c.refuse_all(&open, &format!("the break in {short} {why}")),
             }
@@ -1049,6 +1089,9 @@ pub(super) fn run_breaks(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
+    use bazhen_rails::Env;
     use serde_json::json;
 
     use super::*;
@@ -1067,6 +1110,199 @@ mod tests {
             controls: controls.iter().map(|c| (*c).to_owned()).collect(),
             patch: patch.to_owned(),
         }
+    }
+
+    /// A repository whose one commit holds a crate's source, and a runner on it.
+    struct OnRepo {
+        runner: Runner,
+    }
+
+    impl Drop for OnRepo {
+        fn drop(&mut self) {
+            // A folder it can't delete is only space in the temporary folder.
+            let _ = fs::remove_dir_all(&self.runner.dir);
+        }
+    }
+
+    const LIB: &str = "crates/x/src/lib.rs";
+
+    impl OnRepo {
+        fn new(name: &str, lib: &[u8]) -> Result<Self, Unjudged> {
+            let on = Self::bare(name)?;
+            fs::create_dir_all(on.runner.dir.join("crates/x/src"))?;
+            fs::write(on.runner.dir.join(LIB), lib)?;
+            let steps: [&[&str]; 5] = [
+                &["init", "--quiet", "--initial-branch=main"],
+                &["config", "user.name", "Falsify Test"],
+                &["config", "user.email", "falsify@example.com"],
+                &["add", "."],
+                &["commit", "--quiet", "-m", "head"],
+            ];
+            for args in steps {
+                git(args, &on.runner.dir, &on.runner.env)?;
+            }
+            Ok(on)
+        }
+
+        /// A runner on a folder that is no repository, so any git call there fails.
+        fn bare(name: &str) -> Result<Self, Unjudged> {
+            let dir =
+                std::env::temp_dir().join(format!("falsify-breaks-{name}-{}", std::process::id()));
+            fs::create_dir_all(&dir)?;
+            let mut env: Env = ["PATH", "HOME"]
+                .iter()
+                .filter_map(|k| Some((OsString::from(k), std::env::var_os(k)?)))
+                .collect();
+            env.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
+            env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+            Ok(Self {
+                runner: Runner {
+                    dir: dir.clone(),
+                    scratch: dir.clone(),
+                    rail_root: dir,
+                    env,
+                    cargo_env: Env::new(),
+                    timeout_ms: 0,
+                    timeout_set: false,
+                },
+            })
+        }
+
+        /// Why `patch` is refused as the break of a test, `runnable` or not.
+        fn refused(&self, patch: &str, runnable: bool) -> Result<Vec<String>, Unjudged> {
+            let test = test("tests::a");
+            let brk = RustBreak {
+                commit: "0123456789abcdef".to_owned(),
+                patch: patch.to_owned(),
+                tests: vec![test.clone()],
+            };
+            let runnable = runnable.then(|| test.key()).into_iter().collect();
+            let checked = check(
+                &self.runner,
+                &Value::Null,
+                &BTreeMap::new(),
+                std::slice::from_ref(&brk),
+                &runnable,
+            )?;
+            Ok(checked
+                .into_iter()
+                .flat_map(|c| c.refused.into_values())
+                .collect())
+        }
+    }
+
+    #[test]
+    fn takes_only_git_s_exit_1_for_a_refusal_of_the_patch() {
+        let said = |code| patched(&["apply"], Err((code, "why".to_owned())));
+        assert!(matches!(said(Some(1)), Ok(Err(why)) if why == "why"));
+        for code in [Some(128), None] {
+            assert!(
+                matches!(said(code), Err(Unjudged::Refused(why)) if why.contains("not by refusing")),
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_break_of_a_file_head_lacks_or_that_does_more_than_modify_text()
+    -> Result<(), Unjudged> {
+        let on = OnRepo::new("reshapes", b"fn a() -> u8 {\n    1\n}\n")?;
+        let header = format!("diff --git a/{LIB} b/{LIB}\n");
+        let only_text = "must only modify text";
+        fs::write(on.runner.dir.join(LIB), b"\0")?;
+        let binary = git(&["diff", "--binary"], &on.runner.dir, &on.runner.env)?;
+        assert!(binary.contains("GIT binary patch"), "{binary}");
+        for (name, patch, why) in [
+            (
+                "missing",
+                "--- a/crates/x/src/gone.rs\n+++ b/crates/x/src/gone.rs\n@@ -1 +1 @@\n-1\n+2\n"
+                    .to_owned(),
+                "crates/x/src/gone.rs: does not exist in index",
+            ),
+            (
+                "creates",
+                "diff --git a/n.rs b/n.rs\nnew file mode 100644\n--- /dev/null\n+++ b/n.rs\n\
+                 @@ -0,0 +1 @@\n+x\n"
+                    .to_owned(),
+                only_text,
+            ),
+            (
+                "renames",
+                format!(
+                    "diff --git a/{LIB} b/y.rs\nsimilarity index 100%\nrename from {LIB}\n\
+                     rename to y.rs\n"
+                ),
+                only_text,
+            ),
+            (
+                "mode",
+                format!("{header}old mode 100644\nnew mode 100755\n"),
+                only_text,
+            ),
+            (
+                "binary, its bytes left out",
+                format!(
+                    "{header}index 1111111..2222222 100644\nBinary files a/{LIB} and b/{LIB} \
+                     differ\n"
+                ),
+                "cannot apply binary patch",
+            ),
+            ("binary", binary, only_text),
+        ] {
+            let refused = on.refused(&patch, true)?;
+            assert!(
+                matches!(refused.as_slice(), [one] if one.contains(why)),
+                "{name}: {refused:?}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn runs_no_git_for_a_break_with_no_patch_or_no_test_to_run() -> Result<(), Unjudged> {
+        let on = OnRepo::bare("no-git")?;
+        let none = on.refused("", true);
+        assert!(
+            matches!(&none, Ok(why) if *why == ["commit 0123456789ab holds no ```diff block"]),
+            "{none:?}"
+        );
+        let elsewhere = on.refused("a patch", false);
+        assert!(
+            matches!(&elsewhere, Ok(why) if why.is_empty()),
+            "{elsewhere:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ends_the_run_on_a_broken_file_that_isn_t_utf_8() -> Result<(), Unjudged> {
+        let (valid, invalid) = (b"// a\nfn a() {}\n", b"// \xff\nfn a() {}\n");
+        // HEAD's copy, then the break's alone.
+        for (name, head, broken, rev) in [
+            ("utf-8-head", &invalid[..], &invalid[..], "HEAD:"),
+            ("utf-8-broken", &valid[..], &invalid[..], ":"),
+        ] {
+            let on = OnRepo::new(name, head)?;
+            let index = OnIndex::new(&on.runner)?;
+            fs::write(on.runner.dir.join(LIB), broken)?;
+            index.read(&["update-index", LIB])?;
+            let sources = BTreeMap::new();
+            let mut known = Known {
+                root: String::new(),
+                sources: &sources,
+                metadata: Some(Err("not read".to_owned())),
+                compiled: BTreeMap::new(),
+                gated: None,
+                guarded: None,
+            };
+            let read = broken_diffs(&index, &mut known, &[LIB.to_owned()]);
+            let why = format!("blob {rev}{LIB} printed what isn't valid UTF-8");
+            assert!(
+                matches!(&read, Err(Unjudged::Refused(said)) if said.contains(&why)),
+                "{name}: {read:?}"
+            );
+        }
+        Ok(())
     }
 
     #[test]

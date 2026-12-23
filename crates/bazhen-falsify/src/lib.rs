@@ -24,6 +24,7 @@ pub mod report;
 pub mod runner;
 pub mod rust_half;
 pub mod rust_source;
+mod scratch_index;
 pub mod served;
 pub mod shard;
 pub mod spread;

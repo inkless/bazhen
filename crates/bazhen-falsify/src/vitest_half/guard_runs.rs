@@ -8,19 +8,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{self, Write as _};
-use std::os::unix::process::ExitStatusExt as _;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
 
 use bazhen_rails::Env;
 
 use super::workspace_packages;
 use super::{
     BuildPlan, Built, Reached, Repo, Runs, Whose, build_binaries, build_planned, copy_replacing,
-    fresh_name, generate_shadow, head_files, head_readers, in_projects, refused, reverted_paths,
-    tmp_dir,
+    generate_shadow, head_files, head_readers, in_projects, refused, reverted_paths, tmp_dir,
 };
 use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
@@ -32,71 +28,15 @@ use crate::new_tests::unparsed_in;
 use crate::related::{imported_scripts, related_reverts};
 use crate::report::{Cases, Outcome, Report, Span};
 use crate::rust_half::{Unjudged, WORKTREE_PREFIX, git, isolated};
+use crate::scratch_index::{Said, ScratchIndex, git_with, surely};
 use crate::text::{clipped, printable};
 use crate::verdicts::{Judged, needs_no_control};
 
 /// The folder the workspace's crates are under.
 const CRATES: &str = "crates/";
-/// The folder of a scratch index starts so.
-const GUARD_INDEX_PREFIX: &str = "bz-falsify-guard-";
 /// Where in the worktree a copy of each of HEAD's binaries is kept, to be put back after a break
 /// that rebuilt it.
 const SAVED_BINARIES: &str = "target/falsify-head";
-
-/// What a git call that may fail came to: its stdout, or what it said on stderr.
-type Said = Result<String, String>;
-
-/// `git` with `input` on its stdin, in `dir`, with `env` as it is. A failure is what git said; a
-/// signal that killed it, or one that couldn't start, ends the run.
-fn git_with(args: &[&str], dir: &Path, env: &Env, input: Option<&str>) -> Result<Said, Unjudged> {
-    let mut child = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .env_clear()
-        .envs(env)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let stdin = child.stdin.take();
-    let out = thread::scope(|s| {
-        // Written beside the read, so neither pipe fills while git waits on the other.
-        let writer = s.spawn(move || match (stdin, input) {
-            (Some(mut w), Some(text)) => w.write_all(text.as_bytes()),
-            _ => Ok(()),
-        });
-        let out = child.wait_with_output();
-        let wrote = writer
-            .join()
-            .map_err(|_| io::Error::other("writing git's input panicked"))?;
-        // A git that stopped reading has failed, and says why.
-        match wrote {
-            Err(e) if e.kind() != io::ErrorKind::BrokenPipe => Err(e),
-            _ => out,
-        }
-    })?;
-    if let Some(signal) = out.status.signal() {
-        return Err(refused(format!(
-            "falsify: git {} was killed by signal {signal}",
-            args.join(" ")
-        )));
-    }
-    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    Ok(if out.status.success() {
-        Ok(text(&out.stdout))
-    } else {
-        Err(text(&out.stderr).trim().to_owned())
-    })
-}
-
-/// `said`, or the run ends on what git said when it failed.
-fn surely(args: &[&str], said: Said) -> Result<String, Unjudged> {
-    said.map_err(|e| refused(format!("falsify: git {} failed: {e}", args.join(" "))))
-}
 
 /// `git` in falsify's worktree `dir`, and nowhere else: before every call, the top level git
 /// finds there must be `dir`, a folder falsify made under the temp dir. A reset or apply that
@@ -122,60 +62,6 @@ fn worktree_git(
         )));
     }
     git_with(args, dir, &isolated(env), input)
-}
-
-/// An index of falsify's own, in a folder it made under the temp dir, removed when dropped.
-struct ScratchIndex {
-    folder: PathBuf,
-    index: PathBuf,
-}
-
-impl ScratchIndex {
-    fn new(env: &Env) -> Result<Self, Unjudged> {
-        let folder = tmp_dir(env).join(fresh_name(GUARD_INDEX_PREFIX));
-        fs::create_dir(&folder)?;
-        Ok(Self {
-            index: folder.join("index"),
-            folder,
-        })
-    }
-
-    /// `git` on this index. `isolated` strips `GIT_INDEX_FILE`, so without it a `read-tree` would
-    /// replace the developer's index and an `apply --cached` stage a break there. Refuses any
-    /// index that isn't in a folder falsify made under the temp dir, or is the checkout's own.
-    fn git(&self, repo: &Repo<'_>, args: &[&str], input: Option<&str>) -> Result<Said, Unjudged> {
-        let own = repo
-            .top
-            .join(repo.git(&["rev-parse", "--git-path", "index"])?.trim());
-        let real = |p: &Path| fs::canonicalize(p).ok();
-        let folder = real(&self.folder);
-        let safe = self.index.is_absolute()
-            && self.index.parent() == Some(self.folder.as_path())
-            && self
-                .folder
-                .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with(GUARD_INDEX_PREFIX))
-            && folder.is_some()
-            && folder.as_deref().and_then(Path::parent) == real(&tmp_dir(&repo.env)).as_deref()
-            && self.index != own
-            && own.parent().and_then(real) != folder;
-        if !safe {
-            return Err(refused(format!(
-                "falsify: refusing to use {} as a scratch index",
-                self.index.display()
-            )));
-        }
-        let mut env = isolated(&repo.env);
-        env.insert("GIT_INDEX_FILE".into(), self.index.clone().into_os_string());
-        git_with(args, &repo.top, &env, input)
-    }
-}
-
-impl Drop for ScratchIndex {
-    fn drop(&mut self) {
-        // A folder it can't delete holds only an index, under the temp dir.
-        let _ = fs::remove_dir_all(&self.folder);
-    }
 }
 
 /// The files a break modifies, as `git apply` reads it without applying it, or why it may not be
@@ -284,9 +170,12 @@ pub(super) fn check_plans(
         }
         let scratch = ScratchIndex::new(&repo.env)?;
         let read_tree = ["read-tree", repo.head.as_str()];
-        surely(&read_tree, scratch.git(repo, &read_tree, None)?)?;
+        surely(
+            &read_tree,
+            scratch.git((&repo.top, &repo.env), &read_tree, None)?,
+        )?;
         let apply = ["apply", "--cached", "--recount", "-"];
-        if let Err(said) = scratch.git(repo, &apply, Some(&plan.patch))? {
+        if let Err((_, said)) = scratch.git((&repo.top, &repo.env), &apply, Some(&plan.patch))? {
             plan.refuse_all(&format!("the break in {short} {}", unapplied(&said)));
             continue;
         }
@@ -294,7 +183,7 @@ pub(super) fn check_plans(
         for path in &paths {
             let show = ["show".to_owned(), format!(":{path}")];
             let show: Vec<&str> = show.iter().map(String::as_str).collect();
-            let broken = surely(&show, scratch.git(repo, &show, None)?)?;
+            let broken = surely(&show, scratch.git((&repo.top, &repo.env), &show, None)?)?;
             if reader.changes_code(&at_head(path), &broken)? {
                 changed = true;
                 break;
