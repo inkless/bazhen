@@ -366,6 +366,18 @@ pub trait Session: Send {
         agent: &'a Bound,
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Reloaded>;
+    /// Stops the server telling this connection of `session`, which no agent is on any more, so
+    /// the server may unload it. One the connection isn't told of already is no error. The session
+    /// is kept: picking it up again brings it back.
+    ///
+    /// # Errors
+    ///
+    /// The request's.
+    fn release<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>>;
     /// The connection went down.
     fn disconnected(&mut self) -> Vec<Keyed>;
     /// One try at moving an agent to the session its terminal's title names. Between one reply

@@ -909,6 +909,14 @@ mod tests {
             Box::pin(async { Reloaded::NotYet })
         }
 
+        fn release<'a>(
+            &'a mut self,
+            _session: &'a SessionKey,
+            _channel: &'a dyn ChannelPort,
+        ) -> BoxFuture<'a, Result<(), ChannelError>> {
+            Box::pin(async { Ok(()) })
+        }
+
         fn disconnected(&mut self) -> Vec<Keyed> {
             vec![ended()]
         }

@@ -534,15 +534,17 @@ impl Fixture {
 
 /// The next request or notification the daemon sends `server`, once any read of Codex's config
 /// before it is answered, with one that has no shell environment policy: the read a launch or
-/// pickup makes before each thread it loads.
+/// pickup makes before each thread it loads. A thread let go of, which happens in the daemon's own
+/// time, is answered too; a test of that hears it with [`told`].
 async fn heard(server: &mut Server) -> Value {
     loop {
         let heard = crate::testing::heard(server).await;
-        if heard["method"] != "config/read" {
-            return heard;
-        }
-        let policy = json!({ "config": {}, "origins": {} });
-        say(server, json!({ "id": heard["id"], "result": policy })).await;
+        let result = match heard["method"].as_str() {
+            Some("config/read") => json!({ "config": {}, "origins": {} }),
+            Some("thread/unsubscribe") => json!({ "status": "unsubscribed" }),
+            _ => return heard,
+        };
+        say(server, json!({ "id": heard["id"], "result": result })).await;
     }
 }
 
@@ -3174,4 +3176,203 @@ fn start_phases(f: &Fixture) -> [Value; 2] {
             .cloned()
             .unwrap_or_default()
     })
+}
+
+/// How soon a session not let go yet is tried again in these tests.
+const LET_GO_AGAIN: Duration = Duration::from_millis(200);
+
+/// Long enough for a session wrongly let go to be, short of the test's own bound.
+const KEPT: Duration = Duration::from_millis(600);
+
+/// The agent on its thread over the channel, its thread picked up, with the clock that hears
+/// agents end running: a session not let go yet is tried again soon.
+fn releasing() -> Fixture {
+    let mut hooks = Hooks::default();
+    hooks.releases = Arc::new(super::release::Releases::timed(LET_GO_AGAIN));
+    fixture_with(hooks)
+}
+
+/// The server's side of [`releasing`]'s channel, once the fixture's threads are picked up.
+async fn releasing_up(f: &Fixture) -> Server {
+    let (mut server, _) = f.picked_up().await;
+    rest_picked_up(f, &mut server).await;
+    let source = crate::readiness::StoreSource::new(f.shared.store.clone());
+    f.tracker.spawn(crate::readiness::follow(
+        f.shared.clone(),
+        source,
+        NEVER,
+        f.stop.clone(),
+    ));
+    applied_so_far(f, &mut server).await;
+    server
+}
+
+/// `agent`'s process exited, as the store records it.
+async fn exits(f: &Fixture, agent: &AgentId) {
+    let event = NewEvent::Agent {
+        agent: agent.clone(),
+        actor: "system".to_owned(),
+        change: AgentChange::Exited(AgentExited {
+            exit: ExitStatus::Unknown,
+        }),
+    };
+    f.shared
+        .store
+        .run(move |store| store.write(|w| w.append(&event)))
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+/// The next message the daemon sends the server, an unsubscribe too; null when none comes, for the
+/// test's own assertion to fail on.
+async fn told(server: &mut Server) -> Value {
+    tokio::time::timeout(SETTLES, crate::testing::heard(server))
+        .await
+        .unwrap_or_default()
+}
+
+/// Whether the daemon lets go of nothing, and asks nothing else, for as long as [`KEPT`].
+async fn quiet(server: &mut Server) -> bool {
+    tokio::time::timeout(KEPT, crate::testing::heard(server))
+        .await
+        .is_err()
+}
+
+/// Answers `asked`, an unsubscribe, as the server does.
+async fn unsubscribed(server: &mut Server, asked: &Value) {
+    let answer = json!({ "id": asked["id"], "result": { "status": "unsubscribed" } });
+    say(server, answer).await;
+}
+
+/// The method and thread of what the daemon asks next.
+fn asked_of(asked: &Value) -> (Value, Value) {
+    (asked["method"].clone(), asked["params"]["threadId"].clone())
+}
+
+fn let_go_of(thread: &str) -> (Value, Value) {
+    (json!("thread/unsubscribe"), json!(thread))
+}
+
+#[test]
+fn lets_go_of_a_thread_once_its_agent_exits() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        told(&mut server).await
+    });
+    assert_eq!(asked_of(&asked), let_go_of(STUB_SESSION));
+}
+
+#[test]
+fn keeps_a_thread_another_agent_runs_on_and_lets_it_go_once_that_one_ends_too() {
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    let (kept, asked) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let kept = quiet(&mut server).await;
+        exits(&f, &bob).await;
+        (kept, told(&mut server).await)
+    });
+    assert_eq!((kept, asked_of(&asked)), (true, let_go_of(STUB_SESSION)));
+}
+
+#[test]
+fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_taken() {
+    let f = releasing();
+    let message = f.queued(&f.agent, true);
+    let (kept, delivered, asked) = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        let kept = quiet(&mut server).await;
+        let text = format!("{}\nhello", bazhen_core::mail::mail_label(message.as_str()));
+        let item = json!({ "type": "userMessage", "content": [{ "type": "text", "text": text }] });
+        let took = json!({ "threadId": THREAD, "item": item });
+        say(&mut server, notification("item/started", &took)).await;
+        let asked = told(&mut server).await;
+        (kept, f.state_of(&message), asked)
+    });
+    assert_eq!(
+        (kept, delivered, asked_of(&asked)),
+        (true, MailboxState::Delivered, let_go_of(THREAD))
+    );
+}
+
+#[test]
+fn lets_go_of_an_ended_agents_thread_though_its_server_holds_mail_there() {
+    let f = releasing();
+    f.queued(&f.agent, true);
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        told(&mut server).await
+    });
+    assert_eq!(asked_of(&asked), let_go_of(STUB_SESSION));
+}
+
+#[test]
+fn tries_again_to_let_go_of_a_thread_its_server_refused_to() {
+    let f = releasing();
+    let again = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let first = told(&mut server).await;
+        let error = json!({ "code": -32600, "message": "not now" });
+        say(&mut server, json!({ "id": first["id"], "error": error })).await;
+        let again = told(&mut server).await;
+        unsubscribed(&mut server, &again).await;
+        (asked_of(&again), quiet(&mut server).await)
+    });
+    assert_eq!(again, (let_go_of(STUB_SESSION), true));
+}
+
+#[test]
+fn picks_a_thread_up_again_when_its_agent_starts_again_as_it_is_let_go() {
+    let f = releasing();
+    let resumed = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let asked = told(&mut server).await;
+        set_now(&f, "state = 'starting'").await;
+        unsubscribed(&mut server, &asked).await;
+        let resumed = tokio::time::timeout(SETTLES, heard(&mut server))
+            .await
+            .unwrap_or_default();
+        asked_of(&resumed)
+    });
+    assert_eq!(resumed, (json!("thread/resume"), json!(STUB_SESSION)));
+}
+
+#[test]
+fn lets_go_of_the_thread_an_agent_moved_off_and_of_no_other() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        let asked = told(&mut server).await;
+        unsubscribed(&mut server, &asked).await;
+        (asked_of(&asked), quiet(&mut server).await)
+    });
+    assert_eq!(asked, (let_go_of(THREAD), true));
+}
+
+#[test]
+fn lets_go_of_the_thread_started_for_a_launch_its_runtime_refused() {
+    let f = releasing();
+    f.fake
+        .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        let launched = f.launching("k-2");
+        started_thread(&mut server, "t-new").await;
+        let failed = within(LIMIT, launched).await.unwrap().is_err();
+        (failed, asked_of(&told(&mut server).await))
+    });
+    assert_eq!(asked, (true, let_go_of("t-new")));
 }

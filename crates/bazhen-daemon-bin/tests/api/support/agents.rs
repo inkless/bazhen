@@ -514,6 +514,16 @@ impl Daemon {
     /// The pid of the `bazhen mcp` that Codex runs for the agent's thread.
     #[cfg(target_os = "linux")]
     pub(crate) fn mcp_helper(&self, agent: &str) -> Res<String> {
+        match self.mcp_helpers(agent)?.as_slice() {
+            [pid] => Ok(pid.clone()),
+            found => Err(format!("expected one bazhen mcp for {agent}, found {found:?}").into()),
+        }
+    }
+
+    /// The pids of every `bazhen mcp` that runs for the agent: one for each thread the daemon
+    /// loaded for it that Codex still has loaded.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn mcp_helpers(&self, agent: &str) -> Res<Vec<String>> {
         let socket = format!("BAZHEN_SOCKET={}", self.socket().display());
         let agent_id = format!("BAZHEN_AGENT_ID={agent}");
         let mut found = Vec::new();
@@ -525,10 +535,7 @@ impl Daemon {
                 found.push(entry.file_name().to_string_lossy().into_owned());
             }
         }
-        match found.as_slice() {
-            [pid] => Ok(pid.clone()),
-            _ => Err(format!("expected one bazhen mcp for {agent}, found {found:?}").into()),
-        }
+        Ok(found)
     }
 
     /// The environment the agent's process runs with, as its own tools see it.

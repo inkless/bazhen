@@ -55,6 +55,16 @@ const LEFT: [&str; 4] = [
     "agent.respawn_rejected",
 ];
 
+/// The events after which the agent is off the session it is bound to, unless it starts again.
+const OFF: [&str; 6] = [
+    "agent.exited",
+    "agent.lost",
+    "agent.closing",
+    "agent.failed",
+    "agent.respawn_rejected",
+    "agent.relaunch_rejected",
+];
+
 /// A sign of life the agent's own TUI gave, kept for its start.
 #[derive(Debug, Clone)]
 pub(crate) struct Sign {
@@ -280,6 +290,29 @@ pub(crate) async fn follow(
     }
 }
 
+/// Asks for the session `agent` is bound to, if any, to be let go of.
+async fn release(shared: &Shared, agent: &AgentId) {
+    let id = agent.as_str().to_owned();
+    let binding = shared
+        .store
+        .run(move |store| store.reads().agent_binding(&id))
+        .await;
+    match binding {
+        Ok(Ok(Some(binding))) => {
+            if let (Some(harness), Some(session)) =
+                (HarnessId::parse(&binding.harness), binding.session)
+            {
+                shared.hooks.releases.unused(harness, session.id);
+            }
+        }
+        Ok(Err(err)) => tracing::warn!(
+            "bazhen: agent {}'s session isn't let go, as it can't be read: {err}",
+            agent.as_str()
+        ),
+        Ok(Ok(None)) | Err(_) => {}
+    }
+}
+
 /// Waits `delay` unless `stop` comes first; whether it waited.
 async fn wait(stop: &CancellationToken, delay: Duration) -> bool {
     tokio::select! {
@@ -365,6 +398,9 @@ impl<S: Source> Follower<S> {
         if UNKEPT.contains(&kind) {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
+        }
+        if OFF.contains(&kind) {
+            release(&self.shared, &agent).await;
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);

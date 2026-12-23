@@ -105,6 +105,8 @@ pub(crate) struct Hooks {
     pub(crate) pushers: Arc<crate::mail::Pushers>,
     /// The running agents followed as their TUIs move between sessions, and whose mail is held.
     pub(crate) follows: Arc<crate::channels::follow::Follows>,
+    /// The sessions no agent is on any more, for their harness's server to be let go of.
+    pub(crate) releases: Arc<crate::channels::release::Releases>,
     /// Each agent's turn, and the order its hooks came in: see [`Claimed`].
     order: StdMutex<HashMap<AgentId, Claimed>>,
     start_wait: Duration,
@@ -806,6 +808,7 @@ impl Hooks {
             follows: Arc::new(
                 crate::channels::follow::Follows::default().nudging(approvals.nudge.clone()),
             ),
+            releases: Arc::default(),
             approvals,
             limits: Arc::default(),
             signs: Arc::default(),

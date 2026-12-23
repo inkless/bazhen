@@ -9,6 +9,8 @@ mod cli;
 mod codex_agent;
 mod codex_approvals;
 mod codex_env;
+#[cfg(target_os = "linux")]
+mod codex_helpers;
 mod codex_holder;
 #[cfg(target_os = "linux")]
 mod codex_launch;
