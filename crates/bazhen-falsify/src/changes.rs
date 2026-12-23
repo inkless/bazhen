@@ -366,10 +366,7 @@ mod tests {
 
     #[test]
     fn takes_a_test_for_a_web_one_by_its_folder_whatever_it_imports() {
-        let web = [
-            "apps/web/src/shell/Shell.test.ts",
-            "packages/web-ui/src/token-sheet.test.ts",
-        ];
+        let web = ["apps/web/src/a.test.ts", "packages/web-ui/src/a.test.ts"];
         let others = [
             "apps/webx/src/a.test.ts",
             "packages/web-ui-x/src/a.test.ts",

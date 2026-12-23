@@ -789,10 +789,10 @@ mod tests {
         let (web, script) = ("apps/web/src/x.test.ts", "scripts/x.test.ts");
         let targets = [TestRef::new(web, "new"), TestRef::new(script, "new")];
         let (web_new, script_new) = (format!("{web} › new"), format!("{script} › new"));
-        let gone = "packages/web-ui/src/x.test.ts › gone: x";
+        let gone = format!("{web} › gone: x");
         let planned = planned(
             &[
-                brk("only-web", &[], &[&web_new, gone]),
+                brk("only-web", &[], &[&web_new, &gone]),
                 brk("guarded", &[&web_new], &[&web_new]),
                 brk("both", &[], &[&web_new, &script_new]),
             ],
