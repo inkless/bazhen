@@ -203,17 +203,18 @@ syncs them: set them from the page's developer console, then reload.
 - `bazhen.terminalTheme`: `light` or `dark` for the terminals of the agents and standalone shells
   this device starts, and of the agents it respawns or relaunches. Without it a new one is dark, and
   an agent started again keeps the theme it had.
-- `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term", monospace`, to draw terminals
-  in a font installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
+- `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term"`, to draw terminals in a font
+  installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
   Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
   work with nothing installed, and it still draws whatever glyph and icon the family you name
-  lacks, or the whole terminal if the device doesn't have that family.
+  lacks, or the whole terminal if the device doesn't have that family. Leave out a generic family
+  such as `monospace`: it draws the text itself, so the bundled font never does.
 - `bazhen.keyMap`: keys over the app's built-in ones, as JSON, such as
   `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 
-For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term", monospace')`. The page
+For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term"')`. The page
 goes on without a terminal theme, font or key map it can't use, and says which and why in a notice
 that stays until you close it.
 

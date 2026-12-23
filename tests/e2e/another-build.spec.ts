@@ -84,9 +84,12 @@ test("a shell opens and is typed in, in the system's theme, when the browser blo
         get() { throw new DOMException("blocked", "SecurityError"); },
       });`,
   });
+  const thrown: string[] = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
   const id = await shell(page);
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
   await expect(input(page)).toBeFocused();
   await run(page, "echo typed-with-storage-blocked");
   await expect.poll(() => screen(page, id)).toMatch(/^typed-with-storage-blocked$/m);
+  expect(thrown).toEqual([]);
 });

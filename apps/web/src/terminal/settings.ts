@@ -1,5 +1,5 @@
 import { TuiTheme, parseJson } from "@bazhen/protocol/web";
-import { DEFAULT_KEY_MAP, type KeyMap, parseKeyMap } from "./keymap.ts";
+import { DEFAULT_KEY_MAP, type KeyMap, brief, parseKeyMap } from "./keymap.ts";
 
 /** Where a device keeps its own terminal settings. */
 export const SETTINGS_KEYS = {
@@ -7,7 +7,7 @@ export const SETTINGS_KEYS = {
   keyMap: "bazhen.keyMap",
   /** `"true"` for Option to send Alt+letter (Esc-prefixed keys), as kitty's `macos_option_as_alt`. */
   optionIsMeta: "bazhen.optionIsMeta",
-  /** A CSS family list, `"Iosevka Term", monospace`, drawn ahead of the bundled font. */
+  /** A CSS family list, `"Iosevka Term", Menlo`, drawn ahead of the bundled font. */
   fontFamily: "bazhen.fontFamily",
   /** `"dark"` or `"light"`: the terminal set new agents and shells start in, apart from the page's. */
   terminalTheme: "bazhen.terminalTheme",
@@ -94,7 +94,9 @@ function readFontFamily(stored: string): Read<string> {
     if (entry === "") return { why: "an empty name between its commas" };
     const name = familyName(entry);
     if (name === null) {
-      return { why: `${entry} is not a family name; put a name in quotes, as "Iosevka Term"` };
+      return {
+        why: `${brief(entry)} is not a family name; put a name in quotes, as "Iosevka Term"`,
+      };
     }
     names.push(name);
   }
@@ -112,7 +114,7 @@ function readStartTheme(stored: string): Read<TuiTheme> {
   const parsed = TuiTheme.safeParse(stored);
   return parsed.success
     ? { value: parsed.data }
-    : { why: `${JSON.stringify(stored)} is not light or dark` };
+    : { why: `${JSON.stringify(brief(stored))} is not light or dark` };
 }
 
 /** This device's settings from its `storage`, its own keys laid over `keyMap` chord by chord. */

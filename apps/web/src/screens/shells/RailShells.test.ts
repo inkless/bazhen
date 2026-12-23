@@ -55,14 +55,14 @@ describe("RailShells", () => {
     ]);
   });
 
-  it("tries a failed shell again in its whole folder, not its row's cut one", async () => {
+  it("tries a failed shell again in its own theme and whole folder, not its row's cut one", async () => {
     const whole = `/srv/${"deep/".repeat(60)}larkspur`;
     const opened = { eventIds: [], terminalId: wireId("term", 9) };
-    const replies = [shellRead({ cwd: whole }), opened, opened];
+    const replies = [shellRead({ cwd: whole, theme: "light" }), opened, opened];
     const { fake, sub, press, posts } = rail(() => replies.shift());
     act(() => fake.view(sub(1), body([wire(1, { state: "failed", cwd: whole.slice(0, 200) })])));
     await press("Try again");
-    expect(posts()[0]?.body).toEqual({ cwd: whole });
+    expect(posts()[0]?.body).toEqual({ cwd: whole, theme: "light" });
   });
 
   it("says why no shell was opened, and lets it be asked again", async () => {

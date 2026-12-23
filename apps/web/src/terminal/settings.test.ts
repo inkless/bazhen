@@ -98,6 +98,21 @@ describe("a device's terminal settings", () => {
     ]);
   });
 
+  it("cut a long stored value short where a problem repeats it", () => {
+    const long = "w".repeat(41);
+    const cut = `${"w".repeat(39)}…`;
+    const { problems } = load({
+      [SETTINGS_KEYS.keyMap]: JSON.stringify({ [long]: "x" }),
+      [SETTINGS_KEYS.fontFamily]: `${"(".repeat(41)}, Iosevka`,
+      [SETTINGS_KEYS.terminalTheme]: long,
+    });
+    expect(problems).toEqual([
+      `bazhen.keyMap: unknown chord "${cut}"`,
+      `bazhen.fontFamily: ${notAName(`${"(".repeat(39)}…`)}`,
+      `bazhen.terminalTheme: "${cut}" is not light or dark`,
+    ]);
+  });
+
   it("name every value that can't be used, and still apply the one that can", () => {
     const { terminal, problems } = load({
       [SETTINGS_KEYS.keyMap]: "x",

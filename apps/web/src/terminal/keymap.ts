@@ -25,6 +25,12 @@ export const DEFAULT_KEY_MAP: KeyMap = new Map([["shift+enter", "\x1b\r"]]);
 /** On Apple's platforms Cmd+. is also Esc, as in macOS, for an iPad keyboard, which has no Esc. */
 export const APPLE_KEY_MAP: KeyMap = new Map([...DEFAULT_KEY_MAP, ["meta+.", "\x1b"]]);
 
+const QUOTED_MAX = 40;
+
+/** Stored text as a problem repeats it: cut short, as it may be of any length. */
+export const brief = (text: string) =>
+  text.length > QUOTED_MAX ? `${text.slice(0, QUOTED_MAX - 1)}…` : text;
+
 export type ParsedKeyMap = { ok: true; map: KeyMap } | { ok: false; error: string };
 
 /**
@@ -38,10 +44,11 @@ export function parseKeyMap(raw: unknown, defaults: KeyMap): ParsedKeyMap {
   const map = new Map(defaults);
   for (const [chord, text] of Object.entries(raw)) {
     const name = canonical(chord, "terminal");
-    if (name === null) return { ok: false, error: `unknown chord "${chord}"` };
+    if (name === null) return { ok: false, error: `unknown chord "${brief(chord)}"` };
     if (text === null) map.delete(name);
     else if (typeof text === "string") map.set(name, text);
-    else return { ok: false, error: `"${chord}" must map to a string, or null to unbind it` };
+    else
+      return { ok: false, error: `"${brief(chord)}" must map to a string, or null to unbind it` };
   }
   return { ok: true, map };
 }
