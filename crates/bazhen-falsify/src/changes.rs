@@ -371,7 +371,7 @@ mod tests {
             "apps/webx/src/a.test.ts",
             "packages/web-ui-x/src/a.test.ts",
             "packages/protocol/src/holder.test.ts",
-            "scripts/web-build.medium.test.ts",
+            "scripts/web-a.medium.test.ts",
             "tests/support/probe-queries.test.ts",
             "tests/e2e/support/state-route.test.ts",
             "tests/e2e/keys.spec.ts",
