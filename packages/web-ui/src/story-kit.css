@@ -20,8 +20,9 @@
 /*
  * What a story waits on draws nothing until it's done: only the state it ends in is ever painted.
  * A frame painted half-way leaves Chrome re-rastering part of a tile over it, which can shade an
- * edge one way or the other from run to run.
+ * edge one way or the other from run to run. It is see-through rather than `visibility: hidden`,
+ * under which nothing can take focus, so a dialog's field would only draw its ring once shown.
  */
 .story-wait[aria-busy="true"] {
-  visibility: hidden;
+  opacity: 0;
 }

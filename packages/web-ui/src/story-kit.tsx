@@ -66,7 +66,7 @@ export function Overlaid({ children }: { children: ReactNode }) {
 const after = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * How often, and how many times, `Pressed` looks for a button before it fails the story: what it
+ * How often, and how many times, `Pressed` looks for a thing before it fails the story: what it
  * waits on may draw late. Counted in looks, not by the clock, which the gallery's tests fix.
  */
 const LOOK_EVERY_MS = 50;
@@ -86,25 +86,48 @@ const buttonNamed = (box: HTMLElement, name: string) =>
  * no frame of one is ever painted. An answer that draws in a render of its own can come later:
  * wait for what it shows with `ShownOnce`. A press leaves no focus behind, as a mouse's shows no
  * ring.
+ *
+ * `until` is a selector it also waits for after the last press, such as a dialog's field once it
+ * has focus, which React Aria gives it a frame after the dialog draws. What a press opens is hidden
+ * with the rest only if it mounts in here, so `Overlaid` goes inside.
  */
-export function Pressed({ names, children }: { names: readonly string[]; children: ReactNode }) {
+export function Pressed({
+  names,
+  until,
+  children,
+}: {
+  names: readonly string[];
+  until?: string;
+  children: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [presses] = useState(names);
   const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<Error | null>(null);
   useEffect(() => {
     let stopped = false;
+    /** What `find` finds in the box, looked for until it shows; undefined once unmounted. */
+    const lookFor = async <T extends Element>(
+      find: (box: HTMLElement) => T | null | undefined,
+      missing: string,
+    ): Promise<T | undefined> => {
+      for (let look = 0; look < LOOKS; look++) {
+        await after(look === 0 ? 0 : LOOK_EVERY_MS);
+        if (stopped || box.current === null) return undefined;
+        const found = find(box.current);
+        if (found) return found;
+      }
+      throw new Error(`Pressed: ${missing}`);
+    };
     const press = async () => {
       for (const name of presses) {
-        let button: HTMLButtonElement | undefined;
-        for (let look = 0; button === undefined; look++) {
-          if (look === LOOKS) throw new Error(`Pressed: no button "${name}" to press`);
-          await after(look === 0 ? 0 : LOOK_EVERY_MS);
-          if (stopped || box.current === null) return;
-          button = buttonNamed(box.current, name);
-        }
+        const button = await lookFor((el) => buttonNamed(el, name), `no button "${name}" to press`);
+        if (button === undefined) return;
         button.click();
         button.blur();
+      }
+      if (until !== undefined) {
+        await lookFor((el) => el.querySelector(until), `nothing matches "${until}"`);
       }
       await after(0);
       if (!stopped) setDone(true);
@@ -115,7 +138,7 @@ export function Pressed({ names, children }: { names: readonly string[]; childre
     return () => {
       stopped = true;
     };
-  }, [presses]);
+  }, [presses, until]);
   if (failure !== null) throw failure;
   return (
     <div ref={box} className="story-wait" aria-busy={!done}>
