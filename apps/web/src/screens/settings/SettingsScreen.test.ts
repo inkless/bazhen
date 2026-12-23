@@ -174,6 +174,13 @@ describe("the settings screen", () => {
     expect(done()).toBe("Applied, but only until this page closes.");
   });
 
+  it("says its default lasts, though the browser keeps no other change", () => {
+    open({}, { blocked: true });
+    pick("Page theme", "Dark");
+    press("Use the default");
+    expect(done()).toBe("Using the default.");
+  });
+
   it("says beside the font that it was applied, or its default was", () => {
     open();
     type("Menlo");

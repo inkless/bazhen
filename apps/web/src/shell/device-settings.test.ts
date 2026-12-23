@@ -68,6 +68,15 @@ describe("a device's settings", () => {
     ]);
   });
 
+  it.each([
+    ["theme", "light or dark"],
+    ["terminalTheme", "light or dark"],
+    ["optionIsMeta", "true or false"],
+  ] as const)("cuts a long stored %s short in saying why it can't be used", (name, values) => {
+    const { store } = fakeDevice({ [STORED_AS[name]]: "x".repeat(500) });
+    expect(store.current().stored[name].why).toBe(`"${"x".repeat(39)}…" is not ${values}`);
+  });
+
   it("leaves a stored value it can't use as it is, with why, until it is forgotten", () => {
     const bad = {
       "bazhen.theme": "blue",

@@ -122,13 +122,11 @@ function FontField({ device }: { device: DeviceStore }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const say = (what: string) =>
-    setDone(device.current().isKept ? `${what}.` : `${what}, but only until this page closes.`);
   const useDefault = () => {
     device.forget("fontFamily");
     setDraft(null);
     setRefusal(null);
-    say("Using the default");
+    setDone("Using the default.");
   };
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -141,7 +139,7 @@ function FontField({ device }: { device: DeviceStore }) {
     setRefusal(refused);
     if (refused === null) {
       setDraft(null);
-      say("Applied");
+      setDone(device.current().isKept ? "Applied." : "Applied, but only until this page closes.");
       return;
     }
     setDraft(typed);
