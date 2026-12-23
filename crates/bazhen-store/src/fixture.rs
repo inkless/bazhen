@@ -754,22 +754,24 @@ fn runs_a_migration_the_database_missed_after_later_ones_and_says_which() {
 }
 
 #[test]
-fn keeps_nothing_of_a_migration_that_fails_partway_and_records_nothing_of_it() {
+fn keeps_nothing_of_an_upgrade_whose_second_migration_fails_partway() {
     let dir = TempDir::new("fails");
     let path = dir.db("a.db");
+    drop(open(&path, golden()));
+    let ran = Migration {
+        name: "2098-01-01-runs",
+        sql: "CREATE TABLE whole (a INTEGER) STRICT;",
+        run: None,
+    };
     let failing = Migration {
         name: "2099-01-01-fails",
         sql: "CREATE TABLE half (a INTEGER) STRICT; SELECT * FROM nowhere;",
         run: None,
     };
-    let list: Vec<Migration> = golden()
-        .iter()
-        .copied()
-        .chain(std::iter::once(failing))
-        .collect();
+    let list: Vec<Migration> = golden().iter().copied().chain([ran, failing]).collect();
     assert!(matches!(
         Store::open_with(&path, &list),
-        Err(OpenError::Sqlite(_))
+        Err(OpenError::NotUpgraded { why, .. }) if matches!(*why, OpenError::Sqlite(_))
     ));
     assert_eq!(schema(&path), fixture()["schema"]);
     let store = Store::open(&path).unwrap();

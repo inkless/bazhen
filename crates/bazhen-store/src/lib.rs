@@ -12,6 +12,7 @@ mod attachments;
 mod attention;
 #[cfg(test)]
 mod commute;
+mod copies;
 mod devices;
 mod events;
 #[cfg(test)]
@@ -56,6 +57,7 @@ pub use agents::{AgentLaunch, LabelRefused, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
+pub use copies::copy_to_go_back_to;
 pub use devices::{
     DeviceRow, DismissError, Dismissal, LOOPBACK_IDLE, NewDevice, PairError, Paired, RevokeError,
     Revoked, SECURE_IDLE, TOUCH_EVERY, Viewer,
@@ -105,6 +107,17 @@ pub enum OpenError {
     /// The database has run migrations this build doesn't know, so a newer build wrote it.
     #[error("database has migrations this build doesn't know, from a newer one: {}", .0.join(", "))]
     SchemaTooNew(Vec<String>),
+    /// Migrations would change the database, and it couldn't be copied first, so none ran.
+    #[error("the database at {} can't be copied: {reason}", path.display())]
+    NotCopied { path: PathBuf, reason: String },
+    /// Another process ran migrations on the database between this open's reading which had run
+    /// and its running the rest, so it ran none.
+    #[error("another process upgraded the database meanwhile")]
+    UpgradedMeanwhile,
+    /// The database was copied to `copy`, then a migration, or what opening it does after them,
+    /// failed. None of it stays: the database is as it was.
+    #[error("the database can't be upgraded: {why}")]
+    NotUpgraded { copy: PathBuf, why: Box<OpenError> },
     /// The database's host id isn't one, so whatever wrote it wasn't a Bazhen daemon.
     #[error("database's host id isn't one: {0:?}")]
     HostId(String),
@@ -127,6 +140,7 @@ pub struct Store {
     layers: Vec<Segment>,
     host: Option<HostId>,
     missed: Vec<String>,
+    copy: Option<PathBuf>,
     /// Every event a projection still points at; retention keeps them, as it keeps projections.
     referenced: String,
     kinds: Arc<Kinds>,
@@ -198,13 +212,53 @@ impl Store {
             layers: layers.to_vec(),
             host: None,
             missed: Vec::new(),
+            copy: None,
             referenced: String::new(),
             kinds: Arc::new(Kinds::new(layers)),
         };
-        store.migrate(core)?;
-        store.host = store.ensure_host()?;
-        store.referenced = events::referenced_events(&store.db)?;
+        copies::clear_partial(path);
+        let done = ran(&store.db)?;
+        let unknown = unknown(&done, core, layers);
+        if !unknown.is_empty() {
+            return Err(OpenError::SchemaTooNew(unknown));
+        }
+        let upgrades = !done.is_empty()
+            && core
+                .iter()
+                .chain(layers.iter().flat_map(|layer| layer.migrations))
+                .any(|m| !done.contains(m.name));
+        if upgrades {
+            let copy = copies::make(&store.db, path)?;
+            store.ready(core, &done).map_err(|why| match why {
+                OpenError::UpgradedMeanwhile => why,
+                why => OpenError::NotUpgraded {
+                    copy: copy.clone(),
+                    why: Box::new(why),
+                },
+            })?;
+            copies::keep_newest(&store.db, path, &copy);
+            store.copy = Some(copy);
+        } else {
+            store.ready(core, &done)?;
+        }
         Ok(store)
+    }
+
+    /// Runs the migrations not in `done`, and reads what the store keeps in memory, in one
+    /// transaction: whatever fails or ends the process leaves the database as it was, for the
+    /// build that ran on it before.
+    fn ready(&mut self, core: &[Migration], done: &BTreeSet<String>) -> Result<(), OpenError> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Daemons with run folders of their own share no lock, so `done` may be out of date.
+        if ran(&tx)? != *done {
+            return Err(OpenError::UpgradedMeanwhile);
+        }
+        self.missed = migrate(&tx, &self.gate, (core, &self.layers), done)?;
+        self.host = ensure_host(&tx)?;
+        self.referenced = events::referenced_events(&tx)?;
+        Ok(tx.commit()?)
     }
 
     /// Reads of the database on this connection.
@@ -343,6 +397,11 @@ impl Store {
         &self.missed
     }
 
+    /// The copy this open made before it upgraded the database; none if it upgraded nothing.
+    pub fn copy(&self) -> Option<&Path> {
+        self.copy.as_deref()
+    }
+
     /// The names of the migrations the database has run.
     ///
     /// # Errors
@@ -368,98 +427,70 @@ impl Store {
             )
         })
     }
+}
 
-    fn migrate(&mut self, core: &[Migration]) -> Result<(), OpenError> {
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        name_numbered_migrations(&tx)?;
-        tx.commit()?;
-        let done = applied(&self.db)?;
-        // The core's, its schema ungated, then each layer's, gated to what the layer owns.
-        let segments: Vec<(&[Migration], RunsAs)> = std::iter::once((core, None))
-            .chain(
-                self.layers
-                    .iter()
-                    .map(|s| (s.migrations, Some((s.name, s.owns)))),
-            )
-            .collect();
-        let unknown: Vec<String> = done
-            .iter()
-            .filter(|name| {
-                !segments
-                    .iter()
-                    .flat_map(|(migrations, _)| *migrations)
-                    .any(|m| m.name == name.as_str())
-            })
-            .cloned()
-            .collect();
-        if !unknown.is_empty() {
-            return Err(OpenError::SchemaTooNew(unknown));
-        }
-        self.missed = segments
-            .iter()
-            .flat_map(|(migrations, _)| hole_fills(migrations, &done))
-            .collect();
-        let pending = segments.iter().flat_map(|(migrations, owns)| {
-            migrations
+/// Runs each migration of `core`, then of each of `layers`, that isn't in `done`. Those it ran
+/// after later ones the database had already run.
+fn migrate(
+    tx: &Connection,
+    gate: &gate::Gate,
+    (core, layers): (&[Migration], &[Segment]),
+    done: &BTreeSet<String>,
+) -> Result<Vec<String>, OpenError> {
+    name_numbered_migrations(tx)?;
+    // The core's, its schema ungated, then each layer's, gated to what the layer owns.
+    let segments: Vec<(&[Migration], RunsAs)> = std::iter::once((core, None))
+        .chain(
+            layers
                 .iter()
-                .filter(|m| !done.contains(m.name))
-                .map(move |m| (m, *owns))
-        });
-        for (m, owns) in pending {
-            let tx = self
-                .db
-                .transaction_with_behavior(TransactionBehavior::Immediate)?;
-            match owns {
-                Some((layer, owns)) => {
-                    let before = owners::schema(&tx)?;
-                    gate::migrating(&self.gate, owns, || tx.execute_batch(m.sql))?;
-                    let left = owners::left_behind(&tx, layer, m.name, &before, &self.layers)?;
-                    if !left.is_empty() {
-                        return Err(OpenError::Layers(left));
-                    }
+                .map(|s| (s.migrations, Some((s.name, s.owns)))),
+        )
+        .collect();
+    let pending = segments.iter().flat_map(|(migrations, owns)| {
+        migrations
+            .iter()
+            .filter(|m| !done.contains(m.name))
+            .map(move |m| (m, *owns))
+    });
+    for (m, owns) in pending {
+        match owns {
+            Some((layer, owns)) => {
+                let before = owners::schema(tx)?;
+                gate::migrating(gate, owns, || tx.execute_batch(m.sql))?;
+                let left = owners::left_behind(tx, layer, m.name, &before, layers)?;
+                if !left.is_empty() {
+                    return Err(OpenError::Layers(left));
                 }
-                None => tx.execute_batch(m.sql)?,
             }
-            if let Some(run) = m.run {
-                run(&tx)?;
-            }
-            tx.execute(
-                "INSERT INTO migrations (name, applied_at) VALUES (?, ?)",
-                (m.name, now()),
-            )?;
-            tx.commit()?;
+            None => tx.execute_batch(m.sql)?,
         }
-        Ok(())
-    }
-
-    fn ensure_host(&self) -> Result<Option<HostId>, OpenError> {
-        let has_table = self
-            .db
-            .query_row(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host'",
-                (),
-                |_| Ok(()),
-            )
-            .optional()?;
-        if has_table.is_none() {
-            return Ok(None);
+        if let Some(run) = m.run {
+            run(tx)?;
         }
-        let existing: Option<String> = self
-            .db
-            .query_row("SELECT id FROM host LIMIT 1", (), |row| row.get(0))
-            .optional()?;
-        if let Some(id) = existing {
-            return HostId::parse(&id).map(Some).ok_or(OpenError::HostId(id));
-        }
-        let id = HostId::mint(now_ms(), urandom()?);
-        self.db.execute(
-            "INSERT INTO host (id, created_at) VALUES (?, ?)",
-            (id.as_str(), now()),
+        tx.execute(
+            "INSERT INTO migrations (name, applied_at) VALUES (?, ?)",
+            (m.name, now()),
         )?;
-        Ok(Some(id))
     }
+    Ok(segments
+        .iter()
+        .flat_map(|(migrations, _)| hole_fills(migrations, done))
+        .collect())
+}
+
+fn ensure_host(db: &Connection) -> Result<Option<HostId>, OpenError> {
+    if !has_table(db, "host")? {
+        return Ok(None);
+    }
+    if let Some(id) = host_of(db)? {
+        return HostId::parse(&id).map(Some).ok_or(OpenError::HostId(id));
+    }
+    let id = HostId::mint(now_ms(), urandom()?);
+    db.execute(
+        "INSERT INTO host (id, created_at) VALUES (?, ?)",
+        (id.as_str(), now()),
+    )?;
+    Ok(Some(id))
 }
 
 /// A connection that only reads a database the daemon's [`Store`] opened, for reads that mustn't
@@ -514,24 +545,71 @@ fn applied(db: &Connection) -> Result<BTreeSet<String>, rusqlite::Error> {
         .collect()
 }
 
-/// Records, by name, the migrations a database the numbering runner left at version n has run:
-/// the first n. Then marks `schema_version` so that runner refuses it.
-fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT",
-    )?;
+fn has_table(db: &Connection, name: &str) -> Result<bool, rusqlite::Error> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [name],
+        |row| row.get(0),
+    )
+}
+
+/// The host id a database holds, as it is written there; none before one is minted.
+fn host_of(db: &Connection) -> Result<Option<String>, rusqlite::Error> {
+    if !has_table(db, "host")? {
+        return Ok(None);
+    }
+    db.query_row("SELECT id FROM host LIMIT 1", (), |row| row.get(0))
+        .optional()
+}
+
+/// The migrations a database has run, by name, whichever runner ran them: read without writing.
+fn ran(db: &Connection) -> Result<BTreeSet<String>, OpenError> {
+    let mut ran = if has_table(db, "migrations")? {
+        applied(db)?
+    } else {
+        BTreeSet::new()
+    };
+    ran.extend(numbered(db)?.iter().map(|&name| name.to_owned()));
+    Ok(ran)
+}
+
+/// The migrations in `ran` that neither `core` nor any of `layers` names.
+fn unknown(ran: &BTreeSet<String>, core: &[Migration], layers: &[Segment]) -> Vec<String> {
+    let known: BTreeSet<&str> = core
+        .iter()
+        .chain(layers.iter().flat_map(|layer| layer.migrations))
+        .map(|m| m.name)
+        .collect();
+    ran.iter()
+        .filter(|name| !known.contains(name.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The migrations a database the numbering runner left at version n has run: the first n. None
+/// once they are named.
+fn numbered(db: &Connection) -> Result<&'static [&'static str], OpenError> {
     let version: i64 = db.query_row(
         "SELECT coalesce(max(version), 0) FROM schema_version",
         (),
         |row| row.get(0),
     )?;
     if version == NAMED_MIGRATIONS_VERSION {
-        return Ok(());
+        return Ok(&[]);
     }
-    let numbered = usize::try_from(version)
+    usize::try_from(version)
         .ok()
         .and_then(|v| NUMBERED_MIGRATIONS.get(..v))
-        .ok_or_else(|| OpenError::SchemaTooNew(vec![format!("version {version}")]))?;
+        .ok_or_else(|| OpenError::SchemaTooNew(vec![format!("version {version}")]))
+}
+
+/// Records, by name, the migrations the numbering runner ran, then marks `schema_version` so that
+/// runner refuses the database.
+fn name_numbered_migrations(db: &Connection) -> Result<(), OpenError> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT",
+    )?;
+    let numbered = numbered(db)?;
     let at = now();
     for name in numbered {
         db.execute(
@@ -715,8 +793,20 @@ mod tests {
         assert!(!path.exists());
     }
 
+    /// How many tables, indexes and views an upgrade left in the database at `path`.
+    fn objects(path: &Path) -> i64 {
+        Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name <> 'schema_version'",
+                (),
+                |r| r.get(0),
+            )
+            .unwrap()
+    }
+
     #[test]
-    fn refuses_a_layer_s_migration_reaching_past_what_it_owns_and_records_none_of_it() {
+    fn refuses_a_layer_s_migration_reaching_past_what_it_owns_and_keeps_none_of_the_upgrade() {
         const REACHING: Migration = migration(
             "2026-01-03-layer-reaching",
             "CREATE TABLE layer_x (id INTEGER) STRICT; DROP TABLE core_a;",
@@ -730,16 +820,7 @@ mod tests {
                 if e.sqlite_error_code() == Some(rusqlite::ErrorCode::AuthorizationForStatementDenied)
         );
         drop(opened);
-        let after = Connection::open(&path).unwrap();
-        let left: (i64, i64) = after
-            .query_row(
-                "SELECT (SELECT count(*) FROM sqlite_master WHERE name IN ('core_a', 'layer_x')), \
-                        (SELECT count(*) FROM migrations WHERE name = ?1)",
-                [REACHING.name],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!((denied, left), (true, (1, 0)));
+        assert_eq!((denied, objects(&path)), (true, 0));
     }
 
     #[test]
@@ -766,15 +847,7 @@ mod tests {
             let opened = Store::open_segments(&path, &[CORE_A], &layer(migrations))
                 .map(drop)
                 .map_err(|e| e.to_string());
-            let recorded: i64 = Connection::open(&path)
-                .unwrap()
-                .query_row(
-                    "SELECT count(*) FROM migrations WHERE name = ?1",
-                    [migrations[1].name],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            (opened, recorded)
+            (opened, objects(&path))
         };
         assert_eq!(
             [
@@ -829,15 +902,7 @@ mod tests {
             let opened = Store::open_segments(&path, &[CORE_A], &layers)
                 .map(drop)
                 .map_err(|e| e.to_string());
-            let recorded: i64 = Connection::open(&path)
-                .unwrap()
-                .query_row(
-                    "SELECT count(*) FROM migrations WHERE name = ?1",
-                    [migrations[0].name],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            (opened, recorded)
+            (opened, objects(&path))
         };
         assert_eq!(
             [opened("p.db", &[TO_PINS]), opened("c.db", &[TO_CORE])],
