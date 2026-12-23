@@ -6,7 +6,9 @@
 //! from the copy a shard left beside its ledger, checks a sharded run's ledgers
 //! (`bazhen_falsify::ledger`); it only reads, so it runs anywhere. `falsify judges-rust --base
 //! <ref>` prints `rust=true` or `rust=false`, as GitHub Actions reads a step's outputs: whether a
-//! run would judge the branch's Rust. It only reads git, so it runs anywhere too.
+//! run would judge the branch's Rust. It only reads git, so it runs anywhere too. `falsify records
+//! --base <ref>` checks the branch's recorded Rust controls before a push; it runs no test and
+//! builds nothing, so it runs anywhere as well.
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -15,7 +17,7 @@ use std::process::ExitCode;
 
 use bazhen_falsify::by_base::{HARNESS, judge_by_base};
 use bazhen_falsify::ledger::{self, Half, keep};
-use bazhen_falsify::rust_half::{Unjudged, stopped_by};
+use bazhen_falsify::rust_half::{Unjudged, check_records, stopped_by};
 use bazhen_falsify::vitest_half::{Judging, judge_args, judge_branch, judges_rust};
 use bazhen_rails::{Env, remove_own_link, root_of, sandboxed};
 
@@ -28,6 +30,9 @@ enum Entry {
     Gather { half: Option<Half>, dir: PathBuf },
     /// Says whether a run would judge Rust, anywhere: `None` when the arguments name no base.
     JudgesRust { base: Option<String> },
+    /// Checks the branch's recorded Rust controls, anywhere, as it runs no test and builds
+    /// nothing: `None` when the arguments name no base.
+    Records { base: Option<String> },
     /// Judges the branch.
     Judge,
     /// Judges the branch with the base's falsify, when it changes falsify: `judging` names a base.
@@ -50,12 +55,13 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         && word == "judges-rust"
     {
         Entry::JudgesRust {
-            base: match rest {
-                [flag, base] if flag == "--base" && !base.to_string_lossy().starts_with('-') => {
-                    Some(base.to_string_lossy().into_owned())
-                }
-                _ => None,
-            },
+            base: base_in(rest),
+        }
+    } else if let [word, rest @ ..] = args
+        && word == "records"
+    {
+        Entry::Records {
+            base: base_in(rest),
         }
     } else if !sandboxed {
         Entry::Refuse
@@ -67,6 +73,16 @@ fn entry(args: &[OsString], sandboxed: bool) -> Entry {
         Entry::ByBase { judging }
     } else {
         Entry::Judge
+    }
+}
+
+/// The ref `args` give as `--base <ref>`, if that is all they give.
+fn base_in(args: &[OsString]) -> Option<String> {
+    match args {
+        [flag, base] if flag == "--base" && !base.to_string_lossy().starts_with('-') => {
+            Some(base.to_string_lossy().into_owned())
+        }
+        _ => None,
     }
 }
 
@@ -102,6 +118,11 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Entry::JudgesRust { base: Some(base) } => tell_judges_rust(&env, &base),
+        Entry::Records { base: None } => {
+            say("usage: falsify records --base <ref>");
+            ExitCode::from(2)
+        }
+        Entry::Records { base: Some(base) } => tell_records(&env, &base),
         Entry::Harness => {
             let mut out = std::io::stdout().lock();
             let listed = HARNESS
@@ -122,6 +143,36 @@ fn main() -> ExitCode {
             }
         },
     }
+}
+
+/// Says what is wrong with the branch's recorded Rust controls: 1 when falsify is sure to refuse
+/// one, 0 with only warnings.
+fn tell_records(env: &Env, base: &str) -> ExitCode {
+    let records = match std::env::current_dir()
+        .map_err(Unjudged::from)
+        .and_then(|here| check_records(&here, env, base))
+    {
+        Ok(records) => records,
+        Err(why) => {
+            say(&why.to_string());
+            return ExitCode::from(1);
+        }
+    };
+    for warned in &records.warned {
+        say(&format!("warning: {warned}\n"));
+    }
+    for refused in &records.refused {
+        say(&format!("{refused}\n"));
+    }
+    if records.refused.is_empty() {
+        return ExitCode::SUCCESS;
+    }
+    say(&format!(
+        "falsify: {} of the branch's Rust records would fail CI's falsify. Reword the commits that \
+         hold them.",
+        records.refused.len()
+    ));
+    ExitCode::from(1)
 }
 
 /// Prints whether a run would judge the Rust of the branch checked out here against `base`.
@@ -257,6 +308,30 @@ mod tests {
                 },
                 Entry::Judge,
                 Entry::Judge,
+            ]
+        );
+    }
+
+    #[test]
+    fn checks_records_anywhere_given_a_base() {
+        let args = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+        let records = |base: Option<&str>| Entry::Records {
+            base: base.map(str::to_owned),
+        };
+        assert_eq!(
+            [
+                entry(&args(&["records", "--base", "origin/main"]), false),
+                entry(&args(&["records", "--base", "main"]), true),
+                entry(&args(&["records"]), false),
+                entry(&args(&["records", "--base", "-x"]), false),
+                entry(&args(&["--base", "main", "records"]), false),
+            ],
+            [
+                records(Some("origin/main")),
+                records(Some("main")),
+                records(None),
+                records(None),
+                Entry::Refuse,
             ]
         );
     }

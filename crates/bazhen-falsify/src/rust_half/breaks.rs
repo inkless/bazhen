@@ -14,8 +14,8 @@ use serde_json::Value;
 
 use super::Limits;
 use super::{
-    LIST_TIME, RUN_MEMORY, Ran, Runner, TEST_BUILD, Unjudged, counted, git, git_said, passing, say,
-    span,
+    LIST_TIME, RUN_MEMORY, Ran, Runner, TEST_BUILD, Unjudged, counted, git, git_said, isolated,
+    passing, say, span,
 };
 use crate::binaries::dep_info_sources;
 use crate::build_scope::{Scope, package_dir};
@@ -24,7 +24,7 @@ use crate::guards::{Break, numstat_paths, reshapes, unapplied};
 use crate::mutants::{Unmutate, hunks, unmutate};
 use crate::nextest::{RustTest, TestEvent, nextest_filter, packages_of, test_events};
 use crate::rust_source::{Gate, cfg_test_spans, gated_module_files, literals, rust_code};
-use crate::scratch_index::{Said, ScratchIndex, surely};
+use crate::scratch_index::{Said, ScratchIndex, git_with, surely};
 use crate::shard::Shard;
 use crate::test_code::{TestCode, failed_on_assertion};
 
@@ -505,6 +505,17 @@ impl Answers for ByBuild<'_> {
     ) -> Result<Result<BTreeSet<String>, String>, Unjudged> {
         self.runner.compiled(package, root)
     }
+}
+
+/// Why git can't parse `patch` at all, if it can't: `git apply` exits 128 for it, which ends a
+/// judging run rather than refusing the break.
+pub(super) fn unparsed(checkout: Checkout<'_>, patch: &str) -> Result<Option<String>, Unjudged> {
+    let args = ["apply", "--recount", "--numstat", "-"];
+    let said = git_with(&args, checkout.dir, &isolated(checkout.env), Some(patch))?;
+    Ok(match said {
+        Err((code, said)) if code != Some(1) => Some(said.replace('\n', "; ")),
+        _ => None,
+    })
 }
 
 /// HEAD's tree on an index of falsify's own, where one break is applied to be read: the worktree

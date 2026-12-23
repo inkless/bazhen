@@ -344,6 +344,21 @@ pub fn written(tree: &Tree<'_>, side: Side, test: &RustTest) -> Written {
     made.map_or(Written::Nowhere, Written::CantTell)
 }
 
+/// Whether the `fn` `test` names at `side` has a test attribute, as `#[test]` or `#[tokio::test]`.
+#[must_use]
+pub fn is_test(tree: &Tree<'_>, side: Side, test: &RustTest) -> bool {
+    item_text(tree, side, test).is_ok_and(|text| {
+        syn::parse_str::<syn::ItemFn>(&text).is_ok_and(|item| {
+            item.attrs.iter().any(|a| {
+                a.path()
+                    .segments
+                    .last()
+                    .is_some_and(|last| last.ident == "test")
+            })
+        })
+    })
+}
+
 /// What each root of `test`'s target says of it at `side`.
 fn founds(tree: &Tree<'_>, side: Side, test: &RustTest) -> Result<Vec<(String, Found)>, String> {
     let segments: Vec<&str> = test.path.split("::").collect();
