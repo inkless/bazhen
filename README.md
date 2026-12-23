@@ -384,9 +384,10 @@ Copies of one database that the same migrations had run on count as one, the new
 upgrades nothing makes no copy.
 
 Each copy is about as big as the database, so three take three times its size: after a year of
-heavy use, a database of 12 GB and 36 GB of copies. A copy also keeps what has since been erased from the database, so delete the copies
-too if something must be gone. A big database takes a while to copy: `bazhen start` stops waiting
-after two minutes, but the daemon runs on, and `bazhen status` says when it answers.
+heavy use, a database of 12 GB and 36 GB of copies. A copy also keeps what has since been erased
+from the database, so delete the copies too if something must be gone. A big database takes a while
+to copy: `bazhen start` stops waiting after two minutes, but the daemon runs on, and `bazhen status`
+says when it answers.
 
 Going back loses everything Bazhen recorded since the copy. Before you do, while the newer build
 still runs, close the terminals you opened since, and note the pids `bazhen doctor` prints for any
@@ -405,8 +406,8 @@ Then, as it knows nothing of what came after the copy:
   can get back in.
 - **A terminal opened since runs on, unseen, until you end it.** Its holder is the pid you noted.
   Check that it is still a `bazhen-holder` (`ps -p <pid> -o args`), then end it with `kill <pid>`,
-  which hangs the terminal up as closing its window does;
-  [docs/holder.md](docs/holder.md) says what can outlive that.
+  which hangs the terminal up as closing its window does; [docs/holder.md](docs/holder.md) says what
+  can outlive that.
 - Reload each Bazhen page left open.
 
 ## Tasks
