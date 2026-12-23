@@ -178,7 +178,7 @@ pub struct CodexTakes {
 /// What the pinned Codex takes. The harness's tests hold each mode to it, and the api tests hold
 /// it to that Codex's own `--help`, so a pin bump that drops a value fails a check, not a launch.
 pub const CODEX_TAKES: CodexTakes = CodexTakes {
-    codex: "0.172.0",
+    codex: "0.177.4",
     approval_policies: &["on-request", "never"],
     sandbox_modes: &["read-only", "workspace-write", "danger-full-access"],
 };
