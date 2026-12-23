@@ -1,7 +1,9 @@
 //! Launch readiness (foundation-design §4.5): an agent whose terminal runs is still starting until
 //! its harness shows a sign of life, since a TUI held at a trust, login or update dialog isn't
 //! running. Once a start has waited its deadline, the human is told, once per start, to look at
-//! its terminal. Nothing here writes to a terminal: only the human answers what a TUI asks.
+//! its terminal. A start whose terminal hasn't answered is timed the same from its request, since
+//! nothing else says so while its holder runs and doesn't answer. Nothing here writes to a
+//! terminal: only the human answers what a TUI asks.
 //!
 //! One task follows the committed events, so every start is timed however it was recorded, by
 //! whichever lane: a start arms its deadline, and its end disarms it. It ends only at the daemon's
@@ -17,7 +19,7 @@ use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::ReadySign;
 use bazhen_protocol::agents::{HarnessId, Usage};
 use bazhen_protocol::ids::AgentId;
-use bazhen_store::{STARTS, StoredEvent, Waiting};
+use bazhen_store::{REQUESTS, STARTS, StoredEvent, Waiting};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -200,6 +202,8 @@ enum Arming {
 struct Armed {
     start_id: u64,
     due: Instant,
+    /// Whether its terminal runs, so its harness is what it waits on.
+    confirmed: bool,
 }
 
 /// The follower's state: where it has read to, and the starts it times.
@@ -295,7 +299,12 @@ impl<S: Source> Follower<S> {
         let (cursor, waiting) = self.source.boot()?;
         self.cursor = cursor;
         for start in waiting {
-            self.arm(start.agent, start.start_id, &start.at).await;
+            if start.confirmed {
+                self.arm(start.agent, start.start_id, &start.at).await;
+            } else {
+                // Reconcile settles what a daemon before this one asked for, from its boot on.
+                self.arm_request(start.agent, start.start_id, self.deadline);
+            }
         }
         Ok(())
     }
@@ -331,6 +340,10 @@ impl<S: Source> Follower<S> {
             self.arm(agent, event.id, &event.ts).await;
             return;
         }
+        if REQUESTS.contains(&kind) {
+            self.arm_request(agent, event.id, self.left(&event.ts));
+            return;
+        }
         if SETTLES.contains(&kind) {
             self.armed.remove(&agent);
             // An agent up keeps its title watched, for its follow clock.
@@ -355,7 +368,19 @@ impl<S: Source> Follower<S> {
             hooks.signs.forget(&agent);
             hooks.reports.forget(&agent);
             hooks.forget_lines(&agent);
+            hooks.forget_asks(&agent);
         }
+    }
+
+    /// Times the start that `request` asked for, due in `left`, until its terminal answers: its
+    /// start is timed anew then, and the deadline's own check drops one refused.
+    fn arm_request(&mut self, agent: AgentId, request: u64, left: Duration) {
+        let armed = Armed {
+            start_id: request,
+            due: Instant::now() + left,
+            confirmed: false,
+        };
+        self.armed.insert(agent, armed);
     }
 
     /// Times the start `start_id`, recorded at `at`, unless its agent no longer waits on its
@@ -416,7 +441,7 @@ impl<S: Source> Follower<S> {
             Ok(Ok(Arming::Waits)) => {
                 let due = Instant::now() + self.left(at);
                 watch_title(&self.shared, &agent).await;
-                self.armed.insert(agent, Armed { start_id, due });
+                self.armed.insert(agent, confirmed(start_id, due));
             }
             Ok(Err(err)) => {
                 // The deadline's own check says whether the agent still waits.
@@ -426,7 +451,7 @@ impl<S: Source> Follower<S> {
                 );
                 let due = Instant::now() + self.left(at);
                 watch_title(&self.shared, &agent).await;
-                self.armed.insert(agent, Armed { start_id, due });
+                self.armed.insert(agent, confirmed(start_id, due));
             }
             Err(_) => {}
         }
@@ -457,7 +482,11 @@ impl<S: Source> Follower<S> {
             .collect();
         for (agent, armed) in due {
             self.armed.remove(&agent);
-            let summary = summary(&self.shared, self.deadline, &agent).await;
+            let summary = if armed.confirmed {
+                summary(&self.shared, self.deadline, &agent).await
+            } else {
+                unanswered(self.deadline)
+            };
             let id = agent.clone();
             let told = self
                 .shared
@@ -474,11 +503,19 @@ impl<S: Source> Follower<S> {
                         self.deadline.as_millis()
                     );
                     let due = Instant::now() + self.deadline;
-                    let start_id = armed.start_id;
-                    self.armed.insert(agent, Armed { start_id, due });
+                    self.armed.insert(agent, Armed { due, ..armed });
                 }
             }
         }
+    }
+}
+
+/// A start whose terminal runs, due at `due`.
+const fn confirmed(start_id: u64, due: Instant) -> Armed {
+    Armed {
+        start_id,
+        due,
+        confirmed: true,
     }
 }
 
@@ -527,6 +564,16 @@ async fn watch_title(shared: &Shared, agent: &AgentId) {
         running: false,
     };
     shared.hooks.titles.watch(terminal, watch);
+}
+
+/// What the item says of a start whose terminal hasn't answered by the deadline.
+fn unanswered(deadline: Duration) -> String {
+    let seconds = deadline.as_secs_f64().round();
+    format!(
+        "Its terminal hasn't answered after {seconds} s, so it may not have started. Bazhen keeps \
+         checking. If its terminal opens, look there for a dialog to answer; close the agent if \
+         it doesn't come up."
+    )
 }
 
 /// What the item says: the deadline, and the harness's hint, where it has one.

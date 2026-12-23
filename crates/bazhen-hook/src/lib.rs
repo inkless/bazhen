@@ -157,8 +157,8 @@ fn hook_ack(agent: &str, offered: &[String]) -> Vec<u8> {
 }
 
 /// How long a waiter waits before asking again after each 503 in turn, which the daemon answers
-/// when it couldn't read the caller in time; past the last it gives up, so a daemon that never
-/// reads it in time can't keep it asking.
+/// when it couldn't read the caller in time, or hasn't recorded the agent's start yet; past the
+/// last it gives up, so a daemon that never gets there can't keep it asking.
 const LATE_BACKOFF: [Duration; 5] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -192,7 +192,8 @@ fn ask(
     }
 }
 
-/// Whether `response` is the daemon's 503: it couldn't read the caller in time.
+/// Whether `response` is the daemon's 503: it couldn't read the caller in time, or hasn't recorded
+/// the agent's start yet.
 pub fn is_late(response: &[u8]) -> bool {
     split_head(response).and_then(|(head, _)| status(head)) == Some(503)
 }

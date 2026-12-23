@@ -294,6 +294,80 @@ fn tells_the_human_at_once_of_a_start_from_before_a_restart_that_has_waited_its_
     });
 }
 
+const UNANSWERED: &str = "Its terminal hasn't answered after 1 s, so it may not have started. Bazhen \
+                          keeps checking. If its terminal opens, look there for a dialog to \
+                          answer; close the agent if it doesn't come up.";
+
+#[test]
+fn tells_the_human_once_of_a_launch_whose_terminal_hasnt_answered_and_closes_it_once_it_is_up() {
+    let Launching {
+        rt,
+        held,
+        launch,
+        f,
+        ..
+    } = launching(DEADLINE);
+    rt.block_on(async {
+        let following = follows(&f, SOON);
+        tokio::time::sleep(SOON / 3).await;
+        let early = f.stuck();
+        assert!(eventually(|| !f.stuck().is_empty()).await);
+        let told = f.stuck();
+        // Slow, not lost: its terminal answers, and its TUI shows up a deadline later still.
+        held.go.add_permits(1);
+        launch.await.unwrap().unwrap();
+        tokio::time::sleep(SOON * 2).await;
+        // The fixture reads what follows the launch's record alone: nothing is told again.
+        let since = (f.stuck(), f.of("attention.closed"));
+        f.prompted(its_tui()).await;
+        assert_eq!(
+            (early, told, since, f.of("attention.closed")),
+            (
+                vec![],
+                vec![UNANSWERED.to_owned()],
+                (vec![], vec![]),
+                vec![json!({ "reason": "answered_in_tui" })]
+            )
+        );
+        assert!(following.stopped().await);
+    });
+}
+
+#[test]
+fn tells_the_human_of_a_respawn_whose_terminal_hasnt_answered() {
+    let f = fixture();
+    runtime().block_on(async {
+        let source = Watched::new(&f, 0);
+        let booted = Arc::clone(&source.booted);
+        let following = following(&f, source, SOON);
+        // Asked for once the follower reads the log as it grows, not found waiting at its boot.
+        assert!(eventually(|| booted.load(Ordering::SeqCst)).await);
+        f.starting().await;
+        assert!(eventually(|| !f.stuck().is_empty()).await);
+        assert_eq!(f.stuck(), vec![UNANSWERED.to_owned()]);
+        assert!(following.stopped().await);
+    });
+}
+
+#[test]
+fn gives_a_start_asked_for_before_a_restart_the_whole_deadline_again() {
+    let f = fixture();
+    runtime().block_on(async {
+        f.starting().await;
+        let long_ago = format!(
+            "{:.3}",
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(20)
+        );
+        f.exec(format!("UPDATE events SET ts = '{long_ago}'")).await;
+        let following = follows(&f, SOON);
+        tokio::time::sleep(SOON / 3).await;
+        let at_once = f.stuck();
+        let told = eventually(|| !f.stuck().is_empty()).await;
+        assert_eq!((at_once, told), (vec![], true));
+        assert!(following.stopped().await);
+    });
+}
+
 #[test]
 fn tells_nothing_of_a_start_whose_terminal_stopped_running_before_its_deadline() {
     let f = fixture();

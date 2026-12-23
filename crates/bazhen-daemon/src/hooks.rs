@@ -4,7 +4,8 @@
 //!
 //! A hook fails open: whatever goes wrong, its harness goes on as it would, so every hook is
 //! answered quiet but one whose caller wasn't read in time, which is told to try again, and the
-//! agent's waiter, which is held until a newer one replaces it.
+//! agent's waiter, which is told so too while the agent's start isn't recorded, and is otherwise
+//! held until a newer one replaces it.
 
 mod activity;
 pub(crate) mod approvals;
@@ -63,6 +64,10 @@ use crate::writer::Writer;
 /// ([`bazhen_harness::Harness::hook_start_wait`]).
 const START_WAIT: Duration = Duration::from_secs(30);
 
+/// How long a waiter told to ask again keeps its place in the order: past the longest pause its
+/// client takes before it does.
+const ASKS_AGAIN_WITHIN: Duration = Duration::from_secs(60);
+
 /// The longest text from a hook a log line quotes, in characters.
 const CLIP_CHARS: usize = 80;
 
@@ -73,6 +78,8 @@ const STATUS_LINE: &str = "statusline";
 /// Why a hook from the agent's own TUI can't speak for it: its start, which binds its session,
 /// wasn't recorded within the start wait.
 const UNBOUND: &str = "the agent is on no session: its start wasn't recorded in time";
+/// Why a waiter is told to ask again.
+const UNRECORDED: &str = "the agent's start isn't recorded yet";
 
 /// What the hooks keep between requests: what each agent is doing, its waiter, its mail in
 /// flight, and its turn.
@@ -108,7 +115,9 @@ pub(crate) struct Hooks {
 /// A hook waiting on the agent's start waits outside the turn, so as not to hold up the respawn
 /// that records that start; so hooks may take the turn out of the order they came in. A hook is
 /// numbered as it comes, before it waits on anything, and a `SessionStart` that a later one has
-/// overtaken doesn't move the agent: the agent stays on the session started last. Came means
+/// overtaken doesn't move the agent: the agent stays on the session started last. A waiter told
+/// to ask again keeps the number it first came with, so a session started while it paused still
+/// overtakes it. Came means
 /// reached [`Hooks::ingest`]: two hooks that reach the daemon within the moment it takes to
 /// read who sent each may still be numbered out of the order they were sent in.
 #[derive(Debug, Default)]
@@ -125,10 +134,14 @@ struct Claimed {
     /// The number of the latest hook that came from the session the agent is moved to, once one
     /// has: a `SessionStart` from the agent's own TUI.
     started: Option<u64>,
+    /// The number of each waiter told to ask again, by its client's process, and until when it is
+    /// kept: the entry is kept with it.
+    again: HashMap<i64, (u64, Instant)>,
 }
 
 /// A claim on an agent's entry, for a hook that came or for a wait on its turn: the entry is
-/// forgotten once the last claim on it goes, however the hook that made it ends.
+/// forgotten once the last claim on it goes, however the hook that made it ends, unless a waiter
+/// is to ask again.
 #[derive(Debug)]
 struct Claim<'a> {
     hooks: &'a Hooks,
@@ -147,7 +160,7 @@ impl Drop for Claim<'_> {
             if self.at_turn {
                 claimed.at_turn = claimed.at_turn.saturating_sub(1);
             }
-            if claimed.claims == 0 {
+            if claimed.claims == 0 && claimed.again.is_empty() {
                 order.remove(&self.agent);
             }
         }
@@ -210,6 +223,15 @@ impl Turn<'_> {
         let mut order = self.claim.hooks.order();
         if let (Some(claimed), Some(came)) = (order.get_mut(&self.claim.agent), self.claim.came) {
             claimed.started = claimed.started.max(Some(came));
+        }
+    }
+
+    /// Keeps this hook's number for when its client, the process `pid`, asks again.
+    fn asks_again(&self, pid: i64) {
+        let mut order = self.claim.hooks.order();
+        if let (Some(claimed), Some(came)) = (order.get_mut(&self.claim.agent), self.claim.came) {
+            let until = Instant::now() + ASKS_AGAIN_WITHIN;
+            claimed.again.insert(pid, (came, until));
         }
     }
 }
@@ -493,6 +515,13 @@ async fn taken(
         }
         Ok(Answering::Now(reply)) => framed(&reply),
         Ok(Answering::Quiet) => framed(&quiet()),
+        Ok(Answering::Unrecorded) => {
+            tracing::warn!(
+                "bazhen: agent {}'s start isn't recorded yet; the waiter retries",
+                quoted(said.as_str())
+            );
+            retry_soon(UNRECORDED)
+        }
         Err(why) => {
             dropped(event.as_str(), said.as_str(), &why);
             framed(&quiet())
@@ -712,6 +741,8 @@ async fn write<T: Send + 'static>(
 #[derive(Debug)]
 enum Answering {
     Quiet,
+    /// A waiter's hook, its agent's start still being recorded: its client asks again.
+    Unrecorded,
     Now(HookReply),
     /// Held, until mail or a newer waiter answers it.
     Held(Waiting),
@@ -794,7 +825,7 @@ impl Hooks {
         arrived: Instant,
         gone: &(dyn Fn() -> bool + Sync),
     ) -> Result<Answering, String> {
-        let came = self.claim(agent, true);
+        let came = self.claim(agent, Some(hook.pid));
         let binding = binding_of(&shared.store, agent)
             .await?
             .ok_or(NO_SUCH_AGENT)?;
@@ -856,16 +887,16 @@ impl Hooks {
             transcript(&shared.store, agent, &origin).await?;
         }
         if asks_owner && !passes.owner {
-            let unbound = may_own
-                && binding_of(&shared.store, agent)
-                    .await?
-                    .is_some_and(|binding| binding.session.is_none());
-            let why = match &origin.session {
-                _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
-                _ if unbound => UNBOUND.to_owned(),
-                Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
-                None => "session none isn't the agent's".to_owned(),
-            };
+            let binding = binding_of(&shared.store, agent).await?.filter(|_| may_own);
+            let Unowned {
+                why,
+                unbound,
+                unrecorded,
+            } = unowned(binding.as_ref(), &origin);
+            if unrecorded && matches!(ingested.reply, Reply::Hold(Held::Waiter)) {
+                turn.asks_again(hook.pid);
+                return Ok(Answering::Unrecorded);
+            }
             if owned(ingested.reply_gate) {
                 return Err(why);
             }
@@ -1433,12 +1464,18 @@ impl Hooks {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Claims `agent`'s entry, numbered when it is for a hook that came.
-    fn claim(&self, agent: &AgentId, hook: bool) -> Claim<'_> {
+    /// Claims `agent`'s entry, numbered when it is for a hook that came, from its client's
+    /// process: as it first was, for one told to ask again.
+    fn claim(&self, agent: &AgentId, hook: Option<i64>) -> Claim<'_> {
         let mut order = self.order();
         let claimed = order.entry(agent.clone()).or_default();
         claimed.claims += 1;
-        let came = hook.then(|| {
+        let now = Instant::now();
+        claimed.again.retain(|_, (_, until)| *until > now);
+        let came = hook.map(|pid| {
+            if let Some((came, _)) = claimed.again.remove(&pid) {
+                return came;
+            }
             claimed.next += 1;
             claimed.next - 1
         });
@@ -1456,9 +1493,20 @@ impl Hooks {
         self.lines.forget(agent);
     }
 
+    /// Forgets the waiters of `agent`, which has closed, that were to ask again.
+    pub(crate) fn forget_asks(&self, agent: &AgentId) {
+        let mut order = self.order();
+        if let Some(claimed) = order.get_mut(agent) {
+            claimed.again.clear();
+            if claimed.claims == 0 {
+                order.remove(agent);
+            }
+        }
+    }
+
     /// Takes `agent`'s turn.
     async fn turn(&self, agent: &AgentId) -> Turn<'_> {
-        self.claim(agent, false).into_turn().await
+        self.claim(agent, None).into_turn().await
     }
 
     /// The agent's harness gave a sign of life, from its own session. From the TUI its terminal
@@ -1575,6 +1623,36 @@ impl Hooks {
         };
         let wait = within.map_or(self.start_wait, |within| within.min(self.start_wait));
         tokio::time::timeout(wait, recorded).await.unwrap_or(Ok(()))
+    }
+}
+
+/// Why a hook that asks to speak for its agent doesn't.
+struct Unowned {
+    why: String,
+    /// The agent is on no session.
+    unbound: bool,
+    /// The agent's start is still being recorded, or was just now: the same hook may yet own it,
+    /// and a waiter ended here would leave the agent none. A fresh relaunch starts still bound to
+    /// the session it leaves.
+    unrecorded: bool,
+}
+
+/// Why a hook from `origin` doesn't own the agent, whose `binding` is given where the hook may own
+/// one, read since it was found not to.
+fn unowned(binding: Option<&AgentBinding>, origin: &Origin) -> Unowned {
+    let unbound = binding.is_some_and(|binding| binding.session.is_none());
+    let unrecorded = binding
+        .is_some_and(|binding| binding::in_session(binding, origin) || binding::starting(binding));
+    let why = match &origin.session {
+        _ if origin.subagent.is_some() => "it ran in a subagent".to_owned(),
+        _ if unbound => UNBOUND.to_owned(),
+        Some(session) => format!("session {} isn't the agent's", quoted(&session.id)),
+        None => "session none isn't the agent's".to_owned(),
+    };
+    Unowned {
+        why,
+        unbound,
+        unrecorded,
     }
 }
 

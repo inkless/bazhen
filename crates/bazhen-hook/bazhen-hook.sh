@@ -83,7 +83,7 @@ refused() {
   ' "$dir/head" 2>/dev/null
 }
 
-# The daemon's 503: it couldn't read the caller in time.
+# The daemon's 503: it couldn't read the caller in time, or hasn't recorded the agent's start yet.
 late() {
   head -n 1 "$dir/head" 2>/dev/null | grep -q '^HTTP/[0-9.]* 503 '
 }

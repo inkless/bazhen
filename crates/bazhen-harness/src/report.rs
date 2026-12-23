@@ -77,7 +77,7 @@ pub struct Ingested {
     pub origin: Option<Origin>,
     pub reply: Reply,
     /// What the daemon must find of the report's session to hold the reply; when it doesn't, it
-    /// answers quiet.
+    /// answers quiet, or tells a waiter to ask again while the agent's start isn't recorded.
     pub reply_gate: Gate,
 }
 

@@ -1,6 +1,7 @@
-//! A start waiting on its harness's first sign of life, and the item that tells the human once it
-//! has waited too long: an agent whose terminal runs is still starting until its harness shows it
-//! is up, since a TUI held at a trust, login or update dialog isn't running.
+//! A start waiting on its terminal's answer and then on its harness's first sign of life, and the
+//! item that tells the human once it has waited too long: an agent whose terminal runs is still
+//! starting until its harness shows it is up, since a TUI held at a trust, login or update dialog
+//! isn't running, and one whose terminal never answers would be starting for ever.
 
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::AttentionKind;
@@ -17,22 +18,33 @@ pub const STARTS: [&str; 4] = [
     "agent.process_adopted",
 ];
 
-/// The events that ask for a start, before its terminal is up.
-const REQUESTS: [&str; 3] = [
+/// The events that ask for a start, after which the agent waits on its terminal.
+pub const REQUESTS: [&str; 3] = [
     "agent.launched",
     "agent.respawn_requested",
     "agent.relaunch_requested",
 ];
 
-/// A start whose agent waits on its harness.
+/// A start whose agent waits on its harness, or on its terminal before that.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waiting {
     pub agent: AgentId,
-    /// The start's event.
+    /// The start's event, or its request's while its terminal hasn't answered.
     pub start_id: u64,
-    /// When the start was recorded, as the event's `ts`.
+    /// When that event was recorded, as its `ts`.
     pub at: String,
+    /// Whether the start's terminal runs, so its harness is what is waited on.
+    pub confirmed: bool,
 }
+
+/// Each starting agent's latest event of what it waits on: its start once its terminal runs, its
+/// start's request before then.
+const AWAITED: &str = "SELECT a.id, e.id, e.ts, t.state = 'running' FROM agent_sessions a
+       JOIN terminals t ON t.id = a.terminal_id
+       JOIN events e ON e.id = (
+         SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
+           AND CASE WHEN t.state = 'running' THEN type IN (?, ?, ?, ?) ELSE type IN (?, ?, ?) END)
+     WHERE a.state = 'starting'";
 
 impl Reads<'_> {
     /// Whether `agent_id` is starting on a running terminal, so its harness's sign is awaited.
@@ -46,38 +58,44 @@ impl Reads<'_> {
         }))
     }
 
-    /// Every agent starting on a running terminal, with its latest start, oldest start first. An
-    /// agent with no start recorded, or whose id isn't one, is left out.
+    /// Every starting agent, with its latest start, or that start's request while its terminal
+    /// hasn't answered, oldest first. An agent with neither recorded, or whose id isn't one, is
+    /// left out.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
     pub fn waiting_starts(self) -> rusqlite::Result<Vec<Waiting>> {
-        let rows: Vec<(String, u64, String)> = self
+        let rows: Vec<(String, u64, String, bool)> = self
             .0
-            .prepare(
-                "SELECT a.id, e.id, e.ts FROM agent_sessions a
-                   JOIN terminals t ON t.id = a.terminal_id
-                   JOIN events e ON e.id = (
-                     SELECT max(id) FROM events WHERE entity_type = 'agent'
-                       AND entity_id = a.id AND type IN (?, ?, ?, ?))
-                 WHERE a.state = 'starting' AND t.state = 'running'
-                 ORDER BY e.id",
+            .prepare(&format!("{AWAITED} ORDER BY e.id"))?
+            .query_map(
+                rusqlite::params_from_iter(STARTS.iter().chain(&REQUESTS)),
+                |row| Ok((row.get(0)?, unsigned(row, 1)?, row.get(2)?, row.get(3)?)),
             )?
-            .query_map(STARTS, |row| {
-                Ok((row.get(0)?, unsigned(row, 1)?, row.get(2)?))
-            })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows
             .into_iter()
-            .filter_map(|(agent, start_id, at)| {
+            .filter_map(|(agent, start_id, at, confirmed)| {
                 Some(Waiting {
                     agent: AgentId::parse(&agent)?,
                     start_id,
                     at,
+                    confirmed,
                 })
             })
             .collect())
+    }
+
+    /// The event `agent_id` waits from, as `waiting_starts` gives it; none when it isn't starting.
+    fn awaited(self, agent_id: &str) -> rusqlite::Result<Option<u64>> {
+        self.0
+            .query_row(
+                &format!("{AWAITED} AND a.id = ?"),
+                rusqlite::params_from_iter(STARTS.iter().chain(&REQUESTS).chain([&agent_id])),
+                |row| unsigned(row, 1),
+            )
+            .optional()
     }
 
     /// The id of the request for `agent_id`'s start `start_id`: its latest start request before
@@ -105,10 +123,11 @@ impl Reads<'_> {
 }
 
 impl Writer<'_> {
-    /// Tells the human that `agent`'s start `start_id` hasn't come up, saying `summary`: once per
-    /// start, and only while the agent still waits on its harness from that start. Answers the
-    /// item opened; none when the agent no longer waits, a later start replaced this one, or an
-    /// item about this start, or one still open, says so already.
+    /// Tells the human that `agent`'s start `start_id`, or the start `start_id` requested, hasn't
+    /// come up, saying `summary`: once per start, and only while the agent still waits from that
+    /// event. Answers the item opened; none when the agent no longer waits from it, as when its
+    /// terminal has answered since or a later start replaced this one, or an item about this
+    /// start, or one still open, says so already.
     ///
     /// # Errors
     ///
@@ -119,30 +138,20 @@ impl Writer<'_> {
         start_id: u64,
         summary: &str,
     ) -> Result<Option<AttentionId>, AppendError> {
-        if !self.reads().waiting(agent.as_str())? {
+        if self.reads().awaited(agent.as_str())? != Some(start_id) {
             return Ok(None);
         }
-        let [running, respawned, relaunched, adopted] = STARTS;
-        let (agent_id, start) = (agent.as_str(), int(start_id)?);
-        let told_or_replaced: bool = self.connection().query_row(
+        let told: bool = self.connection().query_row(
             "SELECT EXISTS (SELECT 1 FROM attention_items WHERE agent_session_id = ? AND kind = ?
-               AND (state = 'open' OR created_event_id > ?))
-             OR EXISTS (SELECT 1 FROM events WHERE entity_type = 'agent' AND entity_id = ?
-               AND type IN (?, ?, ?, ?) AND id > ?)",
+               AND (state = 'open' OR created_event_id > ?))",
             (
-                agent_id,
+                agent.as_str(),
                 AttentionKind::StuckStarting.as_str(),
-                start,
-                agent_id,
-                running,
-                respawned,
-                relaunched,
-                adopted,
-                start,
+                int(start_id)?,
             ),
             |row| row.get(0),
         )?;
-        if told_or_replaced {
+        if told {
             return Ok(None);
         }
         let opened = raised(agent, AttentionKind::StuckStarting, summary, None);
@@ -308,6 +317,7 @@ mod tests {
                     agent: agent(),
                     start_id: respawned,
                     at: "2026-11-20T00:00:05.000Z".to_owned(),
+                    confirmed: true,
                 }],
                 Some(respawn),
                 Some(launched),
@@ -354,6 +364,55 @@ mod tests {
             ),
             (false, true, false, false, false, true)
         );
+    }
+
+    #[test]
+    fn waits_from_a_starts_request_until_its_terminal_runs_and_tells_of_it_once() {
+        let dir = TempDir::new("requested");
+        let mut store = store(&dir);
+        raw(&store, AGENT, "agent.running", "2026-11-20T00:00:01.000Z");
+        let request = raw(
+            &store,
+            AGENT,
+            "agent.respawn_requested",
+            "2026-11-20T00:00:02.000Z",
+        );
+        set_terminal(&store, "exited");
+        let requested = store.reads().waiting_starts().unwrap();
+        let told = (stuck(&mut store, request), stuck(&mut store, request));
+        // Its terminal answers late: its start is what it waits from now, said already.
+        set_terminal(&store, "running");
+        let start = raw(&store, AGENT, "agent.respawned", "2026-11-20T00:00:03.000Z");
+        let answered = store.reads().waiting_starts().unwrap();
+        let after = (stuck(&mut store, request), stuck(&mut store, start));
+        let waits = |start_id, at: &str, confirmed| {
+            vec![Waiting {
+                agent: agent(),
+                start_id,
+                at: at.to_owned(),
+                confirmed,
+            }]
+        };
+        assert_eq!(
+            (requested, told, answered, after, items(&store)),
+            (
+                waits(request, "2026-11-20T00:00:02.000Z", false),
+                (true, false),
+                waits(start, "2026-11-20T00:00:03.000Z", true),
+                (false, false),
+                vec![open()],
+            )
+        );
+    }
+
+    #[test]
+    fn tells_nothing_of_a_request_whose_terminal_answered_before_it_was_told_of() {
+        let dir = TempDir::new("answered");
+        let mut store = store(&dir);
+        let request = raw(&store, AGENT, "agent.launched", "2026-11-20T00:00:01.000Z");
+        raw(&store, AGENT, "agent.running", "2026-11-20T00:00:02.000Z");
+        assert!(!stuck(&mut store, request));
+        assert_eq!(items(&store), []);
     }
 
     #[test]
