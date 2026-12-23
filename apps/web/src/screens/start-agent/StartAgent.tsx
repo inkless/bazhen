@@ -1,5 +1,6 @@
 import type {
   HarnessId,
+  HarnessModel,
   NameOrNone,
   PermissionMode,
   RoleDefinition,
@@ -360,6 +361,11 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
+  const [pickedModel, setPickedModel] = useState<{ of: HarnessId; model: HarnessModel } | null>(
+    null,
+  );
+  /** Each harness has models of its own, so one picked holds for its own alone. */
+  const model = pickedModel?.of === harness ? pickedModel.model : null;
   /** The conversation picked to go on from, and what lists it. */
   const [picked, setPicked] = useState<{ of: string; conversation: Conversation } | null>(null);
   const [name, setName] = useState("");
@@ -407,6 +413,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       cwd,
       ...(project.project === undefined ? {} : { project: project.project }),
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
+      ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
     };
@@ -423,6 +430,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     name.trim() || defaultName,
     harnessName(harness),
     role?.title,
+    model === null ? null : `model: ${model.name}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
     cwd || "no directory yet",
@@ -549,12 +557,16 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         <Problem id={`${id}-name`} why={nameWrong} />
         <MoreField
           harness={harness}
+          model={model}
           mode={mode}
           cwd={cwd}
           folderStatus={project.status}
           gone={gone}
           continued={continued}
           isDisabled={pending}
+          onModel={(chosen) =>
+            setPickedModel(chosen === null ? null : { of: harness, model: chosen })
+          }
           onMode={setPickedMode}
           onContinue={(conversation) =>
             setPicked(conversation === null ? null : { of: lister, conversation })

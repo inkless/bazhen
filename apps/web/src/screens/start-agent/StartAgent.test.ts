@@ -287,6 +287,7 @@ const pickConversation = (name: string) =>
       .find((label) => label.textContent === name)
       ?.click(),
   );
+const MODELS = [{ id: "opus", name: "Opus", description: null }];
 const PAST = {
   id: "0190a000-0000-7000-8000-000000000001",
   title: "Fix the parser",
@@ -304,6 +305,14 @@ const listing =
   (...lists: (typeof PAST)[][]) =>
   (path: string) =>
     path.includes("/sessions?") ? { sessions: lists.shift() } : noAnswer();
+const pastOf = () => ({ sessions: [PAST], models: MODELS });
+const pickModel = (id: string) =>
+  act(() => {
+    const select = document.querySelector("select");
+    if (select === null) throw new Error("no model is offered");
+    select.value = id;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 const pickHarness = (id: string) =>
   act(() =>
     document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
@@ -753,12 +762,46 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("starts on the model picked, which it names", async () => {
+    const { launches } = open(() => STARTED, pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickModel("opus");
+    const said = summary();
+    await press("Start");
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      expect.stringContaining("Plain · model: Opus ·"),
+      [expect.objectContaining({ model: "opus" })],
+    ]);
+  });
+
+  it("gives a start on another model a key of its own", async () => {
+    const { launches } = open(() => refused(null, "couldn't reach the daemon"), pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    await press("Start");
+    pickModel("opus");
+    await press("Start");
+    expect(new Set(launches().map((l) => l.key)).size).toBe(2);
+  });
+
+  it("starts another harness on its own model, and not on the one picked", async () => {
+    const { launches } = open(() => STARTED, pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickModel("opus");
+    pickHarness("codex");
+    const said = summary();
+    await press("Start");
+    expect([said, launches().map((l) => "model" in l.body)]).toEqual([
+      expect.not.stringContaining("model"),
+      [false],
+    ]);
+  });
+
   it("goes on from the folder's last conversation when it is picked", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { launches } = open(
-      () => STARTED,
-      () => ({ sessions: [PAST] }),
-    );
+    const { launches } = open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     act(() => button("More")?.click());
     await settle();
@@ -835,10 +878,7 @@ describe("StartAgent", () => {
 
   it("goes on from a conversation only in its own folder and harness", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    open(
-      () => STARTED,
-      () => ({ sessions: [PAST] }),
-    );
+    open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     act(() => button("More")?.click());
     await settle();

@@ -39,6 +39,13 @@ const ROLES = {
   notices: [],
 };
 
+const MODELS = {
+  models: [
+    { id: "opus", name: "Opus", description: "For complex work" },
+    { id: "sonnet", name: "Sonnet", description: "For everyday tasks" },
+  ],
+};
+
 const PAST = {
   sessions: [
     {
@@ -52,6 +59,7 @@ const PAST = {
 
 function answer(path: string) {
   if (path === "/v1/roles") return ROLES;
+  if (path.endsWith("/models")) return MODELS;
   if (path.startsWith("/v1/harnesses/")) return PAST;
   return Promise.reject(new Error("no daemon"));
 }
