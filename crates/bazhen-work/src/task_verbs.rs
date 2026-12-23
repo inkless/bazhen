@@ -34,7 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::attention::TASK_DONE;
-use crate::roles::undefined;
+use crate::roles::{NeedUnmet, check_needs, undefined};
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, end_assignment, finish_task, grant, note_task,
@@ -199,6 +199,10 @@ pub(crate) enum Granting {
     NoRole(Role, Option<Role>),
     /// The agent to be given the work is gone, or was never there.
     NoAgent(String),
+    /// The agent to be given the role lacks what the role needs.
+    AgentNeeds(AgentId, NeedUnmet),
+    /// The agent a launch in the role would start lacks what the role needs.
+    LaunchNeeds(NeedUnmet),
     Refused(TaskRefused),
     /// The task wasn't made.
     Create(CreateTaskError),
@@ -222,6 +226,12 @@ impl Granting {
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
             Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
             Self::NoAgent(agent) => format!("no agent {agent} that can take a task"),
+            Self::AgentNeeds(agent, NeedUnmet { role, need }) => {
+                format!("the role {role} needs {need}, and agent {agent} is in none")
+            }
+            Self::LaunchNeeds(NeedUnmet { role, need }) => {
+                format!("the role {role} needs {need}, and this launch is in none: name one")
+            }
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
             Self::Send(err) => err.to_string(),
@@ -320,6 +330,9 @@ pub(crate) fn granting(err: Granting) -> Response {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
         Granting::NoRole(..) => fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message),
+        Granting::AgentNeeds(..) | Granting::LaunchNeeds(_) => {
+            fail(StatusCode::CONFLICT, ErrorCode::NeedUnmet, &message)
+        }
         Granting::Refused(refused) => {
             let (status, code) = match refused.refusal {
                 Refusal::Forbidden => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
@@ -1094,6 +1107,8 @@ impl Grant<'_> {
             }
         };
         let checked = check_grant(&view, self.caller, &agent, self.role, book, held)?;
+        check_needs(tx, book, self.role, &agent)?
+            .map_err(|unmet| Granting::AgentNeeds(agent.clone(), unmet))?;
         let parent = delegated.unwrap_or(checked);
         let (assignment_id, granted) = grant(
             tx,

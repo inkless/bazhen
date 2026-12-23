@@ -788,3 +788,18 @@ fn answers_a_launching_delegation_the_core_answered_before_the_upgrade_launching
     let again = delegate_as(&f, Some(&f.to), &body);
     assert_eq!((moved, again, counted(&f)), (2, first, before));
 }
+
+#[test]
+fn makes_no_subtask_for_a_lead_to_an_agent_in_no_project() {
+    let f = fixture();
+    let alone = f.launched_alone("launch-3");
+    led(&f, "p", &f.to);
+    let before = (tasks(&f).len(), events(&f));
+    let answer = delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d", alone.as_str(), "lead", None),
+    );
+    assert_eq!(answer, (409, lacks_a_project(&alone)));
+    assert_eq!((tasks(&f).len(), events(&f)), before);
+}

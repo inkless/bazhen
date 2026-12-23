@@ -468,6 +468,8 @@ pub(crate) mod fake {
         pub(crate) envs: Vec<BTreeMap<String, String>>,
         /// The terminals closed, in order, each with what the store said of it as its close came.
         pub(crate) closed: Vec<String>,
+        /// How many creates it was asked for, refused ones too.
+        pub(crate) creates_asked: usize,
         /// What each create fails with, creating nothing, where one does.
         pub(crate) creates_refused: Option<TerminalError>,
         /// Each create and respawn does what it was asked, then answers that what came of it is
@@ -933,7 +935,11 @@ pub(crate) mod fake {
     impl Terminals for Fake {
         fn create(&self, spec: NewTerminal) -> Answer<'_, Result<Record<String>, TerminalError>> {
             Box::pin(async move {
-                let held = self.lock().hold_creates.clone();
+                let held = {
+                    let mut state = self.lock();
+                    state.creates_asked += 1;
+                    state.hold_creates.clone()
+                };
                 Held::pass(held).await;
                 let id = spec.terminal_id.as_str().to_owned();
                 let generation = spec.generation;

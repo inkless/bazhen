@@ -532,3 +532,68 @@ fn refuses_a_launch_in_a_role_with_no_instructions_launching_nothing() {
     );
     assert_eq!(agents(), before);
 }
+
+/// How many agents, terminals and events are recorded, and terminals the runtime was asked for.
+fn started(f: &Fixture) -> (i64, i64, i64, usize) {
+    let (agents, terminals) = sql(f, |db| {
+        db.query_row(
+            "SELECT (SELECT count(*) FROM agent_sessions), (SELECT count(*) FROM terminals)",
+            (),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    });
+    (agents, terminals, events(f), f.creates_asked())
+}
+
+#[test]
+fn starts_nothing_in_no_project_for_a_role_that_needs_one_and_leaves_the_key_unused() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let launch = |role: &str, key: &str, project: Value| {
+        let ask = json!({
+            "idempotencyKey": key,
+            "harness": "claude-code",
+            "cwd": "~/repo",
+            "project": project,
+        });
+        let path = format!("/v1/roles/{role}/agents");
+        send(&f, &socket, "POST", &path, Some(&ask))
+    };
+    let none = json!({ "none": true });
+    let before = started(&f);
+    let answer = launch("lead", "l", none.clone());
+    f.settle();
+    assert_eq!(
+        answer,
+        (
+            409,
+            refusal(
+                "need_unmet",
+                "the role lead needs project, and this launch is in none: name one"
+            )
+        )
+    );
+    assert_eq!(started(&f), before);
+    let launched = [
+        launch("lead", "l", json!("atlas")),
+        launch("worker", "w", none),
+    ];
+    assert_eq!(launched.each_ref().map(|l| l.0), [200, 200], "{launched:?}");
+    assert_eq!(started(&f).3, before.3 + 2);
+}
+
+/// The root has no name to take a project from, so a launch there that names none is in none.
+#[test]
+fn takes_a_launchs_project_as_recorded_for_what_its_role_needs() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let launch = |cwd: &str| {
+        let ask = json!({ "idempotencyKey": cwd, "harness": "claude-code", "cwd": cwd });
+        let (status, answer) = send(&f, &socket, "POST", "/v1/roles/lead/agents", Some(&ask));
+        (status, answer["error"].clone())
+    };
+    assert_eq!(
+        [launch("/"), launch("~/repo")],
+        [(409, json!("need_unmet")), (200, Value::Null)]
+    );
+}

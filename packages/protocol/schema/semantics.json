@@ -50,6 +50,6 @@
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },
-  "reason": "POST /v1/projects, /v1/projects/<id>/folder and /v1/projects/<id>/forget make, move and forget the projects work.projects shows; a build before answers each 404.",
-  "revision": 7
+  "reason": "A role whose needs name project is refused with need_unmet to an agent in no project, at a launch in it and at every grant of it; a build before gives it.",
+  "revision": 8
 }

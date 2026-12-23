@@ -80,6 +80,12 @@ impl RoleBook {
         rules_in(self.find(key))
     }
 
+    /// The first thing the role `key` needs that `met` says an agent lacks.
+    pub fn unmet(&self, key: &Role, met: impl Fn(&str) -> bool) -> Option<&str> {
+        let needs = &self.held(key)?.needs;
+        needs.iter().map(String::as_str).find(|need| !met(need))
+    }
+
     /// Whether someone given `key` has the role `now`, under that key or one it replaced.
     pub fn holds(&self, key: &Role, now: &Role) -> bool {
         self.held(key).map_or(key, |r| &r.key) == now
@@ -142,6 +148,37 @@ mod tests {
             [key("chief"), key("lead"), key("other")]
                 .map(|k| book.renamed(&k).map(|r| r.key.clone())),
             [Some(key("lead")), None, None]
+        );
+    }
+
+    #[test]
+    fn names_the_first_need_an_agent_given_a_role_lacks_by_the_roles_old_key_too() {
+        let lead = RoleDefinition {
+            needs: ["desk", "badge"].map(str::to_owned).to_vec(),
+            ..definition("lead", &[])
+        };
+        let book = renamed(vec![lead, definition("worker", &[])]);
+        let unmet = |k: &str, has: &[&str]| {
+            let found = book.unmet(&key(k), |need| has.contains(&need));
+            found.map(str::to_owned)
+        };
+        assert_eq!(
+            [
+                unmet("lead", &[]),
+                unmet("lead", &["desk"]),
+                unmet("chief", &["desk"]),
+                unmet("lead", &["badge", "desk"]),
+                unmet("worker", &[]),
+                unmet("other", &[]),
+            ],
+            [
+                Some("desk".to_owned()),
+                Some("badge".to_owned()),
+                Some("badge".to_owned()),
+                None,
+                None,
+                None,
+            ]
         );
     }
 
