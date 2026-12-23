@@ -1276,22 +1276,32 @@ mod tests {
 
     #[test]
     fn ends_the_run_on_a_broken_file_that_isn_t_utf_8() -> Result<(), Unjudged> {
-        let on = OnRepo::new("utf-8", b"// \xff\nfn a() -> u8 {\n    1\n}\n")?;
-        let index = OnIndex::new(&on.runner)?;
-        let sources = BTreeMap::new();
-        let mut known = Known {
-            root: String::new(),
-            sources: &sources,
-            metadata: Some(Err("not read".to_owned())),
-            compiled: BTreeMap::new(),
-            gated: None,
-            guarded: None,
-        };
-        let read = broken_diffs(&index, &mut known, &[LIB.to_owned()]);
-        assert!(
-            matches!(&read, Err(Unjudged::Refused(why)) if why.contains("lib.rs printed what isn't valid UTF-8")),
-            "{read:?}"
-        );
+        let (valid, invalid) = (b"// a\nfn a() {}\n", b"// \xff\nfn a() {}\n");
+        // HEAD's copy, then the break's alone.
+        for (name, head, broken, rev) in [
+            ("utf-8-head", &invalid[..], &invalid[..], "HEAD:"),
+            ("utf-8-broken", &valid[..], &invalid[..], ":"),
+        ] {
+            let on = OnRepo::new(name, head)?;
+            let index = OnIndex::new(&on.runner)?;
+            fs::write(on.runner.dir.join(LIB), broken)?;
+            index.read(&["update-index", LIB])?;
+            let sources = BTreeMap::new();
+            let mut known = Known {
+                root: String::new(),
+                sources: &sources,
+                metadata: Some(Err("not read".to_owned())),
+                compiled: BTreeMap::new(),
+                gated: None,
+                guarded: None,
+            };
+            let read = broken_diffs(&index, &mut known, &[LIB.to_owned()]);
+            let why = format!("blob {rev}{LIB} printed what isn't valid UTF-8");
+            assert!(
+                matches!(&read, Err(Unjudged::Refused(said)) if said.contains(&why)),
+                "{name}: {read:?}"
+            );
+        }
         Ok(())
     }
 
