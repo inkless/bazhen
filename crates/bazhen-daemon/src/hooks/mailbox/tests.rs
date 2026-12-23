@@ -116,6 +116,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         }))
         .unwrap();
     let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store).with_agents(agents);

@@ -401,6 +401,7 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         model,
         permission_mode,
         session,
+        instructions: None,
     };
     // A launch in a role is the work layer's, which words the role's prompt.
     let route = role.map_or_else(

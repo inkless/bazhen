@@ -78,6 +78,9 @@ pub(crate) async fn launch(
     if req.role.is_some() {
         return invalid("the role is the path's: the body names none");
     }
+    if req.instructions.is_some() {
+        return invalid("a role is its instructions: a launch in one can't go without them");
+    }
     let config = crate::config::at(core.config());
     let now = match core.blocking(move || config.current()).await {
         Ok(now) => now,

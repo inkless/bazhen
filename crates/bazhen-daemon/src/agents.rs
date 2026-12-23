@@ -20,7 +20,7 @@ use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, PastSession, PermissionMode,
+    LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession, PermissionMode,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -173,6 +173,8 @@ struct Asked {
     labels: BTreeMap<LabelWord, LabelWord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     session: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instructions: Option<LaunchInstructions>,
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
@@ -196,6 +198,7 @@ impl Asked {
             given_hash: given.map(|given| Composed::given(&given.prompt).hash),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
             session: req.session.as_ref().map(|s| s.as_str().to_owned()),
+            instructions: req.instructions,
         }
     }
 }
@@ -886,10 +889,16 @@ impl Agents {
         let project = project_of(req.project.as_ref(), &cwd);
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
+        // A given prompt is the launch's instructions, so a request with one can't also ask for none.
+        debug_assert!(
+            given.is_none() || req.instructions.is_none(),
+            "a launch given its prompt names no instructions"
+        );
         // Written before the launch is recorded, so a write that fails records nothing.
-        let prompt = match &given {
-            Some(given) => Composed::given(&given.prompt),
-            None => Composed::given(&self.told(None).await?),
+        let prompt = match (&given, req.instructions) {
+            (Some(given), _) => Composed::given(&given.prompt),
+            (None, Some(LaunchInstructions::None)) => Composed::given(""),
+            (None, None) => Composed::given(&self.told(None).await?),
         };
         let prompt_file = self
             .deps
@@ -1286,11 +1295,12 @@ impl Agents {
             .mint(&agent)
             .await
             .map_err(|err| StartFailed::Refused(err.to_string()))?;
+        let (instructions, instructions_file) = prompt.handed(prompt_file);
         let request = LaunchRequest {
             cwd: cwd.clone(),
             theme,
-            instructions: Some(prompt.text),
-            instructions_file: Some(prompt_file),
+            instructions,
+            instructions_file,
             // Its first start: there is no prompt before it to differ from.
             instructions_changed: false,
             name: (!name.is_empty()).then_some(name),
@@ -1643,6 +1653,7 @@ pub(crate) mod tests {
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         }
     }
 
@@ -2255,6 +2266,48 @@ pub(crate) mod tests {
         assert_eq!(
             (launched.get("model"), launched.get("permissionMode")),
             (None, None)
+        );
+    }
+
+    fn uninstructed(key: &str) -> LaunchAgentRequest {
+        LaunchAgentRequest {
+            instructions: Some(LaunchInstructions::None),
+            ..request(key)
+        }
+    }
+
+    #[test]
+    fn starts_an_agent_asked_for_with_no_instructions_on_none_and_any_other_on_the_default() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            told: crate::layer::Told::new(|_| "the default".to_owned()),
+            ..Setup::default()
+        });
+        for asked in [uninstructed("k-1"), request("k-2")] {
+            runtime().block_on(f.launch(asked)).unwrap();
+        }
+        let started: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|l| (l.instructions.clone(), l.instructions_file.is_some()))
+            .collect();
+        assert_eq!(
+            started,
+            [(None, false), (Some("the default".to_owned()), true)]
+        );
+    }
+
+    #[test]
+    fn refuses_a_launch_key_repeated_with_other_instructions_and_replays_the_same_ones() {
+        let stub = StubHarness::new(pull());
+        let f = stubbed(&stub);
+        let first = runtime().block_on(f.launch(uninstructed("k-1"))).unwrap();
+        assert_eq!(
+            [uninstructed("k-1"), request("k-1")].map(|asked| runtime().block_on(f.launch(asked))),
+            [Ok(first), Err(AgentError::Idempotency("k-1".to_owned()))]
         );
     }
 

@@ -282,6 +282,9 @@ export type KeysProblem = z.infer<typeof KeysProblem>;
 export const Labels = z.record(z.string().regex(new RegExp("^[A-Za-z0-9\\._-]{1,64}$"), { message: "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'" }), z.string().regex(new RegExp("^[A-Za-z0-9\\._-]{1,64}$"), { message: "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'" }));
 export type Labels = z.infer<typeof Labels>;
 
+export const LaunchInstructions = z.enum(["none"]);
+export type LaunchInstructions = z.infer<typeof LaunchInstructions>;
+
 export const MailboxState = z.enum(["queued", "offered", "emitted", "seen", "queued_in_codex", "delivered", "undeliverable"]);
 export type MailboxState = z.infer<typeof MailboxState>;
 
@@ -747,7 +750,7 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, name: AgentName.optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, instructions: LaunchInstructions.optional(), model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });

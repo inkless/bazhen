@@ -145,6 +145,7 @@ fn fixture() -> Fixture {
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         }))
         .unwrap()
         .agent_id;

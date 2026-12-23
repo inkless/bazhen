@@ -149,6 +149,7 @@ fn fixture_launched(
             model: model.and_then(bazhen_protocol::names::ModelName::parse),
             permission_mode: mode,
             session: None,
+            instructions: None,
         }))
         .unwrap()
         .agent_id;
@@ -250,6 +251,7 @@ impl Fixture {
                 model: None,
                 permission_mode: None,
                 session: None,
+                instructions: None,
             }))
             .unwrap()
             .agent_id;
@@ -391,6 +393,7 @@ impl Fixture {
             model: None,
             permission_mode: None,
             session: None,
+            instructions: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })

@@ -77,10 +77,11 @@ pub(super) async fn admission(
 /// developer message makes one without a model call.
 fn binding(instructions: Option<&str>, served: bool) -> Value {
     let mut text = "This thread belongs to an agent that Bazhen runs.".to_owned();
-    if served {
-        text.push_str(SERVED);
-    }
     if let Some(instructions) = instructions {
+        // Said of the commands the instructions name, so a thread given none isn't told it.
+        if served {
+            text.push_str(SERVED);
+        }
         text.push_str("\n\n");
         text.push_str(instructions);
     }
@@ -102,11 +103,18 @@ fn developer(text: &str) -> Value {
 }
 
 /// What a resumed thread is given when its agent's instructions changed since its last start. The
-/// thread keeps the earlier ones, so these say that they replace them.
-fn superseding(instructions: &str) -> Value {
-    developer(&format!(
-        "Your instructions have changed. These replace the ones this thread was given earlier:\n\n{instructions}"
-    ))
+/// thread keeps the earlier ones, so these say that they replace them, or that none do.
+fn superseding(instructions: Option<&str>) -> Value {
+    let mut text = "Your instructions have changed. ".to_owned();
+    if let Some(instructions) = instructions {
+        text.push_str("These replace the ones this thread was given earlier:\n\n");
+        text.push_str(instructions);
+    } else {
+        text.push_str(
+            "The ones this thread was given earlier no longer apply, and none replace them.",
+        );
+    }
+    developer(&text)
 }
 
 /// Codex has no light or dark of its own: `tui.theme` picks only its syntax highlighting, and its
@@ -379,11 +387,8 @@ impl Starts {
                 "asked to resume thread {session}, the app-server resumed {thread}"
             )));
         }
-        if let (true, Some(instructions)) = (
-            request.instructions_changed,
-            request.instructions.as_deref(),
-        ) {
-            let items = [superseding(instructions)];
+        if request.instructions_changed {
+            let items = [superseding(request.instructions.as_deref())];
             channel
                 .request(
                     "thread/inject_items",

@@ -1,6 +1,6 @@
-//! What a launch names, on a real Claude Code: the model and permission mode reach the model's
-//! requests, and an agent started on a past session carries on its conversation from a copy,
-//! leaving the original as it was.
+//! What a launch names, on a real Claude Code: the model, the permission mode and whether it is told
+//! Bazhen's instructions reach the model's requests, and an agent started on a past session carries
+//! on its conversation from a copy, leaving the original as it was.
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{
@@ -92,6 +92,31 @@ fn claude_code_asks_for_the_model_its_launch_named_in_each_mode_it_takes() {
         "each agent started in its mode, `ask` as Claude Code's `default`, shows its model and \
          mode, and sends its turn on that model: {seen:?}"
     );
+}
+
+/// The line every agent launched in no role is told, unless its launch asks for no instructions.
+const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn claude_code_is_sent_bazhens_instructions_unless_its_launch_asks_for_none() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let mut told = Vec::new();
+        for fields in [
+            json!({ "idempotencyKey": "plain", "instructions": "none" }),
+            json!({ "idempotencyKey": "told" }),
+        ] {
+            let launched = daemon.launch_agent_with(fields)?;
+            daemon.agent_running(launched.agent_id.as_str())?;
+            let requests = turn(&daemon, &model, &launched, "Say hello.")?;
+            told.push(requests.iter().any(|r| r.contains(FLEET_LINE)));
+        }
+        Ok(told)
+    };
+    assert_eq!(daemon.explained(run()).unwrap(), [false, true]);
 }
 
 #[test]

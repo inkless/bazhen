@@ -26,6 +26,14 @@
       "type": "string",
       "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
     },
+    "instructions": {
+      "oneOf": [
+        {
+          "const": "none",
+          "type": "string"
+        }
+      ]
+    },
     "model": {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
       "type": "string",
