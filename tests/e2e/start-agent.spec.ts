@@ -102,6 +102,11 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
   await expect(lead).toBeEnabled();
 
+  await dialog.getByRole("button", { name: /^More/ }).click();
+  const permissions = dialog.getByRole("radiogroup", { name: "Permissions" });
+  await permissions.getByText("Plan only").click();
+  await expect(permissions.getByRole("radio", { name: "Plan only" })).toBeChecked();
+
   const name = uniqueName("wren");
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await page.keyboard.press("Enter");
@@ -109,7 +114,7 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await expect(page).not.toHaveURL(new RegExp(agentId));
   const started: unknown = await (await page.request.get("/v1/state")).json();
   expect(Reflect.get(Object(started), "agents")).toContainEqual(
-    expect.objectContaining({ name, project, cwd: folder, role: "worker" }),
+    expect.objectContaining({ name, project, cwd: folder, role: "worker", permissionMode: "plan" }),
   );
 });
 
@@ -143,15 +148,22 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
       .toBe(0);
   }
 
-  // The project list takes more than the role list can give, so the body scrolls, to Name and the
+  // What More unfolds is brought into view, whole.
+  await dialog.getByRole("button", { name: /^More/ }).click();
+  const permissions = dialog.getByRole("radiogroup", { name: "Permissions" });
+  await expect(permissions).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Fewer options" }).click();
+  await expect(permissions).toHaveCount(0);
+
+  // The project list takes more than the role list can give, so the body scrolls, to More and the
   // space under it.
   await page.setViewportSize({ width: 1280, height: 600 });
   await dialog.getByRole("button", { name: /^Project:/ }).click();
   await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeVisible();
   const end = await dialog.locator(".dialog-body").evaluate((body) => {
     body.scrollTop = body.scrollHeight;
-    const name = body.querySelector("form > label:last-of-type input");
-    const below = body.getBoundingClientRect().bottom - (name?.getBoundingClientRect().bottom ?? 0);
+    const last = body.querySelector(".start-agent-more button");
+    const below = body.getBoundingClientRect().bottom - (last?.getBoundingClientRect().bottom ?? 0);
     return { scrolled: body.scrollTop > 0, below: Math.round(below) };
   });
   expect(end).toEqual({ scrolled: true, below: 16 });
