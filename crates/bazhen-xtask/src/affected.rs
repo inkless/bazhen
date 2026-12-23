@@ -10,8 +10,9 @@
 //! the web clients or the design runs, of Rust, only the tests that read it: `READERS`, and
 //! those `WEB_READ_BY` names; and e2e. api runs too when it changes what `make dev` starts; the
 //! gallery job, which draws the clients' and the design's stories, runs for a change to them, or
-//! to the rail that runs them. A change to the browser suite, `tests/e2e`, runs e2e and the
-//! gallery, and of Rust only `READERS`.
+//! to a crate the rail and the cap that run them build on. A change to the browser suite,
+//! `tests/e2e`, runs e2e, the gallery too unless it is to a spec the gallery doesn't run, and of
+//! Rust only `READERS`.
 //! A crate's fuzz crate is built when a member its manifest names by path is one whose build
 //! changes. A script under `scripts/` runs only what `SCRIPTS` says reaches it, beside the jobs
 //! every pull request runs; one it doesn't place runs everything. A change to the Makefile runs
@@ -97,12 +98,13 @@ fn starts_dev_server(path: &str) -> bool {
 const VITE_CONFIG_IMPORTS: &str = "apps/web/src/dev/gallery.ts";
 
 /// What a script reaches beyond the jobs every pull request runs, `check` and falsify, and the
-/// readers of `READERS`: the crates whose tests run or read it, and whether e2e does, and with it
-/// the gallery, whose stories run in e2e's folder.
+/// readers of `READERS`: the crates whose tests run or read it, and whether e2e and the gallery,
+/// whose stories run in e2e's folder, do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Reach {
     pub(crate) crates: &'static [&'static str],
     pub(crate) e2e: bool,
+    pub(crate) gallery: bool,
 }
 
 /// Run only by what `check` runs: its vitest suites, its standards, lints and generated files,
@@ -110,22 +112,39 @@ pub(crate) struct Reach {
 const CHECK: Reach = Reach {
     crates: &[],
     e2e: false,
+    gallery: false,
 };
 /// Run or read by falsify's own tests, or imported by a script they read, as well as by `check`.
 const FALSIFY: Reach = Reach {
     crates: &["bazhen-falsify"],
     e2e: false,
+    gallery: false,
 };
 /// Imported by the browser suite, or of it.
 const E2E: Reach = Reach {
     crates: &[],
     e2e: true,
+    gallery: true,
+};
+/// A spec of the browser suite the gallery doesn't run.
+const E2E_SPEC: Reach = Reach {
+    crates: &[],
+    e2e: true,
+    gallery: false,
 };
 
 /// The browser suite, its gallery and their baselines: run by e2e and the gallery, and of Rust
 /// read only by `READERS`. Not of `WEB_PATHS`, as the scan for pins must read the suite's
 /// package, which pins Playwright. Kept so by `names_every_crate_source_that_reads_the_browser_suite`.
 const E2E_SUITE: &str = "tests/e2e/";
+
+/// Whether `path` is a spec of the browser suite but the gallery's, the one its config runs. Kept
+/// so by `keeps_every_file_the_gallery_loads_from_naming_another_spec`.
+fn spec_beside_the_gallery(path: &str) -> bool {
+    path.strip_prefix(E2E_SUITE).is_some_and(|name| {
+        !name.contains('/') && name.ends_with(".spec.ts") && name != "gallery.spec.ts"
+    })
+}
 
 /// `(path, reach)`: each script under `scripts/` that runs less than everything, by its path, or
 /// a folder's, ending `/`. One not here runs everything, as `xtask.sh` and `capped-runner.sh`
@@ -144,6 +163,7 @@ pub(crate) const SCRIPTS: [(&str, Reach); 32] = [
         Reach {
             crates: &["bazhen-tools"],
             e2e: false,
+            gallery: false,
         },
     ),
     ("scripts/falsify-read.ts", FALSIFY),
@@ -434,8 +454,10 @@ const API_ROOTS: [&str; 4] = [
     "bazhen-hook",
 ];
 /// What `make test-gallery` builds: the gallery rail, which CI's gallery job alone runs on a real
-/// docker.
-const GALLERY_ROOTS: [&str; 1] = ["bazhen-test-real"];
+/// docker, and the cap the rail and the renderer run under. The gallery runs for what these build
+/// on alone, not for `RUNS`: they run no daemon, and all the rail takes of xtask, the tools' pins,
+/// runs everything.
+const GALLERY_ROOTS: [&str; 2] = ["bazhen-capped", "bazhen-test-real"];
 /// What `make test-e2e` builds.
 const E2E_ROOTS: [&str; 5] = [
     "bazhen-daemon-bin",
@@ -747,6 +769,9 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
     if in_web(path) {
         return Place::Web;
     }
+    if spec_beside_the_gallery(path) {
+        return Place::Reaches(E2E_SPEC);
+    }
     if path.starts_with(E2E_SUITE) {
         return Place::Reaches(E2E);
     }
@@ -781,8 +806,8 @@ fn place<'g>(path: &str, graph: &'g Graph) -> Place<'g> {
 }
 
 /// `changed`, and every member whose build changes with one of them: through what it builds on,
-/// or a binary it runs.
-fn rebuilt(graph: &Graph, changed: &BTreeSet<&str>) -> BTreeSet<String> {
+/// or a binary `runs` says it runs.
+fn rebuilt(graph: &Graph, changed: &BTreeSet<&str>, runs: &[(&str, &str)]) -> BTreeSet<String> {
     let mut found: BTreeSet<String> = changed.iter().map(|s| (*s).to_owned()).collect();
     loop {
         let more: Vec<String> = graph
@@ -790,7 +815,7 @@ fn rebuilt(graph: &Graph, changed: &BTreeSet<&str>) -> BTreeSet<String> {
             .filter(|(name, _)| !found.contains(*name))
             .filter(|(name, member)| {
                 member.links.iter().any(|d| found.contains(d))
-                    || RUNS.iter().any(|(a, b)| a == name && found.contains(*b))
+                    || runs.iter().any(|(a, b)| a == name && found.contains(*b))
             })
             .map(|(name, _)| name.clone())
             .collect();
@@ -806,6 +831,7 @@ fn unmembered(graph: &Graph) -> Option<&'static str> {
     API_ROOTS
         .iter()
         .chain(&E2E_ROOTS)
+        .chain(&GALLERY_ROOTS)
         .chain(RUNS.iter().chain(&TESTED_WITH).flat_map(|(a, b)| [a, b]))
         .chain(READERS.iter().map(|r| &r.binary))
         .chain(WEB_READ_BY.iter().map(|(_, c)| c))
@@ -870,8 +896,8 @@ pub(crate) fn select(
             }
         }
     }
-    let e2e_script = reached.iter().any(|r| r.e2e);
-    let built = rebuilt(graph, &crates);
+    let built = rebuilt(graph, &crates, &RUNS);
+    let linked = rebuilt(graph, &crates, &[]);
     let mut rust = built.clone();
     rust.extend(
         graph
@@ -916,7 +942,7 @@ pub(crate) fn select(
         })
         .map(|(name, _)| name.clone())
         .collect();
-    let meets = |roots: &[&str]| roots.iter().any(|r| built.contains(*r));
+    let meets = |roots: &[&str], built: &BTreeSet<String>| roots.iter().any(|r| built.contains(*r));
     let why = if crates.is_empty() {
         "no crate changed".to_owned()
     } else {
@@ -927,9 +953,9 @@ pub(crate) fn select(
     };
     Selection {
         rust: Rust::Only(rust),
-        api: dev_server || meets(&API_ROOTS),
-        e2e: web || e2e_script || meets(&E2E_ROOTS),
-        gallery: web || e2e_script || meets(&GALLERY_ROOTS),
+        api: dev_server || meets(&API_ROOTS, &built),
+        e2e: web || reached.iter().any(|r| r.e2e) || meets(&E2E_ROOTS, &built),
+        gallery: web || reached.iter().any(|r| r.gallery) || meets(&GALLERY_ROOTS, &linked),
         gates: !crates.is_empty(),
         fuzz: Rust::Only(fuzz),
         why,
@@ -1352,7 +1378,7 @@ mod tests {
                 &readers[..],
             ),
             ("tests/e2e/package.json", &readers),
-            ("tests/e2e/terminal-layout.spec.ts", &with_census),
+            ("tests/e2e/gallery.spec.ts", &with_census),
             ("tests/e2e/gallery.config.ts", &with_census),
             ("tests/e2e/support/testkit.ts", &with_census),
         ] {
@@ -1550,6 +1576,76 @@ mod tests {
         // Control: what draws nothing of the client doesn't run it.
         for path in ["crates/bazhen-daemon/src/lib.rs", "docs/a.md"] {
             assert!(!on_pr(&[path]).gallery, "{path}");
+        }
+    }
+
+    #[test]
+    fn runs_e2e_and_no_gallery_for_a_browser_spec_but_the_gallerys_own() {
+        for (path, gallery) in [
+            ("tests/e2e/terminal-layout.spec.ts", false),
+            ("tests/e2e/gallery.spec.ts", true),
+            ("tests/e2e/gallery.config.ts", true),
+            ("tests/e2e/stories.ts", true),
+            ("tests/e2e/support/a.spec.ts", true),
+        ] {
+            let selection = on_pr(&[path]);
+            assert_eq!(
+                (selection.e2e, selection.gallery),
+                (true, gallery),
+                "{path}"
+            );
+        }
+        // Control: what draws the gallery does so beside another spec.
+        let beside = on_pr(&["tests/e2e/terminal-layout.spec.ts", "design/a.svg"]);
+        assert!(beside.gallery);
+    }
+
+    #[test]
+    fn keeps_every_file_the_gallery_loads_from_naming_another_spec() {
+        let files = tracked(&["tests/e2e"]);
+        let beside: Vec<&str> = files
+            .iter()
+            .filter(|f| spec_beside_the_gallery(f))
+            .filter_map(|f| f.strip_prefix(E2E_SUITE)?.strip_suffix(".ts"))
+            .collect();
+        assert!(beside.len() > 10, "{beside:?}");
+        let read = |file: &str| fs::read_to_string(root().join(file)).unwrap();
+        assert!(read("tests/e2e/gallery.config.ts").contains("testMatch: \"gallery.spec.ts\""));
+        let naming: Vec<&String> = files
+            .iter()
+            .filter(|f| is_typescript(f) && !spec_beside_the_gallery(f))
+            .filter(|f| {
+                let text = read(f);
+                beside.iter().any(|spec| text.contains(&format!("/{spec}")))
+            })
+            .collect();
+        assert_eq!(naming, [] as [&String; 0]);
+    }
+
+    #[test]
+    fn draws_the_gallery_for_the_crates_its_rail_and_its_cap_build_on_and_no_other() {
+        let (_, graph) = workspace();
+        let draws = |krate: &str| {
+            let changed = [format!("crates/{krate}/src/lib.rs")];
+            select("pull_request", &changed, &graph, None).gallery
+        };
+        for krate in [
+            "bazhen-test-real",
+            "bazhen-capped",
+            "bazhen-rails",
+            "bazhen-cgroup",
+            "bazhen-xtask",
+        ] {
+            assert!(draws(krate), "{krate}");
+        }
+        for krate in [
+            "bazhen",
+            "bazhen-daemon",
+            "bazhen-protocol",
+            "bazhen-store",
+            "bazhen-work",
+        ] {
+            assert!(!draws(krate), "{krate}");
         }
     }
 
@@ -3110,6 +3206,7 @@ mod tests {
         let tools = Reach {
             crates: &["bazhen-tools"],
             e2e: false,
+            gallery: false,
         };
         for (path, reach) in [
             ("scripts/falsify-read.ts", Some(FALSIFY)),
