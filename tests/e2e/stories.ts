@@ -7,8 +7,8 @@ const SOURCES = ["../../apps/web/src/", "../../packages/web-ui/src/"].map((dir) 
   fileURLToPath(new URL(dir, import.meta.url)),
 );
 
-/** Where the app's screens are, whose stories have no baselines (docs/standards/testing.md). */
-export const SCREENS = fileURLToPath(new URL("../../apps/web/src/screens/", import.meta.url));
+/** Where the shared components are, whose stories alone have baselines (docs/standards/ui.md). */
+export const COMPONENTS = fileURLToPath(new URL("../../packages/web-ui/src/", import.meta.url));
 
 /** As the gallery's own: `WithIcon` is `with-icon`. */
 const kebab = (name: string) =>

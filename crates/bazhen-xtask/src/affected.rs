@@ -456,7 +456,7 @@ const API_ROOTS: [&str; 4] = [
 /// What `make test-gallery` builds: the gallery rail, which CI's gallery job alone runs on a real
 /// docker, and the cap the rail and the renderer run under. The gallery runs for what these build
 /// on alone, not for `RUNS`: they run no daemon, and all the rail takes of xtask, the tools' pins,
-/// runs everything.
+/// runs everything. Kept so by `leaves_out_of_the_gallery_no_crate_its_rail_runs_but_xtask`.
 const GALLERY_ROOTS: [&str; 2] = ["bazhen-capped", "bazhen-test-real"];
 /// What `make test-e2e` builds.
 const E2E_ROOTS: [&str; 5] = [
@@ -712,7 +712,8 @@ pub(crate) struct Selection {
     pub(crate) api: bool,
     pub(crate) e2e: bool,
     /// Whether the gallery job, which draws the client's stories, runs: for the client and the
-    /// design, the rail that runs them, and for what runs everything.
+    /// design, the browser suite's files but its other specs, the crates the rail and the cap that
+    /// run it build on, and for what runs everything.
     pub(crate) gallery: bool,
     /// Whether the Rust gates (clippy, cargo-deny, the schema, the holder's mutants and the
     /// namespace tests) run: only for what they read, a crate or what runs everything.
@@ -1602,7 +1603,7 @@ mod tests {
 
     #[test]
     fn keeps_every_file_the_gallery_loads_from_naming_another_spec() {
-        let files = tracked(&["tests/e2e"]);
+        let files = tracked(&["tests/e2e", "apps", "packages"]);
         let beside: Vec<&str> = files
             .iter()
             .filter(|f| spec_beside_the_gallery(f))
@@ -1616,7 +1617,9 @@ mod tests {
             .filter(|f| is_typescript(f) && !spec_beside_the_gallery(f))
             .filter(|f| {
                 let text = read(f);
-                beside.iter().any(|spec| text.contains(&format!("/{spec}")))
+                text.lines()
+                    .filter(|l| !l.trim_start().starts_with("//"))
+                    .any(|l| beside.iter().any(|spec| l.contains(spec)))
             })
             .collect();
         assert_eq!(naming, [] as [&String; 0]);
@@ -1647,6 +1650,19 @@ mod tests {
         ] {
             assert!(!draws(krate), "{krate}");
         }
+    }
+
+    #[test]
+    fn leaves_out_of_the_gallery_no_crate_its_rail_runs_but_xtask() {
+        let (_, graph) = workspace();
+        let builds_on =
+            |root: &str, krate: &str| rebuilt(&graph, &BTreeSet::from([krate]), &[]).contains(root);
+        let drawn = |krate: &str| GALLERY_ROOTS.iter().any(|root| builds_on(root, krate));
+        let left_out: Vec<_> = RUNS.iter().filter(|(a, b)| drawn(a) && !drawn(b)).collect();
+        // A change to xtask runs everything, so the gallery with it.
+        assert_eq!(left_out, [&("bazhen-test-real", "bazhen-xtask")]);
+        let changed = ["crates/bazhen-xtask/src/pins.rs".to_owned()];
+        assert!(select("pull_request", &changed, &graph, None).gallery);
     }
 
     #[test]

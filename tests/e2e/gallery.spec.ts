@@ -5,7 +5,7 @@ import { AxeBuilder } from "@axe-core/playwright";
 import type { Browser, CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test } from "./page-base.ts";
 import { refuseOutsideRenderer } from "./renderer.ts";
-import { SCREENS, storyIdsInSource } from "./stories.ts";
+import { COMPONENTS, storyIdsInSource } from "./stories.ts";
 
 const SCHEMES = ["light", "dark"] as const;
 const SIZES = [
@@ -20,12 +20,20 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-
 
 /** Every story, read from the story files as this file loads, so each gets tests of its own. */
 const STORIES = storyIdsInSource();
-const SCREEN_STORIES = storyIdsInSource([SCREENS]);
-/** The stories with baselines: every one but a screen's. */
-const SHOT = STORIES.filter((id) => !SCREEN_STORIES.includes(id));
+const COMPONENT_STORIES = storyIdsInSource([COMPONENTS]);
 
-const shotName = (id: string, scheme: string, width: number) =>
-  `${id}--${scheme}-${String(width)}.png`;
+type Scheme = (typeof SCHEMES)[number];
+type Size = (typeof SIZES)[number];
+
+/**
+ * Whether a story has a baseline in one scheme at one size: a shared component's has one, in light
+ * at 1280px, where the window squeezes none of them.
+ */
+const pictured = (id: string, scheme: Scheme, size: Size) =>
+  COMPONENT_STORIES.includes(id) && scheme === "light" && size.width === 1280;
+
+const shotName = (id: string, scheme: Scheme, size: Size) =>
+  `${id}--${scheme}-${String(size.width)}.png`;
 
 /**
  * Stories shot again under forced colours with no motion, where the tones and the pulse are gone
@@ -90,49 +98,76 @@ const fails = (rule: { tags: string[]; impact?: string | null }) =>
   rule.impact === "serious" ||
   rule.impact === "critical";
 
-/** The test that `id` looks as its baseline in one scheme at one size. */
-function looksAsBaseline(id: string, scheme: string, size: (typeof SIZES)[number], at: string) {
-  test(`${id} looks as its baseline in ${at}`, { tag: "@renderer" }, async ({ page }) => {
-    refuseOutsideRenderer();
-    await page.clock.setFixedTime(SHOT_AT);
+/** What axe finds wrong on the page as it is, each as a soft failure of the test. */
+async function passesAxe(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const violations = results.violations.filter(fails).flatMap((rule) =>
+    rule.nodes.map((node) => {
+      const why = (node.failureSummary ?? "").replaceAll("\n", " ");
+      return `${rule.id} (${rule.impact ?? "no impact"}) at ${node.target.join(" ")}: ${why}`;
+    }),
+  );
+  // What axe couldn't decide, such as contrast over an image, doesn't fail: it is in the
+  // report for the review to read.
+  await test.info().attach("axe incomplete", {
+    body: JSON.stringify(results.incomplete, null, 2),
+    contentType: "application/json",
+  });
+  expect.soft(violations, "axe's violations").toEqual([]);
+  const ran = [...results.passes, ...results.inapplicable, ...results.incomplete];
+  expect
+    .soft(
+      [...ran, ...results.violations].some((rule) => rule.id === "target-size"),
+      "axe's target-size ran",
+    )
+    .toBe(true);
+}
+
+/**
+ * The one test of `id` in one scheme at one size, which opens it once for every check. Once the
+ * story has drawn each check is soft, so one that fails hides none after it. A story `drawn` gives
+ * up on, such as one still busy or missing a face, ends the test there, but for the page's errors.
+ */
+function holds(id: string, scheme: Scheme, size: Size): void {
+  const shot = pictured(id, scheme, size);
+  const at = `${scheme} at ${String(size.width)}px`;
+  const title = `${id} draws with no error${shot ? ", looks as its baseline" : ""} and passes axe in ${at}`;
+  test(title, { tag: shot ? ["@renderer"] : [] }, async ({ page }) => {
+    if (shot) {
+      refuseOutsideRenderer();
+      await page.clock.setFixedTime(SHOT_AT);
+    }
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    // No fade is sampled half-way: axe reads colours as they end.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize(size);
-    await drawn(page, id, scheme);
-    await expect(page).toHaveScreenshot(shotName(id, scheme, size.width), { fullPage: true });
+    try {
+      await drawn(page, id, scheme);
+      await expect.soft(page.locator(".gallery-failed"), "the story's failure").toHaveCount(0);
+      await expect
+        .soft(page.locator("html"), "the page's theme")
+        .toHaveAttribute("data-theme", scheme);
+      // Before axe, which adds its script to the page and opens a blank one over it.
+      if (shot) {
+        await expect
+          .soft(page, "the story's picture")
+          .toHaveScreenshot(shotName(id, scheme, size), { fullPage: true });
+      }
+      await passesAxe(page);
+    } finally {
+      expect.soft(errors, "the page's errors").toEqual([]);
+    }
   });
 }
 
 for (const id of STORIES) {
   for (const scheme of SCHEMES) {
-    for (const size of SIZES) {
-      const at = `${scheme} at ${String(size.width)}px`;
-      if (SHOT.includes(id)) looksAsBaseline(id, scheme, size, at);
-
-      test(`${id} passes axe in ${at}`, async ({ page }) => {
-        // No fade is sampled half-way: axe reads colours as they end.
-        await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.setViewportSize(size);
-        await drawn(page, id, scheme);
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-        const violations = results.violations.filter(fails).flatMap((rule) =>
-          rule.nodes.map((node) => {
-            const why = (node.failureSummary ?? "").replaceAll("\n", " ");
-            return `${rule.id} (${rule.impact ?? "no impact"}) at ${node.target.join(" ")}: ${why}`;
-          }),
-        );
-        // What axe couldn't decide, such as contrast over an image, doesn't fail: it is in the
-        // report for the review to read.
-        await test.info().attach("axe incomplete", {
-          body: JSON.stringify(results.incomplete, null, 2),
-          contentType: "application/json",
-        });
-        expect(violations).toEqual([]);
-        const ran = [...results.passes, ...results.inapplicable, ...results.incomplete];
-        expect(
-          [...ran, ...results.violations].some((rule) => rule.id === "target-size"),
-          "target-size ran",
-        ).toBe(true);
-      });
-    }
+    for (const size of SIZES) holds(id, scheme, size);
   }
 }
 
@@ -230,15 +265,15 @@ test("a screenshot test refuses to run where the renderer's marker is missing", 
 });
 
 test("the baselines are exactly the screenshots the stories make", () => {
-  // With no story named, redrawing would delete every baseline.
-  expect(SHOT).not.toEqual([]);
-  expect(FORCED_COLOURS.filter((id) => !SHOT.includes(id))).toEqual([]);
-  const named = new Set([
-    ...SHOT.flatMap((id) =>
-      SCHEMES.flatMap((scheme) => SIZES.map((size) => shotName(id, scheme, size.width))),
+  const shots = STORIES.flatMap((id) =>
+    SCHEMES.flatMap((scheme) =>
+      SIZES.filter((size) => pictured(id, scheme, size)).map((size) => shotName(id, scheme, size)),
     ),
-    ...FORCED_COLOURS.map(forcedShotName),
-  ]);
+  );
+  // With no story named, redrawing would delete every baseline.
+  expect(shots).not.toEqual([]);
+  expect(FORCED_COLOURS.filter((id) => !STORIES.includes(id))).toEqual([]);
+  const named = new Set([...shots, ...FORCED_COLOURS.map(forcedShotName)]);
   const held = existsSync(SNAPSHOTS) ? readdirSync(SNAPSHOTS) : [];
   const orphaned = held.filter((name) => !named.has(name)).toSorted();
   // Redrawing them drops the baselines of a story that's gone, so the copy brought back holds
@@ -252,32 +287,6 @@ test("the baselines are exactly the screenshots the stories make", () => {
     orphaned: redrawing ? [] : orphaned,
   }).toEqual({ missing: [], orphaned: [] });
 });
-
-// One test a story, as the screenshots and axe have: one test over every story outgrows its
-// time as stories are added. The list test above holds these to the sidebar's stories.
-for (const id of STORIES) {
-  test(`${id} draws in light and in dark, with no error`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
-    for (const scheme of SCHEMES) {
-      await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
-      await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
-        "data-story",
-        "ready",
-      );
-      await expect(page.locator(".gallery-failed"), `${id} in ${scheme}`).toHaveCount(0);
-      await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
-        "data-theme",
-        scheme,
-      );
-    }
-    expect(errors).toEqual([]);
-  });
-}
 
 test("a story that isn't there is refused in words", async ({ page }) => {
   await page.goto("/gallery.html?frame=no-such--story&scheme=light");

@@ -292,14 +292,18 @@ mod tests {
         (exit, text(out), text(err))
     }
 
-    /// The env block and the script of the step `step` of the job named `job` in ci.yml.
+    /// The env block and the script of the step `step` of the job that reports as `job` in ci.yml.
     fn ci_step(job: &str, step: &str) -> (Vec<String>, String) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
         let lines: Vec<&str> = ci.lines().collect();
         let indent = |line: &str| line.len() - line.trim_start().len();
-        let named = format!("name: {job}");
-        let at = lines.iter().position(|l| l.trim() == named).unwrap();
+        // A job with no name of its own reports as its key.
+        let named = [format!("    name: {job}"), format!("  {job}:")];
+        let at = lines
+            .iter()
+            .position(|l| named.iter().any(|n| n == l))
+            .unwrap();
         let named = format!("- name: {step}");
         let step = (at..lines.len())
             .find(|&i| lines[i].trim() == named)
@@ -387,15 +391,15 @@ mod tests {
         );
     }
 
-    // The required api check's verdict is xtask's: its step must hand it the jobs' results, and
-    // its make line must be the step's last, or a failed verdict wouldn't fail it.
-    #[test]
-    fn judges_the_api_check_with_xtask_as_ci_calls_it() {
-        let (env, script) = ci_step("api (ubuntu-24.04)", "The suites passed");
+    /// That `step` of the required check `job` leaves its verdict to xtask: it hands over the result
+    /// of the job `judged` and `select`'s `output`, and its make line is the step's last, or a
+    /// failed verdict wouldn't fail it.
+    fn judges_with_xtask(job: &str, step: &str, judged: &str, output: &str) {
+        let (env, script) = ci_step(job, step);
         for given in [
-            "RESULT: ${{ needs.api-suites.result }}",
+            &format!("RESULT: ${{{{ needs.{judged}.result }}}}"),
             "SELECT: ${{ needs.select.result }}",
-            "RUNS: ${{ needs.select.outputs.api }}",
+            &format!("RUNS: ${{{{ needs.select.outputs.{output} }}}}"),
         ] {
             assert!(env.iter().any(|l| l == given), "{given}: {env:?}");
         }
@@ -424,6 +428,21 @@ mod tests {
             assert_ne!(exit, Exit::Usage, "{called:?}: {err}");
             assert_eq!(exit == Exit::Done, expected, "{called:?}: {err}");
         }
+    }
+
+    #[test]
+    fn judges_the_api_check_with_xtask_as_ci_calls_it() {
+        judges_with_xtask(
+            "api (ubuntu-24.04)",
+            "The suites passed",
+            "api-suites",
+            "api",
+        );
+    }
+
+    #[test]
+    fn judges_the_gallery_check_with_xtask_as_ci_calls_it() {
+        judges_with_xtask("gallery", "The gallery passed", "gallery-run", "gallery");
     }
 
     /// A host with no cargo config, on which every command succeeds and prints nothing.

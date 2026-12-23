@@ -16,7 +16,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
 | A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
 | Every story passes axe's WCAG 2.2 AA rules, in both schemes at both widths                       | gallery (`tests/e2e/gallery.spec.ts`)                                           |
-| Every story but a screen's draws as its baseline, to the pixel, in both schemes at both widths   | gallery (`tests/e2e/gallery.spec.ts`)                                           |
+| Every `packages/web-ui` story draws as its baseline, to the pixel, in light at 1280 px           | gallery (`tests/e2e/gallery.spec.ts`)                                           |
 | Interactive targets are at least `--size-hit-min`                                                | review; axe's `target-size` (24 px) in the gallery                              |
 | Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element      | `make lint` (`bazhen/icon-only`), review for the rest                           |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                        | review                                                                          |
@@ -508,39 +508,44 @@ The index is for looking, not the reference: each story's _Open alone_ goes to i
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
 scheme. That page is what tests and screenshots read.
 
-`tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
-throws, and it covers every story file for the standards check's sibling-test rule. It needs no
-daemon. It runs in one renderer, not in e2e: the browser stage of `tests/real/Dockerfile`,
-a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing
-with libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
-refuses to run outside it. `make test-gallery` runs it there on any Docker host, building the
-renderer with docker where it isn't in it, and so does CI's gallery job, for a change to the clients
-or the design. `make gallery-baselines` redraws its baselines there and copies back only the spec's
-folder of snapshots, beside the run's report; on an Arm Mac, `ARGS='--platform linux/amd64'` draws
-them for the platform CI draws them on, too slowly to redraw them all under its 15 minute cap, so
-redraw only the changed stories there (`testing.md`).
+`tests/e2e/gallery.spec.ts` opens every story alone, once in each scheme at each width, 390×844 and
+1280×800, and makes every check of it on that one page: that it draws in its scheme, its picture
+where it has a baseline, axe, and that nothing threw or logged an error. Once the story has drawn, a
+check that fails hides none after it; one that never draws, or whose faces don't load, fails there,
+with the page's errors still reported. It covers every story file for the standards check's
+sibling-test rule. It needs no daemon. It runs in one renderer, not in e2e: the browser stage of
+`tests/real/Dockerfile`, a Chromium on the Debian of a node image pinned by digest
+(`tests/real/node-image`), drawing with libraries and fonts from a dated snapshot of the Debian
+archive. `tests/e2e/gallery.config.ts` refuses to run outside it. `make test-gallery` runs it there
+on any Docker host, building the renderer with docker where it isn't in it, and so does CI's gallery
+job, for a change to the clients, the design, the browser suite but its other specs, or a crate the
+rail builds on (`cargo xtask affected`). `make gallery-baselines` redraws its baselines there and
+copies back only the spec's folder of snapshots, beside the run's report; on an Arm Mac,
+`ARGS='--platform linux/amd64'` draws them for the platform CI draws them on, slowly, so redraw only
+the changed stories there (`testing.md`).
 
-It compares a full-page screenshot of every story but a screen's (one under `apps/web/src/screens/`,
-which has none: `testing.md`), in both schemes at 390×844 and 1280×800,
-with its baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any amount of
-colour (`maxDiffPixels` and `threshold` 0). Those tests are tagged `@renderer`, and refuse to run
-wherever the renderer's marker is missing. A story is shot once it is ready, nothing in it is
-`aria-busy` and every face the page asked for has loaded, with motion reduced and the place and
-device set (`tests/e2e/gallery.config.ts`) and the clock fixed (the spec). So a story that waits on
-something before it draws, as the terminal well waits on its faces, is `aria-busy` until then, and
-one that reaches its state through steps in between hides them with the story kit's boxes rather
-than letting them paint. Each story is a test of its own, named from the story files as the spec
-loads, and a test checks that list against the gallery's.
+It compares a full-page screenshot of every `packages/web-ui` story, in light at 1280×800, with its
+baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any amount of colour
+(`maxDiffPixels` and `threshold` 0). The lamp's states have one more, in forced colours. No
+`apps/web` story has a baseline, and none is drawn in dark or at 390 px, so a changed look that
+shows only there fails no check: the review looks at it. Those tests are tagged `@renderer`, and
+refuse to run wherever the renderer's marker is missing. A story is shot once it is ready, nothing
+in it is `aria-busy` and every face the page asked for has loaded, with motion reduced and the place
+and device set (`tests/e2e/gallery.config.ts`) and the clock fixed (the spec). So a story that waits
+on something before it draws, as the terminal well waits on its faces, is `aria-busy` until then,
+and one that reaches its state through steps in between hides them with the story kit's boxes rather
+than letting them paint. Each story has a test of its own in each scheme at each width, named from
+the story files as the spec loads, and a test checks that list against the gallery's.
 
 Axe checks every story, a screen's too, in both schemes at both widths with the `wcag2a`, `wcag2aa`,
 `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` rules, none disabled. A violation of a rule a
 WCAG tag names fails whatever its impact; one of a rule tagged `best-practice` alone fails only when
 serious or critical, since a story is a fragment of a page and the page-level ones, such as
-landmarks and regions, don't fit it. A test fails on a baseline no story makes, a screen's among
-them, or another story with none. What axe can't decide (`incomplete`, such as contrast over an
-image) doesn't fail: each test attaches it to the report for the review to read. A changed look is
-redrawn with `make gallery-baselines`, which drops the baselines of a story that's gone, and the
-review reads the images' diff.
+landmarks and regions, don't fit it. A test fails on a baseline no story makes, an `apps/web`
+story's among them, or a `packages/web-ui` story with none. What axe can't decide (`incomplete`,
+such as contrast over an image) doesn't fail: each test attaches it to the report for the review to
+read. A changed look is redrawn with `make gallery-baselines`, which drops the baselines of a story
+that's gone, and the review reads the images' diff.
 
 Every component `packages/web-ui/src/` exports needs a story whose default export, an object
 literal, names it as `component`, imported from that file. Components live in `.tsx` files, where
