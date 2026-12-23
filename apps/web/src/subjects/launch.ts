@@ -13,8 +13,11 @@ import { useStores } from "../store/hooks.ts";
 import { refusalOf } from "./refusal.ts";
 
 /** What the person chose for a new agent; what is left out is the daemon's to choose. */
-export type AgentLaunch = Pick<LaunchAgentRequest, "harness" | "cwd" | "name" | "project"> & {
-  /** The key of the role to start it in; left out for none. */
+export type AgentLaunch = Pick<
+  LaunchAgentRequest,
+  "harness" | "cwd" | "name" | "project" | "instructions"
+> & {
+  /** The key of the role to start it in, which gives its instructions; left out for none. */
   readonly role?: string;
 };
 

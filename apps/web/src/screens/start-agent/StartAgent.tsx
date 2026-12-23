@@ -1,4 +1,4 @@
-import type { HarnessId, NameOrNone, StartPhase } from "@bazhen/protocol/web";
+import type { HarnessId, NameOrNone, RoleDefinition, StartPhase } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
@@ -233,21 +233,30 @@ function useProjectChoice() {
 }
 
 /** The choice of no role, which no role's key can be. */
-const PLAIN = {
+const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs"> = {
   key: "",
   title: "Plain",
-  description: "No role. For a quick question or another repo.",
+  description: "No role, and no instructions from Bazhen. For a quick question or another repo.",
+  needs: [],
 };
 
 /** The role an agent of a project starts in unless the person picks another. */
 const PROJECT_ROLE = "worker";
 
-/** The role picked, or else the default: Plain for Solo, and Worker for a project. */
+/**
+ * The role picked, or else the default: Plain for Solo, and Worker for a project. Solo turns off a
+ * role that needs a project, as the daemon would start it all the same; picked before, it is the
+ * choice again once a project is.
+ */
 function useRoleChoice(isOpen: boolean, isSolo: boolean) {
   const read = useRoles(isOpen);
   const [picked, pick] = useState<string | null>(null);
-  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN];
-  const key = picked ?? (isSolo ? PLAIN.key : PROJECT_ROLE);
+  const roles = [...(read.status === "ready" ? read.roles : []), PLAIN].map((role) => ({
+    ...role,
+    isOff: isSolo && role.needs.includes("project"),
+  }));
+  const isPickedOff = roles.some((one) => one.isOff && one.key === picked);
+  const key = (isPickedOff ? null : picked) ?? (isSolo ? PLAIN.key : PROJECT_ROLE);
   const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
   return { roles, role, why, pick };
@@ -283,21 +292,34 @@ function useCheckedInView(key: string | undefined) {
 
 function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
   const list = useCheckedInView(role?.key);
+  const off = roles.filter(({ isOff }) => isOff).map(({ title }) => title);
   return (
     <>
-      <fieldset className="start-agent-roles start-agent-group" disabled={isDisabled}>
+      <fieldset
+        className="start-agent-roles start-agent-group"
+        disabled={isDisabled}
+        aria-describedby={off.length === 0 ? undefined : `${id}-off`}
+      >
         <legend>Role</legend>
+        {/* Focus passes over a radio that is off, so the group says why for whoever can't see it. */}
+        {off.length > 0 && (
+          <p id={`${id}-off`} hidden>
+            {`Needs a project: ${off.join(", ")}.`}
+          </p>
+        )}
         <div ref={list} className="start-agent-role-list">
-          {roles.map(({ key, title, description }) => (
+          {roles.map(({ key, title, description, isOff }) => (
             <label key={key} className="start-agent-role">
               <input
                 type="radio"
                 name={id}
                 value={key}
                 checked={key === role?.key}
+                disabled={isOff}
                 onChange={() => pick(key)}
               />
               <span className="start-agent-role-title">{title}</span>{" "}
+              {isOff ? <span className="start-agent-role-needs">Needs a project</span> : null}{" "}
               <span className="start-agent-role-description">{description}</span>
             </label>
           ))}
@@ -348,7 +370,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       harness,
       cwd,
       ...(project.project === undefined ? {} : { project: project.project }),
-      ...(role.key === PLAIN.key ? {} : { role: role.key }),
+      ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
     };
     if (name.trim() === "") {
       start(asked);

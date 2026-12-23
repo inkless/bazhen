@@ -39,19 +39,19 @@ function Page() {
 
 const noAnswer = () => refused("invalid_request", "");
 
-const roleOf = (key: string, title: string) => ({
+const roleOf = (key: string, title: string, needs: string[] = []) => ({
   key,
   title,
   description: `What a ${key} does.`,
   grants: [],
   singlePerTask: false,
   maxActiveTasks: null,
-  needs: [],
+  needs,
   prompt: "",
   source: "builtin",
 });
 const ROLES = {
-  roles: [roleOf("lead", "Lead"), roleOf("worker", "Worker")],
+  roles: [roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker")],
   problems: [],
   notices: [],
 };
@@ -179,6 +179,16 @@ async function choose(name: string) {
 
 const roles = () => [...document.querySelectorAll<HTMLInputElement>(".start-agent-role input")];
 const role = () => roles().find((input) => input.checked)?.value;
+/** The words of each role that is off for want of a project. */
+const needing = () =>
+  [...document.querySelectorAll(".start-agent-role:has(.start-agent-role-needs)")].map((row) =>
+    row.textContent?.replace(/\s+/g, " "),
+  );
+/** What the group of roles is described by. */
+const rolesNote = () => {
+  const id = document.querySelector(".start-agent-roles")?.getAttribute("aria-describedby");
+  return document.getElementById(id ?? "")?.textContent;
+};
 const pickRole = (key: string) =>
   act(() =>
     roles()
@@ -264,7 +274,7 @@ describe("StartAgent", () => {
     );
     await press("Start");
     expect(launches().map((l) => l.body)).toEqual([
-      { harness: "codex", cwd: "~/src/lark", project: { none: true } },
+      { harness: "codex", cwd: "~/src/lark", project: { none: true }, instructions: "none" },
     ]);
   });
 
@@ -434,7 +444,12 @@ describe("StartAgent", () => {
 
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
     const { resize, scrolled } = layRoles(150);
-    open(() => STARTED);
+    const anywhere = [roleOf("lead", "Lead"), roleOf("worker", "Worker")];
+    open(
+      () => STARTED,
+      noAnswer,
+      () => ({ ...ROLES, roles: anywhere }),
+    );
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const whole = scrolled();
     resize(100);
@@ -515,33 +530,38 @@ describe("StartAgent", () => {
   });
 
   it("says a start in a role was refused of the start, not of Directory", async () => {
-    open(() => refused("invalid_request", "no role is defined as lead"));
+    open(() => refused("invalid_request", "no role is defined as worker"));
     await press("Solo");
-    pickRole("lead");
+    pickRole("worker");
     type("Directory", "~/src/lark");
     await press("Start");
     expect([alerts(), wrong("Directory")]).toEqual([
-      ["no role is defined as lead"],
+      ["no role is defined as worker"],
       ["false", null],
     ]);
   });
 
-  it("offers every role to an agent of no project, and starts it in the one picked", async () => {
-    const { launches } = open(() => STARTED);
+  it("offers an agent of no project the roles that need none, and starts it in the one picked", async () => {
+    const some = [roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker", ["another"])];
+    const { launches } = open(
+      () => STARTED,
+      noAnswer,
+      () => ({ ...ROLES, roles: some }),
+    );
     await press("Solo");
     const offered = roles().map((input) => [input.value, input.disabled]);
-    pickRole("lead");
+    pickRole("worker");
     type("Directory", "~/src/lark");
     await press("Start");
     expect([offered, launches().map((l) => [l.path, l.body])]).toEqual([
       [
-        ["lead", false],
+        ["lead", true],
         ["worker", false],
         ["", false],
       ],
       [
         [
-          "/v1/roles/lead/agents",
+          "/v1/roles/worker/agents",
           { harness: "claude-code", cwd: "~/src/lark", project: { none: true } },
         ],
       ],
@@ -560,10 +580,42 @@ describe("StartAgent", () => {
     seen.push(role());
     await choose("Solo");
     seen.push(role());
-    pickRole("lead");
+    pickRole("worker");
     await choose("lark");
     seen.push(role());
-    expect(seen).toEqual(["", "worker", "", "lead"]);
+    expect(seen).toEqual(["", "worker", "", "worker"]);
+  });
+
+  it("leaves a picked role that needs a project for Solo, and says why it is off", async () => {
+    const { fake } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1]]]);
+    await choose("lark");
+    pickRole("lead");
+    const seen = [[role(), needing(), rolesNote()]];
+    await choose("Solo");
+    seen.push([role(), needing(), rolesNote()]);
+    await choose("lark");
+    seen.push([role(), needing(), rolesNote()]);
+    expect(seen).toEqual([
+      ["lead", [], undefined],
+      ["", ["Lead Needs a project What a lead does."], "Needs a project: Lead."],
+      ["lead", [], undefined],
+    ]);
+  });
+
+  it("starts a Plain agent on no instructions, in a project too", async () => {
+    const { fake, launches } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1, 2]]]);
+    await choose("lark");
+    pickRole("");
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect(launches().map((l) => [l.path, l.body])).toEqual([
+      [
+        "/v1/agents",
+        { harness: "claude-code", cwd: "~/src/lark", project: "lark", instructions: "none" },
+      ],
+    ]);
   });
 
   it("says why the roles can't be read, and still starts an agent of none", async () => {

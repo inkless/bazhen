@@ -10,21 +10,23 @@ export default {
   overlay: true,
 } satisfies StoryMeta;
 
-const role = (key: string, title: string, description: string) => ({
+const role = (key: string, title: string, description: string, needs: string[] = []) => ({
   key,
   title,
   description,
   grants: [],
   singlePerTask: false,
   maxActiveTasks: null,
-  needs: [],
+  needs,
   prompt: "",
   source: "builtin",
 });
 
 const ROLES = {
   roles: [
-    role("lead", "Lead", "Runs a body of work through other agents and delivers it whole."),
+    role("lead", "Lead", "Runs a body of work through other agents and delivers it whole.", [
+      "project",
+    ]),
     role("worker", "Worker", "Does one task within its brief, plan first, and reports when done."),
     role(
       "reviewer",
