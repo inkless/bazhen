@@ -38,4 +38,11 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "models"
+path = "fuzz_targets/models.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]

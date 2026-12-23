@@ -1,0 +1,1 @@
+{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"commands":[],"models":[{"value":"haiku","displayName":"Haiku"},{"value":"haiku","displayName":"again"},{"displayName":"no value"},{"value":"two words"}]}}}

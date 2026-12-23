@@ -48,6 +48,12 @@ pub(super) async fn list(run: &dyn RunPort) -> Result<Vec<Model>, LaunchError> {
         )
         .await
         .map_err(|err| failed(&err.message))?;
+    // What a run that failed printed may be only part of its answer.
+    match ran.code {
+        Some(0) => {}
+        Some(code) => return Err(failed(&format!("it exited with {code}"))),
+        None => return Err(failed("a signal ended it")),
+    }
     read(&ran.stdout).ok_or_else(|| failed("its answer can't be read"))
 }
 

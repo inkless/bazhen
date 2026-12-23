@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init"}
+{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"commands":[],"models":[{"value":"default","displayName":"Default","description":"Recommended"},{"value":"opus[1m]","displayName":"Opus","description":"Long sessions"},{"value":"haiku"}]}}}

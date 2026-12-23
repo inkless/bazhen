@@ -9,9 +9,11 @@ use bazhen_protocol::names::ModelName;
 pub(crate) const ASKED_WITHIN: Duration = Duration::from_secs(9);
 
 /// The most models a list gives.
-pub(crate) const MODELS_MAX: usize = 200;
-const NAME_MAX: usize = 100;
-const DESCRIPTION_MAX: usize = 500;
+pub const MODELS_MAX: usize = 200;
+/// The longest name one has there, in characters.
+pub const MODEL_NAME_MAX: usize = 100;
+/// The longest description one has there, in characters.
+pub const MODEL_DESCRIPTION_MAX: usize = 500;
 
 /// One model a launch may name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,10 +43,12 @@ pub(crate) fn listed<'a>(offered: impl IntoIterator<Item = Offered<'a>>) -> Vec<
         if models.len() == MODELS_MAX || models.iter().any(|m| m.id == id) {
             continue;
         }
-        let name = offer.name.and_then(|name| line(name, NAME_MAX));
+        let name = offer.name.and_then(|name| line(name, MODEL_NAME_MAX));
         models.push(Model {
             name: name.unwrap_or_else(|| id.as_str().to_owned()),
-            description: offer.description.and_then(|d| line(d, DESCRIPTION_MAX)),
+            description: offer
+                .description
+                .and_then(|d| line(d, MODEL_DESCRIPTION_MAX)),
             id,
         });
     }
@@ -93,7 +97,7 @@ mod tests {
 
     #[test]
     fn gives_a_name_and_description_on_one_bounded_line_and_an_id_for_a_blank_name() {
-        let long = "d".repeat(DESCRIPTION_MAX + 1);
+        let long = "d".repeat(MODEL_DESCRIPTION_MAX + 1);
         let models = listed([
             offer("a", " Opus\n\u{1b}[1m  5 ", &long),
             offer("b", " \n", "\t"),
@@ -103,7 +107,7 @@ mod tests {
                 .iter()
                 .map(|m| (m.name.as_str(), m.description.as_ref().map(String::len)))
                 .collect::<Vec<_>>(),
-            [("Opus [1m 5", Some(DESCRIPTION_MAX)), ("b", None)]
+            [("Opus [1m 5", Some(MODEL_DESCRIPTION_MAX)), ("b", None)]
         );
     }
 }

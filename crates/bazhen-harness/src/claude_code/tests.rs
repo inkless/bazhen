@@ -1396,6 +1396,26 @@ fn lists_the_models_its_cli_answers_with_but_its_default_running_no_hook_and_no_
 }
 
 #[test]
+fn lists_no_models_from_a_cli_that_answers_and_then_fails() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let why = |code| {
+        let mut cli = fed(Ok(
+            r#"{"type":"control_response","response":{"response":{"models":[{"value":"haiku"}]}}}"#,
+        ));
+        cli.answer.as_mut().unwrap().code = code;
+        ready(harness.models(None, &cli)).map_err(|err| err.to_string())
+    };
+    assert_eq!(
+        [why(Some(1)), why(None)],
+        [
+            Err("Claude Code didn't list its models: it exited with 1".to_owned()),
+            Err("Claude Code didn't list its models: a signal ended it".to_owned()),
+        ]
+    );
+    assert_eq!(why(Some(0)).unwrap().len(), 1);
+}
+
+#[test]
 fn lists_no_models_from_a_cli_that_fails_or_answers_without_them() {
     let harness = ClaudeCode::new(deps(&[], None));
     let why = |answer| {

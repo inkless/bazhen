@@ -26,7 +26,7 @@ pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
 };
 pub use launch::{Evidence, LaunchError, LaunchRequest, LaunchSpec, SessionRef};
-pub use models::Model;
+pub use models::{MODEL_DESCRIPTION_MAX, MODEL_NAME_MAX, MODELS_MAX, Model};
 pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
     Gate, HarnessActivity, Held, IngestContext, Ingested, Key, Keyed, LimitStop, Observed, Origin,
