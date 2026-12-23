@@ -92,7 +92,16 @@ describe("useShell", () => {
     act(() => fake.gone(1, "not_found"));
     expect(seen).toEqual([
       { status: "loading" },
-      { status: "error", error: expect.objectContaining({ code: null, retryable: false }) },
+      {
+        status: "error",
+        error: {
+          code: null,
+          message:
+            "This page can't read this shell; Bazhen may be another build. Reload. If this comes " +
+            "back, run bazhen stop, then bazhen start, on Bazhen's computer. Agents keep running.",
+          retryable: false,
+        },
+      },
       { status: "ready", data: null, stale: false },
     ]);
   });
