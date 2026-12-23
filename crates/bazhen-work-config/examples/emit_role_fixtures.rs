@@ -61,7 +61,7 @@ const KEYS_AND_SCALARS: &[(&str, &str, Class)] = &[
     ("a title alone", "title: Tester", Role),
     (
         "every key",
-        "title: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2",
+        "title: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]",
         Role,
     ),
     (
@@ -239,6 +239,29 @@ const GRANTS: &[(&str, &str, Class)] = &[
     ),
 ];
 
+const NEEDS: &[(&str, &str, Class)] = &[
+    ("needs a project", "title: T\nneeds: [project]", Role),
+    (
+        "a need named twice",
+        "title: T\nneeds: [project, project]",
+        Role,
+    ),
+    ("an empty needs list", "title: T\nneeds: []", Role),
+    ("needs not a list", "title: T\nneeds: project", Problem),
+    ("needs null", "title: T\nneeds: ~", Problem),
+    (
+        "a need of no known word",
+        "title: T\nneeds: [Project]",
+        Problem,
+    ),
+    ("a need of a number", "title: T\nneeds: [1]", Problem),
+    (
+        "a second need unknown",
+        "title: T\nneeds: [project, 'a b']",
+        Problem,
+    ),
+];
+
 fn grant_lengths() -> impl Iterator<Item = Case> {
     [("a grant of 33", 32, Problem), ("a grant of 32", 31, Role)]
         .into_iter()
@@ -304,6 +327,7 @@ fn front() -> impl Iterator<Item = Case> {
         .chain(max_active_tasks())
         .chain(fronts(GRANTS))
         .chain(grant_lengths())
+        .chain(fronts(NEEDS))
         .chain(fronts(KEYS_AND_SYNTAX))
 }
 

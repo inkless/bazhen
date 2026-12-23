@@ -144,6 +144,9 @@ pub(crate) fn list_roles(r: &RolesResponse) -> String {
             if let Some(most) = role.max_active_tasks {
                 parts.push(format!("at most {most} task(s) at once"));
             }
+            if !role.needs.is_empty() {
+                parts.push(format!("needs {}", role.needs.join(", ")));
+            }
             if !role.description.is_empty() {
                 parts.push(role.description.clone());
             }

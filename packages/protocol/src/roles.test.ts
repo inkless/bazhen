@@ -16,6 +16,7 @@ describe("role schemas", () => {
       grants: [],
       singlePerTask: false,
       maxActiveTasks: 0,
+      needs: [],
       prompt: "p",
       source: "builtin",
     };

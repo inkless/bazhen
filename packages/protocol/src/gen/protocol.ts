@@ -819,7 +819,7 @@ export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
 export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;
 
-export const RoleDefinition = z.object({ description: z.string(), grants: z.array(Role), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
+export const RoleDefinition = z.object({ description: z.string(), grants: z.array(Role), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
 export type RoleDefinition = z.infer<typeof RoleDefinition>;
 
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });

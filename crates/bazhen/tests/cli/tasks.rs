@@ -684,11 +684,12 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_
     let s = Scene::new()?;
     let worker = json!({
         "key": "worker", "title": "Worker", "description": "", "grants": [], "singlePerTask": false,
-        "maxActiveTasks": 1, "prompt": "p", "source": "builtin",
+        "maxActiveTasks": 1, "needs": [], "prompt": "p", "source": "builtin",
     });
     let lead = json!({
         "key": "lead", "title": "Lead", "description": "Runs the task.", "grants": ["delegate", "assign"],
-        "singlePerTask": true, "maxActiveTasks": null, "prompt": "p", "source": "builtin",
+        "singlePerTask": true, "maxActiveTasks": null, "needs": ["project"], "prompt": "p",
+        "source": "builtin",
     });
     s.daemon.answer::<roles::RolesResponse>(
         "GET /v1/roles",
@@ -702,7 +703,7 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_
     assert_eq!(
         ran.stdout,
         "worker  Worker  grants nothing  at most 1 task(s) at once\n\
-         lead  Lead  grants delegate, assign  one per task  Runs the task.\n\
+         lead  Lead  grants delegate, assign  one per task  needs project  Runs the task.\n\
          skipped /r/x.md: no prompt\n\
          note prompts/role.md: it leaves out {{prompt}}\n"
     );

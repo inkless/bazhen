@@ -31,6 +31,9 @@ pub struct RoleDefinition {
         schemars(with = "crate::schema::Required<u64>", range(min = 1))
     )]
     pub max_active_tasks: Option<u64>,
+    /// What an agent launched in it must be given, such as `project`, in words the role's file may
+    /// use. A client that doesn't know a word ignores it.
+    pub needs: Vec<String>,
     pub prompt: String,
     pub source: RoleSource,
 }
@@ -45,6 +48,7 @@ impl std::fmt::Debug for RoleDefinition {
             .field("grants", &self.grants)
             .field("single_per_task", &self.single_per_task)
             .field("max_active_tasks", &self.max_active_tasks)
+            .field("needs", &self.needs)
             .field("prompt", &self.prompt.len())
             .field("source", &self.source)
             .finish()
@@ -90,6 +94,7 @@ mod tests {
                 "grants": [],
                 "singlePerTask": true,
                 "maxActiveTasks": null,
+                "needs": [],
                 "prompt": "export TOKEN=s3cret",
                 "source": "user"
             }"#,

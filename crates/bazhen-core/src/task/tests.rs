@@ -25,6 +25,7 @@ fn definition(key: &str, grants: &[&str], single: bool, most: Option<u64>) -> Ro
         grants: grants.iter().map(|g| role(g)).collect(),
         single_per_task: single,
         max_active_tasks: most,
+        needs: Vec::new(),
         prompt: key.to_owned(),
         source: RoleSource::Builtin,
     }

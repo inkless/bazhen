@@ -133,7 +133,8 @@ fn keeps_a_role_file_s_last_good_copy_once_it_stops_parsing_or_resolving() {
             &[problem(
                 "roles/tester.md",
                 "line 3: its front matter has a key a role file doesn't take; it takes title, \
-                 description, grants, singlePerTask and maxActiveTasks; the copy read before stands"
+                 description, grants, singlePerTask, maxActiveTasks and needs; the copy read before \
+                 stands"
             )][..]
         )
     );
@@ -252,6 +253,10 @@ fn gives_a_holder_of_coordinator_the_lead_s_rules_and_words_without_defining_it(
     let old = role("coordinator");
     assert_eq!(now.book().get(&old), None);
     assert_eq!(now.book().rules(&old), now.book().rules(&role("lead")));
+    assert_eq!(
+        now.book().held(&old).map(|r| r.needs.as_slice()),
+        Some(&["project".to_owned()][..])
+    );
     assert_eq!(
         now.launch_prompt(Some(&old)),
         now.launch_prompt(Some(&role("lead")))
@@ -455,7 +460,7 @@ fn says_nothing_a_person_typed_in_a_role_or_prompt_file_to_agents_or_the_log() {
             .collect::<Vec<_>>(),
         [
             "roles/keyed.md: line 3: its front matter has a key a role file doesn't take; it \
-             takes title, description, grants, singlePerTask and maxActiveTasks",
+             takes title, description, grants, singlePerTask, maxActiveTasks and needs",
             "roles/named.md: line 3: front matter grants.0: a role is 1 to 32 lowercase letters, \
              digits or -, starting with a letter",
             "roles/quoted.md: line 3: its front matter isn't YAML",
@@ -706,4 +711,56 @@ fn refuses_an_agent_mail_prompt_without_the_sender_and_sends_with_bazhen_s_own()
             )][..]
         )
     );
+}
+
+/// What `roles/<key>.md` of front matter `front` needs, or the problem served for it.
+fn needs(front: &str) -> Result<Vec<String>, String> {
+    let text = format!("---\ntitle: T\n{front}\n---\nDo it.\n");
+    parse_role("tester", text.as_bytes(), RoleSource::User)
+        .map(|role| role.needs)
+        .map_err(|problem| problem.served)
+}
+
+#[test]
+fn reads_what_a_role_needs_and_names_where_a_need_it_doesnt_know_is() {
+    assert_eq!(needs("needs: [project]"), Ok(vec!["project".to_owned()]));
+    assert_eq!(
+        needs("needs: [project, project]"),
+        Ok(vec!["project".to_owned()])
+    );
+    assert_eq!(needs("needs: []"), Ok(vec![]));
+    assert_eq!(needs("grants: [worker]"), Ok(vec![]));
+    let refused = |problem: &str| Err(format!("line 3: front matter {problem}"));
+    assert_eq!(
+        [
+            needs("needs: [project, my-secret]"),
+            needs("needs: [1]"),
+            needs("needs: project"),
+        ],
+        [
+            refused("needs.1: a role can need only project"),
+            refused("needs.0: Invalid input: expected string, received number"),
+            refused("needs: Invalid input: expected array, received string"),
+        ]
+    );
+}
+
+#[test]
+fn ships_a_lead_that_needs_a_project_and_takes_a_persons_lead_at_its_own_word() {
+    let config = TempDir::new("needs");
+    let read = Config::new(Some(config.path().to_owned()));
+    let needing = |now: &Snapshot| -> Vec<String> {
+        let roles = now.book().roles().iter();
+        roles
+            .filter(|r| r.needs.iter().any(|n| n == "project"))
+            .map(|r| r.key.to_string())
+            .collect()
+    };
+    assert_eq!(needing(&read.current()), ["lead"]);
+    config.write("roles/lead.md", "---\ntitle: Lead\n---\nLead it.\n");
+    config.write(
+        "roles/planner.md",
+        "---\ntitle: Planner\nneeds: [project]\n---\nPlan it.\n",
+    );
+    assert_eq!(needing(&read.current()), ["planner"]);
 }

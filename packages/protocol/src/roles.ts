@@ -30,6 +30,8 @@ export const RoleDefinition = z.object({
   singlePerTask: z.boolean(),
   /** Null for no limit. */
   maxActiveTasks: z.int().positive().nullable(),
+  /** What an agent launched in it must be given, such as `project`; ignore a word not known. */
+  needs: z.array(z.string()),
   prompt: z.string(),
   source: RoleSource,
 });

@@ -10,6 +10,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": ["project"],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -20,6 +21,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -49,6 +51,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": ["project"],
           "prompt": "You lead.",
           "source": "builtin"
         },
@@ -59,6 +62,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -83,6 +87,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": ["project"],
           "prompt": "You lead.",
           "source": "user"
         },
@@ -93,6 +98,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "user"
         }
@@ -117,6 +123,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": 2,
+          "needs": ["project"],
           "prompt": "You lead.",
           "source": "user",
           "fieldFromANewerDaemon": {
@@ -130,6 +137,7 @@
           "grants": ["worker", "reviewer"],
           "singlePerTask": true,
           "maxActiveTasks": null,
+          "needs": [],
           "prompt": "You lead.",
           "source": "builtin",
           "fieldFromANewerDaemon": {

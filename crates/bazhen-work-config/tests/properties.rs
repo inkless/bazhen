@@ -80,6 +80,7 @@ fn role(key: &str, grants: Vec<Role>) -> RoleDefinition {
         grants,
         single_per_task: false,
         max_active_tasks: None,
+        needs: Vec::new(),
         prompt: format!("Be a {key}."),
         source: RoleSource::User,
     }

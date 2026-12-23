@@ -17,6 +17,7 @@ const role = (key: string, title: string, description: string) => ({
   grants: [],
   singlePerTask: false,
   maxActiveTasks: null,
+  needs: [],
   prompt: "",
   source: "builtin",
 });

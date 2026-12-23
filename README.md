@@ -461,10 +461,13 @@ once. `bazhen shells wait <shell> <state>|ended` waits on a shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
-only one (`singlePerTask`) and how many tasks an agent may hold in it at once
-(`maxActiveTasks`), and whose body is the role's prompt. A file
+only one (`singlePerTask`), how many tasks an agent may hold in it at once
+(`maxActiveTasks`) and what an agent in it needs (`needs`), and whose body is the role's prompt.
+`needs: [project]`, the one need there is, tells a client not to offer the role to an agent in no
+project; the daemon doesn't refuse such a launch. The built-in lead has it. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
-takes effect at its next use. A role can't grant itself, directly or through a role it grants, but
+takes effect at its next use. Nothing of the built-in carries over, so a `lead.md` of yours without
+`needs` needs no project. A role can't grant itself, directly or through a role it grants, but
 a file that replaces the built-in lead may grant lead, as the built-in does. A file that doesn't parse is reported and skipped, and the copy read
 before it changed, or the built-in, stands; `bazhen roles` lists both.
 

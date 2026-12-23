@@ -3,6 +3,7 @@ title: T
 grants: [worker, lead]
 singlePerTask: true
 maxActiveTasks: 0x10
+needs: [project]
 description: >
   folded
 ---
