@@ -140,9 +140,9 @@ to no total; CI's gallery job runs the same rail on the stage it builds. `ARGS='
 linux/amd64'` builds and runs it for that platform on an Arm Mac. `make test-real ARGS=gallery` runs
 them too; a run that doesn't name it doesn't, and e2e's config leaves the file out. The screenshot
 tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing. A story
-under `apps/web/src/screens/` has none and no baseline: until `apps/web` replaces `apps/poc` the
-screens change with almost every pull request, so axe and the test that each story draws with no
-error are what hold them. At the cut-over, screens get baselines. For any other story a
+under `apps/web/src/screens/` has none and no baseline: the screens change
+with almost every pull request, so axe and the test that each story draws with no error are what
+hold them. For any other story a
 baseline is compared to the pixel, by any amount of colour, and a missing one fails rather than
 being written. The rail brings the run's report back beside the spec, into a `gallery-report` folder
 git ignores. `make gallery-baselines` has them write every baseline afresh, and once they pass the
@@ -202,11 +202,10 @@ suite holds the daemon to its behaviour whatever language either is written in.
 ## Falsification
 
 Every new test must be shown to fail without the code it covers. A gallery story is the exception,
-with the tests `tests/e2e/gallery.spec.ts` makes of every story: until `apps/web` replaces
-`apps/poc`, a new or changed story needs no control, by hand or as a `Control:` line. Falsify asks
+with the tests `tests/e2e/gallery.spec.ts` makes of every story: a new or changed story needs no control, by hand or as a `Control:` line. Falsify asks
 for none, as it reads tests only from `*.test.ts` files. The behaviour tests written out in that
 spec, such as a menu's arrow keys, still get a control by hand, and unit and logic tests are judged
-as below, a screen's among them. The exception ends at the cut-over, when screens get baselines.
+as below, a screen's among them.
 
 - **Revert check.** CI runs it on every pull request, and you run `make test-real ARGS=falsify`
   before pushing. It takes the branch's new tests and runs them against the source as it was at the

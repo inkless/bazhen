@@ -22,8 +22,8 @@ const SURFACES = [
   "color-surface-rail",
 ];
 
-// Every foreground the screens draw over every background it is drawn on (app.css, ui.css, and
-// a component's own sheet, such as apps/poc/src/app-keys/ShortcutList.css).
+// Every foreground the screens draw over every background it is drawn on, in ui.css and each
+// screen's and component's own sheet.
 const TEXT_ON = {
   "color-text": SURFACES,
   "color-text-muted": SURFACES,

@@ -82,8 +82,8 @@ const SIBLING_TESTS = [".test.ts", ".test.tsx", ".medium.test.ts", ".medium.test
 /** The web's stories are covered by the gallery's smoke test, which opens every one of them. */
 const STORIES_TEST = "tests/e2e/gallery.spec.ts";
 
-/** Where the gallery finds story files: the web apps' source and the design system's. */
-const STORY_DIRS = ["apps/web/src/", "apps/poc/src/", "packages/web-ui/src/"];
+/** Where the gallery finds story files: the web app's source and the design system's. */
+const STORY_DIRS = ["apps/web/src/", "packages/web-ui/src/"];
 
 /** The test that covers a source file from elsewhere than beside it, if one does. */
 export const coveringTest = (
@@ -212,7 +212,7 @@ function offTokenLiteral(literal: string, tokens: Set<string>): boolean {
 }
 
 /**
- * Lines of a file in apps/poc that go around the semantic tokens: a hex colour (`%23` in a data
+ * Lines of a web file that go around the semantic tokens: a hex colour (`%23` in a data
  * URI too), a colour function, a named colour, a system colour outside forced colours, or a
  * `var()` naming anything but one of `tokens`. CSS is read declaration by declaration; scripts and
  * markup by their string literals and attribute values, so prose and comments don't count.
@@ -237,10 +237,10 @@ export function offTokenLines(
   );
 }
 
-/** A terminal set's scope, which `TerminalView` puts on its host. */
+/** A terminal set's scope, which a terminal's view puts on its host. */
 const TERMINAL_SCOPE = /\[data-terminal(?![\w-])|\.terminal-host(?![\w-])/;
 /** The terminals' own code, which draws in whichever set it is given. */
-const TERMINAL_DIRS = ["apps/poc/src/terminal/", "apps/web/src/terminal/"];
+const TERMINAL_DIR = "apps/web/src/terminal/";
 
 /** The tokens a stylesheet declares only in a terminal set's scope, `[data-terminal="…"]`. */
 export function terminalTokens(css: string): Set<string> {
@@ -281,11 +281,11 @@ export function terminalTokenStrays(
 }
 
 /**
- * The web's stylesheets, scripts and markup, its apps' and its design system's, its tests and its
+ * The web's stylesheets, scripts and markup, its app's and its design system's, its tests and its
  * builds left out.
  */
 const webFiles = () =>
-  [...filesUnder("apps/poc"), ...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
+  [...filesUnder("apps/web"), ...filesUnder("packages/web-ui")]
     .filter((f) => !/\/(node_modules|dist|dist-gallery|dist-types)\//.test(f))
     .filter((f) => /\.(css|tsx?|html|svg)$/.test(f) && !/\.test\.tsx?$/.test(f));
 
@@ -309,7 +309,7 @@ function checkWebTokens(): void {
           "defines, adding it to design/tokens/ if none fits (docs/standards/ui.md).",
       );
     }
-    if (TERMINAL_DIRS.some((dir) => file.startsWith(dir))) continue;
+    if (file.startsWith(TERMINAL_DIR)) continue;
     for (const { line, text } of terminalTokenStrays(source, kind, terminal)) {
       failures.push(
         `${file}:${line}: \`${text}\` names a terminal colour outside the terminal, where no ` +
@@ -350,17 +350,6 @@ export function sizeClasses(css: string): Map<string, number> {
   );
 }
 
-/**
- * Width queries that break where no size class does, by the files that write them: the dock
- * beside the TUI from 70rem, kept until the new app's agent screen decides where its dock goes.
- * It is written in app.css and again in shells/layout.ts, whose matchMedia follows it.
- */
-const BREAKPOINT_EXCEPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  ["apps/poc/src/app.css", "apps/poc/src/shells/layout.ts"].map((file) => [
-    file,
-    new Set(["(min-width: 70rem)"]),
-  ]),
-);
 /** A parenthesised group holding no quote, and at most one level of parentheses, as `calc(…)`. */
 const GROUP = /\((?:[^()"'`]|\([^()"'`]*\))*\)/g;
 /** A group comparing the viewport's width, in either syntax. */
@@ -377,13 +366,12 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*|\{\/\*)/;
  * wherever they are written: in a stylesheet's `@media`, or in a script's or markup's string,
  * however the strings around it are quoted. A feature is read by its shape, outside comments. A
  * query can't read a custom property, so its width is a number, and this holds the number to the
- * size classes (docs/standards/ui.md). `exceptions` are features the file may keep as written.
+ * size classes (docs/standards/ui.md).
  */
 export function offClassBreakpoints(
   source: string,
   kind: "css" | "script",
   classes: ReadonlySet<number>,
-  exceptions: ReadonlySet<string> = new Set(),
 ): { line: number; text: string }[] {
   const text =
     kind === "css"
@@ -411,7 +399,6 @@ export function offClassBreakpoints(
       ({ text: feature }) =>
         COMPARES_WIDTH.test(feature) &&
         (LENGTH.test(feature) || UNREADABLE.test(feature)) &&
-        !exceptions.has(feature) &&
         !atClass(feature),
     );
 }
@@ -425,8 +412,7 @@ function checkBreakpoints(): void {
   for (const file of webFiles()) {
     const source = readFileSync(join(root, file), "utf8");
     const kind = file.endsWith(".css") ? "css" : "script";
-    const kept = BREAKPOINT_EXCEPTIONS.get(file);
-    for (const { line, text } of offClassBreakpoints(source, kind, widths, kept)) {
+    for (const { line, text } of offClassBreakpoints(source, kind, widths)) {
       failures.push(
         `${file}:${line}: \`${text}\` breaks at no size class; a width query breaks at one of ` +
           `${named}, in px (docs/standards/ui.md).`,

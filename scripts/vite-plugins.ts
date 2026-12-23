@@ -1,5 +1,4 @@
-// The web dev servers' own plugins, which each web app's `vite.config.ts` puts in front of its page:
-// the proof of concept's and the new app's run side by side, so each takes its own port and name.
+// The web dev server's own plugins, which `apps/web/vite.config.ts` puts in front of its page.
 
 import { protocolId } from "@bazhen/protocol/id";
 import type { Plugin, ViteDevServer } from "vite";

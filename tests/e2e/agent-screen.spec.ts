@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { appPage, expect, screen, test } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
-// The new app's page of an agent, end to end: the page, the daemon and a holder. The agent's
+// The web app's page of an agent, end to end: the page, the daemon and a holder. The agent's
 // program is the key probe, which logs exactly the bytes it receives.
 
 /** A line that ends at a shell's prompt: xterm pads the rest of the row with blanks. */

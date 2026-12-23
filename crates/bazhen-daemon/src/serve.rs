@@ -107,13 +107,13 @@ pub(crate) struct Startup {
     pub(crate) layers: &'static [Layer],
 }
 
-/// Who may reach the daemon and act on it: its own address, the dev servers the config names, and
+/// Who may reach the daemon and act on it: its own address, the dev server the config names, and
 /// the external origins the user configured.
 fn gate(startup: &Startup) -> Gate {
     Gate {
         allow: guard::allowlists(
             startup.port,
-            &startup.settings.config.dev_servers(),
+            startup.settings.config.web_port.as_slice(),
             &startup.external_origins,
         ),
         pairing_required: startup.pairing_required,
@@ -1103,12 +1103,8 @@ mod tests {
     }
 
     #[test]
-    fn lets_the_pages_of_the_dev_servers_the_config_names_act_and_no_others() {
-        let env = |name: &str| match name {
-            "BAZHEN_WEB_PORT" => Some("7901".to_owned()),
-            "BAZHEN_POC_PORT" => Some("7903".to_owned()),
-            _ => None,
-        };
+    fn lets_the_pages_of_the_dev_server_the_config_names_act_and_no_others() {
+        let env = |name: &str| (name == "BAZHEN_WEB_PORT").then(|| "7901".to_owned());
         let mut configured = startup(Path::new("/nowhere"));
         configured.port = 7900;
         configured.settings.config =
@@ -1127,7 +1123,7 @@ mod tests {
             [
                 acting("http://127.0.0.1:7900"),
                 acting("http://127.0.0.1:7901"),
-                acting("http://localhost:7903"),
+                acting("http://localhost:7901"),
                 acting("http://127.0.0.1:7902"),
             ],
             [None, None, None, Some(guard::Refusal::OriginNotAllowed)]

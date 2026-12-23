@@ -507,7 +507,7 @@ text = "a.ts:5: `oxlint-disable` switches a check off. Fix the code the check re
 name = "flags a directive in an inline script of an html page"
 from = "scripts/check-standards.test.ts › flags a directive in an inline script of an html page"
 [case.files]
-"apps/poc/index.html" = '''
+"apps/web/index.html" = '''
 <script>
   const a = 1;
 // @ts-ignore
@@ -516,9 +516,9 @@ const b = 2;
 '''
 [[case.finding]]
 rule = "suppressions.switched-off"
-file = "apps/poc/index.html"
+file = "apps/web/index.html"
 line = 3
-text = "apps/poc/index.html:3: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
+text = "apps/web/index.html:3: `@ts-ignore` switches a check off. Fix the code the check reports; if the check is wrong, change the check and say why in the commit."
 
 [[case]]
 name = "Control: leaves code and prose that only mention suppressions alone (1 of 10)"

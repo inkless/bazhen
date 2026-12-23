@@ -5,7 +5,7 @@ import { workDir } from "./env.ts";
 import { appPage, expect, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
-// The new app's dialog that starts an agent, end to end: the page, the daemon and a holder.
+// The web app's dialog that starts an agent, end to end: the page, the daemon and a holder.
 
 /** Posts to the daemon with the page's Origin, which a paired browser's action needs. */
 async function post(page: Page, path: string, body: object): Promise<object> {

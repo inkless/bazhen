@@ -25,21 +25,14 @@ const query: PageQuery = {
 
 /**
  * Dev only (`/gallery.html` on the Vite dev server or `make gallery-preview`): every story, from
- * the app's, the design system's and the proof of concept's `*.stories.tsx`, or one alone with
- * the page pinned to its scheme as the app pins a device's.
+ * the app's and the design system's `*.stories.tsx`, or one alone with the page pinned to its scheme as the app pins a device's.
  */
 function page(): ReactNode {
   let stories: Story[];
   try {
     stories = storyIndex(
       import.meta.glob(
-        [
-          "../**/*.stories.tsx",
-          "../../../../packages/web-ui/src/**/*.stories.tsx",
-          // The proof of concept's stories draw its own components, so they stay beside them, and
-          // this entry goes when apps/poc is deleted (docs/app-architecture.md §10, step 5).
-          "../../../poc/src/**/*.stories.tsx",
-        ],
+        ["../**/*.stories.tsx", "../../../../packages/web-ui/src/**/*.stories.tsx"],
         { eager: true },
       ),
     );

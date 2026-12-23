@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { config, DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE } from "./lint-config.ts";
+import { config, DEVICE_STORAGE } from "./lint-config.ts";
 
 const overrideFor = (glob: string) => {
   const found = config.overrides.find((o) => o.files[0] === glob);
@@ -27,14 +27,10 @@ describe("generated oxlint config", () => {
     const protocol = banned("packages/protocol/**/*.ts");
     expect([
       protocol.filter((group) => /^@bazhen\/[^/*]+$/.test(group)),
-      protocol.filter((group) => /poc|web/.test(group)),
+      protocol.filter((group) => /web/.test(group)),
     ]).toEqual([
-      ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
+      ["@bazhen/web", "@bazhen/web-ui"],
       [
-        "@bazhen/poc",
-        "@bazhen/poc/**",
-        "**/apps/poc/**",
-        "**/poc/src/**",
         "@bazhen/web",
         "@bazhen/web/**",
         "**/apps/web/**",
@@ -47,9 +43,9 @@ describe("generated oxlint config", () => {
     ]);
   });
 
-  it("lets apps/poc take React Aria only through the wrappers in packages/web-ui", () => {
+  it("lets apps/web take React Aria only through the wrappers in packages/web-ui", () => {
     expect([
-      banned("apps/poc/**/*.ts").includes("react-aria-components"),
+      banned("apps/web/**/*.ts").includes("react-aria-components"),
       banned("packages/web-ui/**/*.ts").includes("react-aria-components"),
       banned("packages/web-ui/**/*.ts").includes("**/packages/protocol/**"),
     ]).toEqual([true, false, true]);
@@ -57,14 +53,14 @@ describe("generated oxlint config", () => {
 
   it("keeps packages/web-ui from importing the web app, by name or by path", () => {
     expect([
-      banned("packages/web-ui/**/*.ts").includes("@bazhen/poc"),
-      banned("packages/web-ui/**/*.ts").includes("**/apps/poc/**"),
+      banned("packages/web-ui/**/*.ts").includes("@bazhen/web"),
+      banned("packages/web-ui/**/*.ts").includes("**/apps/web/**"),
     ]).toEqual([true, true]);
   });
 
   it("lets only the toast's two modules in packages/web-ui take React Stately", () => {
     expect([
-      takesState("apps/poc/**/*.ts"),
+      takesState("apps/web/**/*.ts"),
       takesState("packages/web-ui/**/*.ts"),
       takesState("packages/web-ui/src/toasts.ts"),
       takesState("packages/web-ui/src/Toast.tsx"),
@@ -91,18 +87,17 @@ describe("the guards' exemptions", () => {
 });
 
 describe("the web app's storage ban", () => {
-  it("covers the app's and the design system's source, and lifts only for each app's one storage module", () => {
+  it("covers the app's and the design system's source, and lifts only for the app's one storage module", () => {
     const banning = config.overrides.filter((o) => Array.isArray(o.rules["no-restricted-globals"]));
     const lifting = config.overrides.filter((o) => o.rules["no-restricted-properties"] === "off");
     expect([banning.flatMap((o) => o.files), lifting.flatMap((o) => o.files)]).toEqual([
       [
-        "apps/poc/src/**",
         "apps/web/src/**",
         "apps/web/src/shell/**",
         "apps/web/src/host/**",
         "packages/web-ui/src/**",
       ],
-      [DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE],
+      [DEVICE_STORAGE],
     ]);
   });
 });
@@ -114,8 +109,6 @@ describe("the web app's icon rule", () => {
   it("is on for the app's and the design system's ts and tsx, and off for Icon alone", () => {
     expect([overridesWith("error"), overridesWith("off")]).toEqual([
       [
-        "apps/poc/src/**/*.ts",
-        "apps/poc/src/**/*.tsx",
         "apps/web/src/**/*.ts",
         "apps/web/src/**/*.tsx",
         "packages/web-ui/src/**/*.ts",

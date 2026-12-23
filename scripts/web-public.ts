@@ -1,9 +1,8 @@
 import { fileURLToPath } from "node:url";
 
 /**
- * The folder each web app's build ships as it is, from the repository's root: the app icon, the
- * web manifest and the fonts' licences. The new app owns it, and the proof of concept serves it
- * too.
+ * The folder the web app's build ships as it is, from the repository's root: the app icon, the
+ * web manifest and the fonts' licences.
  */
 export const WEB_PUBLIC = "apps/web/public";
 

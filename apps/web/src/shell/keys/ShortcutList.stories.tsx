@@ -3,8 +3,6 @@ import { useState } from "react";
 import { AppKeysProvider } from "./AppKeys.tsx";
 import { ShortcutList, type ShortcutListProps } from "./ShortcutList.tsx";
 
-// Named apart from the proof of concept's list, whose stories the gallery shows beside these
-// until apps/poc is deleted.
 export default {
   title: "AppShortcutList",
   component: ShortcutList,

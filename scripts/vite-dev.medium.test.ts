@@ -1,6 +1,5 @@
-// Each web dev server as make runs it, its own config and plugins included, in front of a stub
-// daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket. The proof of
-// concept's and the new app's share their plugins, and each is held to all of it.
+// The web dev server as make runs it, its own config and plugins included, in front of a stub
+// daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket.
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
@@ -10,14 +9,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-type Vite = typeof import("../apps/poc/node_modules/vite/dist/node/index.js");
+type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
-type Plugin = import("../apps/poc/node_modules/vite/dist/node/index.js").Plugin;
+type Plugin = import("../apps/web/node_modules/vite/dist/node/index.js").Plugin;
 
-/** Each web app's dev server, by its folder, with the variable its config reads its port from. */
+/** The web app's folder, and the variable its config reads its dev server's port from. */
 const APPS = [
   { server: "the web dev server", app: "web", portVariable: "BAZHEN_WEB_PORT" },
-  { server: "the proof of concept's dev server", app: "poc", portVariable: "BAZHEN_POC_PORT" },
 ] as const;
 const LAN = "192.168.1.20";
 const STOP_MS = 5000;
@@ -209,7 +207,7 @@ const startedApps = () =>
 const trustedPorts = () =>
   [...recipe("daemon-dev").matchAll(/BAZHEN_\w+_PORT:-(\d+)/g)].map((m) => Number(m[1]));
 
-/** The port `app`'s dev server listens on with neither variable set. */
+/** The port `app`'s dev server listens on with its variable unset. */
 async function defaultPort(app: string): Promise<number> {
   const before = setEnv(Object.fromEntries(APPS.map((a) => [a.portVariable, undefined])));
   try {
@@ -225,12 +223,11 @@ async function defaultPort(app: string): Promise<number> {
 
 describe("make dev with no variables set", () => {
   it("starts the one app whose port its daemon trusts", async () => {
-    const ports = { web: await defaultPort("web"), poc: await defaultPort("poc") };
-    expect({ started: startedApps(), trusted: trustedPorts(), ports }).toEqual({
-      started: ["web"],
-      trusted: [ports.web],
-      ports: { web: 7901, poc: 7903 },
-    });
+    expect({
+      started: startedApps(),
+      trusted: trustedPorts(),
+      port: await defaultPort("web"),
+    }).toEqual({ started: ["web"], trusted: [7901], port: 7901 });
   });
 });
 

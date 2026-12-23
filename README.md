@@ -72,7 +72,6 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 - `crates/bazhen-pid` — a process's session, group and socket peer as the kernel answers them,
   never taking the 0 it gives for one outside this PID namespace for a pid (Rust)
 - `apps/web` — the web client the daemon serves, React + Vite, drawn with the design system's widgets
-- `apps/poc` — its proof of concept, run only by its dev server (`make web-dev`), until it is deleted
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
 - `packages/web-ui` — the design system: tokens, stylesheets, and the widgets that wrap React Aria
   Components (`docs/standards/ui.md`)
@@ -300,14 +299,10 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
 `BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
 (`~/.local/share/bazhen/notebook`). `BAZHEN_PORT` overrides the daemon's port.
-`BAZHEN_WEB_PORT` and `BAZHEN_POC_PORT` name the web dev servers' ports, whose pages may act: the
-daemon admits their loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only
-when set, and never as a Host. `make dev` and `make daemon-dev` set `BAZHEN_WEB_PORT` to 7901,
-where `make web-app-dev` serves the new app (`apps/web`). Nothing sets `BAZHEN_POC_PORT`: to work on
-the proof of concept (`apps/poc`), run `BAZHEN_POC_PORT=7903 make daemon-dev` and `make web-dev`
-beside it. `BAZHEN_POC_PORT` goes when the proof of concept is deleted. The daemon refuses to start
-when a dev server's port is its own or the other's. `BAZHEN_APP_PORT`, which named the new app's
-port, is gone: plain `make daemon-dev` admits the new app's pages.
+`BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
+loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and
+never as a Host. `make dev` and `make daemon-dev` set it to 7901, where `make web-app-dev` serves
+`apps/web`. The daemon refuses to start when it is its own port.
 `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
 the one your settings pick, unless its launch names one (`--permission-mode`, or More… in the web
 form).

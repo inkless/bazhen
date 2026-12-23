@@ -4,9 +4,7 @@ How Bazhen's app is built: where it runs, its layers, how it holds the daemon's 
 differs between a browser tab and the desktop app, and the rules that keep it that way. The look
 and the widgets are `docs/standards/ui.md`.
 
-**This is the target design, and most of it isn't built.** Today's web client is a proof of
-concept, in `apps/poc`; the app described here is written fresh beside it (§10), and where this
-says `apps/web` it means the new app. `apps/web` holds its folder rules (§9), its client, store and
+**This is the target design, and not all of it is built.** `apps/web` holds its folder rules (§9), its client, store and
 host, `createApp`, its first subject, `useNeedsYou()` (§3–§5), and its first screen, Needs you
 (`screens/needs-you/`), with its badge and notifier (`NeedsYouSignals`), which `app.tsx` mounts
 once, beside the shell (`shell/`), whose routes (§7) show the screen at `/needs-you`, and whose
@@ -334,7 +332,7 @@ Details can be hidden there; expanded puts Details in a sheet; medium puts the r
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs, an agent's terminal and its Details a segment each. The shell hands each screen the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
-tabs, by the room the agent's screen is given (`docs/standards/ui.md`). The proof of concept's one-pane layout follows the compact class. Screens get the space
+tabs, by the room the agent's screen is given (`docs/standards/ui.md`). Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then
@@ -402,11 +400,11 @@ daemon's data.
 
 ## 9. How the rules are held
 
-The new app's import rules are in `scripts/lint-config.ts`'s matrix, as its `apps/web` area's
+The app's import rules are in `scripts/lint-config.ts`'s matrix, as its `apps/web` area's
 `layers`, so it started with no crossings and no allowances. oxlint has `no-restricted-imports` but
 no zone rule, so each folder gets patterns banning the import paths that reach a folder it may not,
 as the e2e page-base rule does; a custom rule in `scripts/lint-plugin.ts` only where patterns can't
-say it. The proof of concept isn't held to them.
+say it.
 
 - Each folder imports only those below it (§2): `screens/` may not import `client/` or `store/`;
   `subjects/` may not import `client/`, `host/`, `terminal/`, `shell/` or `screens/`; `client/`
@@ -431,23 +429,7 @@ say it. The proof of concept isn't held to them.
 
 Patterns match an import's text, so review watches for new spellings.
 
-## 10. The migration
+## 10. What comes next
 
-The proof of concept keeps working until the new app covers what it does:
-
-1. The design system, once the proof of concept's `src/ui`, becomes `packages/web-ui` (`@bazhen/web-ui`):
-   done.
-2. The proof of concept moves to `apps/poc`, with every path that names it, and gets fixes only
-   from then on: done.
-3. A new `apps/web` starts with its rules (done), then `client/`, `store/`, `subjects/` and
-   `host/`, then the shell and its screens, all on `@bazhen/web-ui`, with React Compiler on from
-   the start.
-4. Each screen lands as its view does: Needs you first, then the fleet, an agent and shells. The
-   terminal brings the install offer with it: `apps/web` links its manifest only where a terminal
-   needs the keys an installed window passes on (`terminal/install.ts`), and there a close asks
-   first while Ctrl is down in a terminal (`terminal/close-guard.ts`).
-5. The daemon serves `apps/web`, and `apps/poc` is deleted, its stories leaving the gallery with
-   it.
-
-`apps/electron` needs a daemon that serves its embedded page and proves itself, and from the new
-app only the host interface. A future native desktop app is named when it is designed.
+`apps/electron` needs a daemon that serves its embedded page and proves itself, and from the app
+only the host interface. A future native desktop app is named when it is designed.

@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import pocConfig from "../apps/poc/vite.config.ts";
 import webConfig from "../apps/web/vite.config.ts";
 import { SHIPPED_NOTICE, SYMBOLS_FILE, TEXT_FACES, textFile } from "./terminal-font.ts";
 import { fontFolders, licenceOut, pinOf } from "./tokens.ts";
@@ -76,12 +75,11 @@ const unlicensed = (files: readonly string[]) =>
 
 const fromRoot = /^\/(?!\/)/;
 
-type App = "poc" | "web";
+type App = "web";
 const APPS: Record<App, Config> = {
-  poc: pocConfig,
   web: webConfig({ mode: "production", command: "build" }),
 };
-const APP_NAMES: readonly App[] = ["poc", "web"];
+const APP_NAMES: readonly App[] = ["web"];
 const builds = new Map<string, Built>();
 
 beforeAll(async () => {

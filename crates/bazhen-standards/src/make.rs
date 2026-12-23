@@ -1816,12 +1816,12 @@ web-build: ## The web client
             "GNUmakefile",
             "crates/a/Makefile",
             "build/rules.mk",
-            "apps/poc/makefile",
+            "apps/web/makefile",
         ] {
             tree.insert(path, "");
         }
         tree.insert(
-            "apps/poc/package.json",
+            "apps/web/package.json",
             r#"{"scripts":{"build":"vite build"},"name":"web"}"#,
         );
         tree.insert(
@@ -1837,8 +1837,8 @@ web-build: ## The web client
             found,
             [
                 ("GNUmakefile", "makefile.other-makefile"),
-                ("apps/poc/makefile", "makefile.other-makefile"),
-                ("apps/poc/package.json", "makefile.package-script"),
+                ("apps/web/makefile", "makefile.other-makefile"),
+                ("apps/web/package.json", "makefile.package-script"),
                 ("build/rules.mk", "makefile.other-makefile"),
                 ("crates/a/Makefile", "makefile.other-makefile"),
                 ("package.json", "makefile.package-script"),

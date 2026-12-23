@@ -34,10 +34,7 @@ const READS_SHADOW: [&str; 1] = ["packages/protocol/src/gen-protocol.medium.test
 /// Files whose paths into a target/ are data, not binaries they run or a shadow they read: the
 /// patterns falsify reads paths into `target/` with, and those that name a `target` in a
 /// comment's prose or a test's fixture.
-const MENTIONS_TARGET: [&str; 2] = [
-    "apps/poc/src/terminal/takeover.test.ts",
-    "scripts/falsify-read.ts",
-];
+const MENTIONS_TARGET: [&str; 1] = ["scripts/falsify-read.ts"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

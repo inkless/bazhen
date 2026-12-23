@@ -74,7 +74,6 @@ export type Layer = {
 
 const PACKAGE_DIR: Record<string, string> = {
   "@bazhen/protocol": "packages/protocol",
-  "@bazhen/poc": "apps/poc",
   "@bazhen/web": "apps/web",
   "@bazhen/web-ui": "packages/web-ui",
 };
@@ -132,7 +131,7 @@ const WEB_LAYERS: Layer[] = [
 export const MATRIX: Area[] = [
   {
     dir: "packages/protocol",
-    banned: ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
+    banned: ["@bazhen/web", "@bazhen/web-ui"],
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
   },
@@ -146,21 +145,12 @@ export const MATRIX: Area[] = [
       adds: "its daemon's agents closed",
       bareFor: ["gallery.spec.ts"],
     },
-    banned: ["@bazhen/poc", "@bazhen/web", "@bazhen/web-ui"],
+    banned: ["@bazhen/web", "@bazhen/web-ui"],
   },
-  {
-    dir: "apps/poc",
-    banned: ["@bazhen/web"],
-    onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
-    platformFree: true,
-    thirdParty: ["ws"],
-    onlyThrough: { packages: WIDGET_LIBS, via: "packages/web-ui" },
-    staticOnly: WIDGET_LIBS,
-  },
-  // The design system: the one place widgets are wrapped, for every web app, and it imports no app.
+  // The design system: the one place widgets are wrapped, for any web app, and it imports none.
   {
     dir: "packages/web-ui",
-    banned: ["@bazhen/poc", "@bazhen/web"],
+    banned: ["@bazhen/web"],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: RUNTIME_LIBS,
@@ -172,7 +162,7 @@ export const MATRIX: Area[] = [
   // The app (docs/app-architecture.md), in layers.
   {
     dir: "apps/web",
-    banned: ["@bazhen/poc"],
+    banned: [],
     onlySubpaths: { "@bazhen/protocol": WEB_PROTOCOL },
     platformFree: true,
     thirdParty: ["ws"],
@@ -228,17 +218,14 @@ export type Override = {
 type Restriction = ["error", { patterns: Pattern[] }];
 
 const STORAGES = ["localStorage", "sessionStorage"];
-/** The one module in each web app that reaches the browser's storage. */
-export const DEVICE_STORAGE = "apps/poc/src/storage.ts";
-export const WEB_APP_DEVICE_STORAGE = "apps/web/src/host/device-storage.ts";
+/** The one module of the web that reaches the browser's storage. */
+export const DEVICE_STORAGE = "apps/web/src/host/device-storage.ts";
 
-const WEB_APP_SOURCES = "apps/web/src";
-/** The web's source: what the page runs, its apps' and its design system's. */
-const WEB_SOURCES = ["apps/poc/src", WEB_APP_SOURCES, "packages/web-ui/src"];
+/** The web's source: what the page runs, its app's and its design system's. */
+const WEB_SOURCES = ["apps/web/src", "packages/web-ui/src"];
 const STORAGE_WHY =
   "with site data blocked, even reading it throws, and a throw while rendering takes the whole page down.";
-const STORAGE_MESSAGE = `Reach storage only through deviceStorage in ${DEVICE_STORAGE}: ${STORAGE_WHY}`;
-const WEB_APP_STORAGE_MESSAGE = `Reach storage only through the host's storage, which ${WEB_APP_DEVICE_STORAGE} makes: ${STORAGE_WHY}`;
+const STORAGE_MESSAGE = `Reach storage only through the host's storage, which ${DEVICE_STORAGE} makes: ${STORAGE_WHY}`;
 
 /** The window's size, and the desktop app's bridge, as globals and as properties of anything. */
 const SIZE_GLOBALS = [
@@ -563,17 +550,16 @@ function overrides(): Override[] {
     // may read the size comes after its app, as one override replaces another's list.
     ...WEB_SOURCES.flatMap((dir): Override[] => {
       const area = MATRIX.find((a) => dir.startsWith(`${a.dir}/`));
-      const storage = dir === WEB_APP_SOURCES ? WEB_APP_STORAGE_MESSAGE : STORAGE_MESSAGE;
       const readers = area?.sizeQueriesIn ?? [];
       return [
-        { files: [`${dir}/**`], rules: globalBans(storage, area?.sizeQueriesIn !== undefined) },
+        { files: [`${dir}/**`], rules: globalBans(area?.sizeQueriesIn !== undefined) },
         ...(readers.length === 0
           ? []
-          : [{ files: readers.map((f) => `${dir}/${f}/**`), rules: globalBans(storage, false) }]),
+          : [{ files: readers.map((f) => `${dir}/${f}/**`), rules: globalBans(false) }]),
       ];
     }),
     {
-      files: [DEVICE_STORAGE, WEB_APP_DEVICE_STORAGE],
+      files: [DEVICE_STORAGE],
       rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
     },
     // The window's size only where the app decides layout; the files that may read it come after.
@@ -591,10 +577,10 @@ function overrides(): Override[] {
   ];
 }
 
-/** The storage bans, with `message`, and with the size and bridge bans when `sized`. */
-function globalBans(message: string, sized: boolean): Override["rules"] {
+/** The storage bans, with the size and bridge bans when `sized`. */
+function globalBans(sized: boolean): Override["rules"] {
   const names = [
-    ...STORAGES.map((name) => ({ name, message })),
+    ...STORAGES.map((name) => ({ name, message: STORAGE_MESSAGE })),
     ...(sized ? SIZE_GLOBALS.map((name) => ({ name, message: SIZE_MESSAGE })) : []),
   ];
   return {

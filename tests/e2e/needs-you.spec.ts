@@ -250,7 +250,7 @@ test("undoes a dismissal from the closed rows, and puts the row back among the o
   expect((await openNeeds(home)).map(({ id }) => id)).toContain(failed.id);
 });
 
-/** Opens the new app at `/settings`, where no row shows, with notifications stood in for. */
+/** Opens the app at `/settings`, where no row shows, with notifications stood in for. */
 async function openElsewhere(page: Page) {
   await standInForNotifications(page);
   const line = await routeViews(page);
