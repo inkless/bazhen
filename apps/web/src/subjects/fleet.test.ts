@@ -148,14 +148,14 @@ describe("useTaskTitles", () => {
     expect(entriesOf(seen)).toEqual([[wireId("agent", 2), "Ship"]]);
   });
 
-  it("keeps the titles of a view that failed, unless asked for current ones alone", () => {
+  it("keeps the titles of a view that failed, unless they are for rows beside them", () => {
     const kept = mount(() => useTaskTitles());
-    const current = mount(() => useTaskTitles({ kept: false }));
-    for (const { fake } of [kept, current]) {
+    const beside = mount(() => useTaskTitles({ status: "ready", data: null, stale: false }));
+    for (const { fake } of [kept, beside]) {
       act(() => fake.view(1, assigned(assignment(1, 1, "Sync"))));
       act(() => fake.gone(1, "unavailable"));
     }
-    expect([entriesOf(kept.seen), entriesOf(current.seen)]).toEqual([
+    expect([entriesOf(kept.seen), entriesOf(beside.seen)]).toEqual([
       [[wireId("agent", 1), "Sync"]],
       [],
     ]);

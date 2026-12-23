@@ -52,7 +52,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
-  const titles = useTaskTitles({ kept: false });
+  const titles = useTaskTitles(needs);
   const clock = useClock(TICK_MS, now);
   const kept = useKeptFocus(shown?.open, titles, ROW_KEYS);
 

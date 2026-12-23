@@ -68,10 +68,11 @@ const NO_TITLES: ReadonlyMap<string, string> = new Map();
 /**
  * The title of the task each agent holds, by the agent's id. An agent that holds several, or may,
  * has none, as one of them would misname its work. Empty while loading, and where no layer serves
- * tasks. A view that failed keeps the titles it had, or with `kept` false has none, for a screen
- * where a title out of date could mislead.
+ * tasks. A view that failed, or lost track of its changes, keeps the titles it had; but none for a
+ * screen that draws them on the rows of `beside`, where a title older than its row could mislead.
+ * While the connection is down both are as old, so the titles stay.
  */
-export function useTaskTitles({ kept = true } = {}): ReadonlyMap<string, string> {
+export function useTaskTitles(beside?: Async<unknown>): ReadonlyMap<string, string> {
   const stores = useStores();
   const select = useCallback(
     (body: ViewBody): ReadonlyMap<string, string> => {
@@ -91,6 +92,10 @@ export function useTaskTitles({ kept = true } = {}): ReadonlyMap<string, string>
     [stores],
   );
   const live = useView(ASSIGNMENTS_REF, select);
-  if (live.status === "loading" || (live.status === "error" && !kept)) return NO_TITLES;
+  if (live.status === "loading") return NO_TITLES;
+  if (beside !== undefined) {
+    const bothStale = beside.status === "ready" && beside.stale;
+    if (live.status === "error" || (live.stale && !bothStale)) return NO_TITLES;
+  }
   return live.data ?? NO_TITLES;
 }

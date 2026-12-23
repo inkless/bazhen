@@ -119,6 +119,18 @@ function pressKey(key: string, held: KeyboardEventInit = {}) {
   return document.activeElement?.getAttribute("data-need");
 }
 
+/** A screen with a card of an agent on "Merge the log"; `where` is what its card says. */
+function working() {
+  const page = screen();
+  const { fake, sub, tasks, text } = page;
+  act(() => fake.view(sub(1), needsBody([needRow("a")])));
+  act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+  return { ...page, where: () => text(".need-where") };
+}
+
+const NAMED = ["web \u00b7 api \u00b7 Merge the log"];
+const UNNAMED = ["web \u00b7 api"];
+
 describe("NeedsYouScreen", () => {
   it("moves by J and K among its open rows, and opens on Enter the agent of the one it is on", () => {
     const { fake, sub, element, row } = screen();
@@ -407,16 +419,36 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
-  it("names no task once the tasks can't be read, as the one it had may be over", () => {
-    const { fake, sub, tasks, text } = screen();
-    act(() => fake.view(sub(1), needsBody([needRow("a")])));
-    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
-    const before = text(".need-where");
+  it("names no task while the tasks can't be read, as the one it had may be over, and again after", () => {
+    const { fake, tasks, where } = working();
+    const seen = [where()];
     act(() => fake.gone(tasks(), "unavailable"));
-    expect([before, text(".need-where")]).toEqual([
-      ["web \u00b7 api \u00b7 Merge the log"],
-      ["web \u00b7 api"],
-    ]);
+    seen.push(where());
+    act(() => fake.up());
+    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+    expect([...seen, where()]).toEqual([NAMED, UNNAMED, NAMED]);
+  });
+
+  it("names no task while the tasks alone lost track of their changes", () => {
+    const { fake, tasks, where } = working();
+    const before = where();
+    act(() => fake.changes(tasks(), [{ op: "drop", list: "assignments", id: "none" }]));
+    expect([before, where()]).toEqual([NAMED, UNNAMED]);
+  });
+
+  it("goes on naming a task while the connection is down, as old as the card it is on", () => {
+    const { fake, where } = working();
+    act(() => fake.down());
+    expect(where()).toEqual(NAMED);
+  });
+
+  it("names no task from before the connection dropped on a card read since", () => {
+    const { fake, sub, where } = working();
+    act(() => fake.down());
+    act(() => fake.up());
+    const before = where();
+    act(() => fake.view(sub(1), needsBody([needRow("a")])));
+    expect([before, where()]).toEqual([NAMED, UNNAMED]);
   });
 
   it("keeps a task's title in an element of its own, however it is worded", () => {
