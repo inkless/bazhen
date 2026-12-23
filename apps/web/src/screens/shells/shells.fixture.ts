@@ -58,6 +58,7 @@ export const shellDetails = (
   cwd: "/home/dev/src/larkspur",
   currentCwd: "/home/dev/src/larkspur",
   openedAt: ago(10_800),
+  attachCommand: null,
   agent: null,
   ...over,
 });

@@ -616,6 +616,33 @@ test("a field in a popover opened from a dialog takes focus, and its text a sele
   ).toBe("reviewer");
 });
 
+test("a drag over the attach command selects only what it crosses, and Tab all of it", async ({
+  page,
+}) => {
+  await page.goto("/gallery.html?frame=agent-details--attachable&scheme=light");
+  const command = page.getByRole("textbox", { name: "Attach command" });
+  const whole = await command.innerText();
+  const selected = () => read(page, "getSelection()?.toString()");
+  // The drag comes first: a press on text already selected starts dragging that text. The key
+  // before it makes the keyboard the last thing used.
+  await page.keyboard.press("Tab");
+  await expect(command).not.toBeFocused();
+  expect(await selected()).toBe("");
+  const box = await command.boundingBox();
+  const [x, y] = [box?.x ?? 0, (box?.y ?? 0) + 8];
+  await page.mouse.move(x + 1, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(command).toBeFocused();
+  expect(await selected()).toMatch(/^bazhen( t?)?$/);
+
+  await page.getByRole("link", { name: "lark-lead" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(command).toBeFocused();
+  expect(await selected()).toBe(whole);
+});
+
 test("a dialog's long body scrolls inside it, and the page doesn't", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/gallery.html?frame=dialog--long-body&scheme=light");

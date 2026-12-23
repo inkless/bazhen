@@ -18,6 +18,12 @@ function panel(body = agentBody()) {
 
 const named = () => buttons().map((button) => button.textContent);
 
+/** The last fact Details has: its name, and what it says. */
+const lastFact = () => [
+  [...document.querySelectorAll(".agent-facts dt")].at(-1)?.textContent,
+  [...document.querySelectorAll(".agent-facts dd :is(code, .agent-cwd)")].at(-1)?.textContent,
+];
+
 /** Details once a view that had answered fails: the reason said, its facts, its buttons. */
 const failing = (reason: "unavailable" | "not_found") => {
   const { fake } = panel();
@@ -83,6 +89,23 @@ describe("AgentPanel", () => {
   it("offers no Rename once the agent has ended", () => {
     panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
     expect(named()).toEqual(["Agent messages none"]);
+  });
+
+  it("says how to attach to its terminal after its directory, unless it can't be or is gone", () => {
+    const command = "bazhen terminals attach term_1";
+    const said = [command, null].map((attachCommand) => {
+      const { fake } = panel(agentBody({ card: wireCard({ attachCommand }) }));
+      const before = lastFact();
+      act(() => fake.tell({ type: "gone", sub: 1, gen: fake.opened(1).gen, reason: "not_found" }));
+      const seen = [before, lastFact()];
+      unmount();
+      return seen;
+    });
+    const directory = ["Directory", "/home/ada/src/lark"];
+    expect(said).toEqual([
+      [["Attach", command], directory],
+      [directory, directory],
+    ]);
   });
 
   it("asks for what is pressed, of the agent as it was seen", async () => {

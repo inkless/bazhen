@@ -1,4 +1,5 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { FakeApp } from "../app.fixture.tsx";
 import { CloseRefused } from "./CloseShell.tsx";
 import { ShellDetails, type ShellDetailsProps } from "./ShellDetails.tsx";
 import { NOW, shellDetails } from "./shells.fixture.ts";
@@ -33,6 +34,15 @@ export const Busy = () => (
 
 /** Opened beside an agent. */
 export const OfAnAgent = () => <Shown over={{ agent: { id: "agent_lark", label: "lark-3" } }} />;
+
+/** One that can be opened from a terminal window too. */
+export const Attachable = () => (
+  <FakeApp>
+    <Shown
+      over={{ attachCommand: "bazhen terminals attach term_0190000000007000800000000000000a" }}
+    />
+  </FakeApp>
+);
 
 /** Lost, so there is nothing to close: the strip over its terminal offers what can be done. */
 export const Lost = () => <Shown over={{ state: "lost" }} />;

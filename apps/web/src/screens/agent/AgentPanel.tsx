@@ -66,6 +66,7 @@ function Panel({ agent, now, gone }: PanelProps) {
         contextUsedPercent: live?.usage?.contextUsedPercent ?? null,
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,
+        attachCommand: gone ? null : card.attachCommand,
       }}
       now={clock}
       onRename={gone || ended(card.state) ? undefined : onRename}
