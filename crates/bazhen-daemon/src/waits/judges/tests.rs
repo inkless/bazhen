@@ -273,6 +273,38 @@ fn judges_a_shell_by_its_state_and_one_gone_by_whether_it_was_ever_there() {
 }
 
 #[test]
+fn says_a_message_still_queued_for_an_ended_recipient_waits_for_its_next_start() {
+    let id = MessageId::parse(MESSAGE).unwrap();
+    let said_of = |recipient, state| {
+        let mut view = view();
+        view.agents[0].state = recipient;
+        let sent = Sent {
+            from: Some("agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c9d".to_owned()),
+            to: AGENT.to_owned(),
+            state,
+            reply: None,
+        };
+        said(reply(&view, &id, Some(&sent)))
+    };
+    let pending = |reason: String| Ok(ok(false, WaitVerdict::Pending, &reason));
+    let waits = |state| {
+        pending(format!(
+            "{ADA} is {state}, and gets the message once it is started again"
+        ))
+    };
+    let unanswered = || pending(format!("{ADA} hasn't replied"));
+    assert_eq!(
+        [
+            said_of(AgentState::Exited, MailboxState::Queued),
+            said_of(AgentState::Lost, MailboxState::Queued),
+            said_of(AgentState::Exited, MailboxState::Delivered),
+            said_of(AgentState::Starting, MailboxState::Queued),
+        ],
+        [waits("exited"), waits("lost"), unanswered(), unanswered()]
+    );
+}
+
+#[test]
 fn judges_a_reply_met_once_queued_bounced_once_undeliverable_and_never_once_its_recipient_ends() {
     use WaitVerdict::{Bounced, Met, Never, Pending};
     let id = MessageId::parse(MESSAGE).unwrap();

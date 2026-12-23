@@ -273,6 +273,9 @@ pub(super) struct Starts {
 /// How long letting go of a thread may take: an agent's move waits for it.
 const UNSUBSCRIBE_WITHIN: Duration = Duration::from_secs(3);
 
+/// What a resume says of a thread the app-server is still unloading.
+const CLOSING: &str = "Codex is still closing its conversation; try again shortly";
+
 /// Has the server stop telling the daemon of `thread`, which it unloads once nobody is told of it.
 pub(super) async fn unsubscribe(
     thread: &str,
@@ -405,7 +408,7 @@ impl Starts {
             .map_err(|err| {
                 // The one refusal Codex asks to be tried again after.
                 if err.message.contains(" is closing; retry ") {
-                    LaunchError::Unloading(err.message)
+                    LaunchError::Unloading(CLOSING.to_owned())
                 } else {
                     err.into()
                 }

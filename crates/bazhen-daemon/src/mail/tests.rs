@@ -534,6 +534,74 @@ fn records_mail_its_harness_took_for_an_agent_that_started_again_meanwhile_and_p
 }
 
 #[test]
+fn holds_an_ended_agents_mail_and_pushes_it_oldest_first_once_it_runs_again() {
+    for ended in ["exited", "lost"] {
+        let accepted = || Pushed::Accepted { offline: false };
+        let f = fixture(push([accepted(), accepted(), accepted()]));
+        let pushed = || {
+            let pushes = f.stub.pushes.lock().unwrap();
+            pushes.iter().map(|p| p.body.clone()).collect::<Vec<_>>()
+        };
+        f.send(None, &f.to, "k-1", "before");
+        f.set_state(&f.to.clone(), ended);
+        f.send(None, &f.to, "k-2", "first after");
+        f.send(None, &f.to, "k-3", "second after");
+        let held = pushed();
+        f.set_state(&f.to.clone(), "starting");
+        f.runtime.block_on(async { push_queued(&f.shared, &f.to) });
+        f.settle();
+        let starting = pushed();
+        f.set_state(&f.to.clone(), "running");
+        f.runtime.block_on(async { push_queued(&f.shared, &f.to) });
+        f.settle();
+        assert_eq!(
+            (held, starting, pushed()),
+            (
+                vec!["before".to_owned()],
+                vec!["before".to_owned()],
+                ["before", "first after", "second after"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            ),
+            "{ended}"
+        );
+    }
+}
+
+#[test]
+fn pushes_no_mail_held_for_an_exited_agent_as_it_closes() {
+    let f = fixture(push([Pushed::Accepted { offline: false }]));
+    f.set_state(&f.to.clone(), "exited");
+    f.send_to(None, f.to.as_str(), "k", "hello");
+    f.set_state(&f.to.clone(), "closing");
+    f.runtime.block_on(async { push_queued(&f.shared, &f.to) });
+    f.settle();
+    let pushes = f.stub.pushes.lock().unwrap().len();
+    assert_eq!((pushes, f.mail()), (0, vec![f.queued("hello")]));
+}
+
+#[test]
+fn keeps_mail_queued_whose_push_was_failing_as_its_agent_ended() {
+    let failed = || Pushed::Failed {
+        detail: "the server is gone".to_owned(),
+    };
+    let f = fixture(push([failed(), Pushed::Accepted { offline: false }]));
+    let open = f.stub.holding_push();
+    f.send_to(None, f.to.as_str(), "k", "hello");
+    let since = std::time::Instant::now();
+    let pushes = || f.stub.pushes.lock().unwrap().len();
+    f.runtime.block_on(async {
+        while pushes() == 0 && since.elapsed() < DEADLINE {
+            tokio::task::yield_now().await;
+        }
+    });
+    f.set_state(&f.to.clone(), "exited");
+    open.send(()).unwrap();
+    f.settle();
+    assert_eq!((pushes(), f.mail()), (1, vec![f.queued("hello")]));
+}
+
+#[test]
 fn leaves_mail_given_up_for_an_agent_that_started_again_meanwhile_queued_and_pushes_it_once_up() {
     let failed = || Pushed::Failed {
         detail: "the server is gone".to_owned(),

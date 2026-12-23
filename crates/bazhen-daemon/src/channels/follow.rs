@@ -208,8 +208,8 @@ impl Follows {
     }
 
     /// No TUI of `agent`'s runs in its terminal any longer, as its respawn was refused or it exited,
-    /// was lost or is closing: a follow that finds it so drops what it waited on and lets its mail
-    /// go, and the agent is followed no more.
+    /// was lost or is closing: a follow that finds it so drops what it waited on and holds its
+    /// mail no more, and the agent is followed no more. Its mail stays queued while it is ended.
     pub(crate) fn left(&self, agent: &AgentId) {
         let mut state = self.state();
         if state.booting.remove(agent) {

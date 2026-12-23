@@ -248,6 +248,16 @@ pub(crate) fn reply(view: &StateSnapshot, id: &MessageId, sent: Option<&Sent>) -
             format!("{label} is {}, and can't reply now", agent.state.as_str()),
             on(),
         ),
+        Some(agent)
+            if sent.state == MailboxState::Queued
+                && matches!(agent.state, AgentState::Exited | AgentState::Lost) =>
+        {
+            let is = agent.state.as_str();
+            pending(
+                format!("{label} is {is}, and gets the message once it is started again"),
+                on(),
+            )
+        }
         Some(_) => pending(format!("{label} hasn't replied"), on()),
     })
 }

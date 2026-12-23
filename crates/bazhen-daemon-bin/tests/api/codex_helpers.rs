@@ -7,7 +7,7 @@ use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{AgentState, LaunchAgentResponse};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_responses::FakeResponses;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
 
@@ -130,4 +130,52 @@ fn gives_an_agent_respawned_on_an_unloaded_thread_its_mail_and_its_tools() {
     };
     let result = run();
     assert_eq!(daemon.explained(result).unwrap(), 200);
+}
+
+/// Mail sent just before an exit, and as Codex unloads the thread after it, when it answers for the
+/// thread no more once it is sent any.
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn delivers_the_mail_sent_around_an_exit_once_each_and_in_order_after_a_respawn() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = unloading_soon(&model).unwrap();
+    let bodies = ["mail-before-it", "mail-first-after", "mail-second-after"];
+    let run = || -> Res<_> {
+        let launched = helped(&daemon, &model, "around")?;
+        let agent = launched.agent_id.as_str();
+        let helper = daemon.mcp_helper(agent)?;
+        daemon.mail(agent, "m-0", bodies[0])?;
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        helper_ends(&daemon, agent, &helper)?;
+        let first = daemon.mail(agent, "m-1", bodies[1])?;
+        let second = daemon.mail(agent, "m-2", bodies[2])?;
+        let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
+        let again = json!({ "generation": generation });
+        let status = daemon.agent_verb(agent, "respawn", "respawn around", again)?;
+        for sent in [&first, &second] {
+            daemon.message_becomes(sent, MailboxState::Delivered, UP)?;
+        }
+        daemon.called(&model, &launched, "agents_whoami")?;
+        let last: Value = serde_json::from_str(&model.requests().pop().unwrap_or_default())?;
+        // The model's replies repeat what they answer: only what it was sent counts.
+        let sent: String = last["input"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item["role"] == "user")
+            .map(Value::to_string)
+            .collect();
+        let mut seen: Vec<_> = bodies
+            .iter()
+            .flat_map(|body| sent.match_indices(body))
+            .collect();
+        seen.sort_unstable();
+        let seen: Vec<_> = seen.into_iter().map(|(_, body)| body.to_owned()).collect();
+        Ok((status, seen))
+    };
+    let result = run();
+    let expected = bodies.map(str::to_owned).to_vec();
+    assert_eq!(daemon.explained(result).unwrap(), (200, expected));
 }

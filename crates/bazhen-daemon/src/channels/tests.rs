@@ -2579,9 +2579,9 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
 }
 
 #[test]
-fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_terminal() {
+fn holds_no_mail_for_a_title_it_cant_read_once_nothing_runs_in_its_terminal() {
     let (f, queues) = quick(100, 600_000);
-    let pushed = runtime().block_on(async {
+    let (held, ended, back) = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
@@ -2592,10 +2592,22 @@ fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_termi
         mailed(&f, &f.agent).await;
         set_now(&f, "state = 'exited'").await;
         f.shared.hooks.follows.left(&f.agent);
+        let follows = &f.shared.hooks.follows;
+        within_wait(Duration::from_secs(2), || !follows.held(&f.agent)).await;
+        let held = follows.held(&f.agent);
+        crate::mail::push_queued(&f.shared, &f.agent);
+        let pushers = &f.shared.hooks.pushers;
+        assert!(within_wait(Duration::from_secs(5), || pushers.idle()).await);
+        let ended = queues.threads();
+        set_now(&f, "state = 'running'").await;
+        crate::mail::push_queued(&f.shared, &f.agent);
         within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
-        queues.threads()
+        (held, ended, queues.threads())
     });
-    assert_eq!(pushed, vec![THREAD.to_owned()]);
+    assert_eq!(
+        (held, ended, back),
+        (false, vec![], vec![THREAD.to_owned()])
+    );
 }
 
 #[test]
@@ -3673,7 +3685,7 @@ fn lets_go_of_both_threads_of_a_fresh_relaunch_its_runtime_refused() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn asks_once_more_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
+fn asks_again_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
     bazhen_test_signal::require_sandbox().unwrap();
     let f = releasing();
     let (again, respawned) = runtime().block_on(async {

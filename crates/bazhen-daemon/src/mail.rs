@@ -50,6 +50,12 @@ pub fn length(text: &str) -> usize {
 /// failed never started, with nothing to give it up (`GONE`).
 pub const GONE: [&str; 3] = ["closing", "closed", "failed"];
 
+/// The agent states whose mail stays queued, to be pushed once the agent runs or given up as it
+/// closes: one starting may be held at a dialog, and one ended or closing has no process to take
+/// it. Codex 0.177.4 never answers for a thread again, a resume of it included, once it is sent
+/// mail as it unloads.
+const HELD: [&str; 4] = ["starting", "exited", "lost", "closing"];
+
 /// The caller states from which an agent may no longer send (`CLOSED_CALLER`).
 pub const CLOSED_CALLER: [&str; 4] = ["closing", "closed", "failed", "lost"];
 
@@ -670,6 +676,12 @@ impl Pushers {
         }
     }
 
+    /// Whether no pusher runs, so no push is on its way.
+    #[cfg(test)]
+    pub(crate) fn idle(&self) -> bool {
+        self.pushing().is_empty()
+    }
+
     /// The pusher reads `agent`'s queue: a wake from here on reads it again.
     fn reading(&self, agent: &AgentId) {
         if let Some(marked) = self.pushing().get_mut(agent) {
@@ -824,9 +836,8 @@ enum Push {
 }
 
 /// What a push reads before each attempt: the message's body while it is still queued for
-/// `agent`, and the agent's harness and session, unless its mail is held: it is still starting, as
-/// its TUI may be held at a dialog and the harness's server would start a turn anyway, or its TUI
-/// is moving between sessions.
+/// `agent`, and the agent's harness and session, unless its mail is held: it is in a state of
+/// [`HELD`], or its TUI is moving between sessions.
 struct Pushable {
     body: String,
     harness: String,
@@ -837,7 +848,7 @@ struct Pushable {
 enum Standing {
     /// It is no longer queued for its agent: taken, or settled.
     Gone,
-    /// Its agent's mail is held, as it is starting or its TUI moves: its harness can't take it now.
+    /// Its agent's mail is held, as its state is one of [`HELD`] or its TUI moves.
     Held,
     Pushable(Pushable),
 }
@@ -955,7 +966,7 @@ fn pushable_in(
     let Some(binding) = reads.agent_binding(agent.as_str())? else {
         return Ok(Standing::Gone);
     };
-    if binding.state == "starting" || follows.held(agent) {
+    if HELD.contains(&binding.state.as_str()) || follows.held(agent) {
         return Ok(Standing::Held);
     }
     Ok(Standing::Pushable(Pushable {
