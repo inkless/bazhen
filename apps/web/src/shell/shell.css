@@ -127,6 +127,13 @@ body {
   display: none;
 }
 
+/* Just over medium, the key hints and the name leave the project too little: the mark stands alone. */
+@media (width < 900px) {
+  .bz-shell-name {
+    display: none;
+  }
+}
+
 /* Links drawn as the buttons beside them. */
 .bz-shell-top-link,
 .bz-shell-top-settings {
