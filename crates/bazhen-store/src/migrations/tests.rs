@@ -567,3 +567,34 @@ fn reads_a_terminal_from_before_sizes_as_of_a_size_unknown() {
     let store = crate::Store::open(&path).unwrap();
     assert_eq!(store.reads().terminal_size("term_1").unwrap(), (None, None));
 }
+
+#[test]
+fn keeps_what_an_agent_spent_once_it_goes() {
+    crate::fixture::upgrades_through("2026-12-23-agent-costs");
+    let dir = crate::testing::TempDir::new("agent-costs");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+         SELECT 1, id, '2026-11-01T00:00:01.000Z', 'agent.launched', 'agent', 'agent_1',
+           'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, created_event_id, updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 1, 1);
+         INSERT INTO agent_costs (agent_id, agent_name, harness, day, model, output_tokens)
+         VALUES ('agent_1', 'p-1', 'codex', '2026-12-23', '', 5);
+         DELETE FROM agent_sessions WHERE id = 'agent_1';",
+    )
+    .unwrap();
+    let kept: (String, i64) = db
+        .query_row(
+            "SELECT agent_name, output_tokens FROM agent_costs",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, ("p-1".to_owned(), 5));
+}

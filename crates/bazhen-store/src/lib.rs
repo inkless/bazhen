@@ -13,6 +13,7 @@ mod attention;
 #[cfg(test)]
 mod commute;
 mod copies;
+mod costs;
 mod devices;
 mod events;
 #[cfg(test)]

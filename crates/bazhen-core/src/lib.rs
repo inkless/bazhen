@@ -5,6 +5,7 @@
 
 pub mod agent;
 pub mod attention;
+pub mod cost;
 pub mod machine;
 pub mod mail;
 pub mod roles;

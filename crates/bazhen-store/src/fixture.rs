@@ -106,6 +106,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-22-terminal-size",
         "reads_a_terminal_from_before_sizes_as_of_a_size_unknown",
     ),
+    (
+        "2026-12-23-agent-costs",
+        "keeps_what_an_agent_spent_once_it_goes",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");
