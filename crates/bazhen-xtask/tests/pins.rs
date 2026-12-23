@@ -20,8 +20,7 @@ const TOOLS: [&str; 4] = [
 /// The web client, its design system, the design and the scripts that write its tokens, by the
 /// prefixes of their paths: none installs a tool, and a change to them doesn't run this test. A
 /// test of `affected.rs` holds this list to its `WEB_PATHS`.
-const SKIPPED: [&str; 7] = [
-    "apps/poc/",
+const SKIPPED: [&str; 6] = [
     "apps/web/",
     "design/",
     "packages/web-ui/",

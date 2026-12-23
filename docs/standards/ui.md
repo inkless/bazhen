@@ -1,9 +1,9 @@
 # UI standards
 
-How to build UI in `apps/poc`: what the look is made of, and the rules that keep a new screen
+How to build UI in `apps/web`: what the look is made of, and the rules that keep a new screen
 consistent with the rest and cheap to re-theme.
 How the app is put together (its layers, state, routes, the host and the desktop app) is
-`docs/app-architecture.md` (`apps/poc` is its proof of concept).
+`docs/app-architecture.md`.
 
 | Rule                                                                                             | Enforced by                                                                     |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | Icons are drawn by `Icon`, from the vendored set in `design/icons/`; no other `svg` element      | `make lint` (`bazhen/icon-only`), review for the rest                           |
 | A keystroke's path does no work beyond sending it; work over 50 ms yields                        | review                                                                          |
 | The page stays ready for a strict CSP: no `eval`, no HTML strings, no remote script              | review                                                                          |
-| Storage is reached only by `apps/poc/src/storage.ts` or `apps/web/src/host/device-storage.ts`    | `make lint` (`scripts/lint-config.ts`)                                          |
+| Storage is reached only by `apps/web/src/host/device-storage.ts`                                 | `make lint` (`scripts/lint-config.ts`)                                          |
 
 ## Tokens
 
@@ -63,10 +63,9 @@ the token (`space.2` to `space.24`, named by their px on even steps, `duration.f
 when a theme first needs to remap it. Layout widths stay literal; they belong to one screen's
 layout, not to the look. Breakpoints are `size-class.medium`, `expanded` and `large` (600, 840,
 1200), written as numbers in a media query, which can't read a custom property. The standards
-check holds every width feature written in apps/poc, in a stylesheet or in a script's or markup's
+check holds every width feature written in `apps/web` and `packages/web-ui`, in a stylesheet or in a script's or markup's
 string, to one of them in px; one it can't read as a number, such as `var()` or `${…}`, fails.
-One waits for the new app's agent screen and is named in the check, in the two files that write
-it: the dock beside the TUI from 70rem. A height query has no class.
+A height query has no class.
 
 - **Type**: screens use a role, never a step of `font.size` or `font.weight`. A role
   (`typography.tag`, `kbd`, `caption`, `caption-bold`, `label-sm`, `label`, `body-sm`, `code`,
@@ -131,8 +130,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
-dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
-`dark`) in local storage, which sets `data-theme` on `<html>`. More contrast, coarse input and
+dark preference picks the side. `data-theme` on `<html>` pins one, as the gallery's theme switch
+does; the app follows the system. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
@@ -176,8 +175,8 @@ asset hash, run `make fonts`, then `make fonts-verify` and `make tokens`.
 
 The source names the family once, `font.family.sans: "Geist"`. `make tokens` writes the web's
 `@font-face` for each file and its stack, `Geist, "Geist Fallback", system-ui, sans-serif`, and
-ships the licence with the page as `apps/web/public/fonts/Geist-OFL.txt`, which `apps/poc` serves
-too. The faces swap in as they arrive (`font-display: swap`). Until then text draws in "Geist
+ships the licence with the page as `apps/web/public/fonts/Geist-OFL.txt`.
+The faces swap in as they arrive (`font-display: swap`). Until then text draws in "Geist
 Fallback": the device's Arial, or Liberation Sans or Arimo, which share its metrics, scaled to
 Geist's width on running text and given Geist's ascent and descent. The generator derives those
 overrides from the 400 face, so text barely moves when Geist arrives. Geist has no CJK; that falls
@@ -205,7 +204,7 @@ Font icons draw on a device with nothing installed. Its icons are the same in ev
 ship once: four text faces carry no icons, and one symbols face, declared for every weight and style
 so the browser never emboldens or slants an icon, carries only them. `terminalFontFamily()`
 (`packages/web-ui/src/font.ts`) lists the text family, then the symbols family, then the system's
-monospace stack, with a device's own `bazhen.fontFamily` ahead of them all. An icon fills one cell
+monospace stack. An icon fills one cell
 because two things agree: every glyph of every bundled face is 600 units of a 1000-unit em, a
 letter's advance, which the font script checks as it cuts and `web-font.medium.test.ts` holds the
 committed files to; and the holder's widths give each icon one cell, which `widths.test.ts` holds.
@@ -263,7 +262,7 @@ for every client; the web draws them through `packages/web-ui/src/Icon.tsx`, fro
 
 - `<Icon name="check" />` is how a screen draws one. `name` is typed from the generated file, so a
   name the set lacks fails `make typecheck`. `make lint` (`bazhen/icon-only`) fails, in
-  `apps/poc/src` and `packages/web-ui/src` outside `packages/web-ui/src/Icon.tsx`: a JSX `<svg>`;
+  `apps/web/src` and `packages/web-ui/src` outside `packages/web-ui/src/Icon.tsx`: a JSX `<svg>`;
   `createElement("svg")` (also `React.createElement` and any `x.createElement`) and
   `createElementNS(ns, "svg")`; `dangerouslySetInnerHTML`; an assignment to `innerHTML` or
   `outerHTML`; and `insertAdjacentHTML`. It doesn't see an svg whose tag is a variable, an SVG file
@@ -358,7 +357,7 @@ Stacking goes by `--z-key-bar` and `--z-modal`; a terminal's host isolates xterm
 
 A new widget (a menu, a combo box, a toast) is a new wrapper: import the React Aria component by
 name, style it from semantic tokens, and add the pairs it draws to the contrast test. Its
-translated strings ship for `en-US` only (`optimizeLocales` in `apps/poc/vite.config.ts`); a
+translated strings ship for `en-US` only (`optimizeLocales` in `apps/web/vite.config.ts`); a
 locale the UI is translated into goes in that list too. It gets a story in the gallery.
 
 React Aria marks a component it may still change in any release `UNSTABLE_`. Its toast is one in
@@ -379,10 +378,8 @@ buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Nati
 
 ## App keys
 
-What the app does from a key is one table, `apps/poc/src/app-keys/table.ts`: each action's label,
-its group and its default chords, as key maps write them (`mod+i`, `?`). The new app's port of the
-registry is `apps/web/src/shell/keys/`, with the actions its shell does so far, and works as this
-section says. It lays keys.toml's `[app]` table, from the daemon's `keys` view, over the defaults
+What the app does from a key is one table, `apps/web/src/shell/keys/table.ts`: each action's label,
+its group and its default chords, as key maps write them (`mod+i`, `?`). The app lays keys.toml's `[app]` table, from the daemon's `keys` view, over the defaults
 (`bindingsFrom`): the person's key beats a default it meets. What shows a key there reads
 `useAppBindings()`, never a literal or the table's defaults, so nothing can show a key the app
 doesn't answer. A part of the
@@ -406,7 +403,7 @@ A key it matches is kept from the rest of the page, so a terminal's program is s
 While a modal is open (a dialog, a sheet, a popover or a menu) every key is the modal's: it reads
 that from React Aria, which makes the app's root inert behind a modal. The one key it still takes
 is the one the part of the app that opened a sheet registered to close it, as `useAppKey`'s
-`inModal`: in the new app, the key that opened the fleet's drawer, Details' sheet or the shortcut
+`inModal`: the key that opened the fleet's drawer, Details' sheet or the shortcut
 list closes it again.
 
 A list's own keys are not app keys: they answer only while focus is on one of its lines, so the list
@@ -435,18 +432,18 @@ for what, and any other key ends the wait. They act in the window's bubble phase
 keeps it, and they stand down in a text field and while a modal is open, even one that ignores the
 key. The fleet's drawer alone also goes to the terminal as its Escape closes it.
 
-The new app's shortcut list shows a list's own keys after the app keys of their group, from a table
+The shortcut list shows a list's own keys after the app keys of their group, from a table
 of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
 and where it gives one of them to an app key, the list says the app takes it first.
 
-The shortcut list, `apps/poc/src/app-keys/ShortcutList.tsx`, draws the table: a sheet opened by
+The shortcut list, `apps/web/src/shell/keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
 or Linux. A default something before the page may take on one platform, such as a browser's
 developer tools, is a caveat in the table, which the list marks "Needs testing", with its reason.
 
 A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
 tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on
-a Mac or elsewhere: `apps/poc/src/app-keys/conflicts.ts` lists them, with where each browser keeps
+a Mac or elsewhere: `apps/web/src/shell/keys/browser.ts` lists them, with where each browser keeps
 them, and the table's tests hold the defaults to it. The settings' problem names keys.toml's keys
 that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
 always or, for an action bound only while it has something to act on, at those times. It reads a
@@ -454,9 +451,9 @@ terminal key as a US layout types it, as the terminal's own chords are written, 
 layout a punctuation key it names may not be the one the app takes.
 
 A browser extension's keys come before the page's too, and the list of them is the user's: 1Password
-fills on ⌘\ on a Mac, which is the new shell's default there, so there that key may never reach
+fills on ⌘\ on a Mac, which is New shell's default there, so there that key may never reach
 the page. The shortcut list marks such a default with a caveat, and keys.toml's `[app]` table
-rebinds one in the new app. Its shortcut list also says which of the person's keys never reach the
+rebinds one. The list also says which of the person's keys never reach the
 page, and names what of keys.toml wasn't applied.
 
 Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
@@ -465,8 +462,8 @@ keyboard. So a key hint names the key to press by the layout's own label for it,
 
 ## The gallery
 
-`/gallery.html` on the new app's dev server (`make web-app-dev`) shows every component on its own,
-in stories: those of `apps/web/src`, `packages/web-ui/src` and, until it is deleted, `apps/poc/src`.
+`/gallery.html` on the app's dev server (`make web-app-dev`) shows every component on its own,
+in stories: those of `apps/web/src` and `packages/web-ui/src`.
 It is not part of the app's build, which is for the daemon to serve. `make gallery-preview` builds
 it alone, to a folder of its own, and serves that on 127.0.0.1, port 7902 unless
 `BAZHEN_GALLERY_PORT` says another: a few minified files in place of the dev server's many
@@ -509,7 +506,7 @@ its box.
 
 The index is for looking, not the reference: each story's _Open alone_ goes to it by itself,
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
-scheme as the app pins a device's. That page is what tests and screenshots read.
+scheme. That page is what tests and screenshots read.
 
 `tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
 throws, and it covers every story file for the standards check's sibling-test rule. It needs no
@@ -524,7 +521,7 @@ them for the platform CI draws them on, too slowly to redraw them all under its 
 redraw only the changed stories there (`testing.md`).
 
 It compares a full-page screenshot of every story but a screen's (one under `apps/web/src/screens/`,
-which gets baselines when `apps/web` replaces `apps/poc`), in both schemes at 390×844 and 1280×800,
+which has none: `testing.md`), in both schemes at 390×844 and 1280×800,
 with its baseline in `tests/e2e/gallery.spec.ts-snapshots/`: no pixel may differ, by any amount of
 colour (`maxDiffPixels` and `threshold` 0). Those tests are tagged `@renderer`, and refuse to run
 wherever the renderer's marker is missing. A story is shot once it is ready, nothing in it is
@@ -566,14 +563,14 @@ The page is an app the size of the screen, never a document that scrolls: on a p
 scroll and a terminal's scroll fight over the same swipe, and the terminal ends up somewhere
 below the fold. So:
 
-- `.app` (`apps/poc/src/app.css`) is the part of the window the user sees, `--app-top` and
+- `.bz-shell` (`apps/web/src/shell/shell.css`) is the part of the window the user sees, `--app-top` and
   `--app-height`, which `packages/web-ui/src/viewport.ts` sets from the visual viewport. `html` and
   `body` don't scroll or bounce.
 - Only a pane whose content can outgrow it scrolls, inside itself and without chaining
-  (`overflow: auto; overscroll-behavior: contain`): the rail, a list in the centre, the notices,
-  and what sits above an agent's terminal, capped at 40% of the workspace, 25% where the app shows
-  one thing at a time. An agent's terminals get the rest, less their fixed chrome (status lines,
-  the dock's and shells' headers and tabs), and `tests/e2e/layout.spec.ts` holds each screen to it. Anything else fills its parent through flex with `min-height: 0`; no
+  (`overflow: auto; overscroll-behavior: contain`): the rail, the centre and Details. A terminal
+  gets what its fixed chrome (its head, status row, tabs and key bar) leaves, and
+  `tests/e2e/app-shell.spec.ts` and
+  `terminal-layout.spec.ts` hold the app to it. Anything else fills its parent through flex with `min-height: 0`; no
   height is in `vh`. A one-finger drag over nothing that scrolls that way doesn't move the page
   (`packages/web-ui/src/pan-guard.ts`): with the keyboard up iOS would pan it, sliding the app off
   what the user sees. A pinch and a drag in a text field are left alone, and so is a drag's
@@ -634,8 +631,7 @@ page ready for a policy that allows only its own scripts:
 
 - No `eval`, `new Function` or string timers, and no HTML built from strings (`innerHTML`,
   `dangerouslySetInnerHTML`): terminal output and agent text are text nodes.
-- No script from another origin, and no new inline script; the one in `index.html` is allowed
-  because a policy can name its hash.
+- No script from another origin, and no inline script: `index.html` has none.
 - Widening `script-src` (`'unsafe-inline'`, a host or `https:` allowlist) needs its reason in the
   commit: an allowlisted host's open redirect is a way past it.
 
@@ -648,17 +644,15 @@ LAN on a current OS.
 
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
-settings only through one module, `deviceStorage` (`apps/poc/src/storage.ts`), or in `apps/web`
-the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
-nothing, and a write that fails lasts until the page reloads. `index.html`'s theme script, which
-runs before any module, guards its own read.
+settings only through one module, the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
+nothing, and a write that fails lasts until the page reloads.
 
 On a Linux, Windows or ChromeOS desktop a browser tab keeps Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W
 and Ctrl+Tab: the page never sees them, so nothing it does can pass them to a terminal. An
 installed app's window offers the page every key first, and xterm.js sends Ctrl+W, Ctrl+T, Ctrl+N,
 Ctrl+Tab and Ctrl+Shift+Tab on; it sends no Ctrl+Shift letter, so Ctrl+Shift+W still closes the
 window. So there, and only there, the page links its manifest and app icon
-(`apps/poc/src/install.ts`), and `apps/poc/src/terminal/close-guard.ts` asks before a close, in a
+(`apps/web/src/terminal/install.ts`), and `apps/web/src/terminal/close-guard.ts` asks before a close, in a
 tab or the app's window, while Ctrl is down in a focused terminal. A Mac doesn't lose these keys,
 and a phone or a tablet is touch-first, so they get neither. Playwright's keys skip the browser's
 own shortcuts, so no e2e test presses the real Ctrl+W: check a change here by hand, in a tab and in

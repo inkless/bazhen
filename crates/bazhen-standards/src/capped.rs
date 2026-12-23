@@ -164,7 +164,7 @@ mod tests {
         for script in [
             format!("{CAP} vitest run --project unit"),
             format!("pnpm run build:hook && {CAP} vitest run"),
-            format!("cd apps/poc && ../../{CAP} playwright test"),
+            format!("cd apps/web && ../../{CAP} playwright test"),
             "oxfmt --check".to_owned(),
             "scripts/xtask.sh xtask gate lint".to_owned(),
             "scripts/xtask.sh capped --memory 24G --time 120m -- cargo +nightly fuzz run x"

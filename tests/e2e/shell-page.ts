@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { readKeyLog } from "../support/key-log.ts";
 import { workDir } from "./env.ts";
-import { appPage, expect, screen } from "./page.ts";
+import { appPage, expect, post, screen } from "./page.ts";
 
 // A shell's page of the web app, for the suites that drive a terminal on one.
 
@@ -13,19 +13,6 @@ export const PROMPT = /[$#%>][\s\u00a0]*$/m;
 /** Where the terminal says how large it is, and for whom. */
 export const size = (page: Page) => page.locator(".terminal-size");
 export const input = (page: Page) => page.getByRole("textbox", { name: "Terminal input" });
-
-/**
- * Posts to the daemon's API, and answers its body. It sends the page's Origin, as a browser does: a
- * paired browser's action without one is refused.
- */
-export async function post(page: Page, path: string, body: object): Promise<object> {
-  const res = await page.request.post(appPage(path), {
-    headers: { origin: new URL(appPage()).origin },
-    data: { idempotencyKey: crypto.randomUUID(), ...body },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
-  return Object(await res.json());
-}
 
 /** The shells this file opened, closed after each test so the run's other suites see their own. */
 const opened: string[] = [];

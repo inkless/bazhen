@@ -8,8 +8,7 @@ use crate::tree::Tree;
 
 /// The prefixes of the paths pins skips. xtask's test of its selection holds this list to its
 /// `WEB_PATHS` and to pins' `SKIPPED`.
-pub const WEB_PATHS: [&str; 7] = [
-    "apps/poc/",
+pub const WEB_PATHS: [&str; 6] = [
     "apps/web/",
     "design/",
     "packages/web-ui/",
@@ -86,9 +85,9 @@ mod tests {
 
     #[test]
     fn refuses_a_pinned_tool_or_an_install_named_under_the_web() {
-        let [web, app, design, kit, source, tokens, _] = WEB_PATHS;
+        let [web, design, kit, source, tokens, _] = WEB_PATHS;
         let readme = format!("{web}README.md");
-        let module = format!("{app}src/a.ts");
+        let module = format!("{web}src/a.ts");
         let notes = format!("{design}notes.md");
         let widget = format!("{kit}src/a.tsx");
         let script = format!("{tokens}ts");

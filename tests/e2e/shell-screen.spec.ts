@@ -14,7 +14,7 @@ import {
 import { closeOpenedShells, input, probe, PROMPT, run, shell, size } from "./shell-page.ts";
 import { routeStreams } from "./streams.ts";
 
-// The new app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
+// The web app's terminal end to end, on a shell's page: the page, the daemon and a holder. Most
 // tests run the key probe in the shell, which logs exactly the bytes a program receives.
 
 /** The device every test's browser is paired as. */

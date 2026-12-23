@@ -77,7 +77,7 @@ of `make dev`, and `make test-api` for what CI's api job runs: that suite, then 
 shell integration.
 
 The e2e and gallery suites take Playwright's arguments after a `--`, to run one spec or test with
-no config edited: `make test-real ARGS='e2e -- tasks.spec.ts'`, `make test-real ARGS='e2e -- -g "a
+no config edited: `make test-real ARGS='e2e -- fleet.spec.ts'`, `make test-real ARGS='e2e -- -g "a
 test name"'`, `make test-real ARGS='gallery -- -g "a story"'`. test-real's own options go before
 the `--`. With both suites named each gets the same arguments, and other suites named beside them
 run whole. A filter that matches no test fails the run.
@@ -140,9 +140,8 @@ to no total; CI's gallery job runs the same rail on the stage it builds. `ARGS='
 linux/amd64'` builds and runs it for that platform on an Arm Mac. `make test-real ARGS=gallery` runs
 them too; a run that doesn't name it doesn't, and e2e's config leaves the file out. The screenshot
 tests are tagged `@renderer`, and each refuses to run where the renderer's marker is missing. A story
-under `apps/web/src/screens/` has none and no baseline: until `apps/web` replaces `apps/poc` the
-screens change with almost every pull request, so axe and the test that each story draws with no
-error are what hold them. At the cut-over, screens get baselines. For any other story a
+under `apps/web/src/screens/` has none and no baseline: screens' stories never get baselines, by the
+owner's standing rule. Axe and the test that each story draws with no error are what hold them. For any other story a
 baseline is compared to the pixel, by any amount of colour, and a missing one fails rather than
 being written. The rail brings the run's report back beside the spec, into a `gallery-report` folder
 git ignores. `make gallery-baselines` has them write every baseline afresh, and once they pass the
@@ -202,11 +201,11 @@ suite holds the daemon to its behaviour whatever language either is written in.
 ## Falsification
 
 Every new test must be shown to fail without the code it covers. A gallery story is the exception,
-with the tests `tests/e2e/gallery.spec.ts` makes of every story: until `apps/web` replaces
-`apps/poc`, a new or changed story needs no control, by hand or as a `Control:` line. Falsify asks
-for none, as it reads tests only from `*.test.ts` files. The behaviour tests written out in that
-spec, such as a menu's arrow keys, still get a control by hand, and unit and logic tests are judged
-as below, a screen's among them. The exception ends at the cut-over, when screens get baselines.
+with the tests `tests/e2e/gallery.spec.ts` makes of every story: a new or changed story needs no control, by hand or as a
+`Control:` line. That is a standing rule, and it covers stories alone. The behaviour tests written
+out in that spec, such as a menu's arrow keys, still need a control, by hand, as falsify reads tests
+only from `*.test.ts` files. Unit and logic tests, a screen's among them, still need one too, and are
+judged as below.
 
 - **Revert check.** CI runs it on every pull request, and you run `make test-real ARGS=falsify`
   before pushing. It takes the branch's new tests and runs them against the source as it was at the

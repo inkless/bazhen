@@ -37,10 +37,6 @@ pub struct Config {
     /// `BAZHEN_WEB_PORT`: the web app's dev server's port, whose pages may act. Only
     /// `make daemon-dev` sets it.
     pub web_port: Option<u16>,
-    /// `BAZHEN_POC_PORT`: the proof of concept's dev server's port, whose pages may act beside the
-    /// web app's. Nothing sets it but whoever works on the proof of concept, and it goes when that
-    /// is deleted.
-    pub poc_port: Option<u16>,
     /// `notebook.path`, from the file only; [`paths::resolve`] ranks it below the flag and
     /// `BAZHEN_NOTEBOOK`.
     pub notebook: Option<String>,
@@ -71,17 +67,6 @@ pub struct Config {
     /// `terminals.history_lines`: the history each new terminal keeps.
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
-}
-
-impl Config {
-    /// The ports of the dev servers whose pages may act: each that is set.
-    #[must_use]
-    pub fn dev_servers(&self) -> Vec<u16> {
-        [self.web_port, self.poc_port]
-            .into_iter()
-            .flatten()
-            .collect()
-    }
 }
 
 /// `agents.env`: the variables kept from agents, and those let through.
@@ -274,26 +259,15 @@ fn port_from_env(
     from_env(env, name, |raw| schema::port_number(js::number(raw)))
 }
 
-/// Refuses a dev server's port that is the daemon's own or the other dev server's. Two servers
-/// can't share a port, and the daemon would admit the pages of whichever took it.
-fn refuse_shared_ports(
-    daemon: u16,
-    web: Option<u16>,
-    poc: Option<u16>,
-) -> Result<(), InvalidConfig> {
-    for (name, port) in [("BAZHEN_WEB_PORT", web), ("BAZHEN_POC_PORT", poc)] {
-        if port == Some(daemon) {
-            return Err(InvalidConfig(format!(
-                "{name}={daemon}: the daemon itself serves on this port: give the dev server another"
-            )));
-        }
+/// Refuses the dev server's port when it is the daemon's own. Two servers can't share a port, and
+/// the daemon would admit the pages of whichever took it.
+fn refuse_shared_port(daemon: u16, web: Option<u16>) -> Result<(), InvalidConfig> {
+    if web == Some(daemon) {
+        return Err(InvalidConfig(format!(
+            "BAZHEN_WEB_PORT={daemon}: the daemon itself serves on this port: give the dev server another"
+        )));
     }
-    match poc {
-        Some(port) if web == poc => Err(InvalidConfig(format!(
-            "BAZHEN_POC_PORT={port}: BAZHEN_WEB_PORT is this port too: give each dev server its own"
-        ))),
-        _ => Ok(()),
-    }
+    Ok(())
 }
 
 /// Each setting from the environment, then the file, then the default. CLI flags reach it as the
@@ -301,11 +275,11 @@ fn refuse_shared_ports(
 ///
 /// # Errors
 ///
-/// [`InvalidConfig`] for a variable that holds a value its setting doesn't take, a dev server's
-/// port that is the daemon's own or the other dev server's, a login shell
-/// with no absolute `SHELL`, an external origin that isn't one or is plain HTTP to another host
-/// without leave, or `web.listen = "lan"`, checked in that order with the ports first; before them
-/// all, `BAZHEN_BANK`, the notebook's variable under its former name.
+/// [`InvalidConfig`] for a variable that holds a value its setting doesn't take, the dev
+/// server's port that is the daemon's own, a login shell with no absolute `SHELL`, an external
+/// origin that isn't one or is plain HTTP to another host without leave, or
+/// `web.listen = "lan"`, checked in that order with the ports first; before them all,
+/// `BAZHEN_BANK`, the notebook's variable under its former name.
 pub fn resolve_config(
     file: &FileConfig,
     env: &dyn Fn(&str) -> Option<String>,
@@ -319,8 +293,7 @@ pub fn resolve_config(
         .or(file.port)
         .unwrap_or(DEFAULT_PORT);
     let web_port = port_from_env(env, "BAZHEN_WEB_PORT")?;
-    let poc_port = port_from_env(env, "BAZHEN_POC_PORT")?;
-    refuse_shared_ports(port, web_port, poc_port)?;
+    refuse_shared_port(port, web_port)?;
     let listen = from_env(env, "BAZHEN_WEB_LISTEN", schema::listen)?
         .or(file.listen)
         .unwrap_or(Listen::Loopback);
@@ -338,7 +311,6 @@ pub fn resolve_config(
     Ok(Config {
         port,
         web_port,
-        poc_port,
         notebook: file.notebook.clone(),
         env_rules: EnvRules {
             deny: file.env_deny.clone().unwrap_or_default(),
@@ -588,50 +560,32 @@ mod tests {
     }
 
     #[test]
-    fn admits_a_dev_servers_port_only_from_its_variable_and_none_when_unset_or_empty() {
-        let only = |web: &'static str, poc: &'static str| {
-            move |name: &str| match name {
-                "BAZHEN_WEB_PORT" => Some(web.to_owned()),
-                "BAZHEN_POC_PORT" => Some(poc.to_owned()),
-                _ => None,
-            }
-        };
+    fn admits_the_dev_servers_port_only_from_its_variable_and_none_when_unset_or_empty() {
         let dev = |env: &dyn Fn(&str) -> Option<String>| {
-            let config = resolve_config(&FileConfig::default(), env).unwrap();
-            (config.web_port, config.poc_port, config.dev_servers())
+            resolve_config(&FileConfig::default(), env)
+                .unwrap()
+                .web_port
+        };
+        let web = |port: &'static str| {
+            move |name: &str| (name == "BAZHEN_WEB_PORT").then(|| port.to_owned())
         };
         assert_eq!(
-            [
-                dev(NO_ENV),
-                dev(&only("", "")),
-                dev(&only("", "7903")),
-                dev(&only("7901", "7903")),
-            ],
-            [
-                (None, None, vec![]),
-                (None, None, vec![]),
-                (None, Some(7903), vec![7903]),
-                (Some(7901), Some(7903), vec![7901, 7903]),
-            ]
+            [dev(NO_ENV), dev(&web("")), dev(&web("7901"))],
+            [None, None, Some(7901)]
         );
     }
 
     #[test]
-    fn admits_only_the_web_dev_server_when_only_its_variable_is_set() {
-        let env = |name: &str| (name == "BAZHEN_WEB_PORT").then(|| "7901".to_owned());
-        let config = resolve_config(&FileConfig::default(), &env).unwrap();
-        assert_eq!(config.dev_servers(), [7901]);
+    fn admits_nothing_for_a_leftover_bazhen_app_port_or_bazhen_poc_port() {
+        for leftover in ["BAZHEN_APP_PORT", "BAZHEN_POC_PORT"] {
+            let env = |name: &str| (name == leftover).then(|| "7903".to_owned());
+            let config = resolve_config(&FileConfig::default(), &env).unwrap();
+            assert_eq!(config.web_port, None, "{leftover}");
+        }
     }
 
     #[test]
-    fn admits_nothing_for_a_leftover_bazhen_app_port() {
-        let env = |name: &str| (name == "BAZHEN_APP_PORT").then(|| "7903".to_owned());
-        let config = resolve_config(&FileConfig::default(), &env).unwrap();
-        assert_eq!(config.dev_servers(), Vec::<u16>::new());
-    }
-
-    #[test]
-    fn refuses_a_dev_servers_port_that_is_the_daemons_own_or_the_other_dev_servers() {
+    fn refuses_a_dev_servers_port_that_is_the_daemons_own() {
         let refusal = |file_port: Option<u16>, vars: &'static [(&'static str, &'static str)]| {
             let file = FileConfig {
                 port: file_port,
@@ -642,26 +596,21 @@ mod tests {
                 Some((*port).to_owned())
             };
             resolve_config(&file, &env)
-                .map(|config| config.dev_servers())
+                .map(|config| config.web_port)
                 .map_err(|InvalidConfig(message)| message)
         };
-        let the_daemons = |name: &str, port: u16| {
+        let the_daemons = |port: u16| {
             Err(format!(
-                "{name}={port}: the daemon itself serves on this port: give the dev server another"
+                "BAZHEN_WEB_PORT={port}: the daemon itself serves on this port: give the dev server another"
             ))
         };
         assert_eq!(
             [
                 refusal(None, &[("BAZHEN_WEB_PORT", "7900")]),
-                refusal(None, &[("BAZHEN_POC_PORT", "7900")]),
                 refusal(Some(7901), &[("BAZHEN_WEB_PORT", "7901")]),
                 refusal(
                     None,
-                    &[("BAZHEN_PORT", "7903"), ("BAZHEN_POC_PORT", "7903")]
-                ),
-                refusal(
-                    None,
-                    &[("BAZHEN_WEB_PORT", "7901"), ("BAZHEN_POC_PORT", "7901")]
+                    &[("BAZHEN_PORT", "7903"), ("BAZHEN_WEB_PORT", "7903")]
                 ),
                 refusal(
                     None,
@@ -669,42 +618,24 @@ mod tests {
                 ),
             ],
             [
-                the_daemons("BAZHEN_WEB_PORT", 7900),
-                the_daemons("BAZHEN_POC_PORT", 7900),
-                the_daemons("BAZHEN_WEB_PORT", 7901),
-                the_daemons("BAZHEN_POC_PORT", 7903),
-                Err("BAZHEN_POC_PORT=7901: BAZHEN_WEB_PORT is this port too: give each dev server its own".to_owned()),
-                Ok(vec![7900]),
+                the_daemons(7900),
+                the_daemons(7901),
+                the_daemons(7903),
+                Ok(Some(7900)),
             ]
         );
     }
 
     #[test]
     fn refuses_to_start_on_a_dev_servers_port_that_isnt_one_naming_its_variable() {
-        let refused = |name: &'static str, raw: &'static str| {
-            let env = move |asked: &str| (asked == name).then(|| raw.to_owned());
-            resolve_config(&FileConfig::default(), &env)
-                .map(|config| config.dev_servers())
-                .map_err(|InvalidConfig(message)| message.starts_with(&format!("{name}={raw}: ")))
-        };
-        assert_eq!(
-            [
-                refused("BAZHEN_POC_PORT", "web"),
-                refused("BAZHEN_POC_PORT", "0"),
-                refused("BAZHEN_POC_PORT", "65536"),
-                refused("BAZHEN_POC_PORT", "7903.5"),
-                refused("BAZHEN_WEB_PORT", "7901x"),
-                refused("BAZHEN_WEB_PORT", "-1"),
-            ],
-            [
-                Err(true),
-                Err(true),
-                Err(true),
-                Err(true),
-                Err(true),
-                Err(true),
-            ]
-        );
+        for raw in ["web", "0", "65536", "7901.5", "7901x", "-1"] {
+            let env = |asked: &str| (asked == "BAZHEN_WEB_PORT").then(|| raw.to_owned());
+            let InvalidConfig(message) = resolve_config(&FileConfig::default(), &env).unwrap_err();
+            assert!(
+                message.starts_with(&format!("BAZHEN_WEB_PORT={raw}: ")),
+                "{message}"
+            );
+        }
     }
 
     #[test]

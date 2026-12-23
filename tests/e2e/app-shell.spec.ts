@@ -70,7 +70,7 @@ test("the new app has no manifest on a Mac, so Add to Home Screen is as it was",
   await page.context().close();
 });
 
-/** The regions the new app shows at each size class, by docs/app-architecture.md §7. */
+/** The regions the app shows at each size class, by docs/app-architecture.md §7. */
 const LAYOUTS = [
   { size: "compact", width: 390, height: 844, rail: 0, details: 0, tabs: 1 },
   { size: "medium", width: 700, height: 900, rail: 0, details: 0, tabs: 0 },

@@ -61,8 +61,7 @@ const DOCS_DIRS: [&str; 3] = ["docs/", "site/", ".agents/skills/"];
 /// embeds or lists them, so of Rust only the readers that read them, and those `WEB_READ_BY`
 /// names, run for them. e2e drives the client. Kept so by
 /// `names_every_crate_source_that_reads_the_web_client_or_the_design`.
-const WEB_PATHS: [&str; 7] = [
-    "apps/poc/",
+const WEB_PATHS: [&str; 6] = [
     "apps/web/",
     "design/",
     "packages/web-ui/",
@@ -1250,7 +1249,7 @@ mod tests {
                 "crates/bazhen-leafy/src/lib.rs",
                 "crates/bazhen-leaf/src/lib.rs",
             ),
-            ("apps/pocx/src/a.tsx", "apps/poc/src/a.tsx"),
+            ("apps/webx/src/a.tsx", "apps/web/src/a.tsx"),
             ("apps/notify-mac/a.swift", "design/a.svg"),
             ("packages/protocol/src/a.ts", "docs/a.md"),
             ("tests/other/a.spec.ts", "tests/e2e/a.spec.ts"),
@@ -1293,12 +1292,12 @@ mod tests {
         // Each row's control differs from it in one part: docs, which runs no e2e.
         for (web, rust, control) in [
             (
-                &["apps/poc/src/a.tsx"][..],
+                &["apps/web/src/a.tsx"][..],
                 &["bazhen-falsify::census"][..],
                 &["docs/a.md"][..],
             ),
             (
-                &["apps/poc/src/b/c.css", "apps/poc/src/a.svg"],
+                &["apps/web/src/b/c.css", "apps/web/src/a.svg"],
                 &[],
                 &["docs/b/c.css", "docs/a.svg"],
             ),
@@ -1353,7 +1352,7 @@ mod tests {
                 &readers[..],
             ),
             ("tests/e2e/package.json", &readers),
-            ("tests/e2e/layout.spec.ts", &with_census),
+            ("tests/e2e/terminal-layout.spec.ts", &with_census),
             ("tests/e2e/gallery.config.ts", &with_census),
             ("tests/e2e/support/testkit.ts", &with_census),
         ] {
@@ -1395,11 +1394,11 @@ mod tests {
     #[test]
     fn runs_no_rust_shard_gate_or_fuzz_beyond_the_readers_for_a_web_change_with_its_baselines() {
         let selection = on_pr(&[
-            "apps/poc/src/app.css",
-            "apps/poc/src/ui/Button.tsx",
-            "apps/poc/src/ui/Button.test.ts",
+            "apps/web/src/app.css",
+            "apps/web/src/ui/Button.tsx",
+            "apps/web/src/ui/Button.test.ts",
             "docs/standards/ui.md",
-            "tests/e2e/layout.spec.ts",
+            "tests/e2e/terminal-layout.spec.ts",
             "tests/e2e/gallery.spec.ts-snapshots/button--busy--dark-1280.png",
         ]);
         assert_eq!(
@@ -1470,18 +1469,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_no_daemon_test_and_no_api_for_what_the_proof_of_concepts_vite_starts_with() {
-        let config = on_pr(&["apps/poc/vite.config.ts"]);
-        assert_eq!(
-            (config.rust, config.api),
-            (only(&["bazhen-falsify::census"]), false)
-        );
-        let page = on_pr(&["apps/poc/index.html"]);
-        assert_eq!((page.rust, page.api), (only(&[]), false));
-    }
-
-    #[test]
-    fn runs_census_e2e_and_the_gallery_for_a_change_to_the_new_apps_source() {
+    fn runs_census_e2e_and_the_gallery_for_a_change_to_the_web_apps_source() {
         let selection = on_pr(&[
             "apps/web/src/client/client.ts",
             "apps/web/src/client/client.test.ts",
@@ -1531,14 +1519,14 @@ mod tests {
     fn runs_a_crate_changed_with_the_web_client_as_it_would_alone() {
         let leaf = ["crates/bazhen-leaf/src/lib.rs"];
         let alone = on_pr(&leaf);
-        let with_web = on_pr(&[leaf[0], "apps/poc/src/a.css", "design/a.svg"]);
+        let with_web = on_pr(&[leaf[0], "apps/web/src/a.css", "design/a.svg"]);
         assert_eq!(
             (&with_web.rust, with_web.api, with_web.e2e, with_web.gates),
             (&alone.rust, false, true, true)
         );
         // Control: the crate is what runs Rust, and what runs the gates.
-        assert_ne!(on_pr(&["apps/poc/src/a.css"]).rust, alone.rust);
-        assert!(!on_pr(&["apps/poc/src/a.css"]).gates);
+        assert_ne!(on_pr(&["apps/web/src/a.css"]).rust, alone.rust);
+        assert!(!on_pr(&["apps/web/src/a.css"]).gates);
     }
 
     #[test]
@@ -1740,7 +1728,7 @@ mod tests {
             &["docs/a.md"],
             &["crates/bazhen-leaf/src/lib.rs"],
             &["crates/bazhen-daemon/src/lib.rs"],
-            &["apps/poc/src/a.tsx"],
+            &["apps/web/src/a.tsx"],
         ] {
             let lines = on_pr(paths).lines();
             let keys: Vec<&str> = lines
@@ -1779,7 +1767,7 @@ mod tests {
         for paths in [
             &[][..],
             &["docs/a.md"],
-            &["apps/poc/src/a.tsx"],
+            &["apps/web/src/a.tsx"],
             &["crates/bazhen-daemon/src/lib.rs"],
         ] {
             assert_eq!(on_pr(paths).fuzz, only(&[]), "{paths:?}");
@@ -2014,20 +2002,15 @@ mod tests {
         );
     }
 
-    /// Where a crate's source may name `apps/poc`, `apps/web`, `packages/web-ui`, `design/` or
+    /// Where a crate's source may name `apps/web`, `packages/web-ui`, `design/` or
     /// `"apps"`: `(file, what the line holds, why)`. Each reads nothing of `WEB_PATHS` that
     /// `WEB_READ_BY` doesn't name.
-    const WEB_MENTIONS: [(&str, &str, &str); 33] = [
+    const WEB_MENTIONS: [(&str, &str, &str); 30] = [
         (
             "crates/bazhen-holder-proto/src/terminal_colours.rs",
             "// Generated by `make tokens` from design/tokens/terminal/",
             "the header `make tokens` writes, naming its source: the file is committed and \
              drift-checked, so a change to the source changes it",
-        ),
-        (
-            "crates/bazhen-standards/src/web_tools.rs",
-            "\"apps/poc/\",",
-            "what pins skips, where the standards refuse a tool named; its tests read none",
         ),
         (
             "crates/bazhen-standards/src/web_tools.rs",
@@ -2058,11 +2041,6 @@ mod tests {
             "crates/bazhen-standards/src/web_tools.rs",
             "\"scripts/tokens-web.\",",
             "what pins skips, where the standards refuse a tool named; its tests read none",
-        ),
-        (
-            "crates/bazhen-xtask/tests/pins.rs",
-            "\"apps/poc/\",",
-            "what its scan skips, and reads none of",
         ),
         (
             "crates/bazhen-xtask/tests/pins.rs",
@@ -2116,13 +2094,8 @@ mod tests {
         ),
         (
             "crates/bazhen-falsify/src/changes.rs",
-            "\"apps/poc/src/b/c.tsx\"",
+            "\"apps/web/src/b/c.tsx\"",
             "a fixture's path",
-        ),
-        (
-            "crates/bazhen-falsify/tests/census.rs",
-            "apps/poc/src/terminal/takeover.test.ts",
-            "census reads every TypeScript file: one of READERS",
         ),
         (
             "crates/bazhen-falsify/src/vitest_half.rs",
@@ -2141,12 +2114,12 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/capped.rs",
-            "cd apps/poc",
+            "cd apps/web",
             "a Makefile line, as a fixture",
         ),
         (
             "crates/bazhen-standards/src/flags.rs",
-            "\"apps/poc/font.woff2\"",
+            "\"apps/web/font.woff2\"",
             "a fixture's path",
         ),
         (
@@ -2161,12 +2134,12 @@ mod tests {
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "\"apps/poc/makefile\"",
+            "\"apps/web/makefile\"",
             "a path in a scratch tree",
         ),
         (
             "crates/bazhen-standards/src/make.rs",
-            "\"apps/poc/package.json\",",
+            "\"apps/web/package.json\",",
             "a path in a scratch tree",
         ),
         (
@@ -2262,7 +2235,7 @@ mod tests {
                 .any(|(f, holds, _)| *f == file && line.contains(holds))
         };
         let mentions = text.lines().enumerate().filter(|(_, line)| {
-            let named = ["apps/poc", "apps/web", "design/", "packages/web-ui"]
+            let named = ["apps/web", "design/", "packages/web-ui"]
                 .iter()
                 .any(|dir| {
                     line.match_indices(dir).any(|(at, _)| {
@@ -2344,8 +2317,8 @@ mod tests {
         assert_eq!(skipped_by_pins(&pins), WEB_PATHS);
         // Controls: a list that skips one more, and a file with none.
         assert_eq!(
-            skipped_by_pins("const SKIPPED: [&str; 2] = [\"apps/poc/\", \"docs/\"];\nx(\"y\");"),
-            ["apps/poc/", "docs/"]
+            skipped_by_pins("const SKIPPED: [&str; 2] = [\"apps/web/\", \"docs/\"];\nx(\"y\");"),
+            ["apps/web/", "docs/"]
         );
         assert_eq!(
             skipped_by_pins("const TOOLS: [&str; 1] = [\"a\"];"),
@@ -2408,7 +2381,7 @@ mod tests {
         let file = "crates/bazhen-leaf/src/lib.rs";
         for read in [
             "const T: &str = include_str!(\"../../../design/tokens.json\");",
-            "let p = root.join(\"apps/poc/package.json\");",
+            "let p = root.join(\"apps/web/package.json\");",
             "let p = checkout.join(\"apps/web/dist\");",
             "let p = root.join(\"packages/web-ui/src/tokens.generated.css\");",
             "let p = root.join(\"apps\").join(\"web\");",

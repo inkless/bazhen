@@ -49,7 +49,7 @@ test("the test after it is not failed by that route", async ({ page }) => {
   expect(pendingClosed, "the test before this one left no route fetching").toBeDefined();
   await pendingClosed;
   // Playwright answers this only after anything it raised from the close, so a failure the
-  // route left behind has reached this test by the time the heading is checked.
+  // route left behind has reached this test by the time the page is checked.
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Bazhen" })).toBeVisible();
+  await expect(page.getByRole("main")).toBeVisible();
 });

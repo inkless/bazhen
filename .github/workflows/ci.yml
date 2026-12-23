@@ -405,7 +405,7 @@ jobs:
         run: rustup toolchain install
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @bazhen/e2e-tests exec playwright install --with-deps chromium
-      # The suites drive the new app through its dev server, so a production build that breaks
+      # The suites drive the app through its dev server, so a production build that breaks
       # would land unseen: build it here, where every change that reaches the client runs.
       - run: make web-build
       # Under the job's limit, so the upload below still gets its turn when a run hangs.

@@ -28,8 +28,7 @@ export interface ShortcutListProps {
 }
 
 /**
- * The app's keys, by group, in a sheet: filtered as the field is typed in, for Mac or Linux. Ported
- * from the proof of concept's (`apps/poc/src/app-keys/ShortcutList.tsx`), which goes with it.
+ * The app's keys, by group, in a sheet: filtered as the field is typed in, for Mac or Linux.
  */
 export function ShortcutList({
   isOpen,

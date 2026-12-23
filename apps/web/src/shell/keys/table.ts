@@ -51,10 +51,7 @@ export interface KeyCaveat {
   readonly reason: string;
 }
 
-/**
- * The keys of every action this app can do, from the proof of concept's table
- * (`apps/poc/src/app-keys/table.ts`) and the redesign's, for the actions the shell has so far.
- */
+/** The keys of every action this app can do. */
 export const APP_KEY_TABLE: readonly AppKeyRow[] = [
   {
     action: "goto",

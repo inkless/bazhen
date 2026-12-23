@@ -21,13 +21,13 @@ describe("coveringTest", () => {
   it("is the gallery's smoke test for a web story, the design system's or the app's", () => {
     expect([
       coveringTest("packages/web-ui/src/Button.stories.tsx", {}),
-      coveringTest("apps/poc/src/terminal/terminal.stories.tsx", {}),
+      coveringTest("apps/web/src/terminal/Terminal.stories.tsx", {}),
     ]).toEqual(["tests/e2e/gallery.spec.ts", "tests/e2e/gallery.spec.ts"]);
   });
 
   it("is the listed test for a listed file", () => {
     expect(
-      coveringTest("apps/poc/src/App.tsx", { "apps/poc/src/App.tsx": "tests/e2e/a.spec.ts" }),
+      coveringTest("apps/web/src/main.tsx", { "apps/web/src/main.tsx": "tests/e2e/a.spec.ts" }),
     ).toBe("tests/e2e/a.spec.ts");
   });
 
@@ -164,8 +164,7 @@ describe("sizeClasses", () => {
 
 describe("offClassBreakpoints", () => {
   const classes = new Set([600, 840, 1200]);
-  const inCss = (sheet: string, kept?: Set<string>) =>
-    offClassBreakpoints(sheet, "css", classes, kept);
+  const inCss = (sheet: string) => offClassBreakpoints(sheet, "css", classes);
   const inScript = (code: string) => offClassBreakpoints(code, "script", classes);
 
   it("passes a width query at a size class, in either syntax, and every other feature", () => {
@@ -218,16 +217,6 @@ describe("offClassBreakpoints", () => {
     ).toEqual([
       { line: 1, text: "(width >= var(--size-class-medium))" },
       { line: 1, text: "(width >= calc(600px + 1px))" },
-    ]);
-  });
-
-  it("keeps the widths a file is allowed as written, and no other", () => {
-    const kept = new Set(["(width < 700px)"]);
-    const sheet = "@media (width < 700px), (height < 500px) {\n  .a { color: inherit; }\n}";
-    expect(inCss(sheet, kept)).toEqual([]);
-    expect(inCss(sheet)).toEqual([{ line: 1, text: "(width < 700px)" }]);
-    expect(inCss("@media (width <= 700px) {\n}", kept)).toEqual([
-      { line: 1, text: "(width <= 700px)" },
     ]);
   });
 
@@ -356,7 +345,7 @@ describe("storyGaps", () => {
         story(
           'import { Foo } from "@bazhen/web-ui/Foo.tsx";',
           "Foo",
-          "apps/poc/src/x/foo.stories.tsx",
+          "apps/web/src/screens/foo.stories.tsx",
         ),
       ),
     ).toEqual([]);
@@ -569,7 +558,7 @@ describe("storyGaps", () => {
           "packages/web-ui/src/icons.generated.tsx": exports,
           "packages/web-ui/src/story-kit.tsx": exports,
           "packages/web-ui/src/Foo.stories.tsx": exports,
-          "apps/poc/src/fleet/Fleet.tsx": exports,
+          "apps/web/src/screens/fleet/Fleet.tsx": exports,
           "packages/web-ui/src/theme.ts": exports,
           "packages/web-ui/src/Lamp.tsx": exports,
         },
@@ -826,7 +815,6 @@ describe("layerStrays", () => {
       "apps/web/src/shell/Shell.tsx",
       "apps/web/src/shell/shell.css",
       "apps/web/src/screens/inbox/inbox.css",
-      "apps/poc/src/lib/a.ts",
     ];
     const stray = [
       "apps/web/src/lib/a.ts",

@@ -72,7 +72,6 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 - `crates/bazhen-pid` — a process's session, group and socket peer as the kernel answers them,
   never taking the 0 it gives for one outside this PID namespace for a pid (Rust)
 - `apps/web` — the web client the daemon serves, React + Vite, drawn with the design system's widgets
-- `apps/poc` — its proof of concept, run only by its dev server (`make web-dev`), until it is deleted
 - `packages/protocol` — shared types, schemas, and the protocol id clients compare with the daemon's
 - `packages/web-ui` — the design system: tokens, stylesheets, and the widgets that wrap React Aria
   Components (`docs/standards/ui.md`)
@@ -159,8 +158,9 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 ### On every device
 
 Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
-device, read again when the file changes, with no restart: a terminal's when a page is next shown or
-focused, and the new web app's own within 30 seconds, with no reload.
+device, within 30 seconds of a change to the file, with no restart and no reload. The web app
+applies `[app]` only: the daemon reads and serves `[terminal]`, but the app's terminals use their
+built-in keys.
 
 ```toml
 [terminal] # what a chord sends to the terminal's program, or false to unbind
@@ -182,37 +182,17 @@ modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose
 one press on any platform are both skipped, however each is written: off Apple, `ctrl+shift+?` is
 `mod+/`.
 
-`[app]` binds the new web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
+`[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
 `details.toggle`, `agent.previous`, `agent.next` and `shortcuts`. An action it doesn't name keeps
 its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
-they are now, and names each entry it couldn't apply and why. The current web client reads
-`[terminal]` only. At most 200 actions are served.
+they are now, and names each entry it couldn't apply and why. At most 200 actions are served.
 
 A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
-entry it can't use, never stops the daemon: it is skipped, and the page shows what was and why, above
-the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,
-then `localStorage.removeItem("bazhen.keyMap")` there.
+entry it can't use, never stops the daemon: it is skipped, and the
+app's shortcut list says what was and why.
 
 Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
 `keys` view.
-
-### On each device
-
-The web terminal's own settings stay in the browser that sets them, in its local storage, and
-nothing syncs them: set them from the page's developer console, then reload.
-
-- `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term", monospace`, to draw terminals
-  in a font installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
-  Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
-  work with nothing installed, and it still draws whatever glyph and icon the family you name
-  lacks, or the whole terminal if the device doesn't have that family.
-- `bazhen.keyMap`: keys over the defaults and `keys.toml`, as JSON, such as
-  `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
-- `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
-  characters it puts on keys.
-
-For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term", monospace')`. A value
-the page can't use is shown above the terminal, which goes on without it.
 
 ### Reaching Bazhen from another device
 
@@ -300,14 +280,10 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
 `BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
 (`~/.local/share/bazhen/notebook`). `BAZHEN_PORT` overrides the daemon's port.
-`BAZHEN_WEB_PORT` and `BAZHEN_POC_PORT` name the web dev servers' ports, whose pages may act: the
-daemon admits their loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only
-when set, and never as a Host. `make dev` and `make daemon-dev` set `BAZHEN_WEB_PORT` to 7901,
-where `make web-app-dev` serves the new app (`apps/web`). Nothing sets `BAZHEN_POC_PORT`: to work on
-the proof of concept (`apps/poc`), run `BAZHEN_POC_PORT=7903 make daemon-dev` and `make web-dev`
-beside it. `BAZHEN_POC_PORT` goes when the proof of concept is deleted. The daemon refuses to start
-when a dev server's port is its own or the other's. `BAZHEN_APP_PORT`, which named the new app's
-port, is gone: plain `make daemon-dev` admits the new app's pages.
+`BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
+loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and
+never as a Host. `make dev` and `make daemon-dev` set it to 7901, where `make web-app-dev` serves
+`apps/web`. The daemon refuses to start when it is its own port.
 `BAZHEN_CLAUDE_PERMISSION_MODE` starts every Claude Code agent in that permission mode instead of
 the one your settings pick, unless its launch names one (`--permission-mode`, or More… in the web
 form).

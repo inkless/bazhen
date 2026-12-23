@@ -398,22 +398,13 @@ fonts-verify: ## Check design/fonts against the pinned releases (needs the netwo
 
 # The daemon's release build, in the foreground, finding its holder, hook and web build from where
 # it is. A change is picked up by running it again. It admits the pages of BAZHEN_WEB_PORT (7901),
-# where web-app-dev serves the web app, and of no other dev server unless told: BAZHEN_POC_PORT=7903
-# for the proof of concept's.
+# where web-app-dev serves the web app, and of no other dev server.
 .PHONY: daemon-dev
 daemon-dev: ## The daemon, in the foreground until Ctrl-C
 	$(MAKE) build-daemon
 	$(MAKE) build-cli
 	$(MAKE) build-holder-release
 	exec env BAZHEN_WEB_PORT=$${BAZHEN_WEB_PORT:-7901} target/release/bazhen-daemon $(value ARGS) < /dev/null
-
-# The proof of concept's, run in its folder, on BAZHEN_POC_PORT (7903). The daemon admits its pages
-# only when it was started with the same BAZHEN_POC_PORT, never by default, so it trusts no port
-# this server doesn't hold. On no terminal's input: vite would read keys from it, as shortcuts
-# that stop or restart the server.
-.PHONY: web-dev
-web-dev: ## The proof of concept's dev server
-	cd apps/poc && exec node_modules/.bin/vite $(value ARGS) < /dev/null
 
 # The daemon serves a build no one but its owner may write, whatever the umask made it.
 .PHONY: web-build
@@ -425,10 +416,10 @@ web-build: ## The web app's build, in apps/web/dist
 web-preview: ## Serve the web app's build
 	cd apps/web && exec node_modules/.bin/vite preview $(value ARGS)
 
-# The new web app's, on BAZHEN_WEB_PORT (7901), whose pages daemon-dev's daemon admits. On no
-# terminal's input, as web-dev is.
+# On BAZHEN_WEB_PORT (7901), whose pages daemon-dev's daemon admits. On no terminal's input: vite
+# would read keys from it, as shortcuts that stop or restart the server.
 .PHONY: web-app-dev
-web-app-dev: ## The new web app's dev server
+web-app-dev: ## The web app's dev server
 	cd apps/web && exec node_modules/.bin/vite $(value ARGS) < /dev/null
 
 # The gallery's own build, kept out of apps/web/dist: the app's build is for the daemon to serve to
@@ -437,7 +428,7 @@ web-app-dev: ## The new web app's dev server
 gallery-build: ## The gallery's build, in apps/web/dist-gallery
 	cd apps/web && exec node_modules/.bin/vite build --mode gallery $(value ARGS)
 
-# On BAZHEN_GALLERY_PORT (7902), on loopback only. On no terminal's input, as web-dev is.
+# On BAZHEN_GALLERY_PORT (7902), on loopback only. On no terminal's input, as web-app-dev is.
 .PHONY: gallery-preview
 gallery-preview: ## Build the gallery, then serve it on 127.0.0.1 (default port 7902)
 	$(MAKE) gallery-build

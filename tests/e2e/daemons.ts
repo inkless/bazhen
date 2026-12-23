@@ -13,16 +13,14 @@ export interface E2eDaemon {
   readonly runtime: Runtime;
   readonly home: string;
   readonly daemonPort: number;
-  /** The proof of concept's dev server's port. */
-  readonly pocPort: number;
-  /** The new web app's dev server's port. */
+  /** The web app's dev server's port. */
   readonly appPort: number;
 }
 
 export const homeOf = (runtime: Runtime) => join(runRoot(), runtime);
 
-/** What a port is for: the daemon, the proof of concept's dev server, the new app's. */
-export type PortKind = "DAEMON" | "POC" | "APP";
+/** What a port is for: the daemon, or the web app's dev server. */
+export type PortKind = "DAEMON" | "APP";
 
 export const portVariable = (runtime: Runtime, kind: PortKind) =>
   `BZ_E2E_${runtime.toUpperCase()}_${kind}_PORT`;
@@ -40,7 +38,6 @@ const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
   runtime,
   home: homeOf(runtime),
   daemonPort: port(runtime, "DAEMON"),
-  pocPort: port(runtime, "POC"),
   appPort: port(runtime, "APP"),
 });
 
@@ -48,7 +45,7 @@ export const e2eDaemons = () => RUNTIMES.map(e2eDaemon);
 
 /**
  * The daemon a spec stops and starts itself, which no other spec uses, so a restart that fails
- * leaves the rest of the run its daemons. The config starts only the new app's dev server beside
+ * leaves the rest of the run its daemons. The config starts only the app's dev server beside
  * it, proxying to its port; the spec starts the daemon.
  */
 export interface RestartableDaemon {
@@ -73,10 +70,7 @@ export const restartableDaemon = (): RestartableDaemon => ({
   appPort: portSetting(RESTARTABLE_PORTS.app),
 });
 
-/** The proof of concept's page, which its own dev server serves. */
-export const pocOrigin = (daemon: E2eDaemon) => `http://127.0.0.1:${daemon.pocPort}`;
-
-/** The new web app's page, which its own dev server serves beside the proof of concept's. */
+/** The web app's page, which its dev server serves. */
 export const appOrigin = (daemon: { readonly appPort: number }) =>
   `http://127.0.0.1:${daemon.appPort}`;
 

@@ -1,11 +1,5 @@
-import {
-  type Browser,
-  type BrowserContextOptions,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test as routedTest } from "./page-base.ts";
-import { answerPatched } from "./support/state-route.ts";
 import { giveTranscript } from "../support/transcript.ts";
 import { workDir } from "./env.ts";
 import {
@@ -69,12 +63,9 @@ export const daemonHome = () => homeOf(runtime());
 
 type Hook =
   | "screen"
-  | "viewportTop"
   | "top"
-  | "atBottom"
   | "alternate"
   | "gliding"
-  | "background"
   | "foregrounds"
   | "fontFamily"
   | "cursor"
@@ -96,7 +87,7 @@ const read = (page: Page, hook: Hook, terminalId?: string) =>
     [hook, terminalId] as const,
   );
 
-/** The new web app's page on the dev server beside the running test's daemon, at `path`. */
+/** The web app's page on the dev server beside the running test's daemon, at `path`. */
 export function appPage(path = ""): string {
   const daemon = e2eDaemons().find((d) => d.runtime === runtime());
   if (daemon === undefined) throw new Error(`no daemon runs ${runtime()}`);
@@ -113,28 +104,35 @@ export async function screen(page: Page, terminalId?: string): Promise<string> {
 export const uniqueName = (base: string) => `${base}-${Date.now().toString(36)}`;
 
 /**
- * Launches Claude Code from the page, under `name` if given, and waits for its TUI; answers the
- * agent's id. `waitUntil` is when the page counts as open: a font the page fetches as it starts
- * holds back `load`, never the page, so a test of a late font waits only for the document.
+ * Posts to the daemon's API, and answers its body. It sends the page's Origin, as a browser does: a
+ * paired browser's action without one is refused.
  */
-export async function launch(
-  page: Page,
-  name?: string,
-  waitUntil: "load" | "domcontentloaded" = "load",
-): Promise<string> {
-  await page.goto("/", { waitUntil });
-  await page.getByPlaceholder("/path/to/project").fill(workDir());
-  if (name !== undefined) await page.locator(".launch").getByLabel("Name").fill(name);
-  await page.getByRole("button", { name: "Launch Claude Code" }).click();
+export async function post(page: Page, path: string, body: object): Promise<object> {
+  const res = await page.request.post(appPage(path), {
+    headers: { origin: new URL(appPage()).origin },
+    data: { idempotencyKey: crypto.randomUUID(), ...body },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  return Object(await res.json());
+}
+
+/** Starts Claude Code in `cwd` over the API, under `name` if given, and answers the agent's id. */
+export async function startAgent(page: Page, name?: string, cwd = workDir()): Promise<string> {
+  const body = { harness: "claude-code", cwd, ...(name === undefined ? {} : { name }) };
+  return String(Reflect.get(await post(page, "/v1/agents", body), "agentId"));
+}
+
+/** Starts Claude Code, opens its page, and waits for its TUI; answers the agent's id. */
+export async function launch(page: Page, name?: string): Promise<string> {
+  const agentId = await startAgent(page, name);
+  await page.goto(appPage(`/agents/${agentId}`));
   await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
-  return new URL(page.url()).hash.replace("#/agent/", "");
+  return agentId;
 }
 
 /** The buffer line at the top of the terminal's view: lower once it has scrolled back. */
 export async function viewportTop(page: Page, terminalId?: string): Promise<number> {
-  // The new app names the hook `top`.
-  const top =
-    (await read(page, "viewportTop", terminalId)) ?? (await read(page, "top", terminalId));
+  const top = await read(page, "top", terminalId);
   return typeof top === "number" ? top : -1;
 }
 
@@ -144,9 +142,6 @@ export const twoFrames = (page: Page) =>
 
 /** Whether the view shows the terminal's live screen, not the page's scrollback above it. */
 export async function atBottom(page: Page, terminalId?: string): Promise<boolean> {
-  const known = await read(page, "atBottom", terminalId);
-  if (typeof known === "boolean") return known;
-  // The new app has no such hook: its view is at the bottom once the buffer's last row shows.
   const rows = Number((await terminalGrid(page, terminalId))?.split("x")[1]);
   const lines = (await screen(page, terminalId)).split("\n").length;
   return (await viewportTop(page, terminalId)) + rows === lines;
@@ -186,12 +181,6 @@ export const BUNDLED_FACES = `[...document.fonts]
 export const bundledFaces = (page: Page): Promise<string[]> =>
   page.evaluate<string[]>(BUNDLED_FACES);
 
-/** The background the terminal paints, as xterm.js's theme sets it. */
-export async function terminalBackground(page: Page): Promise<string | null> {
-  const colour = await read(page, "background");
-  return typeof colour === "string" ? colour : null;
-}
-
 /** Each colour the terminal's text is written in: `#rrggbb`, a palette index, or `default`. */
 export async function foregrounds(page: Page): Promise<string[]> {
   const colours = await read(page, "foregrounds");
@@ -219,19 +208,6 @@ export function kill(page: Page, agentId: string): Promise<number> {
   }, agentId);
 }
 
-/** A second device: another browser opened on the newest agent's terminal, showing `text`. */
-export async function openSecondView(
-  browser: Browser,
-  text: string,
-  options: BrowserContextOptions = {},
-): Promise<Page> {
-  const page = await (await browser.newContext(options)).newPage();
-  await page.goto("/");
-  await page.getByRole("list", { name: "agents" }).getByRole("button").last().click();
-  await expect.poll(() => screen(page)).toContain(text);
-  return page;
-}
-
 /** The agent's terminal's generation, as the daemon's state says. */
 export function generationOf(page: Page, agentId: string): Promise<unknown> {
   return page.evaluate(async (id) => {
@@ -244,19 +220,6 @@ export function generationOf(page: Page, agentId: string): Promise<unknown> {
   }, agentId);
 }
 
-/** The attach command the page should show for the agent: `bazhen terminals attach` its terminal. */
-export async function attachCommandFor(page: Page, agentId: string): Promise<RegExp | string> {
-  const terminalId = await page.evaluate(async (id) => {
-    const state: unknown = await (await fetch("/v1/state")).json();
-    const agents: unknown = Reflect.get(Object(state), "agents");
-    const agent: unknown = Array.isArray(agents)
-      ? agents.find((a: unknown) => Reflect.get(Object(a), "id") === id)
-      : undefined;
-    return String(Reflect.get(Object(agent), "terminalId"));
-  }, agentId);
-  return `bazhen terminals attach ${terminalId}`;
-}
-
 /**
  * Gives an agent's Claude Code session a conversation to resume, as its hooks would report it.
  * Its own TUI names a transcript it hasn't written, so only once that TUI has exited.
@@ -264,23 +227,4 @@ export async function attachCommandFor(page: Page, agentId: string): Promise<Reg
 export async function giveAgentTranscript(agentId: string): Promise<void> {
   const home = daemonHome();
   await giveTranscript(home, agentId, await sessionOf(home, agentId));
-}
-
-/**
- * A terminal view's status as the page shows it. A screen reader hears it from a separate live
- * region, once it has held for a second.
- */
-export const status = (within: Page | Locator) =>
-  within.locator('section[aria-label="terminal"] > p[aria-hidden="true"]');
-
-/** The agent's workspace naming `state` in its head: running, closing, closed, exited. */
-export const workspaceState = (page: Page, state: string) =>
-  page
-    .getByRole("article", { name: "agent" })
-    .locator(".workspace-head")
-    .getByText(state, { exact: true });
-
-/** Shows the page the daemon's own state with `patch` applied, as if the daemon had reported it. */
-export async function patchState(page: Page, patch: (state: object) => object): Promise<void> {
-  await page.route("**/v1/state", (route) => answerPatched(route, patch));
 }

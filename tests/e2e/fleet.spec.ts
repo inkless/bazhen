@@ -12,9 +12,10 @@ import {
   screen,
   test,
   uniqueName,
+  post,
 } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
-import { closeOpenedShells, input, openShell, post, PROMPT, run } from "./shell-page.ts";
+import { closeOpenedShells, input, openShell, PROMPT, run } from "./shell-page.ts";
 
 // Wide enough for the rail, the agent and its Details side by side.
 test.use({ viewport: { width: 1600, height: 900 } });

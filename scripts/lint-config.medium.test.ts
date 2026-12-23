@@ -16,12 +16,12 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 
 const FIXTURES: Record<string, string> = {
   "packages/protocol/src/a.ts":
-    'export { a } from "../../../apps/poc/src/api.ts";\n' +
-    'export { b } from "../../poc/src/api.ts";\n',
+    'export { a } from "../../../apps/web/src/app.tsx";\n' +
+    'export { b } from "../../web/src/app.tsx";\n',
   "tests/e2e/b.medium.test.ts":
-    'export { readFileSync } from "node:fs";\nexport { poc } from "@bazhen/poc";\n',
+    'export { readFileSync } from "node:fs";\nexport { web } from "@bazhen/web";\n',
   "packages/protocol/src/c.test.ts": 'export { readFileSync } from "node:fs";\n',
-  "apps/poc/src/d.tsx": 'export { Button } from "react-aria-components";\n',
+  "apps/web/src/screens/d.tsx": 'export { Button } from "react-aria-components";\n',
   "packages/web-ui/src/e.tsx": 'export { Button } from "react-aria-components";\n',
   "packages/web-ui/src/Menu.tsx":
     'export { UNSTABLE_Toast as Toast } from "react-aria-components";\n',
@@ -31,12 +31,10 @@ const FIXTURES: Record<string, string> = {
   "packages/web-ui/src/toasts.ts": 'export { ToastQueue } from "react-stately";\n',
   "packages/web-ui/src/Lazy.tsx":
     'export const toast = import("react-aria-components").then((m) => m.UNSTABLE_Toast);\n',
-  "apps/poc/src/g.ts": "export const queue = import(`react-stately`);\n",
+  "apps/web/src/screens/g.ts": "export const queue = import(`react-stately`);\n",
   "packages/web-ui/src/Popover.tsx": 'export { ToastQueue } from "react-stately";\n',
-  "packages/web-ui/src/i.ts":
-    'export { a } from "../../../apps/poc/src/api.ts";\nexport { poc } from "@bazhen/poc";\n',
   "packages/web-ui/src/y.ts": 'export const a = localStorage.getItem("k");\n',
-  "apps/poc/src/f.ts": 'export { ToastQueue } from "react-stately";\n',
+  "apps/web/src/screens/f.ts": 'export { ToastQueue } from "react-stately";\n',
   "tests/e2e/u.spec.ts":
     'export { test } from "@playwright/test";\nexport { expect } from "@playwright/test";\n',
   "tests/e2e/v.ts": 'import * as playwright from "@playwright/test";\nexport { playwright };\n',
@@ -50,24 +48,24 @@ const FIXTURES: Record<string, string> = {
   "tests/e2e/bare-stem.spec.ts": 'export { test } from "./page-base";\n',
   "tests/e2e/gallery.spec.ts": 'export { test } from "./page-base.ts";\n',
   "tests/e2e/page.ts": 'export { test } from "@playwright/test";\n',
-  "apps/poc/src/z.ts":
+  "apps/web/src/screens/z.ts":
     'export const a = localStorage.getItem("k");\n' +
     "export const b = window.sessionStorage;\n" +
     'export const c = globalThis["localStorage"];\n' +
     "export const { localStorage: d } = window;\n" +
     "export const e = (localStorage: { k: string }) => localStorage.k;\n",
-  "apps/poc/src/storage.ts": "export const storage = () => window.localStorage ?? localStorage;\n",
-  "apps/web/src/host/device-storage.ts": "export const storage = () => window.localStorage;\n",
+  "apps/web/src/host/device-storage.ts":
+    "export const storage = () => window.localStorage ?? localStorage;\n",
   "apps/web/src/host/z.ts": "export const storage = () => window.localStorage;\n",
   "tests/e2e/h.spec.ts":
-    'export { poc } from "@bazhen/poc";\nexport { a } from "../../apps/poc/src/api.ts";\n',
+    'export { web } from "@bazhen/web";\nexport { a } from "../../apps/web/src/app.tsx";\n',
   "tests/support/f.test.ts": 'export { readFileSync } from "node:fs";\n',
   "tests/support/g.medium.test.ts": 'export { readFileSync } from "node:fs";\n',
 };
 
 const lines = (...ls: string[]) => ls.map((l) => `${l}\n`).join("");
 
-// The new app's folders, each importing only those below it (docs/app-architecture.md §2, §9),
+// The app's folders, each importing only those below it (docs/app-architecture.md §2, §9),
 // one fixture map per rule. An import names a file that isn't there, so no fixture imports another.
 const LAYERED: Record<string, string> = {
   "apps/web/src/client/a.ts": lines(
@@ -170,15 +168,10 @@ const TESTS: Record<string, string> = {
 };
 
 const PACKAGES: Record<string, string> = {
-  "apps/web/src/d.ts": lines(
-    'export { poc } from "@bazhen/poc";',
-    'export { a } from "../../poc/src/api.ts";',
-  ),
   "packages/web-ui/src/j.ts": lines(
     'export { a } from "@bazhen/web";',
     'export { b } from "../../../apps/web/src/client/a.ts";',
   ),
-  "apps/poc/src/k.ts": lines('export { a } from "../../web/src/client/a.ts";'),
 };
 
 const WEB_APP_FIXTURES = {
@@ -262,7 +255,7 @@ describe("the generated oxlint config, run by oxlint", () => {
         "eslint(no-restricted-imports)",
         "import(no-nodejs-modules)",
       ],
-      "apps/poc/src/d.tsx": ["eslint(no-restricted-imports)"],
+      "apps/web/src/screens/d.tsx": ["eslint(no-restricted-imports)"],
       "packages/web-ui/src/e.tsx": [],
       // React Aria's UNSTABLE_ exports only in the one module an upgrade looks at.
       "packages/web-ui/src/Menu.tsx": ["eslint(no-restricted-imports)"],
@@ -271,21 +264,15 @@ describe("the generated oxlint config, run by oxlint", () => {
       "packages/web-ui/src/toasts.ts": [],
       // Widgets load only by a static import, which is all the matrix reads.
       "packages/web-ui/src/Lazy.tsx": ["bazhen(static-import)"],
-      "apps/poc/src/g.ts": ["bazhen(static-import)"],
+      "apps/web/src/screens/g.ts": ["bazhen(static-import)"],
       "packages/web-ui/src/Popover.tsx": ["eslint(no-restricted-imports)"],
-      // The design system imports no app, by its name or by a path into it.
-      "packages/web-ui/src/i.ts": [
-        "eslint(no-restricted-imports)",
-        "eslint(no-restricted-imports)",
-      ],
       "packages/web-ui/src/y.ts": ["eslint(no-restricted-globals)"],
-      "apps/poc/src/f.ts": ["eslint(no-restricted-imports)"],
+      "apps/web/src/screens/f.ts": ["eslint(no-restricted-imports)"],
       // Storage only through the web app's storage module; a name of the code's own is no use of it.
-      "apps/poc/src/z.ts": [
+      "apps/web/src/screens/z.ts": [
         "eslint(no-restricted-globals)",
         ...Array(3).fill("eslint(no-restricted-properties)"),
       ],
-      "apps/poc/src/storage.ts": [],
       "apps/web/src/host/device-storage.ts": [],
       "apps/web/src/host/z.ts": ["eslint(no-restricted-properties)"],
       "tests/e2e/h.spec.ts": ["eslint(no-restricted-imports)", "eslint(no-restricted-imports)"],
@@ -313,7 +300,7 @@ describe("the generated oxlint config, run by oxlint", () => {
 
 const IMPORT = "no-restricted-imports";
 
-describe("the new app's layers, run by oxlint", () => {
+describe("the app's layers, run by oxlint", () => {
   it("holds each folder to the folders below it", () => {
     expect(lineHits(LAYERED)).toEqual({
       "apps/web/src/client/a.ts": [`1 ${IMPORT}`, `3 ${IMPORT}`],
@@ -376,11 +363,9 @@ describe("the new app's layers, run by oxlint", () => {
     });
   });
 
-  it("keeps the app and the other web packages out of each other", () => {
+  it("keeps the app out of the design system, by its name and by a path", () => {
     expect(lineHits(PACKAGES)).toEqual({
-      "apps/web/src/d.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
       "packages/web-ui/src/j.ts": [`1 ${IMPORT}`, `2 ${IMPORT}`],
-      "apps/poc/src/k.ts": [`1 ${IMPORT}`],
     });
   });
 });
@@ -406,7 +391,6 @@ describe("each package.json, against the import matrix", () => {
   it("declares no workspace package that its area bans", () => {
     expect(bannedDeclarations()).toEqual({
       "packages/protocol": [],
-      "apps/poc": [],
       "packages/web-ui": [],
       "apps/web": [],
       "tests/e2e": [],

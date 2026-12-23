@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn reads_the_environment_before_the_program_and_its_arguments_after() {
         assert_eq!(
-            Launch::parse(&words("A=1 B=x=y C= -- make -C .. web-dev")).unwrap(),
+            Launch::parse(&words("A=1 B=x=y C= -- make -C .. web-app-dev")).unwrap(),
             Launch {
                 env: vec![
                     ("A".to_owned(), "1".to_owned()),
@@ -78,7 +78,7 @@ mod tests {
                     ("C".to_owned(), String::new()),
                 ],
                 program: "make".to_owned(),
-                args: words("-C .. web-dev"),
+                args: words("-C .. web-app-dev"),
             }
         );
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANSWERED_QUERIES } from "../../apps/poc/src/terminal/queries.ts";
+import { ANSWERED_QUERIES } from "../../apps/web/src/terminal/queries.ts";
 import { PROBE_QUERIES } from "./key-queries.ts";
 
 describe("the key probe's queries", () => {

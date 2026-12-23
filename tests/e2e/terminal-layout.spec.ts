@@ -1,8 +1,17 @@
 import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
-import { workDir } from "./env.ts";
-import { appPage, expect, screen, terminalGrid, test, twoFrames, uniqueName } from "./page.ts";
+import {
+  appPage,
+  expect,
+  post,
+  screen,
+  startAgent,
+  terminalGrid,
+  test,
+  twoFrames,
+  uniqueName,
+} from "./page.ts";
 import { routeViews } from "./needs.ts";
-import { closeOpenedShells, input, openShell, post, run, shell, size } from "./shell-page.ts";
+import { closeOpenedShells, input, openShell, run, shell, size } from "./shell-page.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
 // view without scrolling anything, on a phone and an iPad either way up and on a desktop.
@@ -46,12 +55,6 @@ test.afterEach(({ page }) => closeOpenedShells(page));
 
 const newPage = async (browser: Browser, options: BrowserContextOptions) =>
   (await browser.newContext(options)).newPage();
-
-/** Starts Claude Code in the work directory over the API, and answers the agent's id. */
-async function startAgent(page: Page, name: string): Promise<string> {
-  const body = { harness: "claude-code", cwd: workDir(), name };
-  return String(Reflect.get(await post(page, "/v1/agents", body), "agentId"));
-}
 
 /** How far the page reaches past the window, down and across: 0 when nothing can scroll it. */
 const overflow = (page: Page) =>

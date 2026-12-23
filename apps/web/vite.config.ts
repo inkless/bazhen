@@ -15,7 +15,7 @@ import { galleryConfig, galleryPort, sendHome } from "./src/dev/gallery.ts";
 // cache of its own: vite refuses to start one that would share another's.
 const cacheDir = process.env.BAZHEN_APP_CACHE_DIR || undefined;
 
-// Beside the gallery's, on 7902, and the proof of concept's dev server, on 7903.
+// Beside the gallery's, on 7902.
 const port = Number(process.env.BAZHEN_WEB_PORT ?? 7901);
 
 /** In `--mode gallery`, `/` has no page, and is the URL vite prints. */
@@ -27,7 +27,6 @@ const galleryHome = (): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => ({
-  // Shared with the proof of concept, which ships the same icon, manifest and fonts' licences.
   publicDir: webPublicDir,
   ...(cacheDir === undefined ? {} : { cacheDir }),
   // The UI is written in English, so React Aria's strings for its other locales (the dialog's
