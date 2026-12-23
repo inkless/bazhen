@@ -58,6 +58,7 @@ use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, internal};
 pub use crate::views::{VIEW_BUDGET_BYTES, row_text};
 use crate::writer::Writer;
+pub use bazhen_store::cut_exact;
 
 /// What a layer brings to the daemon.
 #[derive(Debug, Clone, Copy)]
@@ -196,6 +197,10 @@ impl fmt::Debug for WordMail {
     }
 }
 
+/// How a layer's view is built from what it reads and its args: [`LayerView::build`].
+pub type LayerBuild =
+    fn(ViewReads<'_, '_>, &JsonObject) -> Result<Option<serde_json::Value>, ViewError>;
+
 /// A view a layer serves the human on `/v1/views`, opened, kept up to date and sent as the core's
 /// views are. Its body is read through the layer's gate, so it shows what the layer owns and no
 /// core row: an app joins its rows to the core's by their ids. A pass reads it in a snapshot of its
@@ -214,8 +219,9 @@ pub struct LayerView {
     pub args: fn(&JsonObject) -> Option<JsonObject>,
     /// Its body, given its args as `args` read them: an object of `fields`, an object, and
     /// `lists`, an object of lists of rows, each an object with an `id` unique in its list. It
-    /// reads in one snapshot, and only what the layer owns.
-    pub build: fn(ViewReads<'_, '_>, &JsonObject) -> Result<serde_json::Value, ViewError>,
+    /// reads in one snapshot, and only what the layer owns. None when the args name nothing the
+    /// layer has, which an app is told as not found.
+    pub build: LayerBuild,
 }
 
 /// What a layer's view reads: the layer's own tables, through its gate, and nothing of the core's.
@@ -2041,6 +2047,11 @@ mod tests {
                 args: view_args::<NoArgs>,
                 build: open_attention,
             },
+            LayerView {
+                name: "notes.none",
+                args: view_args::<NoArgs>,
+                build: |_, _| Ok(None),
+            },
         ],
         ..Layer::named("notes")
     };
@@ -2050,51 +2061,60 @@ mod tests {
     struct NoArgs {}
 
     /// Every note, with how many there are.
-    fn all_notes(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+    fn all_notes(
+        gated: ViewReads<'_, '_>,
+        _: &JsonObject,
+    ) -> Result<Option<serde_json::Value>, ViewError> {
         let notes = gated.query_map("SELECT id, body FROM notes ORDER BY id", (), |row| {
             Ok(serde_json::json!({
                 "id": row.get::<_, i64>(0)?.to_string(),
                 "body": row.get::<_, String>(1)?,
             }))
         })?;
-        Ok(serde_json::json!({
+        Ok(Some(serde_json::json!({
             "fields": { "count": notes.len() },
             "lists": { "notes": notes },
-        }))
+        })))
     }
 
     /// A core table, which the layer doesn't own.
     fn terminals_seen(
         gated: ViewReads<'_, '_>,
         _: &JsonObject,
-    ) -> Result<serde_json::Value, ViewError> {
+    ) -> Result<Option<serde_json::Value>, ViewError> {
         let seen: i64 = gated.query_row("SELECT count(*) FROM terminals", (), |row| row.get(0))?;
-        Ok(serde_json::json!({ "fields": { "seen": seen }, "lists": {} }))
+        Ok(Some(
+            serde_json::json!({ "fields": { "seen": seen }, "lists": {} }),
+        ))
     }
 
     /// Where each agent runs: a core row, which no layer's view may show.
     fn agents_cwds(
         gated: ViewReads<'_, '_>,
         _: &JsonObject,
-    ) -> Result<serde_json::Value, ViewError> {
+    ) -> Result<Option<serde_json::Value>, ViewError> {
         let cwds: Option<String> =
             gated.query_row("SELECT group_concat(cwd) FROM agent_sessions", (), |row| {
                 row.get(0)
             })?;
-        Ok(serde_json::json!({ "fields": { "cwds": cwds }, "lists": {} }))
+        Ok(Some(
+            serde_json::json!({ "fields": { "cwds": cwds }, "lists": {} }),
+        ))
     }
 
     /// The attention open on any agent: a core row, which no layer's view may show.
     fn open_attention(
         gated: ViewReads<'_, '_>,
         _: &JsonObject,
-    ) -> Result<serde_json::Value, ViewError> {
+    ) -> Result<Option<serde_json::Value>, ViewError> {
         let open: i64 = gated.query_row(
             "SELECT count(*) FROM attention_items WHERE state = 'open'",
             (),
             |row| row.get(0),
         )?;
-        Ok(serde_json::json!({ "fields": { "open": open }, "lists": {} }))
+        Ok(Some(
+            serde_json::json!({ "fields": { "open": open }, "lists": {} }),
+        ))
     }
 
     fn notes(core: RouteCore) -> Routes {
@@ -2695,6 +2715,23 @@ mod tests {
                     refused(404, "not_found"),
                 ],
                 serde_json::json!(latest)
+            )
+        );
+    }
+
+    #[test]
+    fn answers_a_layers_view_that_shows_nothing_as_not_found() {
+        let dir = TempDir::new("layer-views-none");
+        let router = viewing(&layered_store(&dir));
+        let (status, body) =
+            runtime().block_on(async { send(&router, "GET", "/v1/views/notes.none").await });
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            (status, &body["error"], &body["message"]),
+            (
+                404,
+                &serde_json::json!("not_found"),
+                &serde_json::json!("the view notes.none shows nothing with those args")
             )
         );
     }

@@ -241,18 +241,18 @@ mod tests {
     fn notes(
         gated: crate::layer::ViewReads<'_, '_>,
         _: &JsonObject,
-    ) -> Result<serde_json::Value, bazhen_store::ViewError> {
+    ) -> Result<Option<serde_json::Value>, bazhen_store::ViewError> {
         let notes = gated.query_map("SELECT id FROM notes ORDER BY id", (), |row| {
             Ok(json!({ "id": row.get::<_, i64>(0)?.to_string() }))
         })?;
-        Ok(json!({ "fields": {}, "lists": { "notes": notes } }))
+        Ok(Some(json!({ "fields": {}, "lists": { "notes": notes } })))
     }
 
     /// A builder with a bug in it.
     fn broken(
         _: crate::layer::ViewReads<'_, '_>,
         _: &JsonObject,
-    ) -> Result<serde_json::Value, bazhen_store::ViewError> {
+    ) -> Result<Option<serde_json::Value>, bazhen_store::ViewError> {
         panic!("a layer's view with a bug in it")
     }
 

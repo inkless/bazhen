@@ -345,6 +345,9 @@ export type ObservedDirection = z.infer<typeof ObservedDirection>;
 export const OfferToken = z.string().regex(new RegExp("^msg_[0-9a-f]{32}-[0-9a-z]{1,32}$"));
 export type OfferToken = z.infer<typeof OfferToken>;
 
+export const OpenBelowRow = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), title: z.string() });
+export type OpenBelowRow = z.infer<typeof OpenBelowRow>;
+
 export const OriginsFrom = z.enum(["BAZHEN_EXTERNAL_ORIGINS", "config"]);
 export type OriginsFrom = z.infer<typeof OriginsFrom>;
 
@@ -477,11 +480,20 @@ export type StoreHealth = z.infer<typeof StoreHealth>;
 export const StreamErrorCode = z.enum(["unavailable", "refused"]);
 export type StreamErrorCode = z.infer<typeof StreamErrorCode>;
 
+export const SubtaskRow = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: z.enum(["open", "done", "cancelled"]), title: z.string() });
+export type SubtaskRow = z.infer<typeof SubtaskRow>;
+
+export const TaskArgs = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export type TaskArgs = z.infer<typeof TaskArgs>;
+
 export const TaskAssignmentRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), title: z.string() });
 export type TaskAssignmentRow = z.infer<typeof TaskAssignmentRow>;
 
 export const TaskBrief = z.string().min(1).max(20000);
 export type TaskBrief = z.infer<typeof TaskBrief>;
+
+export const TaskCard = z.object({ brief: z.string(), briefCut: z.boolean(), createdAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")).nullable(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), note: z.string().nullable(), noteCut: z.boolean(), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), state: z.enum(["open", "done", "cancelled"]), title: z.string() });
+export type TaskCard = z.infer<typeof TaskCard>;
 
 export const TaskCondition = z.enum(["done"]);
 export type TaskCondition = z.infer<typeof TaskCondition>;
@@ -489,11 +501,23 @@ export type TaskCondition = z.infer<typeof TaskCondition>;
 export const TaskHolder = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string() });
 export type TaskHolder = z.infer<typeof TaskHolder>;
 
+export const TaskHolderRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string() });
+export type TaskHolderRow = z.infer<typeof TaskHolderRow>;
+
+export const TaskNoteRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), at: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), handoff: z.boolean(), id: z.string(), role: z.string().nullable(), text: z.string(), textCut: z.boolean() });
+export type TaskNoteRow = z.infer<typeof TaskNoteRow>;
+
 export const TaskNoteText = z.string().trim().min(1).refine(checks.taskNoteBytes, checks.taskNoteBytes.message).refine(checks.noteText, checks.noteText.message);
 export type TaskNoteText = z.infer<typeof TaskNoteText>;
 
 export const TaskOutcome = z.enum(["done", "cancelled"]);
 export type TaskOutcome = z.infer<typeof TaskOutcome>;
+
+export const TaskPageFields = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), noteCount: z.number().int().min(0).max(9007199254740991), openBelowCount: z.number().int().min(0).max(9007199254740991), pastCount: z.number().int().min(0).max(9007199254740991), subtaskCount: z.number().int().min(0).max(9007199254740991) });
+export type TaskPageFields = z.infer<typeof TaskPageFields>;
+
+export const TaskPastRow = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), endReason: z.enum(["unassigned", "completed", "task_finished", "agent_closed", "parent_ended"]).nullable(), id: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: z.string() });
+export type TaskPastRow = z.infer<typeof TaskPastRow>;
 
 export const TaskState = z.enum(["open", "done", "cancelled"]);
 export type TaskState = z.infer<typeof TaskState>;
@@ -837,6 +861,9 @@ export type TaskCommandResponse = z.infer<typeof TaskCommandResponse>;
 export const TaskNote = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), at: Timestamp, eventId: EventId, handoff: z.boolean(), role: Role.nullable(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type TaskNote = z.infer<typeof TaskNote>;
 
+export const TaskPageLists = z.object({ holders: z.array(TaskHolderRow).max(20), notes: z.array(TaskNoteRow).max(20), openBelow: z.array(OpenBelowRow).max(20), past: z.array(TaskPastRow).max(20), subtasks: z.array(SubtaskRow).max(20), task: z.array(TaskCard).max(1) });
+export type TaskPageLists = z.infer<typeof TaskPageLists>;
+
 export const Terminals = z.object({ host: HostPtys.nullable(), max: z.number().int().min(1).max(9007199254740991), open: z.number().int().min(0).max(9007199254740991), refusing: Refusing.nullable() });
 export type Terminals = z.infer<typeof Terminals>;
 
@@ -932,6 +959,9 @@ export type ShellRow = z.infer<typeof ShellRow>;
 
 export const TaskDetail = z.object({ assignments: z.array(Assignment), brief: z.string(), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), note: z.string().nullable(), notes: z.array(TaskNote).default([]), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), state: TaskState, subtasks: z.array(Task), title: z.string() });
 export type TaskDetail = z.infer<typeof TaskDetail>;
+
+export const TaskPage = z.object({ fields: TaskPageFields, lists: TaskPageLists });
+export type TaskPage = z.infer<typeof TaskPage>;
 
 export const TasksLists = z.object({ available: z.array(AvailableTaskRow).max(100), finished: z.array(FinishedTaskRow).max(60), held: z.array(HeldTaskRow).max(100) });
 export type TasksLists = z.infer<typeof TasksLists>;

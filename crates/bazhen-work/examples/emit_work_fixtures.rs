@@ -13,7 +13,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bazhen_work::{AssignmentsArgs, AssignmentsView, TasksArgs, TasksView};
+use bazhen_work::{AssignmentsArgs, AssignmentsView, TaskArgs, TaskPage, TasksArgs, TasksView};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -32,6 +32,14 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "AssignmentsView",
         read: read::<AssignmentsView>,
+    },
+    Message {
+        name: "TaskArgs",
+        read: read::<TaskArgs>,
+    },
+    Message {
+        name: "TaskPage",
+        read: read::<TaskPage>,
     },
     Message {
         name: "TasksArgs",

@@ -139,7 +139,7 @@ pub struct FinishedTaskRow {
 
 /// An agent's id, or null: required, as an `Option`'s own schema isn't.
 #[cfg(feature = "schema")]
-fn owner_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn owner_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "anyOf": [
             super::id_schema::<bazhen_protocol::ids::kind::Agent>(generator),
@@ -149,7 +149,7 @@ fn owner_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
 }
 
 #[cfg(feature = "schema")]
-fn timestamp_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(super) fn timestamp_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "string",
         "pattern": bazhen_protocol::time::TIMESTAMP_PATTERN,
@@ -166,7 +166,7 @@ fn outcome_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
 
 /// When the task `id` was minted, which is when it was made: the milliseconds a `UUIDv7` starts
 /// with. None for one past what a timestamp holds.
-fn minted_at(id: &TaskId) -> Option<String> {
+pub(super) fn minted_at(id: &TaskId) -> Option<String> {
     let (_, body) = id.as_str().split_once('_')?;
     let ms = i64::from_str_radix(body.get(..12)?, 16).ok()?;
     let at = jiff::Timestamp::from_millisecond(ms).ok()?;
@@ -174,11 +174,11 @@ fn minted_at(id: &TaskId) -> Option<String> {
 }
 
 /// What a column that reads as no value of its kind answers.
-fn unreadable(at: usize, what: &'static str) -> rusqlite::Error {
+pub(super) fn unreadable(at: usize, what: &'static str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(at, rusqlite::types::Type::Text, what.into())
 }
 
-fn limit(shown: usize) -> i64 {
+pub(super) fn limit(shown: usize) -> i64 {
     i64::try_from(shown).unwrap_or(i64::MAX)
 }
 
@@ -290,7 +290,7 @@ fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<Finis
 }
 
 /// The tasks, read through the layer's gate.
-fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::Value>, ViewError> {
     // Read once, so a task at the edge is both counted and listed, or neither. Written as the store
     // writes a time, so the two compare as text.
     let after = format!("{:.3}", jiff::Timestamp::now() - FINISHED_WITHIN);
@@ -306,5 +306,5 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, 
             finished: finished(gated, &after)?,
         },
     };
-    Ok(serde_json::to_value(view)?)
+    Ok(Some(serde_json::to_value(view)?))
 }

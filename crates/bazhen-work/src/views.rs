@@ -5,8 +5,14 @@ use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use serde::{Deserialize, Serialize};
 
+mod task;
 mod tasks;
 
+pub use task::{
+    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, OpenBelowRow, SubtaskRow, TASK,
+    TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
+    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
+};
 pub use tasks::{
     AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,
     HeldTaskRow, TASKS, TaskHolder, TasksArgs, TasksFields, TasksLists, TasksView,
@@ -28,6 +34,7 @@ pub(crate) const VIEWS: &[LayerView] = &[
         args: view_args::<AssignmentsArgs>,
         build: assignments,
     },
+    task::VIEW,
     tasks::VIEW,
 ];
 
@@ -114,7 +121,10 @@ fn id_at<K: Kind>(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Id<K>>
 }
 
 /// The assignments in force, read through the layer's gate.
-fn assignments(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::Value, ViewError> {
+fn assignments(
+    gated: ViewReads<'_, '_>,
+    _: &JsonObject,
+) -> Result<Option<serde_json::Value>, ViewError> {
     let open_tasks: i64 = gated.query_row(
         "SELECT count(*) FROM tasks WHERE state = 'open'",
         (),
@@ -150,5 +160,5 @@ fn assignments(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<serde_json::V
         },
         lists: AssignmentsLists { assignments },
     };
-    Ok(serde_json::to_value(view)?)
+    Ok(Some(serde_json::to_value(view)?))
 }

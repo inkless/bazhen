@@ -1,0 +1,550 @@
+//! `work.task`: one task as its page shows it: its brief, the agents on it and those that were,
+//! its subtasks and its notes.
+
+use bazhen_daemon::layer::{
+    JsonObject, LayerView, ViewError, ViewReads, cut_exact, row_text, view_args,
+};
+use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::tasks::{AssignmentEndReason, TaskState};
+use rusqlite::OptionalExtension as _;
+use serde::{Deserialize, Serialize};
+
+use super::tasks::{limit, minted_at, unreadable};
+use super::{TITLE_MAX_BYTES, id_at};
+
+/// The view of one task.
+pub const TASK: &str = "work.task";
+
+/// The most rows each of the view's lists shows; its count has them all.
+pub const TASK_ROWS_SHOWN: usize = 20;
+
+/// How long the page's own title may be, in bytes as JSON writes it: whole, for any title the
+/// protocol takes that has no control characters.
+pub const TASK_TITLE_MAX_BYTES: usize = 800;
+
+/// How long the brief may be, in bytes as JSON writes it.
+pub const BRIEF_MAX_BYTES: usize = 48 << 10;
+
+/// How long the note a task finished with may be, in bytes as JSON writes it: twice what the
+/// protocol takes, so a note of nothing but line breaks is whole.
+pub const FINISH_NOTE_MAX_BYTES: usize = 8 << 10;
+
+/// How long a note in the list may be, in bytes as JSON writes it.
+pub const NOTE_MAX_BYTES: usize = 2 << 10;
+
+pub(super) const VIEW: LayerView = LayerView {
+    name: TASK,
+    args: view_args::<TaskArgs>,
+    build: task,
+};
+
+/// The `work.task` view's args.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TaskArgs {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+}
+
+/// The `work.task` view: what an app's page of one task shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TaskPage {
+    pub fields: TaskPageFields,
+    pub lists: TaskPageLists,
+}
+
+/// How many rows each list is of, shown or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPageFields {
+    pub holder_count: u64,
+    pub past_count: u64,
+    pub subtask_count: u64,
+    pub open_below_count: u64,
+    pub note_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPageLists {
+    /// The task: one row, which stays once it has finished.
+    #[cfg_attr(feature = "schema", schemars(length(max = 1)))]
+    pub task: Vec<TaskCard>,
+    /// Its assignments in force, as they were given.
+    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    pub holders: Vec<TaskHolderRow>,
+    /// Its assignments that ended, the latest to end first.
+    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    pub past: Vec<TaskPastRow>,
+    /// The tasks made under it, the oldest first.
+    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    pub subtasks: Vec<SubtaskRow>,
+    /// The open tasks under it, however deep, which cancelling it cancels too: the oldest first.
+    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    pub open_below: Vec<OpenBelowRow>,
+    /// Its notes, the newest first.
+    #[cfg_attr(feature = "schema", schemars(length(max = TASK_ROWS_SHOWN)))]
+    pub notes: Vec<TaskNoteRow>,
+}
+
+/// A task as its page shows it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskCard {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+    /// Its title, cut to [`TASK_TITLE_MAX_BYTES`] as [`row_text`] cuts it.
+    pub title: String,
+    #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
+    pub state: TaskState,
+    /// Its brief as it was written, line breaks kept, cut to [`BRIEF_MAX_BYTES`].
+    pub brief: String,
+    /// Whether `brief` was cut.
+    pub brief_cut: bool,
+    /// The note it finished with, cut to [`FINISH_NOTE_MAX_BYTES`]; null with none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub note: Option<String>,
+    /// Whether `note` was cut.
+    pub note_cut: bool,
+    /// The agent that owns it; null when the human does.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::owner_schema")
+    )]
+    pub owner_agent_id: Option<AgentId>,
+    /// The task it was made under; null with none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "parent_schema"))]
+    pub parent_task_id: Option<TaskId>,
+    /// When it was made.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::timestamp_schema")
+    )]
+    pub created_at: String,
+    /// When it finished; null while it is open, and for one finished before the layer kept when.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "finished_at_schema"))]
+    pub finished_at: Option<String>,
+}
+
+/// A task's text is what a person or an agent wrote: this shows only how long each is.
+impl std::fmt::Debug for TaskCard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskCard")
+            .field("id", &self.id)
+            .field("title", &self.title.len())
+            .field("state", &self.state)
+            .field("brief", &self.brief.len())
+            .field("note", &self.note.as_ref().map(String::len))
+            .finish_non_exhaustive()
+    }
+}
+
+/// An agent holding the task, by its assignment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskHolderRow {
+    /// The assignment's id.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Assignment>")
+    )]
+    pub id: AssignmentId,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
+    )]
+    pub agent_id: AgentId,
+    pub role: String,
+}
+
+/// An agent that held the task, by its assignment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPastRow {
+    /// The assignment's id.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Assignment>")
+    )]
+    pub id: AssignmentId,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Agent>")
+    )]
+    pub agent_id: AgentId,
+    pub role: String,
+    /// Why it ended; null when the store doesn't say.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "end_reason_schema"))]
+    pub end_reason: Option<AssignmentEndReason>,
+}
+
+/// A task made under the page's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SubtaskRow {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+    /// Its title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
+    pub title: String,
+    #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
+    pub state: TaskState,
+}
+
+/// An open task somewhere under the page's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct OpenBelowRow {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+    /// Its title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
+    pub title: String,
+}
+
+/// A note on the task, from an agent or the human.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskNoteRow {
+    /// Its event's id.
+    pub id: String,
+    /// The agent that wrote it; null when the human did.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::owner_schema")
+    )]
+    pub agent_id: Option<AgentId>,
+    /// The role its agent held the task in; null when it held none, or the human wrote it.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "text_schema"))]
+    pub role: Option<String>,
+    /// Its text as it was written, line breaks kept, cut to [`NOTE_MAX_BYTES`].
+    pub text: String,
+    /// Whether `text` was cut.
+    pub text_cut: bool,
+    /// Whether it hands the task over.
+    pub handoff: bool,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::timestamp_schema")
+    )]
+    pub at: String,
+}
+
+/// A note is what a person or an agent wrote: this shows only how long it is.
+impl std::fmt::Debug for TaskNoteRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskNoteRow")
+            .field("id", &self.id)
+            .field("agent_id", &self.agent_id)
+            .field("text", &self.text.len())
+            .finish_non_exhaustive()
+    }
+}
+
+const STATES: [TaskState; 3] = [TaskState::Open, TaskState::Done, TaskState::Cancelled];
+
+#[cfg(feature = "schema")]
+fn state_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": "string", "enum": STATES.map(TaskState::as_str) })
+}
+
+/// Text, or null: required, as an `Option`'s own schema isn't.
+#[cfg(feature = "schema")]
+fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "anyOf": [{ "type": "string" }, { "type": "null" }] })
+}
+
+#[cfg(feature = "schema")]
+fn parent_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            super::id_schema::<bazhen_protocol::ids::kind::Task>(generator),
+            { "type": "null" },
+        ],
+    })
+}
+
+#[cfg(feature = "schema")]
+fn finished_at_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [super::tasks::timestamp_schema(generator), { "type": "null" }],
+    })
+}
+
+#[cfg(feature = "schema")]
+fn end_reason_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {
+                "type": "string",
+                "enum": AssignmentEndReason::ALL.map(AssignmentEndReason::as_str),
+            },
+            { "type": "null" },
+        ],
+    })
+}
+
+/// The task state in column `at` of `row`.
+fn state_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<TaskState> {
+    let text: String = row.get(at)?;
+    STATES
+        .into_iter()
+        .find(|state| state.as_str() == text)
+        .ok_or_else(|| unreadable(at, "not a task's state"))
+}
+
+/// The id in column `at` of `row`; none for a null.
+fn maybe_id_at<K: bazhen_protocol::ids::Kind>(
+    row: &rusqlite::Row<'_>,
+    at: usize,
+) -> rusqlite::Result<Option<bazhen_protocol::ids::Id<K>>> {
+    let text: Option<String> = row.get(at)?;
+    text.is_some().then(|| id_at(row, at)).transpose()
+}
+
+/// `text` as it is, cut to `max` bytes as JSON writes it, and whether it was.
+fn shown(text: String, max: usize) -> (String, bool) {
+    match cut_exact(&text, max) {
+        Some(kept) => (kept.to_owned(), true),
+        None => (text, false),
+    }
+}
+
+/// The task `id`; none when there is none.
+fn card(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Option<TaskCard>> {
+    gated
+        .query_row(
+            "SELECT id, title, state, brief, note, owner_agent_id, parent_task_id, finished_at
+               FROM tasks WHERE id = ?",
+            [id.as_str()],
+            |row| {
+                let id: TaskId = id_at(row, 0)?;
+                let (brief, brief_cut) = shown(row.get(3)?, BRIEF_MAX_BYTES);
+                let note = row
+                    .get::<_, Option<String>>(4)?
+                    .map(|note| shown(note, FINISH_NOTE_MAX_BYTES));
+                let note_cut = note.as_ref().is_some_and(|(_, cut)| *cut);
+                Ok(TaskCard {
+                    created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
+                    id,
+                    title: row_text(&row.get::<_, String>(1)?, TASK_TITLE_MAX_BYTES),
+                    state: state_at(row, 2)?,
+                    brief,
+                    brief_cut,
+                    note: note.map(|(text, _)| text),
+                    note_cut,
+                    owner_agent_id: maybe_id_at(row, 5)?,
+                    parent_task_id: maybe_id_at(row, 6)?,
+                    finished_at: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+}
+
+fn holders(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskHolderRow>> {
+    gated.query_map(
+        "SELECT id, agent_session_id, role FROM assignments
+          WHERE task_id = ? AND state = 'active' ORDER BY created_event_id, id LIMIT ?",
+        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        |row| {
+            Ok(TaskHolderRow {
+                id: id_at(row, 0)?,
+                agent_id: id_at(row, 1)?,
+                role: row.get(2)?,
+            })
+        },
+    )
+}
+
+fn past(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskPastRow>> {
+    gated.query_map(
+        "SELECT id, agent_session_id, role, end_reason FROM assignments
+          WHERE task_id = ? AND state = 'ended'
+          ORDER BY updated_event_id DESC, created_event_id DESC, id LIMIT ?",
+        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        |row| {
+            let reason: Option<String> = row.get(3)?;
+            Ok(TaskPastRow {
+                id: id_at(row, 0)?,
+                agent_id: id_at(row, 1)?,
+                role: row.get(2)?,
+                end_reason: AssignmentEndReason::ALL
+                    .into_iter()
+                    .find(|known| Some(known.as_str()) == reason.as_deref()),
+            })
+        },
+    )
+}
+
+fn subtasks(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<SubtaskRow>> {
+    gated.query_map(
+        "SELECT id, title, state FROM tasks WHERE parent_task_id = ?
+          ORDER BY created_event_id, id LIMIT ?",
+        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        |row| {
+            Ok(SubtaskRow {
+                id: id_at(row, 0)?,
+                title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
+                state: state_at(row, 2)?,
+            })
+        },
+    )
+}
+
+/// Every task under the one it is bound to, however deep. It ends, since a task's parent is made
+/// before it and never changes.
+const BELOW: &str = "WITH RECURSIVE work_down (id) AS (
+      SELECT id FROM tasks WHERE parent_task_id = ?
+      UNION ALL
+      SELECT t.id FROM tasks t JOIN work_down ON t.parent_task_id = work_down.id
+    )";
+
+fn open_below(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<OpenBelowRow>> {
+    gated.query_map(
+        &format!(
+            "{BELOW} SELECT t.id, t.title FROM work_down d JOIN tasks t ON t.id = d.id
+              WHERE t.state = 'open' ORDER BY t.created_event_id, t.id LIMIT ?"
+        ),
+        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        |row| {
+            Ok(OpenBelowRow {
+                id: id_at(row, 0)?,
+                title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
+            })
+        },
+    )
+}
+
+fn notes(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskNoteRow>> {
+    gated.query_map(
+        "SELECT event_id, agent_session_id, author_role, text, handoff, at FROM task_notes
+          WHERE task_id = ? ORDER BY event_id DESC LIMIT ?",
+        (id.as_str(), limit(TASK_ROWS_SHOWN)),
+        |row| {
+            let (text, text_cut) = shown(row.get(3)?, NOTE_MAX_BYTES);
+            Ok(TaskNoteRow {
+                id: row.get::<_, i64>(0)?.to_string(),
+                agent_id: maybe_id_at(row, 1)?,
+                role: row.get(2)?,
+                text,
+                text_cut,
+                handoff: row.get(4)?,
+                at: row.get(5)?,
+            })
+        },
+    )
+}
+
+/// What `sql` counts for the task `id`.
+fn count(gated: ViewReads<'_, '_>, sql: &str, id: &TaskId) -> rusqlite::Result<u64> {
+    let count: i64 = gated.query_row(sql, [id.as_str()], |row| row.get(0))?;
+    Ok(u64::try_from(count).unwrap_or(0))
+}
+
+/// The task the args name, read through the layer's gate; none when there is no such task.
+fn task(
+    gated: ViewReads<'_, '_>,
+    args: &JsonObject,
+) -> Result<Option<serde_json::Value>, ViewError> {
+    let TaskArgs { id } = serde_json::from_value(serde_json::Value::Object(args.clone()))?;
+    let Some(card) = card(gated, &id)? else {
+        return Ok(None);
+    };
+    let assigned = "SELECT count(*) FROM assignments WHERE task_id = ? AND state =";
+    let view = TaskPage {
+        fields: TaskPageFields {
+            holder_count: count(gated, &format!("{assigned} 'active'"), &id)?,
+            past_count: count(gated, &format!("{assigned} 'ended'"), &id)?,
+            subtask_count: count(
+                gated,
+                "SELECT count(*) FROM tasks WHERE parent_task_id = ?",
+                &id,
+            )?,
+            open_below_count: count(
+                gated,
+                &format!(
+                    "{BELOW} SELECT count(*) FROM work_down d JOIN tasks t ON t.id = d.id
+                      WHERE t.state = 'open'"
+                ),
+                &id,
+            )?,
+            note_count: count(
+                gated,
+                "SELECT count(*) FROM task_notes WHERE task_id = ?",
+                &id,
+            )?,
+        },
+        lists: TaskPageLists {
+            task: vec![card],
+            holders: holders(gated, &id)?,
+            past: past(gated, &id)?,
+            subtasks: subtasks(gated, &id)?,
+            open_below: open_below(gated, &id)?,
+            notes: notes(gated, &id)?,
+        },
+    };
+    Ok(Some(serde_json::to_value(view)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use bazhen_protocol::ids::TaskId;
+    use bazhen_protocol::tasks::TaskState;
+
+    use super::{TaskCard, TaskNoteRow};
+
+    #[test]
+    fn debugs_a_task_and_its_note_by_how_long_their_texts_are() {
+        let text = || "sk-live-0123456789".to_owned();
+        let card = TaskCard {
+            id: TaskId::parse("task_019b45d24da87000a000000000000001").unwrap(),
+            title: text(),
+            state: TaskState::Open,
+            brief: text(),
+            brief_cut: false,
+            note: Some(text()),
+            note_cut: false,
+            owner_agent_id: None,
+            parent_task_id: None,
+            created_at: String::new(),
+            finished_at: None,
+        };
+        let note = TaskNoteRow {
+            id: "1".to_owned(),
+            agent_id: None,
+            role: None,
+            text: text(),
+            text_cut: false,
+            handoff: false,
+            at: String::new(),
+        };
+        assert_eq!(
+            [format!("{card:?}"), format!("{note:?}")],
+            [
+                "TaskCard { id: task_019b45d24da87000a000000000000001, title: 18, \
+                 state: Open, brief: 18, note: Some(18), .. }",
+                "TaskNoteRow { id: \"1\", agent_id: None, text: 18, .. }",
+            ]
+        );
+    }
+}

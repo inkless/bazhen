@@ -78,7 +78,7 @@ pub use shipped::unlike_shipped;
 pub use snapshot::{Fill, LayerReads, OpeningGiveUp, SnapshotError, SnapshotView};
 pub use terminals::{AgentTerminal, RuntimeRow, ShellRow, start_unsettled, takes_exit};
 pub use views::agent::AgentSources;
-pub use views::{ViewError, ViewerClass};
+pub use views::{ViewError, ViewerClass, cut_exact};
 
 /// What `schema_version` holds once migrations are named: past every version a build that
 /// numbered them supports, so such a build refuses the database rather than re-run its first.

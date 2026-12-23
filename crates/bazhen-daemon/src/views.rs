@@ -35,7 +35,7 @@ pub(crate) use route::{one, socket};
 
 use crate::attention::Inbox;
 use crate::keys::Keys;
-use crate::layer::{LayerView, ViewReads};
+use crate::layer::{LayerBuild, LayerView, ViewReads};
 use crate::routes::Shared;
 
 /// A body larger than this, serialized, is not sent: its subscriptions are closed as too large.
@@ -80,10 +80,7 @@ type CoreBuild = fn(Reads<'_>, &Inputs, &JsonObject, ViewerClass) -> Result<View
 #[derive(Debug, Clone, Copy)]
 enum Build {
     Core(CoreBuild),
-    Layer(
-        fn(ViewReads<'_, '_>, &JsonObject) -> Result<Value, ViewError>,
-        Owner,
-    ),
+    Layer(LayerBuild, Owner),
 }
 
 impl Spec {
@@ -239,6 +236,7 @@ fn build(
             let body = built
                 .map_err(|_| BuildError::Panicked)
                 .and_then(|built| built.map_err(BuildError::Store))
+                .and_then(|built| built.ok_or(BuildError::NotFound))
                 .and_then(|body| body_of(&body));
             Ok((at, body))
         })?,

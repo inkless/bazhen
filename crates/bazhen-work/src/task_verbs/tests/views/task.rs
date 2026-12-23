@@ -1,0 +1,405 @@
+//! `work.task`, as the socket and `GET /v1/views/work.task` serve it to the human.
+
+use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
+
+use super::super::routes::{router, send};
+use super::super::*;
+use crate::views::{
+    BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES,
+    TITLE_MAX_BYTES,
+};
+
+const LISTS: [&str; 5] = ["holders", "past", "subtasks", "openBelow", "notes"];
+
+fn asked(f: &Fixture, id: &str) -> (u16, Value) {
+    let path = format!("/v1/views/work.task?id={id}");
+    send(f, &router(f, true), "GET", &path, None)
+}
+
+fn page(f: &Fixture, id: &str) -> Value {
+    let (status, view) = asked(f, id);
+    assert_eq!(status, 200, "{view}");
+    view["body"].clone()
+}
+
+/// What each of a list's rows has as `key`, in order.
+fn each(body: &Value, list: &str, key: &str) -> Vec<Value> {
+    let rows = body["lists"][list].as_array().unwrap();
+    rows.iter().map(|row| row[key].clone()).collect()
+}
+
+/// An id's body, of the one length every body has, unique to `n`.
+fn body(n: usize) -> String {
+    format!("{n:012x}7000a{n:015x}")
+}
+
+fn given(f: &Fixture, task: &str, key: &str, agent: &AgentId, role: &str) -> String {
+    let answer = assign_as(f, None, task, key, agent.as_str(), role);
+    assert_eq!(answer.0, 200, "{}", answer.1);
+    answer.1["assignmentId"].as_str().unwrap().to_owned()
+}
+
+/// A task the human made under `parent`.
+fn under(f: &Fixture, key: &str, title: &str, parent: &str) -> String {
+    let asked = json!({
+        "idempotencyKey": key, "title": title, "brief": "b", "parentTaskId": parent,
+    });
+    let answer = create_as(f, None, &asked);
+    assert_eq!(answer.0, 200, "{}", answer.1);
+    answer.1["taskId"].as_str().unwrap().to_owned()
+}
+
+fn finished(f: &Fixture, task: &str, key: &str, outcome: &str, note: Option<&str>) {
+    let answer = finish_as(f, None, task, &finishing(key, outcome, note, false));
+    assert_eq!(answer.0, 200, "{}", answer.1);
+}
+
+fn noted(f: &Fixture, task: &str, key: &str, text: &str) {
+    let path = format!("/v1/tasks/{task}/notes");
+    let said = json!({ "idempotencyKey": key, "text": text });
+    let answer = send(f, &router(f, true), "POST", &path, Some(&said));
+    assert_eq!(answer.0, 200, "{}", answer.1);
+}
+
+#[test]
+fn shows_an_open_task_with_its_brief_as_written() {
+    let f = fixture();
+    let task = made_titled(&f, "a", "Ship the release", "Ship it.\n\n\tThen say so.");
+    let view = page(&f, &task);
+    assert_eq!(
+        view,
+        json!({
+            "fields": {
+                "holderCount": 0, "pastCount": 0, "subtaskCount": 0, "openBelowCount": 0,
+                "noteCount": 0,
+            },
+            "lists": {
+                "task": [{
+                    "id": task,
+                    "title": "Ship the release",
+                    "state": "open",
+                    "brief": "Ship it.\n\n\tThen say so.",
+                    "briefCut": false,
+                    "note": null,
+                    "noteCut": false,
+                    "ownerAgentId": null,
+                    "parentTaskId": null,
+                    "createdAt": view["lists"]["task"][0]["createdAt"],
+                    "finishedAt": null,
+                }],
+                "holders": [], "past": [], "subtasks": [], "openBelow": [], "notes": [],
+            },
+        })
+    );
+}
+
+#[test]
+fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_with() {
+    let f = fixture();
+    let parent = made(&f, "a", "b");
+    let task = under(&f, "b", "Fix the build", &parent);
+    let (owned, by) = (task.clone(), f.peer.clone());
+    sql(&f, move |db| {
+        db.execute(
+            "UPDATE tasks SET owner_agent_id = ? WHERE id = ?",
+            [by.as_str(), &owned],
+        )
+    });
+    finished(&f, &task, "c", "cancelled", Some("No need.\nIt builds."));
+    let at: String = sql(&f, |db| {
+        db.query_row(
+            "SELECT ts FROM events WHERE type = 'task.finished'",
+            (),
+            |row| row.get(0),
+        )
+    });
+    let view = page(&f, &task);
+    let card = &view["lists"]["task"][0];
+    assert_eq!(
+        [
+            "state",
+            "note",
+            "ownerAgentId",
+            "parentTaskId",
+            "finishedAt"
+        ]
+        .map(|key| &card[key]),
+        [
+            &json!("cancelled"),
+            &json!("No need.\nIt builds."),
+            &json!(f.peer.as_str()),
+            &json!(parent),
+            &json!(at),
+        ]
+    );
+}
+
+#[test]
+fn lists_who_holds_a_task_as_given_and_who_did_the_latest_to_end_first() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let other = made(&f, "b", "b");
+    given(&f, &other, "c", &f.to, "lead");
+    let first = given(&f, &task, "d", &f.to, "worker");
+    let second = given(&f, &task, "e", &f.peer, "worker");
+    // Ended in the other order from the one they were given in.
+    assert_eq!(unassign_as(&f, None, &task, "f", &second).0, 200);
+    assert_eq!(unassign_as(&f, None, &task, "g", &first).0, 200);
+    let lead = given(&f, &task, "h", &f.peer, "lead");
+    let worker = given(&f, &task, "i", &f.to, "worker");
+    let view = page(&f, &task);
+    let held = |id: &str, agent: &AgentId, role: &str| json!({ "id": id, "agentId": agent.as_str(), "role": role });
+    let ended = |id: &str, agent: &AgentId| json!({ "id": id, "agentId": agent.as_str(), "role": "worker", "endReason": "unassigned" });
+    assert_eq!(
+        (
+            &view["lists"]["holders"],
+            &view["lists"]["past"],
+            &view["fields"]["holderCount"],
+            &view["fields"]["pastCount"],
+        ),
+        (
+            &json!([held(&lead, &f.peer, "lead"), held(&worker, &f.to, "worker")]),
+            &json!([ended(&first, &f.to), ended(&second, &f.peer)]),
+            &json!(2),
+            &json!(2),
+        )
+    );
+}
+
+#[test]
+fn lists_a_tasks_own_subtasks_and_every_open_one_below_it_even_under_one_done() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let beside = made(&f, "b", "b");
+    under(&f, "c", "Not this one's", &beside);
+    let build = under(&f, "d", "Fix the build", &task);
+    let docs = under(&f, "e", "Write the docs", &task);
+    let flake = under(&f, "f", "Find the flake", &build);
+    let done = build.clone();
+    // The daemon finishes no task over an open one, but the page still says what is open.
+    sql(&f, move |db| {
+        db.execute("UPDATE tasks SET state = 'done' WHERE id = ?", [done])
+    });
+    let view = page(&f, &task);
+    assert_eq!(
+        (
+            &view["lists"]["subtasks"],
+            &view["lists"]["openBelow"],
+            &view["fields"]["subtaskCount"],
+            &view["fields"]["openBelowCount"],
+        ),
+        (
+            &json!([
+                { "id": build, "title": "Fix the build", "state": "done" },
+                { "id": docs, "title": "Write the docs", "state": "open" },
+            ]),
+            &json!([
+                { "id": docs, "title": "Write the docs" },
+                { "id": flake, "title": "Find the flake" },
+            ]),
+            &json!(2),
+            &json!(2),
+        )
+    );
+}
+
+#[test]
+fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let other = made(&f, "b", "b");
+    noted(&f, &other, "c", "Not this one's.");
+    noted(&f, &task, "d", "Start with the build.");
+    let (on, by) = (task.clone(), f.to.clone());
+    sql(&f, move |db| {
+        db.execute(
+            "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+               handoff, at)
+             VALUES (1000000, ?, ?, 'worker', 'Half done.' || char(10) || 'The docs are left.', 1,
+               '2026-12-22T11:40:00.000Z')",
+            [&on, by.as_str()],
+        )
+    });
+    let view = page(&f, &task);
+    let humans = &view["lists"]["notes"][1];
+    assert_eq!(
+        (&view["lists"]["notes"], &view["fields"]["noteCount"]),
+        (
+            &json!([
+                {
+                    "id": "1000000",
+                    "agentId": f.to.as_str(),
+                    "role": "worker",
+                    "text": "Half done.\nThe docs are left.",
+                    "textCut": false,
+                    "handoff": true,
+                    "at": "2026-12-22T11:40:00.000Z",
+                },
+                {
+                    "id": humans["id"],
+                    "agentId": null,
+                    "role": null,
+                    "text": "Start with the build.",
+                    "textCut": false,
+                    "handoff": false,
+                    "at": humans["at"],
+                },
+            ]),
+            &json!(2)
+        )
+    );
+}
+
+#[test]
+fn answers_an_id_no_task_has_as_not_found_and_one_that_is_no_tasks_as_refused() {
+    let f = fixture();
+    made(&f, "a", "b");
+    let answers = [
+        "task_019b45d24da87000a000000000000001",
+        "nonsense",
+        f.to.as_str(),
+    ]
+    .map(|id| {
+        let (status, body) = asked(&f, id);
+        (status, body["error"].clone())
+    });
+    assert_eq!(
+        answers,
+        [
+            (404, json!("not_found")),
+            (400, json!("invalid_request")),
+            (400, json!("invalid_request")),
+        ]
+    );
+}
+
+#[test]
+fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_counting_all() {
+    let f = fixture();
+    let past = TASK_ROWS_SHOWN + 1;
+    let id = format!("task_{}", body(0));
+    let task = id.clone();
+    sql(&f, move |db| {
+        // Quotes, which JSON writes as two bytes each, at more than each text's cap.
+        let quotes = |max: usize| "\"".repeat(max);
+        db.execute(
+            "INSERT INTO tasks (id, title, brief, note, state, owner_agent_id, created_event_id,
+               updated_event_id, created_by, finished_at)
+             VALUES (?, ?, ?, ?, 'cancelled', ?, 1, 1, 'human', '2026-12-22T11:40:00.000Z')",
+            (
+                &task,
+                quotes(TASK_TITLE_MAX_BYTES),
+                quotes(BRIEF_MAX_BYTES),
+                quotes(FINISH_NOTE_MAX_BYTES),
+                format!("agent_{}", body(0)),
+            ),
+        )?;
+        for n in 1..=past {
+            db.execute(
+                "INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
+                   updated_event_id, created_by) VALUES (?, ?, '', 'open', ?, 1, 1, 'human')",
+                (format!("task_{}", body(n)), quotes(TITLE_MAX_BYTES), &task),
+            )?;
+            for (at, state, reason) in [(0, "active", None), (1, "ended", Some("task_finished"))] {
+                let id = body(n * 2 + at);
+                db.execute(
+                    "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+                       end_reason, created_event_id, updated_event_id)
+                     VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
+                    (
+                        format!("asgn_{id}"),
+                        &task,
+                        format!("agent_{id}"),
+                        "r".repeat(32),
+                        state,
+                        reason,
+                    ),
+                )?;
+            }
+            db.execute(
+                "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+                   handoff, at) VALUES (?, ?, ?, ?, ?, 0, '2026-12-22T11:40:00.000Z')",
+                (
+                    i64::try_from(9_000_000_000_000_000 + n).unwrap(),
+                    &task,
+                    format!("agent_{}", body(n)),
+                    "r".repeat(32),
+                    quotes(NOTE_MAX_BYTES),
+                ),
+            )?;
+        }
+        Ok(())
+    });
+    let view = page(&f, &id);
+    let card = &view["lists"]["task"][0];
+    // As JSON writes it, less the quotes around it.
+    let written = |text: &Value| text.to_string().len() - 2;
+    let bytes = view.to_string().len();
+    assert_eq!(
+        (
+            LISTS.map(|list| each(&view, list, "id").len()),
+            &view["fields"],
+            [&card["title"], &card["brief"], &card["note"]].map(written),
+            [&card["briefCut"], &card["noteCut"]],
+            written(&view["lists"]["notes"][0]["text"]),
+            &view["lists"]["notes"][0]["textCut"],
+        ),
+        (
+            [TASK_ROWS_SHOWN; 5],
+            &json!({
+                "holderCount": past, "pastCount": past, "subtaskCount": past,
+                "openBelowCount": past, "noteCount": past,
+            }),
+            [TASK_TITLE_MAX_BYTES, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES],
+            [&json!(true), &json!(true)],
+            NOTE_MAX_BYTES,
+            &json!(true),
+        )
+    );
+    // A parent's id writes 39 bytes, quoted, where this one's null writes 4.
+    assert!(bytes + 35 <= VIEW_BUDGET_BYTES, "{bytes} bytes");
+}
+
+#[test]
+fn sends_an_open_tasks_page_each_change_to_it_as_it_commits() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let socket = f.try_views_socket(&[crate::layer()]).unwrap();
+    f.say(
+        &socket,
+        &json!({
+            "type": "open", "sub": 1, "gen": 1, "view": "work.task", "args": { "id": task },
+        }),
+    );
+    // Each list a frame puts a row in or drops one from.
+    let moves = || {
+        let frame = f.heard(&socket).unwrap_or_default();
+        let ops = frame["ops"].as_array().cloned().unwrap_or_default();
+        let mut moved: Vec<String> = ops
+            .iter()
+            .filter(|op| op["op"] != "set")
+            .map(|op| format!("{} {}", op["op"], op["list"]).replace('"', ""))
+            .collect();
+        moved.sort();
+        moved
+    };
+    let opened = f.heard(&socket).unwrap_or_default();
+    noted(&f, &task, "b", "Start with the build.");
+    let note = moves();
+    let assignment = given(&f, &task, "c", &f.to, "worker");
+    let held = moves();
+    assert_eq!(unassign_as(&f, None, &task, "d", &assignment).0, 200);
+    let ended = moves();
+    finished(&f, &task, "e", "done", None);
+    let done = moves();
+    assert_eq!(
+        (each(&opened["body"], "task", "id"), note, held, ended, done),
+        (
+            vec![json!(task)],
+            vec!["put notes".to_owned()],
+            vec!["put holders".to_owned()],
+            vec!["drop holders".to_owned(), "put past".to_owned()],
+            vec!["put task".to_owned()],
+        )
+    );
+}

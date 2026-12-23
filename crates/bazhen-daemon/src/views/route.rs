@@ -491,7 +491,7 @@ mod tests {
             args: |args| args.is_empty().then(JsonObject::new),
             build: |_, _| {
                 let text = "s".repeat(BODY_MAX_BYTES);
-                Ok(json!({ "fields": { "text": text }, "lists": {} }))
+                Ok(Some(json!({ "fields": { "text": text }, "lists": {} })))
             },
         }],
         ..Layer::named("notes")

@@ -101,6 +101,51 @@ fn serves_the_human_the_tasks_view_with_a_task_they_finished() -> Res<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn serves_the_human_the_task_they_name_and_not_found_for_none() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let made: serde_json::Value = daemon
+        .call(
+            "POST",
+            "/v1/tasks",
+            Some(
+                &json!({ "idempotencyKey": "a", "title": "Ship", "brief": "Ship it.\nThen rest." }),
+            ),
+        )?
+        .json()?;
+    let task = made["taskId"].as_str().ok_or("no task id")?;
+    let read: ViewResponse = daemon
+        .call(
+            "GET",
+            &format!("/v1/views/work.task?id={task}"),
+            None::<&()>,
+        )?
+        .json()?;
+    let shown: Vec<_> = read
+        .body
+        .lists()
+        .get("task")
+        .into_iter()
+        .flatten()
+        .map(|row| (row.get("id").cloned(), row.get("brief").cloned()))
+        .collect();
+    let missing = daemon.call(
+        "GET",
+        "/v1/views/work.task?id=task_019b45d24da87000a000000000000001",
+        None::<&()>,
+    )?;
+    assert_eq!(
+        (shown, missing.status),
+        (
+            vec![(Some(json!(task)), Some(json!("Ship it.\nThen rest.")))],
+            404
+        )
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn serves_the_human_the_folders_they_used_the_latest_first() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
