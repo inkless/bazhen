@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::State;
+use bazhen_core::cost::{Spend, Spent};
 use bazhen_harness::{
     BoxFuture, Gate, HarnessDeps, Harnesses, Key, Keyed, Observed, SessionKey, Settled, ToolKey,
     compiled,
@@ -1519,6 +1520,48 @@ fn gives_the_accounts_limits_to_every_agent_its_server_serves() {
     let got = [&f.agent, &bob, &carol, &dan].map(|agent| f.limits_of(agent));
     let given = Some(vec![spent]);
     assert_eq!(got, [given.clone(), given.clone(), given, None]);
+}
+
+#[test]
+fn counts_the_tokens_of_a_thread_to_the_agent_on_it_and_of_a_thread_with_none_to_nobody() {
+    let f = fixture();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(
+        &bob,
+        "external_ref = json_set(external_ref, '$.id', 't-bob')",
+    );
+    let output = |output_tokens| Spend {
+        output_tokens,
+        ..Spend::default()
+    };
+    let spent = |total, fresh| {
+        Observed::Spent(Spent {
+            model: None,
+            total: output(total),
+            fresh: output(fresh),
+        })
+    };
+    f.told(
+        vec![
+            on_thread(STUB_SESSION, spent(5, 5)),
+            on_thread("t-bob", spent(75, 15)),
+            on_thread("t-none", spent(9, 9)),
+            on_thread(STUB_SESSION, spent(5, 5)),
+            on_thread(STUB_SESSION, spent(12, 7)),
+        ],
+        None,
+    );
+    let counted: Vec<(String, i64)> = rusqlite::Connection::open(f.dir.path().join("bazhen.db"))
+        .unwrap()
+        .prepare("SELECT agent_id, sum(output_tokens) FROM agent_costs GROUP BY agent_id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let mut given = vec![(f.agent.to_string(), 12), (bob.to_string(), 15)];
+    given.sort();
+    assert_eq!(counted, given);
 }
 
 /// A message a turn took is confirmed by the message: on the session its agent alone is on, or on

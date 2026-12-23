@@ -10,7 +10,7 @@ use bazhen_protocol::agents::UsageLimit;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::MailboxState;
 use bazhen_protocol::mail_events::AttentionClosedReason;
-use bazhen_store::MailChange;
+use bazhen_store::{MailChange, Store};
 
 use super::{Hold, Hooks, Passes, Source, settled_for, write};
 use crate::routes::Shared;
@@ -186,6 +186,19 @@ impl Hooks {
                 }
                 continue;
             };
+            if let (Key::Session(session), Observed::Spent(spent)) = (&keyed.key, &keyed.fact) {
+                let (session, spent, now) =
+                    (session.0.clone(), spent.clone(), jiff::Timestamp::now());
+                let count = move |store: &mut Store| {
+                    super::count_spent(store, &agent, &session, &spent, now);
+                };
+                shared
+                    .store
+                    .run(count)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                continue;
+            }
             let one = Keyed {
                 key: Key::Agent(agent.clone()),
                 ..keyed

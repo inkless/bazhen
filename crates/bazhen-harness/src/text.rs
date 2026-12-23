@@ -17,6 +17,16 @@ pub(crate) fn utf16_len(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
 }
 
+/// A count a harness gives as a number, rounded; none for one below zero or past what a double
+/// holds exactly.
+pub(crate) fn count(number: f64) -> Option<u64> {
+    const LAST_EXACT: f64 = 9_007_199_254_740_991.0;
+    (0.0..=LAST_EXACT)
+        .contains(&number)
+        .then(|| format!("{number:.0}").parse().ok())
+        .flatten()
+}
+
 /// The latest time a JavaScript Date holds, in Unix seconds.
 const LAST_DATE_SECONDS: i64 = 8_640_000_000_000;
 

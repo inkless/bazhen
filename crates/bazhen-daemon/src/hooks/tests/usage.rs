@@ -464,3 +464,116 @@ fn says_at_debug_why_it_dropped_a_status_line() {
         (true, true, None)
     );
 }
+
+impl Fixture {
+    /// The status line the agent's own TUI reports from `session`, which has cost `dollars`.
+    async fn cost(&self, session: &str, dollars: f64) {
+        let mut payload = statusline(session, "Opus");
+        payload["cost"] = json!({ "total_cost_usd": dollars });
+        let hook = self.request(HOOK_PROTOCOL_VERSION, STATUS_LINE, &payload);
+        taken(
+            &self.shared,
+            hook,
+            Some(self.token()),
+            Some(its_tui()),
+            Connection::default(),
+            Instant::now(),
+        )
+        .await;
+    }
+
+    /// Each day counted, and its dollars in millionths.
+    fn days(&self) -> Vec<(String, i64)> {
+        rusqlite::Connection::open(self.dir.path().join("bazhen.db"))
+            .unwrap()
+            .prepare("SELECT day, usd_micros FROM agent_costs ORDER BY day")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    fn dollars(&self) -> i64 {
+        self.days().iter().map(|(_, dollars)| dollars).sum()
+    }
+}
+
+#[test]
+fn counts_what_the_agents_session_costs_to_the_machines_day_and_no_other_sessions() {
+    let f = fixture();
+    let today = || jiff::Zoned::now().date().to_string();
+    let before = today();
+    runtime().block_on(async {
+        for (session, dollars) in [
+            ("session-1", 0.0),
+            ("session-1", 0.25),
+            ("session-9", 0.0),
+            ("session-9", 7.0),
+            ("session-1", 0.25),
+            ("session-1", 0.5),
+        ] {
+            f.cost(session, dollars).await;
+        }
+    });
+    let after = today();
+    let days = f.days();
+    assert_eq!(f.dollars(), 500_000);
+    // A run over midnight may count on both.
+    assert!(
+        days.iter().all(|(day, _)| *day == before || *day == after),
+        "{days:?}"
+    );
+}
+
+#[test]
+fn counts_from_the_total_its_tui_gave_while_its_respawn_was_being_recorded() {
+    let f = fixture();
+    runtime().block_on(async {
+        let (following, progress) = watched(&f).await;
+        f.cost("session-1", 0.0).await;
+        f.cost("session-1", 5.0).await;
+        f.starting().await;
+        f.cost("session-1", 6.0).await;
+        let kept = f.dollars();
+        f.respawned_on_its_session().await;
+        f.followed(&progress).await;
+        assert_eq!((kept, f.dollars()), (5_000_000, 6_000_000));
+        assert!(following.stopped().await);
+    });
+}
+
+/// Has every count of what an agent spent fail.
+async fn uncountable(f: &Fixture) {
+    f.exec("DROP TABLE session_totals;".to_owned()).await;
+}
+
+#[test]
+fn records_the_usage_of_a_status_line_whose_dollars_it_cant_count() {
+    let f = fixture();
+    runtime().block_on(async {
+        uncountable(&f).await;
+        f.cost("session-1", 1.0).await;
+    });
+    assert_eq!(f.model().as_deref(), Some("Opus"));
+}
+
+#[test]
+fn takes_the_ready_sign_kept_for_a_respawn_whose_dollars_it_cant_count() {
+    let f = fixture();
+    runtime().block_on(async {
+        let (following, progress) = watched(&f).await;
+        uncountable(&f).await;
+        f.starting().await;
+        f.prompted(its_tui()).await;
+        f.cost("session-1", 1.0).await;
+        let kept = f.shared.hooks.signs.holds(&f.agent) && f.keeps();
+        f.respawned_on_its_session().await;
+        f.followed(&progress).await;
+        assert_eq!(
+            (kept, f.of("agent.ready").len(), f.model().as_deref()),
+            (true, 1, Some("Opus"))
+        );
+        assert!(following.stopped().await);
+    });
+}

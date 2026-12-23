@@ -89,7 +89,7 @@ fuzz_target!(|input: (&str, &[u8])| {
         let in_session = matches!(
             k.fact,
             Observed::Activity(_)
-                | Observed::Usage(_)
+                | Observed::Usage { .. }
                 | Observed::SubagentStarted { .. }
                 | Observed::SubagentStopped { .. }
         );

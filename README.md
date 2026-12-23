@@ -421,6 +421,35 @@ Then, as it knows nothing of what came after the copy:
   can outlive that.
 - Reload each Bazhen page left open.
 
+### What agents spend
+
+The daemon saves what each agent spends a day with each model, from the running totals its harness
+reports: Claude Code's own estimate in dollars, at list price even on a subscription, and Codex's
+tokens, which Bazhen puts no price on. It is a guide, not a bill. A day is this machine's, by when
+the report came. Codex's model is the one the agent was launched with, and none if its launch named
+none. Rows stay after their agent goes.
+
+A day can read low, because some spend isn't counted:
+
+- a resumed session's first spend, where its total can't tell new from old
+- what a respawned agent spends after a late report from its old process: the new process's lower
+  totals are taken for late ones until they pass the old one's
+- what a Claude Code session spent before the first status line the daemon got from it, and a Codex
+  thread's first turn if the daemon wasn't on the thread yet, as after `/clear`
+- the threads of Codex's subagents
+- a Claude Code agent whose status line Bazhen leaves alone, such as one a project or your
+  organization sets
+
+Nothing shows it yet. To read it, with `sqlite3` and the database in Bazhen's data folder
+(`$BAZHEN_HOME/data` if you set that):
+
+```sh
+sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harness, model,
+  round(usd_micros / 1e6, 2) AS dollars, input_tokens, cached_input_tokens AS of_them_cached,
+  cache_write_input_tokens AS written_to_cache, output_tokens
+  FROM agent_costs ORDER BY day DESC, agent_name, model"
+```
+
 ## Tasks
 
 A task is a title and a brief, given to agents as its lead, worker or reviewer. Giving an agent

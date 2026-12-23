@@ -3,7 +3,9 @@
 use bazhen_protocol::stream::AttachmentMode;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, Size, View, wait_until};
+#[cfg(target_os = "linux")]
+use crate::support::Size;
+use crate::support::{Daemon, Res, View, wait_until};
 
 /// A view driving the shell `terminal`.
 fn driving(daemon: &Daemon, terminal: &str) -> Res<View> {

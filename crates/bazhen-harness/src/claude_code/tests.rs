@@ -6,6 +6,7 @@ use crate::{
     Gate, HarnessActivity, Held, HookOutput, Key, Keyed, LimitStop, Listed, Mail, Observed, Origin,
     PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
 };
+use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{PermissionMode, Usage, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
@@ -578,36 +579,107 @@ fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
     };
     assert_eq!(
         facts(&ingest("statusline", line)),
-        [Observed::Usage(Usage {
-            model: Some("Opus 5.5".to_owned()),
-            context_used_percent: Some(13.0),
-            context_window_tokens: Some(1_000_000),
-            limits: Some(vec![
-                limit("2", 0.0, None),
-                limit("seven_day", 250.0, Some("2023-11-14T22:13:20.000Z")),
-                limit("five_hour", 3.5, None),
-            ]),
-        })]
+        [Observed::Usage {
+            usage: Usage {
+                model: Some("Opus 5.5".to_owned()),
+                context_used_percent: Some(13.0),
+                context_window_tokens: Some(1_000_000),
+                limits: Some(vec![
+                    limit("2", 0.0, None),
+                    limit("seven_day", 250.0, Some("2023-11-14T22:13:20.000Z")),
+                    limit("five_hour", 3.5, None),
+                ]),
+            },
+            spent: None
+        }]
     );
     let empty =
         r#"{"context_window":{"context_window_size":0,"used_percentage":null},"rate_limits":[]}"#;
     assert_eq!(
         facts(&ingest("statusline", empty)),
-        [Observed::Usage(Usage {
-            model: None,
-            context_used_percent: None,
-            context_window_tokens: None,
-            limits: None,
-        })]
+        [Observed::Usage {
+            usage: Usage {
+                model: None,
+                context_used_percent: None,
+                context_window_tokens: None,
+                limits: None,
+            },
+            spent: None
+        }]
     );
     let listed = r#"{"rate_limits":[{"used_percentage":1},{"used_percentage":2}]}"#;
-    let Some(Observed::Usage(usage)) = facts(&ingest("statusline", listed)).pop() else {
+    let Some(Observed::Usage { usage, .. }) = facts(&ingest("statusline", listed)).pop() else {
         panic!("no usage")
     };
     assert_eq!(
         usage.limits,
         Some(vec![limit("0", 1.0, None), limit("1", 2.0, None)])
     );
+}
+
+/// What a status line whose input gives `cost` says its session has spent.
+fn spent(cost: &str) -> Option<Spent> {
+    let line = format!(r#"{{"session_id":"s","cost":{cost}}}"#);
+    let Some(Observed::Usage { spent, .. }) = facts(&ingest("statusline", &line)).pop() else {
+        panic!("no usage")
+    };
+    spent
+}
+
+#[test]
+fn reads_a_status_lines_dollars_to_the_millionth_none_of_them_known_to_be_new() {
+    // As Claude Code 2.1.332 sent them.
+    let turned = r#"{"total_cost_usd":0.00014000000000000001,"total_duration_ms":4363,"total_api_duration_ms":24,"total_lines_added":0,"total_lines_removed":0}"#;
+    let launched = r#"{"total_cost_usd":0,"total_duration_ms":576,"total_api_duration_ms":0,"total_lines_added":0,"total_lines_removed":0}"#;
+    let dollars = |usd_micros| {
+        Some(Spent {
+            model: None,
+            total: Spend {
+                usd_micros,
+                ..Spend::default()
+            },
+            fresh: Spend::default(),
+        })
+    };
+    assert_eq!(
+        [
+            spent(turned),
+            spent(launched),
+            spent(r#"{"total_cost_usd":12.3456789}"#)
+        ],
+        [dollars(140), dollars(0), dollars(12_345_679)]
+    );
+}
+
+#[test]
+fn reads_no_spend_from_a_status_line_whose_dollars_are_no_amount() {
+    let costs = [
+        "null",
+        "{}",
+        r#"{"total_cost_usd":null}"#,
+        r#"{"total_cost_usd":"1"}"#,
+        r#"{"total_cost_usd":-0.5}"#,
+        r#"{"total_cost_usd":1e300}"#,
+    ];
+    assert_eq!(costs.map(spent), [const { None }; 6]);
+}
+
+#[test]
+fn reads_the_model_a_status_lines_dollars_go_to_by_its_id() {
+    let models = [
+        r#"{"id":"claude-opus-5-6","display_name":"Opus 5.6"}"#,
+        r#"{"id":"","display_name":"Opus 5.6"}"#,
+        r#"{"display_name":"Opus 5.6"}"#,
+        "null",
+    ];
+    let read = models.map(|model| {
+        let line = format!(r#"{{"model":{model},"cost":{{"total_cost_usd":1}}}}"#);
+        let Some(Observed::Usage { spent, .. }) = facts(&ingest("statusline", &line)).pop() else {
+            panic!("no usage")
+        };
+        spent.unwrap().model
+    });
+    assert_eq!(read, [Some("claude-opus-5-6".to_owned()), None, None, None]);
 }
 
 const ASKED: &str = r#"{"kind":"permission","summary":"Bash: {\"1\":1e+21,\"2\":true,\"b\":1,\"a\":[1.5,null,\"x\"]}","tool":"[\"sub\",\"p\",\"Bash\",{\"1\":1e+21,\"2\":true,\"b\":1,\"a\":[1.5,null,\"x\"]}]"}"#;

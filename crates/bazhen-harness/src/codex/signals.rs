@@ -4,7 +4,8 @@
 use super::wire::{field, object, string};
 use crate::js::Js;
 use crate::report::LimitStop;
-use crate::text::{iso_of_unix_seconds, utf16_len, whole};
+use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
+use bazhen_core::cost::Spend;
 use bazhen_protocol::agents::{ActivityValue, UsageLimit};
 
 /// A `ThreadStatus` as activity: `active` is working unless a flag says it waits on the human.
@@ -80,6 +81,7 @@ pub(super) fn read_thread_status(method: &str, params: &Js) -> Option<ThreadStat
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Turn {
     pub(super) thread_id: String,
+    pub(super) id: Option<String>,
     pub(super) started: bool,
     /// `completed`, `interrupted`, `failed`, or none when it doesn't say, which the thread's
     /// status then tells.
@@ -137,10 +139,44 @@ pub(super) fn read_turn(method: &str, params: &Js) -> Option<Turn> {
     };
     Some(Turn {
         thread_id: thread_id.to_owned(),
+        id: turn.and_then(|t| string(t, "id")).map(str::to_owned),
         started,
         ended: if started { None } else { status },
         error,
         limit,
+    })
+}
+
+/// What a thread has spent, from `thread/tokenUsage/updated`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct TokenUsage {
+    pub(super) turn_id: String,
+    pub(super) total: Spend,
+    /// The latest model call's own.
+    pub(super) last: Option<Spend>,
+}
+
+pub(super) fn read_token_usage(method: &str, params: &Js) -> Option<TokenUsage> {
+    if method != "thread/tokenUsage/updated" {
+        return None;
+    }
+    let turn_id = string(params, "turnId")?;
+    let usage = field(params, "tokenUsage")?;
+    Some(TokenUsage {
+        turn_id: turn_id.to_owned(),
+        total: tokens(field(usage, "total")?)?,
+        last: field(usage, "last").and_then(tokens),
+    })
+}
+
+fn tokens(breakdown: &Js) -> Option<Spend> {
+    let number = |name| field(breakdown, name)?.as_number().and_then(count);
+    Some(Spend {
+        usd_micros: 0,
+        input_tokens: number("inputTokens")?,
+        cached_input_tokens: number("cachedInputTokens").unwrap_or_default(),
+        cache_write_input_tokens: number("cacheWriteInputTokens").unwrap_or_default(),
+        output_tokens: number("outputTokens")?,
     })
 }
 
