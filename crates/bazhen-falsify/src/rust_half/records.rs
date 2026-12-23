@@ -22,6 +22,7 @@ use crate::guards::{Break, breaks_of};
 use crate::moved_rust::{Tree, Written, is_test, shown, written};
 use crate::moved_targets::Side;
 use crate::nextest::RustTest;
+use crate::vitest_half::from_root;
 
 /// What the check of the branch's records came to, each a line to print.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -117,20 +118,41 @@ fn package_of(target: &str) -> &str {
         .map_or(target, |(package, _)| package)
 }
 
-/// The paths `subject` may name a Rust test by, each a whole path as `holds_path` reads one.
-fn paths_in(subject: &str) -> Vec<&str> {
+/// The paths `subject` may name a Rust test by, each a whole path as `holds_path` reads one: a
+/// lone colon beside a path is no part of it.
+fn paths_in(subject: &str) -> Vec<String> {
     subject
         .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ':')
-        .map(|word| word.trim_matches(':'))
-        .filter(|word| {
-            !word.is_empty() && !word.split("::").any(|s| s.is_empty() || s.contains(':'))
+        .flat_map(|word| {
+            let word = word.replace("::", "\0");
+            word.split(':')
+                .map(|path| path.replace('\0', "::"))
+                .collect::<Vec<_>>()
         })
+        .filter(|path| !path.split("::").any(str::is_empty))
         .collect()
 }
 
 /// The targets whose tests a path may name, of the `tracked` files: each package, for its library
-/// and binaries, and each file or folder of its `tests/`.
-fn targets_of(tracked: &[String], text: &dyn Fn(Side, &str) -> Option<String>) -> Vec<Target> {
+/// and binaries, and each file or folder of its `tests/`. `changed` are the files the branch
+/// changes.
+fn targets_of(
+    tracked: &[String],
+    changed: &BTreeSet<String>,
+    text: &dyn Fn(Side, &str) -> Option<String>,
+) -> Vec<Target> {
+    // The words the branch adds to the files `of` holds of.
+    let fresh = |of: &dyn Fn(&str) -> bool| {
+        let words = |side: Side| -> BTreeSet<String> {
+            changed
+                .iter()
+                .filter(|f| of(f) && Path::new(f).extension().is_some_and(|e| e == "rs"))
+                .filter_map(|f| text(side, f))
+                .flat_map(|source| words_in(&source).map(str::to_owned).collect::<Vec<_>>())
+                .collect()
+        };
+        &words(Side::Head) - &words(Side::Base)
+    };
     let mut targets = Vec::new();
     for manifest in tracked {
         let Some(dir) = manifest
@@ -148,6 +170,7 @@ fn targets_of(tracked: &[String], text: &dyn Fn(Side, &str) -> Option<String>) -
         };
         let own = format!("crates/{dir}/");
         let (mut words, mut fns) = (BTreeSet::new(), BTreeSet::new());
+        let (bins, mut in_bins) = (format!("{own}src/bin/"), BTreeSet::new());
         for file in tracked
             .iter()
             .filter(|f| f.starts_with(&own) && Path::new(f).extension().is_some_and(|e| e == "rs"))
@@ -160,13 +183,18 @@ fn targets_of(tracked: &[String], text: &dyn Fn(Side, &str) -> Option<String>) -
                 }
                 after_fn = word == "fn";
                 words.insert(word.to_owned());
+                if file.starts_with(&bins) {
+                    in_bins.insert(word.to_owned());
+                }
             }
         }
         let (words, fns) = (Rc::new(words), Rc::new(fns));
-        let target = |name: String| Target {
+        let target = |name: String, fresh: BTreeSet<String>| Target {
             name,
+            fresh,
             words: Rc::clone(&words),
             fns: Rc::clone(&fns),
+            in_bins: BTreeSet::new(),
         };
         let tests = format!("crates/{dir}/tests/");
         for file in tracked.iter().filter_map(|f| f.strip_prefix(&tests)) {
@@ -175,9 +203,17 @@ fn targets_of(tracked: &[String], text: &dyn Fn(Side, &str) -> Option<String>) -
                 Some((folder, "main.rs")) => Some(folder),
                 Some(_) => None,
             };
-            targets.extend(found.map(|t| target(format!("{package}::{t}"))));
+            targets.extend(found.map(|t| {
+                let (alone, folder) = (format!("{tests}{t}.rs"), format!("{tests}{t}/"));
+                let fresh = fresh(&|f| f == alone || f.starts_with(&folder));
+                target(format!("{package}::{t}"), fresh)
+            }));
         }
-        targets.push(target(package));
+        let src = format!("{own}src/");
+        targets.push(Target {
+            in_bins,
+            ..target(package, fresh(&|f| f.starts_with(&src)))
+        });
     }
     targets
 }
@@ -208,28 +244,51 @@ struct Target {
     words: Rc<BTreeSet<String>>,
     /// The words that follow a `fn`.
     fns: Rc<BTreeSet<String>>,
+    /// For a package, the words of `src/bin/`, whose binaries cargo finds with no manifest entry, so
+    /// `written` doesn't follow them.
+    in_bins: BTreeSet<String>,
+    /// The words the branch adds to the target's own files: a name it adds with a macro is one.
+    fresh: BTreeSet<String>,
 }
 
 /// What `subject` names of the tests of `targets`.
 fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
-    let (mut new, mut old, mut cant_tell) = (Vec::new(), Vec::new(), None);
-    // As falsify prints a test: its target, then its path.
-    let (of, subject) = subject.split_once(" › ").unwrap_or(("", subject));
-    // After a file, a TypeScript test's title is prose.
-    let titled = is_script(of);
+    let (mut new, mut old, mut cant_tell, mut perhaps) = (Vec::new(), Vec::new(), None, None);
+    // As falsify prints a test: its target, then its path. Any other ` › ` is the line's prose, but
+    // for a file's: after it, a TypeScript test's title is.
+    let of = subject.split_once(" › ").filter(|(of, _)| {
+        let of = of.split_once("::bin/").map_or(*of, |(package, _)| package);
+        is_script(of) || targets.iter().any(|t| t.name == of)
+    });
+    let titled = of.is_some_and(|(of, _)| is_script(of));
+    let subject = of.map_or(subject, |(_, path)| path);
     for (at, path) in paths_in(subject).into_iter().enumerate() {
         for target in targets {
             // A word of the subject's prose is no path a macro may have made a test at.
             let meant = (at == 0 && !titled) || path.contains("::");
-            let name = path.rsplit("::").next().unwrap_or(path);
-            // What only a macro may make is of no use in prose, so a word there must be a `fn`'s.
-            let known = if meant { &target.words } else { &target.fns };
-            if !known.contains(name) {
+            let name = path.rsplit("::").next().unwrap_or(&path);
+            let fresh = target.fresh.contains(name);
+            if target.in_bins.contains(name) {
+                let why = "a binary under src/bin/ may hold it".to_owned();
+                if meant {
+                    cant_tell = Some(why);
+                } else if fresh {
+                    perhaps = Some(why);
+                }
+            }
+            // In prose, a word is a test's only if it is a `fn`'s, or one a macro may have made one
+            // of on this branch.
+            let known = if meant {
+                target.words.contains(name)
+            } else {
+                fresh || target.fns.contains(name)
+            };
+            if !known {
                 continue;
             }
             let test = RustTest {
                 target: target.name.clone(),
-                path: path.to_owned(),
+                path: path.clone(),
             };
             match written(tree, Side::Head, &test) {
                 // The prose may name any `fn`, and falsify looks only for tests.
@@ -245,13 +304,14 @@ fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
                     Written::Here | Written::Nowhere | Written::CantTell(_) => new.push(test),
                 },
                 Written::CantTell(why) if meant => cant_tell = Some(why),
+                Written::CantTell(why) if fresh => perhaps = Some(why),
                 Written::CantTell(_) | Written::Nowhere => {}
             }
         }
     }
     if !new.is_empty() {
         Named::New(new)
-    } else if let Some(why) = cant_tell {
+    } else if let Some(why) = cant_tell.or(perhaps) {
         Named::CantTell(why)
     } else if !old.is_empty() {
         Named::Old(old)
@@ -261,12 +321,14 @@ fn named(subject: &str, targets: &[Target], tree: &Tree<'_>) -> Named {
 }
 
 /// The new tests the `Control:` lines of `commits` name, in the order found, with what is wrong of
-/// each line that names none told in `records`.
+/// each line that names none told in `records`. With `regated`, the branch changes what is compiled
+/// where, so a test the base's source has may still be new.
 fn new_tests(
     commits: &[Break],
     taken: &BTreeSet<String>,
     targets: &[Target],
     tree: &Tree<'_>,
+    regated: bool,
     records: &mut Records,
 ) -> Vec<RustTest> {
     let mut added: Vec<RustTest> = Vec::new();
@@ -282,6 +344,11 @@ fn new_tests(
                         }
                     }
                 }
+                Named::Old(tests) if regated => records.warned.push(format!(
+                    "{line}\n  the base's source has {} too, but the branch changes a cfg or a \
+                     manifest, so CI's falsify will say whether it is new.",
+                    tests.iter().map(shown).collect::<Vec<_>>().join(", ")
+                )),
                 Named::Old(tests) => records.refused.push(format!(
                     "{line}\n  {} isn't new on this branch, and a Control: line names a new test. \
                      Say in prose in the commit's body what you broke, without the Control: prefix.",
@@ -303,13 +370,14 @@ fn new_tests(
 }
 
 /// Why each of `breaks` can't run for the tests of `added` it names, one line for the tests that
-/// share a reason.
+/// share a reason, and whether falsify is sure to refuse it. It isn't for a test whose path another
+/// the break can run for has too: which of the two is new only nextest's list says.
 fn refusals(
     checkout: Checkout<'_>,
     tracked: &[String],
     breaks: &[RustBreak],
     added: &[RustTest],
-) -> Result<Vec<String>, Unjudged> {
+) -> Result<Vec<(bool, String)>, Unjudged> {
     // Parsing every crate takes half a minute. What gates a module is in its own crate, so a break
     // needs its crates' sources alone, but one of a script needs any that may name it.
     let asked = |file: &str| {
@@ -346,28 +414,32 @@ fn refusals(
             breaks::unparsed(checkout, &brk.patch)?
         };
         if let Some(why) = unparsed {
-            said.push(format!(
-                "{}: the control of {}\n  its ```diff blocks can't be read as a patch: {why}",
-                brk.short(),
-                brk.tests.iter().map(shown).collect::<Vec<_>>().join(", ")
+            said.push((
+                true,
+                format!(
+                    "{}: the control of {}\n  its ```diff blocks can't be read as a patch: {why}",
+                    brk.short(),
+                    brk.tests.iter().map(shown).collect::<Vec<_>>().join(", ")
+                ),
             ));
         } else {
             parsed.push(brk.clone());
         }
     }
     for checked in breaks::check(checkout, &answers, &sources, &parsed, &runnable)? {
-        let mut by_reason: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        for test in &checked.brk.tests {
+        let mut by_reason: BTreeMap<(bool, &str), Vec<String>> = BTreeMap::new();
+        let tests = &checked.brk.tests;
+        for test in tests {
             if let Some(why) = checked.refused.get(&test.key()) {
-                by_reason.entry(why).or_default().push(shown(test));
+                let sure = !tests
+                    .iter()
+                    .any(|t| t.path == test.path && !checked.refused.contains_key(&t.key()));
+                by_reason.entry((sure, why)).or_default().push(shown(test));
             }
         }
-        said.extend(by_reason.into_iter().map(|(why, tests)| {
-            format!(
-                "{}: the control of {}\n  {why}",
-                checked.brk.short(),
-                tests.join(", ")
-            )
+        said.extend(by_reason.into_iter().map(|((sure, why), tests)| {
+            let (short, tests) = (checked.brk.short(), tests.join(", "));
+            (sure, format!("{short}: the control of {tests}\n  {why}"))
         }));
     }
     Ok(said)
@@ -385,6 +457,7 @@ pub fn check_records(
     base: &str,
     taken: &BTreeSet<String>,
 ) -> Result<Records, Unjudged> {
+    let env = &from_root(env)?;
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"], here, env)?.trim_end());
     let run = |args: &[&str]| git(args, &top, env);
     let base = run(&["merge-base", base, "HEAD"])?.trim_end().to_owned();
@@ -442,8 +515,14 @@ pub fn check_records(
         text: &text,
         crates: &crates,
     };
-    let targets = targets_of(&tracked, &text);
-    let added = new_tests(&commits, taken, &targets, &tree, &mut records);
+    let changed = run(&["diff", "--name-only", "--no-renames", "-z", &base, "HEAD"])?;
+    let changed = changed.split('\0').map(str::to_owned).collect();
+    let targets = targets_of(&tracked, &changed, &text);
+    let regated = !run(&["diff", "--name-only", &base, "HEAD", "--", "*Cargo.toml"])?.is_empty()
+        || run(&["diff", "-U0", &base, "HEAD", "--", "*.rs"])?
+            .lines()
+            .any(|l| l.starts_with('-') && !l.starts_with("--- ") && l.contains("cfg"));
+    let added = new_tests(&commits, taken, &targets, &tree, regated, &mut records);
     let breaks = breaks::rust_breaks(&commits, &added);
     records.refused.extend(
         breaks::too_many(&breaks).map(|why| why.trim_start_matches("falsify: ").to_owned()),
@@ -452,8 +531,12 @@ pub fn check_records(
     let cleared_otherwise = log
         .lines()
         .any(|l| l.starts_with("Moved: ") || l.starts_with("Port: "));
-    for said in refusals(Checkout { dir: &top, env }, &tracked, &breaks, &added)? {
-        if cleared_otherwise {
+    for (sure, said) in refusals(Checkout { dir: &top, env }, &tracked, &breaks, &added)? {
+        if !sure {
+            records.warned.push(format!(
+                "{said}\n  It still passes if that test isn't new on this branch."
+            ));
+        } else if cleared_otherwise {
             records.warned.push(format!(
                 "{said}\n  It still passes if a Moved: or Port: line clears the test."
             ));
@@ -790,6 +873,110 @@ mod tests {
             (0, 2),
             "{moved:?}"
         );
+        Ok(())
+    }
+
+    /// The one warning of `said`, which refuses nothing.
+    fn only_warned(said: &Records, why: &str) {
+        assert!(
+            said.refused.is_empty() && matches!(said.warned.as_slice(), [one] if one.contains(why)),
+            "{said:?}"
+        );
+    }
+
+    #[test]
+    fn warns_of_a_test_a_binary_no_manifest_names_may_hold() -> Result<(), Unjudged> {
+        let fx = Fixture::new("bins")?;
+        let bin = "fn main() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn inside() {}\n}\n";
+        fx.write("crates/x/src/bin/b.rs", bin)?;
+        fx.git(&["add", "."])?;
+        fx.git(&["commit", "--quiet", "-m", "a binary"])?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::inside: return 2 -> fails\n"
+        ))?;
+        only_warned(&said, "a binary under src/bin/ may hold it");
+        Ok(())
+    }
+
+    #[test]
+    fn finds_a_test_named_before_an_arrow_its_prose_holds() -> Result<(), Unjudged> {
+        let fx = Fixture::new("arrow")?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::new: drew Files › Open -> fails\n"
+        ))?;
+        assert_eq!(said, Records::default());
+        Ok(())
+    }
+
+    #[test]
+    fn finds_a_test_whose_path_a_lone_colon_touches() -> Result<(), Unjudged> {
+        let fx = Fixture::new("colon")?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::new:return 2 -> fails\n"
+        ))?;
+        assert_eq!(said, Records::default());
+        Ok(())
+    }
+
+    #[test]
+    fn warns_of_a_macros_test_named_after_the_lines_first_word() -> Result<(), Unjudged> {
+        let fx = Fixture::new("later")?;
+        fx.write(
+            "crates/x/tests/properties.rs",
+            "cases! {\n    fn round_trips() {}\n}\n",
+        )?;
+        fx.git(&["add", "."])?;
+        fx.git(&["commit", "--quiet", "-m", "a property"])?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: the property round_trips: return 2 -> fails\n"
+        ))?;
+        only_warned(
+            &said,
+            "a macro crates/x/tests/properties.rs runs may make it",
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_warns_of_a_test_the_base_has_once_the_branch_removes_a_cfg() -> Result<(), Unjudged> {
+        let fx = Fixture::new("regated")?;
+        fx.git(&["checkout", "--quiet", "main"])?;
+        let gated = LIB_AT_BASE.replace(
+            "    #[test]\n",
+            "    #[cfg(target_os = \"macos\")]\n    #[test]\n",
+        );
+        fx.write(LIB, &gated)?;
+        fx.git(&["commit", "--quiet", "-am", "gated at the base"])?;
+        fx.git(&["checkout", "--quiet", "-B", "work"])?;
+        fx.write(LIB, LIB_AT_BASE)?;
+        fx.git(&["commit", "--quiet", "-am", "gated no more"])?;
+        let said = fx.records(&format!(
+            "control\n\n{BREAKS_A}\nControl: tests::old: return 2 -> fails\n"
+        ))?;
+        only_warned(&said, "the branch changes a cfg or a manifest");
+        Ok(())
+    }
+
+    #[test]
+    fn only_warns_of_a_break_one_of_two_tests_of_a_path_cant_run() -> Result<(), Unjudged> {
+        let fx = Fixture::new("twins")?;
+        fx.write(
+            "crates/apart/src/lib.rs",
+            "pub fn p() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn new() {}\n}\n",
+        )?;
+        fx.git(&["commit", "--quiet", "-am", "a test of the same path"])?;
+        let said = fx.records(&format!("control\n\n{BREAKS_A}\n{CONTROLS_NEW}\n"))?;
+        only_warned(&said, "isn't code `cargo build -p apart` compiles");
+        Ok(())
+    }
+
+    #[test]
+    fn takes_a_temporary_folder_named_from_where_it_runs() -> Result<(), Unjudged> {
+        let mut fx = Fixture::new("relative")?;
+        fx.env.insert("TMPDIR".into(), "../../target".into());
+        let said = fx.records(&format!("control\n\n{BREAKS_A}\n{CONTROLS_NEW}\n"));
+        let said = said.map_err(|e| e.to_string());
+        assert_eq!(said, Ok(Records::default()));
         Ok(())
     }
 }
