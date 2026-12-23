@@ -1,4 +1,4 @@
-import type { HarnessId, StartPhase } from "@bazhen/protocol/web";
+import type { HarnessId, NameOrNone, StartPhase } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
@@ -14,13 +14,8 @@ import {
   useLaunchActions,
   useRoles,
 } from "../../subjects/launch.ts";
+import { useRecentFolders } from "../../subjects/folders.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import {
-  SHELLS_SHOWN,
-  type ShellListRow,
-  useShellActions,
-  useShells,
-} from "../../subjects/shells.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -124,96 +119,33 @@ function useStart(onStarted: Starting["onStarted"]) {
 /** The most folders offered. */
 const MOST_RECENT = 3;
 
-/** The bytes of a listed folder past which the list may have cut it, at 200, and not said so. */
-const WHOLE_BYTES = 150;
-
-const mayBeCut = (cwd: string) =>
-  new TextEncoder().encode(JSON.stringify(cwd)).length > WHOLE_BYTES;
-
-/**
- * A shell in each folder shells are open in, agents' among them, the last opened first. Two that
- * may be cut are both given, as they may be two folders.
- */
-function recentFolders(shells: readonly ShellListRow[]): ShellListRow[] {
-  const newest = shells.toSorted((a, b) => (b.openedAt ?? "").localeCompare(a.openedAt ?? ""));
-  const first = newest.filter(
-    ({ cwd }, i) => mayBeCut(cwd) || newest.findIndex((s) => s.cwd === cwd) === i,
-  );
-  return first.slice(0, MOST_RECENT);
-}
-
-/**
- * Reads the folder of the shell pressed, whole, and gives it to `onPick`. One read counts at a
- * time: a newer press, or `cancel`, drops the one before, however late it answers.
- */
-function useFolderPick(onPick: (cwd: string) => void) {
-  const actions = useShellActions();
-  const turn = useRef(0);
-  const [reading, setReading] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const begin = (shell: string | null) => {
-    turn.current += 1;
-    setReading(shell);
-    setFailed(null);
-    return turn.current;
-  };
-  // Never the row's folder: a list may cut it, which would name another folder.
-  const pick = (shell: ShellListRow) => {
-    const mine = begin(shell.id);
-    const land = (then: () => void) => {
-      if (turn.current !== mine) return;
-      setReading(null);
-      then();
-    };
-    actions.read(shell.id).then(
-      ({ cwd }) => land(() => onPick(cwd)),
-      (error: unknown) =>
-        land(() => setFailed(`Couldn't read the folder of ${shell.label}: ${failureOf(error)}`)),
-    );
-  };
-  return { pick, reading, failed, cancel: () => void begin(null) };
-}
-
-interface RecentProps {
+interface FoldersProps {
   readonly isDisabled: boolean;
-  readonly picking: ReturnType<typeof useFolderPick>;
-  /** The project whose agents' folders alone are offered; undefined for Solo, which offers all. */
-  readonly project: Project | undefined;
+  readonly folders: readonly string[];
+  readonly onPick: (folder: string) => void;
 }
 
-/** Offers the folders known; none is chosen for the person. */
-function Recent({ isDisabled, picking, project }: RecentProps) {
+/** Offers the first few of `folders`; none is chosen for the person. */
+function Folders({ isDisabled, folders, onPick }: FoldersProps) {
   const id = useId();
-  const live = useShells(SHELLS_SHOWN);
-  const shells = (live.status === "loading" ? undefined : live.data?.shells) ?? [];
-  const folders = recentFolders(
-    project === undefined
-      ? shells
-      : shells.filter((shell) =>
-          project.agents.some(({ id: agent }) => agent === shell.linkedAgentId),
-        ),
-  );
+  if (folders.length === 0) return null;
   return (
-    <>
-      {folders.length > 0 && (
-        <div role="group" aria-labelledby={id} className="start-agent-recent">
-          <span id={id}>Recent</span>
-          {folders.map((shell) => (
-            <Button
-              key={shell.id}
-              size="sm"
-              isDisabled={isDisabled}
-              isPending={picking.reading === shell.id}
-              onPress={() => picking.pick(shell)}
-            >
-              {shell.cwd}
-            </Button>
-          ))}
-        </div>
-      )}
-      <Problem id={`${id}-failed`} why={picking.failed} />
-    </>
+    <div role="group" aria-labelledby={id} className="start-agent-recent">
+      <span id={id}>Recent</span>
+      {folders.slice(0, MOST_RECENT).map((folder) => (
+        <Button key={folder} size="sm" isDisabled={isDisabled} onPress={() => onPick(folder)}>
+          {folder}
+        </Button>
+      ))}
+    </div>
   );
+}
+
+/** Offers the folders last used, which are asked for only while this is drawn. */
+function LastUsed(props: Omit<FoldersProps, "folders">) {
+  const live = useRecentFolders();
+  const used = (live.status === "loading" ? undefined : live.data) ?? [];
+  return <Folders {...props} folders={used.map(({ folder }) => folder)} />;
 }
 
 /** What is wrong with a field, or with the start; a field it is about is described by its `id`. */
@@ -258,19 +190,25 @@ const choicesOf = (projects: readonly Project[]): readonly ProjectChoice[] => [
 interface Chosen {
   readonly choice: ProjectChoice;
   readonly status: "reading" | "ready" | "failed";
-  readonly name?: string;
+  /** What a start gives as its project. */
+  readonly project?: NameOrNone;
+  /** The folders its agents are in, to offer where the start's isn't known; none for Solo. */
+  readonly folders?: readonly string[];
   /** Where it starts, if that is known and the person hasn't asked for another. */
   readonly folder?: string | undefined;
   readonly why?: string;
 }
 
+/** Solo is ready at once: a start in it asks for no project, or it would get its folder's name. */
+const IN_NONE: Chosen = { choice: SOLO, status: "ready", project: { none: true } };
+
 /** The project chosen, Solo at first, which is read as it is chosen. */
 function useProjectChoice() {
   const actions = useLaunchActions();
-  const [chosen, setChosen] = useState<Chosen>({ choice: SOLO, status: "ready" });
+  const [chosen, setChosen] = useState<Chosen>(IN_NONE);
   const choose = (choice: ProjectChoice) => {
     if (choice.project === undefined) {
-      setChosen({ choice, status: "ready" });
+      setChosen(IN_NONE);
       return;
     }
     const reading: Chosen = { choice, status: "reading" };
@@ -279,11 +217,11 @@ function useProjectChoice() {
     const land = (found: Omit<Chosen, "choice">) =>
       setChosen((now) => (now === reading ? { choice, ...found } : now));
     actions.projectOf(choice.project.agents.map(({ id }) => id)).then(
-      ({ name, folder }) =>
+      ({ name, folder, folders }) =>
         land(
           name === null
             ? { status: "failed", why: "Its name is too long to start an agent in." }
-            : { status: "ready", name, folder: folder ?? undefined },
+            : { status: "ready", project: name, folders, folder: folder ?? undefined },
         ),
       (error: unknown) =>
         land({ status: "failed", why: `Couldn't read its name: ${failureOf(error)}` }),
@@ -376,10 +314,10 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const { start, pending, refused, forgetRefusal } = useStart(onStarted);
-  const picking = useFolderPick((picked) => {
-    setDirectory(picked);
+  const pickFolder = (folder: string) => {
+    setDirectory(folder);
     forgetRefusal();
-  });
+  };
   const { projects } = useProjects();
   const project = useProjectChoice();
   const cwd = project.folder ?? directory.trim();
@@ -387,9 +325,11 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [takesFocus, setTakesFocus] = useState(true);
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
-  const canStart =
-    cwd !== "" && picking.reading === null && project.status === "ready" && role !== null;
-  const defaultName = useDefaultName(isOpen && project.status === "ready" ? cwd : "", project.name);
+  const canStart = cwd !== "" && project.status === "ready" && role !== null;
+  const defaultName = useDefaultName(
+    isOpen && project.status === "ready" ? cwd : "",
+    project.project,
+  );
   const id = useId();
   const refusalFor = (about: About) =>
     refused !== null && refused.about === about ? refused.why : null;
@@ -407,7 +347,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     const asked = {
       harness,
       cwd,
-      ...(project.name === undefined ? {} : { project: project.name }),
+      ...(project.project === undefined ? {} : { project: project.project }),
       ...(role.key === PLAIN.key ? {} : { role: role.key }),
     };
     if (name.trim() === "") {
@@ -466,7 +406,6 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           isDisabled={pending}
           onChoose={(choice) => {
             setTakesFocus(false);
-            picking.cancel();
             forgetRefusal();
             project.choose(choice);
           }}
@@ -486,20 +425,15 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                onChange={(event) => {
-                  setDirectory(event.target.value);
-                  picking.cancel();
-                }}
+                onChange={(event) => setDirectory(event.target.value)}
               />
             </label>
             <Problem id={`${id}-directory`} why={directoryProblem} />
-            <Recent
-              isDisabled={pending}
-              picking={picking}
-              project={
-                projects.find((one) => one.id === project.choice.id) ?? project.choice.project
-              }
-            />
+            {project.isSolo ? (
+              <LastUsed isDisabled={pending} onPick={pickFolder} />
+            ) : (
+              <Folders isDisabled={pending} folders={project.folders ?? []} onPick={pickFolder} />
+            )}
           </>
         ) : (
           <div className="start-agent-where">
