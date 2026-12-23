@@ -736,8 +736,7 @@ mod tests {
             answers.push((status, body["body"].clone(), body["error"].clone()));
         }
         let fields = json!({ "fields": { "closedCount": 0, "openCount": 0, "openings": [] }, "lists": { "closed": [], "open": [] } });
-        let keys =
-            json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } });
+        let keys = json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [], "terminal": [] } });
         let agents = json!({
             "fields": { "endedCount": 0, "liveCount": 0 },
             "lists": { "agents": [], "ended": [], "groups": [] }

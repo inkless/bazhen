@@ -39,8 +39,8 @@ pub use agent_list::{
 mod keys;
 
 pub use keys::{
-    KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow, KeysArgs, KeysFields,
-    KeysLists, KeysView,
+    KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,
+    KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,

@@ -1,6 +1,5 @@
-//! `keys`: the human's app key bindings from `keys.toml`, over which each app keeps its defaults,
-//! and what of the file wasn't used. A terminal's bindings aren't here: their text is what the
-//! human wrote for a program.
+//! `keys`: the human's key bindings from `keys.toml`, the app's and its terminals', under which each
+//! app keeps its defaults, and what of the file wasn't used.
 
 use std::fmt;
 
@@ -14,6 +13,10 @@ pub const KEY_PROBLEMS_SHOWN: usize = 20;
 
 /// The most actions the `keys` view serves, the first by name; a problem says how many it left out.
 pub const KEY_ACTIONS_MAX: usize = 200;
+
+/// The most terminal chords the `keys` view serves, the first by name; a problem says how many it
+/// left out.
+pub const KEY_CHORDS_MAX: usize = 200;
 
 /// The `keys` view's args: it takes none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -46,6 +49,9 @@ pub struct KeysLists {
     /// The actions the file binds, by name. An app says which it has none of.
     #[cfg_attr(feature = "schema", schemars(length(max = KEY_ACTIONS_MAX)))]
     pub app: Vec<KeyBindingRow>,
+    /// The chords the file binds for terminals, by name.
+    #[cfg_attr(feature = "schema", schemars(length(max = KEY_CHORDS_MAX)))]
+    pub terminal: Vec<KeyTextRow>,
     #[cfg_attr(feature = "schema", schemars(length(max = KEY_PROBLEMS_SHOWN)))]
     pub problems: Vec<KeyProblemRow>,
 }
@@ -65,13 +71,39 @@ pub struct KeyBindingRow {
     pub chords: Vec<String>,
 }
 
+/// A chord and the text a terminal is sent for it, or null to leave the key to the terminal.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "KeyTextRow")]
+pub struct KeyTextRow {
+    /// The chord, one way however it was written.
+    #[cfg_attr(feature = "schema", schemars(length(max = crate::keys::CHORD_MAX)))]
+    pub id: String,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<String>", length(max = crate::keys::TERMINAL_TEXT_MAX))
+    )]
+    pub text: Option<String>,
+}
+
+/// The text is what the human wrote for a terminal: it shows only how long it is.
+impl fmt::Debug for KeyTextRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeyTextRow")
+            .field("id", &self.id)
+            .field("text", &self.text.as_ref().map(String::len))
+            .finish()
+    }
+}
+
 /// An entry of the file that was skipped, or the whole file, and why; never what it held.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeyProblemRow")]
 pub struct KeyProblemRow {
     /// Its place among the file's problems, since two entries may be shown under one key, or `app`
-    /// for the actions past [`KEY_ACTIONS_MAX`].
+    /// for the actions past [`KEY_ACTIONS_MAX`] and `terminal` for the chords past
+    /// [`KEY_CHORDS_MAX`].
     pub id: String,
     /// As [`crate::keys::KeysProblem`]'s, cut to fit a row.
     pub key: String,
@@ -94,12 +126,13 @@ crate::object::objects!(
     KeysFields,
     KeysLists,
     KeyBindingRow,
+    KeyTextRow,
     KeyProblemRow,
 );
 
 #[cfg(test)]
 mod tests {
-    use super::KeyProblemRow;
+    use super::{KeyProblemRow, KeyTextRow};
     use crate::redaction::hides_the_secret;
 
     #[test]
@@ -110,5 +143,14 @@ mod tests {
             problem: "\"s3cret\" isn't a key".to_owned(),
         };
         hides_the_secret(&row, &["7"]);
+    }
+
+    #[test]
+    fn a_terminal_chord_shows_how_long_its_text_is_but_never_the_text() {
+        let row = KeyTextRow {
+            id: "ctrl+a".to_owned(),
+            text: Some("s3cret".to_owned()),
+        };
+        hides_the_secret(&row, &["ctrl+a", "6"]);
     }
 }
