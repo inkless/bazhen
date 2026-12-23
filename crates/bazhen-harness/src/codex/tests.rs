@@ -1343,7 +1343,7 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
             }
             json!({ "spec": out })
         }
-        Err(LaunchError::Unavailable(detail)) => {
+        Err(LaunchError::Unavailable(detail) | LaunchError::Unloading(detail)) => {
             let kind = if detail.contains("resumed") {
                 "ThreadMismatch"
             } else {
@@ -1907,6 +1907,9 @@ fn a_server_that_refuses_a_launchs_request_refuses_the_launch() {
         ready(codex.launch(&request, Some(&server))),
         Err(LaunchError::Refused("no thread/inject_items".to_owned()))
     );
+    let last = server.sent().as_array().unwrap().last().cloned();
+    let let_go = json!({ "method": "thread/unsubscribe", "params": { "threadId": THREAD } });
+    assert_eq!(last, Some(let_go), "the thread it started is let go");
 }
 
 /// `codex`, answering each run as `exits` says in turn, and recording what it was run with.

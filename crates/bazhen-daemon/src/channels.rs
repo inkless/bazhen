@@ -90,6 +90,7 @@ fn start_retrying(
             installing_changed: Box::new(move || nudge.nudge()),
             first_retry,
         };
+        shared.hooks.releases.serve(harness);
         channels.push((harness, Channel::start(options, tracker, stop.clone())));
         let clocks = Arc::new(Clocks::new(harness, tracker.clone(), stop.clone()));
         tracker.spawn(hear(shared.clone(), Arc::clone(&clocks), told));

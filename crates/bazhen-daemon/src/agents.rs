@@ -1010,10 +1010,12 @@ impl Agents {
                 "the folder's past sessions can't be listed: {}",
                 failure_detail(&why)
             )),
-            LaunchError::Unavailable(why) => AgentError::Unavailable(format!(
-                "the folder's past sessions can't be listed: {}",
-                failure_detail(&why)
-            )),
+            LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
+                AgentError::Unavailable(format!(
+                    "the folder's past sessions can't be listed: {}",
+                    failure_detail(&why)
+                ))
+            }
         })
     }
 

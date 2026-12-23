@@ -3,6 +3,7 @@
 
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{AgentState, LaunchAgentResponse};
+use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
@@ -93,4 +94,34 @@ fn ends_the_helper_of_the_thread_a_new_left() {
     };
     let result = run();
     daemon.explained(result).unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_an_agent_respawned_on_an_unloaded_thread_its_mail_and_its_tools() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = unloading_soon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = helped(&daemon, &model, "returns")?;
+        let agent = launched.agent_id.as_str();
+        let helper = daemon.mcp_helper(agent)?;
+        daemon.signal_agent(agent, Signal::Sigkill)?;
+        daemon.agent_becomes(agent, AgentState::Exited)?;
+        helper_ends(&daemon, agent, &helper)?;
+        let mail = daemon.mail(agent, "for when you are back", "kept?")?;
+        let generation = daemon.shown_agent(agent)?.generation.unwrap_or_default();
+        let again = json!({ "generation": generation });
+        let status = daemon.agent_verb(agent, "respawn", "respawn returns", again)?;
+        wait_within("its mail delivered", UP, || {
+            let messages = daemon.state()?.messages;
+            let sent = messages.iter().find(|m| m.id.as_str() == mail);
+            Ok(sent.is_some_and(|m| m.state == MailboxState::Delivered))
+        })?;
+        daemon.called(&model, &launched, "agents_whoami")?;
+        daemon.mcp_helper(agent)?;
+        Ok(status)
+    };
+    let result = run();
+    assert_eq!(daemon.explained(result).unwrap(), 200);
 }

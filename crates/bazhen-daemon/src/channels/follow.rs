@@ -877,10 +877,8 @@ async fn moved(
                 Rebound::Bound => {
                     pickup.ended(Some(facts));
                     shared.hooks.titles.rebound(&watched.terminal);
-                    if from.id != to.id {
-                        let releases = &shared.hooks.releases;
-                        releases.moved(watched.harness, from.id, agent.clone());
-                    }
+                    let releases = &shared.hooks.releases;
+                    releases.moved(watched.harness, from.id, agent.clone());
                     return Ok(Tried::Settled(None));
                 }
                 Rebound::Refused => {

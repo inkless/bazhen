@@ -10,8 +10,8 @@ use super::threads::{
 use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
-    ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec, Outgoing, PAST_SESSIONS_MAX,
-    PastSession, Pushed, RunPort, SessionRef,
+    ChannelError, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec, Outgoing,
+    PAST_SESSIONS_MAX, PastSession, Pushed, RunPort, SessionRef,
 };
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
 use bazhen_protocol::ids::AgentId;
@@ -270,6 +270,37 @@ pub(super) struct Starts {
     pub(super) cli: Option<String>,
 }
 
+/// How long letting go of a thread may take: an agent's move waits for it.
+const UNSUBSCRIBE_WITHIN: Duration = Duration::from_secs(3);
+
+/// Has the server stop telling the daemon of `thread`, which it unloads once nobody is told of it.
+pub(super) async fn unsubscribe(
+    thread: &str,
+    channel: &dyn ChannelPort,
+) -> Result<(), ChannelError> {
+    let params = json!({ "threadId": thread });
+    channel
+        .request_within("thread/unsubscribe", params, UNSUBSCRIBE_WITHIN)
+        .await?;
+    Ok(())
+}
+
+/// Puts `items` on `thread`, just started for a launch. One that can't be fails the launch, and no
+/// agent will be on the thread, so it is let go.
+async fn instruct(
+    thread: &str,
+    items: &[Value],
+    channel: &dyn ChannelPort,
+) -> Result<(), LaunchError> {
+    let params = json!({ "threadId": thread, "items": items });
+    if let Err(err) = channel.request("thread/inject_items", params).await {
+        // The launch fails with its own error, whether or not this works.
+        let _ = unsubscribe(thread, channel).await;
+        return Err(err.into());
+    }
+    Ok(())
+}
+
 impl Starts {
     /// The daemon's socket, the `bazhen` and the agent a thread of `request` serves the agent's
     /// verbs as tools with; none, and it is given no server.
@@ -305,12 +336,7 @@ impl Starts {
             request.instructions.as_deref(),
             self.serves(request),
         )];
-        channel
-            .request(
-                "thread/inject_items",
-                json!({ "threadId": thread, "items": items }),
-            )
-            .await?;
+        instruct(&thread, &items, channel).await?;
         Ok(self.tui(&thread, request, &config))
     }
 
@@ -342,12 +368,7 @@ impl Starts {
             request.instructions.as_deref(),
             self.serves(request),
         )];
-        channel
-            .request(
-                "thread/inject_items",
-                json!({ "threadId": thread, "items": items }),
-            )
-            .await?;
+        instruct(&thread, &items, channel).await?;
         Ok(self.tui(&thread, request, &config))
     }
 
@@ -378,7 +399,17 @@ impl Starts {
         let admission = admission(self.socket.as_deref(), &request.cwd, channel).await;
         let config = config(self, request, &admission);
         let params = resume_params(self, session, request, &admission);
-        let resumed = channel.request("thread/resume", params).await?;
+        let resumed = channel
+            .request("thread/resume", params)
+            .await
+            .map_err(|err| {
+                // The one refusal Codex asks to be tried again after.
+                if err.message.contains(" is closing; retry ") {
+                    LaunchError::Unloading(err.message)
+                } else {
+                    err.into()
+                }
+            })?;
         // The agent stays on its own thread; a server that answered with another would rebind it.
         // The server took the request, so this is no refusal of it, as the TypeScript daemon read it.
         let thread = thread_of(&resumed)?;

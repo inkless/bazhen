@@ -19,15 +19,12 @@ use bazhen_protocol::text::{is_js_space, trim};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 /// The threads `thread/list` answers with in one page.
 const LIST_PAGE: u64 = 50;
 /// The most pages a move's first try reads, for a thread the TUI resumed from far back; its
 /// retries read only the first, where a thread saved since sorts.
 const LIST_PAGES: usize = 40;
-/// How long letting go of a thread may take: an agent's move waits for it.
-const RELEASE_WITHIN: Duration = Duration::from_secs(3);
 /// Why an agent stays where it is when its title can't be followed to one thread.
 pub(crate) use crate::UNTRACKED;
 
@@ -313,13 +310,7 @@ impl Session for CodexSession {
         session: &'a SessionKey,
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
-        Box::pin(async move {
-            let params = json!({ "threadId": session.0 });
-            channel
-                .request_within("thread/unsubscribe", params, RELEASE_WITHIN)
-                .await?;
-            Ok(())
-        })
+        Box::pin(async move { super::launch::unsubscribe(&session.0, channel).await })
     }
 
     /// A connection ends only when its server exits, and a turn running then ends with it. What

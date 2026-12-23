@@ -56,11 +56,10 @@ const LEFT: [&str; 4] = [
 ];
 
 /// The events after which the agent is off the session it is bound to, unless it starts again.
-const OFF: [&str; 6] = [
+const OFF: [&str; 5] = [
     "agent.exited",
     "agent.lost",
     "agent.closing",
-    "agent.failed",
     "agent.respawn_rejected",
     "agent.relaunch_rejected",
 ];
@@ -290,27 +289,26 @@ pub(crate) async fn follow(
     }
 }
 
-/// Asks for the session `agent` is bound to, if any, to be let go of.
-async fn release(shared: &Shared, agent: &AgentId) {
+/// The session `agent` is bound to, if any, and its harness.
+async fn session_of(shared: &Shared, agent: &AgentId) -> Option<(HarnessId, String)> {
     let id = agent.as_str().to_owned();
-    let binding = shared
+    let read = shared
         .store
         .run(move |store| store.reads().agent_binding(&id))
         .await;
-    match binding {
-        Ok(Ok(Some(binding))) => {
-            if let (Some(harness), Some(session)) =
-                (HarnessId::parse(&binding.harness), binding.session)
-            {
-                shared.hooks.releases.unused(harness, session.id);
-            }
+    let binding = match read {
+        Ok(Ok(binding)) => binding?,
+        Ok(Err(err)) => {
+            tracing::warn!(
+                "bazhen: whether agent {}'s session is let go isn't settled, as it can't be read: \
+                 {err}",
+                agent.as_str()
+            );
+            return None;
         }
-        Ok(Err(err)) => tracing::warn!(
-            "bazhen: agent {}'s session isn't let go, as it can't be read: {err}",
-            agent.as_str()
-        ),
-        Ok(Ok(None)) | Err(_) => {}
-    }
+        Err(_) => return None,
+    };
+    Some((HarnessId::parse(&binding.harness)?, binding.session?.id))
 }
 
 /// Waits `delay` unless `stop` comes first; whether it waited.
@@ -372,6 +370,12 @@ impl<S: Source> Follower<S> {
         };
         let kind = event.kind.as_str();
         if STARTS.contains(&kind) {
+            // Started from outside the daemon, so nothing asked its server for its session.
+            if kind == "agent.process_adopted"
+                && let Some((harness, session)) = session_of(&self.shared, &agent).await
+            {
+                self.shared.hooks.releases.back(harness, session);
+            }
             self.arm(agent, event.id, &event.ts).await;
             return;
         }
@@ -399,8 +403,10 @@ impl<S: Source> Follower<S> {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
         }
-        if OFF.contains(&kind) {
-            release(&self.shared, &agent).await;
+        if OFF.contains(&kind)
+            && let Some((harness, session)) = session_of(&self.shared, &agent).await
+        {
+            self.shared.hooks.releases.unused(harness, session);
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);
