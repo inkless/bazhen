@@ -8,12 +8,15 @@ use bazhen_daemon_bin::LAYERS;
 fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
     let f = Daemon::try_layered(pull(), LaunchLimits::default(), 100, &LAYERS).unwrap();
     let shell = "term_01900000000070008000000000000001";
+    let task = "task_01900000000070008000000000000001";
     let seeded = format!(
         "INSERT INTO terminals (id, host_id, environment_id, state, generation, runtime, locator,
            kind, cwd, created_event_id, updated_event_id)
            SELECT '{shell}', h.id, a.environment_id, 'running', 0, 'tmux', '{{}}', 'shell', '/',
              (SELECT max(id) FROM events), (SELECT max(id) FROM events)
-           FROM host h JOIN agent_sessions a ON a.id = '{to}';",
+           FROM host h JOIN agent_sessions a ON a.id = '{to}';
+         INSERT INTO tasks (id, title, brief, state, created_event_id, updated_event_id, created_by)
+           VALUES ('{task}', 'Ship', 'Ship it.', 'open', 1, 1, 'human');",
         to = f.to.as_str()
     );
     try_runtime()
@@ -27,6 +30,7 @@ fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
     let args = [
         ("agent", format!("?id={}", f.to.as_str())),
         ("shell", format!("?id={shell}")),
+        ("work.task", format!("?id={task}")),
     ];
     let read = f.try_views_read(&LAYERS, &args).unwrap();
     let layered: Vec<String> = LAYERS
@@ -36,7 +40,11 @@ fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
         .collect();
     let unread: Vec<&String> = layered
         .iter()
-        .filter(|path| !read.iter().any(|read| read.path == **path))
+        .filter(|path| {
+            !read
+                .iter()
+                .any(|read| read.path.split('?').next() == Some(path.as_str()))
+        })
         .collect();
     let let_through: Vec<&ViewRead> = read
         .iter()

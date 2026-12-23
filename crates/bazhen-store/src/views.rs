@@ -43,7 +43,8 @@ pub(crate) fn cut(text: &str, max: usize) -> String {
 /// `text` cut to at most `max` bytes as JSON writes it, at a grapheme's edge, and otherwise as it
 /// is, its lines and control characters kept: what a person decides on must not read as something
 /// else. None when it fits whole.
-pub(crate) fn cut_exact(text: &str, max: usize) -> Option<&str> {
+#[must_use]
+pub fn cut_exact(text: &str, max: usize) -> Option<&str> {
     let mut written = 0;
     for (at, grapheme) in text.grapheme_indices(true) {
         written += grapheme.chars().map(json_bytes).sum::<usize>();

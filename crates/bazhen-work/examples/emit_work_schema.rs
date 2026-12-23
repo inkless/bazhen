@@ -6,7 +6,7 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use bazhen_work::{AssignmentsArgs, AssignmentsView, TasksArgs, TasksView};
+use bazhen_work::{AssignmentsArgs, AssignmentsView, TaskArgs, TaskPage, TasksArgs, TasksView};
 use serde_json::{Value, json};
 
 fn schema() -> Result<Value, String> {
@@ -14,6 +14,8 @@ fn schema() -> Result<Value, String> {
     let messages = [
         generator.subschema_for::<AssignmentsArgs>(),
         generator.subschema_for::<AssignmentsView>(),
+        generator.subschema_for::<TaskArgs>(),
+        generator.subschema_for::<TaskPage>(),
         generator.subschema_for::<TasksArgs>(),
         generator.subschema_for::<TasksView>(),
     ]

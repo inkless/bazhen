@@ -1,0 +1,17 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

@@ -1,0 +1,366 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "holderCount": 1,
+        "pastCount": 6,
+        "subtaskCount": 3,
+        "openBelowCount": 2,
+        "noteCount": 2
+      },
+      "lists": {
+        "task": [
+          {
+            "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "title": "Ship the release",
+            "state": "open",
+            "brief": "Ship it.\n\nThen say so.",
+            "briefCut": false,
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": null,
+            "parentTaskId": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null
+          }
+        ],
+        "holders": [
+          {
+            "id": "asgn_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "lead"
+          }
+        ],
+        "past": [
+          {
+            "id": "asgn_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "unassigned"
+          },
+          {
+            "id": "asgn_01a29b14fb627e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "completed"
+          },
+          {
+            "id": "asgn_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "task_finished"
+          },
+          {
+            "id": "asgn_01a29b14fb647e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "agent_closed"
+          },
+          {
+            "id": "asgn_01a29b14fb657e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "parent_ended"
+          },
+          {
+            "id": "asgn_01a29b14fb667e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": null
+          }
+        ],
+        "subtasks": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build",
+            "state": "open"
+          },
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "state": "done"
+          },
+          {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "title": "Try the other way",
+            "state": "cancelled"
+          }
+        ],
+        "openBelow": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build"
+          },
+          {
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "title": "Find the flake"
+          }
+        ],
+        "notes": [
+          {
+            "id": "42",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "lead",
+            "text": "Half done.\nThe rest is the docs.",
+            "textCut": false,
+            "handoff": true,
+            "at": "2026-12-22T11:40:00.000Z"
+          },
+          {
+            "id": "41",
+            "agentId": null,
+            "role": null,
+            "text": "Start with the build",
+            "textCut": true,
+            "handoff": false,
+            "at": "2026-12-22T11:35:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a subtask done",
+    "wire": {
+      "fields": {
+        "holderCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0,
+        "openBelowCount": 0,
+        "noteCount": 0
+      },
+      "lists": {
+        "task": [
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "state": "done",
+            "brief": "Bump it",
+            "briefCut": true,
+            "note": "Bumped",
+            "noteCut": true,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": "2026-12-22T11:40:00.000Z"
+          }
+        ],
+        "holders": [],
+        "past": [],
+        "subtasks": [],
+        "openBelow": [],
+        "notes": []
+      }
+    }
+  },
+  {
+    "name": "one cancelled before the layer kept when",
+    "wire": {
+      "fields": {
+        "holderCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0,
+        "openBelowCount": 0,
+        "noteCount": 0
+      },
+      "lists": {
+        "task": [
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "state": "cancelled",
+            "brief": "Bump it",
+            "briefCut": true,
+            "note": "Bumped",
+            "noteCut": true,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null
+          }
+        ],
+        "holders": [],
+        "past": [],
+        "subtasks": [],
+        "openBelow": [],
+        "notes": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "holderCount": 1,
+        "pastCount": 6,
+        "subtaskCount": 3,
+        "openBelowCount": 2,
+        "noteCount": 2,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "task": [
+          {
+            "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "title": "Ship the release",
+            "state": "open",
+            "brief": "Ship it.\n\nThen say so.",
+            "briefCut": false,
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": null,
+            "parentTaskId": null,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "holders": [
+          {
+            "id": "asgn_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "lead",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "past": [
+          {
+            "id": "asgn_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "unassigned",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "asgn_01a29b14fb627e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "completed",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "asgn_01a29b14fb637e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "task_finished",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "asgn_01a29b14fb647e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "agent_closed",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "asgn_01a29b14fb657e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": "parent_ended",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "asgn_01a29b14fb667e3f8a7c9e1b3d5f7a9c",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "worker",
+            "endReason": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "subtasks": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build",
+            "state": "open",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "title": "Bump the version",
+            "state": "done",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "title": "Try the other way",
+            "state": "cancelled",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "openBelow": [
+          {
+            "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "title": "Fix the build",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "title": "Find the flake",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "notes": [
+          {
+            "id": "42",
+            "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "role": "lead",
+            "text": "Half done.\nThe rest is the docs.",
+            "textCut": false,
+            "handoff": true,
+            "at": "2026-12-22T11:40:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "41",
+            "agentId": null,
+            "role": null,
+            "text": "Start with the build",
+            "textCut": true,
+            "handoff": false,
+            "at": "2026-12-22T11:35:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

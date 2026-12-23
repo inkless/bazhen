@@ -1,0 +1,44 @@
+{
+  "$id": "TaskPageFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "holderCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "noteCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "openBelowCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pastCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "subtaskCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "holderCount",
+    "pastCount",
+    "subtaskCount",
+    "openBelowCount",
+    "noteCount"
+  ],
+  "type": "object"
+}
