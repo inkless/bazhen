@@ -85,6 +85,8 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
+  const lead = dialog.getByRole("radio", { name: /^Lead/ });
+  await expect(lead).toBeDisabled();
 
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await chosen.click();
@@ -98,6 +100,7 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await expect(chosen).toContainText(project);
   await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
+  await expect(lead).toBeEnabled();
 
   const name = uniqueName("wren");
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);

@@ -210,13 +210,20 @@
 /* The title beside its radio, and what the role does under the title. */
 .start-agent-role {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto auto 1fr;
   column-gap: var(--space-8);
   align-items: center;
   padding: var(--space-10) var(--space-12);
   cursor: pointer;
 }
 
+/* Off, it fades as every disabled control does, but for why it is. */
+.start-agent-role:has(input:disabled) {
+  cursor: default;
+}
+.start-agent-role:has(.start-agent-role-needs) > :not(.start-agent-role-needs) {
+  opacity: 0.45;
+}
 .start-agent-role + .start-agent-role {
   border-block-start: var(--stroke-hairline) solid var(--color-border);
 }
@@ -238,8 +245,13 @@
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }
 
+.start-agent-role-needs {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
 .start-agent-role-description {
-  grid-column: 2;
+  grid-column: 2 / -1;
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
