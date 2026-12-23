@@ -54,6 +54,16 @@ pub fn is_test_file(path: &str) -> bool {
     })
 }
 
+/// The folders of the web client and its design system.
+const WEB_FOLDERS: [&str; 2] = ["apps/web/", "packages/web-ui/"];
+
+/// Whether the test file at `path` is a web test, by where it lives and not what it imports.
+/// Falsify asks no `Control:` of one: reverting judges it, or it only has to pass at HEAD.
+#[must_use]
+pub fn is_web_test(path: &str) -> bool {
+    WEB_FOLDERS.iter().any(|folder| path.starts_with(folder))
+}
+
 /// Whether falsify reads tests from `path`: plain TypeScript only. A rename git detects pairs
 /// files by content whatever their extension, and JSX, MDX and the like, read as TypeScript,
 /// could hide or fake a test call.
@@ -352,6 +362,23 @@ mod tests {
                 true, true, true, true, true, false, false, false, false, false
             ]
         );
+    }
+
+    #[test]
+    fn takes_a_test_for_a_web_one_by_its_folder_whatever_it_imports() {
+        let web = ["apps/web/src/a.test.ts", "packages/web-ui/src/a.test.ts"];
+        let others = [
+            "apps/webx/src/a.test.ts",
+            "packages/web-ui-x/src/a.test.ts",
+            "packages/protocol/src/holder.test.ts",
+            "scripts/web-a.medium.test.ts",
+            "tests/support/probe-queries.test.ts",
+            "tests/e2e/support/state-route.test.ts",
+            "tests/e2e/keys.spec.ts",
+            "x/apps/web/src/a.test.ts",
+        ];
+        assert_eq!(web.map(is_web_test), [true; 2]);
+        assert_eq!(others.map(is_web_test), [false; 8]);
     }
 
     #[test]

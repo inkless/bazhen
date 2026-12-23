@@ -15,6 +15,8 @@ pub enum Outcome {
     Survived,
     /// No verdict.
     Invalid,
+    /// A web test with no verdict, passing at HEAD.
+    Unjudged,
     /// It survived, and failed under each break its guards give it.
     Guarded,
     /// A Rust test a `Port:` commit added, passing unmutated.
@@ -33,6 +35,7 @@ impl Outcome {
             Self::Killed => "KILLED",
             Self::Survived => "SURVIVED",
             Self::Invalid => "INVALID",
+            Self::Unjudged => "UNJUDGED",
             Self::Guarded => "GUARDED",
             Self::Ported => "PORTED",
             Self::Moved => "MOVED",

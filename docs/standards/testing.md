@@ -7,6 +7,7 @@ page serves that rule, or keeps tests from hurting the machine and each other.
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | A test that passes without the change it accompanies is rejected                  | CI on pull requests (`make test-falsify`)                                       |
 | Each test falsify can't judge needs a `Control:` whose break falsify runs         | CI on pull requests (`make test-falsify`)                                       |
+| A web test falsify can't judge needs no `Control:`, but must pass at HEAD         | CI on pull requests (`make test-falsify`)                                       |
 | Small tests (`*.test.ts`) touch no files, sockets, processes or databases         | `make lint`                                                                     |
 | No `.only`, `.skip`, assertion-free tests, or conditionals inside tests           | `make lint` (vitest rules)                                                      |
 | Every source file with runtime code has a sibling test, or a named covering test  | `make check` (`scripts/check-standards.ts`)                                     |
@@ -204,8 +205,8 @@ Every new test must be shown to fail without the code it covers. A gallery story
 with the tests `tests/e2e/gallery.spec.ts` makes of every story: a new or changed story needs no control, by hand or as a
 `Control:` line. That is a standing rule, and it covers stories alone. The behaviour tests written
 out in that spec, such as a menu's arrow keys, still need a control, by hand, as falsify reads tests
-only from `*.test.ts` files. Unit and logic tests, a screen's among them, still need one too, and are
-judged as below.
+only from `*.test.ts` files. Unit and logic tests, a screen's among them, are judged as below, where
+a web test needs no `Control:` line.
 
 - **Revert check.** CI runs it on every pull request, and you run `make test-real ARGS=falsify`
   before pushing. It takes the branch's new tests and runs them against the source as it was at the
@@ -262,6 +263,7 @@ judged as below.
     the change.
   - **CONTROLLED** — it was INVALID, and fails under every break a `Control:` commit gives it
     (below). Good.
+  - **UNJUDGED** — a web test that would be INVALID, and passes at HEAD (below). The check passes.
 
   Falsify runs vitest with `includeTaskLocation`, which places each result on the line of the call
   that made it, and finds a test's results by its calls: those placed on the lines from a call's
@@ -292,8 +294,28 @@ judged as below.
   (`const t = test.extend(…)`), a computed member (`it["skip"]`), a ternary (`c ? it(…) : …`) or
   an empty last call (`it.each(rows)()`), so a test written that way gets its control by hand.
 
-- **Controls for INVALID tests.** Break the code the test exercises: swap a comparison, delete a
-  branch, or return a constant. Write the break as a guard's is written (below), a commit on the
+- **Web tests need no `Control:`.** A web test is one in a file under `apps/web/` or
+  `packages/web-ui/`, whatever it imports. Falsify still reverts the change under it, so one that
+  SURVIVED still fails the check until it is fixed or a `Guard:` holds. One reverting gives no
+  verdict runs at HEAD instead. If every case passes there it is UNJUDGED, and the check passes; if
+  not, it stays INVALID with the reason, and the check fails. One whose title falsify can't read
+  isn't run there, and fails the check until it has a literal title. Falsify counts the UNJUDGED
+  tests at the end, and names those it never saw fail without the change, each with why: a test that
+  passed and imports nothing the branch changed, one that hadn't finished when its run ended, one
+  that was skipped or has no result in a file that loaded, and every one on a branch with no source
+  change to revert. A test whose file doesn't load without the change, as a new file's usually
+  doesn't, isn't named there, only counted.
+
+  So an UNJUDGED test is yours to check. Break the code it names by hand, watch it fail on its
+  assertion, and restore the code; there is nothing to record. Do it above all for a test that
+  something does nothing, or of an order, of history or of focus: such a test often passes with the
+  code it covers gone. A `Control:` line for a web test is ignored: falsify prints the line and goes
+  on, and still runs the break for any other line in its commit. A `Control:` line that names a spec
+  under `tests/e2e/` isn't a web test's, and fails the check as one naming no new test, since
+  falsify never judges those specs.
+
+- **Controls for INVALID tests.** For any test but a web one, break the code the test exercises:
+  swap a comparison, delete a branch, or return a constant. Write the break as a guard's is written (below), a commit on the
   branch whose message holds ` ```diff ` blocks against HEAD, with a line naming each test it
   breaks, by its file and title as falsify prints them:
   `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify checks the break
@@ -338,8 +360,7 @@ judged as below.
   literal title. A line names a test written with `.each` or `.for` by its title as written,
   placeholders and all, never by one case's title, and the names of the `describe` blocks around
   it, if it gives them, as written too; one line controls every case:
-  `Control: packages/web-ui/src/token-sheet.test.ts › the %s terminal set › %s on %s is readable
-  text in the set (4.5:1): <what you broke> -> <how every case failed>`.
+  `Control: <file> › <describe %s> › <title %s>: <what you broke> -> <how every case failed>`.
 
   The corpus's new cases are still matched by name alone when the base's corpus can't be read,
   and their break doesn't run: falsify checks that a `Control:` names them, prints why beside

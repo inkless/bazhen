@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::changes::names_a_test;
+use crate::changes::{is_web_test, names_a_test};
 use crate::controls::{control_subject, holds_path, named_by};
 use crate::new_tests::TestRef;
 use crate::report::Outcome;
@@ -328,6 +328,8 @@ pub struct Planned {
     pub unmatched: Vec<String>,
     /// The commits that carry both `Guard:` and `Control:` lines.
     pub mixed: Vec<String>,
+    /// The `Control:` lines of web tests, which need none: nothing else here counts them.
+    pub set_aside: Vec<String>,
 }
 
 impl Planned {
@@ -345,18 +347,25 @@ impl Planned {
 }
 
 /// The plans of `breaks` for the tests their lines name, of `targets`. A commit's break is its
-/// guards' when it has any, else its controls'.
+/// guards' when it has any, else its controls'. A web test's `Control:` line is set aside first,
+/// so it can't be one that names no new test, or make its commit mixed.
 #[must_use]
 pub fn planned(breaks: &[Break], targets: &[TestRef]) -> Planned {
     let mut planned = Planned::default();
     for b in breaks {
-        if !b.guards.is_empty() && !b.controls.is_empty() {
+        let (web, controls): (Vec<&String>, Vec<&String>) =
+            b.controls.iter().partition(|subject| is_web_test(subject));
+        planned.set_aside.extend(
+            web.iter()
+                .map(|subject| format!("{CONTROL_PREFIX}{subject}")),
+        );
+        if !b.guards.is_empty() && !controls.is_empty() {
             planned.mixed.push(b.commit.clone());
         }
         let (kind, subjects) = if b.guards.is_empty() {
-            (BreakKind::Control, &b.controls)
+            (BreakKind::Control, controls)
         } else {
-            (BreakKind::Guard, &b.guards)
+            (BreakKind::Guard, b.guards.iter().collect())
         };
         let mut tests: Vec<TestRef> = Vec::new();
         for subject in subjects {
@@ -766,6 +775,49 @@ mod tests {
                 own(&[]),
             ],
             [true, true, true, false, false, false, false]
+        );
+    }
+
+    #[test]
+    fn sets_a_web_test_s_control_lines_aside_leaving_the_rest_of_their_commits() {
+        let brk = |commit: &str, guards: &[&str], controls: &[&str]| Break {
+            commit: commit.to_owned(),
+            guards: guards.iter().map(|g| (*g).to_owned()).collect(),
+            controls: controls.iter().map(|c| (*c).to_owned()).collect(),
+            patch: "P".to_owned(),
+        };
+        let (web, script) = ("apps/web/src/x.test.ts", "scripts/x.test.ts");
+        let targets = [TestRef::new(web, "new"), TestRef::new(script, "new")];
+        let (web_new, script_new) = (format!("{web} › new"), format!("{script} › new"));
+        let gone = format!("{web} › gone: x");
+        let planned = planned(
+            &[
+                brk("only-web", &[], &[&web_new, &gone]),
+                brk("guarded", &[&web_new], &[&web_new]),
+                brk("both", &[], &[&web_new, &script_new]),
+            ],
+            &targets,
+        );
+        let plans: Vec<(&str, BreakKind, &[TestRef])> = planned
+            .plans
+            .iter()
+            .map(|p| (p.commit.as_str(), p.kind, p.tests.as_slice()))
+            .collect();
+        assert_eq!(
+            plans,
+            [
+                ("guarded", BreakKind::Guard, &targets[..1]),
+                ("both", BreakKind::Control, &targets[1..]),
+            ]
+        );
+        assert_eq!(
+            (planned.strays(&[]), planned.mixed.len()),
+            (Vec::<String>::new(), 0)
+        );
+        let line = format!("Control: {web_new}");
+        assert_eq!(
+            planned.set_aside,
+            [line.clone(), format!("Control: {gone}"), line.clone(), line]
         );
     }
 

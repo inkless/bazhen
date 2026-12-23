@@ -32,7 +32,12 @@ check rejects a pull request whose new test passes without your change.
      and prints the test GUARDED only if it fails on its own assertion inside its project's
      `testTimeout` (vitest's 5 s default for the unit and medium projects), not on a timeout or a
      thrown error.
-   - **INVALID** (a brand-new function) — commit, the same way, a break of the code the test
+   - **UNJUDGED** (a new web test, under `apps/web/` or `packages/web-ui/`, of a brand-new
+     function, say) — the check passes, and the test needs no `Control:` line. Break the code it
+     names by hand, watch it fail on its assertion, and restore the code. Do it above all for a
+     test that something does nothing, or of an order, of history or of focus. A web test that is
+     INVALID doesn't pass at HEAD: fix it.
+   - **INVALID** (a brand-new function, in any other test) — commit, the same way, a break of the code the test
      imports and the line falsify prints for it,
      `Control: <file> › <title>: <what you broke> -> <how the test failed>`. Falsify applies the
      break and prints the test CONTROLLED only if it passes at HEAD and fails under the break on
@@ -43,7 +48,8 @@ check rejects a pull request whose new test passes without your change.
 
 - [ ] The file name matches the size, and lint is clean.
 - [ ] Each test name states one behaviour.
-- [ ] I watched it fail on an assertion before the implementation existed, or recorded a control.
+- [ ] I watched it fail on an assertion before the implementation existed, or under a break: recorded
+      as a control, or by hand for a web test.
 - [ ] `make check` passes.
 
 ## Gotchas
@@ -72,4 +78,5 @@ check rejects a pull request whose new test passes without your change.
 | "I'll `.skip` it for now"                    | Lint fails on `.skip`. Fix it or delete it                         |
 | "A mock is quicker"                          | A mock tests your assumptions about the code, not the code         |
 | "The falsify check is wrong here"            | Record a control with a trailer. Never use `--no-verify`           |
+| "It's UNJUDGED, so it's fine"                | Falsify saw it pass, never fail. Break the code by hand            |
 | "It guards old behaviour, so it can't fail"  | Then write the break that makes it fail, as a `Guard:` commit      |
