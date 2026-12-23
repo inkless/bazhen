@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bazhen_holder_engine::Size;
-use bazhen_protocol::id::PROTOCOL_ID;
+use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::stream::{AttachmentMode, StreamClientFrame, StreamServerFrame};
 use futures_util::{SinkExt as _, StreamExt as _};
 use tokio::net::UnixStream;
@@ -109,7 +109,7 @@ impl View {
             bump.send_modify(|n| *n += 1);
         });
         let hello = StreamClientFrame::Hello {
-            protocol_id: Some(PROTOCOL_ID.to_owned()),
+            protocol_id: Some(protocol_id().to_owned()),
             mode,
             cols: size.cols,
             rows: size.rows,

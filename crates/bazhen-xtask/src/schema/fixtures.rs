@@ -410,7 +410,7 @@ fn frozen_failures(
             .map(|&(_, hash)| hash)
     };
     for (version, files) in versions.iter().filter(|(v, _)| *v != current) {
-        let hash = files::protocol_id(files);
+        let hash = files::files_hash(files);
         match pin(version) {
             None => problems.push(format!(
                 "{HOLDER}/{version}/ is frozen: pin (\"{version}\", \"{hash}\") in \
@@ -481,7 +481,7 @@ mod tests {
     /// The older version's files, and the pin they hash to.
     fn older() -> (BTreeMap<String, String>, Vec<(&'static str, String)>) {
         let files = BTreeMap::from([("frames.json".to_owned(), "[1]\n".to_owned())]);
-        let hash = files::protocol_id(&files);
+        let hash = files::files_hash(&files);
         (files, vec![("1.0", hash)])
     }
 
@@ -639,7 +639,7 @@ mod tests {
             host.files.insert(at(&unpinned), "[0]\n".to_owned());
             host.printed
                 .insert(TRACKED.join(" "), Some(format!("{listed}{unpinned}\n")));
-            let hash = files::protocol_id(&BTreeMap::from([(
+            let hash = files::files_hash(&BTreeMap::from([(
                 "frames.json".to_owned(),
                 "[0]\n".to_owned(),
             )]));

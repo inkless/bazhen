@@ -1,13 +1,14 @@
 // The web dev server as make runs it, its own config and plugins included, in front of a stub
 // daemon: what it refuses must never reach the daemon, over HTTP or as a WebSocket.
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { protocolId, protocolIdentity } from "./vite-plugins.ts";
 
 type Vite = typeof import("../apps/web/node_modules/vite/dist/node/index.js");
 type DevServer = Awaited<ReturnType<Vite["createServer"]>>;
@@ -207,15 +208,22 @@ const startedApps = () =>
 const trustedPorts = () =>
   [...recipe("daemon-dev").matchAll(/BAZHEN_\w+_PORT:-(\d+)/g)].map((m) => Number(m[1]));
 
+/** The Vite that `app` runs. */
+async function viteOf(app: string): Promise<Vite> {
+  const entry = new URL(`../apps/${app}/node_modules/vite/dist/node/index.js`, import.meta.url);
+  const loaded: unknown = await import(entry.href);
+  if (!isVite(loaded)) throw new Error(`${app}'s vite isn't Vite's Node API`);
+  return loaded;
+}
+
 /** The port `app`'s dev server listens on with its variable unset. */
 async function defaultPort(app: string): Promise<number> {
   const before = setEnv(Object.fromEntries(APPS.map((a) => [a.portVariable, undefined])));
   try {
     const root = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url));
-    const loaded: unknown = await import(join(root, "node_modules/vite/dist/node/index.js"));
-    if (!isVite(loaded)) throw new Error(`${app}'s vite isn't Vite's Node API`);
+    const { resolveConfig } = await viteOf(app);
     const configFile = join(root, "vite.config.ts");
-    return (await loaded.resolveConfig({ root, configFile }, "serve")).server.port;
+    return (await resolveConfig({ root, configFile }, "serve")).server.port;
   } finally {
     setEnv(before);
   }
@@ -389,5 +397,37 @@ describe.each(APPS)("$server", ({ app, portVariable }) => {
     await upgrade(port, "/v1/events?hang-up", `127.0.0.1:${port}`);
     await expect.poll(() => stderr.slice(from)).toContain("socket hang up");
     expect(stderr.slice(from)).not.toMatch(/(read|write) (EPIPE|ECONNRESET)/);
+  });
+});
+
+describe("the page's protocol id", () => {
+  it("is the changed schema's, without a restart, once a file of the schema changes", async () => {
+    // Apart from the root, which vite watches by itself.
+    const root = mkdtempSync(join(tmpdir(), "bz-page-"));
+    const schema = mkdtempSync(join(tmpdir(), "bz-schema-"));
+    const role = join(schema, "Role.json");
+    writeFileSync(role, '{ "type": "string" }');
+    const { createServer: createDevServer } = await viteOf("web");
+    const server = await createDevServer({
+      root,
+      configFile: false,
+      cacheDir: join(root, "cache"),
+      logLevel: "error",
+      server: { middlewareMode: true, ws: false },
+      plugins: [protocolIdentity(schema), noPrebundling],
+    });
+    const served = async () => (await server.transformRequest("virtual:bazhen/protocol-id"))?.code;
+    try {
+      const before = await protocolId(schema);
+      expect(await served()).toContain(before);
+      writeFileSync(role, '{ "type": "integer" }');
+      const after = await protocolId(schema);
+      expect(after).not.toBe(before);
+      await expect.poll(served, { timeout: 10_000 }).toContain(after);
+    } finally {
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
+      rmSync(schema, { recursive: true, force: true });
+    }
   });
 });

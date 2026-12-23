@@ -6,7 +6,7 @@ use bazhen_protocol::daemon::{
     RunningHolder, RuntimeHealthReport, RuntimeReportState, SocketConnections, StoreHealth,
     Terminals, ToolCalls, Web,
 };
-use bazhen_protocol::id::PROTOCOL_ID;
+use bazhen_protocol::id;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::text::is_plain_remote;
 
@@ -89,14 +89,15 @@ pub(crate) fn build_lines(app_version: &str, protocol_id: &str, state: &str) -> 
         "bazhen {app_version} (protocol {}){state}",
         short_id(protocol_id)
     );
-    if protocol_id == PROTOCOL_ID {
+    let ours = id::protocol_id();
+    if protocol_id == ours {
         return vec![head];
     }
     vec![
         head,
         format!(
             "  warning: this CLI speaks protocol {}; {ANOTHER_BUILD}",
-            short_id(PROTOCOL_ID)
+            short_id(ours)
         ),
     ]
 }
@@ -573,7 +574,7 @@ mod tests {
             text.push(0);
         }
         assert!(names.iter().any(|n| n == "semantics.json"), "{names:?}");
-        assert_eq!(hex(&sha256(&text)), PROTOCOL_ID);
+        assert_eq!(hex(&sha256(&text)), id::protocol_id());
     }
 
     #[test]
@@ -636,13 +637,13 @@ mod tests {
 
     #[test]
     fn warns_of_a_daemon_that_speaks_another_protocol() {
-        let ours = build_lines("0.1.0", PROTOCOL_ID, ", running");
+        let ours = build_lines("0.1.0", id::protocol_id(), ", running");
         let theirs = build_lines("0.1.0", &"f".repeat(64), "");
         assert_eq!(
             ours,
             [format!(
                 "bazhen 0.1.0 (protocol {}), running",
-                short_id(PROTOCOL_ID)
+                short_id(id::protocol_id())
             )]
         );
         assert_eq!(
@@ -651,7 +652,7 @@ mod tests {
                 "bazhen 0.1.0 (protocol ffffffffffff)".to_owned(),
                 format!(
                     "  warning: this CLI speaks protocol {}; {ANOTHER_BUILD}",
-                    short_id(PROTOCOL_ID)
+                    short_id(id::protocol_id())
                 ),
             ]
         );

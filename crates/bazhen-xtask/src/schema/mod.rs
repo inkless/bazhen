@@ -1,7 +1,7 @@
 //! `cargo xtask schema`: the protocol's JSON Schema, as the Rust crates emit it, published one file
-//! a message into `packages/protocol/schema/` (`files`), with the protocol id those files hash to;
-//! the zod and the constants written from it into `packages/protocol/src/gen/`, where the web
-//! reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
+//! a message into `packages/protocol/schema/` (`files`), with the list of them the Rust crates hash
+//! into the protocol id; the zod and the constants written from it into
+//! `packages/protocol/src/gen/`, where the web reads them; and the schema itself, with the planted corpus (`corpus`) and the daemon edge's
 //! verdict on each case, into `target/protocol-shadow/`; and the fixtures the Rust crates write
 //! for other speakers of the holder protocol and readers of role files, and the widths the web
 //! client measures with (`fixtures`). The work
@@ -66,11 +66,8 @@ const TRACKED: &[&str] = &[
     ":(glob)packages/protocol/schema/*.json",
 ];
 
-/// The protocol id, as the Rust crates read it.
-const RUST_ID: &str = "crates/bazhen-protocol/src/id.rs";
-
-/// The protocol id, as a TypeScript build reads it.
-const TYPESCRIPT_ID: &str = "packages/protocol/src/gen/id.ts";
+/// The list of the published files the Rust crates hash into the protocol id.
+const RUST_FILES: &str = "crates/bazhen-protocol/src/id/files.rs";
 
 /// The protocol's fixtures, one file a message.
 const FIXTURES: &str = "packages/protocol/fixtures/api";
@@ -93,11 +90,11 @@ const CONSTANTS: &str = "packages/protocol/src/gen/constants.ts";
 /// `CHECKS` as `GENERATED` imports it.
 const CHECKS_FROM_GENERATED: &str = "../checks.ts";
 
-/// Publishes the schema into `PROTOCOL_SCHEMAS` with its id, writes the zod into `GENERATED`, the
-/// constants into `CONSTANTS`, and the schema and the corpus into `SHADOW`; with `pinned`, the
-/// fixtures too, each older holder version's held to its pin there. With `check` it holds the
-/// committed files to what it would write instead, the corpus to the edge's verdicts but for
-/// `known`, and schemars to the crates' tests.
+/// Publishes the schema into `PROTOCOL_SCHEMAS` with the list of its files, writes the zod into
+/// `GENERATED`, the constants into `CONSTANTS`, and the schema and the corpus into `SHADOW`; with
+/// `pinned`, the fixtures too, each older holder version's held to its pin there. With `check` it
+/// holds the committed files to what it would write instead, the corpus to the edge's verdicts but
+/// for `known`, and schemars to the crates' tests.
 pub(crate) fn run(
     check: bool,
     known: corpus::Known<'_>,
@@ -251,7 +248,7 @@ fn with_layers(
         .map_err(|error| error.to_string())
 }
 
-/// Writes the schema `printed` holds, the files it publishes with their id, and the zod and the
+/// Writes the schema `printed` holds, the files it publishes with their list, and the zod and the
 /// constants written from it; with `check`, holds the committed files to them in place of writing
 /// them.
 fn write_schema(
@@ -286,7 +283,6 @@ fn write_schema(
         Ok(text) => unmatched_checks(&source.checks, text.as_deref()),
         Err(error) => vec![format!("{CHECKS}: {error}")],
     };
-    let id = files::protocol_id(&published);
     let mut outputs: Vec<(String, String)> = published
         .iter()
         .map(|(name, text)| (format!("{PROTOCOL_SCHEMAS}/{name}"), text.clone()))
@@ -295,8 +291,7 @@ fn write_schema(
         .iter()
         .filter(|path| !outputs.iter().any(|(written, _)| written == *path))
         .collect();
-    outputs.push((RUST_ID.to_owned(), files::rust_id(&id)));
-    outputs.push((TYPESCRIPT_ID.to_owned(), files::typescript_id(&id)));
+    outputs.push((RUST_FILES.to_owned(), files::rust_files(published.keys())));
     outputs.push((GENERATED.to_owned(), source.text));
     outputs.push((CONSTANTS.to_owned(), constants));
     if check {
@@ -558,13 +553,12 @@ mod tests {
     /// `cargo xtask schema` writes it.
     fn tree(defs: &serde_json::Value) -> BTreeMap<String, String> {
         let published = files::published(&document(defs)).unwrap();
-        let id = files::protocol_id(&published);
+        let list = files::rust_files(published.keys());
         let mut tree: BTreeMap<String, String> = published
             .into_iter()
             .map(|(name, text)| (format!("{PROTOCOL_SCHEMAS}/{name}"), text))
             .collect();
-        tree.insert(RUST_ID.to_owned(), files::rust_id(&id));
-        tree.insert(TYPESCRIPT_ID.to_owned(), files::typescript_id(&id));
+        tree.insert(RUST_FILES.to_owned(), list);
         let constants = files::typescript_constants(&document(defs)).unwrap();
         tree.insert(CONSTANTS.to_owned(), constants);
         if let Ok(source) = zod::generate(&document(defs), CHECKS_FROM_GENERATED) {
@@ -872,21 +866,16 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_same_id_into_the_rust_and_the_typescript_and_a_new_one_for_a_new_schema() {
-        let id_of = |defs: &serde_json::Value| {
+    fn writes_a_new_list_for_a_new_message_and_the_same_one_for_a_changed_message() {
+        let list_of = |defs: &serde_json::Value| {
             let mut host = fake(defs);
             assert_eq!(ran(&mut host, false).0, Exit::Done);
-            let rust = &host.written[&Path::new("/a/repo").join(RUST_ID)];
-            let typescript = &host.written[&Path::new("/a/repo").join(TYPESCRIPT_ID)];
-            let quoted = |text: &str| text.split('"').nth(1).unwrap().to_owned();
-            assert_eq!(quoted(rust), quoted(typescript));
-            quoted(rust)
+            host.written[&Path::new("/a/repo").join(RUST_FILES)].clone()
         };
-        let role = id_of(&json!({ "Role": { "type": "string" } }));
-        assert_eq!(role.len(), 64);
-        let reworded = id_of(&json!({ "Role": { "type": "string", "description": "Who." } }));
-        assert_eq!(role, reworded);
-        assert_ne!(role, id_of(&json!({ "Role": { "type": "integer" } })));
+        let role = list_of(&json!({ "Role": { "type": "string" } }));
+        assert_eq!(role, list_of(&json!({ "Role": { "type": "integer" } })));
+        let two = list_of(&json!({ "Role": { "type": "string" }, "Tone": { "type": "string" } }));
+        assert_ne!(role, two);
     }
 
     #[test]
@@ -897,7 +886,7 @@ mod tests {
         let shadow = Path::new("/a/repo").join(SHADOW);
         assert!(host.written.keys().all(|p| p.starts_with(&shadow)));
         let role = format!("{PROTOCOL_SCHEMAS}/Role.json");
-        for path in [GENERATED, RUST_ID, TYPESCRIPT_ID, role.as_str()] {
+        for path in [GENERATED, RUST_FILES, role.as_str()] {
             let at = Path::new("/a/repo").join(path);
             for committed in [Some("stale\n".to_owned()), None] {
                 let mut host = fake(&defs);

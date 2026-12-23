@@ -757,7 +757,7 @@ fn shared(
     (open, (waits, views), told, mail): (layer::AgentOpen, Served, layer::Told, layer::WordMail),
 ) -> Shared {
     Shared::new(
-        bazhen_protocol::id::PROTOCOL_ID,
+        bazhen_protocol::id::protocol_id(),
         stop.clone(),
         store.clone(),
     )

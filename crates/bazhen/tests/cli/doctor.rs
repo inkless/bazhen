@@ -4,7 +4,7 @@
 use bazhen::bazhen_protocol::daemon;
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{SHORT_ID, doctor, health};
+use crate::support::fixtures::{doctor, health, short_id};
 use crate::support::{Ran, Res, Scene};
 
 const NEW: &str = "3f9a0c1d2e4b5a67";
@@ -71,7 +71,7 @@ fn says_first_a_store_the_daemon_cant_open_and_fails() -> Res<()> {
     s.daemon
         .answer::<daemon::DoctorResponse>("GET /v1/daemon/doctor", doctor(json!({})))?;
     let ran = s.bazhen(&["doctor"])?;
-    let build = format!("bazhen 0.1.0 (protocol {SHORT_ID})");
+    let build = format!("bazhen 0.1.0 (protocol {})", short_id());
     assert_eq!(
         (
             ran.code,
@@ -95,6 +95,7 @@ fn says_first_a_store_the_daemon_cant_open_and_fails() -> Res<()> {
 
 #[test]
 fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Res<()> {
+    let ours = short_id();
     let s = Scene::new()?;
     let ran = doctored(
         &s,
@@ -108,7 +109,7 @@ fn shows_what_the_daemon_runs_with_and_passes_when_every_runtime_answers() -> Re
     assert_eq!(
         ran.stdout,
         format!(
-            "bazhen 0.1.0 (protocol {SHORT_ID})\n\
+            "bazhen 0.1.0 (protocol {ours})\n\
              holder: healthy holder/1.2\n\
              hook client: /repo/target/release/bazhen-hook\n\
              config: /home/u/.config/bazhen/config.toml\n\

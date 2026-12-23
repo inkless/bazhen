@@ -2159,8 +2159,14 @@ mod tests {
         ),
     ];
 
-    /// Includes that leave their crate: `(file, included, why)`.
-    const INCLUDES_OUT: [(&str, &str, &str); 3] = [
+    /// Includes that leave their crate: `(file, included, why)`, a folder ending in `/` for each
+    /// file in it.
+    const INCLUDES_OUT: [(&str, &str, &str); 4] = [
+        (
+            "crates/bazhen-protocol/src/id/files.rs",
+            "packages/protocol/schema/",
+            "a change to packages/ runs everything",
+        ),
         (
             "crates/bazhen-protocol/src/keys.rs",
             "packages/protocol/fixtures/keys/chords.json",
@@ -2262,9 +2268,9 @@ mod tests {
             (named || literal) && !held(line)
         });
         let includes = included_outside(file, text).into_iter().filter(|i| {
-            !INCLUDES_OUT
-                .iter()
-                .any(|(f, inc, _)| *f == file && inc == i)
+            !INCLUDES_OUT.iter().any(|(f, inc, _)| {
+                *f == file && (inc == i || inc.ends_with('/') && i.starts_with(inc))
+            })
         });
         mentions
             .map(|(n, line)| format!("{file}:{}: {}", n + 1, line.trim()))

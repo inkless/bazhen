@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bazhen::bazhen_protocol::id::PROTOCOL_ID;
+use bazhen::bazhen_protocol::id::protocol_id;
 use bazhen_test_signal::Signal;
 use rustix::fd::OwnedFd;
 use rustix::fs::OFlags;
@@ -82,7 +82,7 @@ fn daemon(
 ) -> Res<thread::JoinHandle<Res<()>>> {
     let listener = UnixListener::bind(socket)?;
     Ok(thread::spawn(move || {
-        let health = format!(r#"{{"status":"ok","protocolId":"{PROTOCOL_ID}"}}"#);
+        let health = format!(r#"{{"status":"ok","protocolId":"{}"}}"#, protocol_id());
         answer(listener.accept()?.0, &health)?;
         answer(listener.accept()?.0, &state()?)?;
         let (stream, _) = listener.accept()?;

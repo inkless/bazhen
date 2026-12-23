@@ -1,7 +1,10 @@
 // The web dev server's own plugins, which `apps/web/vite.config.ts` puts in front of its page.
 
-import { protocolId } from "@bazhen/protocol/id";
-import type { Plugin, ViteDevServer } from "vite";
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { filesHash } from "@bazhen/protocol/id";
+import type { Plugin } from "vite";
 import { answer, refuseUpgrade, servesHere } from "./vite-loopback.ts";
 import { isClosedSocketError } from "./vite-proxy-log.ts";
 
@@ -60,35 +63,51 @@ export const quietClosedSockets = (): Plugin => ({
   },
 });
 
-const PROTOCOL_ID = "virtual:bazhen/protocol-id";
-const isReader = (f: unknown): f is typeof protocolId => typeof f === "function";
+/** The protocol's published files, with no slash at the end, as a watcher names a folder. */
+const SCHEMA_DIR = join(fileURLToPath(import.meta.url), "../../packages/protocol/schema");
 
 /**
- * `virtual:bazhen/protocol-id`: the protocol id of the schema the page is built against. The dev
- * server reads it through its own module graph, which drops the protocol's modules when their
- * source changes; Node's cache would keep the id the server started with, and the page would ask
- * to reload for ever once the daemon restarted on an edit.
+ * The protocol a build speaks: the hash of the files `cargo xtask schema` publishes from the Rust
+ * protocol into `packages/protocol/schema/`, read afresh each call. A client and a daemon with
+ * different ids may not read each other's messages, so a client compares its own with the daemon's
+ * and asks to reload or restart. The Rust crates hash the same files, so both sides agree on it.
  */
-export const protocolIdentity = (): Plugin => {
+export async function protocolId(dir = SCHEMA_DIR): Promise<string> {
+  const names = (await readdir(dir)).filter((name) => name.endsWith(".json"));
+  const files = names.map(async (name) => [name, await readFile(join(dir, name), "utf8")] as const);
+  return filesHash(Object.fromEntries(await Promise.all(files)));
+}
+
+const PROTOCOL_ID = "virtual:bazhen/protocol-id";
+/** How long the schema's files rest before the page is told: `make schema` writes them all. */
+const SCHEMA_RESTS_MS = 200;
+
+/**
+ * `virtual:bazhen/protocol-id`: the protocol id of the schema in `dir`, which the page is built
+ * against. The dev server reads it again when the schema changes: with the id the server started
+ * with, the page would ask to reload for ever once the daemon restarted on an edit.
+ */
+export const protocolIdentity = (dir = SCHEMA_DIR): Plugin => {
   const resolved = `\0${PROTOCOL_ID}`;
-  let server: ViteDevServer | undefined;
   return {
     name: "bazhen:protocol-id",
     configureServer(dev) {
-      server = dev;
-      dev.watcher.on("change", (file) => {
-        if (!file.includes("/packages/protocol/src/")) return;
+      let resting: NodeJS.Timeout | undefined;
+      const reload = () => {
         const page = dev.moduleGraph.getModuleById(resolved);
         if (page !== undefined) dev.reloadModule(page).catch(() => undefined);
+      };
+      dev.watcher.add(dir);
+      dev.watcher.on("all", (_event, file) => {
+        if (dirname(file) !== dir) return;
+        clearTimeout(resting);
+        resting = setTimeout(reload, SCHEMA_RESTS_MS);
       });
     },
     resolveId: (id) => (id === PROTOCOL_ID ? resolved : undefined),
     async load(id) {
       if (id !== resolved) return undefined;
-      const fresh = await server?.ssrLoadModule("@bazhen/protocol/id");
-      const read: unknown = fresh === undefined ? protocolId : fresh["protocolId"];
-      if (!isReader(read)) throw new Error("@bazhen/protocol/id has no protocolId");
-      return `export default ${JSON.stringify(await read())};`;
+      return `export default ${JSON.stringify(await protocolId(dir))};`;
     },
   };
 };

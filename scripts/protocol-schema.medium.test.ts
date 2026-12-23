@@ -22,7 +22,7 @@ import {
   SpawnSpecFixtures,
   type SpawnSpecOutcome,
 } from "../packages/protocol/src/holder-fixtures.ts";
-import { protocolId } from "../packages/protocol/src/id.ts";
+import { protocolId } from "./vite-plugins.ts";
 
 const root = fileURLToPath(new URL("../packages/protocol/fixtures/holder/", import.meta.url));
 const versions = readdirSync(root).toSorted((a, b) => a.localeCompare(b));

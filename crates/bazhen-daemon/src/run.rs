@@ -135,7 +135,7 @@ fn start(settings: &Settings, uid: u32, err: &mut dyn Write) -> ExitCode {
             socket: Path::new(&paths.socket),
             state: Path::new(&paths.state),
             url: &format!("http://127.0.0.1:{}", settings.config.port),
-            protocol_id: bazhen_protocol::id::PROTOCOL_ID,
+            protocol_id: bazhen_protocol::id::protocol_id(),
             env: &env,
             rules: &settings.config.env_rules,
             waits: WAITS,
