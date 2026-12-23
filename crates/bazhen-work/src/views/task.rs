@@ -22,11 +22,13 @@ pub const TASK_ROWS_SHOWN: usize = 20;
 /// protocol takes that has no control characters.
 pub const TASK_TITLE_MAX_BYTES: usize = 800;
 
-/// How long the brief may be, in bytes as JSON writes it.
+/// How long the brief may be, in bytes as JSON writes it. The protocol takes 20,000 characters:
+/// all of them fit in ASCII, but a long brief in another script may be cut, and no view serves the
+/// rest.
 pub const BRIEF_MAX_BYTES: usize = 48 << 10;
 
-/// How long the note a task finished with may be, in bytes as JSON writes it: twice what the
-/// protocol takes, so a note of nothing but line breaks is whole.
+/// How long the note a task finished with may be, in bytes as JSON writes it. The protocol takes
+/// 20,000 characters, as for a brief, so a long one is cut, and no view serves the rest.
 pub const FINISH_NOTE_MAX_BYTES: usize = 8 << 10;
 
 /// How long a note in the list may be, in bytes as JSON writes it.
@@ -144,8 +146,14 @@ impl std::fmt::Debug for TaskCard {
             .field("title", &self.title.len())
             .field("state", &self.state)
             .field("brief", &self.brief.len())
+            .field("brief_cut", &self.brief_cut)
             .field("note", &self.note.as_ref().map(String::len))
-            .finish_non_exhaustive()
+            .field("note_cut", &self.note_cut)
+            .field("owner_agent_id", &self.owner_agent_id)
+            .field("parent_task_id", &self.parent_task_id)
+            .field("created_at", &self.created_at)
+            .field("finished_at", &self.finished_at)
+            .finish()
     }
 }
 
@@ -255,8 +263,12 @@ impl std::fmt::Debug for TaskNoteRow {
         f.debug_struct("TaskNoteRow")
             .field("id", &self.id)
             .field("agent_id", &self.agent_id)
+            .field("role", &self.role)
             .field("text", &self.text.len())
-            .finish_non_exhaustive()
+            .field("text_cut", &self.text_cut)
+            .field("handoff", &self.handoff)
+            .field("at", &self.at)
+            .finish()
     }
 }
 
@@ -542,8 +554,11 @@ mod tests {
             [format!("{card:?}"), format!("{note:?}")],
             [
                 "TaskCard { id: task_019b45d24da87000a000000000000001, title: 18, \
-                 state: Open, brief: 18, note: Some(18), .. }",
-                "TaskNoteRow { id: \"1\", agent_id: None, text: 18, .. }",
+                 state: Open, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
+                 owner_agent_id: None, parent_task_id: None, created_at: \"\", \
+                 finished_at: None }",
+                "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
+                 text_cut: false, handoff: false, at: \"\" }",
             ]
         );
     }
