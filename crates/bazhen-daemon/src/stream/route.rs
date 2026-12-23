@@ -39,8 +39,9 @@ use crate::routes::{PathId, Shared, not_found};
 use crate::terminals::Answer;
 
 /// What a view from another build is told.
-pub(crate) const ANOTHER_PAGE: &str =
-    "this page is from another build of Bazhen than the daemon: reload it";
+pub(crate) const ANOTHER_PAGE: &str = "this page is from another build of Bazhen than the daemon. \
+     Reload. If this comes back, run bazhen stop, then bazhen start, on Bazhen's computer. \
+     Agents keep running.";
 
 /// The hub, as the route drives it.
 pub(crate) trait Views: Send + Sync + 'static {
@@ -1133,6 +1134,15 @@ mod tests {
                 .await;
             assert_eq!(pong, Ok(StreamServerFrame::Pong));
         });
+    }
+
+    #[test]
+    fn tells_a_page_from_another_build_to_reload_then_restart_the_daemon() {
+        let steps = ["Reload.", "bazhen stop", "bazhen start"].map(|step| ANOTHER_PAGE.find(step));
+        assert!(
+            steps.iter().all(Option::is_some) && steps.is_sorted(),
+            "{ANOTHER_PAGE}"
+        );
     }
 
     // Sandbox-only by name alone: it serves a view through serve, whose closes of the socket the

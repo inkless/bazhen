@@ -76,10 +76,14 @@ describe("the connection banner", () => {
 });
 
 describe("the another-build toast", () => {
-  it("says once that Bazhen was updated, however often the page draws, and reloads from it", () => {
+  const SAID =
+    "This page and Bazhen are different builds. Reload. If this comes back, run bazhen stop, then " +
+    "bazhen start, on Bazhen's computer. Agents keep running.";
+
+  it("says once to reload, then restart, however often the page draws, and reloads from it", () => {
     let reloads = 0;
     const { fake, draw } = open(() => reloads++);
-    act(() => fake.anotherBuild());
+    act(() => fake.anotherBuild(true));
     draw();
     draw();
     const seen = toasts();
@@ -89,8 +93,38 @@ describe("the another-build toast", () => {
         ?.click(),
     );
     expect({ seen, reloads }).toEqual({
-      seen: ["Bazhen was updated. Reload to use the new version."],
+      seen: [SAID],
       reloads: 1,
     });
+  });
+
+  it("stays, the same toast, while the daemon restarts, then closes once the builds match", () => {
+    const { fake } = open();
+    act(() => fake.anotherBuild(true));
+    const shown = document.querySelector(".toast-message");
+    expect(toasts()).toEqual([SAID]);
+    const seen: boolean[] = [];
+    for (const step of [fake.down, fake.up, () => fake.anotherBuild(true)]) {
+      act(step);
+      seen.push(document.querySelector(".toast-message") === shown);
+    }
+    act(() => fake.anotherBuild(false));
+    expect([seen, toasts()]).toEqual([[true, true, true], []]);
+  });
+
+  it("stays closed once the person closes it, until the builds match and differ again", () => {
+    const { fake, draw } = open();
+    act(() => fake.anotherBuild(true));
+    act(() =>
+      document.querySelector<HTMLButtonElement>('.toast button[aria-label="Close"]')?.click(),
+    );
+    const seen = [toasts()];
+    act(() => fake.anotherBuild(true));
+    draw();
+    seen.push(toasts());
+    act(() => fake.anotherBuild(false));
+    act(() => fake.anotherBuild(true));
+    seen.push(toasts());
+    expect(seen).toEqual([[], [], [SAID]]);
   });
 });

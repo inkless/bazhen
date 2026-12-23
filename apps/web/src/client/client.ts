@@ -92,8 +92,8 @@ export interface Client {
   onUnpaired(listener: () => void): () => void;
   /** This browser was just paired, before its fresh socket opens. */
   onPaired(listener: () => void): () => void;
-  /** The daemon speaks another protocol than this page's, as after an upgrade. */
-  onAnotherBuild(listener: () => void): () => void;
+  /** Whether the daemon speaks another protocol than this page's, each time its health answers. */
+  onAnotherBuild(listener: (another: boolean) => void): () => void;
   /**
    * Asks the daemon whether this browser is still paired, which `onUnpaired` tells, as for a
    * terminal's stream it cut off. While the views socket is down it is asked once.
@@ -148,7 +148,7 @@ export function createClient(env: ClientEnv): Client {
   const downs: Listeners<void> = new Set();
   const unpaired: Listeners<void> = new Set();
   const paired: Listeners<void> = new Set();
-  const anotherBuild: Listeners<void> = new Set();
+  const anotherBuild: Listeners<boolean> = new Set();
 
   let socket: Socket | null = null;
   /** Counts sockets, so a late event of an old one is ignored. */
@@ -202,7 +202,7 @@ export function createClient(env: ClientEnv): Client {
     );
 
   /**
-   * Asks the daemon's health: tells of another build, and through `request` of a 401, which a
+   * Asks the daemon's health: tells whether it is another build, and through `request` of a 401, which a
    * socket's upgrade gets but the page can't see.
    */
   function probe(down = false): void {
@@ -213,7 +213,7 @@ export function createClient(env: ClientEnv): Client {
     get("/v1/health", HealthResponse).then(
       (health) => {
         reached();
-        if (health.protocolId !== env.protocol) tell(anotherBuild, undefined);
+        tell(anotherBuild, health.protocolId !== env.protocol);
       },
       (err: unknown) => {
         if (down && err instanceof ProblemError && err.problem === UNREACHABLE) return;

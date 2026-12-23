@@ -1,6 +1,6 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useEffect, useRef } from "react";
-import { useConnection } from "../subjects/connection.ts";
+import { ANOTHER_BUILD_STEPS, useConnection } from "../subjects/connection.ts";
 import { useToast } from "./toasts.tsx";
 
 /** What the banner says of each way the page can't hear the daemon. */
@@ -31,19 +31,22 @@ export function ConnectionBanner() {
 }
 
 /**
- * Says once, in a toast that stays, that the daemon is another build than this page, as after an
- * upgrade, with the reload that mends it.
+ * Says in a toast, while the daemon is another build than this page, what to do about it, with the
+ * reload. One the person closes stays closed until the builds match and differ again.
  */
 export function useAnotherBuildToast(reload: () => void): void {
   const { anotherBuild } = useConnection();
-  const { show } = useToast();
-  const said = useRef(false);
+  const { show, close } = useToast();
+  const latest = useRef(reload);
   useEffect(() => {
-    if (!anotherBuild || said.current) return;
-    said.current = true;
-    show("Bazhen was updated.", {
-      detail: "Reload to use the new version.",
-      action: { label: "Reload", onAction: reload },
+    latest.current = reload;
+  }, [reload]);
+  useEffect(() => {
+    if (!anotherBuild) return undefined;
+    const key = show("This page and Bazhen are different builds.", {
+      detail: ANOTHER_BUILD_STEPS,
+      action: { label: "Reload", onAction: () => latest.current() },
     });
-  }, [anotherBuild, show, reload]);
+    return () => close(key);
+  }, [anotherBuild, show, close]);
 }

@@ -53,7 +53,7 @@ export function fakeStores(
   const downs = new Set<() => void>();
   const unpaireds = new Set<() => void>();
   const paireds = new Set<() => void>();
-  const builds = new Set<() => void>();
+  const builds = new Set<(another: boolean) => void>();
   let keys = 0;
   const client: Client = {
     get: (path, schema) => {
@@ -152,8 +152,10 @@ export function fakeStores(
     unpair: say(unpaireds),
     /** This browser was just paired, as the client tells. */
     pair: say(paireds),
-    /** The daemon speaks another protocol, as the client tells. */
-    anotherBuild: say(builds),
+    /** The daemon's health answers, from `another` build than the page's or its own, as the client tells. */
+    anotherBuild: (another: boolean) => {
+      for (const listener of builds) listener(another);
+    },
     /** Sends `ops` for `sub`'s latest open. */
     changes: (sub: number, ops: ViewOp[]) =>
       tell({ type: "changes", sub, gen: opened(sub).gen, at: 2, ops }),
