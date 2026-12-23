@@ -425,7 +425,7 @@ pub(crate) const READERS: [Reader; 3] = [
 /// Sources that list the repository's files but that no test runs over this repository, each
 /// with why. Kept, with `READERS`, to every source that runs `git ls-files`.
 #[cfg(test)]
-const NOT_READERS: [(&str, &str); 4] = [
+const NOT_READERS: [(&str, &str); 5] = [
     (
         "crates/bazhen-standards/src/tree.rs",
         "lists the tree the standards run over; its test lists a scratch repository",
@@ -443,6 +443,11 @@ const NOT_READERS: [(&str, &str); 4] = [
     (
         "crates/bazhen-falsify/src/rust_half.rs",
         "reads the sources of the branch falsify judges; its tests judge throwaway repositories",
+    ),
+    (
+        "crates/bazhen-falsify/src/rust_half/records.rs",
+        "reads the sources of the branch whose records it checks; its tests check throwaway \
+         repositories",
     ),
 ];
 

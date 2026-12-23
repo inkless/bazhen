@@ -306,6 +306,10 @@ test-falsify-base: ## Judge a branch that changes falsify with the base's falsif
 falsify-judges-rust: ## Print rust=true or rust=false: whether falsify would judge the branch's Rust. ARGS='--base <ref>'
 	exec scripts/xtask.sh capped --memory 2G --time 10m -- scripts/xtask.sh falsify judges-rust $(value ARGS)
 
+.PHONY: falsify-records
+falsify-records: ## Check the branch's recorded Rust controls, running no test: ARGS='--base <ref>'
+	exec scripts/xtask.sh capped --memory 2G --time 10m -- scripts/xtask.sh falsify records $(value ARGS)
+
 .PHONY: test-mutants-holder
 test-mutants-holder: ## Sweep the holder's mutants: ARGS='--group <g> [--shard k/n] [--only <regex>]', a sandbox only
 	exec scripts/xtask.sh capped --memory 12G --time 115m --memory-kills-counted -- scripts/xtask.sh holder-mutants $(value ARGS)
