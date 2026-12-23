@@ -1088,14 +1088,14 @@ struct Ran {
 }
 
 /// TMPDIR, or the system's temp dir.
-fn tmp_dir(env: &Env) -> PathBuf {
+pub(crate) fn tmp_dir(env: &Env) -> PathBuf {
     env.get(&OsString::from("TMPDIR"))
         .filter(|t| !t.is_empty())
         .map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
 /// `prefix`, then this process and the time, for a folder of its own.
-fn fresh_name(prefix: &str) -> String {
+pub(crate) fn fresh_name(prefix: &str) -> String {
     format!(
         "{prefix}{}-{}",
         std::process::id(),
