@@ -1910,7 +1910,6 @@ pub(crate) mod tests {
                             name: None,
                             name_ordinal: None,
                             runtime: None,
-                            role: None,
                             prompt_hash: None,
                             compact_window_tokens: None,
                             model: None,

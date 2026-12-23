@@ -1376,7 +1376,7 @@ mod tests {
         assert!(refused::<LaunchAgentRequest>(&json!({
             "idempotencyKey": KEY, "harness": "vim", "cwd": "/"
         })));
-        for field in ["project", "theme", "name", "role", "compactWindowTokens"] {
+        for field in ["project", "theme", "name", "compactWindowTokens"] {
             assert!(launch(json!({ field: null })).is_some(), "{field}: null");
         }
         assert_eq!(

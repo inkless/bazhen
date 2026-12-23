@@ -598,3 +598,54 @@ fn keeps_what_an_agent_spent_once_it_goes() {
         .unwrap();
     assert_eq!(kept, ("p-1".to_owned(), 5));
 }
+
+#[test]
+fn keeps_each_agents_role_as_its_label_and_its_prompt_once_the_core_drops_its_own() {
+    crate::fixture::upgrades_through("2026-12-23-agent-role-dropped");
+    let dir = crate::testing::TempDir::new("agent-role-dropped");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-22-agent-role-labels")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'agent.launched', 'agent', 'agent_1', 'system',
+             '{\"role\":\"worker\"}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, role, prompt_hash, created_event_id,
+            updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 'worker', 'h1', 1, 1),
+           ('agent_2', 'env_1', 'codex', 'p', '/', 'closed', NULL, NULL, 1, 1),
+           ('agent_3', 'env_1', 'codex', 'p', '/', 'running', 'lead', 'h3', 1, 1);
+         INSERT INTO agent_prompts (agent_id, text) VALUES ('agent_1', 'Build it.');",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let reads = store.reads();
+    let kept = ["agent_1", "agent_2", "agent_3"].map(|agent| {
+        let launch = reads.agent_launch(agent).unwrap().unwrap();
+        (
+            serde_json::to_string(&launch.labels).unwrap(),
+            launch.prompt_hash,
+            reads.given_prompt(agent).unwrap(),
+        )
+    });
+    let text = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        kept,
+        [
+            (
+                r#"{"role":"worker"}"#.to_owned(),
+                text("h1"),
+                text("Build it.")
+            ),
+            ("{}".to_owned(), None, None),
+            (r#"{"role":"lead"}"#.to_owned(), text("h3"), None),
+        ]
+    );
+}

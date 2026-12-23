@@ -1,6 +1,7 @@
 //! The agents' routes (`POST /v1/agents`, and `POST /v1/agents/:id/` each command), and the
 //! agents' failures as the protocol's errors.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -62,10 +63,25 @@ fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
         .ok_or_else(|| AgentError::Unavailable("this daemon runs no terminals".to_owned()))
 }
 
+/// Whether a launch's body names a role: it isn't the body's to name, and read past, the agent
+/// would start as one told nothing of the role it was asked in. Its values are skipped as the
+/// request's own reading skips a field it doesn't know, so no body it takes hides a role here.
+#[must_use]
+pub fn names_role(body: &[u8]) -> bool {
+    serde_json::from_slice::<BTreeMap<String, Option<serde::de::IgnoredAny>>>(body)
+        .is_ok_and(|body| body.contains_key("role"))
+}
+
 pub(crate) async fn launch(State(shared): State<Shared>, body: Bytes) -> Response {
     let launched = async {
         let req =
             edge::<LaunchAgentRequest>(&body).map_err(|Refused(why)| AgentError::Invalid(why))?;
+        if names_role(&body) {
+            return Err(AgentError::Invalid(
+                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
+                    .to_owned(),
+            ));
+        }
         agents_of(&shared)?
             .completing(move |agents| async move { agents.launch(&req).await })
             .await

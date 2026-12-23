@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::roles::RoleBook;
 use bazhen_daemon::layer::{
     Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Told, fail, internal,
+    names_role,
 };
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::daemon::ErrorCode;
@@ -33,6 +34,13 @@ pub(crate) fn role_labels(role: &Role) -> Result<BTreeMap<LabelWord, LabelWord>,
     let key = LabelWord::parse(ROLE_LABEL).ok_or("the role's label key isn't a label word")?;
     let value = LabelWord::parse(role.as_str()).ok_or("the role isn't a label word")?;
     Ok(BTreeMap::from([(key, value)]))
+}
+
+/// The role an agent labelled `labels` was launched in, if it was launched in one.
+pub(crate) fn role_of(labels: &BTreeMap<LabelWord, LabelWord>) -> Option<Role> {
+    labels
+        .get(&LabelWord::parse(ROLE_LABEL)?)
+        .and_then(|role| Role::parse(role.as_str()))
 }
 
 /// Why `role` can't be given: nothing defines it, though `now` may have taken its place.
@@ -70,11 +78,11 @@ pub(crate) fn check_needs(
 }
 
 /// What an agent launched with no prompt of its own is told, from the config folder `config`:
-/// the fleet's words, then its launch's role's, if it recorded one, read again as its files change.
-/// Only an agent launched in a role before the core kept what it was told has one.
+/// the fleet's words, then its role's, if its labels name one, read again as its files change.
+/// Only an agent launched in a role before the core kept what it was told names one here.
 pub(crate) fn told(config: &Path) -> Told {
     let config = crate::config::at(config);
-    Told::new(move |role| config.current().launch_prompt(role))
+    Told::new(move |labels| config.current().launch_prompt(role_of(labels).as_ref()))
 }
 
 /// `GET /v1/roles`: the roles in force, each user file read again if it changed since the last
@@ -105,7 +113,7 @@ pub(crate) async fn launch(
         Ok(req) => req,
         Err(refused) => return invalid(&refused.0),
     };
-    if req.role.is_some() {
+    if names_role(&body) {
         return invalid("the role is the path's: the body names none");
     }
     if req.instructions.is_some() {
@@ -145,7 +153,6 @@ pub(crate) async fn launch(
         prompt: now.launch_prompt(Some(&role)),
         labels,
         by: None,
-        role: Some(role),
     };
     // In the launch's own write, which reads its project as recorded and undoes it when refused.
     let needs = move |tx: &LayerTx<'_>, agent: &AgentId| {
@@ -193,7 +200,10 @@ mod tests {
         .unwrap();
         let told = told(config);
         assert_eq!(
-            [told.now(None), told.now(Role::parse("tester").as_ref())],
+            [
+                told.now(&BTreeMap::new()),
+                told.now(&role_labels(&Role::parse("tester").unwrap()).unwrap())
+            ],
             [
                 "Our own fleet.".to_owned(),
                 "Our own fleet.\n\n## Your role: Tester\n\nTest it.".to_owned()

@@ -454,7 +454,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 ]
 "bazhen-core".why = """\
   tasks, assignments and the built-in roles' rules, which move to the work layer"""
-"bazhen-daemon".names = ["assignment", "HANDOFF", "Handoff", "notebook", "project", "role", "tasks"]
+"bazhen-daemon".names = ["assignment", "HANDOFF", "Handoff", "notebook", "project", "tasks"]
 "bazhen-daemon".why = """\
   task commands and their mail, delegation, escalation, handoffs, the fleet prompt, roles and an \
   agent's project, which move to the work layer"""
@@ -538,10 +538,10 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 "bazhen-protocol".why = """\
   the task, assignment and role wire, and the task fields on agents and events, which leave for \
   the work layer's own"""
-"bazhen-store".names = ["project", "role", "task_id"]
+"bazhen-store".names = ["project", "task_id"]
 "bazhen-store".why = """\
-  the task and assignment tables' code, their events, and the role and project kept on agents, \
-  which move to the work layer"""
+  the task and assignment tables' code, their events, and the project kept on agents, which \
+  move to the work layer"""
 
 # Items in a core crate whose names hold a WORKFLOW_WORDS word and mean no workflow, by crate,
 # each with why. Each is keyed by its item, never by a word or a bare name: `Type`, `Type.field`,
@@ -571,8 +571,8 @@ projections = """\
 # table whose name or columns hold one, with the columns of it that do. Each entry only loses
 # names, as a layer adopts its table, and the table ends empty.
 [WORKFLOW_TABLES]
-agent_sessions = { columns = ["project", "role"], why = """\
-  the project and role labels kept on an agent, which the core will keep only as labels""" }
+agent_sessions = { columns = ["project"], why = """\
+  the project kept on an agent, which the core will keep only as a label""" }
 attention_items = { columns = ["task_id"], why = """\
   the task an escalation or task-done card is about, which become the work layer's kinds""" }
 

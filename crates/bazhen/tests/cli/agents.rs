@@ -358,7 +358,7 @@ fn whoami_reports_to_a_tasks_owner_or_else_the_human_and_says_a_launch_role() ->
         json!({
             "tasks": [task(TASK, "t", json!({}))],
             "assignments": [assigned(TASK, AGENT, json!({}))],
-            "agents": [agent(AGENT, "dev-27", json!({ "role": "reviewer" }))],
+            "agents": [agent(AGENT, "dev-27", json!({ "labels": { "role": "reviewer" } }))],
         }),
     )?;
     let human = s.bazhen_with(&["agents", "whoami"], AS_AGENT)?;

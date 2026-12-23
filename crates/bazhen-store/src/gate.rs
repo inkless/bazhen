@@ -16,6 +16,7 @@
 //! gate disarmed by then. That statement is the same text the gate passed, and only migrations
 //! change the schema, all run as the store opens, before any layer's statement is prepared.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -24,7 +25,7 @@ use rusqlite::{Connection, Params, Row, Statement};
 use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
 use bazhen_protocol::ids::EnvironmentId;
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::LabelWord;
 use bazhen_protocol::shells::TerminalState;
 
 use crate::attention::AttentionItem;
@@ -434,7 +435,7 @@ impl CoreReads<'_> {
             project: launch.project,
             cwd: launch.cwd,
             permission_mode: launch.permission_mode,
-            role: launch.role,
+            labels: launch.labels,
         }))
     }
 
@@ -458,7 +459,7 @@ impl CoreReads<'_> {
 }
 
 /// How an agent was launched, as a layer reads it: its harness, its project and directory, what
-/// it may do unasked, and the role it was launched in.
+/// it may do unasked, and its labels.
 #[derive(Clone, PartialEq, Eq)]
 pub struct LaunchedWith {
     pub harness: HarnessId,
@@ -467,8 +468,8 @@ pub struct LaunchedWith {
     pub cwd: String,
     /// What every start lets it do unasked; none for the harness's own setting.
     pub permission_mode: Option<PermissionMode>,
-    /// The role whose prompt it was launched with; none for one launched in no role.
-    pub role: Option<Role>,
+    /// What the layer that launched it labelled it with.
+    pub labels: BTreeMap<LabelWord, LabelWord>,
 }
 
 /// Its project and directory are named by a person, and a directory holds their home's: it shows
@@ -480,7 +481,7 @@ impl std::fmt::Debug for LaunchedWith {
             .field("project", &self.project.len())
             .field("cwd", &self.cwd.len())
             .field("permission_mode", &self.permission_mode)
-            .field("role", &self.role)
+            .field("labels", &self.labels)
             .finish()
     }
 }
@@ -501,11 +502,11 @@ mod tests {
             project: "payroll".to_owned(),
             cwd: "/home/dana/payroll".to_owned(),
             permission_mode: None,
-            role: None,
+            labels: BTreeMap::new(),
         };
         assert_eq!(
             format!("{launched:?}"),
-            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None, role: None }"
+            "LaunchedWith { harness: Codex, project: 7, cwd: 18, permission_mode: None, labels: {} }"
         );
     }
 
@@ -888,10 +889,12 @@ mod tests {
             .execute_batch(&format!(
                 "INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
                  INSERT INTO agent_sessions
-                   (id, environment_id, harness, project, cwd, state, name, permission_mode, role,
+                   (id, environment_id, harness, project, cwd, state, name, permission_mode,
                     created_event_id, updated_event_id)
                  VALUES ('{agent}', 'env_1', 'codex', 'p', '/r', 'running', 'scout', 'readOnly',
-                   'reviewer', 1, 1);"
+                   1, 1);
+                 INSERT INTO agent_labels (agent_id, key, value)
+                   VALUES ('{agent}', 'role', 'reviewer');"
             ))
             .unwrap();
         let (item, newest) = store
@@ -933,7 +936,11 @@ mod tests {
                             project: "p".to_owned(),
                             cwd: "/r".to_owned(),
                             permission_mode: Some(PermissionMode::ReadOnly),
-                            role: Role::parse("reviewer"),
+                            labels: [(
+                                LabelWord::parse("role").unwrap(),
+                                LabelWord::parse("reviewer").unwrap(),
+                            )]
+                            .into(),
                         }),
                         vec![item],
                         newest,

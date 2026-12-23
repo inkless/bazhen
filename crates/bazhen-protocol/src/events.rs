@@ -115,7 +115,6 @@ pub const EVENT_KINDS: &[EventKind] = &[
             "name",
             "nameOrdinal",
             "runtime",
-            "role",
             "promptHash",
             "compactWindowTokens",
         ],

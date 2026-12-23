@@ -392,26 +392,19 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
     );
     assert_eq!(status, 200, "{launched}");
     let agent = launched["agentId"].as_str().unwrap().to_owned();
-    let (role, prompt, label) = sql(&f, move |db| {
+    let (prompt, label) = sql(&f, move |db| {
         db.query_row(
-            "SELECT a.role, p.text, l.key || '=' || l.value FROM agent_sessions a
+            "SELECT p.text, l.key || '=' || l.value FROM agent_sessions a
              JOIN agent_prompts p ON p.agent_id = a.id JOIN agent_labels l ON l.agent_id = a.id
              WHERE a.id = ?",
             [agent],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                ))
-            },
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )
     });
     let fleet = crate::config::at(&f.config()).current().launch_prompt(None);
     assert_eq!(
-        (role, prompt.strip_prefix(&fleet).map(str::trim), label),
+        (prompt.strip_prefix(&fleet).map(str::trim), label),
         (
-            "tester".to_owned(),
             Some("## Your role: Tester\n\nTest it."),
             "role=tester".to_owned()
         )
@@ -477,6 +470,8 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
     let mut named = ask.clone();
     named["role"] = json!("worker");
+    let mut unnamed = ask.clone();
+    unnamed["role"] = json!(null);
     let agents = || {
         sql(&f, |db| {
             db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
@@ -496,6 +491,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 Some(&ask)
             ),
             send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&named)),
+            send(
+                &f,
+                &socket,
+                "POST",
+                "/v1/roles/worker/agents",
+                Some(&unnamed)
+            ),
         ],
         [
             (
@@ -510,6 +512,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 refusal(
                     "invalid_request",
                     "the role coordinator is now lead: name lead instead"
+                )
+            ),
+            (
+                400,
+                refusal(
+                    "invalid_request",
+                    "the role is the path's: the body names none"
                 )
             ),
             (

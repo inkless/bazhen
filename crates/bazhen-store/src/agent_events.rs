@@ -376,9 +376,6 @@ fn launched(
     if let Some(name) = &payload.name {
         set("name", text(name.clone()))?;
     }
-    if let Some(role) = &payload.role {
-        set("role", text(role.as_str()))?;
-    }
     if let Some(tokens) = payload.compact_window_tokens {
         set("compact_window", Value::Integer(tokens.into()))?;
     }

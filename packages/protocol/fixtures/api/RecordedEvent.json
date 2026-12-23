@@ -66,7 +66,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000
       }
@@ -83,7 +82,6 @@
         "nameOrdinal": 3,
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -3973,7 +3971,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "fieldFromANewerDaemon": {
@@ -4000,7 +3997,6 @@
         "nameOrdinal": 3,
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7037,7 +7033,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "model": "opus",
@@ -7058,7 +7053,6 @@
         "permissionMode": "ask",
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7078,7 +7072,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "model": "opus",
@@ -7099,7 +7092,6 @@
         "permissionMode": "acceptEdits",
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7119,7 +7111,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "model": "opus",
@@ -7140,7 +7131,6 @@
         "permissionMode": "plan",
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7160,7 +7150,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "model": "gpt-5.5",
@@ -7181,7 +7170,6 @@
         "permissionMode": "auto",
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }
@@ -7201,7 +7189,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "model": "gpt-5.5",
@@ -7222,7 +7209,6 @@
         "permissionMode": "readOnly",
         "project": "bazhen",
         "promptHash": "9f86d081",
-        "role": "worker",
         "runtime": "holder",
         "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
       }

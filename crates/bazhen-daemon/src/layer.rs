@@ -30,9 +30,7 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
-pub use bazhen_protocol::names::{
-    AgentName, LabelWord, ModelName, NameOrNone, PastSessionId, Role,
-};
+pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, NameOrNone, PastSessionId};
 pub use bazhen_protocol::shells::TuiTheme;
 pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
@@ -48,6 +46,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+pub use crate::agent_routes::names_role;
 use crate::agents::{AgentError, Agents, Given, Refusal};
 pub use crate::attention::printable;
 pub use crate::callers::Caller;
@@ -386,16 +385,18 @@ pub type StateRows = BTreeMap<&'static str, Vec<JsonObject>>;
 /// launch.
 ///
 /// An agent launched before the core kept what it was told is told these words again at its
-/// restart, given the role its launch recorded, which the core holds and reads nothing of: so one
-/// launched in a role is told that role's words again, as it was at its launch.
+/// restart, given its labels, which the core reads nothing of: so one the layer labelled with a
+/// role is told that role's words again, as it was at its launch.
 #[derive(Clone)]
 pub struct Told(Arc<ToldWords>);
 
-/// The words, given the role an agent's launch recorded.
-type ToldWords = dyn Fn(Option<&Role>) -> String + Send + Sync;
+/// The words, given an agent's labels.
+type ToldWords = dyn Fn(&BTreeMap<LabelWord, LabelWord>) -> String + Send + Sync;
 
 impl Told {
-    pub fn new(now: impl Fn(Option<&Role>) -> String + Send + Sync + 'static) -> Self {
+    pub fn new(
+        now: impl Fn(&BTreeMap<LabelWord, LabelWord>) -> String + Send + Sync + 'static,
+    ) -> Self {
         Self(Arc::new(now))
     }
 
@@ -404,10 +405,10 @@ impl Told {
         Self::new(|_| String::new())
     }
 
-    /// The words in force now, for an agent whose launch recorded `role`.
+    /// The words in force now, for an agent labelled `labels`.
     #[must_use]
-    pub fn now(&self, role: Option<&Role>) -> String {
-        (self.0)(role)
+    pub fn now(&self, labels: &BTreeMap<LabelWord, LabelWord>) -> String {
+        (self.0)(labels)
     }
 }
 
@@ -552,10 +553,6 @@ pub struct Launch {
     /// its launch limits, in a folder beneath its own and in its permission mode, and answered
     /// once it has settled. A launch made for an agent's call is always that agent's own.
     pub by: Option<AgentId>,
-    /// The role the core records the agent in, as the layer names it: the core reads no role.
-    /// Only while the core still records an agent's role and serves it on the agent, and gone when
-    /// it stops. The prompt is still the layer's own.
-    pub role: Option<Role>,
 }
 
 impl fmt::Debug for Launch {
@@ -576,7 +573,6 @@ impl fmt::Debug for Launch {
             .field("prompt_len", &self.prompt.len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .field("by", &self.by)
-            .field("role", &self.role)
             .finish()
     }
 }
@@ -788,7 +784,6 @@ impl Handle {
             cols: launch.cols,
             rows: launch.rows,
             name: launch.name,
-            role: launch.role,
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
@@ -2529,8 +2524,9 @@ mod tests {
             }
         }
         let config = Path::new("/config");
-        let read =
-            |layers: &[Layer]| told(layers, config).map(|told| told.map(|told| told.now(None)));
+        let read = |layers: &[Layer]| {
+            told(layers, config).map(|told| told.map(|told| told.now(&BTreeMap::new())))
+        };
         assert_eq!(
             [
                 read(&[layer("a", false)]),
@@ -3412,7 +3408,6 @@ mod tests {
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
             by: None,
-            role: None,
         }
     }
 
@@ -3975,12 +3970,8 @@ mod tests {
         runtime().block_on(f.launch(asked)).unwrap().agent_id
     }
 
-    /// The agent that launched `agent`, as its launch recorded it, and its role and permission
-    /// mode.
-    fn launched_as(
-        f: &Fixture,
-        agent: &AgentId,
-    ) -> (Option<String>, Option<Role>, Option<PermissionMode>) {
+    /// The agent that launched `agent`, as its launch recorded it, and its permission mode.
+    fn launched_as(f: &Fixture, agent: &AgentId) -> (Option<String>, Option<PermissionMode>) {
         let reader = f.store.reader().unwrap();
         let reads = reader.reads();
         let event = reads
@@ -3993,7 +3984,6 @@ mod tests {
         let launch = reads.agent_launch(agent.as_str()).unwrap().unwrap();
         (
             payload["launchedBy"].as_str().map(str::to_owned),
-            launch.role,
             launch.permission_mode,
         )
     }
@@ -4007,14 +3997,12 @@ mod tests {
     }
 
     #[test]
-    fn launches_an_agent_by_another_as_its_own_in_its_mode_and_the_role_given_on_the_prompt_given()
-    {
+    fn launches_an_agent_by_another_as_its_own_in_its_mode_on_the_prompt_given() {
         let stub = StubHarness::new(pull());
         let (f, core) = launching(&stub);
         let by = launcher(&f, "k-0", Some(PermissionMode::Plan));
         let ours = Launch {
             by: Some(by.clone()),
-            role: Some(Role::worker()),
             ..launch("k-1")
         };
         let agent = runtime()
@@ -4031,11 +4019,7 @@ mod tests {
         assert_eq!(
             (launched_as(&f, &agent), instructions),
             (
-                (
-                    Some(by.as_str().to_owned()),
-                    Some(Role::worker()),
-                    Some(PermissionMode::Plan)
-                ),
+                (Some(by.as_str().to_owned()), Some(PermissionMode::Plan)),
                 Some("Keep the notes short.".to_owned())
             )
         );

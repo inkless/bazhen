@@ -1158,6 +1158,38 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_launch_naming_a_role_with_the_route_that_launches_one_starting_nothing() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let stub = StubHarness::new(pull());
+        let f = crate::agents::tests::stubbed(&stub);
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()))
+            .with_agents(Arc::clone(&f.agents));
+        let router = socket_router(shared);
+        let ask = serde_json::to_string(&crate::agents::tests::request("k-1")).unwrap();
+        let nested = format!(r#""worker","x":{}{}"#, "[".repeat(200), "]".repeat(200));
+        let named = [
+            r#""worker""#,
+            "null",
+            r#""worker","role":"lead""#,
+            r#""worker","x":"\ud800""#,
+            r#""worker","x":1e999"#,
+            &nested,
+        ];
+        let answers = named.map(|role| {
+            let mut asked = request("POST", "/v1/agents", &[]);
+            let body = format!(r#"{},"role":{role}}}"#, ask.strip_suffix('}').unwrap());
+            *asked.body_mut() = Body::from(body);
+            send(router.clone(), asked)
+        });
+        let why = "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one";
+        let refused = (400, json!({ "error": "invalid_request", "message": why }));
+        assert_eq!(answers, named.map(|_| refused.clone()));
+        let events = f.store.reader().unwrap().reads().events(0, 100).unwrap();
+        assert_eq!((events.len(), stub.launches.lock().unwrap().len()), (0, 0));
+    }
+
+    #[test]
     fn signals_an_agent_named_by_its_id_or_live_name_reading_its_body_before_the_agent() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));

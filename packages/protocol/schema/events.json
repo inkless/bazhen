@@ -334,10 +334,6 @@
         "promptHash": {
           "type": "string"
         },
-        "role": {
-          "pattern": "^[a-z][a-z0-9-]{0,31}$",
-          "type": "string"
-        },
         "runtime": {
           "minLength": 1,
           "type": "string"
@@ -401,10 +397,6 @@
         "promptHash": {
           "description": "The SHA-256 of the system prompt its launch gives it.",
           "type": "string"
-        },
-        "role": {
-          "$ref": "#/$defs/Role",
-          "description": "The role whose prompt it was launched with; absent for none."
         },
         "runtime": {
           "description": "The runtime its terminal is created on; absent from an older daemon.",

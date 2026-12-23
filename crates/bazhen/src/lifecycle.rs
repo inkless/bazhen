@@ -398,7 +398,6 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         cols: None,
         rows: None,
         name: name.clone(),
-        role: None,
         compact_window_tokens,
         model,
         permission_mode,

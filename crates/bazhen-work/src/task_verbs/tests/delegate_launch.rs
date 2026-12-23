@@ -61,7 +61,9 @@ fn launched(
     let id = agent.as_str().to_owned();
     sql(f, move |db| {
         db.query_row(
-            "SELECT launched_by, cwd, name, role FROM agent_sessions WHERE id = ?",
+            "SELECT launched_by, cwd, name,
+               (SELECT value FROM agent_labels WHERE agent_id = id AND key = 'role')
+             FROM agent_sessions WHERE id = ?",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
@@ -901,7 +903,6 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             prompt: String::new(),
             labels: std::collections::BTreeMap::new(),
             by: None,
-            role: None,
         };
         let (agent, _) = f
             .runtime

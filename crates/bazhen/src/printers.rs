@@ -184,9 +184,10 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
         .as_ref()
         .map_or_else(|| "the human".to_owned(), |by| shown(s, by));
     let role = me
-        .role
-        .as_ref()
-        .map_or_else(String::new, |r| format!(", as a {r}"));
+        .labels
+        .iter()
+        .find(|(key, _)| key.as_str() == "role")
+        .map_or_else(String::new, |(_, role)| format!(", as a {}", role.as_str()));
     let tasks: Vec<String> = active_for(s, agent)
         .into_iter()
         .map(|a| {

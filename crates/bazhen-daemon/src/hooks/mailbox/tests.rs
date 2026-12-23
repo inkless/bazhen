@@ -113,7 +113,6 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
             cols: None,
             rows: None,
             name: None,
-            role: None,
             compact_window_tokens: None,
             model: None,
             permission_mode: None,

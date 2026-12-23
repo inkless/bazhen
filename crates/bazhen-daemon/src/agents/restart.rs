@@ -463,11 +463,11 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })??;
-        // An agent launched before its prompt was kept is told what one launched now in its
-        // launch's role is: the words it was launched with, if the role's haven't changed since.
+        // An agent launched before its prompt was kept is told what one launched now with
+        // its labels is: the words it was launched with, if a layer's haven't changed since.
         let prompt = match given {
             Some(text) => Composed::given(&text),
-            None => Composed::given(&self.told(launch.role.as_ref()).await?),
+            None => Composed::given(&self.told(launch.labels.clone()).await?),
         };
         let prompt_file = self.file_prompt(agent, &prompt)?;
         Ok((prompt, prompt_file))
@@ -1850,8 +1850,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// An agent launched in a role by a daemon that kept no prompt: its launch recorded the role
-    /// and the hash of what the role's words were, and nothing else.
+    /// An agent launched in a role by a daemon that kept no prompt: it is labelled with
+    /// the role, and its launch recorded the hash of what the role's words were, and nothing else.
     #[test]
     fn relaunches_an_agent_launched_in_a_role_before_prompts_were_kept_on_its_roles_words() {
         let stub = StubHarness::new(pull());
@@ -1859,18 +1859,16 @@ pub(crate) mod tests {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
             ..crate::agents::tests::Setup::default()
         });
-        let worker = bazhen_protocol::names::Role::worker();
-        let words = crate::testing::told().now(Some(&worker));
+        let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
+        let labels = BTreeMap::from([(word("role"), word("worker"))]);
+        let words = crate::testing::told().now(&labels);
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let agent = runtime()
             .block_on(f.agents.launch_given(
-                &LaunchAgentRequest {
-                    role: Some(worker),
-                    ..request("k-1")
-                },
+                &request("k-1"),
                 crate::agents::Given {
                     prompt: words.clone(),
-                    labels: BTreeMap::new(),
+                    labels,
                 },
                 None,
                 nothing,
@@ -1902,6 +1900,90 @@ pub(crate) mod tests {
             (started.instructions, started.instructions_changed),
             (Some(words), false)
         );
+    }
+
+    const KEPT: &str = "agent_01900000000070008000000000000001";
+    const UNKEPT: &str = "agent_01900000000070008000000000000002";
+
+    /// A database from before a role was a label: two lost agents launched in a role, one with
+    /// its prompt kept.
+    fn stored_with_roles(path: &std::path::Path) {
+        let labelled = bazhen_store::MIGRATIONS
+            .iter()
+            .position(|m| m.name == "2026-12-22-agent-role-labels")
+            .unwrap();
+        let before = &bazhen_store::MIGRATIONS[..labelled];
+        drop(bazhen_store::Store::open_with(path, before).unwrap());
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute_batch(
+            "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT 1, id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+             INSERT INTO environments (id, kind, created_event_id) VALUES ('env_01900000000070008000000000000001', 'local', 1);",
+        )
+        .unwrap();
+        for (agent, role) in [(KEPT, "worker"), (UNKEPT, "lead")] {
+            let terminal = agent.replace("agent_", "term_");
+            let locator = crate::terminals::fake::recorded_at(&terminal, 0).locator;
+            db.execute(
+                "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                   created_event_id, updated_event_id)
+                 SELECT ?, id, 'lost', 0, ?, 'agent', 1, 1 FROM host",
+                [&terminal, &locator],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   role, terminal_id, created_event_id, updated_event_id)
+                 VALUES (?, 'env_01900000000070008000000000000001', 'claude-code', 'p', '/', 'lost', ?, ?, 1, 1)",
+                [agent, role, &terminal],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE terminals SET agent_session_id = ? WHERE id = ?",
+                [agent, &terminal],
+            )
+            .unwrap();
+        }
+        db.execute(
+            "INSERT INTO agent_prompts (agent_id, text) VALUES (?, 'Build it.')",
+            [KEPT],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn relaunches_agents_stored_with_a_role_before_an_upgrade_on_their_prompt_or_their_roles_words()
+    {
+        let stub = StubHarness::new(pull());
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            stored: stored_with_roles,
+            ..crate::agents::tests::Setup::default()
+        });
+        for agent in [KEPT, UNKEPT] {
+            runtime()
+                .block_on(f.agents.relaunch(
+                    agent,
+                    &relaunching(agent, 0, Some(true)),
+                    recording(&f, &Calls::default()),
+                ))
+                .unwrap();
+        }
+        let told: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|launch| launch.instructions.clone())
+            .collect();
+        let words = |text: &str| Some(text.to_owned());
+        assert_eq!(told, [words("Build it."), words("fleet, then lead")]);
+        let reader = f.store.reader().unwrap();
+        let labels = [KEPT, UNKEPT].map(|agent| {
+            let launch = reader.reads().agent_launch(agent).unwrap().unwrap();
+            serde_json::to_string(&launch.labels).unwrap()
+        });
+        assert_eq!(labels, [r#"{"role":"worker"}"#, r#"{"role":"lead"}"#]);
     }
 
     #[test]

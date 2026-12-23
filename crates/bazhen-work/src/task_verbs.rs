@@ -34,7 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::attention::TASK_DONE;
-use crate::roles::{NeedUnmet, check_needs, undefined};
+use crate::roles::{NeedUnmet, check_needs, role_of, undefined};
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, end_assignment, finish_task, grant, note_task,
@@ -1197,7 +1197,7 @@ fn new_role<'b>(
     book: &'b RoleBook,
 ) -> rusqlite::Result<Option<&'b RoleDefinition>> {
     let launched = gated.reads().launched_with(agent.as_str())?;
-    if launched.is_some_and(|launch| launch.role.as_ref() == Some(role)) {
+    if launched.is_some_and(|launch| role_of(&launch.labels).as_ref() == Some(role)) {
         return Ok(None);
     }
     if TaskReads(gated).has_held(agent, role)? {
