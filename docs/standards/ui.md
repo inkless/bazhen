@@ -585,6 +585,8 @@ below the fold. So:
   screen's controls are taller) puts the dock beside the TUI where it fits, whatever was chosen,
   and makes them tabs where it doesn't (`useTabbedDock`), so every terminal shown is wholly in view. When the pane that opens leaves focus nowhere, as on a control the fleet's list
   took with it, focus moves to the pane.
+- Under 500px tall, as on a phone on its side, an agent's terminal has no head over it: its tab
+  shows the same lamp and name, its status row who else drives it, and Details the rest.
 - A terminal is never shorter than `6rem`: the daemon refuses a view of fewer than two rows.
 - The soft keyboard shortens the app, so a terminal resizes to what is left and its input row
   stays above the keyboard. iOS doesn't shrink the layout viewport, or `dvh`, for the keyboard,

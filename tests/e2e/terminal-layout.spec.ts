@@ -106,6 +106,38 @@ for (const { name, options, ...rule } of SCREENS) {
   });
 }
 
+test("a phone on its side says in the status row that another window drives its agent, having no head", async ({
+  browser,
+  page,
+}) => {
+  const name = uniqueName("driven");
+  const agentId = await startAgent(page, name);
+  const watching = await newPage(browser, phone(844, 390));
+  const said = watching.locator(".terminal-size-driven");
+  await watching.goto(appPage(`/agents/${agentId}`));
+  await input(watching).focus();
+  await watching.keyboard.type("x");
+  await expect(size(watching)).toContainText("this window");
+  // The head takes no room, yet a screen reader still finds the page's heading in it.
+  await expect(watching.getByRole("heading", { level: 1, name })).toBeAttached();
+  expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
+    width: 1,
+    height: 1,
+  });
+  await expect(said).toHaveCount(0);
+
+  await page.goto(appPage(`/agents/${agentId}`));
+  await input(page).focus();
+  await page.keyboard.type("y");
+  await expect(size(page)).toContainText("this window");
+  await expect(said).toBeVisible();
+  await expect(said).toContainText("Driven from");
+  await expect(said).toBeInViewport({ ratio: 1 });
+  await watching.getByRole("tab", { name: "Details" }).tap();
+  await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
+  await watching.context().close();
+});
+
 /** Each element showing `text` that ends past the window's right edge, which clips it unseen. */
 const pastRightEdge = (page: Page, text: string) =>
   page.evaluate<string[]>(`[...document.querySelectorAll("body *")].flatMap((e) => {
@@ -258,6 +290,26 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
   });
 }
 
+test("the soft keyboard leaves a phone's agent its terminal, status and keys, not its tabs", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  await softKeyboard(page);
+  const agentId = await startAgent(page, uniqueName("typing"));
+  await page.goto(appPage(`/agents/${agentId}`));
+  const strip = page.locator(".agent-tabs .tab-bar");
+  await expect(strip).toBeVisible();
+  await input(page).focus();
+  await page.evaluate("bazhenKeyboard(340)");
+  await expect(strip).toBeHidden();
+  await expect(size(page)).toBeVisible();
+  await expect(keyBar(page)).toBeVisible();
+  await page.evaluate("document.activeElement.blur()");
+  await page.evaluate("bazhenKeyboard(0)");
+  await expect(strip).toBeVisible();
+  await page.context().close();
+});
+
 test("a drag over what can't scroll doesn't move the page, but a pinch is the browser's", async ({
   browser,
 }) => {
@@ -367,12 +419,23 @@ test("a phone draws an agent's link as its page before the daemon answers, so no
   views.hold();
   await page.goto(appPage(`/agents/${agentId}`));
   const tabs = page.getByRole("tab");
-  const boxes = async () => Promise.all((await tabs.all()).map((tab) => tab.boundingBox()));
+  /** Where each tab is drawn, by its text. */
+  const boxes = async () => {
+    const drawn = await Promise.all(
+      (await tabs.all()).map(
+        async (tab) => [String(await tab.textContent()), await tab.boundingBox()] as const,
+      ),
+    );
+    return Object.fromEntries(drawn);
+  };
   await expect(page.getByText("Loading the agent")).toBeVisible();
   const held = await boxes();
-  expect(held.length).toBeGreaterThan(0);
+  expect(Object.keys(held)).toHaveLength(await tabs.count());
+  expect(Object.keys(held)).toContain("Fleet");
   views.release();
   await expect(well(page)).toBeVisible();
-  expect(await boxes()).toEqual(held);
+  // The agent's own tabs are drawn below by now; those there before stay put, each at its size.
+  await expect(page.getByRole("tablist", { name: "The agent and its shells" })).toBeVisible();
+  expect(await boxes()).toMatchObject(held);
   await page.context().close();
 });
