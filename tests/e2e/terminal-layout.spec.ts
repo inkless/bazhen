@@ -2,7 +2,7 @@ import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, terminalGrid, test, twoFrames, uniqueName } from "./page.ts";
 import { routeViews } from "./needs.ts";
-import { closeOpenedShells, input, post, run, shell, size } from "./shell-page.ts";
+import { closeOpenedShells, input, openShell, post, run, shell, size } from "./shell-page.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
 // view without scrolling anything, on a phone and an iPad either way up and on a desktop.
@@ -136,6 +136,33 @@ test("a phone on its side says in the status row that another window drives its 
   await watching.getByRole("tab", { name: "Details" }).tap();
   await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
   await watching.context().close();
+});
+
+test("an agent's terminal and the shell docked with it are each wholly in view in a short, wide window", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  const agentId = await startAgent(page, uniqueName("short"));
+  await openShell(page, { linkedAgentId: agentId });
+  await page.goto(appPage(`/agents/${agentId}`));
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  const terminals = [page.locator(".docked-room-main"), dock];
+  for (const terminal of terminals) {
+    // Typing drives it, so that its grid is the room it has here.
+    await terminal.getByRole("textbox", { name: "Terminal input" }).focus();
+    await expect(terminal.locator(".xterm-screen")).toBeVisible();
+    await page.keyboard.type("x");
+    await expect(terminal.locator(".terminal-size")).toContainText("this window");
+  }
+  // Of what its panes leave showing of it, not only of the window.
+  for (const terminal of terminals) {
+    await expect(terminal.locator(".xterm-screen")).toBeInViewport({ ratio: 1 });
+  }
+  const scrolls = page
+    .locator(".docked-room-panes, .dock")
+    .evaluateAll((panes) => panes.map((pane) => pane.scrollHeight - pane.clientHeight));
+  expect(await scrolls).toEqual([0, 0]);
+  expect(await overflow(page)).toEqual({ down: 0, across: 0 });
 });
 
 /** Each element showing `text` that ends past the window's right edge, which clips it unseen. */
