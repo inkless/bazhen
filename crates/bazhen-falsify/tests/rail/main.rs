@@ -28,3 +28,5 @@ mod vitest_guards;
 mod vitest_half;
 #[cfg(target_os = "linux")]
 mod vitest_shadow;
+#[cfg(target_os = "linux")]
+mod vitest_web;

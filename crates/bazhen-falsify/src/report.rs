@@ -15,6 +15,8 @@ pub enum Outcome {
     Survived,
     /// No verdict.
     Invalid,
+    /// A web test with no verdict, passing at HEAD.
+    Unjudged,
     /// It survived, and failed under each break its guards give it.
     Guarded,
     /// A Rust test a `Port:` commit added, passing unmutated.
@@ -33,6 +35,7 @@ impl Outcome {
             Self::Killed => "KILLED",
             Self::Survived => "SURVIVED",
             Self::Invalid => "INVALID",
+            Self::Unjudged => "UNJUDGED",
             Self::Guarded => "GUARDED",
             Self::Ported => "PORTED",
             Self::Moved => "MOVED",
@@ -265,6 +268,13 @@ impl Report {
             .filter(|a| a.title == title && (spans.is_empty() || a.line.is_none()));
         let one = matches.next()?;
         matches.next().is_none().then(|| Cases(vec![one]))
+    }
+
+    /// Whether the report has results of `file`, and every one passed.
+    #[must_use]
+    pub fn file_passed(&self, file: &str) -> bool {
+        self.suite(file)
+            .is_some_and(|s| !s.tests.is_empty() && s.tests.iter().all(|a| a.status == "passed"))
     }
 
     /// Whether the report has results of the test, and each ran to an end.

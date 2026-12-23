@@ -1,11 +1,12 @@
 //! The branch's guards and controls: each break checked before any test runs, then, for the
 //! surviving tests a guard names and the INVALID ones a control names, applied alone in the
-//! worktree on HEAD, reset in between.
+//! worktree on HEAD, reset in between. A web test reverting gave no verdict joins the run at HEAD
+//! that comes before the breaks, and is judged by it.
 //!
 //! The files a break leaves signalling don't join a check of whether the run may judge here,
 //! since the rail runs only in the sandbox, where it always may.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write as _};
 use std::os::unix::process::ExitStatusExt as _;
@@ -23,7 +24,7 @@ use super::{
 };
 use crate::binaries::{SHADOW, profile_of};
 use crate::calls::Reader;
-use crate::changes::{Change, is_revertible};
+use crate::changes::{Change, is_revertible, is_web_test};
 use crate::guards::{
     BreakKind, BreakPlan, broken_path_refusal, numstat_paths, reshapes, unapplied,
 };
@@ -309,8 +310,51 @@ pub(super) fn check_plans(
 }
 
 /// The breaks a test failed under, each by its commit with what failed it: `Some` for a test
-/// whose breaks run, beside it in `results`.
+/// that runs at HEAD, beside it in `results`, until HEAD's run leaves it no breaks to run.
 type Under = Option<Vec<(String, Option<String>)>>;
+
+/// Whether `r` is a web test reverting gave no verdict, which HEAD's run judges: it has no breaks,
+/// as its `Control:` lines are set aside.
+fn judged_at_head(r: &Judged) -> bool {
+    r.outcome == Outcome::Invalid && is_web_test(&r.test.file)
+}
+
+/// The verdict HEAD's run, `at_head`, gives `r`, a web test it judges: UNJUDGED when it passes
+/// there, else it stays INVALID and is told why. One whose title falsify couldn't read passes
+/// when every test of its file does. `unreported` holds why a file's run left no report.
+fn by_head(
+    r: &mut Judged,
+    at_head: &Report,
+    spans: &[Span],
+    unreported: &BTreeMap<String, String>,
+) {
+    let (file, title) = (&r.test.file, &r.test.title);
+    let cases = at_head.cases(file, title, spans);
+    let passed = if *title == unparsed_in(file) {
+        at_head.file_passed(file)
+    } else {
+        cases.as_ref().is_some_and(Cases::passed)
+    };
+    if passed {
+        r.outcome = Outcome::Unjudged;
+        return;
+    }
+    let why = at_head
+        .failure_line(file, title, spans)
+        .or_else(|| {
+            unreported
+                .get(file)
+                .map(|why| format!("no report from {why}"))
+        })
+        .unwrap_or_else(|| {
+            if cases.is_some() {
+                "it was skipped, or didn't finish".to_owned()
+            } else {
+                "the run has no result of it".to_owned()
+            }
+        });
+    r.at_head = Some(why);
+}
 
 /// Whether `r`'s breaks run: it survived and a guard names it, or it is INVALID and a control
 /// names it. A test matched by name (`ByName`) is controlled by a line naming it, and its control
@@ -323,7 +367,8 @@ fn runs_breaks(r: &mut Judged, plans: &[BreakPlan], reached: &Reached) -> bool {
         | Outcome::Guarded
         | Outcome::Ported
         | Outcome::Moved
-        | Outcome::Controlled => return false,
+        | Outcome::Controlled
+        | Outcome::Unjudged => return false,
     };
     let on: Vec<&BreakPlan> = plans
         .iter()
@@ -563,7 +608,8 @@ fn under_break(
             | Outcome::Guarded
             | Outcome::Ported
             | Outcome::Moved
-            | Outcome::Controlled,
+            | Outcome::Controlled
+            | Outcome::Unjudged,
             _,
         ) => {
             format!("it has no pass or fail under the break in {short} (a timeout, or no result)")
@@ -572,12 +618,35 @@ fn under_break(
     r.unheld.get_or_insert(why);
 }
 
+/// Reads HEAD's run, its report and why a file's run left none, for each test it ran: it is the
+/// verdict of a web test, and lets the breaks run of any other test it passes.
+fn settle_at_head(
+    results: &mut [Judged],
+    unders: &mut [Under],
+    (at_head, unreported): (&Report, &BTreeMap<String, String>),
+    reached: &Reached,
+) {
+    for (r, u) in results.iter_mut().zip(unders) {
+        if judged_at_head(r) {
+            by_head(r, at_head, reached.spans(&r.test), unreported);
+            *u = None;
+            continue;
+        }
+        let cases = at_head.cases(&r.test.file, &r.test.title, reached.spans(&r.test));
+        let passed = cases.as_ref().is_some_and(Cases::passed);
+        if u.is_some() && !after_head(r, cases.is_some(), passed) {
+            *u = None;
+        }
+    }
+}
+
 /// Runs the breaks of each test of `results` that `runs_breaks` takes: HEAD must pass it, and each
 /// break of its kind that names it must fail it on an assertion of its own, each break alone on
 /// HEAD, reset in between. Before HEAD's run, the `base`'s binaries are removed from the worktree,
 /// and the binaries those tests reach are built from HEAD's Rust, and a copy of each kept: a break
 /// that changes the Rust of any of them rebuilds them all before its run, and HEAD's copies are
-/// put back after. When one of those tests reads the protocol's shadow, HEAD's is generated too. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told why. The
+/// put back after. When one of those tests reads the protocol's shadow, HEAD's is generated too. A test that holds is GUARDED, or CONTROLLED; one that doesn't is told why.
+/// A web test reverting gave no verdict runs at HEAD alone, which judges it. The
 /// files the runs leave are tagged `guard-head-` and `guard-<n>-` for both kinds.
 pub(super) fn run_breaks(
     runs: &Runs<'_>,
@@ -589,7 +658,7 @@ pub(super) fn run_breaks(
     let (repo, dir) = (runs.repo, runs.dir);
     let mut unders: Vec<Under> = results
         .iter_mut()
-        .map(|r| runs_breaks(r, plans, reached).then(Vec::new))
+        .map(|r| (judged_at_head(r) || runs_breaks(r, plans, reached)).then(Vec::new))
         .collect();
     // The projects each of the tests whose breaks run that `pick` takes runs in, as `vitest list`
     // named them.
@@ -624,16 +693,10 @@ pub(super) fn run_breaks(
         generate_shadow(repo, dir, Whose::Head)?;
     }
     binaries.refuse_outside(results, &mut unders, plans, reached);
-    let (at_head, _) = runs.run_projects(&head_runs, "guard-head-", " at HEAD, for its breaks")?;
+    let (at_head, unreported) = runs.run_projects(&head_runs, "guard-head-", " at HEAD")?;
     // What HEAD's run left in the worktree mustn't be under the first break.
     reset()?;
-    for (r, u) in results.iter_mut().zip(unders.iter_mut()) {
-        let cases = at_head.cases(&r.test.file, &r.test.title, reached.spans(&r.test));
-        let passed = cases.as_ref().is_some_and(Cases::passed);
-        if u.is_some() && !after_head(r, cases.is_some(), passed) {
-            *u = None;
-        }
-    }
+    settle_at_head(results, &mut unders, (&at_head, &unreported), reached);
     for (index, plan) in plans.iter().enumerate() {
         let of_plan = |r: &Judged| r.break_kind == Some(plan.kind) && plan.tests.contains(&r.test);
         let broken_runs = runs_of(results, &unders, &of_plan);
@@ -865,6 +928,79 @@ mod tests {
                 rebuilt_by(&paths(&["packages/a/src/x.ts"]), &built()),
             ],
             [vec![cli.clone()], vec![cli, peer], vec![]]
+        );
+    }
+
+    #[test]
+    fn judges_a_web_test_by_head_s_run_unjudged_only_when_every_case_passes() {
+        const FILE: &str = "apps/web/src/a.test.ts";
+        let ran = |tests: Vec<Assertion>, message: Option<&str>| Report {
+            suites: vec![Suite {
+                name: format!("/w/{FILE}"),
+                message_line: message.map(str::to_owned),
+                tests,
+            }],
+        };
+        let skipped = Assertion {
+            status: "skipped".to_owned(),
+            outcome: Outcome::Invalid,
+            ..case("caps", false, FILE)
+        };
+        let judge = |title: &str, at_head: &Report, unreported: &[(&str, &str)]| {
+            let mut r = Judged::new(TestRef::new(FILE, title), Outcome::Invalid);
+            let unreported = unreported
+                .iter()
+                .map(|(file, why)| ((*file).to_owned(), (*why).to_owned()))
+                .collect();
+            by_head(&mut r, at_head, &[[3, 3]], &unreported);
+            (r.outcome, r.at_head)
+        };
+        let one_fails = ran(
+            vec![case("caps 1", false, FILE), case("caps 2", true, FILE)],
+            None,
+        );
+        let passes = ran(vec![case("caps", false, FILE)], None);
+        let invalid = |why: &str| (Outcome::Invalid, Some(why.to_owned()));
+        let unread = unparsed_in(FILE);
+        assert_eq!(
+            [
+                judge("caps", &passes, &[]),
+                judge("caps", &one_fails, &[]),
+                judge("caps", &ran(vec![skipped], None), &[]),
+                judge("caps", &ran(vec![], Some("Error: boom")), &[]),
+                judge(
+                    "caps",
+                    &Report::default(),
+                    &[(FILE, "the unit run: it hung")]
+                ),
+                judge("caps", &Report::default(), &[]),
+                judge(&unread, &passes, &[]),
+                judge(&unread, &ran(vec![], None), &[]),
+            ],
+            [
+                (Outcome::Unjudged, None),
+                invalid("AssertionError: no"),
+                invalid("it was skipped, or didn't finish"),
+                invalid("Error: boom"),
+                invalid("no report from the unit run: it hung"),
+                invalid("the run has no result of it"),
+                (Outcome::Unjudged, None),
+                invalid("the run has no result of it"),
+            ]
+        );
+    }
+
+    #[test]
+    fn leaves_to_head_s_run_only_a_web_test_reverting_gave_no_verdict() {
+        let of =
+            |file: &str, outcome| judged_at_head(&Judged::new(TestRef::new(file, "t"), outcome));
+        assert_eq!(
+            [
+                of("apps/web/src/a.test.ts", Outcome::Invalid),
+                of("apps/web/src/a.test.ts", Outcome::Survived),
+                of("scripts/a.test.ts", Outcome::Invalid),
+            ],
+            [true, false, false]
         );
     }
 

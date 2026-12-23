@@ -26,8 +26,8 @@ use crate::binaries::{
 };
 use crate::calls::{Reader, Side};
 use crate::changes::{
-    Change, Counterparts, is_rust_input, is_shadow_input, is_test_file, leavable_test_files,
-    parse_name_status, reverts_of,
+    Change, Counterparts, is_rust_input, is_shadow_input, is_test_file, is_web_test,
+    leavable_test_files, parse_name_status, reverts_of,
 };
 use crate::guards::{
     BreakKind, BreakPlan, MAX_REBUILDING_BREAKS, Planned, breaks_of, guard_errors, planned,
@@ -48,7 +48,9 @@ use crate::shard::{Assignment, Shard};
 use crate::spread::MutantShare;
 pub use crate::text::indented_tail;
 use crate::text::printable;
-use crate::verdicts::{ByName, Found, Judged, MovedCase, RenamedCase, strays_error, told};
+use crate::verdicts::{
+    ByName, Found, Judged, MovedCase, RenamedCase, set_aside_note, strays_error, told,
+};
 use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
@@ -820,10 +822,13 @@ fn reached_binaries(
 }
 
 /// Says the branch has no new tests to judge, and the `Guard:` and `Control:` lines that name
-/// none: the code falsify exits with, 1 when there are any.
-fn no_new_tests(base: &str, strays: &[String]) -> u8 {
+/// none, and those of web tests: the code falsify exits with, 1 when any names none.
+fn no_new_tests(base: &str, strays: &[String], set_aside: &[String]) -> u8 {
     let base: String = base.chars().take(12).collect();
     tell(&format!("falsify: no new tests between {base} and HEAD"));
+    if let Some(note) = set_aside_note(set_aside) {
+        tell(&note);
+    }
     match strays_error(strays) {
         None => 0,
         Some(error) => {
@@ -942,13 +947,17 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         && rust.elsewhere.is_empty()
         && rust.deferred.is_empty()
     {
-        return Ok(no_new_tests(&repo.base, &strays));
+        return Ok(no_new_tests(&repo.base, &strays, &planned.set_aside));
     }
     let mut results = Judged::of_rust(&rust);
     let (mut unmoved, mut renamed_passed) = (Vec::new(), Vec::new());
     if to_run.is_empty() {
         // Only Rust tests, judged already.
-    } else if reverts.is_empty() && found.at_base().next().is_none() && !controls_run {
+    } else if reverts.is_empty()
+        && found.at_base().next().is_none()
+        && !controls_run
+        && !found.tests.iter().any(|t| is_web_test(&t.file))
+    {
         results.extend(found.tests.iter().map(|t| Judged {
             by_name: reached.by_name(t),
             ..Judged::new(t.clone(), Outcome::Invalid)
@@ -996,6 +1005,7 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
         unguarded: &unguarded,
         strays: &strays,
         unused: &unused,
+        set_aside: &planned.set_aside,
     });
     for line in &told.out {
         tell(line);
@@ -1053,6 +1063,7 @@ fn rust_share(repo: &Repo<'_>, found: &Targets) -> Result<u8, Unjudged> {
         unguarded: &[],
         strays: &[],
         unused: &[],
+        set_aside: &[],
     });
     for line in &told.out {
         tell(line);
@@ -1188,7 +1199,7 @@ fn in_worktree(
     let in_worktree: Vec<&TestRef> = found
         .tests
         .iter()
-        .filter(|t| !reverts.is_empty() || controlled(t))
+        .filter(|t| !reverts.is_empty() || controlled(t) || is_web_test(&t.file))
         .chain(moved.iter().copied())
         .collect();
     let projects = listed_projects(repo, reader, &dir, &in_worktree, (cap_ms, &env))?;

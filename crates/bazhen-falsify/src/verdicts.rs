@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::changes::is_web_test;
 use crate::controls::{control_line, controlled};
 use crate::guards::BreakKind;
 use crate::new_tests::{IN_FILE, TestRef, unparsed_in};
@@ -73,6 +74,8 @@ pub struct Judged {
     /// The breaks a GUARDED or CONTROLLED test failed under, each by its commit, with what failed
     /// it.
     pub broken_by: Vec<(String, Option<String>)>,
+    /// Why a web test reverting gave no verdict doesn't pass at HEAD.
+    pub at_head: Option<String>,
 }
 
 impl Judged {
@@ -93,6 +96,7 @@ impl Judged {
             break_kind: None,
             unheld: None,
             broken_by: Vec::new(),
+            at_head: None,
         }
     }
 
@@ -163,6 +167,8 @@ pub struct Found<'a> {
     pub strays: &'a [String],
     /// The tests `Control:` lines name that were judged without one (`unused_controls`).
     pub unused: &'a [String],
+    /// The `Control:` lines of web tests, which ask for none.
+    pub set_aside: &'a [String],
 }
 
 /// What falsify prints, on stdout and on stderr, and the code it exits with.
@@ -181,6 +187,84 @@ const STRAYS: &str =
 #[must_use]
 pub fn strays_error(strays: &[String]) -> Option<String> {
     (!strays.is_empty()).then(|| format!("\n{STRAYS}\n{}", indented(strays)))
+}
+
+/// What falsify says of the web tests' `Control:` lines, if there are any.
+#[must_use]
+pub fn set_aside_note(set_aside: &[String]) -> Option<String> {
+    (!set_aside.is_empty()).then(|| {
+        format!(
+            "falsify: web tests need no Control: line, so these were ignored and their breaks \
+             didn't run:\n{}",
+            indented(set_aside)
+        )
+    })
+}
+
+/// Why an UNJUDGED test may pass whatever the code does, if reverting couldn't rule that out: it
+/// ran against the base's source or an unchanged one, and nothing it imports had changed.
+fn may_be_weak(r: &Judged, reverted: bool) -> Option<&'static str> {
+    if r.outcome != Outcome::Unjudged {
+        None
+    } else if r.unrelated {
+        Some("passes without the change, and imports nothing it changed")
+    } else if !reverted {
+        Some("the branch changes no source to revert")
+    } else {
+        None
+    }
+}
+
+/// How many web tests reverting gave no verdict, and those among them that may be weak.
+fn unjudged_lines(found: &Found<'_>) -> Vec<String> {
+    let unjudged: Vec<&Judged> = found
+        .results
+        .iter()
+        .filter(|r| r.outcome == Outcome::Unjudged)
+        .collect();
+    if unjudged.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![format!(
+        "falsify: {} web test{} not judged: reverting the change gave no verdict. Each passes at \
+         HEAD.",
+        unjudged.len(),
+        if unjudged.len() == 1 {
+            " was"
+        } else {
+            "s were"
+        }
+    )];
+    let weak: Vec<String> = unjudged
+        .iter()
+        .filter(|r| may_be_weak(r, found.reverted).is_some())
+        .map(|r| named(&r.test))
+        .collect();
+    if !weak.is_empty() {
+        out.push(format!(
+            "falsify: of those, nothing shows that these can fail. Break the code each names by \
+             hand, and watch it fail:\n{}",
+            indented(&weak)
+        ));
+    }
+    out
+}
+
+/// What falsify says of the web tests reverting gave no verdict that don't pass at HEAD, if any.
+fn web_failures(found: &Found<'_>) -> Option<String> {
+    let lines: Vec<String> = found
+        .results
+        .iter()
+        .filter(|r| r.outcome == Outcome::Invalid && is_web_test(&r.test.file))
+        .map(|r| named(&r.test))
+        .collect();
+    (!lines.is_empty()).then(|| {
+        format!(
+            "\nReverting the change gave these web tests no verdict, and they don't pass at HEAD. \
+             Make each pass there; none needs a Control: line:\n{}",
+            indented(&lines)
+        )
+    })
 }
 
 fn named(t: &TestRef) -> String {
@@ -229,6 +313,8 @@ pub fn told(found: &Found<'_>) -> Told {
             indented(found.unused)
         ));
     }
+    told.out.extend(set_aside_note(found.set_aside));
+    told.out.extend(unjudged_lines(found));
     told.out
         .extend(mutant_lines(found.rust, found.rust_timeout_ms));
     if !found.rust.leaked.is_empty() {
@@ -240,6 +326,11 @@ pub fn told(found: &Found<'_>) -> Told {
         told.code = 1;
         return told;
     }
+    let web_failures = web_failures(found);
+    if web_failures.is_some() {
+        told.code = 1;
+    }
+    told.err.extend(web_failures);
     let survived: Vec<&TestRef> = found
         .results
         .iter()
@@ -300,7 +391,9 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
             _ => String::new(),
         };
         let note = r.note.clone().unwrap_or_else(|| {
-            if let Some(run) = &r.no_report {
+            if let Some(why) = may_be_weak(r, found.reverted) {
+                format!(" ({why})")
+            } else if let Some(run) = &r.no_report {
                 format!(" (no report from {run})")
             } else if r.unrelated {
                 " (passed; unrelated to the source change)".to_owned()
@@ -316,8 +409,10 @@ fn verdict_lines(found: &Found<'_>) -> Vec<String> {
             let kind = r.break_kind.unwrap_or_default().word();
             format!(" (its {kind} doesn't hold: {why})")
         });
+        let at_head = (r.at_head.as_ref())
+            .map_or_else(String::new, |why| format!(" (doesn't pass at HEAD: {why})"));
         out.push(format!(
-            "  {:<8} {}{note}{by_name}{unheld}",
+            "  {:<8} {}{note}{by_name}{unheld}{at_head}",
             r.outcome.word(),
             named(&r.test)
         ));
@@ -469,6 +564,7 @@ fn controls_needed(found: &Found<'_>) -> Vec<String> {
             .results
             .iter()
             .filter(|r| !r.rust && r.by_name.is_some() == by_name && r.outcome == Outcome::Invalid)
+            .filter(|r| !is_web_test(&r.test.file))
             .filter(|r| !by_name || !named_by_controls.contains(&r.test))
             .collect()
     };
@@ -573,6 +669,7 @@ mod tests {
             unguarded: &[],
             strays: &[],
             unused: &[],
+            set_aside: &[],
         }
     }
 
@@ -783,6 +880,101 @@ mod tests {
                 ),
                 1
             )
+        );
+    }
+
+    const WEB: &str = "apps/web/src/a.test.ts";
+
+    #[test]
+    fn passes_unjudged_web_tests_naming_those_nothing_shows_can_fail() {
+        let results = [
+            Judged {
+                failure: Some("Cannot find module './a.ts'".to_owned()),
+                ..Judged::new(t(WEB, "new"), Outcome::Unjudged)
+            },
+            Judged {
+                unrelated: true,
+                ..Judged::new(t(WEB, "passed"), Outcome::Unjudged)
+            },
+        ];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        let set_aside = [format!("Control: {WEB} › gone: x")];
+        let by_reverting = told(&Found {
+            set_aside: &set_aside,
+            ..found(&results, &rust, &renames, "")
+        });
+        assert_eq!(
+            by_reverting,
+            Told {
+                out: vec![
+                    "falsify: new tests run against the source at 0123456789ab".to_owned(),
+                    format!("  UNJUDGED {WEB} › new"),
+                    "           failed: Cannot find module './a.ts'".to_owned(),
+                    format!(
+                        "  UNJUDGED {WEB} › passed (passes without the change, and imports \
+                         nothing it changed)"
+                    ),
+                    format!(
+                        "falsify: web tests need no Control: line, so these were ignored and \
+                         their breaks didn't run:\n  Control: {WEB} › gone: x"
+                    ),
+                    "falsify: 2 web tests were not judged: reverting the change gave no verdict. \
+                     Each passes at HEAD."
+                        .to_owned(),
+                    format!(
+                        "falsify: of those, nothing shows that these can fail. Break the code \
+                         each names by hand, and watch it fail:\n  {WEB} › passed"
+                    ),
+                ],
+                err: vec![],
+                code: 0,
+            }
+        );
+        let unreverted = told(&Found {
+            reverted: false,
+            ..found(&results[..1], &rust, &renames, "")
+        });
+        assert_eq!(
+            (
+                unreverted.out.get(1),
+                unreverted.out.last(),
+                unreverted.code
+            ),
+            (
+                Some(&format!(
+                    "  UNJUDGED {WEB} › new (the branch changes no source to revert)"
+                )),
+                Some(&format!(
+                    "falsify: of those, nothing shows that these can fail. Break the code each \
+                     names by hand, and watch it fail:\n  {WEB} › new"
+                )),
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn fails_a_web_test_that_doesn_t_pass_at_head_asking_no_control_of_it() {
+        let results = [Judged {
+            at_head: Some("expected 1 to be 2".to_owned()),
+            ..Judged::new(t(WEB, "broken"), Outcome::Invalid)
+        }];
+        let rust = Judgement::default();
+        let renames = BTreeMap::new();
+        assert_eq!(
+            told(&found(&results, &rust, &renames, "")),
+            Told {
+                out: vec![
+                    "falsify: new tests run against the source at 0123456789ab".to_owned(),
+                    format!("  INVALID  {WEB} › broken (doesn't pass at HEAD: expected 1 to be 2)"),
+                ],
+                err: vec![format!(
+                    "\nReverting the change gave these web tests no verdict, and they don't pass \
+                     at HEAD. Make each pass there; none needs a Control: line:\n  {WEB} › broken"
+                )],
+                code: 1,
+            }
         );
     }
 

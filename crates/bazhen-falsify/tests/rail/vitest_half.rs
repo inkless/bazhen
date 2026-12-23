@@ -130,7 +130,7 @@ impl Leg {
 
     /// Commits `source` as the base has it, then a change to it with `test`, and runs falsify
     /// against that first commit.
-    fn change_script(
+    pub(crate) fn change_script(
         &mut self,
         source: &str,
         test: (&str, &str),
