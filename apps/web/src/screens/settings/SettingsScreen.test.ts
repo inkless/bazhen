@@ -48,6 +48,20 @@ const font = () => {
   if (input === null) throw new Error("no font field");
   return input;
 };
+/** The terminal keys' field, and its form's button `name`. */
+const keys = () => {
+  const area = document.querySelector("textarea");
+  if (area === null) throw new Error("no field for keys");
+  const button = (name: string) =>
+    [...(area.form?.querySelectorAll("button") ?? [])].find((b) => b.textContent === name);
+  return { area, press: (name: string) => act(() => button(name)?.click()) };
+};
+const typeKeys = (text: string) =>
+  act(() => {
+    Reflect.set(HTMLTextAreaElement.prototype, "value", text, keys().area);
+    keys().area.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
 const type = (text: string) =>
   act(() => {
     // Through the prototype, past React's own tracking of the value, as typing sets it.
@@ -141,6 +155,37 @@ describe("the settings screen", () => {
       ],
       0,
       [],
+    ]);
+  });
+
+  it("saves the terminal keys as typed, lines and all, and forgets them for the default", () => {
+    const { items, store } = open();
+    const text = '{\n  "ctrl+j": "x"\n}';
+    typeKeys(text);
+    const typed = items.size;
+    keys().press("Save");
+    const saved = [items.get("bazhen.keyMap"), [...store.current().settings.keys]];
+    keys().press("Use the default");
+    expect([typed, saved, items.size, keys().area.value]).toEqual([
+      0,
+      [text, [["ctrl+j", "x"]]],
+      0,
+      "",
+    ]);
+  });
+
+  it("names the line or the key of terminal keys it refuses, and not what one sends", () => {
+    const { items } = open();
+    typeKeys('{\n  "ctrl+j": "secret"\n  "ctrl+k": "x"\n}');
+    keys().press("Save");
+    const broken = problems();
+    typeKeys('{"hyper+j": "secret"}');
+    keys().press("Save");
+    expect([broken, problems(), document.activeElement === keys().area, items.size]).toEqual([
+      ["Not saved: not JSON: line 3 needs a comma or a } before what comes next."],
+      ['Not saved: unknown chord "hyper+j".'],
+      true,
+      0,
     ]);
   });
 

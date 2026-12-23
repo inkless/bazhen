@@ -50,7 +50,7 @@
   letter-spacing: var(--typography-body-bold-letter-spacing);
 }
 
-.settings-item input {
+.settings-item :is(input, textarea) {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: var(--size-control);
@@ -60,6 +60,11 @@
   color: var(--color-text);
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.settings-item textarea {
+  padding-block: var(--space-8);
+  resize: vertical;
 }
 
 .settings-item code {

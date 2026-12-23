@@ -61,7 +61,7 @@ describe("a device's settings", () => {
     ]).toEqual([
       "an empty name between its commas",
       '"blue" is not light or dark',
-      "not JSON",
+      "not JSON: line 1 needs a { to start with",
       '"blue" is not light or dark',
       '"yes" is not true or false',
       [["bazhen.fontFamily", "Iosevka"]],
@@ -104,6 +104,12 @@ describe("a device's settings", () => {
       "\"Iosevka Term\", 'Menlo'",
       '{"alt+q": "“"}',
     ]);
+  });
+
+  it("says what is wrong beside its curly quotes, which it would make straight", () => {
+    expect(fakeDevice().store.save("keyMap", "{“ctrl+j”: “x”")).toBe(
+      "not JSON: line 1 needs a comma or a } before what comes next",
+    );
   });
 
   it("applies a change the browser doesn't keep, and says it isn't kept", () => {

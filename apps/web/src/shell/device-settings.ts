@@ -8,7 +8,12 @@ import {
 } from "@bazhen/web-ui/theme.ts";
 import { createContext, use, useSyncExternalStore } from "react";
 import { brief } from "../terminal/keymap.ts";
-import { type DeviceSettings, SETTINGS_KEYS, loadSettings } from "../terminal/settings.ts";
+import {
+  type DeviceSettings,
+  SETTINGS_KEYS,
+  loadSettings,
+  whyUnusable,
+} from "../terminal/settings.ts";
 
 /** Each setting a device keeps for itself, and the key it is stored under. */
 export const STORED_AS = { theme: THEME_KEY, ...SETTINGS_KEYS } as const;
@@ -60,9 +65,7 @@ const oneOf = (values: readonly string[], text: string) =>
 function whyNot(name: SettingName, text: string): string | null {
   if (name === "theme") return text === "system" ? null : oneOf(["light", "dark"], text);
   if (name === "optionIsMeta") return oneOf(["true", "false"], text);
-  const key = STORED_AS[name];
-  const { problems } = loadSettings({ read: (asked) => (asked === key ? text : null) });
-  return problems[0]?.slice(`${key}: `.length) ?? null;
+  return whyUnusable(name, text);
 }
 
 /** `text` with the curly quotes a phone may type made straight. */
@@ -136,15 +139,10 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
   return {
     current: () => state,
     save(name, text) {
-      const why = whyNot(name, text);
-      if (why === null) {
-        put(name, text);
-        return null;
-      }
-      const straight = straightened(text);
-      if (whyNot(name, straight) !== null) return why;
-      put(name, straight);
-      return null;
+      const used = whyNot(name, text) === null ? text : straightened(text);
+      const why = whyNot(name, used);
+      if (why === null) put(name, used);
+      return why;
     },
     forget: (name) => put(name, null),
     watch(wake) {

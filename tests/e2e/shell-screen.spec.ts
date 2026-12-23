@@ -10,6 +10,7 @@ import {
   onAlternateScreen,
   screen,
   terminalCursor,
+  terminalFontFamily,
   terminalGrid,
   test,
   viewportTop,
@@ -125,6 +126,29 @@ test("sends Esc and the letter for Option+letter on a Mac that asked for it", as
   const since = program.mark();
   await page.keyboard.press("Alt+KeyB");
   await expect.poll(() => program.received(since)).toBe(hex("\x1bb"));
+});
+
+test("takes keys and a font saved in another tab's Settings, in a terminal already open", async ({
+  page,
+  context,
+}) => {
+  const program = await probe(page);
+  const settings = await context.newPage();
+  await settings.goto(`${appPage()}/settings`);
+  for (const [label, text] of [
+    ["Terminal keys", '{"ctrl+enter": "from Settings"}'],
+    ["Terminal font", "serif"],
+  ] as const) {
+    const form = settings.locator("form").filter({ has: settings.getByLabel(label) });
+    await form.getByLabel(label).fill(text);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form.getByRole("status")).toHaveText("Applied.");
+  }
+  await page.bringToFront();
+  await expect.poll(() => terminalFontFamily(page)).toMatch(/^serif, "JetBrainsMono NFM", /);
+  const since = program.mark();
+  await page.keyboard.press("Control+Enter");
+  await expect.poll(() => program.received(since)).toBe(hex("from Settings"));
 });
 
 test("starts a new shell in the terminal theme the device chose, whatever the page's", async ({

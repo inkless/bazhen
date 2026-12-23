@@ -23,5 +23,11 @@ export const Defaults = () => <Over />;
 
 /** Values stored by hand that can't be used. */
 export const Unusable = () => (
-  <Over stored={{ "bazhen.terminalTheme": "auto", "bazhen.fontFamily": "Iosevka,,Menlo" }} />
+  <Over
+    stored={{
+      "bazhen.terminalTheme": "auto",
+      "bazhen.fontFamily": "Iosevka,,Menlo",
+      "bazhen.keyMap": '{\n  "ctrl+j": "one"\n  "ctrl+k": "two"\n}',
+    }}
+  />
 );
