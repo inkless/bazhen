@@ -1,4 +1,4 @@
-//! Events are kept 30 days, projections for good: old events are retired when the daemon starts
+//! Events are kept a year, projections for good: old events are retired when the daemon starts
 //! and hourly after, a batch per writer job so writes aren't held behind a long first pass.
 
 use std::future::Future;
@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::writer::Writer;
 
-const KEPT: SignedDuration = SignedDuration::from_hours(30 * 24);
+const KEPT: SignedDuration = SignedDuration::from_hours(365 * 24);
 const EVERY: Duration = Duration::from_hours(1);
 const BATCH: NonZeroU32 = NonZeroU32::new(1000).unwrap();
 
@@ -27,7 +27,7 @@ pub(crate) async fn every_hour<F: Future<Output = ()>>(
     }
 }
 
-/// Retires every event older than 30 days at `now`, a batch at a time, stopping between batches
+/// Retires every event older than a year at `now`, a batch at a time, stopping between batches
 /// once `stop` is cancelled so the store can close under it.
 pub(crate) async fn prune(writer: &Writer, now: Timestamp, stop: &CancellationToken) {
     let cutoff = now - KEPT;
@@ -81,7 +81,7 @@ mod tests {
         assert_eq!(runs.load(Ordering::Relaxed), 2);
     }
 
-    /// A store with `old` events older than 30 days, then one young, each from a visit no
+    /// A store with `old` events older than a year, then one young, each from a visit no
     /// projection points at.
     fn aged(dir: &TempDir, old: u32) -> (writer::Writer, writer::Thread) {
         let path = dir.path().join("bazhen.db");
@@ -91,9 +91,10 @@ mod tests {
             "INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
              VALUES ((SELECT id FROM host), ?, 'attachment.ended', 'attachment', 'att_1', 'system',
                '{\"reason\":\"client_closed\"}')";
+        let year = SignedDuration::from_hours(365 * 24);
         let long_ago = format!(
             "{:.3}",
-            Timestamp::now() - KEPT - SignedDuration::from_secs(60)
+            Timestamp::now() - year - SignedDuration::from_secs(60)
         );
         for _ in 0..old {
             db.execute(insert, [&long_ago]).unwrap();
@@ -115,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn retires_every_event_past_30_days_across_batches_and_none_younger() {
+    fn retires_every_event_past_365_days_across_batches_and_none_younger() {
         let dir = TempDir::new("retire");
         let (writer, thread) = aged(&dir, 2 * BATCH.get() + 1);
         let runtime = runtime();
