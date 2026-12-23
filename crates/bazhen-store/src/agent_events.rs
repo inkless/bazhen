@@ -393,7 +393,7 @@ fn launched(
         tx.execute(
             "INSERT INTO agent_name_counters (base, last) VALUES (?, ?)
              ON CONFLICT (base) DO UPDATE SET last = max(last, excluded.last)",
-            (name_base(&payload.project), int(ordinal)?),
+            (counted_base(payload, ordinal), int(ordinal)?),
         )?;
     }
     let Some(terminal) = terminal else {
@@ -414,6 +414,16 @@ fn launched(
         ),
     )?;
     created_on(tx, terminal, payload.runtime.as_deref())
+}
+
+/// What the launch's number counts under: the start of the default name it recorded, whatever that
+/// came from, or of its project's where it recorded no name.
+fn counted_base(launched: &AgentLaunched, ordinal: u64) -> String {
+    launched
+        .name
+        .as_deref()
+        .and_then(|name| name.strip_suffix(&format!("-{ordinal}")))
+        .map_or_else(|| name_base(&launched.project), str::to_owned)
 }
 
 fn relaunch_requested(

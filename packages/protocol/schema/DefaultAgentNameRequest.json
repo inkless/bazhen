@@ -7,8 +7,24 @@
       "type": "string"
     },
     "project": {
-      "minLength": 1,
-      "type": "string"
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "properties": {
+            "none": {
+              "const": true,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "none"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "required": [

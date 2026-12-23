@@ -182,7 +182,8 @@ const PAGE: u32 = 500;
 enum Opened {
     /// A notice, by its summary, which carries nothing a device chose.
     Notice(String),
-    /// An item for the human, by the project of the agent it is for and the line for its kind.
+    /// An item for the human, by the project of the agent it is for, if it is in one, and the
+    /// line for its kind.
     Item {
         project: Option<String>,
         says: &'static str,
@@ -199,7 +200,11 @@ fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> 
         "attention.opened" => {
             let item = serde_json::from_str::<AttentionOpened>(&event.payload).ok()?;
             Some(Opened::Item {
-                project: reads.agent_project(item.agent_id.as_str()).ok().flatten(),
+                project: reads
+                    .agent_project(item.agent_id.as_str())
+                    .ok()
+                    .flatten()
+                    .filter(|project| !project.is_empty()),
                 says: says(item.kind.as_ref()),
             })
         }

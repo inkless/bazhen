@@ -10,7 +10,7 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, PermissionMode,
 };
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{LabelWord, ModelName, Role, name_base};
+use bazhen_protocol::names::{LabelWord, ModelName, Role, default_name_base};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -390,15 +390,15 @@ impl Reads<'_> {
         )
     }
 
-    /// The default name a new agent in `project` takes, and its number: the first after the last
-    /// one given under its base that no agent not ended holds. Read and recorded in one
-    /// transaction, by the launch that records it.
+    /// The default name a new agent takes in `project`, or in `cwd` where that is empty, and its
+    /// number: the first after the last one given under its base that no agent not ended holds.
+    /// Read and recorded in one transaction, by the launch that records it.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn next_default_name(self, project: &str) -> rusqlite::Result<(String, u64)> {
-        let base = name_base(project);
+    pub fn next_default_name(self, project: &str, cwd: &str) -> rusqlite::Result<(String, u64)> {
+        let base = default_name_base(project, cwd);
         let last: Option<i64> =
             self.first("SELECT last FROM agent_name_counters WHERE base = ?", &base)?;
         let mut ordinal = last.map_or(0, |last| u64::try_from(last).unwrap_or(0));
@@ -1556,8 +1556,11 @@ mod tests {
         named(&store, "agent_02", "P-2", "running");
         assert_eq!(
             [
-                store.reads().next_default_name("p").unwrap(),
-                store.reads().next_default_name("other project").unwrap(),
+                store.reads().next_default_name("p", "/w").unwrap(),
+                store
+                    .reads()
+                    .next_default_name("other project", "/w")
+                    .unwrap(),
             ],
             [("p-3".to_owned(), 3), ("other-project-1".to_owned(), 1)]
         );

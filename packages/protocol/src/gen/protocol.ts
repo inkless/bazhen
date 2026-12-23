@@ -123,9 +123,6 @@ export type ConfigFile = z.infer<typeof ConfigFile>;
 export const DaemonHolderStats = z.object({ engineBytes: z.number().int().min(0).max(9007199254740991), engineResets: z.number().int().min(0).max(9007199254740991).optional(), historyLines: z.number().int().min(0).max(9007199254740991), ringBytes: z.number().int().min(0).max(9007199254740991), rss: z.number().int().min(0).max(9007199254740991).nullable() });
 export type DaemonHolderStats = z.infer<typeof DaemonHolderStats>;
 
-export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: z.string().min(1).optional() });
-export type DefaultAgentNameRequest = z.infer<typeof DefaultAgentNameRequest>;
-
 export const DefaultAgentNameResponse = z.object({ name: z.string(), project: z.string() });
 export type DefaultAgentNameResponse = z.infer<typeof DefaultAgentNameResponse>;
 
@@ -299,6 +296,9 @@ export type MessageSender = z.infer<typeof MessageSender>;
 
 export const ModelName = z.string().regex(new RegExp("^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$"), { message: "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit" });
 export type ModelName = z.infer<typeof ModelName>;
+
+export const NameOrNone = z.union([z.string().min(1), z.object({ none: z.literal(true) })]);
+export type NameOrNone = z.infer<typeof NameOrNone>;
 
 export const NeedSource = z.enum(["attention", "notice"]);
 export type NeedSource = z.infer<typeof NeedSource>;
@@ -618,6 +618,9 @@ export type Containment = z.infer<typeof Containment>;
 export const CreateTaskResponse = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), eventIds: z.array(EventId), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
 
+export const DefaultAgentNameRequest = z.object({ cwd: z.string().min(1), project: NameOrNone.optional() });
+export type DefaultAgentNameRequest = z.infer<typeof DefaultAgentNameRequest>;
+
 export const Device = z.object({ expiresAt: Timestamp, id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), lastSeenAt: Timestamp, name: z.string(), pairedAt: Timestamp });
 export type Device = z.infer<typeof Device>;
 
@@ -720,7 +723,7 @@ export type KeysResponse = z.infer<typeof KeysResponse>;
 export const Launch = z.object({ cwd: z.string().min(1).optional(), harness: HarnessId, name: AgentName.optional() });
 export type Launch = z.infer<typeof Launch>;
 
-export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: z.string().min(1).optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
+export const LaunchAgentRequest = z.object({ compactWindowTokens: CompactWindowTokens.optional(), cwd: z.string().min(1), harness: HarnessId, idempotencyKey: IdempotencyKey, model: ModelName.optional(), name: AgentName.optional(), permissionMode: PermissionMode.optional(), project: NameOrNone.optional(), role: Role.optional(), session: PastSessionId.optional(), theme: TuiTheme.optional() }).refine(checks.permissionModeFitsHarness, checks.permissionModeFitsHarness.message);
 export type LaunchAgentRequest = z.infer<typeof LaunchAgentRequest>;
 
 export const LaunchAgentResponse = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId), terminalId: z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable() });

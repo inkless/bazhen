@@ -22,6 +22,7 @@ use crate::mail::{
     MESSAGE_WAIT_MAX_MESSAGES, MESSAGE_WAIT_MAX_MS, ReplyAttentionRequest, ResendAttentionRequest,
     SendMessageRequest, WaitMessagesRequest,
 };
+use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -516,11 +517,15 @@ impl EdgeCheck for CloseAgentRequest {
     }
 }
 
+fn empty_name(asked: Option<&NameOrNone>) -> bool {
+    matches!(asked, Some(NameOrNone::Name(name)) if name.is_empty())
+}
+
 impl EdgeCheck for LaunchAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         holds(!self.cwd.is_empty(), "cwd is a path")?;
-        holds(self.project.as_deref() != Some(""), "project is a name")?;
+        holds(!empty_name(self.project.as_ref()), "project is a name")?;
         holds(
             self.compact_window_tokens
                 .is_none_or(|tokens| COMPACT_WINDOW_TOKENS.contains(&tokens)),
@@ -538,7 +543,7 @@ impl EdgeCheck for LaunchAgentRequest {
 impl EdgeCheck for DefaultAgentNameRequest {
     fn checked(self) -> Result<Self, Refused> {
         holds(!self.cwd.is_empty(), "cwd is a path")?;
-        holds(self.project.as_deref() != Some(""), "project is a name")?;
+        holds(!empty_name(self.project.as_ref()), "project is a name")?;
         Ok(self)
     }
 }
@@ -1291,6 +1296,7 @@ mod tests {
                 launch(json!({ "compactWindowTokens": 300_000.0 })),
                 launch(json!({ "compactWindowTokens": 99_999 })),
                 launch(json!({ "compactWindowTokens": 10_000_001 })),
+                launch(json!({ "project": { "none": true } })),
                 launch(json!({ "project": "" })),
                 launch(json!({ "cwd": "" })),
                 launch(json!({ "idempotencyKey": "" })),
@@ -1304,6 +1310,7 @@ mod tests {
                 None,
                 window.clone(),
                 window,
+                None,
                 Some("project is a name".to_owned()),
                 Some("cwd is a path".to_owned()),
                 Some(KEY_RULE.to_owned()),
@@ -1330,6 +1337,7 @@ mod tests {
         let asked = [
             json!({ "cwd": "~/r" }),
             json!({ "cwd": "/r", "project": "p" }),
+            json!({ "cwd": "/r", "project": { "none": true } }),
             json!({ "cwd": "" }),
             json!({ "cwd": "/r", "project": "" }),
         ];
@@ -1354,15 +1362,30 @@ mod tests {
             [
                 None,
                 None,
+                None,
                 Some("cwd is a path".to_owned()),
                 Some("project is a name".to_owned()),
             ]
         );
-        assert!(refused::<DefaultAgentNameRequest>(
-            &json!({ "cwd": "/r", "project": null })
-        ));
         assert!(refused::<DefaultAgentNameRequest>(&json!({})));
         assert!(refused::<DefaultAgentNameRequest>(&json!({ "cwd": 1 })));
+    }
+
+    #[test]
+    fn a_launch_in_no_project_is_asked_for_outright_and_never_by_a_null() {
+        for project in [
+            json!(null),
+            json!({}),
+            json!([true]),
+            json!({ "none": false }),
+            json!({ "none": null }),
+        ] {
+            let mut asked = json!({ "cwd": "/r", "project": project });
+            assert!(refused::<DefaultAgentNameRequest>(&asked), "{project}");
+            asked["idempotencyKey"] = json!(KEY);
+            asked["harness"] = json!("codex");
+            assert!(refused::<LaunchAgentRequest>(&asked), "{project}");
+        }
     }
 
     #[test]

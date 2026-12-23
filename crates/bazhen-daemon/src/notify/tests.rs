@@ -178,8 +178,9 @@ fn shows_on_after_one_fails_saying_so_once() {
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 const NULLED: &str = "agent_01900000000070008000000000000002";
+const IN_NONE: &str = "agent_01900000000070008000000000000004";
 
-/// A store with an agent in project `proj`, and one whose project holds a NUL.
+/// A store with an agent in project `proj`, one whose project holds a NUL, and one in none.
 fn store(dir: &TempDir) -> (Writer, crate::writer::Thread) {
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
@@ -190,7 +191,7 @@ fn store(dir: &TempDir) -> (Writer, crate::writer::Thread) {
                SELECT id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
              INSERT INTO environments (id, kind, created_event_id) VALUES ('env_local', 'local', 1);",
         )?;
-        for (id, project) in [(AGENT, "proj"), (NULLED, "pr\0oj")] {
+        for (id, project) in [(AGENT, "proj"), (NULLED, "pr\0oj"), (IN_NONE, "")] {
             w.connection().execute(
                 "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
                    created_event_id, updated_event_id)
@@ -337,6 +338,28 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
         !all.contains("TOKEN") && !all.contains("secret") && !all.contains("before"),
         "{all}"
     );
+}
+
+#[test]
+fn opens_an_item_of_an_agent_in_no_project_with_none_to_title_it() {
+    let dir = TempDir::new("notify-in-none");
+    let (store, thread) = store(&dir);
+    for agent in [AGENT, IN_NONE] {
+        opens(&store, "attention.opened", item(agent, "approval", "x"));
+    }
+    let (_, read) = runtime()
+        .block_on(page(store.reader().unwrap(), 1))
+        .unwrap();
+    thread.finish();
+    let titles: Vec<_> = read
+        .unwrap()
+        .into_iter()
+        .map(|(_, opened)| match opened {
+            Some(Opened::Item { project, .. }) => project,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(titles, [Some("proj".to_owned()), None]);
 }
 
 #[test]

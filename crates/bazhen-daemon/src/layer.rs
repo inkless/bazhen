@@ -29,7 +29,9 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
-pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, PastSessionId, Role};
+pub use bazhen_protocol::names::{
+    AgentName, LabelWord, ModelName, NameOrNone, PastSessionId, Role,
+};
 pub use bazhen_protocol::shells::TuiTheme;
 pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
@@ -506,9 +508,9 @@ pub struct Launch {
     pub idempotency_key: String,
     pub harness: HarnessId,
     pub cwd: String,
-    /// The project it is in, its directory's name when none.
-    pub project: Option<String>,
-    /// Its name, the project's next default name when none.
+    /// The project it is in: its directory's name when not said.
+    pub project: Option<NameOrNone>,
+    /// Its name, the next default name of its project, or of its directory in none, when none.
     pub name: Option<AgentName>,
     pub theme: Option<TuiTheme>,
     pub compact_window_tokens: Option<u32>,

@@ -1,0 +1,22 @@
+{
+  "$id": "NameOrNone",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "minLength": 1,
+      "type": "string"
+    },
+    {
+      "properties": {
+        "none": {
+          "const": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "none"
+      ],
+      "type": "object"
+    }
+  ]
+}

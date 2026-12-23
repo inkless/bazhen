@@ -48,5 +48,45 @@
       "cwd": "~/w",
       "project": "bazhen"
     }
+  },
+  {
+    "name": "no project",
+    "wire": {
+      "cwd": "~/w",
+      "project": {
+        "none": true
+      }
+    },
+    "parsed": {
+      "cwd": "~/w",
+      "project": {
+        "none": true
+      }
+    }
+  },
+  {
+    "name": "no project, with a field no version defines in each of its objects",
+    "wire": {
+      "cwd": "~/w",
+      "project": {
+        "none": true,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "cwd": "~/w",
+      "project": {
+        "none": true
+      }
+    }
   }
 ]
