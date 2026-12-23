@@ -1,7 +1,13 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import type { FocusEvent } from "react";
 import { useHost } from "../../host/hooks.ts";
 import { useToast } from "../../shell/toasts.tsx";
 import "./attach.css";
+
+/** Selects all of what the keyboard reached. A mouse's focus is left to select what it drags over. */
+const selectForKeyboard = ({ currentTarget }: FocusEvent) => {
+  if (currentTarget.matches(":focus-visible")) getSelection()?.selectAllChildren(currentTarget);
+};
 
 /**
  * The command that opens a terminal in the person's own terminal window, and its Copy. A page with
@@ -28,7 +34,7 @@ export function AttachCommand({ command }: { command: string }) {
         aria-readonly="true"
         aria-label="Attach command"
         tabIndex={0}
-        onFocus={(event) => getSelection()?.selectAllChildren(event.currentTarget)}
+        onFocus={selectForKeyboard}
       >
         {command}
       </code>
