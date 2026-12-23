@@ -26,6 +26,10 @@ const STEPS: [Migration; 5] = [
 
 const FAILS: Migration = migration("2026-01-09-fails", "SELECT * FROM nowhere;");
 
+fn ran_by(path: &Path) -> Result<BTreeSet<String>, OpenError> {
+    held_by(path).map(|(_, ran)| ran)
+}
+
 fn made(path: &Path) -> Vec<PathBuf> {
     Copies::of(path).unwrap().made().unwrap()
 }
@@ -38,12 +42,25 @@ fn names_of(steps: usize) -> BTreeSet<String> {
     STEPS[..steps].iter().map(|m| m.name.to_owned()).collect()
 }
 
-/// How many migrations each copy of the database at `path` had run, newest first.
-fn steps_run(path: &Path) -> Vec<usize> {
+/// What each copy of the database at `path` held, newest first: how many migrations it had run,
+/// and its words.
+fn held(path: &Path) -> Vec<(usize, Vec<String>)> {
     made(path)
         .iter()
-        .map(|copy| ran_by(copy).unwrap().len())
+        .map(|copy| (ran_by(copy).unwrap().len(), words(copy)))
         .collect()
+}
+
+fn write_word(path: &Path, word: &str) {
+    Connection::open(path)
+        .unwrap()
+        .execute("INSERT INTO a VALUES (?1)", [word])
+        .unwrap();
+}
+
+/// `words`, as [`held`] gives them.
+fn all(words: &[&str]) -> Vec<String> {
+    words.iter().map(|&word| word.to_owned()).collect()
 }
 
 fn words(path: &Path) -> Vec<String> {
@@ -152,9 +169,17 @@ fn keeps_the_last_three_copies_and_every_file_that_only_looks_like_one() {
     let folder = dir.db("a-before-upgrade-20200101T000000002Z.db");
     std::fs::create_dir(&folder).unwrap();
     for steps in 2..=5 {
+        write_word(&path, &format!("on {}", steps - 1));
         upgrade(&path, steps);
     }
-    assert_eq!(steps_run(&path), [4, 3, 2]);
+    assert_eq!(
+        held(&path),
+        [
+            (4, all(&["first", "on 1", "on 2", "on 3", "on 4"])),
+            (3, all(&["first", "on 1", "on 2", "on 3"])),
+            (2, all(&["first", "on 1", "on 2"])),
+        ]
+    );
     assert!(others.iter().all(|other| other.exists()));
     assert!(link.is_symlink() && folder.is_dir());
 }
@@ -163,17 +188,99 @@ fn keeps_the_last_three_copies_and_every_file_that_only_looks_like_one() {
 fn removes_no_older_copy_when_a_migration_fails_and_leaves_one_however_often_it_does() {
     let dir = TempDir::new("copy-failing");
     let path = dir.db("a.db");
-    for steps in 1..=4 {
+    upgrade(&path, 1);
+    for steps in 2..=4 {
+        write_word(&path, &format!("on {}", steps - 1));
         upgrade(&path, steps);
     }
     let failing = [STEPS[0], STEPS[1], STEPS[2], STEPS[3], FAILS];
-    let kept: Vec<_> = (0..4)
-        .map(|_| {
-            assert!(Store::open_with(&path, &failing).is_err());
-            steps_run(&path)
-        })
+    for word in ["once", "then again"] {
+        write_word(&path, word);
+        let failed = Store::open_with(&path, &failing);
+        assert!(
+            matches!(&failed, Err(OpenError::NotUpgraded { copy, .. }) if *copy == made(&path)[0]),
+            "{failed:?}"
+        );
+    }
+    assert_eq!(
+        held(&path),
+        [
+            (
+                4,
+                all(&["first", "on 1", "on 2", "on 3", "once", "then again"])
+            ),
+            (3, all(&["first", "on 1", "on 2", "on 3"])),
+            (2, all(&["first", "on 1", "on 2"])),
+            (1, all(&["first", "on 1"])),
+        ]
+    );
+}
+
+#[test]
+fn keeps_and_goes_back_to_this_hosts_copy_when_another_hosts_ran_the_same_migrations() {
+    const NEWER: Migration = migration(
+        "2999-01-01-newer",
+        "CREATE TABLE newer (id INTEGER) STRICT;",
+    );
+    let dir = TempDir::new("copy-hosts");
+    let path = dir.db("a.db");
+    let newer: Vec<_> = MIGRATIONS.iter().copied().chain([NEWER]).collect();
+    let upgraded = || {
+        let host = Store::open(&path).unwrap().host_id().cloned();
+        drop(Store::open_with(&path, &newer).unwrap());
+        host.map(|id| id.as_str().to_owned())
+    };
+    let ours = upgraded();
+    let copy = made(&path);
+    // The database aside, and a build started before the copy was put in its place.
+    std::fs::rename(&path, dir.db("aside.db")).unwrap();
+    let empty = upgraded();
+    let hosts: Vec<_> = made(&path)
+        .iter()
+        .map(|copy| held_by(copy).unwrap().0)
         .collect();
-    assert_eq!(kept, vec![vec![4, 3, 2, 1]; 4]);
+    assert_eq!(hosts, [empty, ours]);
+    std::fs::rename(dir.db("aside.db"), &path).unwrap();
+    assert_eq!(copy_to_go_back_to(&path, &[]).as_ref(), copy.first());
+}
+
+#[test]
+fn makes_the_copy_where_the_folder_cant_be_flushed() {
+    let dir = TempDir::new("copy-unflushed");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    let copy = dir.db("copy.db");
+    let written = write(
+        &Connection::open(&path).unwrap(),
+        &dir.db("partial"),
+        &copy,
+        &dir.db("no-such-folder"),
+    );
+    assert_eq!((written, words(&copy)), (Ok(()), all(&["first"])));
+}
+
+#[test]
+fn follows_no_link_at_the_partial_copys_name() {
+    let dir = TempDir::new("copy-link");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    let theirs = dir.db("theirs");
+    std::fs::write(&theirs, "theirs").unwrap();
+    let partial = dir.db("a-before-upgrade.partial");
+    symlink(&theirs, &partial).unwrap();
+    let refused = Store::open_with(&path, &STEPS[..2]);
+    assert!(
+        matches!(&refused, Err(OpenError::NotCopied { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(
+        (
+            std::fs::read_to_string(&theirs).unwrap(),
+            partial.is_symlink(),
+            made(&path)
+        ),
+        ("theirs".to_owned(), true, vec![])
+    );
 }
 
 #[test]

@@ -88,8 +88,9 @@ fn ours(path: &Path) -> std::io::Result<bool> {
 
 /// Copies the database `db` has open at `path`, which has run `ran`: one consistent snapshot,
 /// what its write-ahead log holds included, flushed to disk before it has a copy's name. It takes
-/// the place of older copies that had run the same migrations, so starts that fail over and over
-/// leave one.
+/// the place of older copies of the same host's database that had run the same migrations, so
+/// starts that fail over and over leave one. Another host's stays: a person going back may have
+/// started a build on an empty folder first, and its database must not cost them their own.
 ///
 /// # Errors
 ///
@@ -116,9 +117,12 @@ pub(crate) fn make(
     write(db, &partial, &copy, copies.folder)
         .map_err(|reason| failed(format!("{}: {reason}", copy.display())))?;
     tracing::info!("bazhen: copied the database");
-    for old in older {
-        if ran_by(&old).is_ok_and(|by| by == *ran) {
-            remove(&old);
+    // Unread, no older copy is known to be this host's, so all stay.
+    if let Ok(host) = crate::host_of(db) {
+        for old in older {
+            if held_by(&old).is_ok_and(|held| held == (host.clone(), ran.clone())) {
+                remove(&old);
+            }
         }
     }
     Ok(copy)
@@ -146,9 +150,14 @@ fn write(db: &Connection, partial: &Path, copy: &Path, folder: &Path) -> Result<
         let _ = std::fs::remove_file(partial);
     }
     written?;
-    File::open(folder)
-        .and_then(|folder| folder.sync_all())
-        .map_err(|err| err.to_string())
+    // The copy stands either way, and some filesystems can't sync a directory.
+    if let Err(err) = File::open(folder).and_then(|folder| folder.sync_all()) {
+        tracing::warn!(
+            "bazhen: {} can't be flushed to disk, so a power cut soon may lose the copy: {err}",
+            folder.display()
+        );
+    }
+    Ok(())
 }
 
 fn fill(db: &Connection, file: &File, partial: &Path) -> Result<(), String> {
@@ -190,21 +199,25 @@ fn remove(old: &Path) {
     }
 }
 
-/// The migrations the copy at `path` had run, read without writing to it.
-fn ran_by(path: &Path) -> Result<BTreeSet<String>, OpenError> {
-    crate::ran(&Connection::open_with_flags(
+/// The host id the database at `path` holds and the migrations it has run, read without writing.
+fn held_by(path: &Path) -> Result<(Option<String>, BTreeSet<String>), OpenError> {
+    let db = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?)
+    )?;
+    Ok((crate::host_of(&db)?, crate::ran(&db)?))
 }
 
-/// The newest copy of the database at `path` that this build, with `layers`, can open: what to go
-/// back to when it refuses the database as a newer build's. None when there is no such copy; one
-/// that can't be read is passed over.
+/// The newest copy of the database at `path`, the same host's, that this build, with `layers`,
+/// can open: what to go back to when it refuses the database as a newer build's. None when there
+/// is no such copy; one that can't be read is passed over.
 pub fn copy_to_go_back_to(path: &Path, layers: &[Segment]) -> Option<PathBuf> {
     let copies = Copies::of(path).ok()?;
+    let (host, _) = held_by(path).ok()?;
     copies.made().ok()?.into_iter().find(|copy| {
-        ran_by(copy).is_ok_and(|ran| crate::unknown(&ran, MIGRATIONS, layers).is_empty())
+        held_by(copy).is_ok_and(|(by, ran)| {
+            by == host && crate::unknown(&ran, MIGRATIONS, layers).is_empty()
+        })
     })
 }
 

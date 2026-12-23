@@ -110,6 +110,10 @@ pub enum OpenError {
     /// Migrations would change the database, and it couldn't be copied first, so none ran.
     #[error("the database at {} can't be copied: {reason}", path.display())]
     NotCopied { path: PathBuf, reason: String },
+    /// The database was copied to `copy`, then a migration, or what opening it does after them,
+    /// failed. The migrations that ran before that stay.
+    #[error("the database can't be upgraded: {why}")]
+    NotUpgraded { copy: PathBuf, why: Box<OpenError> },
     /// The database's host id isn't one, so whatever wrote it wasn't a Bazhen daemon.
     #[error("database's host id isn't one: {0:?}")]
     HostId(String),
@@ -206,10 +210,37 @@ impl Store {
             referenced: String::new(),
             kinds: Arc::new(Kinds::new(layers)),
         };
-        store.migrate(path, core)?;
-        store.host = store.ensure_host()?;
-        store.referenced = events::referenced_events(&store.db)?;
+        let done = ran(&store.db)?;
+        let unknown = unknown(&done, core, layers);
+        if !unknown.is_empty() {
+            return Err(OpenError::SchemaTooNew(unknown));
+        }
+        let upgrades = !done.is_empty()
+            && core
+                .iter()
+                .chain(layers.iter().flat_map(|layer| layer.migrations))
+                .any(|m| !done.contains(m.name));
+        if upgrades {
+            let copy = copies::make(&store.db, path, &done)?;
+            store
+                .ready(core, &done)
+                .map_err(|why| OpenError::NotUpgraded {
+                    copy: copy.clone(),
+                    why: Box::new(why),
+                })?;
+            copies::keep_newest(path, &copy);
+        } else {
+            store.ready(core, &done)?;
+        }
         Ok(store)
+    }
+
+    /// Runs the migrations not in `done`, then reads what the store keeps in memory.
+    fn ready(&mut self, core: &[Migration], done: &BTreeSet<String>) -> Result<(), OpenError> {
+        self.migrate(core, done)?;
+        self.host = self.ensure_host()?;
+        self.referenced = events::referenced_events(&self.db)?;
+        Ok(())
     }
 
     /// Reads of the database on this connection.
@@ -374,12 +405,7 @@ impl Store {
         })
     }
 
-    fn migrate(&mut self, path: &Path, core: &[Migration]) -> Result<(), OpenError> {
-        let done = ran(&self.db)?;
-        let unknown = unknown(&done, core, &self.layers);
-        if !unknown.is_empty() {
-            return Err(OpenError::SchemaTooNew(unknown));
-        }
+    fn migrate(&mut self, core: &[Migration], done: &BTreeSet<String>) -> Result<(), OpenError> {
         // The core's, its schema ungated, then each layer's, gated to what the layer owns.
         let segments: Vec<(&[Migration], RunsAs)> = std::iter::once((core, None))
             .chain(
@@ -388,16 +414,6 @@ impl Store {
                     .map(|s| (s.migrations, Some((s.name, s.owns)))),
             )
             .collect();
-        let upgrades = !done.is_empty()
-            && segments
-                .iter()
-                .flat_map(|(migrations, _)| *migrations)
-                .any(|m| !done.contains(m.name));
-        let copy = if upgrades {
-            Some(copies::make(&self.db, path, &done)?)
-        } else {
-            None
-        };
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -405,7 +421,7 @@ impl Store {
         tx.commit()?;
         self.missed = segments
             .iter()
-            .flat_map(|(migrations, _)| hole_fills(migrations, &done))
+            .flat_map(|(migrations, _)| hole_fills(migrations, done))
             .collect();
         let pending = segments.iter().flat_map(|(migrations, owns)| {
             migrations
@@ -437,29 +453,14 @@ impl Store {
             )?;
             tx.commit()?;
         }
-        if let Some(copy) = copy {
-            copies::keep_newest(path, &copy);
-        }
         Ok(())
     }
 
     fn ensure_host(&self) -> Result<Option<HostId>, OpenError> {
-        let has_table = self
-            .db
-            .query_row(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host'",
-                (),
-                |_| Ok(()),
-            )
-            .optional()?;
-        if has_table.is_none() {
+        if !has_table(&self.db, "host")? {
             return Ok(None);
         }
-        let existing: Option<String> = self
-            .db
-            .query_row("SELECT id FROM host LIMIT 1", (), |row| row.get(0))
-            .optional()?;
-        if let Some(id) = existing {
+        if let Some(id) = host_of(&self.db)? {
             return HostId::parse(&id).map(Some).ok_or(OpenError::HostId(id));
         }
         let id = HostId::mint(now_ms(), urandom()?);
@@ -523,18 +524,29 @@ fn applied(db: &Connection) -> Result<BTreeSet<String>, rusqlite::Error> {
         .collect()
 }
 
+fn has_table(db: &Connection, name: &str) -> Result<bool, rusqlite::Error> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+        [name],
+        |row| row.get(0),
+    )
+}
+
+/// The host id a database holds, as it is written there; none before one is minted.
+fn host_of(db: &Connection) -> Result<Option<String>, rusqlite::Error> {
+    if !has_table(db, "host")? {
+        return Ok(None);
+    }
+    db.query_row("SELECT id FROM host LIMIT 1", (), |row| row.get(0))
+        .optional()
+}
+
 /// The migrations a database has run, by name, whichever runner ran them: read without writing.
 fn ran(db: &Connection) -> Result<BTreeSet<String>, OpenError> {
-    let named = db
-        .query_row(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'migrations'",
-            (),
-            |_| Ok(()),
-        )
-        .optional()?;
-    let mut ran = match named {
-        Some(()) => applied(db)?,
-        None => BTreeSet::new(),
+    let mut ran = if has_table(db, "migrations")? {
+        applied(db)?
+    } else {
+        BTreeSet::new()
     };
     ran.extend(numbered(db)?.iter().map(|&name| name.to_owned()));
     Ok(ran)

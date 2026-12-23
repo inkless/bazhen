@@ -279,6 +279,13 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
              makes first: {reason}. The database is unchanged: fix that, as by freeing disk \
              space, and start again, or start the build you ran before"
         ),
+        OpenError::NotUpgraded { copy, why } => format!(
+            "bazhen won't start: upgrading {db} failed: {why}. What it upgraded before that \
+             stays, so to run the build you ran before, go back to the copy made first: {}, and \
+             start that build. If it refuses that copy too, an earlier failed start had upgraded \
+             part of the database: use the next older copy. {REVOKE_AGAIN}",
+            put_back(path, copy)
+        ),
         OpenError::SchemaTooNew(unknown) => {
             let newer = format!(
                 "bazhen won't start: a newer build upgraded {db}, which this one can't open \
@@ -289,16 +296,27 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
                 None => format!("{newer}: no copy this build can open is beside the database"),
                 Some(copy) => format!(
                     "{newer}, or go back to the copy made before that upgrade, losing \
-                     everything since: move {db}, {db}-wal and {db}-shm, those that exist, to \
-                     another folder, copy {} to {db}, and start this build again. Then revoke \
-                     again each device you revoked since the copy was made: until you do, it can \
-                     get back in",
-                    copy.display()
+                     everything since: {}, and start this build again. {REVOKE_AGAIN}",
+                    put_back(path, &copy)
                 ),
             }
         }
         other => other.to_string(),
     }
+}
+
+/// What a database put back from a copy doesn't know, and must be told.
+const REVOKE_AGAIN: &str = "Then revoke again each device you revoked since the copy was made: \
+                            until you do, it can get back in";
+
+/// How to put `copy` in the place of the database at `path`.
+fn put_back(path: &Path, copy: &Path) -> String {
+    let db = path.display();
+    format!(
+        "move {db}, {db}-wal and {db}-shm, those that exist, to another folder, and copy {} to \
+         {db}",
+        copy.display()
+    )
 }
 
 /// `EPERM` or `EACCES`, as Node names the code.
@@ -2921,6 +2939,34 @@ mod tests {
             said.contains("bazhen-before-upgrade.partial")
                 && said.contains("File exists")
                 && said.contains("The database is unchanged"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn says_how_to_go_back_when_the_second_of_two_migrations_fails() {
+        const FAILS: bazhen_store::Migration = bazhen_store::Migration {
+            name: "2999-01-02-fails",
+            sql: "SELECT * FROM nowhere;",
+            run: None,
+        };
+        let home = TempDir::new("half-upgraded");
+        let (startup, db) = ran_before(&home);
+        let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
+        let newer: Vec<_> = bazhen_store::MIGRATIONS
+            .iter()
+            .copied()
+            .chain([NEWER, FAILS])
+            .collect();
+        let err = Store::open_segments(&db, &newer, &segments).unwrap_err();
+        let copy = bazhen_store::copy_to_go_back_to(&db, &segments).unwrap();
+        let said = unopened(&err, &db, &segments);
+        assert!(
+            said.contains("no such table: nowhere")
+                && said.contains(&format!("copy {} to {}", copy.display(), db.display()))
+                && said.contains("start that build")
+                && said.contains("revoke again each device")
+                && !said.contains('\n'),
             "{said}"
         );
     }

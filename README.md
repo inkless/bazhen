@@ -380,11 +380,17 @@ an older build then refuses to open it. So before an upgrade changes anything, t
 database beside it, to `bazhen-before-upgrade-<UTC time>.db`, readable by you alone. If it can't, as
 on a full disk, it upgrades nothing and refuses to start, saying why; what runs in your terminals
 runs on. It keeps the last three copies, and removes older ones only once an upgrade is done.
-Copies the same migrations had run on count as one, the newest. A start that upgrades nothing
-makes no copy.
+Copies of one database that the same migrations had run on count as one, the newest. A start that
+upgrades nothing makes no copy.
 
-Going back loses everything Bazhen recorded since the copy. Before you do, close the terminals
-you opened since, while the newer build still lists them. Then:
+Each copy is about as big as the database, so three take three times its size: after a year of
+heavy use, a database of 12 GB and 36 GB of copies. A copy also keeps what has since been erased from the database, so delete the copies
+too if something must be gone. A big database takes a while to copy: `bazhen start` stops waiting
+after two minutes, but the daemon runs on, and `bazhen status` says when it answers.
+
+Going back loses everything Bazhen recorded since the copy. Before you do, while the newer build
+still runs, close the terminals you opened since, and note the pids `bazhen doctor` prints for any
+you leave: the older build may be unable to say them. Then:
 
 1. Stop the daemon: `bazhen stop`.
 2. Move `bazhen.db`, and `bazhen.db-wal` and `bazhen.db-shm` if they exist, to another folder.
@@ -397,9 +403,9 @@ Then, as it knows nothing of what came after the copy:
 
 - **Revoke again each device you revoked since** (`bazhen devices revoke <id>`). Until you do, it
   can get back in.
-- **A terminal opened since runs on, unseen, until you end it.** `bazhen doctor` lists every
-  terminal's holder, by the terminal's id and the holder's pid. End one you know is left over with
-  `kill <pid>`, which hangs it up as closing a terminal's window does;
+- **A terminal opened since runs on, unseen, until you end it.** Its holder is the pid you noted.
+  Check that it is still a `bazhen-holder` (`ps -p <pid> -o args`), then end it with `kill <pid>`,
+  which hangs the terminal up as closing its window does;
   [docs/holder.md](docs/holder.md) says what can outlive that.
 - Reload each Bazhen page left open.
 
