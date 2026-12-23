@@ -216,22 +216,29 @@ describe("createClient's pairing", () => {
 });
 
 describe("createClient's build check", () => {
-  it("tells the listeners when the daemon speaks another protocol, at start and on each reconnect", async () => {
-    let protocol = PAGE;
-    const fake = fakePage(() => healthOf(protocol));
+  it("tells whether the daemon speaks another protocol at start and on each reconnect, and nothing when its health can't be read", async () => {
+    let health = healthOf(PAGE);
+    const fake = fakePage(() => health);
     const client = createClient(fake.env);
-    let told = 0;
-    client.onAnotherBuild(() => told++);
+    const told: boolean[] = [];
+    client.onAnotherBuild((another) => told.push(another));
     client.start();
     fake.last().events.open();
     await settle();
-    expect(told).toBe(0);
-    protocol = "another";
-    fake.last().events.close(AWAY);
-    fake.advance(FIRST_RETRY_MS);
-    fake.last().events.open();
-    await settle();
-    expect([told, fake.requests.filter((r) => r.path === "/v1/health").length]).toEqual([1, 2]);
+    const seen = [[...told]];
+    for (const next of [
+      healthOf("another"),
+      new Response("starting", { status: 503 }),
+      healthOf(PAGE),
+    ]) {
+      health = next;
+      fake.last().events.close(AWAY);
+      fake.advance(FIRST_RETRY_MS);
+      fake.last().events.open();
+      await settle();
+      seen.push([...told]);
+    }
+    expect(seen).toEqual([[false], [false, true], [false, true], [false, true, false]]);
   });
 });
 

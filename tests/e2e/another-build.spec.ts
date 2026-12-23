@@ -5,8 +5,8 @@ import { answerPatched } from "./support/state-route.ts";
 
 // A page left open while the daemon is upgraded under it, and one whose browser blocks site data.
 
-const UPDATED = "Bazhen was updated. Reload to use the new version.";
-const updated = (page: Page) => page.getByText(UPDATED);
+const MISMATCH = "This page and Bazhen are different builds.";
+const mismatch = (page: Page) => page.getByText(MISMATCH);
 
 test.afterEach(({ page }) => closeOpenedShells(page));
 
@@ -42,7 +42,7 @@ async function passSockets(page: Page, refusal: (url: string) => string | null =
 test("a page asks to be reloaded when the daemon is another build's", async ({ page }) => {
   await answerHealth(page, () => true);
   await page.goto(appPage("/needs-you"));
-  await expect(updated(page)).toBeVisible();
+  await expect(mismatch(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
 });
 
@@ -52,10 +52,10 @@ test("a page asks to be reloaded once the daemon restarts as another build", asy
   const sockets = await passSockets(page);
   await page.goto(appPage("/needs-you"));
   await expect.poll(() => sockets.length).toBeGreaterThan(0);
-  await expect(updated(page)).toHaveCount(0);
+  await expect(mismatch(page)).toHaveCount(0);
   upgraded = true;
   await Promise.all(sockets.map((ws) => ws.close()));
-  await expect(updated(page)).toBeVisible();
+  await expect(mismatch(page)).toBeVisible();
 });
 
 test("a page asks to be reloaded when the restarted daemon refuses its terminal's view", async ({
@@ -68,10 +68,10 @@ test("a page asks to be reloaded when the restarted daemon refuses its terminal'
     upgraded && url.includes("/v1/terminals/") ? refusal : null,
   );
   await shell(page);
-  await expect(updated(page)).toHaveCount(0);
+  await expect(mismatch(page)).toHaveCount(0);
   upgraded = true;
   await Promise.all(sockets.map((ws) => ws.close()));
-  await expect(updated(page)).toBeVisible();
+  await expect(mismatch(page)).toBeVisible();
 });
 
 test("a shell opens and is typed in, in the system's theme, when the browser blocks site data", async ({

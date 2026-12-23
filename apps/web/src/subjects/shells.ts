@@ -12,6 +12,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
 import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
+import { ANOTHER_BUILD_STEPS } from "./connection.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 import { inTheme } from "./start-theme.ts";
 
@@ -58,7 +59,7 @@ const oneReader = rowReader(ONE, ShellRow);
 
 const UNREADABLE = {
   code: null,
-  message: "This page can't read this shell; Bazhen may be another build. Reload the page.",
+  message: `This page can't read this shell; Bazhen may be another build. ${ANOTHER_BUILD_STEPS}`,
   retryable: false,
 };
 

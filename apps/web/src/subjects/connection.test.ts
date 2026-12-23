@@ -31,7 +31,7 @@ describe("useConnection", () => {
     const seen = [page.textContent];
     act(() => fake.down());
     seen.push(page.textContent);
-    act(() => fake.anotherBuild());
+    act(() => fake.anotherBuild(true));
     seen.push(page.textContent);
     expect(seen).toEqual(["up", "down", "down +build"]);
   });

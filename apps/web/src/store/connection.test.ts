@@ -83,11 +83,20 @@ describe("createConnection", () => {
   it("keeps word of another build through every change of the socket", () => {
     expect(
       steps(
-        (f) => f.anotherBuild(),
+        (f) => f.anotherBuild(true),
         (f) => f.down(),
         (f) => f.up(),
       ),
     ).toEqual([at("up"), at("up", true), at("down", true), at("up", true)]);
+  });
+
+  it("drops word of another build once the daemon is this page's build again", () => {
+    expect(
+      steps(
+        (f) => f.anotherBuild(true),
+        (f) => f.anotherBuild(false),
+      ),
+    ).toEqual([at("up"), at("up", true), at("up")]);
   });
 
   it("wakes its watchers once a change, keeps its object until one, and stops when disposed", () => {

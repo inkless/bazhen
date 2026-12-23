@@ -392,7 +392,9 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${appPage()}/agents/a`);
     // By its class: what F6 reaches, and by what name, is the test's to say.
-    await expect(page.locator(".toasts .toast")).toContainText("Bazhen was updated.");
+    await expect(page.locator(".toasts .toast")).toContainText(
+      "This page and Bazhen are different builds.",
+    );
     await page
       .getByRole("navigation", { name: "Rail" })
       .getByRole("link", { name: /Needs you/ })

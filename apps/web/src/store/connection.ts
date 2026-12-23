@@ -7,8 +7,7 @@ import type { Client } from "../client/client.ts";
  * last said; `unpaired` once the daemon refuses this browser, until a socket opens again, or it
  * pairs, which is `connecting` once more. `stillRefused`: it is unpaired though its last code was
  * taken, as when it kept no cookie, so another code won't help by itself. `anotherBuild`: the
- * daemon speaks another protocol than this page, as after an upgrade, which only a reload mends,
- * so it stays.
+ * daemon speaks another protocol than this page, as its health last answered.
  */
 export interface Connection {
   readonly link: "connecting" | "unreached" | "up" | "down" | "unpaired";
@@ -66,7 +65,7 @@ export function createConnection(client: Client): ConnectionStore {
       codeTaken = true;
       if (state.link === "unpaired") set({ link: "connecting", stillRefused: false });
     }),
-    client.onAnotherBuild(() => set({ anotherBuild: true })),
+    client.onAnotherBuild((anotherBuild) => set({ anotherBuild })),
   ];
   return {
     current: () => state,

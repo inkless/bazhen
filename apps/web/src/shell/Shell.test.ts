@@ -1130,7 +1130,7 @@ describe("the shell's word of the daemon", () => {
     // The page's element for its overlays, where the toasts' region mounts, as index.html has it.
     document.body.appendChild(document.createElement("div")).id = "overlays";
     const { fake } = openShell("/tasks");
-    act(() => fake.anotherBuild());
+    act(() => fake.anotherBuild(true));
     const reload = [...document.querySelectorAll<HTMLElement>("#overlays .toast button")].find(
       (button) => said(button) === "Reload",
     );
