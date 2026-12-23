@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
+import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
@@ -14,11 +15,14 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-/** The screen over a fake client and host; `open` is the first view it asked for. */
+/** The screen over a fake client and host; `sub` is the nth subscription it opened of its needs. */
 function screen(answer?: (path: string) => unknown) {
   const page = mount(answer);
   page.render(createElement(NeedsYouScreen, { now: Date.parse("2026-12-20T10:05:00Z") }));
-  const sub = (n: number) => page.fake.opened(n).sub;
+  const opens = (view: string) =>
+    page.fake.sent.flatMap((s) => (s.type === "open" && s.view === view ? [s.sub] : []));
+  const sub = (n: number) => opens("needs_you")[n - 1] ?? -1;
+  const tasks = () => opens("work.assignments")[0] ?? -1;
   const text = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent?.trim());
   const press = async (label: string, within: ParentNode = page.element) => {
@@ -34,7 +38,7 @@ function screen(answer?: (path: string) => unknown) {
     if (found === null) throw new Error(`no row ${id}`);
     return found;
   };
-  return { ...page, sub, text, press, row };
+  return { ...page, sub, tasks, text, press, row };
 }
 
 /** The label of the button pending in `row`, if one is. */
@@ -84,9 +88,9 @@ function closedIn(within: ParentNode, id: string) {
 const keysOf = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
   sent.flatMap((s) => (s.type === "act" ? [s.key] : []));
 
-/** The args of each view opened. */
+/** The args its needs were opened with, each time. */
 const opensOf = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
-  sent.flatMap((s) => (s.type === "open" ? [s.args] : []));
+  sent.flatMap((s) => (s.type === "open" && s.view === "needs_you" ? [s.args] : []));
 
 /** The actions posted, as path and body. */
 const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
@@ -250,6 +254,17 @@ describe("NeedsYouScreen", () => {
     expect(posted(fake.sent)).toEqual([["/v1/attention/a/answer", { decision: "allow" }]]);
   });
 
+  it("answers no row from the first whose task just changed, as its name may wrap and move them", async () => {
+    const { fake, sub, tasks, row } = screen();
+    const rows = [2, 1, 3].map((n) =>
+      needRow(`of-${n}`, { agentId: wireId("agent", n), actions: ["allow"] }),
+    );
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+    for (const { id } of rows) await point(buttonIn(row(id), "Allow"));
+    expect(posted(fake.sent)).toEqual([["/v1/attention/of-2/answer", { decision: "allow" }]]);
+  });
+
   it("opens no reply on a row that just moved", async () => {
     const { fake, sub, row } = screen();
     const rows = ["a", "b"].map((id) => needRow(id, { actions: ["reply"] }));
@@ -362,6 +377,51 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("names the task of a row's agent after it, once known, and the next as the agent's changes", () => {
+    const { fake, sub, tasks, text } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("a")])));
+    const where = [text(".need-where")];
+    for (const title of ["Merge the log", "Tag the release"]) {
+      act(() => fake.view(tasks(), tasksBody({ 1: title })));
+      where.push(text(".need-where"));
+    }
+    expect(where).toEqual([
+      ["web \u00b7 api"],
+      ["web \u00b7 api \u00b7 Merge the log"],
+      ["web \u00b7 api \u00b7 Tag the release"],
+    ]);
+  });
+
+  it("names no task on a row of no agent, or of an agent that holds none or several", () => {
+    const { fake, sub, tasks, text } = screen();
+    const rows = [
+      needRow("one"),
+      needRow("none", { agentId: wireId("agent", 2) }),
+      needRow("several", { agentId: wireId("agent", 3) }),
+      needRow("notice", { ...NOTICE, device: DEVICE }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const assignments = [
+      { agent: 1, title: "Merge" },
+      { agent: 3, title: "Ship" },
+      { agent: 3, title: "Tag" },
+    ].map(({ agent, title }, n) => ({
+      id: wireId("asgn", n),
+      agentId: wireId("agent", agent),
+      taskId: wireId("task", n),
+      title,
+      role: "worker",
+    }));
+    const fields = { openTasks: 3, assignmentCount: 3 };
+    act(() => fake.view(tasks(), { fields, lists: { assignments } }));
+    expect(text(".need-where")).toEqual([
+      "web \u00b7 api \u00b7 Merge",
+      "web \u00b7 api",
+      "web \u00b7 api",
+      "http://bazhen.local:7900 from 192.168.1.20",
+    ]);
+  });
+
   it("counts the open rows in its head, and counts again as one goes", () => {
     const { fake, text, sub } = screen();
     act(() => fake.view(sub(1), needsBody([needRow("a"), needRow("b")])));
@@ -429,7 +489,7 @@ describe("NeedsYouScreen", () => {
   it("says why it can't show what needs you when the view fails", () => {
     const { fake, text, sub } = screen();
     act(() =>
-      fake.tell({ type: "gone", sub: sub(1), gen: fake.opened(1).gen, reason: "too_large" }),
+      fake.tell({ type: "gone", sub: sub(1), gen: fake.opened(sub(1)).gen, reason: "too_large" }),
     );
     expect(text(".error-state-message")).toHaveLength(1);
   });
@@ -645,7 +705,7 @@ describe("NeedsYouScreen", () => {
   it("asks for closed rows only when shown them, then 20 more at a time", async () => {
     const { fake, sub, press, text } = screen();
     act(() => fake.view(sub(1), needsBody([], [], 45)));
-    const before = fake.sent.filter((s) => s.type === "open").length;
+    const before = opensOf(fake.sent).length;
     await press("Show closed");
     const closed = Array.from({ length: 20 }, (_, i) =>
       needRow(`c${i}`, { closedAt: "2026-12-20T10:01:00Z", closeText: "answered here" }),

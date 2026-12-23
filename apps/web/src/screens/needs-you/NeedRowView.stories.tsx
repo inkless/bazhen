@@ -37,19 +37,21 @@ const QUESTION = needRow("question", {
   summary: "Which branch should I rebase onto, main or release/2.4?",
 });
 
-/** Rows as the screen lists them, each answering its actions as `answer` says. */
+/** Rows as the screen lists them, each answering its actions as `answer` says, its task by its id. */
 function Rows({
   rows,
+  tasks = {},
   answer = answered,
 }: {
   rows: NeedRow[];
+  tasks?: Readonly<Record<string, string>>;
   answer?: (path: string) => unknown;
 }) {
   return (
     <FakeApp answer={answer}>
       <ul className="needs-list">
         {rows.map((row) => (
-          <NeedRowView key={row.id} row={row} now={NOW} early={still} />
+          <NeedRowView key={row.id} row={row} task={tasks[row.id]} now={NOW} early={still} />
         ))}
       </ul>
     </FakeApp>
@@ -111,6 +113,14 @@ export const LongProject = () => (
         summary: "Edit a file",
       }),
     ]}
+  />
+);
+
+/** An agent's task after its name, and one with a title at its bound, with nowhere to break. */
+export const Tasks = () => (
+  <Rows
+    rows={[ALLOW_OR_DENY, QUESTION]}
+    tasks={{ [ALLOW_OR_DENY.id]: "Merge the log", [QUESTION.id]: "x".repeat(200) }}
   />
 );
 

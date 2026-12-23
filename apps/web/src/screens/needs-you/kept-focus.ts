@@ -15,9 +15,18 @@ export const SETTLE_MS = 500;
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
 
+/** A row as drawn: which it is, and the title of its agent's task, which may take it more lines. */
+interface Drawn {
+  readonly id: string;
+  readonly task: string | undefined;
+}
+
 /** The rows of `now` that may be where another was: all from the first place it differs. */
-function movedRows(before: readonly string[], now: readonly string[]) {
-  const first = now.findIndex((id, at) => before[at] !== id);
+function movedRows(before: readonly Drawn[], now: readonly Drawn[]) {
+  const first = now.findIndex(({ id, task }, at) => {
+    const was = before[at];
+    return was?.id !== id || was.task !== task;
+  });
   return first < 0 ? [] : now.slice(first);
 }
 
@@ -25,12 +34,12 @@ function movedRows(before: readonly string[], now: readonly string[]) {
 function refocus(
   screen: HTMLElement,
   left: string,
-  before: readonly string[],
-  now: readonly string[],
+  before: readonly Drawn[],
+  now: readonly Drawn[],
 ) {
-  const at = before.indexOf(left);
-  const stays = (id: string) => now.includes(id);
-  const next = before.slice(at + 1).find(stays) ?? before.slice(0, at).findLast(stays);
+  const at = before.findIndex(({ id }) => id === left);
+  const stays = ({ id }: Drawn) => now.some((row) => row.id === id);
+  const next = (before.slice(at + 1).find(stays) ?? before.slice(0, at).findLast(stays))?.id;
   const rows = [...screen.querySelectorAll<HTMLElement>("[data-need]")];
   (rows.find((row) => idOf(row) === next) ?? scrollPaneIn(screen))?.focus();
 }
@@ -38,20 +47,26 @@ function refocus(
 /**
  * Keeps focus on the screen as the row holding it leaves `open`: it goes to the row that followed,
  * else to the one before, else to the scroll pane. Focus that has gone elsewhere is left there.
- * `screen` goes on the screen's element. `open` is undefined until the list has loaded.
+ * `screen` goes on the screen's element. `open` is undefined until the list has loaded; `titles`
+ * has the title of each agent's task, by the agent's id.
  *
  * A key of `acting` pressed twice could so act on a row the person hasn't read, if the first press
  * closed the row before it. So the row given focus gets none of them until `SETTLE_MS` have passed
  * since it was, or since the last one it didn't get, or until another key is pressed.
  *
  * A second click could likewise land on a row that has just moved under the pointer, as the list
- * changed or its pane scrolled with it. `early` says whether a click or tap on row `id` comes
- * within `SETTLE_MS` of that, or of the last one it said so of. The two waits restart apart.
+ * or a task's title changed, or its pane scrolled with it. `early` says whether a click or tap on
+ * row `id` comes within `SETTLE_MS` of that, or of the last one it said so of. The two waits
+ * restart apart.
  */
-export function useKeptFocus(open: readonly NeedRow[] | undefined, acting: ReadonlySet<string>) {
+export function useKeptFocus(
+  open: readonly NeedRow[] | undefined,
+  titles: ReadonlyMap<string, string>,
+  acting: ReadonlySet<string>,
+) {
   const screen = useRef<HTMLElement>(null);
   const held = useRef<string>(undefined);
-  const drawn = useRef<readonly string[]>(undefined);
+  const drawn = useRef<readonly Drawn[]>(undefined);
   const settling = useRef<number>(undefined);
   const moved = useRef<ReadonlySet<string>>(new Set());
   const movedAt = useRef(-Infinity);
@@ -61,11 +76,14 @@ export function useKeptFocus(open: readonly NeedRow[] | undefined, acting: Reado
   useLayoutEffect(() => {
     if (open === undefined || screen.current === null) return;
     const before = drawn.current;
-    const now = open.map(({ id }) => id);
+    const now = open.map(({ id, agentId }) => ({
+      id,
+      task: agentId === null ? undefined : titles.get(agentId),
+    }));
     drawn.current = now;
     if (before === undefined) return;
     const left = held.current;
-    if (left !== undefined && !now.includes(left)) {
+    if (left !== undefined && !now.some(({ id }) => id === left)) {
       held.current = undefined;
       if (document.activeElement === document.body) {
         refocus(screen.current, left, before, now);
@@ -74,15 +92,16 @@ export function useKeptFocus(open: readonly NeedRow[] | undefined, acting: Reado
     }
     // Read after focus has moved, which may itself scroll the pane.
     const top = scrollPaneIn(screen.current)?.scrollTop ?? 0;
-    const changed = before.length !== now.length || before.some((id, at) => now[at] !== id);
-    const rowsMoved = changed && top !== scrolled.current ? now : movedRows(before, now);
+    const differ = movedRows(before, now);
+    const changed = before.length !== now.length || differ.length > 0;
+    const rowsMoved = changed && top !== scrolled.current ? now : differ;
     scrolled.current = top;
     if (rowsMoved.length === 0) return;
     const at = performance.now();
     const waiting = at - movedAt.current < SETTLE_MS;
-    moved.current = new Set([...(waiting ? moved.current : []), ...rowsMoved]);
+    moved.current = new Set([...(waiting ? moved.current : []), ...rowsMoved.map(({ id }) => id)]);
     movedAt.current = at;
-  }, [open]);
+  }, [open, titles]);
 
   const early = useCallback((id: string) => {
     const at = performance.now();

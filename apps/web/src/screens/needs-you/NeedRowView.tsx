@@ -183,10 +183,13 @@ function Note({ row }: { row: NeedRow }) {
  */
 export const NeedRowView = memo(function NeedRowView({
   row,
+  task,
   now,
   early,
 }: {
   row: NeedRow;
+  /** The title of the task its agent holds, where that is known to be one. */
+  task: string | undefined;
   now: number;
   early: (id: string) => boolean;
 }) {
@@ -212,6 +215,7 @@ export const NeedRowView = memo(function NeedRowView({
   const where = [
     row.project,
     row.agentShortLabel,
+    task ?? null,
     row.device === null ? null : pairedFrom(row.device),
   ]
     .filter((part) => part !== null)
