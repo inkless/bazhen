@@ -48,32 +48,51 @@ function press(key: string) {
   return document.activeElement?.textContent;
 }
 
-const ROW = "[data-task]";
 const TITLE = ".task-row-title";
 const NOTE = ".task-section > p";
 
 describe("TaskBoard", () => {
-  it("links a held task to its agent, named by the task, the agent and its state, and no other", () => {
-    const { element } = board(two);
+  it("links a held task to its agent, by the task, the agent and its state, then to the task", () => {
+    const { element } = board({ ...two, tasks: taskLists({ held: two.tasks.held }) });
     const links = [...element.querySelectorAll("a")].map((a) => [
       a.getAttribute("href"),
       a.getAttribute("aria-label"),
+      a.textContent,
     ]);
     expect(links).toEqual([
-      ["/agents/fern-1", "Task fern, fern-1, needs you"],
-      ["/agents/lark-1", "Task lark, lark-1, working"],
+      ["/agents/fern-1", "Task fern, fern-1, needs you", "Task fern"],
+      ["/tasks/fern", "Open task Task fern", "Open task"],
+      ["/agents/lark-1", "Task lark, lark-1, working", "Task lark"],
+      ["/tasks/lark", "Open task Task lark", "Open task"],
     ]);
-    expect(element.querySelectorAll(ROW)).toHaveLength(4);
   });
 
-  it("moves by J and K among the tasks that open an agent, and no other", () => {
+  it("links a task no listed agent holds to the task itself", () => {
+    const { element } = board({
+      tasks: taskLists({
+        held: [heldTask("gone", ["ended"])],
+        available: [availableTask("free")],
+        finished: [finishedTask("over")],
+      }),
+      agents: [],
+    });
+    expect([...element.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/tasks/gone",
+      "/tasks/free",
+      "/tasks/over",
+    ]);
+  });
+
+  it("moves by J and K among every task, once each", () => {
     const { element } = board(two);
     element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
-    expect(["j", "j", "j", "k"].map(press)).toEqual([
+    expect(["j", "j", "j", "j", "j", "k"].map(press)).toEqual([
       "Task fern",
       "Task lark",
+      "Task free",
+      "Task over",
       "Task fern",
-      "Task lark",
+      "Task over",
     ]);
   });
 

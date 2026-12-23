@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
+import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskAgent } from "./tasks.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let unmount = () => {};
+afterEach(() => unmount());
+
+const LARK = taskAgent(wireId("agent", 1), { name: "lark-1", needsYou: true });
+
+function page(
+  task: TaskPageProps["task"],
+  { agents }: Pick<TaskPageProps, "agents"> = { agents: [LARK] },
+) {
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  act(() => root.render(createElement(TaskPage, { task, agents, now: NOW })));
+  unmount = () => {
+    act(() => root.unmount());
+    element.remove();
+  };
+  const texts = (selector: string) =>
+    [...element.querySelectorAll(selector)].map((e) => e.textContent ?? "");
+  /** The section headed `title`: each line said in it, and where its links go, by name. */
+  const section = (title: string) => {
+    const found = [...element.querySelectorAll(".task-section")].find(
+      (e) => e.querySelector("h2")?.textContent === title,
+    );
+    const links = [...(found?.querySelectorAll("a") ?? [])];
+    return {
+      says: [...(found?.querySelectorAll("p") ?? [])].map((e) => e.textContent),
+      links: links.map((a) => [
+        a.getAttribute("aria-label") ?? a.textContent,
+        a.getAttribute("href"),
+      ]),
+    };
+  };
+  return { element, texts, section };
+}
+
+const agentPath = (n: number) => `/agents/${wireId("agent", n)}`;
+const taskPath = (n: number) => `/tasks/${wireId("task", n)}`;
+
+describe("TaskPage", () => {
+  it("shows a brief as it was written, its markup as text", () => {
+    const brief = "First.\n\n<b>Then</b> **this**.";
+    const { section, element } = page(readTask({ card: { brief } }));
+    expect(section("Brief").says).toEqual([brief]);
+    expect(element.querySelector("b")).toBeNull();
+  });
+
+  it("says where a brief, a finish note or a listed note is cut", () => {
+    const { texts } = page(
+      readTask({
+        card: { state: "done", briefCut: true, note: "Merged.", noteCut: true },
+        notes: [noteRow(1, { textCut: true }), noteRow(2)],
+      }),
+    );
+    expect(texts(".task-cut")).toEqual([
+      "Cut here: the brief is longer than this page can show.",
+      "Cut here: the note is longer than this page can show.",
+      "Cut here: the note is longer than this page can show.",
+    ]);
+  });
+
+  it("says whose it is, what it is part of, and when it was made and finished", () => {
+    const { texts, element } = page(
+      readTask({
+        card: {
+          state: "done",
+          ownerAgentId: LARK.id,
+          parentTaskId: wireId("task", 9),
+          finishedAt: ago(0),
+        },
+      }),
+    );
+    expect(texts(".task-facts li")).toEqual([
+      "Owned by lark-1",
+      "Part of its parent task",
+      "Made 2h ago",
+      "Finished just now",
+    ]);
+    expect(element.querySelector(`.task-facts a[href="${taskPath(9)}"]`)).not.toBeNull();
+  });
+
+  it("links to each agent on it, by its name, role and state, and to one the fleet doesn't list", () => {
+    const { section } = page(readTask({ holders: [holderRow(1), holderRow(2, "reviewer")] }));
+    expect(section("On it").links).toEqual([
+      ["lark-1, worker, needs you", agentPath(1)],
+      ["An agent that isn't listed, reviewer", agentPath(2)],
+    ]);
+  });
+
+  it("doesn't say an agent isn't listed while the fleet can't be read", () => {
+    const { section } = page(readTask({ holders: [holderRow(1)] }), {});
+    expect(section("On it").links).toEqual([["An agent, worker", agentPath(1)]]);
+  });
+
+  it("says who was on it before, why each left, and how many more there were", () => {
+    const { section } = page(
+      readTask({ past: [pastRow(1, "completed"), pastRow(2, null)], pastCount: 5 }),
+    );
+    expect(section("On it").says).toEqual([
+      "No one is on it.",
+      "Before: lark-1 (worker, finished its part), an agent that isn't listed (worker) and 3 more",
+    ]);
+  });
+
+  it("lists its subtasks with their states, each a link, and no section where it has none", () => {
+    const subtasks = [subtaskRow(2), subtaskRow(3, { state: "cancelled" })];
+    expect(page(readTask({ subtasks })).section("Subtasks").links).toEqual([
+      ["Task 2, open", taskPath(2)],
+      ["Task 3, cancelled", taskPath(3)],
+    ]);
+    unmount();
+    expect(page(readTask()).texts("h2")).toEqual(["Brief", "On it", "Notes"]);
+  });
+
+  it("says who wrote each note, in what role, which hands it over, and how long ago", () => {
+    const { texts } = page(
+      readTask({
+        notes: [
+          noteRow(1, { agentId: LARK.id, role: "worker", handoff: true, text: "Over\nto you." }),
+          noteRow(2),
+        ],
+      }),
+    );
+    expect([texts(".task-note-head"), texts(".task-note .task-text")]).toEqual([
+      ["lark-1workerHandoff1m", "You2m"],
+      ["Over\nto you.", "Note 2"],
+    ]);
+  });
+
+  it("says how many a list cut short is of", () => {
+    const { section } = page(
+      readTask({
+        holders: [holderRow(1)],
+        holderCount: 21,
+        subtasks: [subtaskRow(2)],
+        subtaskCount: 40,
+        notes: [noteRow(1), noteRow(2)],
+        noteCount: 3,
+      }),
+    );
+    expect(["On it", "Subtasks", "Notes"].map((title) => section(title).says.at(-1))).toEqual([
+      "Only the first 1 of 21 agents on it are shown.",
+      "Only the oldest 1 of 40 subtasks are shown.",
+      "Only the newest 2 of 3 notes are shown.",
+    ]);
+  });
+});

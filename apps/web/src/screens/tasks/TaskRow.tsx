@@ -13,7 +13,8 @@ export type TaskRowProps = {
 
 /**
  * One task on the board. A held one is a link to the agent it leads with, named by the task, the
- * agents and the state; the link stretches over the whole row.
+ * agents and the state, and ends in a link to the task; any other is a link to the task. The first
+ * stretches over the whole row.
  */
 export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
   const { lead, who, says } = row;
@@ -21,7 +22,9 @@ export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
   return (
     <div className="task-row" data-task={row.id}>
       {lead === null ? (
-        <span className="task-row-title">{row.title}</span>
+        <RouteLink to={{ name: "task", id: row.id }} className="task-row-title">
+          {row.title}
+        </RouteLink>
       ) : (
         <RouteLink
           to={{ name: "agent", id: lead.agentId }}
@@ -41,6 +44,15 @@ export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
         {under.length > 0 && <span className="task-row-says">{under.join(" · ")}</span>}
       </span>
       {row.at !== null && <span className="task-row-age">{since(row.at, now)}</span>}
+      {lead !== null && (
+        <RouteLink
+          to={{ name: "task", id: row.id }}
+          className="task-link task-row-open"
+          label={`Open task ${row.title}`}
+        >
+          Open task
+        </RouteLink>
+      )}
     </div>
   );
 }
