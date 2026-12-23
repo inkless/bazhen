@@ -1902,6 +1902,90 @@ pub(crate) mod tests {
         );
     }
 
+    const KEPT: &str = "agent_01900000000070008000000000000001";
+    const UNKEPT: &str = "agent_01900000000070008000000000000002";
+
+    /// A database from before a role was a label: two lost agents launched in a role, one with
+    /// its prompt kept.
+    fn stored_with_roles(path: &std::path::Path) {
+        let labelled = bazhen_store::MIGRATIONS
+            .iter()
+            .position(|m| m.name == "2026-12-22-agent-role-labels")
+            .unwrap();
+        let before = &bazhen_store::MIGRATIONS[..labelled];
+        drop(bazhen_store::Store::open_with(path, before).unwrap());
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute_batch(
+            "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+               SELECT 1, id, '2026-11-20T00:00:00.000Z', 'x', 'x', 'x', 'system', '{}' FROM host;
+             INSERT INTO environments (id, kind, created_event_id) VALUES ('env_01900000000070008000000000000001', 'local', 1);",
+        )
+        .unwrap();
+        for (agent, role) in [(KEPT, "worker"), (UNKEPT, "lead")] {
+            let terminal = agent.replace("agent_", "term_");
+            let locator = crate::terminals::fake::recorded_at(&terminal, 0).locator;
+            db.execute(
+                "INSERT INTO terminals (id, host_id, state, generation, locator, kind,
+                   created_event_id, updated_event_id)
+                 SELECT ?, id, 'lost', 0, ?, 'agent', 1, 1 FROM host",
+                [&terminal, &locator],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+                   role, terminal_id, created_event_id, updated_event_id)
+                 VALUES (?, 'env_01900000000070008000000000000001', 'claude-code', 'p', '/', 'lost', ?, ?, 1, 1)",
+                [agent, role, &terminal],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE terminals SET agent_session_id = ? WHERE id = ?",
+                [agent, &terminal],
+            )
+            .unwrap();
+        }
+        db.execute(
+            "INSERT INTO agent_prompts (agent_id, text) VALUES (?, 'Build it.')",
+            [KEPT],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn relaunches_agents_stored_with_a_role_before_an_upgrade_on_their_prompt_or_their_roles_words()
+    {
+        let stub = StubHarness::new(pull());
+        let f = crate::agents::tests::setup_with(crate::agents::tests::Setup {
+            harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
+            stored: stored_with_roles,
+            ..crate::agents::tests::Setup::default()
+        });
+        for agent in [KEPT, UNKEPT] {
+            runtime()
+                .block_on(f.agents.relaunch(
+                    agent,
+                    &relaunching(agent, 0, Some(true)),
+                    recording(&f, &Calls::default()),
+                ))
+                .unwrap();
+        }
+        let told: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|launch| launch.instructions.clone())
+            .collect();
+        let words = |text: &str| Some(text.to_owned());
+        assert_eq!(told, [words("Build it."), words("fleet, then lead")]);
+        let reader = f.store.reader().unwrap();
+        let labels = [KEPT, UNKEPT].map(|agent| {
+            let launch = reader.reads().agent_launch(agent).unwrap().unwrap();
+            serde_json::to_string(&launch.labels).unwrap()
+        });
+        assert_eq!(labels, [r#"{"role":"worker"}"#, r#"{"role":"lead"}"#]);
+    }
+
     #[test]
     fn relaunches_an_agent_on_its_launch_prompt_and_one_that_kept_none_on_what_it_is_told_now() {
         let stub = StubHarness::new(pull());

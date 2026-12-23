@@ -470,6 +470,8 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
     let ask = json!({ "idempotencyKey": "l", "harness": "claude-code", "cwd": "~/repo" });
     let mut named = ask.clone();
     named["role"] = json!("worker");
+    let mut unnamed = ask.clone();
+    unnamed["role"] = json!(null);
     let agents = || {
         sql(&f, |db| {
             db.query_row("SELECT count(*) FROM agent_sessions", (), |row| {
@@ -489,6 +491,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 Some(&ask)
             ),
             send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&named)),
+            send(
+                &f,
+                &socket,
+                "POST",
+                "/v1/roles/worker/agents",
+                Some(&unnamed)
+            ),
         ],
         [
             (
@@ -503,6 +512,13 @@ fn refuses_a_launch_in_a_role_none_defines_or_one_its_body_names_launching_nothi
                 refusal(
                     "invalid_request",
                     "the role coordinator is now lead: name lead instead"
+                )
+            ),
+            (
+                400,
+                refusal(
+                    "invalid_request",
+                    "the role is the path's: the body names none"
                 )
             ),
             (

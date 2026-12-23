@@ -1610,6 +1610,8 @@ pub(crate) mod tests {
         pub(crate) closing: &'static [crate::layer::Layer],
         /// What an agent launched with no prompt of its own is told.
         pub(crate) told: crate::layer::Told,
+        /// Leaves a database at its store's path before the store opens.
+        pub(crate) stored: fn(&std::path::Path),
     }
 
     impl Default for Setup {
@@ -1623,6 +1625,7 @@ pub(crate) mod tests {
                 layers: &[],
                 closing: &[],
                 told: crate::testing::told(),
+                stored: |_| {},
             }
         }
     }
@@ -1630,6 +1633,7 @@ pub(crate) mod tests {
     pub(crate) fn setup_with(setup: Setup) -> Fixture {
         let dir = TempDir::new("agents");
         let path = dir.path().join("bazhen.db");
+        (setup.stored)(&path);
         let opened = bazhen_store::Store::open_layered(&path, setup.layers).unwrap();
         let (store, thread) = crate::writer::start(opened, &path).unwrap();
         let home = dir.path().join("home");

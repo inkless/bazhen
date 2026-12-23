@@ -1,6 +1,7 @@
 //! The agents' routes (`POST /v1/agents`, and `POST /v1/agents/:id/` each command), and the
 //! agents' failures as the protocol's errors.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -63,10 +64,11 @@ fn agents_of(shared: &Shared) -> Result<&Arc<Agents>, AgentError> {
 }
 
 /// Whether a launch's body names a role: it isn't the body's to name, and read past, the agent
-/// would start as one told nothing of the role it was asked in.
+/// would start as one told nothing of the role it was asked in. Its values are skipped as the
+/// request's own reading skips a field it doesn't know, so no body it takes hides a role here.
 #[must_use]
 pub fn names_role(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(body)
+    serde_json::from_slice::<BTreeMap<String, Option<serde::de::IgnoredAny>>>(body)
         .is_ok_and(|body| body.contains_key("role"))
 }
 

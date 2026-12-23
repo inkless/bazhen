@@ -567,8 +567,9 @@ placeholder out is used as written, and `bazhen roles` notes it. Agents can ask 
 so a problem names its file, its line and what kind of problem it is, never what the file says.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
-and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a launch request
-names one with `role`. Claude Code reads the prompt from a file only you can read, in the daemon's
+and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a request to
+`POST /v1/roles/{role}/agents` launches in the role its path names, and `POST /v1/agents` refuses a
+body with a `role`. Claude Code reads the prompt from a file only you can read, in the daemon's
 run directory (`--append-system-prompt-file`), so it is never in a process's arguments; Codex gets
 it in its thread's first item. An edit to the role's file reaches the agent at its next start, and
 until then the state snapshot marks its prompt changed. Given a role it wasn't launched in, an
