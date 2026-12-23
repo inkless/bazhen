@@ -11,7 +11,8 @@
 //! - `[[fake:ask]]`: a `request_user_input` call, one question with two choices; then `done`.
 //! - `[[fake:mcp:<tool>]]`: a call of the MCP tool `<tool>` with no arguments, inside its server's
 //!   namespace when Codex offers it in one; then `done`. A request that offers no such tool gets a
-//!   text reply naming the tools it did.
+//!   text reply naming the tools it did. `[[fake:mcp:<tool> <arguments>]]` gives it arguments, a
+//!   JSON object with no `]` in it; anything else there gets a text reply saying so.
 //! - Anything else: a short text reply echoing it.
 //!
 //! Every Responses request is kept, so a test can check what the model was sent.
@@ -93,8 +94,12 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         shell_call(request.get("tools"), command, false)
     } else if user.contains("[[fake:ask]]") {
         ask_call()
-    } else if let Some(tool) = markers(&user, "mcp").first() {
-        mcp_call(request.get("tools"), tool)
+    } else if let Some(call) = markers(&user, "mcp").first() {
+        let (tool, arguments) = call.split_once(' ').unwrap_or((call, "{}"));
+        match serde_json::from_str(arguments) {
+            Ok(arguments @ Value::Object(_)) => mcp_call(request.get("tools"), tool, &arguments),
+            _ => message(&format!("the arguments of {tool} are no JSON object")),
+        }
     } else {
         let tail: String = {
             let chars: Vec<char> = user.chars().collect();
@@ -212,10 +217,10 @@ fn shell_call(tools: Option<&Value>, command: &str, escalated: bool) -> Vec<Valu
     function_call(name, &arguments)
 }
 
-/// A call of the MCP tool `wanted` with no arguments, as Codex offers it: alone, or inside the
+/// A call of the MCP tool `wanted` with `arguments`, as Codex offers it: alone, or inside the
 /// namespace of its server, which the call then names. A message listing what was offered, when
 /// it isn't.
-fn mcp_call(tools: Option<&Value>, wanted: &str) -> Vec<Value> {
+fn mcp_call(tools: Option<&Value>, wanted: &str, arguments: &Value) -> Vec<Value> {
     let mut offered = Vec::new();
     let found = tools.and_then(|tools| find_tool(tools, None, wanted, &mut offered));
     let Some((name, namespace)) = found else {
@@ -224,7 +229,7 @@ fn mcp_call(tools: Option<&Value>, wanted: &str) -> Vec<Value> {
             offered.join(",")
         ));
     };
-    let mut call = function_call(&name, &json!({}));
+    let mut call = function_call(&name, arguments);
     if let Some(namespace) = namespace {
         for event in &mut call {
             if let Some(item) = event.get_mut("item").and_then(Value::as_object_mut) {
@@ -354,6 +359,26 @@ mod tests {
         assert_eq!(
             (call.get("name"), arguments(&call)),
             (Some(&json!("exec_command")), json!({ "cmd": "touch x" }))
+        );
+    }
+
+    #[test]
+    fn calls_an_mcp_tool_with_the_arguments_its_marker_gives_and_refuses_ones_that_are_no_object() {
+        let tools = json!([{ "type": "namespace", "name": "mcp__bazhen", "tools": [{ "name": "agents_send" }] }]);
+        let call = |marker: &str| answered(&json!([user(marker)]), &tools).0;
+        let given = call(r#"[[fake:mcp:agents_send {"agent":"b","text":"hi there"}]]"#);
+        assert_eq!(
+            (given.get("name"), given.get("namespace"), arguments(&given)),
+            (
+                Some(&json!("agents_send")),
+                Some(&json!("mcp__bazhen")),
+                json!({ "agent": "b", "text": "hi there" })
+            )
+        );
+        assert_eq!(arguments(&call("[[fake:mcp:agents_send]]")), json!({}));
+        assert_eq!(
+            call("[[fake:mcp:agents_send 7]]").pointer("/content/0/text"),
+            Some(&json!("the arguments of agents_send are no JSON object"))
         );
     }
 
