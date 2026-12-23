@@ -13,6 +13,7 @@ afterEach(() => {
 });
 
 const ACTING = new Set(["a", "d"]);
+const NO_TITLES = new Map<string, string>();
 
 type ScreenProps = {
   open: readonly NeedRow[] | undefined;
@@ -21,7 +22,7 @@ type ScreenProps = {
 };
 
 function Screen({ open = [], onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
-  const kept = useKeptFocus(rest.loading === true ? undefined : open, ACTING);
+  const kept = useKeptFocus(rest.loading === true ? undefined : open, NO_TITLES, ACTING);
   hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(

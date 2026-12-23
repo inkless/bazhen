@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { useTaskTitles } from "../../subjects/fleet.ts";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
@@ -51,8 +52,9 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
+  const titles = useTaskTitles(needs);
   const clock = useClock(TICK_MS, now);
-  const kept = useKeptFocus(shown?.open, ROW_KEYS);
+  const kept = useKeptFocus(shown?.open, titles, ROW_KEYS);
 
   return (
     <section
@@ -84,7 +86,13 @@ export function NeedsYouScreen({ now }: { now?: number }) {
               ) : (
                 <ul className="needs-list" aria-label="Open">
                   {shown.open.map((row) => (
-                    <NeedRowView key={row.id} row={row} now={clock} early={kept.early} />
+                    <NeedRowView
+                      key={row.id}
+                      row={row}
+                      task={row.agentId === null ? undefined : titles.get(row.agentId)}
+                      now={clock}
+                      early={kept.early}
+                    />
                   ))}
                 </ul>
               )}

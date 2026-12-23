@@ -7,6 +7,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -183,10 +184,13 @@ function Note({ row }: { row: NeedRow }) {
  */
 export const NeedRowView = memo(function NeedRowView({
   row,
+  task,
   now,
   early,
 }: {
   row: NeedRow;
+  /** The title of the task its agent holds, where that is known to be one. */
+  task: string | undefined;
   now: number;
   early: (id: string) => boolean;
 }) {
@@ -209,6 +213,7 @@ export const NeedRowView = memo(function NeedRowView({
   const acts = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
+  const whereId = useId();
   const where = [
     row.project,
     row.agentShortLabel,
@@ -275,12 +280,23 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-need={row.id}
       aria-label={`${row.label}: ${subject}`}
+      aria-describedby={where === "" ? undefined : whereId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
-        {where !== "" && <span className="need-where">{where}</span>}
+        {where !== "" && (
+          <span className="need-where" id={whereId}>
+            {where}
+            {task !== undefined && (
+              <>
+                {" \u00b7 "}
+                <bdi className="need-task">{task}</bdi>
+              </>
+            )}
+          </span>
+        )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
       <h2 className="need-summary">{subject}</h2>
