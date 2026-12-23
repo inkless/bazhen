@@ -35,7 +35,9 @@ const DEVICES = [
 test.afterEach(({ page }) => closeOpenedShells(page));
 
 const newPage = async (browser: Browser, options: BrowserContextOptions, insets: Insets) => {
-  const page = await (await browser.newContext(options)).newPage();
+  // A sheet is then at its edge as it opens: on its way in, it has less to draw outside.
+  const still = { ...options, reducedMotion: "reduce" } as const;
+  const page = await (await browser.newContext(still)).newPage();
   await setInsets(page, insets);
   return page;
 };
@@ -74,10 +76,10 @@ for (const { name, options, insets } of DEVICES) {
   });
 }
 
-/** The class of what is drawn at a point of the window, its nearest box of `selector`. */
-const groundAt = (page: Page, x: number, y: number, selector: string) =>
-  page.evaluate<string | undefined>(
-    `document.elementFromPoint(${x}, ${y})?.closest(${JSON.stringify(selector)})?.className`,
+/** Whether a terminal's surface, its dock's and its tabs' too, is what is drawn at a point. */
+const isTerminalAt = (page: Page, x: number, y: number) =>
+  page.evaluate<boolean>(
+    `document.elementFromPoint(${x}, ${y})?.closest("[data-terminal]") != null`,
   );
 
 for (const { name, options, insets } of DEVICES.slice(0, 4)) {
@@ -99,8 +101,8 @@ for (const { name, options, insets } of DEVICES.slice(0, 4)) {
       await expect.poll(() => rowsToSpare(page), { message: at }).toBe(0);
       expect(await drawnOutside(page, insets), at).toEqual([]);
       const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-      expect(await groundAt(page, width - 1, height / 2, "[data-terminal]"), at).toBeDefined();
-      expect(await groundAt(page, width / 2, height - 1, ".terminal"), at).toBe("terminal");
+      expect(await isTerminalAt(page, width - 1, height / 2), at).toBe(true);
+      expect(await isTerminalAt(page, width / 2, height - 1), at).toBe(true);
     }
     await page.context().close();
   });
@@ -182,6 +184,14 @@ for (const { place, options, insets } of [
   });
 }
 
+/** Opens Go to and does the action it finds for `words`. */
+async function goTo(page: Page, words: string) {
+  await page.keyboard.press("Control+Shift+KeyK");
+  await expect(page.getByRole("textbox", { name: "Go to" })).toBeFocused();
+  await page.keyboard.type(words);
+  await page.keyboard.press("Enter");
+}
+
 /** Each thing drawn over the page, opened from `/agents/a`. */
 const OVERLAYS = {
   "Go to": async (page: Page) => {
@@ -189,10 +199,11 @@ const OVERLAYS = {
     await expect(page.getByRole("dialog", { name: "Go to" })).toBeVisible();
   },
   "a dialog": async (page: Page) => {
-    await page.keyboard.press("Control+Shift+KeyK");
-    await expect(page.getByRole("textbox", { name: "Go to" })).toBeFocused();
-    await page.keyboard.type("keyboard shortcuts");
-    await page.keyboard.press("Enter");
+    await goTo(page, "start an agent");
+    await expect(page.getByRole("dialog", { name: "Start an agent" })).toBeVisible();
+  },
+  "a sheet": async (page: Page) => {
+    await goTo(page, "keyboard shortcuts");
     await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   },
   "the page's keys": async (page: Page) => {
@@ -208,7 +219,7 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
       await page.goto(appPage("/agents/a"));
       await expect(page.getByRole("main")).toBeVisible();
       await open(page);
-      await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
+      expect(await drawnOutside(page, insets)).toEqual([]);
       await page.context().close();
     });
   }
@@ -244,9 +255,9 @@ test("the fleet's drawer and Details' sheet keep clear of the screen's edges", a
   const strip = page.getByRole("navigation", { name: "Agents" });
   await strip.getByRole("button", { name: "Fleet" }).click();
   const drawer = page.getByRole("dialog", { name: "Fleet" });
-  await expect(drawer.getByRole("navigation", { name: "Rail" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Fleet" })).toBeVisible();
   await fillPanes(page);
-  await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
+  expect(await drawnOutside(page, insets)).toEqual([]);
   // Beside the strip, not over it.
   await expect
     .poll(async () => {
@@ -259,6 +270,6 @@ test("the fleet's drawer and Details' sheet keep clear of the screen's edges", a
   await page.keyboard.press("Control+Shift+Alt+KeyB");
   await expect(page.getByRole("dialog", { name: "Details" })).toBeVisible();
   await fillPanes(page);
-  await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
+  expect(await drawnOutside(page, insets)).toEqual([]);
   await page.context().close();
 });

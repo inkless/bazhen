@@ -17,14 +17,9 @@
   --edge-left: 0px;
 }
 
-/* A terminal clears the screen's foot itself, in the ground of its last row; with none to draw, the
-   outermost surface does. */
-[data-terminal]:not(:has(.terminal)) {
+/* The innermost clears the screen's foot, so that a terminal does it in the ground of its last row. */
+[data-terminal]:not(:has([data-terminal])) {
   padding-block-end: var(--edge-bottom);
-}
-
-[data-terminal]:not(:has(.terminal)) > * {
-  --edge-bottom: 0px;
 }
 
 .terminal {
@@ -33,6 +28,10 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* Not xterm.js's own element, which has the class too. */
+.terminal[data-terminal] {
   background: var(--color-terminal-head);
 }
 

@@ -709,6 +709,8 @@ pre {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* React Aria sizes it as 100% of the sheet, which the padding is within. */
+  box-sizing: border-box;
   padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   outline: none;
 }
