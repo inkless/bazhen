@@ -302,7 +302,9 @@ a web test needs no `Control:` line.
   isn't run there, and fails the check until it has a literal title. Falsify counts the UNJUDGED
   tests at the end, and names those it never saw fail without the change, each with why: a test that
   passed and imports nothing the branch changed, one that hadn't finished when its run ended, one
-  that was skipped or has no result, and every one on a branch with no source change to revert.
+  that was skipped or has no result in a file that loaded, and every one on a branch with no source
+  change to revert. A test whose file doesn't load without the change, as a new file's usually
+  doesn't, isn't named there, only counted.
 
   So an UNJUDGED test is yours to check. Break the code it names by hand, watch it fail on its
   assertion, and restore the code; there is nothing to record. Do it above all for a test that
