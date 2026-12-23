@@ -31,8 +31,8 @@ describe("whether a view follows its terminal's output", () => {
     term.scrollLines(-5);
     term.scrollLines(5);
     expect(told).toEqual([
-      { following: false, behind: 0 },
-      { following: true, behind: 0 },
+      { following: false, behind: 0, alternate: false },
+      { following: true, behind: 0, alternate: false },
     ]);
   });
 
@@ -43,7 +43,7 @@ describe("whether a view follows its terminal's output", () => {
     term.scrollLines(-2);
     await print(1);
     await settle();
-    expect(told.at(-1)).toEqual({ following: false, behind: 4 });
+    expect(told.at(-1)).toEqual({ following: false, behind: 4, alternate: false });
   });
 
   it("starts its count over each time the view is scrolled back", async () => {
@@ -53,7 +53,7 @@ describe("whether a view follows its terminal's output", () => {
     await settle();
     term.scrollToBottom();
     term.scrollLines(-1);
-    expect(told.at(-1)).toEqual({ following: false, behind: 0 });
+    expect(told.at(-1)).toEqual({ following: false, behind: 0, alternate: false });
   });
 
   it("goes on counting as old lines are trimmed from a full scrollback", async () => {
@@ -61,7 +61,7 @@ describe("whether a view follows its terminal's output", () => {
     term.scrollLines(-2);
     await print(6);
     await settle();
-    expect(told.at(-1)).toEqual({ following: false, behind: 6 });
+    expect(told.at(-1)).toEqual({ following: false, behind: 6, alternate: false });
   });
 
   it("counts the whole scrollback once more than it holds has come in", async () => {
@@ -69,7 +69,7 @@ describe("whether a view follows its terminal's output", () => {
     term.scrollLines(-2);
     await print(50);
     await settle();
-    expect(told.at(-1)).toEqual({ following: false, behind: 10 });
+    expect(told.at(-1)).toEqual({ following: false, behind: 10, alternate: false });
   });
 
   it("follows a program on the alternate screen, and keeps its place and count under it", async () => {
@@ -83,9 +83,18 @@ describe("whether a view follows its terminal's output", () => {
     await write("\u001b[?1049l");
     await settle();
     expect([during, told.at(-1)]).toEqual([
-      { following: true, behind: 0 },
-      { following: false, behind: 3 },
+      { following: true, behind: 0, alternate: true },
+      { following: false, behind: 3, alternate: false },
     ]);
+  });
+
+  it("tells that a program took the alternate screen from a view at the bottom, and gave it back", async () => {
+    const { write, told } = await view(20);
+    await write("\u001b[?1049h");
+    await settle();
+    await write("\u001b[?1049l");
+    await settle();
+    expect(told.map(({ alternate }) => alternate)).toEqual([true, false]);
   });
 
   it("counts no line a resize moves in or out of the scrollback", async () => {
@@ -98,8 +107,8 @@ describe("whether a view follows its terminal's output", () => {
     await print(1);
     await settle();
     expect(told.slice(1)).toEqual([
-      { following: false, behind: 1 },
-      { following: false, behind: 2 },
+      { following: false, behind: 1, alternate: false },
+      { following: false, behind: 2, alternate: false },
     ]);
   });
 
@@ -110,7 +119,7 @@ describe("whether a view follows its terminal's output", () => {
     term.resize(20, ROWS - 2);
     await write("\u001b[?1049l");
     await settle();
-    expect(told.at(-1)).toEqual({ following: false, behind: 0 });
+    expect(told.at(-1)).toEqual({ following: false, behind: 0, alternate: false });
   });
 
   it("says nothing once stopped", async () => {

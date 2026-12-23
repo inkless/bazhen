@@ -125,13 +125,21 @@ export function openSession(
     term,
     () =>
       wheelAction({
-        mouseTracking: term.modes.mouseTrackingMode !== "none",
+        mouseTracking: term.modes.mouseTrackingMode,
         alternate: onAlternateScreen(term),
         kind: kind(),
       }),
     (bytes) => stream?.report(bytes),
     sight,
   );
+  // While a program has the mouse, Option-drag on a Mac selects text here, as Shift-drag does
+  // elsewhere, and a click with Option sends it no arrow keys. Otherwise Option-drag selects a
+  // block, and Option-click moves the cursor.
+  term.onWriteParsed(() => {
+    const taken = term.modes.mouseTrackingMode !== "none";
+    term.options.macOptionClickForcesSelection = taken;
+    term.options.altClickMovesCursor = !taken;
+  });
   const unfollow = watchFollow(term, (now) => events.follow(now));
 
   const measure = (): GridSize | null => {

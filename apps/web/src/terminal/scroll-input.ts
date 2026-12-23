@@ -4,8 +4,15 @@ import { Fling, type Glide } from "./fling.ts";
 import { ScrollSteps } from "./scroll-steps.ts";
 
 const encoder = new TextEncoder();
-/** The most rows a glide moves in one frame for a program fed arrow keys or mouse reports. */
+/** The most rows a glide moves in one frame for a program fed arrow keys. */
 export const GLIDE_STEPS_PER_FRAME = 3;
+/**
+ * A glide's wheel reports go in bursts of at most this many, this many ms apart. A program may
+ * scroll further for each report the sooner it follows the last, as Claude Code does within 40 ms:
+ * a row for each of the first four, then two and more. Sent each frame, one flick went three
+ * screens. The rest of the time is for the network, which can bring bursts closer.
+ */
+export const GLIDE_REPORTS = { most: 4, every: 60 };
 /** The person asked their system for less motion: a swipe then stops where the finger lifts. */
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Pixels per unit of a wheel event's delta, by its `deltaMode`: pixels, lines or pages. */
@@ -28,13 +35,18 @@ export interface ScrollInput {
 }
 
 /**
- * The rows a glide moves this frame. A program fed arrow keys or mouse reports gets at most
- * GLIDE_STEPS_PER_FRAME, however fast the flick; the page's own scrollback takes them all.
+ * The rows a glide moves at once. A program fed arrow keys or mouse reports gets only so many,
+ * however fast the flick; the page's own scrollback takes them all.
  */
 export function glideSteps(steps: number, action: WheelAction): number {
   if (action === "local") return steps;
-  return Math.sign(steps) * Math.min(Math.abs(steps), GLIDE_STEPS_PER_FRAME);
+  const most = action === "app" ? GLIDE_REPORTS.most : GLIDE_STEPS_PER_FRAME;
+  return Math.sign(steps) * Math.min(Math.abs(steps), most);
 }
+
+/** Whether a glide scrolls in this frame, `since` ms after it last did. */
+export const glideMoves = (since: number, action: WheelAction): boolean =>
+  action !== "app" || since >= GLIDE_REPORTS.every;
 
 /**
  * Routes the wheel, a trackpad and phone swipes on `element` by `route()`, sending arrow keys
@@ -121,7 +133,6 @@ export function attachScrollInput(
    */
   const scrollBy = (steps: number, action: WheelAction, clientY: number): boolean => {
     const up = steps > 0;
-    const row = rowHeight();
     for (let i = 0; i < Math.abs(steps); i++) {
       if (action === "local") {
         const buffer = term.buffer.active;
@@ -129,11 +140,13 @@ export function attachScrollInput(
         term.scrollLines(up ? -1 : 1);
       } else if (action === "arrows") input(arrow(up));
       else if (action === "app") {
-        // xterm.js encodes a wheel event as the mouse report the program asked for.
-        const deltaY = up ? -row : row;
+        // xterm.js encodes a wheel event as the mouse report the program asked for: one for each
+        // event a line long. In pixels, a row is short enough that it takes it for a trackpad's
+        // and sends one for every three or so.
         screen.dispatchEvent(
           new WheelEvent("wheel", {
-            deltaY,
+            deltaMode: WheelEvent.DOM_DELTA_LINE,
+            deltaY: up ? -1 : 1,
             clientX: lastX,
             clientY,
             bubbles: true,
@@ -157,6 +170,10 @@ export function attachScrollInput(
       const buffer = term.buffer.active;
       return motion.revealsEarlier ? buffer.viewportY === 0 : buffer.viewportY === buffer.baseY;
     };
+    // The first frame starts the glide's clock, with no travel yet.
+    let moved = Number.NEGATIVE_INFINITY;
+    /** The travel a pan left since then. */
+    let left = 0;
     const frame = (now: number) => {
       // Every frame, not only one that moves a row: a glide at the edge with speed to spare ends.
       if (
@@ -168,8 +185,14 @@ export function attachScrollInput(
         return;
       }
       const { pixels, done } = motion.advance(now);
-      const steps = glideSteps(touchSteps.add(-pan(0, -pixels), rowHeight()), action);
-      const going = !done && route() === action && scrollBy(steps, action, clientY);
+      left -= pan(0, -pixels);
+      let going = !done && route() === action;
+      if (going && glideMoves(now - moved, action)) {
+        const steps = glideSteps(touchSteps.add(left, rowHeight()), action);
+        going = scrollBy(steps, action, clientY);
+        moved = now;
+        left = 0;
+      }
       gliding = going ? requestAnimationFrame(frame) : null;
     };
     gliding = requestAnimationFrame(frame);

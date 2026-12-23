@@ -3,31 +3,45 @@ import { Terminal } from "@xterm/headless";
 import { type WheelAction, type WheelContext, onAlternateScreen, wheelAction } from "./wheel.ts";
 
 const table: ReadonlyArray<readonly [string, WheelContext, WheelAction]> = [
-  ["an agent with mouse reporting", { mouseTracking: true, alternate: true, kind: "agent" }, "app"],
+  [
+    "an agent with mouse reporting",
+    { mouseTracking: "vt200", alternate: true, kind: "agent" },
+    "app",
+  ],
   [
     "a shell program with mouse reporting",
-    { mouseTracking: true, alternate: true, kind: "shell" },
+    { mouseTracking: "vt200", alternate: true, kind: "shell" },
     "app",
   ],
   [
     "an agent on the normal screen",
-    { mouseTracking: false, alternate: false, kind: "agent" },
+    { mouseTracking: "none", alternate: false, kind: "agent" },
     "local",
   ],
   [
     "a shell on the normal screen",
-    { mouseTracking: false, alternate: false, kind: "shell" },
+    { mouseTracking: "none", alternate: false, kind: "shell" },
     "local",
   ],
   [
     "a shell program on the alternate screen",
-    { mouseTracking: false, alternate: true, kind: "shell" },
+    { mouseTracking: "none", alternate: true, kind: "shell" },
     "arrows",
   ],
   [
     "an agent on the alternate screen",
-    { mouseTracking: false, alternate: true, kind: "agent" },
+    { mouseTracking: "none", alternate: true, kind: "agent" },
     "swallow",
+  ],
+  [
+    "an agent on the alternate screen that asked only for presses",
+    { mouseTracking: "x10", alternate: true, kind: "agent" },
+    "swallow",
+  ],
+  [
+    "a program on the normal screen that asked only for presses",
+    { mouseTracking: "x10", alternate: false, kind: "shell" },
+    "local",
   ],
 ];
 
