@@ -121,6 +121,20 @@ describe("ShellPageDetails", () => {
     ]);
   });
 
+  it("says how to attach to it, unless it can't be", () => {
+    const shown = ["bazhen terminals attach term_1", null].map((attachCommand) => {
+      details({ attachCommand });
+      const names = [...document.querySelectorAll("dt")].map((dt) => dt.textContent);
+      const seen = [names.includes("Attach"), document.querySelector("dd code")?.textContent];
+      unmount();
+      return seen;
+    });
+    expect(shown).toEqual([
+      [true, "bazhen terminals attach term_1"],
+      [false, undefined],
+    ]);
+  });
+
   it("has nothing to show of a shell that has closed", () => {
     const { fake } = details();
     act(() => fake.gone(1, "not_found"));

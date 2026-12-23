@@ -1,6 +1,7 @@
 import type { TerminalState } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
+import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { since } from "../fleet/line.ts";
 import { Rename } from "../rename/Rename.tsx";
 import { CloseShell, type CloseShellProps } from "./CloseShell.tsx";
@@ -20,6 +21,8 @@ export type ShellDetailsProps = {
     /** The folder it was last seen in, or null when that isn't known. */
     currentCwd: string | null;
     openedAt: string | null;
+    /** Opens it in the person's own terminal window; null when it can't be attached to. */
+    attachCommand: string | null;
     /** The agent it was opened beside, or null for a standalone one. */
     agent: { id: string; label: string } | null;
   };
@@ -42,7 +45,7 @@ const RENAMED_IN: ReadonlySet<TerminalState> = new Set(["creating", "running", "
 
 /** What there is to know of a shell, and its Close while it runs; the strip offers what else can be done. */
 export function ShellDetails({ shell, now, onClose, onRename }: ShellDetailsProps) {
-  const { agent, cwd, openedAt } = shell;
+  const { agent, attachCommand, cwd, openedAt } = shell;
   const at = shell.currentCwd ?? cwd;
   const label = <p className="shell-details-name">{shell.label}</p>;
   const running = shell.state === "running";
@@ -71,6 +74,11 @@ export function ShellDetails({ shell, now, onClose, onRename }: ShellDetailsProp
         {at !== cwd && (
           <Fact name="Opened in">
             <span className="shell-details-path">{cwd}</span>
+          </Fact>
+        )}
+        {attachCommand !== null && (
+          <Fact name="Attach">
+            <AttachCommand command={attachCommand} />
           </Fact>
         )}
         {running && <Fact name="Running">{shell.program ?? "Nothing, it's at its prompt"}</Fact>}

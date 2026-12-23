@@ -43,6 +43,7 @@ export function agentDetails(
       contextUsedPercent: 41,
       lastStartedAt: ago(7200),
       cwd: "/home/ada/src/lark",
+      attachCommand: null,
       ...agent,
     },
     now: NOW,

@@ -2,6 +2,7 @@ import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import type { AgentState, HarnessId, Role } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
+import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, roleName } from "./agent.ts";
 import { RenameAgent, type RenameAgentProps } from "./RenameAgent.tsx";
@@ -19,6 +20,8 @@ export type AgentFactsProps = {
     contextUsedPercent: number | null;
     lastStartedAt: string | null;
     cwd: string;
+    /** Opens its terminal in the person's own terminal window; null when it can't be attached to. */
+    attachCommand: string | null;
   };
   /** The clock how long it has run is counted to. */
   now: number;
@@ -70,6 +73,11 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
       <Fact name="Directory">
         <span className="agent-cwd">{agent.cwd}</span>
       </Fact>
+      {agent.attachCommand !== null && (
+        <Fact name="Attach">
+          <AttachCommand command={agent.attachCommand} />
+        </Fact>
+      )}
     </dl>
   );
 }

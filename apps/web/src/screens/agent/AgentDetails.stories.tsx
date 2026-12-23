@@ -1,4 +1,5 @@
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { FakeApp } from "../app.fixture.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
 import { MESSAGES, agentDetails } from "./agent.fixture.ts";
 
@@ -43,6 +44,19 @@ export const Lost = () => (
       closeUnconfirmed: true,
     })}
   />
+);
+
+/** One whose terminal can be opened from a terminal window too. */
+export const Attachable = () => (
+  <FakeApp>
+    <Panel
+      {...agentDetails({
+        agent: {
+          attachCommand: "bazhen terminals attach term_0190000000007000800000000000000a",
+        },
+      })}
+    />
+  </FakeApp>
 );
 
 /** The name's field open in its place. */

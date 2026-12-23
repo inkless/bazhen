@@ -1,0 +1,16 @@
+.attach-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-8);
+}
+
+/* One click or long press selects all of it, for a page whose clipboard can't be reached. */
+.attach-command {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+  user-select: all;
+}
