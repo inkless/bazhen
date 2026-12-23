@@ -276,9 +276,10 @@ fn refuse_shared_port(daemon: u16, web: Option<u16>) -> Result<(), InvalidConfig
 /// # Errors
 ///
 /// [`InvalidConfig`] for a variable that holds a value its setting doesn't take, the dev
-/// server's port that is the daemon's own, a login shell with no absolute `SHELL`, an external origin that isn't one or is plain HTTP to another host
-/// without leave, or `web.listen = "lan"`, checked in that order with the ports first; before them
-/// all, `BAZHEN_BANK`, the notebook's variable under its former name.
+/// server's port that is the daemon's own, a login shell with no absolute `SHELL`, an external
+/// origin that isn't one or is plain HTTP to another host without leave, or
+/// `web.listen = "lan"`, checked in that order with the ports first; before them all,
+/// `BAZHEN_BANK`, the notebook's variable under its former name.
 pub fn resolve_config(
     file: &FileConfig,
     env: &dyn Fn(&str) -> Option<String>,

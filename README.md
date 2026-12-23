@@ -158,8 +158,9 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 ### On every device
 
 Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
-device, read again when the file changes, with no restart: a terminal's when a page is next shown or
-focused, and the new web app's own within 30 seconds, with no reload.
+device, within 30 seconds of a change to the file, with no restart and no reload. The web app
+applies `[app]` only: the daemon reads and serves `[terminal]`, but the app's terminals use their
+built-in keys.
 
 ```toml
 [terminal] # what a chord sends to the terminal's program, or false to unbind
@@ -181,37 +182,17 @@ modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose
 one press on any platform are both skipped, however each is written: off Apple, `ctrl+shift+?` is
 `mod+/`.
 
-`[app]` binds the new web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
+`[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
 `details.toggle`, `agent.previous`, `agent.next` and `shortcuts`. An action it doesn't name keeps
 its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
-they are now, and names each entry it couldn't apply and why. The current web client reads
-`[terminal]` only. At most 200 actions are served.
+they are now, and names each entry it couldn't apply and why. At most 200 actions are served.
 
 A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
-entry it can't use, never stops the daemon: it is skipped, and the page shows what was and why, above
-the terminal. A device's own `bazhen.keyMap` (below) applies over the file, chord by chord. To make a key map you set in one browser follow you, copy its entries into `[terminal]`,
-then `localStorage.removeItem("bazhen.keyMap")` there.
+entry it can't use, never stops the daemon: it is skipped, and the
+app's shortcut list says what was and why.
 
 Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
 `keys` view.
-
-### On each device
-
-The web terminal's own settings stay in the browser that sets them, in its local storage, and
-nothing syncs them: set them from the page's developer console, then reload.
-
-- `bazhen.fontFamily`: a CSS family list, such as `"Iosevka Term", monospace`, to draw terminals
-  in a font installed on that device. Quote a name that isn't only letters, digits, `-` and `_`.
-  Terminals are drawn in JetBrainsMono Nerd Font Mono, which the page bundles, so Nerd Font icons
-  work with nothing installed, and it still draws whatever glyph and icon the family you name
-  lacks, or the whole terminal if the device doesn't have that family.
-- `bazhen.keyMap`: keys over the defaults and `keys.toml`, as JSON, such as
-  `{"shift+enter": "\u001b\r"}`; `null` unbinds a key.
-- `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
-  characters it puts on keys.
-
-For example: `localStorage.setItem("bazhen.fontFamily", '"Iosevka Term", monospace')`. A value
-the page can't use is shown above the terminal, which goes on without it.
 
 ### Reaching Bazhen from another device
 

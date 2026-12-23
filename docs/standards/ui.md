@@ -130,8 +130,8 @@ A theme is a mode: a file that overrides some semantic tokens, picked by a modif
   `muted`, the banners' tones) follow its own theme, not the page's scheme.
 
 In the CSS a colour that differs by scheme is one `light-dark()` line, and the system's light or
-dark preference picks the side. A device can pin one by storing `bazhen.theme` (`light` or
-`dark`) in local storage, which sets `data-theme` on `<html>`. More contrast, coarse input and
+dark preference picks the side. `data-theme` on `<html>` pins one, as the gallery's theme switch
+does; the app follows the system. More contrast, coarse input and
 reduced motion are media blocks with only the tokens they change; more contrast draws every
 `border` as `border.strong`. Forced colours (Windows High
 Contrast) replace backgrounds with system colours, so anything a background alone marks also gets
@@ -204,7 +204,7 @@ Font icons draw on a device with nothing installed. Its icons are the same in ev
 ship once: four text faces carry no icons, and one symbols face, declared for every weight and style
 so the browser never emboldens or slants an icon, carries only them. `terminalFontFamily()`
 (`packages/web-ui/src/font.ts`) lists the text family, then the symbols family, then the system's
-monospace stack, with a device's own `bazhen.fontFamily` ahead of them all. An icon fills one cell
+monospace stack. An icon fills one cell
 because two things agree: every glyph of every bundled face is 600 units of a 1000-unit em, a
 letter's advance, which the font script checks as it cuts and `web-font.medium.test.ts` holds the
 committed files to; and the holder's widths give each icon one cell, which `widths.test.ts` holds.
@@ -506,7 +506,7 @@ its box.
 
 The index is for looking, not the reference: each story's _Open alone_ goes to it by itself,
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
-scheme as the app pins a device's. That page is what tests and screenshots read.
+scheme. That page is what tests and screenshots read.
 
 `tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
 throws, and it covers every story file for the standards check's sibling-test rule. It needs no
@@ -631,8 +631,7 @@ page ready for a policy that allows only its own scripts:
 
 - No `eval`, `new Function` or string timers, and no HTML built from strings (`innerHTML`,
   `dangerouslySetInnerHTML`): terminal output and agent text are text nodes.
-- No script from another origin, and no new inline script; the one in `index.html` is allowed
-  because a policy can name its hash.
+- No script from another origin, and no inline script: `index.html` has none.
 - Widening `script-src` (`'unsafe-inline'`, a host or `https:` allowlist) needs its reason in the
   commit: an allowlisted host's open redirect is a way past it.
 
@@ -646,8 +645,7 @@ LAN on a current OS.
 With site data blocked, as Safari does with all cookies blocked, merely reading `localStorage`
 throws, and a throw while rendering takes the whole page down. So the page keeps a device's
 settings only through one module, the host's `storage` (`apps/web/src/host/device-storage.ts`): a read that fails finds
-nothing, and a write that fails lasts until the page reloads. `index.html`'s theme script, which
-runs before any module, guards its own read.
+nothing, and a write that fails lasts until the page reloads.
 
 On a Linux, Windows or ChromeOS desktop a browser tab keeps Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Shift+W
 and Ctrl+Tab: the page never sees them, so nothing it does can pass them to a terminal. An

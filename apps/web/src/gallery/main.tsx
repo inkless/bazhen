@@ -25,7 +25,8 @@ const query: PageQuery = {
 
 /**
  * Dev only (`/gallery.html` on the Vite dev server or `make gallery-preview`): every story, from
- * the app's and the design system's `*.stories.tsx`, or one alone with the page pinned to its scheme as the app pins a device's.
+ * the app's and the design system's `*.stories.tsx`, or one alone with the page pinned to
+ * its scheme.
  */
 function page(): ReactNode {
   let stories: Story[];

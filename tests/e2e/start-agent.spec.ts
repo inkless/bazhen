@@ -2,20 +2,10 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, screen, test, uniqueName } from "./page.ts";
+import { appPage, expect, post, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
 // The web app's dialog that starts an agent, end to end: the page, the daemon and a holder.
-
-/** Posts to the daemon with the page's Origin, which a paired browser's action needs. */
-async function post(page: Page, path: string, body: object): Promise<object> {
-  const res = await page.request.post(appPage(path), {
-    headers: { origin: new URL(appPage()).origin },
-    data: { idempotencyKey: crypto.randomUUID(), ...body },
-  });
-  expect(res.ok(), await res.text()).toBe(true);
-  return Object(await res.json());
-}
 
 /** The shells a test opened, closed as it ends. */
 const shells = new Set<string>();

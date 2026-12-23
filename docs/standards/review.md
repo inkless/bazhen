@@ -13,7 +13,8 @@ already checked (listed at the end).
    process that exits immediately, the daemon restarting mid-operation, two clients at once.
 3. **Complexity.** Could a reader new to the code follow it? Is anything built for a future need
    that isn't real yet?
-4. **Tests.** A gallery story needs no control (`testing.md` § Falsification). For each new test, ask _what change to the source would make this fail?_ Then
+4. **Tests.** A gallery story needs no control; every other test does (`testing.md`
+   § Falsification). For each new test, ask _what change to the source would make this fail?_ Then
    check the falsify result says the same. For a CONTROLLED test, does its `Control:` commit's break
    undo the behaviour the test names, and does the assertion line falsify prints under it fail on that
    behaviour? Falsify lets a control's break change any source under a workspace package the test
