@@ -66,6 +66,19 @@
     "label": {
       "type": "string"
     },
+    "labels": {
+      "additionalProperties": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9\\._-]{1,64}$",
+        "type": "string",
+        "x-bazhen-message": "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'"
+      },
+      "type": "object"
+    },
     "name": {
       "type": "string"
     },
@@ -74,17 +87,6 @@
     },
     "project": {
       "type": "string"
-    },
-    "role": {
-      "anyOf": [
-        {
-          "pattern": "^[a-z][a-z0-9-]{0,31}$",
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ]
     },
     "shells": {
       "properties": {
@@ -166,7 +168,7 @@
     "headline",
     "stateChangedAt",
     "contextUsedPercent",
-    "role"
+    "labels"
   ],
   "type": "object"
 }

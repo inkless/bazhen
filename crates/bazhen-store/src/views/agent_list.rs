@@ -26,7 +26,8 @@ use crate::terminals::start_unsettled;
 /// closed.
 const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project,
        a.state, t.state, json_extract(s.activity, '$.value'),
-       json_extract(a.usage, '$.contextUsedPercent'), a.role, n.text, n.at,
+       json_extract(a.usage, '$.contextUsedPercent'),
+       (SELECT json_group_object(key, value) FROM agent_labels WHERE agent_id = a.id), n.text, n.at,
        (SELECT ts FROM events WHERE id = max(
           coalesce(a.state_changed_event_id, a.created_event_id),
           coalesce((SELECT max(updated_event_id) FROM attention_items
@@ -186,7 +187,7 @@ impl Reads<'_> {
                     terminal_state: row.get(6)?,
                     activity: row.get(7)?,
                     context_used_percent: row.get(8)?,
-                    role: row.get(9)?,
+                    labels: row.get(9)?,
                     note: row.get(10)?,
                     noted_at: row.get(11)?,
                     state_changed_at: row.get(12)?,
@@ -228,7 +229,7 @@ struct Columns {
     terminal_state: Option<String>,
     activity: Option<String>,
     context_used_percent: Option<f64>,
-    role: Option<String>,
+    labels: String,
     note: Option<String>,
     noted_at: Option<String>,
     state_changed_at: String,
@@ -286,7 +287,7 @@ impl Columns {
                 headline,
                 state_changed_at: self.state_changed_at,
                 context_used_percent: self.context_used_percent,
-                role: self.role.map(word).transpose()?,
+                labels: serde_json::from_str(&self.labels)?,
             },
             project: self.project,
         })

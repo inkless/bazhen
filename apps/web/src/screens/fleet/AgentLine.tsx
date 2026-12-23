@@ -3,7 +3,7 @@ import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
 import { RAIL_STOP } from "../../shell/rail-stop.ts";
-import { type FleetLine, contextTone, ended, lampOf, roleMark } from "./line.ts";
+import { type FleetLine, contextTone, ended, lampOf, roleMark, roleOf } from "./line.ts";
 
 export type AgentLineProps = {
   line: FleetLine;
@@ -40,7 +40,7 @@ export const AgentLine = memo(function AgentLine({
 }: AgentLineProps) {
   const id = useId();
   const { lamp, word } = lampOf(line);
-  const role = roleMark(line.role);
+  const role = roleMark(roleOf(line));
   const context = line.contextUsedPercent;
   const sub = [task === undefined ? null : line.label, project ?? null, role].filter(
     (part) => part !== null,

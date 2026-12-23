@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentSummary, wireCard, wireId } from "./agent.fixture.ts";
-import { openTerminal, subtitleOf, withoutTerminal } from "./agent.ts";
+import { agentSummary, wireCard, wireId, wireLive } from "./agent.fixture.ts";
+import { openTerminal, subtitleOf, summaryOf, withoutTerminal } from "./agent.ts";
 
 describe("subtitleOf", () => {
   it("names an agent's role, project and harness", () => {
@@ -11,6 +11,23 @@ describe("subtitleOf", () => {
     expect(subtitleOf(agentSummary({ role: null, project: null, harness: "codex" }))).toBe(
       "Plain · No project · /home/ada/src/lark · Codex",
     );
+  });
+});
+
+describe("summaryOf", () => {
+  it("takes the agent's role from its label", () => {
+    const rest = {
+      live: wireLive(),
+      attentionCount: 0,
+      shells: [],
+      shellCount: 0,
+      messages: [],
+      messageCount: 0,
+    };
+    const roles = [{ role: "lead" }, {}].map(
+      (labels) => summaryOf({ ...rest, card: wireCard({ labels }) }).role,
+    );
+    expect(roles).toEqual(["lead", null]);
   });
 });
 

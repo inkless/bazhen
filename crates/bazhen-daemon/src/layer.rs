@@ -41,7 +41,7 @@ pub use bazhen_store::{
     AppendError, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent, OnceError,
     Recorded, ViewError,
 };
-use bazhen_store::{Gated, Migration, Owner, Segment};
+use bazhen_store::{Gated, LabelRefused, Migration, Owner, Segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::watch;
@@ -545,7 +545,8 @@ pub struct Launch {
     /// so a label holds an id or a configuration's name, a task's id or a role's name, and never
     /// a person's words, not even as a slug. The launch's key remembers them, so one that isn't
     /// the same on a repeat, such as an id minted in the launch's write, is given there instead,
-    /// by [`LayerTx::label_launched`].
+    /// by [`LayerTx::label_launched`]. All an agent has take
+    /// at most [`LABELS_MAX_BYTES`](bazhen_protocol::names::LABELS_MAX_BYTES).
     pub labels: BTreeMap<LabelWord, LabelWord>,
     /// The agent that launches it, if one does: the launch is recorded as that agent's, held to
     /// its launch limits, in a folder beneath its own and in its permission mode, and answered
@@ -685,8 +686,11 @@ pub struct Unavailable;
 pub enum LabelError {
     #[error("no agent to label: only the write that launches an agent labels it")]
     NoLaunch,
-    /// `SQLite`'s, a key's among them for one the agent is already labelled with.
+    /// Past what an agent's labels may take, those its [`Launch`] gave among them, or `SQLite`'s, a
+    /// key's among them for one the agent is already labelled with.
     #[error("the launched agent can't be labelled: {0}")]
+    Refused(#[from] LabelRefused),
+    #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
 }
 
@@ -1151,15 +1155,15 @@ impl LayerTx<'_> {
     ///
     /// # Errors
     ///
-    /// [`LabelError`]: a transaction that launches no agent, or a key the agent is already
-    /// labelled with.
+    /// [`LabelError`]: a transaction that launches no agent, more than an agent's labels may
+    /// take, or a key the agent is already labelled with.
     pub fn label_launched(
         &self,
         labels: &BTreeMap<LabelWord, LabelWord>,
     ) -> Result<(), LabelError> {
         let agent = self.launching.ok_or(LabelError::NoLaunch)?;
         self.writer
-            .undoable(|w| w.label(agent.as_str(), labels))??;
+            .undoable(|w| w.label_launched(agent.as_str(), labels))??;
         Ok(())
     }
 
@@ -4664,6 +4668,60 @@ mod tests {
         assert_eq!(
             (refused, labels_of(&f, &launched.agent_id)),
             (Some(true), Some(labelled(&[("role", "dev")])))
+        );
+    }
+
+    #[test]
+    fn labels_its_agent_up_to_the_most_its_labels_take_and_no_further() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let (long, fits, over) = ("v".repeat(64), "k".repeat(18), "k".repeat(19));
+        let asked = Launch {
+            labels: labelled(&[("a", &long)]),
+            ..launch("k-1")
+        };
+        let (key, value) = (fits.clone(), long.clone());
+        let (launched, refused) = runtime()
+            .block_on(core.launch(asked, move |tx, _| {
+                let refused = tx.label_launched(&labelled(&[(&over, &value)]));
+                tx.label_launched(&labelled(&[(&key, &value)]))?;
+                Ok::<_, LabelError>(refused.map_err(|err| err.to_string()))
+            }))
+            .unwrap();
+        let labels = labels_of(&f, &launched.agent_id).unwrap();
+        assert_eq!(
+            (
+                refused,
+                serde_json::to_string(&labels).unwrap().len(),
+                labels
+            ),
+            (
+                Some(Err(
+                    "the launched agent can't be labelled: an agent's labels take at most 160 bytes"
+                        .to_owned()
+                )),
+                160,
+                labelled(&[("a", &long), (&fits, &long)])
+            )
+        );
+    }
+
+    #[test]
+    fn launches_nothing_given_more_than_an_agent_s_labels_may_take() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let long = "v".repeat(64);
+        let asked = Launch {
+            labels: labelled(&[("a", &long), ("b", &long), ("c", &long)]),
+            ..launch("k-1")
+        };
+        let refused = match runtime().block_on(core.launch(asked, keeping)) {
+            Err(LaunchError::Refused(refused)) => refused.response().status(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            (refused, stub.launches.lock().unwrap().len(), notes_of(&f)),
+            (StatusCode::BAD_REQUEST, 0, 0)
         );
     }
 

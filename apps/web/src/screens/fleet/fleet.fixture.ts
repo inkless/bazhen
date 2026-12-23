@@ -23,7 +23,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
     activity: "working",
     needsYou: false,
     startPhase: null,
-    role: "worker",
+    labels: { role: "worker" },
     headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
     stateChangedAt: ago(240),
     contextUsedPercent: 41,

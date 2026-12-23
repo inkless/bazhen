@@ -277,17 +277,6 @@
           "resumable": {
             "type": "boolean"
           },
-          "role": {
-            "anyOf": [
-              {
-                "pattern": "^[a-z][a-z0-9-]{0,31}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "startRequestedAt": {
             "anyOf": [
               {
@@ -407,7 +396,6 @@
           "launchedByLabel",
           "headline",
           "needsRestart",
-          "role",
           "model",
           "permissionMode",
           "labels",

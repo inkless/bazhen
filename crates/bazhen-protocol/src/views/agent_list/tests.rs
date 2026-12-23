@@ -28,7 +28,7 @@ fn shows_of_an_agents_body_its_ids_states_and_counts_never_what_was_written() {
                 "headline": { "text": "s3cret", "at": "2026-12-14T10:00:00.000Z" },
                 "stateChangedAt": "2026-12-14T10:00:00.000Z",
                 "contextUsedPercent": null,
-                "role": null
+                "labels": {}
             }],
             "ended": []
         }

@@ -28,7 +28,7 @@ const Surface = ({ children }: { children: ReactNode }) => (
 );
 
 const AGENTS = [
-  wireAgent(1, { label: "lark-lead", role: "lead" }),
+  wireAgent(1, { label: "lark-lead", labels: { role: "lead" } }),
   wireAgent(2, { needsYou: true, activity: "needs_approval" }),
   wireAgent(3, { activity: "idle", headline: null, stateChangedAt: ago(7200) }),
   wireAgent(4, { label: "fern-1", project: "fernhill", state: "starting", headline: null }),

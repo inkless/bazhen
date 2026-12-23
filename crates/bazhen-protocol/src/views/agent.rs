@@ -12,7 +12,7 @@ use crate::agents::{
     PermissionMode, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
-use crate::names::{LabelWord, ModelName, Role};
+use crate::names::{LabelWord, ModelName};
 use crate::shells::{NeedsRestart, Shell, TerminalState, TuiTheme};
 
 /// The view of one agent.
@@ -153,8 +153,6 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<NeedsRestart>")
     )]
     pub needs_restart: Option<NeedsRestart>,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
-    pub role: Option<Role>,
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<ModelName>")
@@ -257,7 +255,7 @@ impl AgentCard {
             listening,
             headline,
             needs_restart,
-            role,
+            role: _,
             model,
             permission_mode,
             labels,
@@ -295,7 +293,6 @@ impl AgentCard {
             launched_by_label,
             headline,
             needs_restart,
-            role,
             model,
             permission_mode,
             labels,

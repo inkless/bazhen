@@ -29,7 +29,7 @@ const AGENT = {
   startOverdueAt: null,
   startPhase: null,
   contextUsedPercent: null,
-  role: "worker",
+  labels: { role: "worker" },
 };
 const FLEET = {
   fields: { liveCount: 1, endedCount: 0 },

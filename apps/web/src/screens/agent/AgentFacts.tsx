@@ -1,5 +1,5 @@
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
-import type { AgentState, HarnessId, Role } from "@bazhen/protocol/web";
+import type { AgentState, HarnessId } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
@@ -14,7 +14,8 @@ export type AgentFactsProps = {
     harness: HarnessId;
     /** Null until its harness reports one. */
     model: string | null;
-    role: Role | null;
+    /** The key of the role it was started in; null for none. */
+    role: string | null;
     /** The agent that launched it, or null when the person did. */
     startedBy: { id: string; label: string } | null;
     contextUsedPercent: number | null;

@@ -28,7 +28,9 @@ use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
 use bazhen_protocol::names::{LabelWord, ModelName, NameOrNone, PastSessionId, Role, folder_name};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
-use bazhen_store::{AgentChange, AppendError, NewEvent, OnceError, Writer as StoreWriter};
+use bazhen_store::{
+    AgentChange, AppendError, LabelRefused, NewEvent, OnceError, Writer as StoreWriter,
+};
 use serde::{Deserialize, Serialize};
 use tokio_util::task::TaskTracker;
 
@@ -1215,7 +1217,11 @@ impl Agents {
                 };
                 w.give_prompt(agent.as_str(), &prompt)
                     .map_err(AgentError::from)?;
-                w.label(agent.as_str(), &labels).map_err(AgentError::from)?;
+                w.label_launched(agent.as_str(), &labels)
+                    .map_err(|err| match err {
+                        LabelRefused::TooLong => AgentError::Invalid(err.to_string()),
+                        LabelRefused::Sqlite(err) => err.into(),
+                    })?;
                 let wrote = also(w, &agent).map_err(Refusal::Also)?;
                 Ok(Ok((recorded, wrote)))
             };
