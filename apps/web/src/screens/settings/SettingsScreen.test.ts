@@ -65,6 +65,9 @@ const press = (name: string) =>
 const problems = () =>
   [...document.querySelectorAll(".settings-problem")].map((p) => p.textContent);
 
+/** What the font field says it did. */
+const done = () => document.querySelector("form [role=status]")?.textContent;
+
 describe("the settings screen", () => {
   it("applies a choice as it is picked, and forgets it for the default", () => {
     const { items } = open();
@@ -148,6 +151,36 @@ describe("the settings screen", () => {
     type("Iosevka");
     act(() => otherTab("bazhen.fontFamily", "Monaco"));
     expect([followed, font().value]).toEqual(["Menlo", "Iosevka"]);
+  });
+
+  it("keeps a refused font beside its reason when another tab stores a good one", () => {
+    const { otherTab } = open({ "bazhen.fontFamily": "a,,b" });
+    save();
+    const refused = [font().value, problems()];
+    act(() => otherTab("bazhen.fontFamily", "Menlo"));
+    const kept = font().value;
+    press("Use the default");
+    expect([refused, kept, problems()]).toEqual([
+      ["a,,b", ["Not saved: an empty name between its commas."]],
+      "a,,b",
+      [],
+    ]);
+  });
+
+  it("says beside the font that it lasts only until the page closes", () => {
+    open({}, { blocked: true });
+    type("Menlo");
+    save();
+    expect(done()).toBe("Applied, but only until this page closes.");
+  });
+
+  it("says beside the font that it was applied, or its default was", () => {
+    open();
+    type("Menlo");
+    save();
+    const saved = done();
+    press("Use the default");
+    expect([saved, done()]).toEqual(["Applied.", "Using the default."]);
   });
 
   it("says when the browser keeps none of it, though it applies", () => {

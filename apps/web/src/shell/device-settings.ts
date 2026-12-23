@@ -1,6 +1,13 @@
-import { THEMES, THEME_KEY, type ThemeHost, themeStore } from "@bazhen/web-ui/theme.ts";
+import {
+  applyTheme,
+  loadTheme,
+  parseTheme,
+  saveTheme,
+  THEME_KEY,
+  type ThemeHost,
+} from "@bazhen/web-ui/theme.ts";
 import { createContext, use, useSyncExternalStore } from "react";
-import type { KeyMap } from "../terminal/keymap.ts";
+import { type KeyMap, brief } from "../terminal/keymap.ts";
 import {
   type DeviceSettings,
   SETTINGS_KEYS,
@@ -49,17 +56,17 @@ export interface DeviceStore {
 }
 
 /** What the store needs of the page. */
-export interface DevicePage extends ThemeHost {
+export interface DevicePage extends Pick<ThemeHost, "storage" | "root" | "events"> {
   /** The keys a device's own are laid over. */
   readonly keyMap: KeyMap;
 }
 
 const oneOf = (values: readonly string[], text: string) =>
-  values.includes(text) ? null : `not ${values.join(" or ")}`;
+  values.includes(text) ? null : `${JSON.stringify(brief(text))} is not ${values.join(" or ")}`;
 
 /** Why `text` can't be used for a setting, by the checks it is loaded with; null where it can. */
 function whyNot(name: SettingName, text: string, keyMap: KeyMap): string | null {
-  if (name === "theme") return oneOf(THEMES, text);
+  if (name === "theme") return text === "system" ? null : oneOf(["light", "dark"], text);
   if (name === "optionIsMeta") return oneOf(["true", "false"], text);
   const key = STORED_AS[name];
   const { problems } = loadSettings({ read: (asked) => (asked === key ? text : null) }, keyMap);
@@ -83,19 +90,22 @@ function heldOver(storage: ThemeHost["storage"], wrote: () => void) {
       else unkept.set(key, value);
       wrote();
     },
+    /** Lets go of what is held for `key`, or for every key for null, as another tab changed it. */
+    drop(key: string | null) {
+      if (key === null) unkept.clear();
+      else unkept.delete(key);
+    },
     isKept: () => unkept.size === 0,
   };
 }
 
 /** What `win` gives the store, but for what a host does: its storage. */
-export const windowPage = (win: Window): Omit<ThemeHost, "storage"> => ({
+export const windowPage = (win: Window): Pick<ThemeHost, "root" | "events"> => ({
   root: win.document.documentElement,
-  // The one query a theme store asks, as a literal the lint can read.
-  matchMedia: () => win.matchMedia("(prefers-color-scheme: dark)"),
   events: win,
 });
 
-export function createDeviceStore({ storage, keyMap, ...page }: DevicePage): DeviceStore {
+export function createDeviceStore({ storage, root, events, keyMap }: DevicePage): DeviceStore {
   const wakes = new Set<() => void>();
   const held = heldOver(storage, () => change());
   let last: { readonly texts: string; readonly terminal: TerminalSettings } | null = null;
@@ -127,15 +137,17 @@ export function createDeviceStore({ storage, keyMap, ...page }: DevicePage): Dev
   let state = readAll();
   const change = () => {
     state = readAll();
+    applyTheme(loadTheme(held), root);
     for (const wake of wakes) wake();
   };
-  const theme = themeStore({ ...page, storage: held });
-  page.events.addEventListener("storage", ({ key }) => {
+  events.addEventListener("storage", ({ key }) => {
     // A null key is another tab clearing all of storage.
-    if (key === null || NAMES.some((name) => STORED_AS[name] === key)) change();
+    if (key !== null && NAMES.every((name) => STORED_AS[name] !== key)) return;
+    held.drop(key);
+    change();
   });
   const put = (name: SettingName, text: string | null) => {
-    if (name === "theme") theme.choose(THEMES.find((one) => one === text) ?? "system");
+    if (name === "theme") saveTheme(parseTheme(text), held);
     else held.write(STORED_AS[name], text);
   };
   return {

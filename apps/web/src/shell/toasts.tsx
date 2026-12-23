@@ -1,9 +1,8 @@
 import { Toasts } from "@bazhen/web-ui/Toast.tsx";
-import { type ToastContent, toast, toastQueue } from "@bazhen/web-ui/toasts.ts";
+import { type ToastOptions, toast, toastQueue } from "@bazhen/web-ui/toasts.ts";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
-/** What a toast may carry beside its message: a detail, one action, or that it reports a failure. */
-export type ToastOptions = Omit<ToastContent, "message">;
+export type { ToastOptions };
 
 type Queue = ReturnType<typeof toastQueue>;
 

@@ -3,21 +3,27 @@ import { navigate } from "./router.tsx";
 import { useToast } from "./toasts.tsx";
 
 /**
- * Says once, in a toast that leads to Settings, which stored settings can't be used. It stays until
- * it is closed, or none of `problems` is left.
+ * Says which stored settings can't be used, in a toast that leads to Settings and lists only those
+ * left as they are fixed. Once the person closes it, it stays closed.
  */
 export function useSettingsProblemsToast(problems: readonly string[]): void {
   const { show, close } = useToast();
-  const said = useRef<string | null>(null);
+  const isDismissed = useRef(false);
+  const detail = problems.map((problem) => `${problem}.`).join(" ");
   useEffect(() => {
-    if (problems.length === 0) {
-      if (said.current !== null) close(said.current);
-      return;
-    }
-    said.current ??= show("Some settings on this device can't be used.", {
-      detail: problems.map((problem) => `${problem}.`).join(" "),
+    if (detail === "" || isDismissed.current) return undefined;
+    let isReplaced = false;
+    const key = show("Some settings on this device can't be used.", {
+      detail,
       failure: true,
       action: { label: "Settings", onAction: () => navigate({ name: "settings" }) },
+      onClose: () => {
+        if (!isReplaced) isDismissed.current = true;
+      },
     });
-  }, [problems, show, close]);
+    return () => {
+      isReplaced = true;
+      close(key);
+    };
+  }, [detail, show, close]);
 }

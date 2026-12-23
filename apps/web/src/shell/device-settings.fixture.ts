@@ -16,14 +16,13 @@ export function fakePage(stored: Record<string, string> = {}, { blocked = false 
       },
     },
     root,
-    matchMedia: () => ({ matches: false, addEventListener: () => undefined }),
     events: { addEventListener: (_, listener) => void listeners.push(listener) },
     keyMap: DEFAULT_KEY_MAP,
   };
-  /** Another tab of the device stores `value`, or forgets the key for null. */
-  const otherTab = (key: string, value: string | null) => {
-    if (value === null) items.delete(key);
-    else items.set(key, value);
+  /** Another tab of the device stores `value`, or forgets the key for null; a null key is them all. */
+  const otherTab = (key: string | null, value: string | null) => {
+    if (key !== null && value === null) items.delete(key);
+    else if (key !== null && value !== null) items.set(key, value);
     for (const listener of listeners) listener({ key, newValue: value });
   };
   return { page, items, root, otherTab };

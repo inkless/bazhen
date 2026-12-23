@@ -313,6 +313,9 @@ body {
 
 .bz-shell-rail-link {
   display: flex;
+  align-items: center;
+  min-block-size: var(--size-hit-min);
+  box-sizing: border-box;
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-8);

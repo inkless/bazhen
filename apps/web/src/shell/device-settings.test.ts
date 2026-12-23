@@ -62,8 +62,8 @@ describe("a device's settings", () => {
       "an empty name between its commas",
       '"blue" is not light or dark',
       "not JSON",
-      "not system or light or dark",
-      "not true or false",
+      '"blue" is not light or dark',
+      '"yes" is not true or false',
       [["bazhen.fontFamily", "Iosevka"]],
     ]);
   });
@@ -80,9 +80,9 @@ describe("a device's settings", () => {
     for (const name of NAMES) store.forget(name);
     expect([opened, theme, fontFamily, optionIsMeta, items.size]).toEqual([
       bad,
-      { text: "blue", why: "not system or light or dark" },
+      { text: "blue", why: '"blue" is not light or dark' },
       { text: "a,,b", why: "an empty name between its commas" },
-      { text: "yes", why: "not true or false" },
+      { text: "yes", why: '"yes" is not true or false' },
       0,
     ]);
   });
@@ -114,6 +114,18 @@ describe("a device's settings", () => {
       store.current().isKept,
     ]).toEqual([true, "light", false, true, "dark", false]);
   });
+
+  it.each(["bazhen.theme", null])(
+    "lets another tab's change (key %s) replace one the browser didn't keep",
+    (key) => {
+      const { store, root, items, otherTab } = fakeDevice({}, { blocked: true });
+      store.save("theme", "dark");
+      items.set("bazhen.theme", "light");
+      otherTab(key, "light");
+      const { stored, isKept } = store.current();
+      expect([stored.theme.text, root.dataset["theme"], isKept]).toEqual(["light", "light", true]);
+    },
+  );
 
   it("keeps the terminals' settings the same object until one of them changes", () => {
     const { store, otherTab } = fakeDevice({ "bazhen.keyMap": '{"shift+enter": null}' });

@@ -30,6 +30,9 @@ function said(...lists: (readonly string[])[]) {
   return [...document.querySelectorAll(".toast-failure")].map((toast) => toast.textContent);
 }
 
+/** How many failures the page shows. */
+const toasts = () => document.querySelectorAll(".toast-failure").length;
+
 describe("the toast for stored settings that can't be used", () => {
   it("says each one and why, once however often the page draws", () => {
     expect(said(["a: not JSON", "b: empty"], ["a: not JSON", "b: empty"])).toEqual([
@@ -47,8 +50,24 @@ describe("the toast for stored settings that can't be used", () => {
     expect(window.location.pathname).toBe("/settings");
   });
 
-  it("stays while any setting can't be used", () => {
-    expect(said(["a: not JSON", "b: empty"], ["b: empty"])).toHaveLength(1);
+  it("lists only what is left once one is fixed", () => {
+    expect(said(["a: not JSON", "b: empty"], ["b: empty"])).toEqual([
+      "Some settings on this device can't be used. b: empty.Settings",
+    ]);
+  });
+
+  it("stays closed once the person closed it, though one is fixed since", () => {
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    roots.push(root);
+    const draw = (problems: string[]) =>
+      act(() =>
+        root.render(createElement(ToastsProvider, null, createElement(Says, { problems }))),
+      );
+    draw(["a: not JSON", "b: empty"]);
+    const before = toasts();
+    act(() => document.querySelector<HTMLElement>('.toast [aria-label="Close"]')?.click());
+    draw(["b: empty"]);
+    expect([before, toasts()]).toEqual([1, 0]);
   });
 
   it("closes once every setting can be used", () => {

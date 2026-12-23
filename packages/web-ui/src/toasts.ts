@@ -10,6 +10,12 @@ export interface ToastContent {
   readonly failure?: boolean | undefined;
 }
 
+/** What a toast may carry beside its message. */
+export type ToastOptions = Omit<ToastContent, "message"> & {
+  /** Called as it closes, whoever closes it. */
+  readonly onClose?: (() => void) | undefined;
+};
+
 /**
  * How long a toast with nothing to act on stays, in ms. React Aria pauses it while it's hovered or
  * focused, and `holdWhileHidden` while the page is hidden.
@@ -28,12 +34,15 @@ export const toasts = toastQueue();
  */
 export function toast(
   message: string,
-  { detail, action, failure }: Omit<ToastContent, "message"> = {},
+  { detail, action, failure, onClose }: ToastOptions = {},
   queue: ToastQueue<ToastContent> = toasts,
 ): string {
   const stays = action !== undefined || failure === true;
   const content = { message, detail: detail === "" ? undefined : detail, action, failure };
-  return queue.add(content, stays ? {} : { timeout: TOAST_TIMEOUT });
+  return queue.add(content, {
+    ...(stays ? {} : { timeout: TOAST_TIMEOUT }),
+    ...(onClose === undefined ? {} : { onClose }),
+  });
 }
 
 /** What holding the toasts needs of the page: whether it is hidden, and word when that changes. */
