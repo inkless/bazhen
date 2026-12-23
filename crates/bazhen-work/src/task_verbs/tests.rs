@@ -84,19 +84,25 @@ impl Fixture {
 
     /// An agent the human launched in `role` under `key`, running.
     pub(super) fn launched_in(&self, key: &str, role: &str) -> AgentId {
-        self.launched(key, role, None)
+        self.launched(key, role, "~/repo", None)
     }
 
     /// An agent the human launched as a worker in no project under `key`, running.
     pub(super) fn launched_alone(&self, key: &str) -> AgentId {
-        self.launched(key, "worker", Some(NameOrNone::None))
+        self.launched(key, "worker", "~/repo", Some(NameOrNone::None))
     }
 
-    fn launched(&self, key: &str, role: &str, project: Option<NameOrNone>) -> AgentId {
+    /// An agent the human launched as a worker in the root, in a project named for it, running.
+    pub(super) fn launched_in_root(&self, key: &str) -> AgentId {
+        let project = NameOrNone::Name("atlas".to_owned());
+        self.launched(key, "worker", "/", Some(project))
+    }
+
+    fn launched(&self, key: &str, role: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
         let launch = Launch {
             idempotency_key: key.to_owned(),
             harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
+            cwd: cwd.to_owned(),
             project,
             name: None,
             theme: None,

@@ -534,7 +534,7 @@ fn refuses_a_launch_in_a_role_with_no_instructions_launching_nothing() {
 }
 
 /// How many agents, terminals and events are recorded, and terminals the runtime was asked for.
-fn started(f: &Fixture) -> (i64, i64, i64, usize) {
+pub(super) fn started(f: &Fixture) -> (i64, i64, i64, usize) {
     let (agents, terminals) = sql(f, |db| {
         db.query_row(
             "SELECT (SELECT count(*) FROM agent_sessions), (SELECT count(*) FROM terminals)",
@@ -569,7 +569,8 @@ fn starts_nothing_in_no_project_for_a_role_that_needs_one_and_leaves_the_key_unu
             409,
             refusal(
                 "need_unmet",
-                "the role lead needs project, and this launch is in none: name one"
+                "the role lead needs project, and this launch is in none: name one, or launch it in a named \
+                 folder"
             )
         )
     );

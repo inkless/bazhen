@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use axum::response::Response;
 
 use super::delegate::{delegate_as, delegating, kept, led, subtask, tasks};
+use super::routes::started;
 use bazhen_daemon::testing::HeldCreates;
 
 use super::*;
@@ -927,4 +928,28 @@ fn refuses_a_launch_of_a_harness_not_run_here_launching_and_delegating_nothing()
             before
         )
     );
+}
+
+#[test]
+fn launches_no_lead_in_no_project_for_a_delegation_and_leaves_its_key_unused() {
+    let f = fixture();
+    let lead = f.launched_in_root("launch-3");
+    led(&f, "p", &lead);
+    let ask = |cwd: &str| {
+        let mut body = launching("d", "lead", None);
+        body["launch"]["cwd"] = json!(cwd);
+        delegate_as(&f, Some(&lead), &body)
+    };
+    let before = (tasks(&f).len(), started(&f));
+    let answer = ask("/");
+    f.settle();
+    let why = "the role lead needs project, and this launch is in none: name one, or launch it in \
+               a named folder";
+    assert_eq!(
+        answer,
+        (409, json!({ "error": "need_unmet", "message": why }))
+    );
+    assert_eq!((tasks(&f).len(), started(&f)), before);
+    let again = ask("~/repo");
+    assert_eq!(again.0, 200, "{}", again.1);
 }

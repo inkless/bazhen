@@ -230,7 +230,10 @@ impl Granting {
                 format!("the role {role} needs {need}, and agent {agent} is in none")
             }
             Self::LaunchNeeds(NeedUnmet { role, need }) => {
-                format!("the role {role} needs {need}, and this launch is in none: name one")
+                format!(
+                    "the role {role} needs {need}, and this launch is in none: name one, or \
+                     launch it in a named folder"
+                )
             }
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
