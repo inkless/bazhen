@@ -386,6 +386,12 @@ impl Daemon {
         Ok(String::from_utf8_lossy(seen?.snapshot().unwrap_or_default()).into_owned())
     }
 
+    /// Whether `terminal` is on the alternate screen, which the snapshot a view opens on enters.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn on_alternate_screen(&self, terminal: &str) -> Res<bool> {
+        Ok(self.styled_screen(terminal)?.contains("\x1b[?1049h"))
+    }
+
     /// Whether the work directory holds `name`.
     pub(crate) fn has_file(&self, name: &str) -> bool {
         Path::new(&self.work()).join(name).exists()
