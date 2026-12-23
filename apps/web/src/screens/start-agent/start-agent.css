@@ -42,10 +42,14 @@
   flex-wrap: wrap;
 }
 
-.start-agent-more {
+.start-agent-more,
+.start-agent-options {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
+}
+.start-agent-options {
+  gap: var(--space-16);
 }
 /* Its words in line with the fields' edge, as it has none of its own to line up. */
 .start-agent-more > button {
@@ -53,7 +57,7 @@
   margin-inline-start: calc(-1 * var(--space-10));
 }
 /* With the form's own space under it, once it is scrolled to. */
-.start-agent-more > .start-agent-field {
+.start-agent-options {
   scroll-margin-block-end: var(--space-16);
 }
 
@@ -294,6 +298,11 @@
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* Room for a title of two lines, which is read after the fold has been scrolled to. */
+.start-agent-found {
+  min-block-size: 2lh;
 }
 
 .start-agent-recent {

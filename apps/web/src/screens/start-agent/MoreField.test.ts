@@ -2,13 +2,15 @@
 import { type HarnessId, LaunchAgentRequest, type PermissionMode } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
-import { MoreField } from "./MoreField.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { type FolderStatus, MoreField } from "./MoreField.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const roots: Root[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
 });
@@ -18,22 +20,32 @@ function pressEach(harness: HarnessId) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const picked: (PermissionMode | null)[] = [];
+  const { Provide } = fakeSubjects(() => undefined);
   const draw = (mode: PermissionMode | null) =>
-    createElement(MoreField, {
-      harness,
-      mode,
-      isDisabled: false,
-      onMode: (next) => {
-        picked.push(next);
-        root.render(draw(next));
-      },
-    });
+    createElement(
+      Provide,
+      null,
+      createElement(MoreField, {
+        harness,
+        mode,
+        cwd: "",
+        folderStatus: "ready",
+        gone: 0,
+        continued: null,
+        isDisabled: false,
+        onContinue: () => undefined,
+        onMode: (next) => {
+          picked.push(next);
+          root.render(draw(next));
+        },
+      }),
+    );
   act(() => root.render(draw(null)));
   act(() => document.querySelector<HTMLElement>("button")?.click());
   const button = document.querySelector("button");
   const group = document.querySelector('[role="radiogroup"]');
   const hint = document.getElementById(group?.getAttribute("aria-describedby") ?? "")?.textContent;
-  const labels = [...document.querySelectorAll<HTMLElement>("label")];
+  const labels = [...document.querySelectorAll<HTMLElement>('[aria-label="Permissions"] label')];
   // The first is chosen already, so it is pressed last.
   const chosen: (string | null | undefined)[] = [];
   for (const label of [...labels.slice(1), ...labels.slice(0, 1)]) {
@@ -45,7 +57,7 @@ function pressEach(harness: HarnessId) {
     picked,
     chosen,
     hint,
-    more: [button?.textContent, expanded],
+    more: [button?.getAttribute("aria-label"), expanded],
     words: labels.map((label) => label.textContent),
   };
 }
@@ -61,6 +73,46 @@ const taken = (harness: HarnessId, modes: readonly (PermissionMode | null)[]) =>
         permissionMode,
       }).success,
   );
+
+const LAST = {
+  id: "0190a000-0000-7000-8000-000000000001",
+  title: "Fix the parser",
+  updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+  heldBy: null,
+};
+const unreadable = () => Promise.reject(new Error("no such folder"));
+
+/** What Conversation says of `cwd`, whose past conversations are `reply`, and what it lets pick. */
+async function conversationIn(
+  cwd: string,
+  reply: () => unknown,
+  folderStatus: FolderStatus = "ready",
+) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const field = createElement(MoreField, {
+    harness: "claude-code",
+    mode: null,
+    cwd,
+    folderStatus,
+    gone: 0,
+    continued: null,
+    isDisabled: false,
+    onContinue: () => undefined,
+    onMode: () => undefined,
+  });
+  act(() => root.render(createElement(fakeSubjects(reply).Provide, null, field)));
+  act(() => document.querySelector<HTMLElement>("button")?.click());
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  const group = document.querySelector('[aria-label="Conversation"]');
+  return {
+    says: document.getElementById(group?.getAttribute("aria-describedby") ?? "")?.textContent,
+    offers: [
+      ...document.querySelectorAll<HTMLInputElement>('[aria-label="Conversation"] input'),
+    ].map((input) => !input.disabled),
+  };
+}
 
 describe("MoreField", () => {
   it("offers Claude Code the permissions its launch takes, after the default", () => {
@@ -92,6 +144,57 @@ describe("MoreField", () => {
   });
 
   it("gives its button words that change, and no state that would contradict them", () => {
-    expect(pressEach("codex").more).toEqual(["Fewer options", null]);
+    expect(pressEach("codex").more).toEqual([
+      "Fewer options: hide permissions and past conversation",
+      null,
+    ]);
+  });
+
+  it("names the folder's last conversation, and offers to go on from it", async () => {
+    expect(await conversationIn("~/lark", () => ({ sessions: [LAST] }))).toEqual({
+      says: "The last one: Fix the parser, 2h ago.",
+      offers: [true, true],
+    });
+  });
+
+  it("offers no conversation of a folder that has none, and says so", async () => {
+    expect(await conversationIn("~/lark", () => ({ sessions: [] }))).toEqual({
+      says: "This directory has no past conversation to go on from.",
+      offers: [true, false],
+    });
+  });
+
+  it("says when an agent is on each of the folder's conversations, and offers none", async () => {
+    const held = { ...LAST, heldBy: wireId("agent", 1) };
+    expect(await conversationIn("~/lark", () => ({ sessions: [held] }))).toEqual({
+      says: "An agent is on each of this directory's past conversations.",
+      offers: [true, false],
+    });
+  });
+
+  it("says that the project is being read, or couldn't be, and not that a folder is wanted", async () => {
+    const reading = await conversationIn("", () => ({ sessions: [LAST] }), "reading");
+    document.body.replaceChildren();
+    const failed = await conversationIn("~/lark", () => ({ sessions: [LAST] }), "failed");
+    expect([reading, failed]).toEqual([
+      { says: "Reading the project first…", offers: [true, false] },
+      {
+        says: "The project couldn't be read, so its conversations aren't looked for.",
+        offers: [true, false],
+      },
+    ]);
+  });
+
+  it("cuts a long title, so the line keeps the room it has", async () => {
+    const long = { ...LAST, title: "🪶".repeat(200) };
+    const { says } = await conversationIn("~/lark", () => ({ sessions: [long] }));
+    expect(says).toBe(`The last one: ${"🪶".repeat(79)}…, 2h ago.`);
+  });
+
+  it("offers no conversation of a folder it can't read, and says why", async () => {
+    expect(await conversationIn("~/lark", unreadable)).toEqual({
+      says: expect.stringContaining("Couldn't read the past conversations"),
+      offers: [true, false],
+    });
   });
 });
