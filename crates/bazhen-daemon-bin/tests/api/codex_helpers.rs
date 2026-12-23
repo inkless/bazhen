@@ -1,6 +1,8 @@
 //! The `bazhen mcp` helpers Codex's shared app-server runs, one for each thread it has loaded:
 //! which are left once an agent is off its thread.
 
+use std::time::Duration;
+
 use bazhen_holder_proto::body::Signal;
 use bazhen_protocol::agents::{AgentState, LaunchAgentResponse};
 use bazhen_protocol::mail::MailboxState;
@@ -8,6 +10,10 @@ use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
+
+/// The longest a helper may take to go: well past Codex's unload delay below, and short enough that
+/// a thread never let go fails the test inside falsify's limit, four times its usual run.
+const GOES: Duration = Duration::from_secs(15);
 
 /// A daemon whose Codex unloads a thread 2 s after it is idle with nobody subscribed, not its 60.
 fn unloading_soon(model: &FakeResponses) -> Res<Daemon> {
@@ -26,7 +32,7 @@ fn helped(daemon: &Daemon, model: &FakeResponses, key: &str) -> Res<LaunchAgentR
 
 /// Waits until the agent's helper `pid` is gone.
 fn helper_ends(daemon: &Daemon, agent: &str, pid: &str) -> Res<()> {
-    wait_within(&format!("helper {pid} of {agent} gone"), UP, || {
+    wait_within(&format!("helper {pid} of {agent} gone"), GOES, || {
         Ok(!daemon.mcp_helpers(agent)?.iter().any(|left| left == pid))
     })
     .map_err(|e| {
