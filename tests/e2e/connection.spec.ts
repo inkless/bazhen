@@ -65,10 +65,10 @@ test.describe("an unpaired browser", () => {
     await pairs.click();
     const paired: unknown = await (await answered).json();
     await dismissNotices(daemonHome(), String(Reflect.get(Object(paired), "deviceId")));
-    await expect(page.getByRole("main")).toContainText("Settings aren't here yet.");
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole("main")).toContainText("Settings aren't here yet.");
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Pair this browser" })).toHaveCount(0);
   });
 });

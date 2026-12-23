@@ -127,11 +127,11 @@ body {
   display: none;
 }
 
-/* A link drawn as the buttons beside it. */
-.bz-shell-top-link {
+/* Links drawn as the buttons beside them. */
+.bz-shell-top-link,
+.bz-shell-top-settings {
   display: inline-flex;
   align-items: center;
-  margin-inline-start: auto;
   gap: var(--space-10);
   box-sizing: border-box;
   min-block-size: var(--size-control);
@@ -144,11 +144,22 @@ body {
   text-decoration: none;
 }
 
-.bz-shell-top-link:hover {
+.bz-shell-top-link {
+  margin-inline-start: auto;
+}
+
+.bz-shell-top-settings {
+  flex: none;
+  justify-content: center;
+  inline-size: var(--size-control);
+  padding-inline: 0;
+}
+
+:is(.bz-shell-top-link, .bz-shell-top-settings):hover {
   background: var(--color-surface-hover);
 }
 
-.bz-shell-top-link[aria-current="page"] {
+:is(.bz-shell-top-link, .bz-shell-top-settings)[aria-current="page"] {
   border-color: var(--color-border-strong);
   background: var(--color-surface-selected);
 }

@@ -5,6 +5,7 @@ export type AppAction =
   | "goto"
   | "needs-you"
   | "tasks"
+  | "settings"
   | "fleet.focus"
   | "fleet.toggle"
   | "details.toggle"
@@ -176,6 +177,9 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
     chords: ["mod+alt+b"],
     caveats: [{ apple: true, reason: "Chrome opens its bookmark manager on ⌘⌥B." }],
   },
+  // Last, as Go to lists only the first few until something is typed. No default: browsers keep
+  // Mod+, for their own settings.
+  { action: "settings", label: "Settings", group: "Go", chords: [] },
 ];
 
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */

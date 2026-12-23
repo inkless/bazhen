@@ -6,6 +6,7 @@ import { createApp } from "./app.tsx";
 import { useHost } from "./host/hooks.ts";
 import { fakeHost } from "./host/host.fixture.ts";
 import { type Host, browserHost } from "./host/host.ts";
+import { DeviceContext } from "./shell/device-settings.ts";
 import { navigate } from "./shell/router.tsx";
 import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
@@ -118,7 +119,7 @@ function openPage(path: string, stored: Record<string, string> = {}) {
   const root = createRoot(container);
   roots.push(root);
   act(() => root.render(createElement(app.Page)));
-  const centre = () => container.querySelector("main .empty-state")?.textContent ?? "";
+  const centre = () => container.querySelector("main h1")?.textContent ?? "";
   const heading = () => container.querySelector("h1")?.textContent;
   const rail = () => container.querySelector(".bz-shell") !== null;
   return { root, badges: host.badges, centre, heading, rail, fake, sent: fake.sent };
@@ -137,7 +138,7 @@ describe("the page", () => {
     act(() => navigate({ name: "task", id: "t2" }));
     expect([centre(), opensOf(sent, "work.task")]).toEqual(["", [{ id: "t1" }, { id: "t2" }]]);
     act(() => navigate({ name: "settings" }));
-    expect(centre()).toBe("Settings aren't here yet.");
+    expect(centre()).toBe("Settings");
   });
 
   it("reads the agent its address names, once for its screen and its Details", () => {
@@ -151,11 +152,7 @@ describe("the page", () => {
     act(() => fake.unpair());
     const unpaired = [heading(), rail()];
     act(() => fake.pair());
-    expect([unpaired, rail(), centre()]).toEqual([
-      ["Pair this browser", false],
-      true,
-      "Settings aren't here yet.",
-    ]);
+    expect([unpaired, rail(), centre()]).toEqual([["Pair this browser", false], true, "Settings"]);
   });
 
   it("holds the live agents in the rail, read once, on every screen", () => {
@@ -168,7 +165,36 @@ describe("the page", () => {
     openPage("/settings", { "bazhen.keyMap": "x", "bazhen.fontFamily": "" });
     act(() => navigate({ name: "needs-you" }));
     expect([...document.querySelectorAll(".toast-failure")].map((t) => t.textContent)).toEqual([
-      "Some settings on this device can't be used. bazhen.keyMap: not JSON. bazhen.fontFamily: empty.",
+      "Some settings on this device can't be used. bazhen.keyMap: not JSON. bazhen.fontFamily: empty.Settings",
+    ]);
+  });
+
+  it("applies a setting to the page and its next programs as it is chosen", () => {
+    const { host, stored } = fakeHost();
+    const app = createApp(fakeStores().client, host, STREAMS);
+    const seen: unknown[] = [];
+    const Reader = () => {
+      seen.push(useStores().startTheme);
+      const device = use(DeviceContext);
+      return createElement("button", {
+        id: "light",
+        onClick: () => {
+          device?.save("theme", "light");
+          device?.save("terminalTheme", "light");
+        },
+      });
+    };
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    roots.push(root);
+    act(() => root.render(createElement(app.Root, null, createElement(Reader))));
+    act(() => document.getElementById("light")?.click());
+    const { theme } = document.documentElement.dataset;
+    delete document.documentElement.dataset["theme"];
+    expect([seen.at(0), seen.at(-1), theme, stored.get("bazhen.theme")]).toEqual([
+      null,
+      "light",
+      "light",
+      "light",
     ]);
   });
 

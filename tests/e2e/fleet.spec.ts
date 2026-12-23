@@ -218,6 +218,7 @@ for (const { width, hints } of [
     const switcher = bar.getByRole("button", { name: /^Project: / });
     await expect(switcher).toBeInViewport({ ratio: 1 });
     await expect(bar.getByRole("button", { name: "Keys" })).toBeInViewport({ ratio: 1 });
+    await expect(bar.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
     await expect(bar.locator("kbd").filter({ visible: true })).toHaveCount(hints);
     const [name, cut, tasks] = await Promise.all([
       switcher.locator(".project-switcher-name").boundingBox(),

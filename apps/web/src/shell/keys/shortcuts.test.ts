@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_KEY_TABLE, DEFAULT_BINDINGS } from "./table.ts";
+import { APP_KEY_TABLE, DEFAULT_BINDINGS, KEY_GROUPS } from "./table.ts";
 import { shortcutGroups } from "./shortcuts.ts";
 
 const labels = (filter: string, apple: boolean) =>
@@ -36,7 +36,8 @@ describe("shortcutGroups", () => {
       "Outside a terminal: lists and views",
       "In Needs you",
     ]);
-    const actions = new Set<string>(APP_KEY_TABLE.map((row) => row.action));
+    const inTable = KEY_GROUPS.flatMap((group) => APP_KEY_TABLE.filter((r) => r.group === group));
+    const actions = new Set<string>(inTable.map((row) => row.action));
     expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
       ...actions,
     ]);

@@ -18,11 +18,11 @@ function Says({ problems }: { problems: readonly string[] }) {
   return null;
 }
 
-/** Draws a page with `problems` twice, each time as a new list, and gives the failures it shows. */
-function said(problems: readonly string[]) {
+/** Draws a page with each of `lists` in turn, and gives the failures it shows. */
+function said(...lists: (readonly string[])[]) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  for (const now of [problems, [...problems]]) {
+  for (const now of lists) {
     act(() =>
       root.render(createElement(ToastsProvider, null, createElement(Says, { problems: now }))),
     );
@@ -32,9 +32,27 @@ function said(problems: readonly string[]) {
 
 describe("the toast for stored settings that can't be used", () => {
   it("says each one and why, once however often the page draws", () => {
-    expect(said(["a: not JSON", "b: empty"])).toEqual([
-      "Some settings on this device can't be used. a: not JSON. b: empty.",
+    expect(said(["a: not JSON", "b: empty"], ["a: not JSON", "b: empty"])).toEqual([
+      "Some settings on this device can't be used. a: not JSON. b: empty.Settings",
     ]);
+  });
+
+  it("leads to Settings", () => {
+    window.history.replaceState(null, "", "/tasks");
+    said(["a: not JSON"]);
+    const button = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Settings",
+    );
+    act(() => button?.click());
+    expect(window.location.pathname).toBe("/settings");
+  });
+
+  it("stays while any setting can't be used", () => {
+    expect(said(["a: not JSON", "b: empty"], ["b: empty"])).toHaveLength(1);
+  });
+
+  it("closes once every setting can be used", () => {
+    expect(said(["b: empty"], [])).toEqual([]);
   });
 
   it("isn't shown when every setting can be used", () => {
