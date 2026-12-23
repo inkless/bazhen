@@ -809,3 +809,34 @@ fn says_what_a_start_not_yet_answered_is_doing_only_on_the_harness_that_does_it(
         ]
     );
 }
+
+#[test]
+fn reads_no_more_for_an_agent_not_starting_however_long_its_history() {
+    let f = Fixture::new("agents-history");
+    let ran = f.agent(1, 1, "alpha", "running", 1);
+    let ended = f.agent(2, 1, "alpha", "closed", 2);
+    let steps = |sql: &str| {
+        let mut read = f.store.db.prepare(&sql.replace("{}", "")).unwrap();
+        let mut rows = read.query(()).unwrap();
+        while rows.next().unwrap().is_some() {}
+        drop(rows);
+        read.get_status(rusqlite::StatementStatus::VmStep)
+    };
+    let both = || {
+        [
+            steps(super::AGENTS),
+            steps(crate::agent_snapshot::AGENT_ROWS),
+        ]
+    };
+    let before = both();
+    for agent in [&ran, &ended] {
+        f.sql(&format!(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+             INSERT INTO events (host_id, ts, type, entity_type, entity_id, actor, payload)
+             SELECT host.id, '{}', 'agent.usage', 'agent', '{agent}', 'system', '{{}}'
+               FROM host, n",
+            at(3)
+        ));
+    }
+    assert_eq!(both(), before);
+}

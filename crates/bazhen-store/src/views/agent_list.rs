@@ -33,10 +33,10 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
           coalesce((SELECT max(updated_event_id) FROM attention_items
                     WHERE agent_session_id = a.id), 0))),
        EXISTS (SELECT 1 FROM attention_items WHERE agent_session_id = a.id AND state = 'open'),
-       (SELECT ts FROM events WHERE id = (
+       CASE WHEN a.state = 'starting' THEN (SELECT ts FROM events WHERE id = (
           SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
             AND type IN ('agent.launched', 'agent.respawn_requested',
-                         'agent.relaunch_requested')))
+                         'agent.relaunch_requested'))) END
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
      LEFT JOIN agent_notes n ON n.event_id = (

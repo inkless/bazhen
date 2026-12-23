@@ -249,7 +249,9 @@ mod tests {
     fn closed_for(h: &Harness, id: &str) -> Option<(String, String)> {
         let reader = h.store.reader().unwrap();
         let reads = reader.reads();
-        let at = reads.last_event_id(id, "terminal.closed").unwrap()?;
+        let at = reads
+            .last_event_id("terminal", id, "terminal.closed")
+            .unwrap()?;
         let event = reads.events(at - 1, 1).unwrap().pop()?;
         Some((event.actor, event.payload))
     }

@@ -770,6 +770,9 @@ pub enum Page {
     Events(Vec<StoredEvent>),
 }
 
+const LAST_EVENT: &str =
+    "SELECT max(id) FROM events WHERE entity_type = ? AND entity_id = ? AND type = ?";
+
 /// Reads of the log, on any connection to it.
 #[derive(Debug, Clone, Copy)]
 pub struct Reads<'a>(pub(crate) &'a Connection);
@@ -797,18 +800,21 @@ impl Reads<'_> {
             })
     }
 
-    /// The id of the newest event of `kind` about `entity`, if it has one.
+    /// The id of the newest event of `kind` about the `entity_type` `entity`, if it has one.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn last_event_id(self, entity: &str, kind: &str) -> rusqlite::Result<Option<u64>> {
+    pub fn last_event_id(
+        self,
+        entity_type: &str,
+        entity: &str,
+        kind: &str,
+    ) -> rusqlite::Result<Option<u64>> {
         self.0
-            .query_row(
-                "SELECT max(id) FROM events WHERE entity_id = ? AND type = ?",
-                (entity, kind),
-                |row| row.get::<_, Option<i64>>(0),
-            )?
+            .query_row(LAST_EVENT, (entity_type, entity, kind), |row| {
+                row.get::<_, Option<i64>>(0)
+            })?
             .map(|id| {
                 u64::try_from(id).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(0, id))
             })
@@ -1151,7 +1157,8 @@ mod tests {
                 )
             });
         store.db.execute_batch(&rows.concat()).unwrap();
-        let last = |entity: &str, kind: &str| store.reads().last_event_id(entity, kind).unwrap();
+        let last =
+            |entity: &str, kind: &str| store.reads().last_event_id("agent", entity, kind).unwrap();
         assert_eq!(
             [
                 last("a", "x"),
@@ -1162,6 +1169,33 @@ mod tests {
             ],
             [Some(3), Some(2), Some(4), None, None]
         );
+    }
+
+    #[test]
+    fn finds_an_entity_s_events_by_its_index_not_by_reading_the_log() {
+        let dir = TempDir::new("entity-reads");
+        let store = Store::open(&dir.db("reads.db")).unwrap();
+        let plan = |sql: &str| -> Vec<String> {
+            let mut explain = store
+                .db
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap();
+            let given = std::iter::repeat_n("x", explain.parameter_count());
+            explain
+                .query_map(rusqlite::params_from_iter(given), |row| row.get(3))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        for sql in [LAST_EVENT, crate::agents::LAST_FAILURE] {
+            let steps = plan(sql);
+            assert!(
+                steps.iter().any(
+                    |step| step.contains("INDEX events_entity (entity_type=? AND entity_id=?)")
+                ),
+                "{sql}: {steps:?}"
+            );
+        }
     }
 
     /// An event of a type this build doesn't append, which no projection points at.

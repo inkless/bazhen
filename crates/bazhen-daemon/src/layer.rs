@@ -3510,7 +3510,7 @@ mod tests {
             .reader()
             .unwrap()
             .reads()
-            .last_event_id(&kept().entity_id, "note.kept")
+            .last_event_id("note", &kept().entity_id, "note.kept")
             .unwrap();
         let after_first = (
             closed.event_ids.last().copied() == kept_id,
@@ -3560,7 +3560,7 @@ mod tests {
             .reader()
             .unwrap()
             .reads()
-            .last_event_id(closing_one.as_str(), "agent.closed")
+            .last_event_id("agent", closing_one.as_str(), "agent.closed")
             .unwrap();
         assert_eq!(
             last_note(&f),

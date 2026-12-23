@@ -68,6 +68,9 @@ pub struct LiveTerminal {
     pub respawning: bool,
 }
 
+pub(crate) const LAST_FAILURE: &str = "SELECT payload FROM events
+     WHERE entity_type = 'agent' AND entity_id = ? AND type = 'agent.failed' ORDER BY id DESC LIMIT 1";
+
 impl Reads<'_> {
     /// The agent whose current token hashes to `hash`, unless it has ended.
     ///
@@ -430,11 +433,7 @@ impl Reads<'_> {
     ///
     /// `SQLite`'s.
     pub fn agent_failure_detail(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
-        let payload: Option<String> = self.first(
-            "SELECT payload FROM events WHERE entity_id = ? AND type = 'agent.failed'
-             ORDER BY id DESC LIMIT 1",
-            agent_id,
-        )?;
+        let payload: Option<String> = self.first(LAST_FAILURE, agent_id)?;
         Ok(payload
             .and_then(|payload| bazhen_json::from_slice(payload.as_bytes()).ok())
             .and_then(|payload| payload.get("detail")?.as_str().map(str::to_owned)))
