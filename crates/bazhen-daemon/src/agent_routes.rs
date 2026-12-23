@@ -11,8 +11,8 @@ use axum::response::{IntoResponse, Response};
 use bazhen_harness::BoxFuture;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CloseAgentRequest, DefaultAgentNameRequest, HarnessId,
-    LaunchAgentRequest, PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, SignalAgentRequest,
+    HarnessModelsResponse, LaunchAgentRequest, PastSessionsResponse, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, Refused, edge};
@@ -97,14 +97,7 @@ pub(crate) async fn past_sessions(
     query: Result<Query<Vec<(String, String)>>, QueryRejection>,
 ) -> Response {
     let Some(harness) = HarnessId::parse(&harness) else {
-        return fail(
-            StatusCode::NOT_FOUND,
-            ErrorCode::NotFound,
-            &format!(
-                "no such harness: {} are the harnesses",
-                HarnessId::ALL.map(HarnessId::as_str).join(" and ")
-            ),
-        );
+        return no_such_harness();
     };
     let Some(cwd) = query.ok().and_then(|Query(query)| folder(query)) else {
         return fail(
@@ -118,6 +111,36 @@ pub(crate) async fn past_sessions(
         Ok(sessions) => axum::Json(PastSessionsResponse { sessions }).into_response(),
         Err(err) => refusal(&err),
     }
+}
+
+/// `GET /v1/harnesses/:harness/models`: the models the harness offers now, asked of it each time.
+pub(crate) async fn models(State(shared): State<Shared>, PathId(harness): PathId) -> Response {
+    let Some(harness) = HarnessId::parse(&harness) else {
+        return no_such_harness();
+    };
+    let answered = async {
+        let agents = agents_of(&shared)?;
+        let crate::mail::PushTo(run) = shared
+            .push
+            .as_ref()
+            .ok_or_else(|| AgentError::Unavailable("this daemon runs no commands".to_owned()))?;
+        agents.models(harness, run.as_ref()).await
+    };
+    match answered.await {
+        Ok(models) => axum::Json(HarnessModelsResponse { models }).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+fn no_such_harness() -> Response {
+    fail(
+        StatusCode::NOT_FOUND,
+        ErrorCode::NotFound,
+        &format!(
+            "no such harness: {} are the harnesses",
+            HarnessId::ALL.map(HarnessId::as_str).join(" and ")
+        ),
+    )
 }
 
 /// The folder a query names, as its one non-empty `cwd`.
@@ -411,6 +434,103 @@ mod tests {
                 (400, serde_json::json!("invalid_request")),
                 (404, serde_json::json!("not_found"))
             ]
+        );
+    }
+
+    #[test]
+    fn lists_a_harnesss_models_and_answers_why_it_cant() {
+        use bazhen_harness::LaunchError;
+
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let model = |id: &str, description: Option<&str>| bazhen_harness::Model {
+            id: bazhen_protocol::names::ModelName::parse(id).unwrap(),
+            name: id.to_uppercase(),
+            description: description.map(str::to_owned),
+        };
+        let ask = |offers: Result<Vec<bazhen_harness::Model>, LaunchError>, harness: &str| {
+            let stub = StubHarness::new(pull()).offering(offers);
+            let f = crate::agents::tests::stubbed(&stub);
+            let mut shared = crate::routes::Shared::new(
+                &"f".repeat(64),
+                crate::routes::Stop::default(),
+                f.store.clone(),
+            )
+            .with_agents(Arc::clone(&f.agents));
+            shared.push = Some(crate::mail::PushTo(Arc::new(
+                crate::commands::Commands::new(crate::env::Env::default()),
+            )));
+            let runtime = crate::testing::runtime();
+            let response = runtime.block_on(models(State(shared), PathId(harness.to_owned())));
+            let status = response.status().as_u16();
+            let bytes = runtime
+                .block_on(axum::body::to_bytes(response.into_body(), 4096))
+                .unwrap();
+            (
+                status,
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            )
+        };
+        let offered = vec![model("b", Some("the second")), model("a", None)];
+        assert_eq!(
+            ask(Ok(offered), "claude-code"),
+            (
+                200,
+                serde_json::json!({ "models": [
+                    { "id": "b", "name": "B", "description": "the second" },
+                    { "id": "a", "name": "A", "description": null },
+                ] })
+            )
+        );
+        let failed = |refusal: LaunchError| {
+            let (status, body) = ask(Err(refusal), "claude-code");
+            (status, body["error"].clone(), body["message"].clone())
+        };
+        let why = "it said no".to_owned();
+        let unavailable = (
+            503,
+            serde_json::json!("unavailable"),
+            serde_json::json!("it said no"),
+        );
+        assert_eq!(
+            [
+                failed(LaunchError::Refused(why.clone())),
+                failed(LaunchError::Unavailable(why)),
+            ],
+            [unavailable.clone(), unavailable]
+        );
+        let status_of = |harness| {
+            let (status, body) = ask(Ok(Vec::new()), harness);
+            (status, body["error"].clone())
+        };
+        assert_eq!(
+            [status_of("gemini"), status_of("codex")],
+            [
+                (404, serde_json::json!("not_found")),
+                (422, serde_json::json!("unsupported")),
+            ]
+        );
+    }
+
+    #[test]
+    fn gives_up_on_a_harness_that_never_lists_its_models() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+
+        let stub = StubHarness::new(pull()).silent_of_models();
+        let f = crate::agents::tests::stubbed(&stub);
+        let run = crate::commands::Commands::new(crate::env::Env::default());
+        let asked = crate::testing::paused().block_on(async {
+            let start = tokio::time::Instant::now();
+            let asked = f.agents.models(HarnessId::ClaudeCode, &run).await;
+            (asked, start.elapsed().as_secs())
+        });
+        assert_eq!(
+            asked,
+            (
+                Err(AgentError::Unavailable(
+                    "claude-code didn't list its models in 10 seconds".to_owned()
+                )),
+                10
+            )
         );
     }
 

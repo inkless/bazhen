@@ -714,6 +714,9 @@ export type FleetTask = z.infer<typeof FleetTask>;
 export const Foreground = z.object({ command: z.string(), since: Timestamp });
 export type Foreground = z.infer<typeof Foreground>;
 
+export const HarnessModel = z.object({ description: z.string().nullable(), id: ModelName, name: z.string() });
+export type HarnessModel = z.infer<typeof HarnessModel>;
+
 export const Headline = z.object({ at: Timestamp, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type Headline = z.infer<typeof Headline>;
 
@@ -947,6 +950,9 @@ export type FleetAgent = z.infer<typeof FleetAgent>;
 
 export const Grant = z.object({ agentId: AgentRef, role: Role });
 export type Grant = z.infer<typeof Grant>;
+
+export const HarnessModelsResponse = z.object({ models: z.array(HarnessModel) });
+export type HarnessModelsResponse = z.infer<typeof HarnessModelsResponse>;
 
 export const HealthResponse = z.object({ appVersion: z.string(), protocolId: z.string(), runtimes: z.array(RuntimeHealthReport), status: HealthStatus, store: StoreHealth.optional() });
 export type HealthResponse = z.infer<typeof HealthResponse>;

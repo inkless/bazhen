@@ -5,6 +5,7 @@
 mod approvals;
 mod launch;
 mod mail;
+mod models;
 mod policy;
 mod session;
 mod signals;
@@ -21,7 +22,7 @@ use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery,
     Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, IngestContext,
     Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen, MailRefusal,
-    Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
+    Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
     Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
 };
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
@@ -451,6 +452,14 @@ impl Harness for Codex {
         channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<Vec<PastSession>, LaunchError>> {
         Box::pin(async move { launch::Starts::past(cwd, connected(channel)?).await })
+    }
+
+    fn models<'a>(
+        &'a self,
+        channel: Option<&'a dyn ChannelPort>,
+        _run: &'a dyn RunPort,
+    ) -> BoxFuture<'a, Result<Vec<Model>, LaunchError>> {
+        Box::pin(async move { models::list(connected(channel)?).await })
     }
 
     fn fork<'a>(

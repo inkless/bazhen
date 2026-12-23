@@ -20,9 +20,9 @@ use std::sync::LazyLock;
 
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
-    DefaultAgentNameResponse, FleetAgent, HarnessId, LaunchAgentRequest, LaunchAgentResponse,
-    PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest,
-    SignalAgentRequest, StateSnapshot,
+    DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
+    LaunchAgentResponse, PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest,
+    RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -163,6 +163,7 @@ const MESSAGES: &[Message] = &[
     message("LaunchAgentRequest", read::<LaunchAgentRequest>),
     message("LaunchAgentResponse", read::<LaunchAgentResponse>),
     message("PastSessionsResponse", read::<PastSessionsResponse>),
+    message("HarnessModelsResponse", read::<HarnessModelsResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),
     message("PairRequest", at_edge::<PairRequest>),
     message("PairResponse", read::<PairResponse>),

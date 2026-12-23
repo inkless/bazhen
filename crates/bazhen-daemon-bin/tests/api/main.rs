@@ -27,6 +27,7 @@ mod launch;
 mod launch_options;
 mod lifecycle;
 mod mail;
+mod models;
 mod pairing;
 mod prompt;
 mod readiness;

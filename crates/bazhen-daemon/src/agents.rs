@@ -20,7 +20,8 @@ use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
-    LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession, PermissionMode,
+    HarnessModel, LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession,
+    PermissionMode,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
@@ -145,6 +146,9 @@ impl From<ShellError> for AgentError {
 /// channels, which it does once its agents are reconciled.
 pub(crate) const NO_CHANNEL: &str =
     "the daemon is still starting: try again once it serves its agents";
+
+/// How long a harness may take to list its models, every question it asks for them included.
+const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Why no agent can be launched while no hook client is built: agents report through it.
 pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
@@ -1070,6 +1074,38 @@ impl Agents {
                     updated_at: p.updated_at,
                     held_by: held.as_deref().and_then(AgentId::parse),
                 })
+            })
+            .collect())
+    }
+
+    /// The models `id` offers now, asked of it through `run` or its server.
+    pub(crate) async fn models(
+        &self,
+        id: HarnessId,
+        run: &dyn bazhen_harness::RunPort,
+    ) -> Result<Vec<HarnessModel>, AgentError> {
+        let harness = self.deps.harnesses.get(id).ok_or_else(|| {
+            AgentError::Unsupported(format!("this environment cannot run {}", id.as_str()))
+        })?;
+        let channel = self.channel(id)?.cloned();
+        let port = channel.as_ref().map(|c| c as &dyn ChannelPort);
+        let listed = tokio::time::timeout(MODELS_WITHIN, harness.models(port, run))
+            .await
+            .map_err(|_| {
+                AgentError::Unavailable(format!(
+                    "{} didn't list its models in {} seconds",
+                    id.as_str(),
+                    MODELS_WITHIN.as_secs()
+                ))
+            })?;
+        let models = listed
+            .map_err(|err| AgentError::Unavailable(failure_detail(&err.to_string()).clone()))?;
+        Ok(models
+            .into_iter()
+            .map(|m| HarnessModel {
+                id: m.id,
+                name: m.name,
+                description: m.description,
             })
             .collect())
     }

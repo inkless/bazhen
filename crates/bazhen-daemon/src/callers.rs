@@ -445,6 +445,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "/v1/harnesses/:harness/sessions",
         "list a folder's past conversations",
     ),
+    ("/v1/harnesses/:harness/models", "list a harness's models"),
     ("/v1/agents/:id/close", "close an agent"),
     ("/v1/agents/:id/respawn", "respawn an agent"),
     ("/v1/agents/:id/relaunch", "relaunch an agent"),
@@ -3011,6 +3012,24 @@ mod tests {
                 );
             }
             thread.finish();
+        }
+
+        #[test]
+        fn refuses_an_agent_a_harnesss_models() {
+            let (_dir, store, _thread) = daemon();
+            let peers = reading(Ok(peer(150, &[100, 10, 1], None)));
+            let path = "/v1/harnesses/claude-code/models";
+            assert_eq!(
+                ask(router(&store, Some(peers)), "GET", path, &[], None, true),
+                refused(
+                    "forbidden",
+                    &format!(
+                        "an agent can't list a harness's models: the caller, pid 150, was started \
+                         from {}'s terminal",
+                        agent('1').as_str()
+                    ),
+                )
+            );
         }
 
         #[test]
