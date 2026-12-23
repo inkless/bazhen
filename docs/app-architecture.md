@@ -16,7 +16,7 @@ shown at `/agents/:id`, its terminal in the centre and its facts, commands and m
 shell, which opens it from the rail's + Agent and from Go to.
 It starts one in a project or none, in a role the daemon defines or none
 (`subjects/launch.ts`), afresh or on a copy of the folder's last conversation that no agent is on
-(`subjects/conversations.ts`).
+(`subjects/conversations.ts`), and on a model its harness lists (`subjects/models.ts`).
 `apps/electron` doesn't exist yet, and every other piece not on main yet is marked _(planned)_
 where it appears, with what stands today.
 

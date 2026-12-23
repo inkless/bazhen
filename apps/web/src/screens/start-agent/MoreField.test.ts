@@ -3,10 +3,13 @@ import { type HarnessId, LaunchAgentRequest, type PermissionMode } from "@bazhen
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ModelLists } from "../../subjects/models.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { type FolderStatus, MoreField } from "./MoreField.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const UNREAD: ModelLists = { of: () => ({ status: "reading" }), ask: () => undefined };
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -28,6 +31,9 @@ function pressEach(harness: HarnessId) {
       createElement(MoreField, {
         harness,
         mode,
+        models: UNREAD,
+        model: null,
+        onModel: () => undefined,
         cwd: "",
         folderStatus: "ready",
         gone: 0,
@@ -94,6 +100,9 @@ async function conversationIn(
   const field = createElement(MoreField, {
     harness: "claude-code",
     mode: null,
+    models: UNREAD,
+    model: null,
+    onModel: () => undefined,
     cwd,
     folderStatus,
     gone: 0,
@@ -145,7 +154,7 @@ describe("MoreField", () => {
 
   it("gives its button words that change, and no state that would contradict them", () => {
     expect(pressEach("codex").more).toEqual([
-      "Fewer options: hide permissions and past conversation",
+      "Fewer options: hide model, permissions and past conversation",
       null,
     ]);
   });

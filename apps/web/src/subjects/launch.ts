@@ -23,6 +23,7 @@ export type AgentLaunch = Pick<
   | "instructions"
   | "permissionMode"
   | "session"
+  | "model"
   | "cols"
   | "rows"
 > & {

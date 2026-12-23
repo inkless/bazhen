@@ -145,12 +145,19 @@ test("an agent goes on from its folder's last conversation, which the dialog nam
   await dialog.getByRole("button", { name: /^More/ }).click();
   await expect(dialog.getByText(/^The last one: Fix the parser, /)).toBeVisible();
   await dialog.getByText("Continue the last one").click();
+  // The first that Claude Code lists, whatever it is, after Default.
+  const models = dialog.getByRole("combobox", { name: "Model" });
+  await expect(models.getByRole("option").nth(1)).toBeAttached({ timeout: 15_000 });
+  await models.selectOption({ index: 1 });
+  const model = await models.inputValue();
 
   const asked = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().endsWith("/v1/agents"),
   );
   await dialog.getByRole("button", { name: "Start", exact: true }).click();
-  expect((await asked).postDataJSON()).toEqual(expect.objectContaining({ cwd: folder, session }));
+  expect((await asked).postDataJSON()).toEqual(
+    expect.objectContaining({ cwd: folder, session, model }),
+  );
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
   await expect(page).not.toHaveURL(new RegExp(agentId));
 });

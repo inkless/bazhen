@@ -287,6 +287,7 @@ const pickConversation = (name: string) =>
       .find((label) => label.textContent === name)
       ?.click(),
   );
+const MODELS = [{ id: "opus", name: "Opus", description: null }];
 const PAST = {
   id: "0190a000-0000-7000-8000-000000000001",
   title: "Fix the parser",
@@ -304,6 +305,20 @@ const listing =
   (...lists: (typeof PAST)[][]) =>
   (path: string) =>
     path.includes("/sessions?") ? { sessions: lists.shift() } : noAnswer();
+const pastOf = () => ({ sessions: [PAST], models: MODELS });
+/** How many times a harness's models were read. */
+const modelReads = (fake: ReturnType<typeof open>["fake"]) =>
+  fake.sent.filter((s) => s.type === "get" && s.path.endsWith("/models")).length;
+/** Answers each read of the models with the next of `lists`, and nothing else. */
+const failingFirst = (lists: unknown[]) => (path: string) =>
+  path.endsWith("/models") ? lists.shift() : noAnswer();
+const pickModel = (id: string) =>
+  act(() => {
+    const select = document.querySelector("select");
+    if (select === null) throw new Error("no model is offered");
+    select.value = id;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 const pickHarness = (id: string) =>
   act(() =>
     document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
@@ -753,12 +768,93 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("starts on the model picked, folded or not, in a role or in none", async () => {
+    const { launches, fake } = open(() => refused("unavailable", "busy"), pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickModel("opus");
+    await press("Fewer options");
+    const said = summary();
+    await press("Start");
+    pickRole("worker");
+    await press("More");
+    const shown = document.querySelector("select")?.value;
+    await press("Start");
+    expect([said, shown, launches().map((l) => [l.path, l.body])]).toEqual([
+      expect.stringContaining("Plain · model: Opus ·"),
+      "opus",
+      [
+        ["/v1/agents", expect.objectContaining({ model: "opus" })],
+        ["/v1/roles/worker/agents", expect.objectContaining({ model: "opus" })],
+      ],
+    ]);
+    expect(modelReads(fake)).toBe(1);
+  });
+
+  it("asks for the models again once a list has failed, when asked to", async () => {
+    const lists = [refused("unavailable", "it exited with 1"), { models: MODELS }];
+    open(() => STARTED, failingFirst(lists));
+    await press("More");
+    const before = document.querySelectorAll("option").length;
+    await press("Ask for its models again");
+    expect([
+      before,
+      document.querySelectorAll("option").length,
+      document.activeElement?.tagName,
+    ]).toEqual([1, 2, "SELECT"]);
+  });
+
+  it("gives a start on another model a key of its own", async () => {
+    const { launches } = open(() => refused(null, "couldn't reach the daemon"), pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    await press("Start");
+    pickModel("opus");
+    await press("Start");
+    expect(new Set(launches().map((l) => l.key)).size).toBe(2);
+  });
+
+  it("says that another harness lacks the model picked, and starts on its default", async () => {
+    const { launches } = open(() => STARTED, pastOf);
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickModel("opus");
+    pickHarness("codex");
+    const said = [summary(), notice()];
+    await press("Start");
+    expect([said, launches().map((l) => "model" in l.body)]).toEqual([
+      [expect.not.stringContaining("model"), "Opus is Claude Code's, so the model is Default."],
+      [false],
+    ]);
+  });
+
+  it("says both when another harness lacks the permissions and the model picked", async () => {
+    open(() => STARTED, pastOf);
+    await press("More");
+    pickMode("Plan only");
+    pickModel("opus");
+    pickHarness("codex");
+    expect(notice()).toBe(
+      "Codex has no “Plan only”, so its permissions are Default. " +
+        "Opus is Claude Code's, so the model is Default.",
+    );
+  });
+
+  it("names a dropped model by its id too when another has its name", async () => {
+    const models = [...MODELS, { id: "opus-1m", name: "Opus", description: null }];
+    open(
+      () => STARTED,
+      () => ({ sessions: [PAST], models }),
+    );
+    await press("More");
+    pickModel("opus-1m");
+    pickHarness("codex");
+    expect(notice()).toBe("Opus (opus-1m) is Claude Code's, so the model is Default.");
+  });
+
   it("goes on from the folder's last conversation when it is picked", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const { launches } = open(
-      () => STARTED,
-      () => ({ sessions: [PAST] }),
-    );
+    const { launches } = open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     act(() => button("More")?.click());
     await settle();
@@ -835,10 +931,7 @@ describe("StartAgent", () => {
 
   it("goes on from a conversation only in its own folder and harness", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    open(
-      () => STARTED,
-      () => ({ sessions: [PAST] }),
-    );
+    open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
     act(() => button("More")?.click());
     await settle();

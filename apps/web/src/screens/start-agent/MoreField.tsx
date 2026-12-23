@@ -9,6 +9,7 @@ import {
 } from "../../subjects/conversations.ts";
 import { since } from "../fleet/line.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { ModelField, type ModelFieldProps } from "./ModelField.tsx";
 import { harnessName } from "../agent/agent.ts";
 
 /** What each harness may be asked to let its agent do unasked. */
@@ -116,7 +117,7 @@ function ConversationField(props: ConversationFieldProps) {
   );
 }
 
-interface MoreFieldProps extends ConversationFieldProps {
+interface MoreFieldProps extends ConversationFieldProps, Omit<ModelFieldProps, "isContinued"> {
   /** How many conversations picked had gone when a start named them: each has the last read again. */
   readonly gone: number;
   /** The mode chosen, or null to name none, which leaves it to how the harness is set up. */
@@ -125,7 +126,15 @@ interface MoreFieldProps extends ConversationFieldProps {
 }
 
 /** What few starts need to choose, folded away until asked for. */
-export function MoreField({ mode, onMode, gone, ...conversation }: MoreFieldProps) {
+export function MoreField({
+  mode,
+  onMode,
+  models,
+  model,
+  onModel,
+  gone,
+  ...conversation
+}: MoreFieldProps) {
   const { harness, isDisabled } = conversation;
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
@@ -136,14 +145,22 @@ export function MoreField({ mode, onMode, gone, ...conversation }: MoreFieldProp
         size="sm"
         variant="quiet"
         {...(isOpen
-          ? { "aria-label": "Fewer options: hide permissions and past conversation" }
+          ? { "aria-label": "Fewer options: hide model, permissions and past conversation" }
           : {})}
         onPress={() => setIsOpen((open) => !open)}
       >
-        {isOpen ? "Fewer options" : "More: permissions, past conversation"}
+        {isOpen ? "Fewer options" : "More: model, permissions, past conversation"}
       </Button>
       {isOpen && (
         <div ref={showWhole} className="start-agent-options">
+          <ModelField
+            harness={harness}
+            models={models}
+            model={model}
+            isContinued={conversation.continued !== null}
+            isDisabled={isDisabled}
+            onModel={onModel}
+          />
           <div className="start-agent-field">
             <span aria-hidden="true" className="start-agent-label">
               Permissions

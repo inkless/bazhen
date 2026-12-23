@@ -68,12 +68,20 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.start-agent-field input {
+.start-agent-field :is(input, select) {
   box-sizing: border-box;
   inline-size: 100%;
   block-size: var(--size-control);
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.start-agent-field select {
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  padding-inline: var(--space-6);
+  background: var(--color-bg);
+  color: var(--color-text);
 }
 
 /* A path, in the code face at a field's own size, as a phone zooms in on smaller text. */
@@ -295,6 +303,7 @@
 }
 
 .start-agent-hint {
+  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
@@ -335,11 +344,13 @@
 }
 
 .start-agent-wait {
+  overflow-wrap: anywhere;
   font: var(--typography-caption);
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
 .start-agent-summary {
+  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);

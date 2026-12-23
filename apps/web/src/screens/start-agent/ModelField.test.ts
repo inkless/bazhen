@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import type { HarnessId, HarnessModel } from "@bazhen/protocol/web";
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import type { OfferedModels } from "../../subjects/models.ts";
+import { ModelField } from "./ModelField.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+const OPUS = { id: "opus", name: "Opus", description: "For complex work" };
+const SONNET = { id: "sonnet", name: "Sonnet", description: null };
+
+/** Draws the field with `model` chosen, over the harness's answer `found`. */
+function draw(model: HarnessModel | null, found: OfferedModels, isContinued = false) {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const asked: HarnessId[] = [];
+  const field = createElement(ModelField, {
+    harness: "claude-code",
+    models: { of: () => found, ask: (harness) => asked.push(harness) },
+    model,
+    isContinued,
+    isDisabled: false,
+    onModel: () => undefined,
+  });
+  act(() => root.render(field));
+  const select = document.querySelector("select");
+  const offered = [...document.querySelectorAll("option")].map((option) => option.textContent);
+  const says = document.getElementById(select?.getAttribute("aria-describedby") ?? "")?.textContent;
+  const chosen = select?.selectedOptions[0]?.textContent;
+  document.body.replaceChildren();
+  return { offered, chosen, says, asked };
+}
+
+const listing = (...models: HarnessModel[]): OfferedModels => ({ status: "ready", models });
+const failed: OfferedModels = {
+  status: "failed",
+  error: { problem: { code: "unavailable", message: "Claude Code exited with 1" } },
+};
+const BY_DEFAULT = "Default is the model that Claude Code's own settings pick.";
+
+describe("ModelField", () => {
+  it("offers the harness's models after Default, which it says the settings pick", () => {
+    expect(draw(null, listing(OPUS, SONNET))).toEqual({
+      offered: ["Default", "Opus", "Sonnet"],
+      chosen: "Default",
+      says: BY_DEFAULT,
+      asked: ["claude-code"],
+    });
+  });
+
+  it("says that Default may keep the model of a conversation gone on from", () => {
+    expect(draw(null, listing(OPUS), true).says).toBe(
+      "Default leaves the model to Claude Code, which may keep the conversation's own.",
+    );
+  });
+
+  it("says that the list is being read, or why it can't be, whatever is chosen", () => {
+    const reading: OfferedModels = { status: "reading" };
+    const all = [draw(null, reading), draw(OPUS, reading), draw(null, failed), draw(OPUS, failed)];
+    expect(all.map(({ says }) => says)).toEqual([
+      `${BY_DEFAULT} Asking Claude Code for its models…`,
+      "For complex work. Asking Claude Code for its models…",
+      `${BY_DEFAULT} Couldn't read its models: Claude Code exited with 1`,
+      "For complex work. Couldn't read its models: Claude Code exited with 1",
+    ]);
+  });
+
+  it("shows the model chosen even when the list no longer has it, and says so", () => {
+    expect(draw(OPUS, listing(SONNET))).toEqual(
+      expect.objectContaining({
+        offered: ["Default", "Opus", "Sonnet"],
+        chosen: "Opus",
+        says: "For complex work. Claude Code doesn't list Opus now.",
+      }),
+    );
+  });
+
+  it("tells models of one name apart by their ids", () => {
+    const other = { ...OPUS, id: "opus-1m" };
+    expect(draw(other, listing(OPUS, other, SONNET))).toEqual(
+      expect.objectContaining({
+        offered: ["Default", "Opus (opus)", "Opus (opus-1m)", "Sonnet"],
+        chosen: "Opus (opus-1m)",
+      }),
+    );
+  });
+
+  it("adds no stop to a description that ends in an ellipsis", () => {
+    const more = { ...OPUS, description: "For complex work…" };
+    expect(draw(more, listing(more)).says).toBe("For complex work…");
+  });
+
+  it("says when no models were offered", () => {
+    expect(draw(null, listing()).says).toBe(`${BY_DEFAULT} Claude Code offered no models.`);
+  });
+});
