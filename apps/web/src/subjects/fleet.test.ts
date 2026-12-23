@@ -148,6 +148,19 @@ describe("useTaskTitles", () => {
     expect(entriesOf(seen)).toEqual([[wireId("agent", 2), "Ship"]]);
   });
 
+  it("keeps the titles of a view that failed, unless asked for current ones alone", () => {
+    const kept = mount(() => useTaskTitles());
+    const current = mount(() => useTaskTitles({ kept: false }));
+    for (const { fake } of [kept, current]) {
+      act(() => fake.view(1, assigned(assignment(1, 1, "Sync"))));
+      act(() => fake.gone(1, "unavailable"));
+    }
+    expect([entriesOf(kept.seen), entriesOf(current.seen)]).toEqual([
+      [[wireId("agent", 1), "Sync"]],
+      [],
+    ]);
+  });
+
   it("names none while loading or where no layer serves the tasks", () => {
     const { fake, seen } = mount(useTaskTitles);
     act(() => fake.gone(1, "unknown_view"));

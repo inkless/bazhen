@@ -103,6 +103,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A title is anyone's words, so it is drawn apart from what Bazhen says beside it. */
+.need-task {
+  color: var(--color-text);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
 .need-waited {
   margin-left: auto;
 }

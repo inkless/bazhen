@@ -7,6 +7,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -212,10 +213,10 @@ export const NeedRowView = memo(function NeedRowView({
   const acts = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
+  const whereId = useId();
   const where = [
     row.project,
     row.agentShortLabel,
-    task ?? null,
     row.device === null ? null : pairedFrom(row.device),
   ]
     .filter((part) => part !== null)
@@ -279,12 +280,23 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-need={row.id}
       aria-label={`${row.label}: ${subject}`}
+      aria-describedby={where === "" ? undefined : whereId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
-        {where !== "" && <span className="need-where">{where}</span>}
+        {where !== "" && (
+          <span className="need-where" id={whereId}>
+            {where}
+            {task !== undefined && (
+              <>
+                {" \u00b7 "}
+                <bdi className="need-task">{task}</bdi>
+              </>
+            )}
+          </span>
+        )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
       <h2 className="need-summary">{subject}</h2>

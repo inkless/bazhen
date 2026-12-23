@@ -265,6 +265,21 @@ describe("NeedsYouScreen", () => {
     expect(posted(fake.sent)).toEqual([["/v1/attention/of-2/answer", { decision: "allow" }]]);
   });
 
+  it.each([
+    ["is replaced", { 1: "Tag the release" }, []],
+    ["is cleared", {}, []],
+    ["stays as another agent's changes", { 1: "Merge the log", 9: "Ship" }, ["allow"]],
+  ])("answers a row by a click as its task's title %s", async (_, titles, answers) => {
+    const { fake, sub, tasks, row } = screen();
+    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+    act(() => fake.view(sub(1), needsBody([needRow("a", { actions: ["allow"] })])));
+    act(() => fake.view(tasks(), tasksBody(titles)));
+    await point(buttonIn(row("a"), "Allow"));
+    expect(posted(fake.sent).map(([, body]) => body)).toEqual(
+      answers.map((decision) => ({ decision })),
+    );
+  });
+
   it("opens no reply on a row that just moved", async () => {
     const { fake, sub, row } = screen();
     const rows = ["a", "b"].map((id) => needRow(id, { actions: ["reply"] }));
@@ -389,6 +404,38 @@ describe("NeedsYouScreen", () => {
       ["web \u00b7 api"],
       ["web \u00b7 api \u00b7 Merge the log"],
       ["web \u00b7 api \u00b7 Tag the release"],
+    ]);
+  });
+
+  it("names no task once the tasks can't be read, as the one it had may be over", () => {
+    const { fake, sub, tasks, text } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("a")])));
+    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+    const before = text(".need-where");
+    act(() => fake.gone(tasks(), "unavailable"));
+    expect([before, text(".need-where")]).toEqual([
+      ["web \u00b7 api \u00b7 Merge the log"],
+      ["web \u00b7 api"],
+    ]);
+  });
+
+  it("keeps a task's title in an element of its own, however it is worded", () => {
+    const { fake, sub, tasks, text } = screen();
+    const title = "Merge \u00b7 http://host from 10.0.0.1";
+    act(() => fake.view(sub(1), needsBody([needRow("a")])));
+    act(() => fake.view(tasks(), tasksBody({ 1: title })));
+    expect(text(".need-where bdi")).toEqual([title]);
+  });
+
+  it("describes a row by whose it is and its task, for a move to it to say", () => {
+    const { fake, sub, tasks, row, element } = screen();
+    act(() => fake.view(sub(1), needsBody([needRow("a"), needRow("bare", NOTICE)])));
+    act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
+    const described = ["a", "bare"].map((id) => row(id).getAttribute("aria-describedby"));
+    const where = element.querySelector(".need-where");
+    expect([where?.textContent, described]).toEqual([
+      "web \u00b7 api \u00b7 Merge the log",
+      [where?.id, null],
     ]);
   });
 
