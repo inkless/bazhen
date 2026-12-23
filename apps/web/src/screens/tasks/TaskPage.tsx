@@ -1,10 +1,11 @@
 import type { AssignmentEndReason, TaskState } from "@bazhen/protocol/web";
+import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
-import { Fragment, type ReactNode, useId } from "react";
+import { type FocusEvent, Fragment, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { RouteLink } from "../../shell/router.tsx";
-import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
 import type {
   SubtaskRow,
   TaskHolderRow,
@@ -13,7 +14,9 @@ import type {
   TaskPastRow,
 } from "../../subjects/task.ts";
 import { lampOf, since } from "../fleet/line.ts";
+import type { TaskCommands } from "./commands.ts";
 import type { TaskAgent } from "./sections.ts";
+import { AssignTask, FinishTask, WhyNotDone } from "./TaskActs.tsx";
 import "./tasks.css";
 
 const STATES: Readonly<Record<TaskState, { tone: Tone; label: string }>> = {
@@ -43,30 +46,37 @@ export type TaskPageProps = {
   agents?: readonly TaskAgent[] | undefined;
   /** The clock the page's ages are counted to. */
   now: number;
+  /** What the person can do to it; left out while the page can't tell where it stands. */
+  commands?: TaskCommands | undefined;
   /** Drawn above the task: what went wrong. */
   children?: ReactNode;
 };
 
 /** One task: its brief, who is on it, its subtasks and its notes. */
-export function TaskPage({ task, agents, now, children }: TaskPageProps) {
+export function TaskPage({ task, agents, now, commands, children }: TaskPageProps) {
   const id = useId();
   const { card, holders, holderCount, past, pastCount } = task;
   const { subtasks, subtaskCount, notes, noteCount } = task;
   const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const open = card.state === "open";
+  const acts = open ? commands : undefined;
+  const whyNotDone = `${id}-not-done`;
+  const focus = useFocusKept();
   return (
-    <article className="task-page" aria-labelledby={id}>
+    <article className="task-page" aria-labelledby={id} {...focus}>
       <header className="task-board-head">
         <RouteLink to={{ name: "tasks" }} className="task-link">
           Tasks
         </RouteLink>
         <h1 id={id}>{card.title}</h1>
         <StatusChip {...STATES[card.state]} />
+        {acts && <FinishTask task={task} commands={acts} whyNotDone={whyNotDone} />}
       </header>
       <ScrollPane label="The task in full">
         <div className="task-board-body">
           {children}
           <Facts card={card} agents={byId} now={now} />
+          {acts && <WhyNotDone id={whyNotDone} task={task} />}
           <Section title="Brief">
             <p className="task-text">{card.brief}</p>
             {card.briefCut && <Cut what="brief" />}
@@ -85,9 +95,10 @@ export function TaskPage({ task, agents, now, children }: TaskPageProps) {
                 cut={["first", "agents on it"]}
                 empty={open ? "No one is on it." : "It has finished, so no one is on it."}
               >
-                {(row) => <Holder row={row} agents={byId} />}
+                {(row) => <Holder row={row} agents={byId} commands={acts} />}
               </Rows>
               {past.length > 0 && <Past past={past} count={pastCount} agents={byId} />}
+              {acts && <AssignTask agents={agents} commands={acts} />}
             </Section>
           )}
           {(subtasks.length > 0 || (subtaskCount ?? 0) > 0) && (
@@ -111,6 +122,31 @@ export function TaskPage({ task, agents, now, children }: TaskPageProps) {
       </ScrollPane>
     </article>
   );
+}
+
+/**
+ * Keeps focus on the page as what holds it goes, such as the button that took an agent off: the
+ * scroll pane gets it. Focus that has gone elsewhere is left there.
+ */
+function useFocusKept() {
+  const page = useRef<HTMLElement>(null);
+  const held = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (held.current === null || held.current.isConnected) return;
+    held.current = null;
+    if (page.current === null || document.activeElement !== document.body) return;
+    scrollPaneIn(page.current)?.focus();
+  });
+  return {
+    ref: page,
+    onFocus: (event: FocusEvent) => {
+      held.current = event.target;
+    },
+    // The window losing focus leaves the element its own, to have back with the window's.
+    onBlur: (event: FocusEvent) => {
+      if (document.activeElement !== event.target) held.current = null;
+    },
+  };
 }
 
 /** Whose it is, what it is part of, and when it was made and finished. */
@@ -190,11 +226,15 @@ function Rows<T extends { id: string }>({ rows, count, cut, empty, children }: R
   );
 }
 
-/** An agent on the task: the row opens it. */
-function Holder({ row, agents }: { row: TaskHolderRow; agents: Agents }) {
+type HolderProps = { row: TaskHolderRow; agents: Agents; commands: TaskCommands | undefined };
+
+/** An agent on the task: the row opens it, and ends in a button that takes it off. */
+function Holder({ row, agents, commands }: HolderProps) {
   const agent = agents?.get(row.agentId);
   const name = agent?.name ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
   const state = agent && lampOf(agent);
+  const pending = commands?.pending ?? null;
+  const leaving = pending?.verb === "unassign" && pending.on === row.id;
   return (
     <div className="task-row">
       <RouteLink
@@ -211,6 +251,19 @@ function Holder({ row, agents }: { row: TaskHolderRow; agents: Agents }) {
         </span>
         {agent?.headline && <span className="task-row-says">{agent.headline.text}</span>}
       </span>
+      {commands && (
+        <span className="task-row-act">
+          <Button
+            size="sm"
+            aria-label={`Unassign ${name}`}
+            isPending={leaving}
+            isDisabled={pending !== null && !leaving}
+            onPress={() => commands.onUnassign(row.id, agent?.name ?? "the agent")}
+          >
+            Unassign
+          </Button>
+        </span>
+      )}
     </div>
   );
 }

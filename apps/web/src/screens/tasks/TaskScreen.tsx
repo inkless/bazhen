@@ -6,7 +6,8 @@ import { useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
-import { TaskPage } from "./TaskPage.tsx";
+import { useTaskCommands } from "./commands.ts";
+import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 
 /** How often the page's ages move on. */
 const TICK_MS = 30_000;
@@ -37,8 +38,9 @@ export function TaskScreen({ id, now }: { id: string; now?: number }) {
     return <ErrorState message={problem?.message ?? UNREADABLE} />;
   }
   return (
-    <TaskPage
+    <LiveTask
       task={{ ...live.data, card }}
+      isStale={problem !== null}
       agents={fleet.status === "loading" ? undefined : fleet.data?.agents}
       now={clock}
     >
@@ -46,6 +48,16 @@ export function TaskScreen({ id, now }: { id: string; now?: number }) {
       {fleet.status === "error" && (
         <ErrorState message={`Can't read the fleet: ${fleet.error.message}`} />
       )}
-    </TaskPage>
+    </LiveTask>
   );
+}
+
+type LiveTaskProps = Omit<TaskPageProps, "commands"> & {
+  /** It can't be read now, so nothing is asked of it: the page couldn't show what came of it. */
+  isStale: boolean;
+};
+
+function LiveTask({ isStale, ...page }: LiveTaskProps) {
+  const commands = useTaskCommands(page.task);
+  return <TaskPage {...page} commands={isStale ? undefined : commands} />;
 }

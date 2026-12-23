@@ -2,6 +2,7 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskBody } from "./tasks.fixture.ts";
 
@@ -20,7 +21,7 @@ const Shown = ({
   task: ReturnType<Serve>;
   fleet?: ReturnType<Serve>;
 }) => (
-  <FakeApp serve={({ view }) => (view === "agents" ? fleet : task)}>
+  <FakeApp answer={taken} serve={({ view }) => (view === "agents" ? fleet : task)}>
     <TaskScreen id={wireId("task", 1)} now={NOW} />
   </FakeApp>
 );
@@ -34,6 +35,7 @@ const FULL = readTask({
     subtaskRow(3, { title: "Say which window won" }),
     subtaskRow(4, { title: "Lock the note while it saves", state: "cancelled" }),
   ],
+  openBelow: [{ id: wireId("task", 3), title: "Say which window won" }],
   notes: [
     noteRow(1, {
       agentId: wireId("agent", 1),

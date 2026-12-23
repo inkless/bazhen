@@ -22,8 +22,9 @@
   letter-spacing: var(--typography-display-letter-spacing);
 }
 
+/* Wide enough to read beside what follows it; what no longer fits goes under it. */
 .task-page h1 {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -201,6 +202,13 @@ a.task-row-title::after {
   }
 }
 
+/* Over the title's link, which covers the row. */
+.task-row-act {
+  position: relative;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
 /* Over the title's link, which covers the row, in a column only a row with it has. */
 .task-row-open {
   position: relative;
@@ -261,4 +269,98 @@ a.task-row-title::after {
   color: var(--tone-fg);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-inline-start: auto;
+}
+
+.task-why {
+  margin: var(--space-8) var(--space-4) 0;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.task-assign {
+  gap: var(--space-8);
+  margin: var(--space-12) var(--space-4) 0;
+}
+
+.task-assignee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-8) var(--space-12);
+}
+
+.task-assignee > .task-field {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+
+.task-assign .task-assignee > .task-field {
+  max-inline-size: 18rem;
+}
+
+.task-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.task-field > span {
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-field :is(input, select, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--size-control);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+}
+
+.task-field select {
+  padding-inline: var(--space-6);
+}
+
+.task-field textarea {
+  padding: var(--space-8);
+  resize: vertical;
+}
+
+.task-form .task-problem {
+  margin: 0;
+  color: var(--color-tone-danger-fg);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.task-cancel {
+  overflow-wrap: anywhere;
+}
+
+.task-cancel > :is(p, ul) {
+  margin: 0;
+}
+
+.task-cancel > ul {
+  margin-block-start: var(--space-8);
+  padding-inline-start: var(--space-20);
 }

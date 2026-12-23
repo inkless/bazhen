@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
+import { isOff, taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, taskBody, readTask } from "./tasks.fixture.ts";
 
@@ -15,7 +16,7 @@ const TASK = taskBody(readTask({ card: { title: "Sync" }, holders: [holderRow(1)
 const FLEET = fleetBody([wireAgent(1)]);
 
 function screen() {
-  const page = mount();
+  const page = mount(taken);
   page.render(createElement(TaskScreen, { id: ID, now: NOW }));
   const subOf = (view: string) => {
     const open = page.fake.sent.find((sent) => sent.type === "open" && sent.view === view);
@@ -34,6 +35,9 @@ function screen() {
 }
 
 const TOO_LARGE = "this view is too large for the daemon to send";
+
+/** Whether each thing that can be done to the task is off; undefined for one not offered. */
+const acts = () => ["Mark done…", "Cancel task…", "Unassign lark-1", "Assign"].map(isOff);
 
 describe("TaskScreen", () => {
   it("draws nothing of the task until the agents on it can be named", () => {
@@ -69,6 +73,18 @@ describe("TaskScreen", () => {
     act(() => fake.view(task, TASK));
     act(() => fake.gone(task, "too_large"));
     expect(drawn()).toEqual([["Sync"], ["lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
+  });
+
+  it("offers what can be done to it only while it is open and can be read", () => {
+    const { fake, task, fleet } = screen();
+    const none = [undefined, undefined, undefined, undefined];
+    act(() => fake.view(fleet, FLEET));
+    act(() => fake.view(task, TASK));
+    expect(acts()).toEqual([false, false, false, true]);
+    act(() => fake.gone(task, "too_large"));
+    expect(acts()).toEqual(none);
+    act(() => fake.view(task, taskBody(readTask({ card: { state: "done" } })), 2));
+    expect(acts()).toEqual(none);
   });
 
   it("says it can't read a task of a shape this build doesn't know", () => {

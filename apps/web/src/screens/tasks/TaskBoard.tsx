@@ -68,6 +68,8 @@ export type TaskBoardProps = {
   agentsFailed?: boolean;
   /** The clock the rows' ages are counted to. */
   now: number;
+  /** Drawn at the end of the head, as the button that makes a task. */
+  action?: ReactNode;
   /** Drawn above the sections: what is loading, or what went wrong. */
   children?: ReactNode;
 };
@@ -76,7 +78,14 @@ export type TaskBoardProps = {
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
  * move among the tasks.
  */
-export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }: TaskBoardProps) {
+export function TaskBoard({
+  tasks,
+  agents,
+  agentsFailed = false,
+  now,
+  action,
+  children,
+}: TaskBoardProps) {
   const id = useId();
   const [picked, setPicked] = useState<string>(ALL);
   const sections = useMemo(
@@ -108,6 +117,7 @@ export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }
             onSelect={setPicked}
           />
         )}
+        {action !== undefined && <div className="task-actions">{action}</div>}
       </header>
       <ScrollPane label="Tasks by where they stand">
         <div className="task-board-body">
