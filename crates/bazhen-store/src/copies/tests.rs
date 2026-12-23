@@ -117,6 +117,33 @@ fn makes_a_copy_only_its_user_can_read_and_leaves_no_partial_one() {
 }
 
 #[test]
+fn an_ordinary_start_removes_the_partial_copy_a_killed_one_left() {
+    let dir = TempDir::new("copy-partial");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    let partial = dir.db("a-before-upgrade.partial");
+    std::fs::write(&partial, "a killed start's").unwrap();
+    upgrade(&path, 1);
+    assert!(!partial.exists());
+}
+
+#[test]
+fn keeps_the_copy_from_before_an_upgrade_that_took_four_starts() {
+    let dir = TempDir::new("copy-four-starts");
+    let path = dir.db("a.db");
+    upgrade(&path, 1);
+    // Each start gets one migration further than the last.
+    for steps in 2..=4 {
+        let mut reached = STEPS[..steps].to_vec();
+        reached.push(FAILS);
+        assert!(Store::open_with(&path, &reached).is_err());
+        assert_eq!(ran_by(&path).unwrap(), names_of(1));
+    }
+    upgrade(&path, 5);
+    assert_eq!(held(&path), [(1, all(&["first"]))]);
+}
+
+#[test]
 fn makes_no_copy_of_a_new_database_an_upgraded_one_or_a_newer_builds() {
     let dir = TempDir::new("copy-none");
     let path = dir.db("a.db");
@@ -235,11 +262,20 @@ fn keeps_and_goes_back_to_this_hosts_copy_when_another_hosts_ran_the_same_migrat
     // The database aside, and a build started before the copy was put in its place.
     std::fs::rename(&path, dir.db("aside.db")).unwrap();
     let empty = upgraded();
-    let hosts: Vec<_> = made(&path)
-        .iter()
-        .map(|copy| held_by(copy).unwrap().0)
-        .collect();
-    assert_eq!(hosts, [empty, ours]);
+    let hosts = || -> Vec<_> {
+        made(&path)
+            .iter()
+            .map(|copy| held_by(copy).unwrap().0)
+            .collect()
+    };
+    assert_eq!(hosts(), [empty.clone(), ours.clone()]);
+    // Three more upgrades of the other host's: its copies alone make room for one another.
+    let mut later = newer.clone();
+    for name in ["2999-01-02-x", "2999-01-03-y", "2999-01-04-z"] {
+        later.push(migration(name, "SELECT 1;"));
+        drop(Store::open_with(&path, &later).unwrap());
+    }
+    assert_eq!(hosts(), [empty.clone(), empty.clone(), empty, ours]);
     std::fs::rename(dir.db("aside.db"), &path).unwrap();
     assert_eq!(copy_to_go_back_to(&path, &[]).as_ref(), copy.first());
 }
@@ -289,16 +325,20 @@ fn keeps_the_copy_just_made_when_the_clock_was_set_back() {
     let path = dir.db("a.db");
     upgrade(&path, 1);
     for n in 0..3 {
-        std::fs::write(
+        std::fs::copy(
+            &path,
             dir.db(&format!("a-before-upgrade-2999010{n}T000000000Z.db")),
-            "",
         )
         .unwrap();
     }
-    upgrade(&path, 2);
-    let copies = made(&path);
-    let readable: Vec<_> = copies.iter().filter_map(|copy| ran_by(copy).ok()).collect();
-    assert_eq!((copies.len(), readable), (3, vec![names_of(1)]));
+    // Upgraded unseen, so the three stay copies of another version.
+    let aside = dir.db("aside.db");
+    std::fs::rename(&path, &aside).unwrap();
+    upgrade(&aside, 2);
+    std::fs::rename(&aside, &path).unwrap();
+    upgrade(&path, 3);
+    let steps: Vec<_> = held(&path).into_iter().map(|(steps, _)| steps).collect();
+    assert_eq!(steps, [1, 1, 2]);
 }
 
 #[test]

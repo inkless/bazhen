@@ -128,11 +128,17 @@ pub(crate) fn make(
     Ok(copy)
 }
 
-fn write(db: &Connection, partial: &Path, copy: &Path, folder: &Path) -> Result<(), String> {
-    // One a start killed midway left. Anything else at the name is left, and refused below.
-    if ours(partial).unwrap_or(false) {
-        std::fs::remove_file(partial).map_err(|err| err.to_string())?;
+/// Removes the partial copy a start killed midway left of the database at `path`: it can be as
+/// big, and holds what the database does. Anything else at its name is left, and [`make`] refuses.
+pub(crate) fn clear_partial(path: &Path) {
+    if let Ok(copies) = Copies::of(path)
+        && ours(&copies.partial()).unwrap_or(false)
+    {
+        remove(&copies.partial());
     }
+}
+
+fn write(db: &Connection, partial: &Path, copy: &Path, folder: &Path) -> Result<(), String> {
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -171,14 +177,18 @@ fn fill(db: &Connection, file: &File, partial: &Path) -> Result<(), String> {
     file.sync_all().map_err(|err| err.to_string())
 }
 
-/// Removes all copies of the database at `path` but `made`, just made, and the newest others. A
-/// clock set back can date `made` before them. One that can't be removed is only said: the
+/// Removes all copies of the database `db` has open at `path` but `made`, just made, and the
+/// newest others. A clock set back can date `made` before them. Another host's, and one that
+/// can't be read, are neither counted nor removed. One that can't be removed is only said: the
 /// database is upgraded either way.
-pub(crate) fn keep_newest(path: &Path, made: &Path) {
+pub(crate) fn keep_newest(db: &Connection, path: &Path, made: &Path) {
+    let Ok(host) = crate::host_of(db) else {
+        return;
+    };
     match Copies::of(path).map(|copies| copies.made()) {
         Ok(Ok(all)) => all
             .iter()
-            .filter(|copy| *copy != made)
+            .filter(|copy| *copy != made && held_by(copy).is_ok_and(|(by, _)| by == host))
             .skip(KEPT - 1)
             .for_each(|old| remove(old)),
         Ok(Err(err)) => {

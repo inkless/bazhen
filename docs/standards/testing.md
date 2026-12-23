@@ -1079,7 +1079,8 @@ A test owns everything it touches and leaves nothing behind.
   replay it. A failure it finds comes back as a test of fast-check's counterexample.
 - **Migrations.** Each is a file in `crates/bazhen-store/src/migrations/`, named `YYYY-MM-DD-slug`
   for the day it was written, and appended to `MIGRATIONS`. A database runs every migration it
-  hasn't recorded, in list order, so one may build only on migrations that were on main when it was
+  hasn't recorded, in list order and in one transaction, so one never ends that transaction, and
+  sets no pragma SQLite ignores inside one, as `foreign_keys`. One may build only on migrations that were on main when it was
   written; two written in parallel must not depend on each other, and when their appends conflict,
   keep both. A migration on main is never edited, renamed or removed. `make check` holds those in
   the Rust store's list, `MIGRATIONS` in `crates/bazhen-store/src/migrations.rs`, against the merge

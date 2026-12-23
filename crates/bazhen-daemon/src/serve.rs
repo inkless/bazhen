@@ -228,7 +228,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
     let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
     let path = PathBuf::from(&p.data).join("bazhen.db");
     Step::Store.begins();
-    let mut store = Store::open_layered(&path, &segments)
+    let store = Store::open_layered(&path, &segments)
         .map_err(|err| Refused::Said(unopened(&err, &path, &segments)))?;
     if !store.missed().is_empty() {
         tracing::warn!(
@@ -236,20 +236,43 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
             store.missed().join(", ")
         );
     }
+    let copy = store.copy().map(Path::to_owned);
+    let store = settled(startup, &path, store).map_err(|said| {
+        Refused::Said(match copy {
+            Some(copy) => format!(
+                "{said}. This start had upgraded {} first, so to run the build you ran before, go \
+                 back to the copy made then: {}, and start that build. {REVOKE_AGAIN}",
+                path.display(),
+                put_back(&path, &copy)
+            ),
+            None => said,
+        })
+    })?;
+    Ok((lock, store))
+}
+
+/// The writer of `store`, once what the daemon before this one left in it and beside it is
+/// settled; or what failed, in words.
+fn settled(
+    startup: &Startup,
+    path: &Path,
+    mut store: Store,
+) -> Result<(Writer, writer::Thread), String> {
+    let p = &startup.paths;
     tokens::forget_ended(
         &Path::new(&p.run).join("agents"),
         startup.uid,
         store.reads(),
     )
-    .map_err(|err| Refused::Said(err.to_string()))?;
+    .map_err(|err| err.to_string())?;
     daemon_prompts(Path::new(&p.run), startup.uid)
         .forget_ended(store.reads())
-        .map_err(|err| Refused::Said(err.to_string()))?;
+        .map_err(|err| err.to_string())?;
     // No view outlives the daemon that served it: each still recorded as open ends, releasing its
     // lease, and its page reattaches for a fresh screen.
     let ended = store
         .write(|w: &bazhen_store::Writer<'_>| w.end_open_attachments())
-        .map_err(|err| Refused::Said(format!("bazhen can't end the views left open: {err}")))?;
+        .map_err(|err| format!("bazhen can't end the views left open: {err}"))?;
     // Said only when there were some: most starts follow a daemon whose views all closed.
     if ended > 0 {
         tracing::info!(
@@ -257,9 +280,7 @@ fn prepare(startup: &Startup, wait: Duration) -> Result<(Lock, (Writer, writer::
             "bazhen: ended the views left open by the daemon before it"
         );
     }
-    let store = writer::start(store, &path)
-        .map_err(|err| Refused::Said(format!("bazhen can't start its store: {err}")))?;
-    Ok((lock, store))
+    writer::start(store, path).map_err(|err| format!("bazhen can't start its store: {err}"))
 }
 
 /// Why the database at `path` wasn't opened, and what the person can do about it.
@@ -280,11 +301,9 @@ fn unopened(err: &OpenError, path: &Path, segments: &[bazhen_store::Segment]) ->
              space, and start again, or start the build you ran before"
         ),
         OpenError::NotUpgraded { copy, why } => format!(
-            "bazhen won't start: upgrading {db} failed: {why}. What it upgraded before that \
-             stays, so to run the build you ran before, go back to the copy made first: {}, and \
-             start that build. If it refuses that copy too, an earlier failed start had upgraded \
-             part of the database: use the next older copy. {REVOKE_AGAIN}",
-            put_back(path, copy)
+            "bazhen won't start: upgrading {db} failed: {why}. The upgrade was undone whole, so \
+             the database is as it was: start the build you ran before. The copy made first is {}",
+            copy.display()
         ),
         OpenError::SchemaTooNew(unknown) => {
             let newer = format!(
@@ -2944,13 +2963,13 @@ mod tests {
     }
 
     #[test]
-    fn says_how_to_go_back_when_the_second_of_two_migrations_fails() {
+    fn says_a_failed_upgrade_was_undone_and_the_build_before_it_then_starts() {
         const FAILS: bazhen_store::Migration = bazhen_store::Migration {
             name: "2999-01-02-fails",
             sql: "SELECT * FROM nowhere;",
             run: None,
         };
-        let home = TempDir::new("half-upgraded");
+        let home = TempDir::new("undone");
         let (startup, db) = ran_before(&home);
         let segments: Vec<_> = startup.layers.iter().map(Layer::segment).collect();
         let newer: Vec<_> = bazhen_store::MIGRATIONS
@@ -2963,12 +2982,35 @@ mod tests {
         let said = unopened(&err, &db, &segments);
         assert!(
             said.contains("no such table: nowhere")
-                && said.contains(&format!("copy {} to {}", copy.display(), db.display()))
-                && said.contains("start that build")
-                && said.contains("revoke again each device")
+                && said.contains("start the build you ran before")
+                && said.contains(&copy.display().to_string())
                 && !said.contains('\n'),
             "{said}"
         );
+        let before = Store::open_layered(&db, &segments);
+        assert!(before.is_ok(), "{before:?}");
+    }
+
+    #[test]
+    fn names_the_copy_when_a_start_fails_after_it_upgraded_the_database() {
+        let home = TempDir::new("upgraded-then-failed");
+        let startup = startup(home.path());
+        std::fs::create_dir_all(&startup.paths.data).unwrap();
+        let db = Path::new(&startup.paths.data).join("bazhen.db");
+        let (_, older) = bazhen_store::MIGRATIONS.split_last().unwrap();
+        drop(Store::open_with(&db, older).unwrap());
+        std::fs::create_dir_all(&startup.paths.run).unwrap();
+        let agents = Path::new(&startup.paths.run).join("agents");
+        std::fs::write(&agents, "not a folder").unwrap();
+        let first = prepare(&startup, QUICK.drain).unwrap_err().to_string();
+        let again = prepare(&startup, QUICK.drain).unwrap_err().to_string();
+        let copy = bazhen_store::copy_to_go_back_to(&db, &[]).unwrap();
+        assert!(
+            first.contains(&format!("copy {} to {}", copy.display(), db.display()))
+                && first.contains("revoke again each device"),
+            "{first}"
+        );
+        assert!(first.starts_with(&again) && again != first, "{again}");
     }
 
     /// The hub, as far as the route drives it, saying only whether it was closed.

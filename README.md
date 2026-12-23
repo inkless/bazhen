@@ -383,11 +383,16 @@ runs on. It keeps the last three copies, and removes older ones only once an upg
 Copies of one database that the same migrations had run on count as one, the newest. A start that
 upgrades nothing makes no copy.
 
-Each copy is about as big as the database, so three take three times its size: after a year of
-heavy use, a database of 12 GB and 36 GB of copies. A copy also keeps what has since been erased
-from the database, so delete the copies too if something must be gone. A big database takes a while
-to copy: `bazhen start` stops waiting after two minutes, but the daemon runs on, and `bazhen status`
-says when it answers.
+Each copy is about as big as the database, so three take three times its size, and an upgrade
+briefly needs room for a fourth. On a deliberately extreme estimate, 25 agents working all day,
+every day for a year, that is a database of 12 GB and 36 GB of copies. A copy also keeps what has
+since been erased from the database, so delete the copies too if something must be gone, and
+`bazhen-before-upgrade.partial`, which a start killed while copying leaves until the next one. A big
+database takes a while to copy: `bazhen start` stops waiting after two minutes, but the daemon runs
+on, and `bazhen status` says when it answers.
+
+An upgrade that fails is undone whole: the database is as it was, and the older build still opens
+it. The next start tries again from the beginning.
 
 Going back loses everything Bazhen recorded since the copy. Before you do, while the newer build
 still runs, close the terminals you opened since, and note the pids `bazhen doctor` prints for any
