@@ -27,8 +27,26 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  box-sizing: border-box;
+  /* Here, not on what is at the top, as typing in a compact window's terminal hides its tabs. */
+  padding-block-start: var(--edge-top);
   overflow: hidden;
   background: var(--color-bg);
+}
+
+.bz-shell > * {
+  --edge-top: 0px;
+}
+
+/* Regions beside each other: only the outermost are at the screen's sides. */
+.bz-shell > :is(.bz-shell-rail, .bz-shell-strip),
+.bz-shell > .bz-shell-centre:has(~ .bz-shell-details) {
+  --edge-right: 0px;
+}
+
+.bz-shell > .bz-shell-details,
+.bz-shell > :is(.bz-shell-rail, .bz-shell-strip) ~ .bz-shell-centre {
+  --edge-left: 0px;
 }
 
 /* The top bar's row, over the regions, at every size that has one. */
@@ -37,20 +55,22 @@ body {
 }
 
 .bz-shell[data-size="large"] {
-  grid-template-columns: 340px minmax(0, 1fr) 372px;
+  grid-template-columns: calc(340px + var(--edge-left)) minmax(0, 1fr) calc(
+      372px + var(--edge-right)
+    );
 }
 
 .bz-shell[data-size="large"][data-details="hidden"] {
-  grid-template-columns: 340px minmax(0, 1fr);
+  grid-template-columns: calc(340px + var(--edge-left)) minmax(0, 1fr);
 }
 
 .bz-shell[data-size="expanded"] {
-  grid-template-columns: 312px minmax(0, 1fr);
+  grid-template-columns: calc(312px + var(--edge-left)) minmax(0, 1fr);
 }
 
 /* A hidden rail gives its column to the centre. */
 .bz-shell[data-size="large"][data-rail="hidden"] {
-  grid-template-columns: minmax(0, 1fr) 372px;
+  grid-template-columns: minmax(0, 1fr) calc(372px + var(--edge-right));
 }
 
 .bz-shell[data-size="large"][data-rail="hidden"][data-details="hidden"],
@@ -59,14 +79,18 @@ body {
 }
 
 .bz-shell[data-size="medium"] {
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: calc(76px + var(--edge-left)) minmax(0, 1fr);
 }
 
 /* The app's two sheets, whose overlay sits outside the frame, known by what they hold: the fleet's
    drawer, beside the strip, and Details. */
 .sheet:has(.bz-shell-rail) {
-  inline-size: min(344px, calc(100% - 76px));
-  margin-inline-start: 76px;
+  inline-size: min(344px, calc(100% - 76px - var(--edge-left)));
+  margin-inline-start: calc(76px + var(--edge-left));
+}
+
+.sheet:has(.bz-shell-rail) .sheet-content {
+  padding-left: 0;
 }
 
 .sheet:has(.bz-shell-details) {
@@ -90,7 +114,7 @@ body {
   grid-column: 1 / -1;
   align-items: center;
   gap: var(--space-8);
-  padding-inline: 14px;
+  padding-inline: calc(14px + var(--edge-left)) calc(14px + var(--edge-right));
   border-block-end: 1px solid var(--color-border);
   white-space: nowrap;
 }
@@ -179,6 +203,7 @@ body {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
+  padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
   border-inline-start: 1px solid var(--color-border);
 }
 
@@ -212,7 +237,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
-  padding: var(--space-8) 0;
+  padding: var(--space-8) 0 calc(var(--space-8) + var(--edge-bottom)) var(--edge-left);
   background: var(--color-surface-rail);
   border-inline-end: 1px solid var(--color-border);
 }
@@ -243,7 +268,8 @@ body {
 .bz-shell-rail {
   display: flex;
   flex-direction: column;
-  padding: var(--space-8);
+  padding: var(--space-8) calc(var(--space-8) + var(--edge-right))
+    calc(var(--space-8) + var(--edge-bottom)) calc(var(--space-8) + var(--edge-left));
 }
 
 /* A compact window's tabs fill the frame, and the region a tab or a segment shows fills the rest
@@ -275,7 +301,12 @@ body {
 }
 
 .bz-shell[data-size="compact"] > .tabs > .tab-panel > div > .segmented {
-  margin: var(--space-8);
+  margin: var(--space-8) calc(var(--space-8) + var(--edge-right)) var(--space-8)
+    calc(var(--space-8) + var(--edge-left));
+}
+
+.bz-shell[data-size="compact"] > .tabs > .tab-list {
+  padding-inline: var(--edge-left) var(--edge-right);
 }
 
 /* Typing into a terminal with the soft keyboard up, what is left of a compact window is the
@@ -291,7 +322,24 @@ body {
 .bz-shell-centre {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   overflow: auto;
+}
+
+/* So a screen needs nothing of its own to keep clear of the screen's edges. A terminal's colours
+   reach them instead (terminal.css), and what is drawn over it keeps to its width. */
+.bz-shell-centre:not(:has([data-terminal])) {
+  padding: 0 var(--edge-right) var(--edge-bottom) var(--edge-left);
+}
+
+.bz-shell-centre:has([data-terminal]) > :not([data-terminal], :has([data-terminal])) {
+  margin-inline: var(--edge-left) var(--edge-right);
+}
+
+:is(.bz-shell-centre:not(:has([data-terminal])), .bz-shell-rail, .bz-shell-details) > * {
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
 }
 
 /* The lists take the height they need, and scroll when that is more than the rail has. */

@@ -2,15 +2,29 @@
 :root {
   --terminal-well-least: 6rem;
   --terminal-status-height: calc(30px + var(--stroke-hairline));
-  --key-bar-inset: env(safe-area-inset-bottom, 0px);
-  --key-bar-height: calc(
-    var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline) + var(--key-bar-inset)
-  );
+  --key-bar-height: calc(var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline));
 }
 
-/* The keyboard covers the home indicator. */
-:root[data-keyboard] {
-  --key-bar-inset: 0px;
+/* The outermost of a terminal's surfaces keeps its rows clear of the screen's sides, its ground
+   reaching them, and those inside it have none left to clear. */
+[data-terminal] {
+  box-sizing: border-box;
+  padding: 0 var(--edge-right) 0 var(--edge-left);
+}
+
+[data-terminal] > * {
+  --edge-right: 0px;
+  --edge-left: 0px;
+}
+
+/* A terminal clears the screen's foot itself, in the ground of its last row; with none to draw, the
+   outermost surface does. */
+[data-terminal]:not(:has(.terminal)) {
+  padding-block-end: var(--edge-bottom);
+}
+
+[data-terminal]:not(:has(.terminal)) > * {
+  --edge-bottom: 0px;
 }
 
 .terminal {
@@ -19,6 +33,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--color-terminal-head);
 }
 
 .terminal-well {
@@ -195,7 +210,6 @@
   flex: none;
   box-sizing: border-box;
   min-height: var(--key-bar-height);
-  padding: 0 env(safe-area-inset-right) var(--key-bar-inset) env(safe-area-inset-left);
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
 }

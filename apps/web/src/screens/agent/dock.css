@@ -22,7 +22,8 @@
 }
 
 /* The least height of the agent's terminal and of its dock, whose bar takes two lines where it is
-   narrow. A line is as tall as its buttons or tabs, or as their text where that is larger. */
+   narrow and which is at the screen's foot. A line is as tall as its buttons or tabs, or as their
+   text where that is larger. */
 .agent-room {
   --key-bar-least: 0px;
   --terminal-least: calc(
@@ -36,11 +37,11 @@
         var(--terminal-tab-bar-least),
         max(var(--dock-buttons), var(--dock-tabs)) + var(--stroke-hairline)
       ) +
-      var(--stroke-hairline) + var(--terminal-least)
+      var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
   );
   --narrow-dock-least: calc(
     2 * var(--space-6) + var(--dock-tabs) + var(--space-4) + var(--dock-buttons) + 2 *
-      var(--stroke-hairline) + var(--terminal-least)
+      var(--stroke-hairline) + var(--terminal-least) + var(--edge-bottom)
   );
   display: flex;
   flex: 1;
@@ -76,6 +77,11 @@
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: var(--agent-least);
+}
+
+/* Its dock is under it, at the screen's foot. */
+.docked-room-main:not(:last-child) {
+  --edge-bottom: 0px;
 }
 
 .dock[data-terminal] {
@@ -124,6 +130,15 @@
 
   .docked-room-panes[data-position="right"] > .docked-room-main {
     min-inline-size: 260px;
+  }
+
+  .docked-room-panes[data-position="right"] > .docked-room-main:not(:last-child) {
+    --edge-right: 0px;
+    --edge-bottom: inherit;
+  }
+
+  .docked-room-panes[data-position="right"] > .dock {
+    --edge-left: 0px;
   }
 
   .docked-room-panes[data-position="right"] > .dock[data-terminal] {

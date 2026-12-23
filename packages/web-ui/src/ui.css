@@ -1,3 +1,19 @@
+/* How far each edge of the screen must be kept clear: a notch, a round corner, the home indicator.
+   They are inherited. A box that keeps clear of an edge sets it to 0 for what is inside, and one
+   that isn't at an edge has 0 there, so no edge is counted twice. The app's one reading of the
+   insets (docs/standards/ui.md § The app shell). */
+:root {
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+}
+
+/* The keyboard covers the home indicator. */
+:root[data-keyboard] {
+  --edge-bottom: 0px;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);
@@ -374,7 +390,8 @@ pre {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  padding: var(--space-16);
+  padding: max(var(--space-16), var(--edge-top)) max(var(--space-16), var(--edge-right))
+    max(var(--space-16), var(--edge-bottom)) max(var(--space-16), var(--edge-left));
   background: var(--color-backdrop);
 }
 
@@ -459,7 +476,7 @@ pre {
 /* Go to hangs from the top, so its list grows down from under the field as it is typed in. */
 .command-palette-overlay {
   place-items: start center;
-  padding: 72px var(--space-16) 38px;
+  padding-block: max(72px, var(--edge-top)) max(38px, var(--edge-bottom));
 }
 
 .command-palette {
@@ -681,7 +698,7 @@ pre {
 
 .sheet[data-position="bottom"] {
   width: 100%;
-  max-height: calc(100% - var(--space-24));
+  max-height: calc(100% - max(var(--space-24), var(--edge-top)));
   border-top-width: var(--stroke-hairline);
   border-radius: var(--radius-m) var(--radius-m) 0 0;
 }
@@ -692,7 +709,27 @@ pre {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  padding: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
   outline: none;
+}
+
+.sheet-content > * {
+  --edge-top: 0px;
+  --edge-right: 0px;
+  --edge-bottom: 0px;
+  --edge-left: 0px;
+}
+
+.sheet[data-position="left"] .sheet-content {
+  padding-right: 0;
+}
+
+.sheet[data-position="right"] .sheet-content {
+  padding-left: 0;
+}
+
+.sheet[data-position="bottom"] .sheet-content {
+  padding-top: 0;
 }
 
 .sheet-header {
@@ -1255,8 +1292,9 @@ pre {
  */
 .toasts {
   position: fixed;
-  inset-block-end: var(--space-12);
-  inset-inline: var(--space-12);
+  bottom: max(var(--space-12), var(--edge-bottom));
+  right: max(var(--space-12), var(--edge-right));
+  left: max(var(--space-12), var(--edge-left));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1266,8 +1304,9 @@ pre {
 
 @media (width >= 600px) {
   .toasts {
-    inset-block-end: var(--space-20);
-    inset-inline: auto var(--space-20);
+    bottom: max(var(--space-20), var(--edge-bottom));
+    right: max(var(--space-20), var(--edge-right));
+    left: auto;
     align-items: flex-end;
   }
 }
