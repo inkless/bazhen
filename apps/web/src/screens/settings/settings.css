@@ -63,7 +63,7 @@
 }
 
 .settings-item textarea {
-  padding-block: var(--space-8);
+  padding: var(--space-8);
   resize: vertical;
 }
 
