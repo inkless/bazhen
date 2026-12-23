@@ -144,8 +144,8 @@ reopens every view with a new generation, and each whole body replaces what was 
 ## 4. Subjects and views
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
-`useShells()`, `useShell(id)`, `useTasks()`, `useTaskTitles()` and `useKeys()`, the person's app
-keys. Each returns an `Async` (§8) of a view-shaped value, with selectors for one row
+`useShells()`, `useShell(id)`, `useTasks()`, `useTask(id)`, `useTaskTitles()` and `useKeys()`, the
+person's app keys. Each returns an `Async` (§8) of a view-shaped value, with selectors for one row
 (`useNeedRow(id, closed)`); `useTaskTitles()` alone returns a plain map, empty until the titles are
 known, as a missing one is no error to show. A subject picks its view and args, adds the actions
 (send, interrupt, answer), joins two views where a screen shows both, and is what a story or a test

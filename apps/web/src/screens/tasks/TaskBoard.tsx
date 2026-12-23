@@ -74,7 +74,7 @@ export type TaskBoardProps = {
 
 /**
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
- * move among the tasks that open an agent.
+ * move among the tasks.
  */
 export function TaskBoard({ tasks, agents, agentsFailed = false, now, children }: TaskBoardProps) {
   const id = useId();

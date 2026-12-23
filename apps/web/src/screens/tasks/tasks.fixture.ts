@@ -1,6 +1,14 @@
-import type { AvailableTaskRow, FinishedTaskRow, HeldTaskRow } from "@bazhen/protocol/web";
+import type {
+  AvailableTaskRow,
+  FinishedTaskRow,
+  HeldTaskRow,
+  ViewBody,
+} from "@bazhen/protocol/web";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import type { SubtaskRow, TaskHolderRow, TaskNoteRow, TaskPastRow } from "../../subjects/task.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
+import type { ReadTask } from "./TaskPage.tsx";
 
 /** A running agent at work in `lark`, or what `over` makes of it. */
 export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent => ({
@@ -51,5 +59,85 @@ export function taskLists(over: Partial<TaskLists> = {}): TaskLists {
     availableCount: available.length,
     finishedCount: finished.length,
     ...over,
+  };
+}
+
+/** An open task nobody is on, with a brief of two lines, or what `over` makes of it. */
+export function readTask(
+  over: Partial<Omit<ReadTask, "card">> & { card?: Partial<ReadTask["card"]> } = {},
+): ReadTask {
+  const { card, holders = [], past = [], subtasks = [], notes = [], ...counts } = over;
+  return {
+    card: {
+      id: wireId("task", 1),
+      title: "Sync conflicts resolve without a reload",
+      state: "open",
+      brief: "Two windows can edit one note.\n\nMerge them as they come in.",
+      briefCut: false,
+      note: null,
+      noteCut: false,
+      ownerAgentId: null,
+      parentTaskId: null,
+      createdAt: ago(7200),
+      finishedAt: null,
+      ...card,
+    },
+    holders,
+    past,
+    subtasks,
+    notes,
+    holderCount: holders.length,
+    pastCount: past.length,
+    subtaskCount: subtasks.length,
+    noteCount: notes.length,
+    ...counts,
+  };
+}
+
+/** Agent `n` on a task, by its `n`th assignment. */
+export const holderRow = (n: number, role = "worker"): TaskHolderRow => ({
+  id: wireId("asgn", n),
+  agentId: wireId("agent", n),
+  role,
+});
+
+/** Agent `n`, who is no longer on it for `endReason`. */
+export const pastRow = (n: number, endReason: TaskPastRow["endReason"]): TaskPastRow => ({
+  ...holderRow(n),
+  endReason,
+});
+
+export const subtaskRow = (n: number, over: Partial<SubtaskRow> = {}): SubtaskRow => ({
+  id: wireId("task", n),
+  title: `Task ${n}`,
+  state: "open",
+  ...over,
+});
+
+/** The person's `n`th note, or what `over` makes of it. */
+export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow => ({
+  id: String(n),
+  agentId: null,
+  role: null,
+  text: `Note ${n}`,
+  textCut: false,
+  handoff: false,
+  at: ago(60 * n),
+  ...over,
+});
+
+/** The body of the task's view. */
+export function taskBody(task: ReadTask): ViewBody {
+  const { card, holders, past, subtasks, notes, ...counts } = task;
+  return {
+    fields: { ...counts, openBelowCount: 0 },
+    lists: {
+      task: [card],
+      holders: [...holders],
+      past: [...past],
+      subtasks: [...subtasks],
+      openBelow: [],
+      notes: [...notes],
+    },
   };
 }

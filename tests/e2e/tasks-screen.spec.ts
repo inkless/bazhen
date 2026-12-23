@@ -1,4 +1,5 @@
 import { appPage, expect, launch, test, uniqueName } from "./page.ts";
+import { actOf } from "./tasks.ts";
 
 test("the Tasks screen moves a task as an agent takes it and it is finished, and opens that agent", async ({
   page,
@@ -6,14 +7,7 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   const name = uniqueName("tasker");
   const title = `Fix the build for ${name}`;
   const agentId = await launch(page, name);
-  // The daemon refuses a paired browser's action without its page's Origin, which a browser sends.
-  const { origin } = new URL(page.url());
-  const act = async (path: string, body: object) => {
-    const data = { idempotencyKey: crypto.randomUUID(), ...body };
-    const res = await page.request.post(path, { headers: { origin }, data });
-    expect(res.ok()).toBe(true);
-    return Object(await res.json());
-  };
+  const act = actOf(page);
   const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26." });
 
   await page.goto(appPage());

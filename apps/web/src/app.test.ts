@@ -93,11 +93,12 @@ describe("the page", () => {
   beforeEach(() => document.body.replaceChildren());
 
   it("shows the screen the app gives each route", () => {
-    const { centre } = openPage("/settings");
-    const shown = [centre()];
+    const { centre, sent } = openPage("/settings");
     act(() => navigate({ name: "task", id: "t1" }));
-    shown.push(centre());
-    expect(shown).toEqual(["Settings aren't here yet.", "Tasks aren't here yet."]);
+    act(() => navigate({ name: "task", id: "t2" }));
+    expect([centre(), opensOf(sent, "work.task")]).toEqual(["", [{ id: "t1" }, { id: "t2" }]]);
+    act(() => navigate({ name: "settings" }));
+    expect(centre()).toBe("Settings aren't here yet.");
   });
 
   it("reads the agent its address names, once for its screen and its Details", () => {
