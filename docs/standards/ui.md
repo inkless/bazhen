@@ -511,8 +511,10 @@ The index is for looking, not the reference: each story's _Open alone_ goes to i
 `/gallery.html?frame=<id>&scheme=light|dark[&input=coarse]`, with the page pinned to that
 scheme. That page is what tests and screenshots read.
 
-`tests/e2e/gallery.spec.ts` opens every story alone in both schemes and fails on one that
-throws, and it covers every story file for the standards check's sibling-test rule. It needs no
+`tests/e2e/gallery.spec.ts` opens every story alone, once in each scheme at each width, 390×844 and
+1280×800, and makes every check of it on that one page: that it draws in its scheme, its picture
+where it has a baseline, axe, and that nothing threw or logged an error. A check that fails hides
+none of the others. It covers every story file for the standards check's sibling-test rule. It needs no
 daemon. It runs in one renderer, not in e2e: the browser stage of `tests/real/Dockerfile`,
 a Chromium on the Debian of a node image pinned by digest (`tests/real/node-image`), drawing
 with libraries and fonts from a dated snapshot of the Debian archive. `tests/e2e/gallery.config.ts`
@@ -532,8 +534,8 @@ wherever the renderer's marker is missing. A story is shot once it is ready, not
 device set (`tests/e2e/gallery.config.ts`) and the clock fixed (the spec). So a story that waits on
 something before it draws, as the terminal well waits on its faces, is `aria-busy` until then, and
 one that reaches its state through steps in between hides them with the story kit's boxes rather
-than letting them paint. Each story is a test of its own, named from the story files as the spec
-loads, and a test checks that list against the gallery's.
+than letting them paint. Each story has a test of its own in each scheme at each width, named from
+the story files as the spec loads, and a test checks that list against the gallery's.
 
 Axe checks every story, a screen's too, in both schemes at both widths with the `wcag2a`, `wcag2aa`,
 `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` rules, none disabled. A violation of a rule a

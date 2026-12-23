@@ -456,13 +456,13 @@ jobs:
   # ARGS=gallery` draw with one Chromium on one Debian. It runs for a change to the client or the
   # design (`select`), and reaches no network once the image is built. The image's layers are kept
   # in GitHub Actions' cache, so a change to source alone rebuilds only the last ones. The
-  # branch ruleset requires `gallery`, below, which stands for the shards. Its tests run in six
-  # shards side by side, each on one worker in a renderer of its own: in four, a slow runner's took
-  # over the 15 minutes the run in the renderer has. Each test is a group of its own
+  # branch ruleset requires `gallery`, below, which stands for the shards. Its tests run in four
+  # shards side by side, each on one worker in a renderer of its own: in three, a slow runner's
+  # would take about the 15 minutes the run in the renderer has. Each test is a group of its own
   # (gallery.config.ts), so between them the shards run each test once, and a shard dealt none
   # fails.
   gallery-run:
-    name: gallery (renderer ${{ matrix.shard }}/6)
+    name: gallery (renderer ${{ matrix.shard }}/4)
     needs: select
     if: ${{ github.event_name != 'schedule' && !cancelled() && (needs.select.result != 'success' || needs.select.outputs.gallery != 'false') }}
     runs-on: ubuntu-latest
@@ -470,7 +470,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
@@ -507,7 +507,7 @@ jobs:
         timeout-minutes: 20
         env:
           SHARD: ${{ matrix.shard }}
-        run: make test-gallery "ARGS=--image bazhen-gallery -- --shard $SHARD/6"
+        run: make test-gallery "ARGS=--image bazhen-gallery -- --shard $SHARD/4"
       # The rail brings back only files and folders, but a run killed mid-copy leaves its staged
       # copy unchecked: nothing but files and folders is uploaded, or a link the container made
       # would upload whatever it named.
@@ -549,7 +549,7 @@ jobs:
           SELECT: ${{ needs.select.result }}
           RUNS: ${{ needs.select.outputs.gallery }}
         run: |
-          echo "gallery (renderer 1/6, 2/6, 3/6, 4/6, 5/6, 6/6): $RESULT; select: $SELECT, gallery $RUNS"
+          echo "gallery (renderer 1/4, 2/4, 3/4, 4/4): $RESULT; select: $SELECT, gallery $RUNS"
           make -s job-passed ARGS="--job=$RESULT --select=$SELECT --runs=$RUNS"
 
   # The branch's falsify, and the base's for a branch that changes falsify (`falsify --by-base`),

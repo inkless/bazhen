@@ -94,49 +94,76 @@ const fails = (rule: { tags: string[]; impact?: string | null }) =>
   rule.impact === "serious" ||
   rule.impact === "critical";
 
-/** The test that `id` looks as its baseline in one scheme at one size. */
-function looksAsBaseline(id: string, scheme: Scheme, size: Size, at: string) {
-  test(`${id} looks as its baseline in ${at}`, { tag: "@renderer" }, async ({ page }) => {
-    refuseOutsideRenderer();
-    await page.clock.setFixedTime(SHOT_AT);
+/** What axe finds wrong on the page as it is, each as a soft failure of the test. */
+async function passesAxe(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const violations = results.violations.filter(fails).flatMap((rule) =>
+    rule.nodes.map((node) => {
+      const why = (node.failureSummary ?? "").replaceAll("\n", " ");
+      return `${rule.id} (${rule.impact ?? "no impact"}) at ${node.target.join(" ")}: ${why}`;
+    }),
+  );
+  // What axe couldn't decide, such as contrast over an image, doesn't fail: it is in the
+  // report for the review to read.
+  await test.info().attach("axe incomplete", {
+    body: JSON.stringify(results.incomplete, null, 2),
+    contentType: "application/json",
+  });
+  expect.soft(violations, "axe's violations").toEqual([]);
+  const ran = [...results.passes, ...results.inapplicable, ...results.incomplete];
+  expect
+    .soft(
+      [...ran, ...results.violations].some((rule) => rule.id === "target-size"),
+      "axe's target-size ran",
+    )
+    .toBe(true);
+}
+
+/**
+ * The one test of `id` in one scheme at one size, which opens it once for every check. Each check
+ * is soft, so one that fails hides none after it; only a story that never draws ends the test, as
+ * nothing is left to check but the errors.
+ */
+function holds(id: string, scheme: Scheme, size: Size): void {
+  const shot = pictured(id, scheme, size);
+  const at = `${scheme} at ${String(size.width)}px`;
+  const title = `${id} draws with no error${shot ? ", looks as its baseline" : ""} and passes axe in ${at}`;
+  test(title, { tag: shot ? ["@renderer"] : [] }, async ({ page }) => {
+    if (shot) {
+      refuseOutsideRenderer();
+      await page.clock.setFixedTime(SHOT_AT);
+    }
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    // No fade is sampled half-way: axe reads colours as they end.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize(size);
-    await drawn(page, id, scheme);
-    await expect(page).toHaveScreenshot(shotName(id, scheme, size), { fullPage: true });
+    try {
+      await drawn(page, id, scheme);
+      await expect.soft(page.locator(".gallery-failed"), "the story's failure").toHaveCount(0);
+      await expect
+        .soft(page.locator("html"), "the page's theme")
+        .toHaveAttribute("data-theme", scheme);
+      // Before axe, which adds its script to the page and opens a blank one over it.
+      if (shot) {
+        await expect
+          .soft(page, "the story's picture")
+          .toHaveScreenshot(shotName(id, scheme, size), { fullPage: true });
+      }
+      await passesAxe(page);
+    } finally {
+      expect.soft(errors, "the page's errors").toEqual([]);
+    }
   });
 }
 
 for (const id of STORIES) {
   for (const scheme of SCHEMES) {
-    for (const size of SIZES) {
-      const at = `${scheme} at ${String(size.width)}px`;
-      if (pictured(id, scheme, size)) looksAsBaseline(id, scheme, size, at);
-
-      test(`${id} passes axe in ${at}`, async ({ page }) => {
-        // No fade is sampled half-way: axe reads colours as they end.
-        await page.emulateMedia({ reducedMotion: "reduce" });
-        await page.setViewportSize(size);
-        await drawn(page, id, scheme);
-        const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-        const violations = results.violations.filter(fails).flatMap((rule) =>
-          rule.nodes.map((node) => {
-            const why = (node.failureSummary ?? "").replaceAll("\n", " ");
-            return `${rule.id} (${rule.impact ?? "no impact"}) at ${node.target.join(" ")}: ${why}`;
-          }),
-        );
-        // What axe couldn't decide, such as contrast over an image, doesn't fail: it is in the
-        // report for the review to read.
-        await test.info().attach("axe incomplete", {
-          body: JSON.stringify(results.incomplete, null, 2),
-          contentType: "application/json",
-        });
-        expect(violations).toEqual([]);
-        const ran = [...results.passes, ...results.inapplicable, ...results.incomplete];
-        expect(
-          [...ran, ...results.violations].some((rule) => rule.id === "target-size"),
-          "target-size ran",
-        ).toBe(true);
-      });
-    }
+    for (const size of SIZES) holds(id, scheme, size);
   }
 }
 
@@ -256,32 +283,6 @@ test("the baselines are exactly the screenshots the stories make", () => {
     orphaned: redrawing ? [] : orphaned,
   }).toEqual({ missing: [], orphaned: [] });
 });
-
-// One test a story, as the screenshots and axe have: one test over every story outgrows its
-// time as stories are added. The list test above holds these to the sidebar's stories.
-for (const id of STORIES) {
-  test(`${id} draws in light and in dark, with no error`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
-    for (const scheme of SCHEMES) {
-      await page.goto(`/gallery.html?frame=${id}&scheme=${scheme}`);
-      await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
-        "data-story",
-        "ready",
-      );
-      await expect(page.locator(".gallery-failed"), `${id} in ${scheme}`).toHaveCount(0);
-      await expect(page.locator("html"), `${id} in ${scheme}`).toHaveAttribute(
-        "data-theme",
-        scheme,
-      );
-    }
-    expect(errors).toEqual([]);
-  });
-}
 
 test("a story that isn't there is refused in words", async ({ page }) => {
   await page.goto("/gallery.html?frame=no-such--story&scheme=light");
