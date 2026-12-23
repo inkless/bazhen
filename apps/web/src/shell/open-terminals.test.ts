@@ -21,6 +21,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const roots: Root[] = [];
 
 beforeEach(() => {
+  // happy-dom lays nothing out, and a font isn't taken by a terminal with no width.
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.isConnected ? 800 : 0;
+  });
   class LoadedFont {
     load() {
       return Promise.resolve(this);
@@ -35,11 +41,18 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
   Reflect.deleteProperty(document, "fonts");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 /** What the fake daemon leaves for a test under `name`. */
 const story = (name: string): unknown => Reflect.get(globalThis, name);
+
+/** The font the terminal is drawn in first. */
+const font = () => {
+  const view = Object(Reflect.get(Object(story("bazhenViews")), "term_story"));
+  return String(Reflect.apply(Reflect.get(view, "fontFamily"), undefined, [])).split(",")[0];
+};
 
 /** A page over a device's settings, with a terminal while it `isShown`, and the shortcut list. */
 async function page() {
@@ -104,12 +117,12 @@ it.each([
   // Off the page it gives up the lease, which the next key asks for again.
   ["held off the page", false, ["<engage>"]],
 ] as const)(
-  "takes the device's new keys and Option key in a terminal %s, on the stream it has",
+  "takes the device's new keys, font and Option key in a terminal %s, on the stream it has",
   async (_, stays, engages) => {
     const { store, show } = await page();
     await press(OPTION_B);
     await press(CTRL_J);
-    const before = [story("storySent"), listed()].map((each) => structuredClone(each));
+    const before = [story("storySent"), listed(), font()].map((each) => structuredClone(each));
     await show(stays);
     await act(async () => {
       store.save("optionIsMeta", "true");
@@ -119,10 +132,11 @@ it.each([
     await show(true);
     await press(OPTION_B);
     await press(CTRL_J);
-    expect([before, story("storySent"), listed(), story("storyStreams")]).toEqual([
-      [["\n"], 0],
+    expect([before, story("storySent"), listed(), font(), story("storyStreams")]).toEqual([
+      [["\n"], 0, '"JetBrainsMono NFM"'],
       ["\n", ...engages, "\x1bb", "mine"],
       1,
+      '"Menlo"',
       { opened: 1, closed: 0 },
     ]);
   },

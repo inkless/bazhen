@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StreamEnv } from "../client/terminal-stream.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
+import { ROOM_HELD_MS } from "./room.ts";
 import { type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
 import { fakeStreams } from "./terminal.fixture.ts";
@@ -117,6 +118,28 @@ it("fits the grid again to a font it is given while it is open", () => {
   const after = [lastRoom(), String(exposed("fontFamily")).split(",")[0]];
   session.close();
   expect([opened, after]).toEqual([{ cols: 132, rows: 43 }, [{ cols: 66, rows: 43 }, '"Wide"']]);
+});
+
+/** How many times a view told the fake daemon its size. */
+const asked = () => [Reflect.get(globalThis, "storyRooms")].flat().length;
+
+it("asks the daemon for one resize for a font of another size, and none for one of the same", async () => {
+  wideFont();
+  vi.useFakeTimers();
+  const { host } = box(132, 43);
+  const session = open(fakeStreams({ screen: "" }), host);
+  const settled = async (settings: TerminalSettings) => {
+    session.use(settings);
+    await vi.advanceTimersByTimeAsync(ROOM_HELD_MS * 2);
+    return asked();
+  };
+  const opened = await settled(BUILT_IN);
+  const same = await settled({ ...BUILT_IN, fontFamily: '"Narrow"' });
+  const wide = await settled(WIDE);
+  const again = await settled({ ...WIDE, optionIsMeta: true });
+  session.close();
+  vi.useRealTimers();
+  expect([same - opened, wide - same, again - wide]).toEqual([0, 1, 0]);
 });
 
 it("takes a font it was given off the page once it is shown again", () => {

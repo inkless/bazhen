@@ -30,10 +30,15 @@ export function misplaced(text: string): string | null {
   };
   const line = () => `line ${text.slice(0, Math.min(at, end)).split("\n").length}`;
   const needs = (what: string) => `${line()} needs ${what}`;
-  const needsText = (what: string) =>
-    text[at] === '"'
-      ? String.raw`${line()} has a quote that isn't closed, or a \ that JSON doesn't know (Esc is \u001b)`
-      : needs(what);
+  const needsText = (what: string) => {
+    if (text[at] !== '"') return needs(what);
+    STRING.lastIndex = at;
+    const quoted = STRING.exec(text)?.[0];
+    if (quoted === undefined) return `${line()} has a quote that isn't closed`;
+    return /\p{Cc}/u.test(quoted)
+      ? String.raw`${line()} has a tab or a control character in quotes, where JSON wants \t or \u001b`
+      : String.raw`${line()} has a \ that JSON doesn't know (Esc is \u001b)`;
+  };
 
   if (!takes("{")) return needs("a { to start with");
   if (!takes("}")) {

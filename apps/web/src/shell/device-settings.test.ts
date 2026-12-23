@@ -106,10 +106,17 @@ describe("a device's settings", () => {
     ]);
   });
 
-  it("says what is wrong beside its curly quotes, which it would make straight", () => {
-    expect(fakeDevice().store.save("keyMap", "{“ctrl+j”: “x”")).toBe(
-      "not JSON: line 1 needs a comma or a } before what comes next",
-    );
+  it("keeps the curly quotes it needn't make straight for the text to be used", () => {
+    const { store, items } = fakeDevice();
+    store.save("keyMap", "{“ctrl+j”: “it’s”}");
+    expect(items.get("bazhen.keyMap")).toBe('{"ctrl+j": "it’s"}');
+  });
+
+  it.each([
+    ["{“ctrl+j”: “x”", "not JSON: line 1 needs a comma or a } before what comes next"],
+    ['{"hyper+j": "say “hi”"}', 'unknown chord "hyper+j"'],
+  ])("says what is wrong with %s beside its curly quotes", (text, why) => {
+    expect(fakeDevice().store.save("keyMap", text)).toBe(why);
   });
 
   it("applies a change the browser doesn't keep, and says it isn't kept", () => {

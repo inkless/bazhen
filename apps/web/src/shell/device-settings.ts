@@ -6,6 +6,7 @@ import {
   THEME_KEY,
   type ThemeHost,
 } from "@bazhen/web-ui/theme.ts";
+import { parseJson } from "@bazhen/protocol/web";
 import { createContext, use, useSyncExternalStore } from "react";
 import { brief } from "../terminal/keymap.ts";
 import {
@@ -68,8 +69,11 @@ function whyNot(name: SettingName, text: string): string | null {
   return whyUnusable(name, text);
 }
 
-/** `text` with the curly quotes a phone may type made straight. */
-const straightened = (text: string) => text.replace(/[“”„]/gu, '"').replace(/[‘’‚]/gu, "'");
+/** `text`, then with the curly quotes a phone may type made straight: the double ones, then all. */
+function withStraightQuotes(text: string): readonly string[] {
+  const doubles = text.replace(/[“”„]/gu, '"');
+  return [text, doubles, doubles.replace(/[‘’‚]/gu, "'")];
+}
 
 /**
  * `storage`, but for what it doesn't keep: with site data blocked a write is dropped in silence, so
@@ -139,10 +143,15 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
   return {
     current: () => state,
     save(name, text) {
-      const used = whyNot(name, text) === null ? text : straightened(text);
-      const why = whyNot(name, used);
-      if (why === null) put(name, used);
-      return why;
+      const tries = withStraightQuotes(text);
+      const used = tries.find((each) => whyNot(name, each) === null);
+      if (used !== undefined) {
+        put(name, used);
+        return null;
+      }
+      // Straight quotes could only break what is JSON as it was typed.
+      const isJson = parseJson(text) !== undefined;
+      return whyNot(name, isJson ? text : (tries.at(-1) ?? text));
     },
     forget: (name) => put(name, null),
     watch(wake) {

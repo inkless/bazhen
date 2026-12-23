@@ -220,13 +220,13 @@ Each is stored under a key of its own:
   such as `monospace`: it draws the text itself, so the bundled font never does.
 - `bazhen.keyMap`: keys over the app's built-in ones and `keys.toml`'s, as JSON, such as
   `{"shift+enter": "\u001b\r"}`; `null` unbinds a key. Settings names the line that isn't JSON, or
-  the key that can't be used. What a key sends is stored and shown as you typed it.
+  the key that can't be used. What a key sends is stored and shown as you typed it, but curly double
+  quotes are made straight where the JSON can't be read with them.
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 
-The page goes on without a
-terminal theme, font or key map it can't use, and says which and why in a notice
-that stays until you close it or none is left. A value it can't use stays stored until you
+The page goes on without a terminal theme, font or key map it can't use, and says which and why in a
+notice that stays until you close it or none is left. A value it can't use stays stored until you
 replace it or go back to the default. A browser that keeps no site data keeps no settings either:
 Settings says so, and a change lasts until the page reloads.
 

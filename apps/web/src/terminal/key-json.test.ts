@@ -3,8 +3,6 @@ import { assert, dictionary, nat, option, property, string } from "fast-check";
 import { expect, it } from "vitest";
 import { misplaced } from "./key-json.ts";
 
-const UNREADABLE = String.raw`has a quote that isn't closed, or a \ that JSON doesn't know (Esc is \u001b)`;
-
 it.each([
   ["", "line 1 needs a { to start with"],
   ["[]", "line 1 needs a { to start with"],
@@ -15,8 +13,12 @@ it.each([
   ['{"a": {"b": 1}}', "line 1 needs text in double quotes, or null, after its colon"],
   ['{\n  "a": "x"\n  "b": "y"\n}', "line 3 needs a comma or a } before what comes next"],
   ['{\n  "a": "x"\n\n', "line 2 needs a comma or a } before what comes next"],
-  ['{\n  "a": "secret\n}', `line 2 ${UNREADABLE}`],
-  [String.raw`{"a": "\x1b"}`, `line 1 ${UNREADABLE}`],
+  ['{\n  "a": "secret\n}', "line 2 has a quote that isn't closed"],
+  [String.raw`{"a": "\x1b"}`, String.raw`line 1 has a \ that JSON doesn't know (Esc is \u001b)`],
+  [
+    '{"a": "x\ty"}',
+    String.raw`line 1 has a tab or a control character in quotes, where JSON wants \t or \u001b`,
+  ],
   ['{"a": "x"}\n}', "line 2 has more after the last }"],
   ['{"a": "x", "b": null, "c": 1}', null],
 ])("says which line of %j isn't JSON and what it needs, never repeating it", (text, wrong) => {

@@ -345,8 +345,8 @@ export function openSession(
 
 /**
  * Measures the cell and draws every glyph again in `family`, which may be the one before, now that
- * its font has arrived. xterm.js measures only when its family changes, and the WebGL renderer would keep the
- * glyphs it drew in the fallback font, so the family is changed on the way.
+ * its font has arrived. xterm.js measures only when its family changes, and the WebGL renderer would
+ * keep the glyphs it drew in the fallback font, so the family is changed on the way.
  */
 function remeasure(term: Xterm, family: string): void {
   term.options.fontFamily = "monospace";
