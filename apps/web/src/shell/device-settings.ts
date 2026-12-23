@@ -7,7 +7,7 @@ import {
   type ThemeHost,
 } from "@bazhen/web-ui/theme.ts";
 import { createContext, use, useSyncExternalStore } from "react";
-import { type KeyMap, brief } from "../terminal/keymap.ts";
+import { brief } from "../terminal/keymap.ts";
 import {
   type DeviceSettings,
   SETTINGS_KEYS,
@@ -56,20 +56,17 @@ export interface DeviceStore {
 }
 
 /** What the store needs of the page. */
-export interface DevicePage extends Pick<ThemeHost, "storage" | "root" | "events"> {
-  /** The keys a device's own are laid over. */
-  readonly keyMap: KeyMap;
-}
+export type DevicePage = Pick<ThemeHost, "storage" | "root" | "events">;
 
 const oneOf = (values: readonly string[], text: string) =>
   values.includes(text) ? null : `${JSON.stringify(brief(text))} is not ${values.join(" or ")}`;
 
 /** Why `text` can't be used for a setting, by the checks it is loaded with; null where it can. */
-function whyNot(name: SettingName, text: string, keyMap: KeyMap): string | null {
+function whyNot(name: SettingName, text: string): string | null {
   if (name === "theme") return text === "system" ? null : oneOf(["light", "dark"], text);
   if (name === "optionIsMeta") return oneOf(["true", "false"], text);
   const key = STORED_AS[name];
-  const { problems } = loadSettings({ read: (asked) => (asked === key ? text : null) }, keyMap);
+  const { problems } = loadSettings({ read: (asked) => (asked === key ? text : null) });
   return problems[0]?.slice(`${key}: `.length) ?? null;
 }
 
@@ -105,22 +102,22 @@ export const windowPage = (win: Window): Pick<ThemeHost, "root" | "events"> => (
   events: win,
 });
 
-export function createDeviceStore({ storage, root, events, keyMap }: DevicePage): DeviceStore {
+export function createDeviceStore({ storage, root, events }: DevicePage): DeviceStore {
   const wakes = new Set<() => void>();
   const held = heldOver(storage, () => change());
   let last: { readonly texts: string; readonly terminal: TerminalSettings } | null = null;
   /** `terminal`, or the equal one before it: an open terminal starts its stream again for another. */
   const sameTerminal = (terminal: TerminalSettings): TerminalSettings => {
-    const { keyMap: keys, optionIsMeta, fontFamily } = SETTINGS_KEYS;
-    const texts = JSON.stringify([keys, optionIsMeta, fontFamily].map((key) => held.read(key)));
+    const { optionIsMeta, fontFamily } = SETTINGS_KEYS;
+    const texts = JSON.stringify([optionIsMeta, fontFamily].map((key) => held.read(key)));
     if (last?.texts !== texts) last = { texts, terminal };
     return last.terminal;
   };
   const readAll = (): DeviceState => {
-    const settings = loadSettings(held, keyMap);
+    const settings = loadSettings(held);
     const setting = (name: SettingName): StoredSetting => {
       const text = held.read(STORED_AS[name]);
-      return { text, why: text === null ? null : whyNot(name, text, keyMap) };
+      return { text, why: text === null ? null : whyNot(name, text) };
     };
     return {
       settings: { ...settings, terminal: sameTerminal(settings.terminal) },
@@ -153,13 +150,13 @@ export function createDeviceStore({ storage, root, events, keyMap }: DevicePage)
   return {
     current: () => state,
     save(name, text) {
-      const why = whyNot(name, text, keyMap);
+      const why = whyNot(name, text);
       if (why === null) {
         put(name, text);
         return null;
       }
       const straight = straightened(text);
-      if (whyNot(name, straight, keyMap) !== null) return why;
+      if (whyNot(name, straight) !== null) return why;
       put(name, straight);
       return null;
     },

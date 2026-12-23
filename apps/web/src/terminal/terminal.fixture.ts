@@ -37,11 +37,13 @@ const asked = (path: string, frame: unknown) => {
  * lease, which a view that is hidden gives up, and what a driver types with its echo. A test reads
  * what a view sent the program, and when it asked for the lease, from `storySent`, the size it last
  * asked for from `storyRoom`, and how many streams were opened and closed from `storyStreams`.
- * `storyPrints` has every program print.
+ * `storyPrints` has every program print, and `storyDrops` loses every socket, which a view opens
+ * again.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   const streams = { opened: 0, closed: 0 };
   const prints = new Set<(text: string) => void>();
+  const drops = new Set<() => void>();
   const sent: string[] = [];
   let clock = 0;
   return {
@@ -91,6 +93,16 @@ export function fakeStreams(scene: Scene): StreamEnv {
       Reflect.set(globalThis, "storyPrints", (text: string) => {
         for (const each of prints) each(text);
       });
+      const drop = () => {
+        prints.delete(print);
+        events.close(1006);
+      };
+      drops.add(drop);
+      Reflect.set(globalThis, "storyDrops", () => {
+        const open = [...drops];
+        drops.clear();
+        for (const each of open) each();
+      });
       streams.opened += 1;
       // One that was lost is lost for good.
       if (scene.after !== "lost" || streams.opened === 1) queueMicrotask(() => events.open());
@@ -119,6 +131,7 @@ export function fakeStreams(scene: Scene): StreamEnv {
           }
         },
         close() {
+          drops.delete(drop);
           if (prints.delete(print)) streams.closed += 1;
         },
       };

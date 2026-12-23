@@ -1,14 +1,22 @@
-import { KeyBindingRow, KeyProblemRow, KeysFields, type ViewBody } from "@bazhen/protocol/web";
+import {
+  KeyBindingRow,
+  KeyProblemRow,
+  KeysFields,
+  KeyTextRow,
+  type ViewBody,
+} from "@bazhen/protocol/web";
 import { useCallback } from "react";
 import type { Async } from "../store/async.ts";
 import { type Stores, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { type RowSchema, fieldsReader } from "./rows.ts";
 
-/** What keys.toml says of the app's keys, as the daemon serves it. */
+/** What keys.toml says, as the daemon serves it. */
 export interface ServedKeys {
   /** The actions it binds, by any name of an action's form: the app knows which it has. */
   readonly app: readonly KeyBindingRow[];
+  /** The chords it binds in terminals, each to its text, or to null to unbind it. */
+  readonly terminal: readonly KeyTextRow[];
   /** The first problems found, of `problemCount`. */
   readonly problems: readonly KeyProblemRow[];
   /** Null when this build can't read it. */
@@ -34,7 +42,7 @@ function rows<T>(body: ViewBody, list: string, schema: RowSchema<T>, log: Stores
   });
 }
 
-/** The person's app keys, rendering again as keys.toml changes. */
+/** The person's keys, rendering again as keys.toml changes. */
 export function useKeys(): Async<ServedKeys> {
   const stores = useStores();
   const { log } = stores;
@@ -42,6 +50,7 @@ export function useKeys(): Async<ServedKeys> {
   const select = useCallback(
     (body: ViewBody): ServedKeys => ({
       app: rows(body, "app", KeyBindingRow, log),
+      terminal: rows(body, "terminal", KeyTextRow, log),
       problems: rows(body, "problems", KeyProblemRow, log),
       problemCount: fields(body.fields)?.problemCount ?? null,
     }),

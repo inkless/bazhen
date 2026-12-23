@@ -1,4 +1,3 @@
-import { DEFAULT_KEY_MAP } from "../terminal/keymap.ts";
 import { createDeviceStore, type DevicePage } from "./device-settings.ts";
 
 /** A page over `stored` that no browser is behind; one that is `blocked` keeps nothing written. */
@@ -17,7 +16,6 @@ export function fakePage(stored: Record<string, string> = {}, { blocked = false 
     },
     root,
     events: { addEventListener: (_, listener) => void listeners.push(listener) },
-    keyMap: DEFAULT_KEY_MAP,
   };
   /** Another tab of the device stores `value`, or forgets the key for null; a null key is them all. */
   const otherTab = (key: string | null, value: string | null) => {

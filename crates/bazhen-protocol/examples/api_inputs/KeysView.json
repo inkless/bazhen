@@ -22,6 +22,16 @@
             "key": "app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next"
           }
+        ],
+        "terminal": [
+          {
+            "id": "shift+enter",
+            "text": "\u001b\r"
+          },
+          {
+            "id": "meta+.",
+            "text": null
+          }
         ]
       }
     }
@@ -34,7 +44,8 @@
       },
       "lists": {
         "app": [],
-        "problems": []
+        "problems": [],
+        "terminal": []
       }
     }
   },
@@ -69,6 +80,22 @@
             "id": "0",
             "key": "app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "terminal": [
+          {
+            "id": "shift+enter",
+            "text": "\u001b\r",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "meta+.",
+            "text": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }

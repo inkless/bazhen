@@ -1,10 +1,12 @@
 import type { TuiTheme } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { KeyBar } from "./KeyBar.tsx";
 import { Terminal } from "./Terminal.tsx";
 import { offersInstall, thisPlatform } from "./install.ts";
-import { GuardsCloseContext, StreamsContext } from "./streams.ts";
+import { DEFAULT_KEY_MAP, type KeyMap } from "./keymap.ts";
+import { GuardsCloseContext, KeyMapContext, StreamsContext } from "./streams.ts";
 import { type Scene, fakeStreams } from "./terminal.fixture.ts";
 
 export default { title: "Terminal", component: Terminal } satisfies StoryMeta;
@@ -52,26 +54,32 @@ function Shown({
   const [terminalId, setTerminalId] = useState("term_story");
   const [generation, setGeneration] = useState(1);
   const [guards, setGuards] = useState(guardsClose);
-  // A browser test shows another terminal in its place, starts another program in it, or changes
-  // whether it guards closes, which hides it and shows it again at once.
+  const [keyMap, setKeyMap] = useState<KeyMap>(DEFAULT_KEY_MAP);
+  // A browser test shows another terminal in its place, starts another program in it, changes what
+  // its keys send, or changes whether it guards closes, which hides it and shows it again at once.
   useEffect(() => {
     Reflect.set(globalThis, "storyShows", setTerminalId);
+    Reflect.set(globalThis, "storyKeys", (keys: Record<string, string>) =>
+      flushSync(() => setKeyMap(new Map(Object.entries(keys)))),
+    );
     Reflect.set(globalThis, "storyRestarts", () => setGeneration((n) => n + 1));
     Reflect.set(globalThis, "storyGuards", () => setGuards((is) => !is));
   }, []);
   return (
     <GuardsCloseContext value={guards}>
       <StreamsContext value={streams}>
-        <div style={{ display: "flex", height: "20rem" }}>
-          <Terminal
-            terminalId={terminalId}
-            generation={generation}
-            kind={kind}
-            theme={theme}
-            label="api shell"
-            head={headOf}
-          />
-        </div>
+        <KeyMapContext value={keyMap}>
+          <div style={{ display: "flex", height: "20rem" }}>
+            <Terminal
+              terminalId={terminalId}
+              generation={generation}
+              kind={kind}
+              theme={theme}
+              label="api shell"
+              head={headOf}
+            />
+          </div>
+        </KeyMapContext>
       </StreamsContext>
     </GuardsCloseContext>
   );

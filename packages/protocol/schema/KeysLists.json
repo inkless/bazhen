@@ -49,10 +49,35 @@
       },
       "maxItems": 20,
       "type": "array"
+    },
+    "terminal": {
+      "items": {
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 256,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "type": "object"
+      },
+      "maxItems": 200,
+      "type": "array"
     }
   },
   "required": [
     "app",
+    "terminal",
     "problems"
   ],
   "type": "object"

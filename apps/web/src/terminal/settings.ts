@@ -1,9 +1,9 @@
 import { TuiTheme, parseJson } from "@bazhen/protocol/web";
-import { DEFAULT_KEY_MAP, type KeyMap, brief, parseKeyMap } from "./keymap.ts";
+import { type KeyChanges, NO_CHANGES, brief, parseKeyChanges } from "./keymap.ts";
 
 /** Where a device keeps its own terminal settings. */
 export const SETTINGS_KEYS = {
-  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over the app's own; `null` unbinds. */
+  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over keys.toml's; `null` unbinds. */
   keyMap: "bazhen.keyMap",
   /** `"true"` for Option to send Alt+letter (Esc-prefixed keys), as kitty's `macos_option_as_alt`. */
   optionIsMeta: "bazhen.optionIsMeta",
@@ -15,9 +15,8 @@ export const SETTINGS_KEYS = {
 
 const FONT_FAMILY_MAX = 200;
 
-/** How a device's terminals are drawn and typed in. */
+/** How a device's terminals are drawn, and what Option types in them. */
 export interface TerminalSettings {
-  readonly keyMap: KeyMap;
   /**
    * Option sends Esc-prefixed keys (Alt+letter). Off by default, so Option types the characters it
    * puts on keys, as non-US Mac layouts need.
@@ -28,13 +27,13 @@ export interface TerminalSettings {
 }
 
 export const BUILT_IN: TerminalSettings = {
-  keyMap: DEFAULT_KEY_MAP,
   optionIsMeta: false,
   fontFamily: null,
 };
 
 /** What a device stored. */
 export interface DeviceSettings {
+  readonly keys: KeyChanges;
   readonly terminal: TerminalSettings;
   /** The terminal set to start programs in; null leaves it to the daemon. */
   readonly startTheme: TuiTheme | null;
@@ -103,11 +102,11 @@ function readFontFamily(stored: string): Read<string> {
   return { value: names.join(", ") };
 }
 
-function readKeyMap(stored: string, under: KeyMap): Read<KeyMap> {
+function readKeys(stored: string): Read<KeyChanges> {
   const json = parseJson(stored);
   if (json === undefined) return { why: "not JSON" };
-  const parsed = parseKeyMap(json, under);
-  return parsed.ok ? { value: parsed.map } : { why: parsed.error };
+  const parsed = parseKeyChanges(json);
+  return parsed.ok ? { value: parsed.changes } : { why: parsed.error };
 }
 
 function readStartTheme(stored: string): Read<TuiTheme> {
@@ -117,11 +116,8 @@ function readStartTheme(stored: string): Read<TuiTheme> {
     : { why: `${JSON.stringify(brief(stored))} is not light or dark` };
 }
 
-/** This device's settings from its `storage`, its own keys laid over `keyMap` chord by chord. */
-export function loadSettings(
-  storage: { read(key: string): string | null },
-  keyMap: KeyMap,
-): DeviceSettings {
+/** This device's settings from its `storage`. */
+export function loadSettings(storage: { read(key: string): string | null }): DeviceSettings {
   const problems: string[] = [];
   const read = <T, U>(key: string, reader: (stored: string) => Read<T>, unset: U): T | U => {
     const stored = storage.read(key);
@@ -132,8 +128,8 @@ export function loadSettings(
     return unset;
   };
   return {
+    keys: read(SETTINGS_KEYS.keyMap, readKeys, NO_CHANGES),
     terminal: {
-      keyMap: read(SETTINGS_KEYS.keyMap, (stored) => readKeyMap(stored, keyMap), keyMap),
       optionIsMeta: storage.read(SETTINGS_KEYS.optionIsMeta) === "true",
       fontFamily: read(SETTINGS_KEYS.fontFamily, readFontFamily, null),
     },

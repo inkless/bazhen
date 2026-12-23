@@ -436,6 +436,13 @@ The shortcut list shows a list's own keys after the app keys of their group, fro
 of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
 and where it gives one of them to an app key, the list says the app takes it first.
 
+What a terminal's chords send is `keyMapFrom` in `apps/web/src/terminal/keymap.ts`: the platform's
+built-in keys, under keys.toml's `[terminal]` table, under the device's own `bazhen.keyMap`. A
+terminal reads the map at each key, through `KeyMapContext`, so a change reaches one already open.
+The shortcut list has these chords in a group of their own. The text one sends may be a secret, so
+the list says only "Sends your text", and nothing logs it. The list undoes a US layout's Shift to
+find what takes a chord first, but not a Mac's Option: it doesn't see that `alt+meta+∫` is ⌘⌥B.
+
 The shortcut list, `apps/web/src/shell/keys/ShortcutList.tsx`, draws the table: a sheet opened by
 its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
 or Linux. A default something before the page may take on one platform, such as a browser's
@@ -444,7 +451,7 @@ developer tools, is a caveat in the table, which the list marks "Needs testing",
 A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
 tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on
 a Mac or elsewhere: `apps/web/src/shell/keys/browser.ts` lists them, with where each browser keeps
-them, and the table's tests hold the defaults to it. The settings' problem names keys.toml's keys
+them, and the table's tests hold the defaults to it. The shortcut list names keys.toml's keys
 that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
 always or, for an action bound only while it has something to act on, at those times. It reads a
 terminal key as a US layout types it, as the terminal's own chords are written, so on another

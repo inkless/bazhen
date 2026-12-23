@@ -37,6 +37,7 @@ it("says an action keys.toml unbinds has no key", () => {
 
 it("names each entry of keys.toml that wasn't applied and why, and counts those not shown", () => {
   const text = drawn({
+    ...NOTHING_SERVED,
     app: [{ id: "zoom", chords: ["mod+j"] }],
     problems: [{ id: "0", key: "app.Goto", problem: "not a name" }],
     problemCount: 4,
@@ -61,6 +62,17 @@ it("says some of keys.toml may not have been applied when how much can't be read
 
 it("says there may be more problems than those named when how many can't be read", () => {
   const problems = [{ id: "0", key: "app.Goto", problem: "not a name" }];
-  const text = drawn({ app: [], problems, problemCount: null });
+  const text = drawn({ ...NOTHING_SERVED, problems, problemCount: null });
   expect(text(".shortcut-problems > *").at(-1)).toBe("There may be more.");
+});
+
+it("draws the chords keys.toml binds in terminals, for the platform shown", () => {
+  const text = drawn({ ...NOTHING_SERVED, terminal: [{ id: "ctrl+enter", text: "s3cret" }] });
+  expect(text(".shortcut-row")).toEqual(
+    expect.arrayContaining([
+      "New lineShift+EnterShift Enter",
+      "Sends your textCtrl+EnterControl Enter",
+    ]),
+  );
+  expect(text(".shortcut-row").join("")).not.toContain("s3cret");
 });

@@ -1520,6 +1520,64 @@ test("the key bar types what a phone's keyboard lacks, and takes over as a typed
   await context.close();
 });
 
+/** Changes what the story's terminals' keys send, as an edit to keys.toml does. */
+const bindInStory = (page: Page, keys: Record<string, string>) =>
+  read(page, `globalThis.storyKeys(${JSON.stringify(keys)})`);
+
+test("a terminal's keys send what they are bound to now, in one already open and one hidden meanwhile", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driving", "dark");
+  const typing = page.locator(".xterm-helper-textarea");
+  await typing.focus();
+  await bindInStory(page, { "ctrl+enter": "one", f6: "six" });
+  const open = await sentBy(page, async () => {
+    await page.keyboard.press("Control+Enter");
+    await page.keyboard.press("F6");
+  });
+  await expect.poll(open).toBe(JSON.stringify("onesix"));
+  await showInStory(page, "term_other");
+  await bindInStory(page, { "ctrl+enter": "two" });
+  await showInStory(page, "term_story");
+  await typing.focus();
+  const shownAgain = await sentBy(page, () => page.keyboard.press("Control+Enter"));
+  await expect.poll(shownAgain).toMatch(/two"$/);
+  expect(await streams(page)).toEqual({ opened: 2, closed: 0 });
+});
+
+test("a key held, or text half composed, as the keys change is sent once", async ({ page }) => {
+  await drawn(page, "terminal--driving", "dark");
+  await page.locator(".xterm-helper-textarea").focus();
+  await bindInStory(page, { "ctrl+j": "one" });
+  const held = await sentBy(page, async () => {
+    await page.keyboard.down("Control");
+    await page.keyboard.down("j");
+    await bindInStory(page, { "ctrl+j": "two" });
+    await page.keyboard.up("j");
+    await page.keyboard.up("Control");
+    await page.keyboard.press("q");
+  });
+  await expect.poll(held).toBe(JSON.stringify("oneq"));
+  const cdp = await page.context().newCDPSession(page);
+  const composed = await sentBy(page, async () => {
+    await cdp.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await bindInStory(page, { "ctrl+j": "three" });
+    await cdp.send("Input.insertText", { text: "に" });
+    await page.keyboard.press("Control+j");
+  });
+  await expect.poll(composed).toBe(JSON.stringify("にthree"));
+});
+
+test("the key bar sends what its keys are bound to now", async ({ browser }) => {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await drawn(page, "terminal--driving", "dark");
+  await bindInStory(page, { "shift+enter": "bound" });
+  const sent = await sentBy(page, () => barKey(page, "Newline").tap());
+  await expect.poll(sent).toBe(JSON.stringify("bound"));
+  await context.close();
+});
+
 test("the key bar's Ctrl opens the keyboard, and is held for one key", async ({ browser }) => {
   const context = await browser.newContext(PHONE);
   const page = await context.newPage();

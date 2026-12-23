@@ -1,4 +1,3 @@
-import { isApple } from "@bazhen/web-ui/keys.ts";
 import { type ReactNode, useMemo } from "react";
 import type { Client } from "./client/client.ts";
 import type { StreamEnv } from "./client/terminal-stream.ts";
@@ -33,8 +32,12 @@ import { type Stores, StoresContext } from "./store/hooks.ts";
 import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
-import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./terminal/keymap.ts";
-import { GuardsCloseContext, SettingsContext, StreamsContext } from "./terminal/streams.ts";
+import {
+  DeviceKeysContext,
+  GuardsCloseContext,
+  SettingsContext,
+  StreamsContext,
+} from "./terminal/streams.ts";
 
 /** The app over one client and one host: what it shows, and how to let its views go. */
 export interface App {
@@ -108,11 +111,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
-  const device = createDeviceStore({
-    ...windowPage(window),
-    storage: host.storage,
-    keyMap: isApple(navigator.userAgent) ? APPLE_KEY_MAP : DEFAULT_KEY_MAP,
-  });
+  const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
   const stores: Omit<Stores, "startTheme"> = {
     client,
     views,
@@ -123,7 +122,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => {
-    const { startTheme, terminal } = useDeviceState(device).settings;
+    const { keys, startTheme, terminal } = useDeviceState(device).settings;
     const current = useMemo(() => ({ ...stores, startTheme }), [startTheme]);
     return (
       <HostContext value={host}>
@@ -131,7 +130,9 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
           <StoresContext value={current}>
             <StreamsContext value={streams}>
               <GuardsCloseContext value={guardsClose}>
-                <SettingsContext value={terminal}>{children}</SettingsContext>
+                <SettingsContext value={terminal}>
+                  <DeviceKeysContext value={keys}>{children}</DeviceKeysContext>
+                </SettingsContext>
               </GuardsCloseContext>
             </StreamsContext>
           </StoresContext>

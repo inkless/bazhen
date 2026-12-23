@@ -1,5 +1,6 @@
 import { createContext, use } from "react";
 import type { StreamEnv } from "../client/terminal-stream.ts";
+import { DEFAULT_KEY_MAP, type KeyMap, NO_CHANGES } from "./keymap.ts";
 import { BUILT_IN } from "./settings.ts";
 
 /** What the page's terminals open their streams with, or a story's or a test's fake of it. */
@@ -8,8 +9,14 @@ export const StreamsContext = createContext<StreamEnv | null>(null);
 /** Whether a close of the page asks first while Ctrl is down in a terminal, as `offersInstall` says. */
 export const GuardsCloseContext = createContext(false);
 
-/** How this device's terminals are drawn and typed in; the built-in way outside the app. */
+/** How this device's terminals are drawn; the built-in way outside the app. */
 export const SettingsContext = createContext(BUILT_IN);
+
+/** The keys this device stored for its terminals, over everyone's. */
+export const DeviceKeysContext = createContext(NO_CHANGES);
+
+/** What a terminal's keys send now, which keys.toml can change while terminals are open. */
+export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
 export function useStreams(): StreamEnv {
   const env = use(StreamsContext);

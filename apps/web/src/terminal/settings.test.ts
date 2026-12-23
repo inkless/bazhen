@@ -1,28 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { APPLE_KEY_MAP, DEFAULT_KEY_MAP } from "./keymap.ts";
+import { NO_CHANGES } from "./keymap.ts";
 import { BUILT_IN, SETTINGS_KEYS, loadSettings } from "./settings.ts";
 
-/** The settings of a device that stored `entries`, over the default key map. */
-const load = (entries: Record<string, string>, keyMap = DEFAULT_KEY_MAP) =>
-  loadSettings({ read: (key) => entries[key] ?? null }, keyMap);
+/** The settings of a device that stored `entries`. */
+const load = (entries: Record<string, string>) =>
+  loadSettings({ read: (key) => entries[key] ?? null });
 
 const notAName = (entry: string) =>
   `${entry} is not a family name; put a name in quotes, as "Iosevka Term"`;
 
 describe("a device's terminal settings", () => {
   it("are the built-in ones on a device that stored nothing, with no theme chosen", () => {
-    expect(load({})).toEqual({ terminal: BUILT_IN, startTheme: null, problems: [] });
+    expect(load({})).toEqual({
+      keys: NO_CHANGES,
+      terminal: BUILT_IN,
+      startTheme: null,
+      problems: [],
+    });
   });
 
   it("are read from the keys the old app kept them under", () => {
-    const { terminal, startTheme, problems } = load({
+    const { keys, terminal, startTheme, problems } = load({
       "bazhen.keyMap": '{"ctrl+enter":"\\n"}',
       "bazhen.optionIsMeta": "true",
       "bazhen.fontFamily": "Iosevka",
       "bazhen.terminalTheme": "light",
     });
     expect([
-      terminal.keyMap.get("ctrl+enter"),
+      keys.get("ctrl+enter"),
       terminal.optionIsMeta,
       terminal.fontFamily,
       startTheme,
@@ -30,13 +35,10 @@ describe("a device's terminal settings", () => {
     ]).toEqual(["\n", true, '"Iosevka"', "light", []]);
   });
 
-  it("lay the device's keys over the map given, unbinding those bound to null", () => {
-    const { keyMap } = load(
-      { [SETTINGS_KEYS.keyMap]: '{"meta+.":null,"ctrl+j":"x"}' },
-      APPLE_KEY_MAP,
-    ).terminal;
-    expect([...keyMap]).toEqual([
-      ["shift+enter", "\x1b\r"],
+  it("hold the device's own keys alone, those it unbinds as null", () => {
+    const { keys } = load({ [SETTINGS_KEYS.keyMap]: '{"meta+.":null,"Ctrl+j":"x"}' });
+    expect([...keys]).toEqual([
+      ["meta+.", null],
       ["ctrl+j", "x"],
     ]);
   });
@@ -47,9 +49,9 @@ describe("a device's terminal settings", () => {
     ["[]", "not an object of chord to text"],
     ['{"hyper+enter":"x"}', 'unknown chord "hyper+enter"'],
     ['{"ctrl+j":13}', '"ctrl+j" must map to a string, or null to unbind it'],
-  ])("keep the map given, naming the key and why, for a stored map %j", (value, why) => {
-    const { terminal, problems } = load({ [SETTINGS_KEYS.keyMap]: value }, APPLE_KEY_MAP);
-    expect([terminal.keyMap, problems]).toEqual([APPLE_KEY_MAP, [`bazhen.keyMap: ${why}`]]);
+  ])("change no key, naming the setting and why, for a stored map %j", (value, why) => {
+    const { keys, problems } = load({ [SETTINGS_KEYS.keyMap]: value });
+    expect([[...keys], problems]).toEqual([[], [`bazhen.keyMap: ${why}`]]);
   });
 
   it.each([

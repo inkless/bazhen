@@ -1,9 +1,9 @@
-//! The `keys` view: the human's app key bindings, read from their file as it is now.
+//! The `keys` view: the human's key bindings, read from their file as it is now.
 
 use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::views::{
-    JsonObject, KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, KeyBindingRow, KeyProblemRow, KeysFields,
-    KeysLists, KeysView, ViewBody,
+    JsonObject, KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KeyBindingRow, KeyProblemRow,
+    KeyTextRow, KeysFields, KeysLists, KeysView, ViewBody,
 };
 use bazhen_store::{Reads, ViewerClass};
 
@@ -23,14 +23,13 @@ pub(super) fn build(
 
 fn view(keys: &KeysResponse) -> KeysView {
     // First, so a file with many problems still says it.
-    let past = keys.app.len().saturating_sub(KEY_ACTIONS_MAX);
-    let capped = (past > 0).then(|| KeyProblemRow {
-        id: "app".to_owned(),
-        key: "app".to_owned(),
-        problem: format!(
-            "only the first {KEY_ACTIONS_MAX} actions, by name, are applied: {past} more aren't"
-        ),
-    });
+    let capped: Vec<KeyProblemRow> = [
+        past_cap("app", "actions", keys.app.len(), KEY_ACTIONS_MAX),
+        past_cap("terminal", "chords", keys.terminal.len(), KEY_CHORDS_MAX),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     let found = keys
         .problems
         .iter()
@@ -42,7 +41,7 @@ fn view(keys: &KeysResponse) -> KeysView {
         });
     KeysView {
         fields: KeysFields {
-            problem_count: (keys.problems.len() + usize::from(capped.is_some())) as u64,
+            problem_count: (keys.problems.len() + capped.len()) as u64,
         },
         lists: KeysLists {
             app: keys
@@ -54,6 +53,15 @@ fn view(keys: &KeysResponse) -> KeysView {
                     chords: bound.chords.clone(),
                 })
                 .collect(),
+            terminal: keys
+                .terminal
+                .iter()
+                .take(KEY_CHORDS_MAX)
+                .map(|bound| KeyTextRow {
+                    id: bound.chord.clone(),
+                    text: bound.text.clone(),
+                })
+                .collect(),
             problems: capped
                 .into_iter()
                 .chain(found)
@@ -61,6 +69,18 @@ fn view(keys: &KeysResponse) -> KeysView {
                 .collect(),
         },
     }
+}
+
+/// The problem with `table` when it has more than the `max` entries served of it.
+fn past_cap(table: &str, entries: &str, has: usize, max: usize) -> Option<KeyProblemRow> {
+    let past = has.checked_sub(max).filter(|past| *past > 0)?;
+    Some(KeyProblemRow {
+        id: table.to_owned(),
+        key: table.to_owned(),
+        problem: format!(
+            "only the first {max} {entries}, by name, are applied: {past} more aren't"
+        ),
+    })
 }
 
 /// `text` cut to [`ROW_TEXT_MAX_BYTES`], as [`super::row_text`] cuts it.
@@ -72,12 +92,12 @@ fn row_text(text: &str) -> String {
 mod tests {
     use std::sync::Arc;
 
-    use bazhen_protocol::keys::{ACTION_CHORDS_MAX, ACTION_NAME_MAX};
+    use bazhen_protocol::keys::{ACTION_CHORDS_MAX, ACTION_NAME_MAX, TERMINAL_TEXT_MAX};
     use bazhen_protocol::views::{JsonObject, ViewBody};
     use bazhen_store::{Store, ViewerClass};
     use serde_json::{Value, json};
 
-    use super::{KEY_ACTIONS_MAX, KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
+    use super::{KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
     use crate::keys::{KEYS_FILE, KEYS_FILE_MAX, Keys};
     use crate::testing::TempDir;
     use crate::views::{Inputs, SOCKET_CAP_BYTES};
@@ -106,30 +126,45 @@ mod tests {
     }
 
     #[test]
-    fn shows_the_files_app_keys_and_problems_as_it_changes_and_none_of_a_terminals_text() {
+    fn shows_the_files_app_and_terminal_keys_and_problems_as_it_changes() {
         let views = built(&[
-            "[app]\ngoto = \"Mod+J\"\n\"fleet.toggle\" = false\nGoto = \"mod+x\"\n[terminal]\n\"ctrl+a\" = \"s3cret\"\n",
+            "[app]\ngoto = \"Mod+J\"\n\"fleet.toggle\" = false\nGoto = \"mod+x\"\n[terminal]\n\"Shift+Ctrl+a\" = \"\\u001bx\"\n\"meta+.\" = false\n\"hyper+a\" = \"x\"\n",
             "[app]\ngoto = \"mod+p\"\n",
         ]);
         let changed = json!({
             "fields": { "problemCount": 0 },
-            "lists": { "app": [{ "id": "goto", "chords": ["mod+p"] }], "problems": [] },
+            "lists": {
+                "app": [{ "id": "goto", "chords": ["mod+p"] }],
+                "terminal": [],
+                "problems": [],
+            },
         });
         assert_eq!(
             views,
             [
                 json!({
-                    "fields": { "problemCount": 1 },
+                    "fields": { "problemCount": 2 },
                     "lists": {
                         "app": [
                             { "id": "fleet.toggle", "chords": [] },
                             { "id": "goto", "chords": ["mod+j"] },
                         ],
-                        "problems": [{
-                            "id": "0",
-                            "key": "app.Goto",
-                            "problem": "an action's name is lowercase words joined by dots, as agent.next",
-                        }],
+                        "terminal": [
+                            { "id": "ctrl+shift+a", "text": "\u{1b}x" },
+                            { "id": "meta+.", "text": null },
+                        ],
+                        "problems": [
+                            {
+                                "id": "0",
+                                "key": "app.Goto",
+                                "problem": "an action's name is lowercase words joined by dots, as agent.next",
+                            },
+                            {
+                                "id": "1",
+                                "key": "terminal.\"hyper+a\"",
+                                "problem": "\"hyper\" isn't a modifier",
+                            },
+                        ],
                     },
                 }),
                 changed,
@@ -210,6 +245,54 @@ mod tests {
         );
         let bytes = view.to_string().len();
         assert!(bytes < SOCKET_CAP_BYTES, "{bytes}");
+    }
+
+    /// As many terminal chords as a file may hold, each sending Esc `length` times, which TOML
+    /// writes in two bytes and JSON in six.
+    fn chords(length: usize) -> String {
+        let mut text = "[terminal]\n".to_owned();
+        for key in '\u{20000}'.. {
+            let line = format!("\"{key}\" = \"{}\"\n", "\\e".repeat(length));
+            if text.len() + line.len() > usize::try_from(KEYS_FILE_MAX).unwrap() {
+                break;
+            }
+            text += &line;
+        }
+        text
+    }
+
+    #[test]
+    fn serves_the_first_200_chords_within_the_sockets_cap_and_says_how_many_it_left_out() {
+        let [many, long] =
+            <[Value; 2]>::try_from(built(&[&chords(1), &chords(TERMINAL_TEXT_MAX)])).unwrap();
+        let terminal = many["lists"]["terminal"].as_array().unwrap();
+        let written = chords(1).lines().count() - 1;
+        assert_eq!(
+            (
+                terminal.len(),
+                terminal.first(),
+                &many["lists"]["problems"],
+                &many["fields"]["problemCount"]
+            ),
+            (
+                KEY_CHORDS_MAX,
+                Some(&json!({ "id": "\u{20000}", "text": "\u{1b}" })),
+                &json!([{
+                    "id": "terminal",
+                    "key": "terminal",
+                    "problem": format!(
+                        "only the first 200 chords, by name, are applied: {} more aren't",
+                        written - KEY_CHORDS_MAX
+                    ),
+                }]),
+                &json!(1),
+            )
+        );
+        assert!(long["lists"]["terminal"].as_array().unwrap().len() > 100);
+        for view in [many, long] {
+            let bytes = view.to_string().len();
+            assert!(bytes < SOCKET_CAP_BYTES, "{bytes}");
+        }
     }
 
     #[test]

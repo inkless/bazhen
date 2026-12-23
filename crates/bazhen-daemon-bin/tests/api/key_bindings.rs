@@ -81,8 +81,7 @@ fn serves_keys_toml_to_the_human_as_it_changes_and_none_of_it_to_an_agent() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn serves_the_keys_view_as_keys_toml_changes_with_no_terminals_text_and_never_to_an_agent()
--> Res<()> {
+fn serves_the_keys_view_as_keys_toml_changes_and_never_to_an_agent() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
     let view = || -> Res<serde_json::Value> {
@@ -103,7 +102,7 @@ fn serves_the_keys_view_as_keys_toml_changes_with_no_terminals_text_and_never_to
     let refused = daemon.call_with("GET", "/v1/views/keys", &as_agent, None::<&()>)?;
     assert_eq!(
         empty,
-        json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [] } })
+        json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "terminal": [], "problems": [] } })
     );
     assert_eq!(
         written,
@@ -111,6 +110,7 @@ fn serves_the_keys_view_as_keys_toml_changes_with_no_terminals_text_and_never_to
             "fields": { "problemCount": 1 },
             "lists": {
                 "app": [{ "id": "goto", "chords": ["mod+j"] }],
+                "terminal": [{ "id": "ctrl+a", "text": SECRET }],
                 "problems": [{
                     "id": "0",
                     "key": "app.Goto",
@@ -120,5 +120,6 @@ fn serves_the_keys_view_as_keys_toml_changes_with_no_terminals_text_and_never_to
         })
     );
     assert_eq!(refused.status, 403, "{}", refused.text());
+    assert!(!refused.text().contains(SECRET), "{}", refused.text());
     Ok(())
 }

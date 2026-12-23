@@ -25,6 +25,7 @@ export const KEY_GROUPS = [
   "Agent",
   "Shells",
   "View",
+  "In a terminal",
   "Outside a terminal: lists and views",
   "In Needs you",
 ] as const;

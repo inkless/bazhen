@@ -279,6 +279,9 @@ export type KeyBindingRow = z.infer<typeof KeyBindingRow>;
 export const KeyProblemRow = z.object({ id: z.string(), key: z.string(), problem: z.string() });
 export type KeyProblemRow = z.infer<typeof KeyProblemRow>;
 
+export const KeyTextRow = z.object({ id: z.string().max(64), text: z.string().max(256).nullable() });
+export type KeyTextRow = z.infer<typeof KeyTextRow>;
+
 export const KeysArgs = z.object({});
 export type KeysArgs = z.infer<typeof KeysArgs>;
 
@@ -765,7 +768,7 @@ export type HookReply = z.infer<typeof HookReply>;
 export const HookRequest = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), event: HookEvent, payload: z.unknown(), pid: z.number().int().min(-9007199254740991).max(9007199254740991), ppid: z.number().int().min(-9007199254740991).max(9007199254740991), protocolVersion: ProtocolVersion });
 export type HookRequest = z.infer<typeof HookRequest>;
 
-export const KeysLists = z.object({ app: z.array(KeyBindingRow).max(200), problems: z.array(KeyProblemRow).max(20) });
+export const KeysLists = z.object({ app: z.array(KeyBindingRow).max(200), problems: z.array(KeyProblemRow).max(20), terminal: z.array(KeyTextRow).max(200) });
 export type KeysLists = z.infer<typeof KeysLists>;
 
 export const KeysResponse = z.object({ app: z.array(AppKey), problems: z.array(KeysProblem), terminal: z.array(TerminalKey) });

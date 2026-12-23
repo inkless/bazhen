@@ -10,6 +10,8 @@ import {
 } from "react";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import type { ServedKeys } from "../../subjects/keys.ts";
+import { type KeyMap, keyMapFrom } from "../../terminal/keymap.ts";
+import { DeviceKeysContext, KeyMapContext } from "../../terminal/streams.ts";
 import { type AppBindings, bindingsFrom, NOTHING_SERVED } from "./bindings.ts";
 import { type AppKeyHandlers, appKeyHandlers, behindModal, listenForAppKeys } from "./listen.ts";
 import type { AppAction } from "./table.ts";
@@ -18,9 +20,9 @@ const Handlers = createContext<AppKeyHandlers | null>(null);
 const Served = createContext<ServedKeys>(NOTHING_SERVED);
 
 /**
- * The app's keys, for everything inside it: the defaults under what keys.toml `served`, one
- * listener, and the handlers its parts register, in `handlers` if given, as a story gives them
- * registered up front.
+ * The app's keys, for everything inside it: the defaults under what keys.toml `served`, for its
+ * terminals too, one listener, and the handlers its parts register, in `handlers` if given, as a
+ * story gives them registered up front.
  */
 export function AppKeysProvider({
   children,
@@ -53,7 +55,9 @@ export function AppKeysProvider({
   );
   return (
     <Handlers value={handlers}>
-      <Served value={served}>{children}</Served>
+      <Served value={served}>
+        <TerminalKeys>{children}</TerminalKeys>
+      </Served>
     </Handlers>
   );
 }
@@ -65,6 +69,21 @@ export function AppKeysProvider({
 export function useAppBindings(apple = isApple(navigator.userAgent)): AppBindings {
   const served = useContext(Served);
   return useMemo(() => bindingsFrom(served, apple), [served, apple]);
+}
+
+/** What a terminal's keys send now, for Apple's keyboards or the others. */
+export function useTerminalKeyMap(apple: boolean): KeyMap {
+  const { terminal } = useContext(Served);
+  const own = useContext(DeviceKeysContext);
+  return useMemo(() => keyMapFrom(apple, terminal, own), [apple, terminal, own]);
+}
+
+function TerminalKeys({ children }: { children: ReactNode }) {
+  return (
+    <KeyMapContext value={useTerminalKeyMap(isApple(navigator.userAgent))}>
+      {children}
+    </KeyMapContext>
+  );
 }
 
 /**

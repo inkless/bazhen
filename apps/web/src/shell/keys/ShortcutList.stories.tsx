@@ -21,7 +21,7 @@ export const Linux = () => <Open side="end" platformChoice apple={false} />;
 /** A Mac's keys, with their caveats. */
 export const Mac = () => <Open side="end" platformChoice apple />;
 
-/** keys.toml's keys over the defaults: a key moved, one unbound, one the browser keeps, and what wasn't applied. */
+/** keys.toml's keys over the defaults: a key moved, one unbound, one the browser keeps, a terminal's, and what wasn't applied. */
 export const FromKeysToml = () => (
   <AppKeysProvider
     served={{
@@ -30,6 +30,11 @@ export const FromKeysToml = () => (
         { id: "fleet.toggle", chords: [] },
         { id: "needs-you", chords: ["mod+t"] },
         { id: "zoom", chords: ["mod+z"] },
+      ],
+      terminal: [
+        { id: "ctrl+enter", text: "\n" },
+        { id: "ctrl+shift+arrowup", text: "\u001b[1;6A" },
+        { id: "ctrl+shift+n", text: "new" },
       ],
       problems: [
         {
