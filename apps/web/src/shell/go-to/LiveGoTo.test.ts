@@ -131,7 +131,7 @@ const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
   headline: null,
   stateChangedAt: "2026-12-20T10:00:00.000Z",
   contextUsedPercent: null,
-  role: null,
+  labels: {},
   ...over,
 });
 

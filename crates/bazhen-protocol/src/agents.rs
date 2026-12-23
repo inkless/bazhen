@@ -456,7 +456,7 @@ pub struct Agent {
     #[serde(default)]
     pub permission_mode: Option<PermissionMode>,
     /// What the layer that launched it labelled it with, each label's value by its key; none for
-    /// an agent the human launched.
+    /// one launched through no layer.
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
     pub labels: BTreeMap<LabelWord, LabelWord>,

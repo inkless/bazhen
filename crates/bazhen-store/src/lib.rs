@@ -52,7 +52,7 @@ use serde::de::DeserializeOwned;
 pub use agent_events::AgentChange;
 pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
-pub use agents::{AgentLaunch, LiveTerminal, Rename, RenameError};
+pub use agents::{AgentLaunch, LabelRefused, LiveTerminal, Rename, RenameError};
 pub use attention::{Asked, AttentionItem, AttentionKindSpec};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};

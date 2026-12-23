@@ -54,10 +54,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -232,10 +233,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -403,7 +405,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -520,7 +521,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -650,7 +650,6 @@
             "needsRestart": {
               "holderPid": null
             },
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -755,7 +754,6 @@
               "holderPid": null,
               "served": false
             },
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -873,7 +871,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -974,7 +971,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1086,7 +1082,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1185,7 +1180,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1298,7 +1292,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1416,7 +1409,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1544,7 +1536,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1660,7 +1651,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1786,7 +1776,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1874,7 +1863,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -1972,7 +1960,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2060,7 +2047,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2158,7 +2144,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2246,7 +2231,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2344,7 +2328,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2432,7 +2415,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2530,7 +2512,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2618,7 +2599,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -2734,10 +2714,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -2862,10 +2843,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -3000,10 +2982,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3128,10 +3111,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -3266,10 +3250,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3394,10 +3379,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -3532,10 +3518,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3660,10 +3647,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -3798,10 +3786,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -3926,10 +3915,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -4064,10 +4054,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -4195,10 +4186,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -4333,10 +4325,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -4463,10 +4456,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -4600,10 +4594,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -4731,10 +4726,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -4869,10 +4865,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -5003,10 +5000,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -5141,10 +5139,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -5267,10 +5266,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -5398,10 +5398,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -5523,10 +5524,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -5654,10 +5656,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -5777,10 +5780,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -5908,10 +5912,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -6029,10 +6034,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -6158,10 +6164,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -6256,10 +6263,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -6357,10 +6365,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -6455,10 +6464,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -6556,10 +6566,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -6654,10 +6665,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -6755,10 +6767,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -6853,10 +6866,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -6954,10 +6968,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": null,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
@@ -7052,10 +7067,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": null,
@@ -7135,7 +7151,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "ask",
             "labels": {},
@@ -7193,7 +7208,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "ask",
             "labels": {},
@@ -7254,7 +7268,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
             "labels": {},
@@ -7312,7 +7325,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
             "labels": {},
@@ -7373,7 +7385,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "plan",
             "labels": {},
@@ -7431,7 +7442,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "plan",
             "labels": {},
@@ -7492,7 +7502,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
             "labels": {},
@@ -7550,7 +7559,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
             "labels": {},
@@ -7611,7 +7619,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -7669,7 +7676,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -7730,7 +7736,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -7788,7 +7793,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -7849,7 +7853,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {
@@ -7910,7 +7913,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {
@@ -7974,7 +7976,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -8032,7 +8033,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -8136,10 +8136,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -8389,10 +8390,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -8570,7 +8572,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -8727,7 +8728,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -8867,7 +8867,6 @@
                 ]
               }
             },
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9013,7 +9012,6 @@
               "holderPid": null,
               "served": false
             },
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9141,7 +9139,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9272,7 +9269,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9394,7 +9390,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9528,7 +9523,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9651,7 +9645,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9814,7 +9807,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -9952,7 +9944,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10113,7 +10104,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10249,7 +10239,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10372,7 +10361,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10480,7 +10468,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10603,7 +10590,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10711,7 +10697,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10834,7 +10819,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -10942,7 +10926,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -11065,7 +11048,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -11173,7 +11155,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -11296,7 +11277,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -11437,10 +11417,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -11628,10 +11609,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -11794,10 +11776,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -11985,10 +11968,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -12151,10 +12135,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -12342,10 +12327,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -12508,10 +12494,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -12699,10 +12686,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -12865,10 +12853,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -13056,10 +13045,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -13222,10 +13212,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -13416,10 +13407,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -13582,10 +13574,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -13775,10 +13768,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -13940,10 +13934,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -14134,10 +14129,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -14300,10 +14296,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -14497,10 +14494,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -14663,10 +14661,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -14847,10 +14846,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -15006,10 +15006,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -15189,10 +15190,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -15348,10 +15350,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -15524,10 +15527,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -15683,10 +15687,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -15857,10 +15862,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -16014,10 +16020,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -16160,10 +16167,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -16289,10 +16297,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -16435,10 +16444,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -16564,10 +16574,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -16710,10 +16721,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -16839,10 +16851,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -16985,10 +16998,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -17114,10 +17128,11 @@
                 ]
               }
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "starting": {
               "phase": "installing",
@@ -17260,10 +17275,11 @@
               "holderPid": 4242,
               "served": true
             },
-            "role": "reviewer",
             "model": null,
             "permissionMode": null,
-            "labels": {},
+            "labels": {
+              "role": "reviewer"
+            },
             "promptChanged": true,
             "startRequestedAt": "2026-11-16T12:00:00.000Z",
             "starting": {
@@ -17356,7 +17372,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "ask",
             "labels": {},
@@ -17434,7 +17449,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "ask",
             "labels": {},
@@ -17505,7 +17519,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
             "labels": {},
@@ -17583,7 +17596,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
             "labels": {},
@@ -17654,7 +17666,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "plan",
             "labels": {},
@@ -17732,7 +17743,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "opus",
             "permissionMode": "plan",
             "labels": {},
@@ -17803,7 +17813,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
             "labels": {},
@@ -17881,7 +17890,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
             "labels": {},
@@ -17952,7 +17960,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -18030,7 +18037,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -18101,7 +18107,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -18179,7 +18184,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": null,
             "permissionMode": null,
             "labels": {},
@@ -18250,7 +18254,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {
@@ -18331,7 +18334,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {
@@ -18405,7 +18407,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},
@@ -18483,7 +18484,6 @@
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
-            "role": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
             "labels": {},

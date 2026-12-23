@@ -1,9 +1,11 @@
-import type { AgentState, HarnessId, Role, StartDetail, StartPhase } from "@bazhen/protocol/web";
+import type { AgentState, HarnessId, StartDetail, StartPhase } from "@bazhen/protocol/web";
 import type { AgentDetail } from "../../subjects/agent.ts";
-import type { FleetLine } from "../fleet/line.ts";
+import { type FleetLine, roleOf } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, its name, and where and as what it works. */
-export type AgentSummary = Pick<FleetLine, "activity" | "needsYou" | "role"> & {
+export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
+  /** The key of the role it was started in; null for none. */
+  role: string | null;
   state: AgentState;
   name: string;
   /** Null for an agent in no project, which is known by its directory instead. */
@@ -23,7 +25,7 @@ const HARNESSES: Readonly<Record<string, string>> = {
 export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ?? harness;
 
 /** Every role by name: Plain for an agent launched with none. */
-export const roleName = (role: Role | null): string =>
+export const roleName = (role: string | null): string =>
   role === null ? "Plain" : role.charAt(0).toUpperCase() + role.slice(1);
 
 /** The head's second part: role, project (or that there is none, and the directory), harness. */
@@ -95,11 +97,11 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 
 /** What the head says of an agent its view shows. */
 export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
-  const { name, state, role, project, cwd, harness, starting } = card;
+  const { name, state, project, cwd, harness, starting } = card;
   return {
     name,
     state,
-    role,
+    role: roleOf(card),
     cwd,
     harness,
     starting,

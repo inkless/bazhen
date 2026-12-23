@@ -89,7 +89,7 @@ export const Roles = () => (
     lines={[
       {
         ...fleetLine("lark-lead", {
-          role: "lead",
+          labels: { role: "lead" },
           headline: {
             text: "Watching five tasks. One pull request is green and approved.",
             at: ago(12),
@@ -97,8 +97,8 @@ export const Roles = () => (
         }),
         taskTitle: "Sync and storage",
       },
-      fleetLine("lark-rev", { role: "reviewer" }),
-      { ...fleetLine("scratch", { role: null }), taskTitle: undefined },
+      fleetLine("lark-rev", { labels: { role: "reviewer" } }),
+      { ...fleetLine("scratch", { labels: {} }), taskTitle: undefined },
       {
         ...fleetLine("lark-long", {
           headline: {

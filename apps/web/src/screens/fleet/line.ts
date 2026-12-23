@@ -1,10 +1,4 @@
-import type {
-  ActivityValue,
-  AgentListRow,
-  AgentState,
-  Role,
-  StartPhase,
-} from "@bazhen/protocol/web";
+import type { ActivityValue, AgentListRow, AgentState, StartPhase } from "@bazhen/protocol/web";
 import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
 
 /** One agent as its fleet line shows it: the part of the fleet view's row it reads. */
@@ -14,7 +8,7 @@ export type FleetLine = Pick<
   | "label"
   | "activity"
   | "needsYou"
-  | "role"
+  | "labels"
   | "headline"
   | "startPhase"
   | "stateChangedAt"
@@ -122,8 +116,12 @@ export function contextTone(percent: number): Tone {
   return percent >= 80 ? "caution" : "neutral";
 }
 
+/** The key of the role an agent was started in, which the daemon labels it with; null for none. */
+export const roleOf = ({ labels }: Pick<AgentListRow, "labels">): string | null =>
+  labels["role"] ?? null;
+
 /** The role named on the line: a worker, or an agent with no role, has none. */
-export function roleMark(role: Role | null): string | null {
+export function roleMark(role: string | null): string | null {
   if (role === null || role === "worker") return null;
   return role.charAt(0).toUpperCase() + role.slice(1);
 }

@@ -47,7 +47,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -67,7 +69,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -90,7 +92,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -110,7 +114,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -133,7 +137,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -153,7 +159,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -176,7 +182,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -196,7 +204,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -219,7 +227,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ],
         "ended": [
@@ -244,7 +254,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b1",
@@ -264,7 +276,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b2",
@@ -287,7 +299,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b3",
@@ -307,7 +321,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b4",
@@ -330,7 +344,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b5",
@@ -350,7 +366,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b6",
@@ -373,7 +389,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b7",
@@ -393,7 +411,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b8",
@@ -416,7 +434,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ]
       }
@@ -467,7 +487,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -487,7 +509,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -510,7 +532,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -530,7 +554,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -553,7 +577,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -573,7 +599,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -596,7 +622,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -616,7 +644,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -639,7 +667,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ],
         "ended": [
@@ -664,7 +694,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b1",
@@ -684,7 +716,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b2",
@@ -707,7 +739,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b3",
@@ -727,7 +761,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b4",
@@ -750,7 +784,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b5",
@@ -770,7 +806,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b6",
@@ -793,7 +829,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b7",
@@ -813,7 +851,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b8",
@@ -836,7 +874,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ]
       }
@@ -910,7 +950,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -940,7 +982,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -978,7 +1020,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1008,7 +1052,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1046,7 +1090,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1076,7 +1122,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1114,7 +1160,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1144,7 +1192,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1182,7 +1230,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1222,7 +1272,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1252,7 +1304,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1290,7 +1342,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1320,7 +1374,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1358,7 +1412,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1388,7 +1444,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1426,7 +1482,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1456,7 +1514,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null,
+            "labels": {},
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1494,7 +1552,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker",
+            "labels": {
+              "role": "worker"
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -1560,7 +1620,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a1",
@@ -1580,7 +1642,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a2",
@@ -1603,7 +1665,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a3",
@@ -1623,7 +1687,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a4",
@@ -1646,7 +1710,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a5",
@@ -1666,7 +1732,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a6",
@@ -1689,7 +1755,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000a7",
@@ -1709,7 +1777,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000a8",
@@ -1732,7 +1800,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ],
         "ended": [
@@ -1757,7 +1827,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b1",
@@ -1777,7 +1849,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b2",
@@ -1800,7 +1872,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b3",
@@ -1820,7 +1894,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b4",
@@ -1843,7 +1917,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b5",
@@ -1863,7 +1939,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b6",
@@ -1886,7 +1962,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           },
           {
             "id": "agent_019000000000700080000000000000b7",
@@ -1906,7 +1984,7 @@
             "headline": null,
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": null,
-            "role": null
+            "labels": {}
           },
           {
             "id": "agent_019000000000700080000000000000b8",
@@ -1929,7 +2007,9 @@
             },
             "stateChangedAt": "2026-12-14T09:58:00.000Z",
             "contextUsedPercent": 41.5,
-            "role": "worker"
+            "labels": {
+              "role": "worker"
+            }
           }
         ]
       }

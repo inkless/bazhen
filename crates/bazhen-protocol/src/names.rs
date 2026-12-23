@@ -26,6 +26,10 @@ pub const MODEL_NAME_RULE: &str = "a model is 1 to 100 letters, digits, '.', '_'
 /// The most bytes a label's key or value has.
 pub const LABEL_WORD_MAX: usize = 64;
 
+/// The most an agent's labels take together, in bytes as JSON writes them, so a list of agents
+/// stays within its size. Any one label fits.
+pub const LABELS_MAX_BYTES: usize = 160;
+
 /// Why a label's key or value isn't one, as the protocol words it.
 pub const LABEL_WORD_RULE: &str =
     "a label's key or value is 1 to 64 letters, digits, '.', '_' or '-'";

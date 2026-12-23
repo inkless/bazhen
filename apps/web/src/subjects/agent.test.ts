@@ -39,7 +39,6 @@ const CARD = {
   launchedByLabel: null,
   headline: null,
   needsRestart: null,
-  role: null,
   model: null,
   permissionMode: null,
   labels: {},

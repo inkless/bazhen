@@ -10,7 +10,7 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, PermissionMode,
 };
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{LabelWord, ModelName, Role, default_name_base};
+use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, ModelName, Role, default_name_base};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -517,13 +517,38 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Labels `agent_id` with each of `labels`, its value by its key.
+    /// Labels `agent_id`, which this write launches, with each of `labels`, its value by its key.
     ///
     /// # Errors
     ///
-    /// `SQLite`'s, a foreign key's for an agent not recorded among them, and a key's for one it is
-    /// already labelled with.
-    pub fn label(
+    /// [`LabelRefused`]: past [`LABELS_MAX_BYTES`] in all, writing none, or `SQLite`'s, a foreign
+    /// key's for an agent not recorded among them, and a key's for one it is already labelled with.
+    pub fn label_launched(
+        &self,
+        agent_id: &str,
+        labels: &BTreeMap<LabelWord, LabelWord>,
+    ) -> Result<(), LabelRefused> {
+        let has: u32 = self.connection().query_row(
+            "SELECT coalesce(sum(length(key) + length(value)), 0) + 6 * count(*)
+               FROM agent_labels WHERE agent_id = ?",
+            [agent_id],
+            |row| row.get(0),
+        )?;
+        let has = usize::try_from(has).unwrap_or(usize::MAX);
+        // Beside its two words, a label is four quotes, a colon, and a comma or a brace.
+        let more: usize = labels
+            .iter()
+            .map(|(key, value)| key.as_str().len() + value.as_str().len() + 6)
+            .sum();
+        if has.saturating_add(more + 1) > LABELS_MAX_BYTES {
+            return Err(LabelRefused::TooLong);
+        }
+        self.label(agent_id, labels)?;
+        Ok(())
+    }
+
+    /// Labels `agent_id` with each of `labels`, however much they take.
+    pub(crate) fn label(
         &self,
         agent_id: &str,
         labels: &BTreeMap<LabelWord, LabelWord>,
@@ -536,6 +561,15 @@ impl Writer<'_> {
         }
         Ok(())
     }
+}
+
+/// Why [`Writer::label_launched`] labelled nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum LabelRefused {
+    #[error("an agent's labels take at most {LABELS_MAX_BYTES} bytes")]
+    TooLong,
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
 }
 
 /// A rename of an agent, as `POST /v1/agents/:id/rename` asks for it, its agent already resolved.

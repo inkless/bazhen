@@ -1,5 +1,6 @@
 use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
+use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::views::{
     AgentListArgs, AgentListRow, AgentListView, ShellCount, ViewBody, ViewOp, diff,
@@ -573,6 +574,32 @@ fn shows_as_many_live_agents_as_asked_those_needing_the_human_first_then_the_lat
     assert_eq!(f.live(0).lists.agents, [] as [AgentListRow; 0]);
 }
 
+#[test]
+fn shows_each_agents_own_labels_and_none_for_one_with_none() {
+    let f = Fixture::new("agents-labels");
+    let labelled = f.agent(1, 1, "p", "running", 1);
+    f.agent(2, 1, "p", "running", 2);
+    let ended = f.agent(3, 1, "p", "closed", 3);
+    f.sql(&format!(
+        "INSERT INTO agent_labels (agent_id, key, value) VALUES
+           ('{labelled}', 'role', 'lead'), ('{labelled}', 'task', 't-1'),
+           ('{ended}', 'role', 'reviewer');"
+    ));
+
+    let lists = f.agents(1).lists;
+
+    let word = |text: &str| LabelWord::parse(text).unwrap();
+    let role = |value: &str| (word("role"), word(value));
+    assert_eq!(
+        [&lists.agents[0], &lists.agents[1], &lists.ended[0]].map(|row| row.labels.clone()),
+        [
+            [role("lead"), (word("task"), word("t-1"))].into(),
+            [].into(),
+            [role("reviewer")].into(),
+        ]
+    );
+}
+
 /// The budget an `agents` body is held to as the view shows it by default.
 const BODY_BUDGET: usize = 64 << 10;
 
@@ -589,6 +616,11 @@ fn keeps_a_body_of_the_default_live_agents_within_its_budget_however_many_are_li
         &agents,
         "Builder done; the tests are next and then the pull request",
     );
+    f.sql(
+        "INSERT INTO agent_labels (agent_id, key, value)
+           SELECT id, 'role', 'worker' FROM agent_sessions UNION ALL
+           SELECT id, 'task', 'task_' || substr(id, 7) FROM agent_sessions;",
+    );
 
     let view = f.agents(0);
     let bytes = serde_json::to_vec(&view).unwrap().len();
@@ -600,6 +632,7 @@ fn keeps_a_body_of_the_default_live_agents_within_its_budget_however_many_are_li
     assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
 }
 
+/// It has about 27 bytes a row to spare, for whoever adds the next field.
 #[test]
 fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_what_is_served() {
     let f = Fixture::new("agents-largest");
@@ -619,8 +652,9 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
         "UPDATE agent_sessions SET
            name = CASE WHEN created_event_id % 2 = 0 THEN substr('n' || id, -40) END,
            terminal_id = 'term_' || substr(id, 7),
-           usage = '{{\"contextUsedPercent\":33.333333333333336}}',
-           role = '{role}';
+           usage = '{{\"contextUsedPercent\":33.333333333333336}}';
+         INSERT INTO agent_labels (agent_id, key, value)
+           SELECT a.id, l.column1, '{value}' FROM agent_sessions a, (VALUES ('a'), ('{key}')) l;
          INSERT INTO terminals (id, host_id, state, generation, runtime, locator, kind,
            created_event_id, updated_event_id)
            SELECT 'term_' || substr(a.id, 7), (SELECT id FROM host), 'creating', 0, 'tmux', '{{}}',
@@ -631,7 +665,8 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
          INSERT INTO activity_latest (agent_session_id, activity, updated_event_id)
            SELECT id, '{{\"value\":\"needs_approval\",\"source\":\"native\",\"confidence\":1,\"observedAt\":\"2026-12-01T00:00:00.000Z\"}}',
              created_event_id FROM agent_sessions;",
-        role = "r".repeat(32)
+        key = "k".repeat(18),
+        value = "v".repeat(64),
     ));
     f.notes(&agents, &"\"".repeat(500));
 
@@ -658,7 +693,9 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
         (200, 200, 200)
     );
     assert!(
-        row.start_overdue_at.is_some() && row.start_phase.is_some() && row.role.is_some(),
+        row.start_overdue_at.is_some()
+            && row.start_phase.is_some()
+            && serde_json::to_vec(&row.labels).unwrap().len() == LABELS_MAX_BYTES,
         "{row:?}"
     );
     assert!(bytes <= BODY_SERVED_MAX / 2, "{bytes} bytes");

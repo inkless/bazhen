@@ -1,6 +1,7 @@
 //! `agents`: the live agents, grouped by environment and project, and the latest ended ones, as
 //! many of each as the app asks.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::stepped;
 use crate::agents::{ActivityValue, AgentState, HarnessId, StartPhase};
 use crate::ids::{AgentId, EnvironmentId};
-use crate::names::Role;
+use crate::names::LabelWord;
 
 /// The view of the agents.
 pub const AGENT_LIST: &str = "agents";
@@ -164,8 +165,9 @@ pub struct AgentListRow {
     /// How full its context is, as its harness last said.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<f64>"))]
     pub context_used_percent: Option<f64>,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
-    pub role: Option<Role>,
+    /// What the layer that launched it labelled it with, each label's value by its key.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
+    pub labels: BTreeMap<LabelWord, LabelWord>,
 }
 
 /// A name, a project and a note are what people and agents wrote: this shows the id and

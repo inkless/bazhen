@@ -57,7 +57,10 @@ describe("AgentLine", () => {
 
   it("titles a line with no task by the agent's name, and repeats it nowhere", () => {
     const markup = renderToStaticMarkup(
-      createElement(AgentLine, { line: fleetLine("lark-3", { role: "lead" }), delta: "12s" }),
+      createElement(AgentLine, {
+        line: fleetLine("lark-3", { labels: { role: "lead" } }),
+        delta: "12s",
+      }),
     );
     expect(markup).toContain('class="agent-line-title">lark-3<');
     expect(markup).toContain('class="agent-line-sub">Lead<');
@@ -65,7 +68,9 @@ describe("AgentLine", () => {
 
   it("names the agent and its role under its task, but no worker's", () => {
     expect([
-      /class="agent-line-sub">([^<]*)</.exec(draw(fleetLine("lark-3", { role: "reviewer" })))?.[1],
+      /class="agent-line-sub">([^<]*)</.exec(
+        draw(fleetLine("lark-3", { labels: { role: "reviewer" } })),
+      )?.[1],
       /class="agent-line-sub">([^<]*)</.exec(draw(fleetLine("lark-3")))?.[1],
     ]).toEqual(["lark-3 · Reviewer", "lark-3"]);
   });
