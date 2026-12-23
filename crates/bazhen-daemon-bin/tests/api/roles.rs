@@ -1,7 +1,6 @@
 //! An agent launched in a role.
 
 use bazhen_protocol::daemon::ErrorCode;
-use bazhen_protocol::names::Role;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
@@ -28,8 +27,8 @@ fn is_sent_its_roles_prompt_by_claude_code_which_read_it_from_its_file() {
     .unwrap();
     let shown = daemon.shown_agent(&launched.agent_id.to_string()).unwrap();
     assert_eq!(
-        (shown.role, shown.prompt_changed),
-        (Role::parse("reviewer"), false)
+        (json!(shown.labels), shown.prompt_changed),
+        (json!({ "role": "reviewer" }), false)
     );
 }
 
@@ -52,8 +51,8 @@ fn is_refused_a_role_that_needs_a_project_in_none_and_launched_in_its_folders() 
     assert_eq!((refused.status, none_started), (409, true));
     assert_eq!(refused.error()?.error, ErrorCode::NeedUnmet);
     assert_eq!(
-        (shown.role, Some(shown.project)),
-        (Role::parse("lead"), folder)
+        (json!(shown.labels), Some(shown.project)),
+        (json!({ "role": "lead" }), folder)
     );
     Ok(())
 }

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::{ExitStatus, ExternalRef, HarnessId, PermissionMode, Signal, Usage};
 use crate::events::RuntimeRefPayload;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
-use crate::names::{ModelName, Role};
+use crate::names::ModelName;
 use crate::shells::TuiTheme;
 
 /// The payload of `agent.launched`.
@@ -39,10 +39,6 @@ pub struct AgentLaunched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub runtime: Option<String>,
-    /// The role whose prompt it was launched with; absent for none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "schema", schemars(with = "Role"))]
-    pub role: Option<Role>,
     /// The SHA-256 of the system prompt its launch gives it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]

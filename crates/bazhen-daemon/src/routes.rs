@@ -1158,6 +1158,27 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_launch_naming_a_role_with_the_route_that_launches_one_starting_nothing() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let stub = StubHarness::new(pull());
+        let f = crate::agents::tests::stubbed(&stub);
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()))
+            .with_agents(Arc::clone(&f.agents));
+        let router = socket_router(shared);
+        let answers = [json!("worker"), json!(null)].map(|role| {
+            let mut ask = serde_json::to_value(crate::agents::tests::request("k-1")).unwrap();
+            ask["role"] = role;
+            send(router.clone(), post("/v1/agents", &[], &ask))
+        });
+        let why = "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one";
+        let refused = (400, json!({ "error": "invalid_request", "message": why }));
+        assert_eq!(answers, [refused.clone(), refused]);
+        let events = f.store.reader().unwrap().reads().events(0, 100).unwrap();
+        assert_eq!((events.len(), stub.launches.lock().unwrap().len()), (0, 0));
+    }
+
+    #[test]
     fn signals_an_agent_named_by_its_id_or_live_name_reading_its_body_before_the_agent() {
         use crate::testing::stub_harness::{StubHarness, pull};
         let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));

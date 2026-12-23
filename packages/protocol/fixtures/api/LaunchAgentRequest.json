@@ -21,7 +21,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     },
     "parsed": {
@@ -31,7 +30,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     }
   },
@@ -70,7 +68,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     },
     "parsed": {
@@ -80,7 +77,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     }
   },
@@ -93,7 +89,6 @@
       "project": "bazhen",
       "theme": "dark",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     },
     "parsed": {
@@ -103,7 +98,6 @@
       "project": "bazhen",
       "theme": "dark",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     }
   },
@@ -134,7 +128,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000,
       "fieldFromANewerDaemon": {
         "any": [
@@ -149,7 +142,6 @@
       "project": "bazhen",
       "theme": "light",
       "name": "reviewer",
-      "role": "worker",
       "compactWindowTokens": 300000
     }
   },

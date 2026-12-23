@@ -255,7 +255,6 @@ impl AgentCard {
             listening,
             headline,
             needs_restart,
-            role: _,
             model,
             permission_mode,
             labels,

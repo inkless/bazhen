@@ -11,7 +11,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
-use bazhen_protocol::names::{LabelWord, Role};
+use bazhen_protocol::names::LabelWord;
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
 use serde::de::DeserializeOwned;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -91,7 +91,6 @@ struct AgentRow {
     cwd: String,
     state: String,
     launched_by: Option<String>,
-    role: Option<String>,
     model: Option<String>,
     permission_mode: Option<String>,
     terminal_id: Option<String>,
@@ -113,7 +112,7 @@ struct AgentRow {
 /// Each agent as the protocol has it, `{}` choosing which and in what order.
 pub(crate) const AGENT_ROWS: &str =
     "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.harness, a.project, a.cwd, a.state,
-           a.launched_by, a.role, a.terminal_id, t.generation, a.external_ref,
+           a.launched_by, a.terminal_id, t.generation, a.external_ref,
            t.exit, coalesce(t.theme, 'dark'), s.activity, a.usage, t.state, t.runtime,
            a.transcript, t.restart_protocol, n.text, n.about, n.at,
            CASE WHEN a.state = 'starting' THEN (SELECT ts FROM events WHERE id = (
@@ -159,8 +158,8 @@ fn agents_where(
     let mut statement = db.prepare(&AGENT_ROWS.replace("{}", which))?;
     let rows = statement
         .query_map(params, |row| {
-            let note = match row.get::<_, Option<String>>(20)? {
-                Some(text) => Some((text, row.get(21)?, row.get(22)?)),
+            let note = match row.get::<_, Option<String>>(19)? {
+                Some(text) => Some((text, row.get(20)?, row.get(21)?)),
                 None => None,
             };
             Ok(AgentRow {
@@ -172,34 +171,33 @@ fn agents_where(
                 cwd: row.get(5)?,
                 state: row.get(6)?,
                 launched_by: row.get(7)?,
-                role: row.get(8)?,
-                terminal_id: row.get(9)?,
+                terminal_id: row.get(8)?,
                 generation: row
-                    .get::<_, Option<i64>>(10)?
+                    .get::<_, Option<i64>>(9)?
                     .map(|n| {
                         u64::try_from(n).map_err(|e| {
                             rusqlite::Error::FromSqlConversionFailure(
-                                10,
+                                9,
                                 rusqlite::types::Type::Integer,
                                 Box::new(e),
                             )
                         })
                     })
                     .transpose()?,
-                external_ref: row.get(11)?,
-                exit: row.get(12)?,
-                theme: row.get(13)?,
-                activity: row.get(14)?,
-                usage: row.get(15)?,
-                terminal_state: row.get(16)?,
-                runtime: row.get(17)?,
-                transcript: row.get(18)?,
-                restart_protocol: row.get(19)?,
+                external_ref: row.get(10)?,
+                exit: row.get(11)?,
+                theme: row.get(12)?,
+                activity: row.get(13)?,
+                usage: row.get(14)?,
+                terminal_state: row.get(15)?,
+                runtime: row.get(16)?,
+                transcript: row.get(17)?,
+                restart_protocol: row.get(18)?,
                 note,
-                start_requested_at: row.get(23)?,
-                last_started_at: row.get(24)?,
-                model: row.get(25)?,
-                permission_mode: row.get(26)?,
+                start_requested_at: row.get(22)?,
+                last_started_at: row.get(23)?,
+                model: row.get(24)?,
+                permission_mode: row.get(25)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -241,7 +239,6 @@ fn agent(
 ) -> Result<(Agent, Option<TerminalState>), SnapshotError> {
     let state: AgentState = word(row.state)?;
     let harness: HarnessId = word(row.harness)?;
-    let role: Option<Role> = row.role.map(word).transpose()?;
     let terminal_state: Option<TerminalState> = row.terminal_state.map(word).transpose()?;
     let generation = row.generation;
     let external_ref: Option<ExternalRef> = json(row.external_ref.as_deref())?;
@@ -316,7 +313,6 @@ fn agent(
         listening,
         headline,
         needs_restart: restart,
-        role,
         model: row.model.map(word).transpose()?,
         permission_mode: row.permission_mode.map(word).transpose()?,
         labels,

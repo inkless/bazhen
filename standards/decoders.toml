@@ -391,6 +391,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/agent_routes.rs::launch" = """\
   hands its body to bazhen_protocol::edge::edge for LaunchAgentRequest, which the protocol's edge \
   target fuzzes; decodes nothing itself"""
+"crates/bazhen-daemon/src/agent_routes.rs::names_role" = """\
+  asks only whether serde_json reads the body as an object that holds one key; takes no value from \
+  it"""
 "crates/bazhen-daemon/src/agent_routes.rs::default_name" = """\
   hands its body to bazhen_protocol::edge::edge for DefaultAgentNameRequest, which the protocol's \
   edge target fuzzes; decodes nothing itself"""

@@ -10,7 +10,7 @@ use bazhen_protocol::agents::{
     AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, PermissionMode,
 };
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, ModelName, Role, default_name_base};
+use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, ModelName, default_name_base};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -32,8 +32,8 @@ pub struct AgentLaunch {
     pub cwd: String,
     /// Its name now, which a start gives its harness; none for an agent from before names.
     pub name: Option<String>,
-    /// The role whose prompt it was launched with.
-    pub role: Option<Role>,
+    /// What the layer that launched it labelled it with.
+    pub labels: BTreeMap<LabelWord, LabelWord>,
     /// The hash of the prompt its last start gave it, when a start recorded one.
     pub prompt_hash: Option<String>,
     /// The compaction window every start gives it; none for the harness's own.
@@ -216,7 +216,9 @@ impl Reads<'_> {
     pub fn agent_launch(self, agent_id: &str) -> rusqlite::Result<Option<AgentLaunch>> {
         self.0
             .query_row(
-                "SELECT a.harness, a.project, a.cwd, a.name, a.role, a.prompt_hash,
+                "SELECT a.harness, a.project, a.cwd, a.name,
+                   (SELECT json_group_object(key, value) FROM agent_labels WHERE agent_id = a.id),
+                   a.prompt_hash,
                    a.compact_window, a.external_ref, a.transcript, t.theme, a.model,
                    a.permission_mode
                  FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
@@ -240,11 +242,8 @@ impl Reads<'_> {
                         project: row.get(1)?,
                         cwd: row.get(2)?,
                         name: row.get(3)?,
-                        role: row
-                            .get::<_, Option<String>>(4)?
-                            .map(word)
-                            .transpose()
-                            .map_err(|_| unreadable(4, Type::Text, "its role"))?,
+                        labels: serde_json::from_str(&row.get::<_, String>(4)?)
+                            .map_err(|_| unreadable(4, Type::Text, "its labels"))?,
                         prompt_hash: row.get(5)?,
                         compact_window_tokens: compact
                             .map(|n| {
@@ -815,8 +814,10 @@ mod tests {
 
     #[test]
     fn reads_what_an_agent_was_launched_with_and_the_session_its_on_and_none_for_an_unknown_one() {
+        use std::collections::BTreeMap;
+
         use bazhen_protocol::agents::{ExternalRef, HarnessId};
-        use bazhen_protocol::names::Role;
+        use bazhen_protocol::names::LabelWord;
         use bazhen_protocol::shells::TuiTheme;
         let dir = TempDir::new("agents");
         let store = store(&dir);
@@ -845,10 +846,12 @@ mod tests {
         store
             .db
             .execute_batch(
-                "UPDATE agent_sessions SET name = 'lead', role = 'reviewer', prompt_hash = 'h1',
+                "UPDATE agent_sessions SET name = 'lead', prompt_hash = 'h1',
                    compact_window = 120000, transcript = '/c/s-1.jsonl', model = 'opus',
                    permission_mode = 'plan' WHERE id = 'agent_01';
-                 UPDATE agent_sessions SET harness = 'emacs' WHERE id = 'agent_02';",
+                 UPDATE agent_sessions SET harness = 'emacs' WHERE id = 'agent_02';
+                 INSERT INTO agent_labels (agent_id, key, value)
+                   VALUES ('agent_01', 'role', 'reviewer'), ('agent_02', 'role', 'lead');",
             )
             .unwrap();
         terminal(&store, "term_1", "agent", "exited", Some("agent_01"), None);
@@ -873,7 +876,11 @@ mod tests {
                     project: "p".to_owned(),
                     cwd: "/".to_owned(),
                     name: Some("lead".to_owned()),
-                    role: Some(Role::parse("reviewer").unwrap()),
+                    labels: [(
+                        LabelWord::parse("role").unwrap(),
+                        LabelWord::parse("reviewer").unwrap(),
+                    )]
+                    .into(),
                     prompt_hash: Some("h1".to_owned()),
                     compact_window_tokens: Some(120_000),
                     external_ref: Some(serde_json::from_str::<ExternalRef>(session).unwrap()),
@@ -889,7 +896,7 @@ mod tests {
                     project: "p".to_owned(),
                     cwd: "/".to_owned(),
                     name: None,
-                    role: None,
+                    labels: BTreeMap::new(),
                     prompt_hash: None,
                     compact_window_tokens: None,
                     external_ref: None,

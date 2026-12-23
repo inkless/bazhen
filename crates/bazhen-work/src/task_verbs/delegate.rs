@@ -189,7 +189,6 @@ async fn launch_and_delegate(
         prompt: roles.launch_prompt(Some(&req.role)),
         labels: role_labels(&req.role).map_err(|err| Granting::Internal(err.to_owned()))?,
         by: Some(by.clone()),
-        role: Some(req.role.clone()),
     };
     let (key, again) = (req.idempotency_key.clone(), kept.clone());
     let launched = acting

@@ -25,7 +25,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::{LabelWord, ModelName, NameOrNone, PastSessionId, Role, folder_name};
+use bazhen_protocol::names::{LabelWord, ModelName, NameOrNone, PastSessionId, folder_name};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{
@@ -168,8 +168,6 @@ struct Asked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    role: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     permission_mode: Option<PermissionMode>,
@@ -198,7 +196,6 @@ impl Asked {
             cwd: req.cwd.clone(),
             project: project_of(req.project.as_ref(), &req.cwd),
             name: req.name.as_ref().map(|name| name.as_str().to_owned()),
-            role: req.role.as_ref().map(|role| role.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
             given_hash: given.map(|given| Composed::given(&given.prompt).hash),
@@ -457,7 +454,6 @@ struct Recording {
     project: String,
     /// As resolved.
     cwd: String,
-    role: Option<Role>,
     /// Its prompt, kept for its restarts, which file it again as it is.
     prompt: Composed,
     compact_window_tokens: Option<u32>,
@@ -609,13 +605,16 @@ impl Agents {
         view::AgentsView::new(Arc::clone(self))
     }
 
-    /// What an agent launched with no prompt of its own, its launch recording `role`, is told
-    /// now, taken off the routes' threads, as the layer that words it may read files.
-    pub(crate) async fn told(&self, role: Option<&Role>) -> Result<String, AgentError> {
-        let (told, role) = (self.deps.told.clone(), role.cloned());
+    /// What an agent launched with no prompt of its own and labelled `labels` is told now, taken
+    /// off the routes' threads, as the layer that words it may read files.
+    pub(crate) async fn told(
+        &self,
+        labels: BTreeMap<LabelWord, LabelWord>,
+    ) -> Result<String, AgentError> {
+        let told = self.deps.told.clone();
         self.deps
             .tracker
-            .spawn_blocking(move || told.now(role.as_ref()))
+            .spawn_blocking(move || told.now(&labels))
             .await
             .map_err(|err| {
                 AgentError::Internal(format!(
@@ -887,14 +886,6 @@ impl Agents {
         T: Send + 'static,
         E: Send + 'static,
     {
-        // A role's launch is the work layer's, which words its prompt; the core reads no role.
-        if given.is_none() && req.role.is_some() {
-            return Err(AgentError::Invalid(
-                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
-                    .to_owned(),
-            )
-            .into());
-        }
         let asked = Asked::of(req, given.as_ref());
         let key = req.idempotency_key.clone();
         // A retry gets the first answer, whatever has happened to the directory since.
@@ -925,7 +916,7 @@ impl Agents {
         let prompt = match (&given, req.instructions) {
             (Some(given), _) => Composed::given(&given.prompt),
             (None, Some(LaunchInstructions::None)) => Composed::given(""),
-            (None, None) => Composed::given(&self.told(None).await?),
+            (None, None) => Composed::given(&self.told(BTreeMap::new()).await?),
         };
         let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
@@ -936,7 +927,6 @@ impl Agents {
             harness: req.harness,
             project,
             cwd: cwd.clone(),
-            role: req.role.clone(),
             prompt: prompt.clone(),
             compact_window_tokens: req.compact_window_tokens,
             model: req.model.clone(),
@@ -1304,7 +1294,6 @@ fn record(
             name: Some(name.clone()),
             name_ordinal,
             runtime: Some(RUNTIME.to_owned()),
-            role: launch.role,
             prompt_hash: Some(launch.prompt.hash),
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
@@ -1709,7 +1698,6 @@ pub(crate) mod tests {
             cols: None,
             rows: None,
             name: None,
-            role: None,
             compact_window_tokens: None,
             model: None,
             permission_mode: None,
@@ -2731,24 +2719,6 @@ pub(crate) mod tests {
             .given_prompt(answer.agent_id.as_str())
             .unwrap();
         assert_eq!(kept.as_deref(), Some(expected));
-    }
-
-    #[test]
-    fn refuses_a_launch_naming_a_role_with_the_route_that_launches_one_recording_nothing() {
-        let f = setup();
-        let refused = runtime().block_on(f.launch(LaunchAgentRequest {
-            role: Some(Role::worker()),
-            ..request("k-1")
-        }));
-        assert_eq!(
-            refused,
-            Err(AgentError::Invalid(
-                "a launch names no role: POST /v1/roles/{role}/agents launches an agent in one"
-                    .to_owned()
-            ))
-        );
-        assert_eq!(f.types(), Vec::<String>::new());
-        assert_eq!(f.prompts(), Vec::<String>::new());
     }
 
     #[test]

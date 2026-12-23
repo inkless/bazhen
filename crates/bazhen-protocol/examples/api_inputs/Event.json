@@ -72,7 +72,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000
       }
@@ -3710,7 +3709,6 @@
         "name": "dev-27",
         "nameOrdinal": 3,
         "runtime": "holder",
-        "role": "worker",
         "promptHash": "9f86d081",
         "compactWindowTokens": 200000,
         "fieldFromANewerDaemon": {

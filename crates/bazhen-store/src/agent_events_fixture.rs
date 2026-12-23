@@ -85,6 +85,10 @@ const AGENT_FIELDS_SINCE: &[&str] = &[
     "starting",
 ];
 const ATTENTION_FIELDS_SINCE: &[&str] = &["detail"];
+/// What the store no longer keeps of an agent, by its one name as a column of `agent_sessions`, a
+/// key of `agent.launched` and a field of the snapshot. The fixture has it, so its tests set it
+/// aside there, once they have seen it.
+const AGENT_DROPPED: &str = "role";
 /// The agents' fields that mean otherwise since the TypeScript store answered, each with what every
 /// agent has now: a restart files again the prompt the agent was launched with, so none differs.
 const AGENT_FIELDS_NOW: &[(&str, bool)] = &[("promptChanged", false)];
@@ -330,6 +334,26 @@ fn by_value(mut row: Value) -> Value {
     row
 }
 
+/// `want`, a row the TypeScript store left in `table`, without what the store no longer keeps.
+fn as_kept_now(table: &str, mut want: Value) -> Value {
+    let row = want.as_object_mut().unwrap();
+    if table == "agent_sessions" {
+        assert!(
+            row.remove(AGENT_DROPPED).is_some(),
+            "{table}.{AGENT_DROPPED}"
+        );
+    }
+    if row.get("type").is_some_and(|kind| kind == "agent.launched") {
+        let text = row["payload"].as_str().unwrap();
+        if let Some(had) = decode::<Value>(text).get(AGENT_DROPPED) {
+            let written = format!(r#","{AGENT_DROPPED}":{had}"#);
+            assert_eq!(text.matches(&written).count(), 1, "{text}");
+            row["payload"] = text.replace(&written, "").into();
+        }
+    }
+    want
+}
+
 /// The fixture's rows of the work layer's tables, written as they are, so a snapshot reads them
 /// as the core does until the work layer serves them.
 fn seed_layer_tables(fixture: &Fixture, store: &Store) {
@@ -438,7 +462,7 @@ fn appends_and_refuses_each_event_as_the_typescript_store_did_and_leaves_its_row
             .unwrap()
             .iter()
             .cloned()
-            .map(by_value)
+            .map(|row| by_value(as_kept_now(table, row)))
             .collect();
         assert_eq!(got.len(), want.len(), "the rows of {table}");
         for (i, (got, want)) in got.iter().zip(want).enumerate() {
@@ -492,6 +516,10 @@ fn snapshots_agents_and_their_items_as_the_typescript_store_did_under_the_same_v
             let had = row.as_object_mut().unwrap().remove(*field);
             assert!(had.is_some(), "agents' {field}");
         }
+    }
+    for row in want.snapshot["agents"].as_array_mut().unwrap() {
+        let had = row.as_object_mut().unwrap().remove(AGENT_DROPPED);
+        assert!(had.is_some(), "agents' {AGENT_DROPPED}");
     }
     // The tasks and the assignments are the work layer's, which it adds through the daemon: the
     // store's own snapshot reads none of its tables.

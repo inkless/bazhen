@@ -113,9 +113,8 @@ impl Fixture {
             permission_mode: None,
             session: None,
             prompt: String::new(),
-            labels: std::collections::BTreeMap::new(),
+            labels: crate::roles::role_labels(&Role::parse(role).unwrap()).unwrap(),
             by: None,
-            role: Some(Role::parse(role).unwrap()),
         };
         let acting = acting(self, None);
         let (launched, _) = self

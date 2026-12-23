@@ -160,7 +160,14 @@ fn shape_of_sql(sql: &str) -> Shape {
 
 /// Each migration that builds on an older one, with that one: it was on main when the newer was
 /// written, so no database runs the newer without it.
-const BUILDS_ON: &[(&str, &str)] = &[("2026-12-22-agent-role-labels", "2026-12-14-agent-labels")];
+const BUILDS_ON: &[(&str, &str)] = &[
+    ("2026-12-22-agent-role-labels", "2026-12-14-agent-labels"),
+    (
+        "2026-12-23-agent-role-dropped",
+        "2026-12-22-agent-role-labels",
+    ),
+    ("2026-12-23-agent-role-dropped", "2026-12-14-agent-labels"),
+];
 
 /// The shape of a database that ran `migrations`, with `last`, if given, run after all the others
 /// but those that build on it by `builds_on`, as a database that missed it runs it; or what

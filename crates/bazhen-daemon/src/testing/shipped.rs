@@ -4,10 +4,11 @@
 /// What an agent launched with no prompt of its own is told, short, as a daemon the work layer
 /// words it for tells it: the core's own tests can't build the work layer.
 pub(crate) fn told() -> crate::layer::Told {
-    crate::layer::Told::new(|role| {
+    crate::layer::Told::new(|labels| {
+        let role = labels.iter().find(|(key, _)| key.as_str() == "role");
         role.map_or_else(
             || "fleet".to_owned(),
-            |role| format!("fleet, then {}", role.as_str()),
+            |(_, role)| format!("fleet, then {}", role.as_str()),
         )
     })
 }

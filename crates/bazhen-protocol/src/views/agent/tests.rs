@@ -38,7 +38,6 @@ fn splits_an_agent_into_a_card_and_its_live_row_with_every_key_of_it_in_one_of_t
     .unwrap();
     let mut all = keys(&agent);
     all.extend(["launchedByLabel", "terminalState"].map(str::to_owned));
-    assert!(all.remove("role"), "its role reaches the page as a label");
 
     let (card, live) = AgentCard::split(agent, None, None);
     let (card, live) = (keys(&card), keys(&live));

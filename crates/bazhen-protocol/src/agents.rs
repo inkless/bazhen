@@ -444,9 +444,6 @@ pub struct Agent {
     pub headline: Option<Headline>,
     #[serde(default)]
     pub needs_restart: Option<NeedsRestart>,
-    /// The role whose prompt it was launched with.
-    #[serde(default)]
-    pub role: Option<Role>,
     /// The model its launch asked for, which every start of it is given; null for the harness's
     /// own. What the harness reports it runs on is `usage.model`.
     #[serde(default)]
@@ -766,15 +763,6 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "AgentName"))]
     pub name: Option<AgentName>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    /// Refused: the core reads no role. `POST /v1/roles/{role}/agents` launches an agent in one,
-    /// this body with no role.
-    #[cfg_attr(feature = "schema", schemars(with = "Role"))]
-    pub role: Option<Role>,
     /// Tokens of context before the harness compacts it, from 100 000 to 10 000 000.
     #[serde(
         default,

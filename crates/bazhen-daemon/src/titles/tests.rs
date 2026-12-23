@@ -142,7 +142,6 @@ fn fixture() -> Fixture {
             cols: None,
             rows: None,
             name: None,
-            role: None,
             compact_window_tokens: None,
             model: None,
             permission_mode: None,

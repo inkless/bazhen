@@ -114,7 +114,13 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await expect(page).not.toHaveURL(new RegExp(agentId));
   const started: unknown = await (await page.request.get("/v1/state")).json();
   expect(Reflect.get(Object(started), "agents")).toContainEqual(
-    expect.objectContaining({ name, project, cwd: folder, role: "worker", permissionMode: "plan" }),
+    expect.objectContaining({
+      name,
+      project,
+      cwd: folder,
+      labels: { role: "worker" },
+      permissionMode: "plan",
+    }),
   );
 });
 

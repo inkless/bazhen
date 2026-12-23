@@ -101,6 +101,10 @@ const PAST_THE_GOLDEN: &[&str] = &[
 /// its own.
 const KEYS_PAST_THE_GOLDEN: &[(&str, &str)] = &[("attention.opened", "detail")];
 
+/// The keys streamed when the golden was frozen that no event is written with since, with each
+/// one's place, so a frame of an older event leaves them out now.
+const KEYS_DROPPED: &[(&str, usize, &str)] = &[("agent.launched", 9, "role")];
+
 #[test]
 fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys() {
     let since: Vec<&str> = bazhen_protocol::events::sent_kinds()
@@ -114,6 +118,9 @@ fn registers_every_event_type_the_typescript_daemon_does_streaming_the_same_keys
             let mut streamed = kind.streamed.to_vec();
             for (_, key) in KEYS_PAST_THE_GOLDEN.iter().filter(|(t, _)| *t == kind.name) {
                 assert_eq!(streamed.pop(), Some(*key), "{}'s {key}", kind.name);
+            }
+            for (_, at, key) in KEYS_DROPPED.iter().filter(|(t, _, _)| *t == kind.name) {
+                streamed.insert(*at, *key);
             }
             serde_json::json!({ "type": kind.name, "entity": kind.entity, "streamed": streamed })
         })

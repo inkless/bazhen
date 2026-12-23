@@ -463,11 +463,11 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })??;
-        // An agent launched before its prompt was kept is told what one launched now in its
-        // launch's role is: the words it was launched with, if the role's haven't changed since.
+        // An agent launched before its prompt was kept is told what one launched now with
+        // its labels is: the words it was launched with, if a layer's haven't changed since.
         let prompt = match given {
             Some(text) => Composed::given(&text),
-            None => Composed::given(&self.told(launch.role.as_ref()).await?),
+            None => Composed::given(&self.told(launch.labels.clone()).await?),
         };
         let prompt_file = self.file_prompt(agent, &prompt)?;
         Ok((prompt, prompt_file))
@@ -1850,8 +1850,8 @@ pub(crate) mod tests {
         );
     }
 
-    /// An agent launched in a role by a daemon that kept no prompt: its launch recorded the role
-    /// and the hash of what the role's words were, and nothing else.
+    /// An agent launched in a role by a daemon that kept no prompt: it is labelled with
+    /// the role, and its launch recorded the hash of what the role's words were, and nothing else.
     #[test]
     fn relaunches_an_agent_launched_in_a_role_before_prompts_were_kept_on_its_roles_words() {
         let stub = StubHarness::new(pull());
@@ -1859,18 +1859,16 @@ pub(crate) mod tests {
             harnesses: stub.served_as(bazhen_protocol::agents::HarnessId::ClaudeCode),
             ..crate::agents::tests::Setup::default()
         });
-        let worker = bazhen_protocol::names::Role::worker();
-        let words = crate::testing::told().now(Some(&worker));
+        let word = |text: &str| bazhen_protocol::names::LabelWord::parse(text).unwrap();
+        let labels = BTreeMap::from([(word("role"), word("worker"))]);
+        let words = crate::testing::told().now(&labels);
         let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
         let agent = runtime()
             .block_on(f.agents.launch_given(
-                &LaunchAgentRequest {
-                    role: Some(worker),
-                    ..request("k-1")
-                },
+                &request("k-1"),
                 crate::agents::Given {
                     prompt: words.clone(),
-                    labels: BTreeMap::new(),
+                    labels,
                 },
                 None,
                 nothing,
