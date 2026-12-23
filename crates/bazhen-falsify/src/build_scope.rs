@@ -42,6 +42,43 @@ impl Scope {
 ///
 /// A report without the members, packages or resolve graph it has, or an owner it doesn't name.
 pub fn scope_of(metadata: &Value, owners: &BTreeSet<String>) -> Result<Scope, Unreadable> {
+    let (selected, members) = reached_from(metadata, owners, &|_| true)?;
+    Ok(if selected.len() == members {
+        Scope::Workspace
+    } else {
+        Scope::Packages(selected.into_iter().collect())
+    })
+}
+
+/// The workspace members `package`'s own build compiles, itself among them, from a `cargo
+/// metadata` report: those reached by normal and build dependencies. A crate only its tests build
+/// isn't one. A dependency whose kinds the report doesn't give counts, so a crate is only ever
+/// taken as compiled wrongly, never left out.
+///
+/// # Errors
+///
+/// As [`scope_of`].
+pub fn built_with(metadata: &Value, package: &str) -> Result<BTreeSet<String>, Unreadable> {
+    let owners = BTreeSet::from([package.to_owned()]);
+    let compiled = |dep: &Value| {
+        dep.get("dep_kinds")
+            .and_then(Value::as_array)
+            .is_none_or(|kinds| {
+                kinds
+                    .iter()
+                    .any(|k| k.get("kind").and_then(Value::as_str) != Some("dev"))
+            })
+    };
+    Ok(reached_from(metadata, &owners, &compiled)?.0)
+}
+
+/// The workspace members reachable from `owners` by the dependencies `follows` holds of, each a
+/// `deps` entry of the report's resolve graph, by name; and how many members there are.
+fn reached_from(
+    metadata: &Value,
+    owners: &BTreeSet<String>,
+    follows: &dyn Fn(&Value) -> bool,
+) -> Result<(BTreeSet<String>, usize), Unreadable> {
     let not = |why: String| Unreadable::NotMetadata(why);
     let ids = |value: Option<&Value>, what: &str| -> Result<Vec<String>, Unreadable> {
         value
@@ -85,6 +122,7 @@ pub fn scope_of(metadata: &Value, owners: &BTreeSet<String>) -> Result<Scope, Un
             .and_then(Value::as_array)
             .ok_or_else(|| not(format!("{id} has no deps")))?
             .iter()
+            .filter(|dep| follows(dep))
             .map(|dep| dep.get("pkg").and_then(Value::as_str).map(str::to_owned))
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| not(format!("a dependency of {id} without a package id")))?;
@@ -107,10 +145,7 @@ pub fn scope_of(metadata: &Value, owners: &BTreeSet<String>) -> Result<Scope, Un
             }
         }
     }
-    if reached.len() == members.len() {
-        return Ok(Scope::Workspace);
-    }
-    let mut selected = reached
+    let selected = reached
         .iter()
         .map(|id| {
             names
@@ -118,9 +153,8 @@ pub fn scope_of(metadata: &Value, owners: &BTreeSet<String>) -> Result<Scope, Un
                 .map(|name| (*name).to_owned())
                 .ok_or_else(|| not(format!("no package {id}")))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    selected.sort();
-    Ok(Scope::Packages(selected))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    Ok((selected, members.len()))
 }
 
 /// The folder under `root` of `package`'s manifest, as `crates/x/`, from a `cargo metadata`
@@ -227,6 +261,24 @@ mod tests {
         assert_eq!(
             scope_of(&report, &owners(&["daemon"]))?,
             packages(&["daemon", "holder", "pid", "signal"])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_crate_s_own_build_compiles_its_normal_and_build_dependencies_but_none_only_its_tests_need()
+    -> Result<(), Unreadable> {
+        let report = metadata(&[
+            ("work", &[("daemon", None), ("fixture", Some("dev"))]),
+            ("daemon", &[("gen", Some("build")), ("signal", Some("dev"))]),
+            ("gen", &[]),
+            ("signal", &[]),
+            ("fixture", &[]),
+            ("cli", &[("work", None)]),
+        ]);
+        assert_eq!(
+            built_with(&report, "work")?,
+            owners(&["daemon", "gen", "work"])
         );
         Ok(())
     }

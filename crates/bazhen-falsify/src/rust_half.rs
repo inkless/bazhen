@@ -43,6 +43,7 @@ use crate::worktrees::Worktree;
 mod breaks;
 mod cut;
 mod fallback;
+mod records;
 
 use cut::{Cut, Cuts};
 use fallback::base_listing;
@@ -83,6 +84,8 @@ pub(crate) const SHADOW_TIME: &str = "900s";
 pub(crate) const RUN_MEMORY: &str = "8G";
 /// nextest's libtest JSON is experimental; the version pins its shape.
 pub(crate) const LIBTEST_JSON_VERSION: &str = "0.1";
+pub use records::{Records, check_records};
+
 pub(crate) use bazhen_rails::TEST_BUILD;
 /// git's location variables, which would point git elsewhere.
 const GIT_LOCATION_VARS: [&str; 6] = [
@@ -1139,7 +1142,18 @@ fn check_breaks<'a>(
     if candidates.by_controls.is_empty() {
         return Ok(Vec::new());
     }
-    breaks::check(runner, report, sources, breaks, &candidates.runnable_keys)
+    let checkout = breaks::Checkout {
+        dir: &runner.dir,
+        env: &runner.env,
+    };
+    let answers = breaks::ByBuild { runner, report };
+    breaks::check(
+        checkout,
+        &answers,
+        sources,
+        breaks,
+        &candidates.runnable_keys,
+    )
 }
 
 /// The keys of the `tests` that `holds` of.

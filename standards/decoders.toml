@@ -1045,6 +1045,17 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads the branch's own Rust files at HEAD and under a break, through git, to hand them, with \
   git's diff of them, to changes_test_code, whose cfg_test_spans a property covers, and \
   code_differs; parses nothing itself"""
+"crates/bazhen-falsify/src/vitest_half/records.rs::checked" = """\
+  hands the branch's own test files to the Reader, scripts/test-calls.ts, which parses them, and \
+  its commits, read by breaks_of, to checked_breaks; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/records.rs::BySource::read_metadata" = """\
+  reads cargo metadata's output only through serde_json into a Value; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/records.rs::refusals" = """\
+  reads the branch's own Rust files to hand them to breaks::check, whose cfg_test_spans a property \
+  covers; parses nothing itself"""
+"crates/bazhen-falsify/src/rust_half/records.rs::check_records" = """\
+  reads the branch's own files, at the base through git, to hand them to moved_rust's written, \
+  which parses Rust with syn, and manifests to toml's parser; parses nothing itself"""
 "crates/bazhen-rails/src/cargo_config.rs::config_failures" = """\
   finds the keys in a cargo config's text that refuse a gate, building nothing from it; a property \
   drives it with any text"""

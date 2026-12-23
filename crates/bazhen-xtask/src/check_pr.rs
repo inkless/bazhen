@@ -17,11 +17,15 @@ pub(crate) const BASE: &str = "origin/main";
 /// What isn't committed, untracked files too, whatever `status.showUntrackedFiles` says.
 const STATUS: [&str; 4] = ["git", "status", "--porcelain", "--untracked-files=normal"];
 
-/// The steps `scripts/check.sh` runs for `selection`, each a target and its ARGS: the TypeScript
+/// The steps `scripts/check.sh` runs for `selection` against `base`, each a target and its ARGS:
+/// falsify's check of the branch's recorded controls first, as it takes seconds; the TypeScript
 /// half of `check` always, as CI runs it on every pull request, its Rust half with the job
 /// `gates` stands for, and the Rust tests CI's test legs run, less those that signal processes.
-fn steps(selection: &Selection) -> Vec<String> {
-    let mut steps = vec!["check-ts".to_owned()];
+fn steps(base: &str, selection: &Selection) -> Vec<String> {
+    let mut steps = vec![
+        format!("falsify-records --base {base}"),
+        "check-ts".to_owned(),
+    ];
     if selection.gates {
         steps.push("check-rust".to_owned());
     }
@@ -81,7 +85,7 @@ pub(crate) fn run(base: &str, env: Env, host: &mut impl Host, err: &mut impl Wri
     }
     let selection = affected::of_pull_request(base, &env, host)
         .unwrap_or_else(|why| Selection::full(format!("everything runs, as {why}")));
-    let steps = steps(&selection);
+    let steps = steps(base, &selection);
     let _ = writeln!(err, "check-pr: against {base}, {}", selection.why);
     let _ = writeln!(err, "check-pr: runs {}", steps.join(", "));
     let left = left_to_ci(&selection);
@@ -134,14 +138,21 @@ mod tests {
 
     #[test]
     fn runs_the_typescript_half_alone_for_a_change_no_rust_test_reads() {
-        assert_eq!(steps(&selection(only(&[]))), ["check-ts"]);
+        assert_eq!(
+            steps("main", &selection(only(&[]))),
+            ["falsify-records --base main", "check-ts"]
+        );
     }
 
     #[test]
     fn hands_the_rust_tests_the_selection_ci_hands_its_legs_and_no_gate_for_a_web_change() {
         assert_eq!(
-            steps(&selection(only(&["a::pins", "b::census"]))),
-            ["check-ts", "test-rust --select a::pins,b::census"]
+            steps("main", &selection(only(&["a::pins", "b::census"]))),
+            [
+                "falsify-records --base main",
+                "check-ts",
+                "test-rust --select a::pins,b::census"
+            ]
         );
     }
 
@@ -152,16 +163,26 @@ mod tests {
             ..selection(only(&["a"]))
         };
         assert_eq!(
-            steps(&changed),
-            ["check-ts", "check-rust", "test-rust --select a"]
+            steps("main", &changed),
+            [
+                "falsify-records --base main",
+                "check-ts",
+                "check-rust",
+                "test-rust --select a"
+            ]
         );
     }
 
     #[test]
     fn runs_every_rust_test_with_no_selection_when_everything_is_affected() {
         assert_eq!(
-            steps(&Selection::full("x".to_owned())),
-            ["check-ts", "check-rust", "test-rust"]
+            steps("main", &Selection::full("x".to_owned())),
+            [
+                "falsify-records --base main",
+                "check-ts",
+                "check-rust",
+                "test-rust"
+            ]
         );
     }
 
@@ -247,7 +268,7 @@ mod tests {
         let (argv, env) = &host.ran[0];
         assert_eq!(
             argv.join("|"),
-            "sh|scripts/check.sh|check-ts|check-rust|test-rust|--"
+            "sh|scripts/check.sh|falsify-records --base origin/main|check-ts|check-rust|test-rust|--"
         );
         assert_eq!(*env, [("PATH".into(), "/bin".into())].into());
         assert!(

@@ -357,7 +357,9 @@ a web test needs no `Control:` line.
   and a commit carries `Control:` or `Guard:` lines, not both. A `Control:` or `Guard:` naming
   no new test fails the check, a Rust test's included; one naming a test falsify judged without
   it (KILLED, SURVIVED or GUARDED) is printed as unused, since the base's falsify may still need
-  it on a branch that changes falsify. The `-> <how the test failed>` part is yours; falsify
+  it on a branch that changes falsify. `make check-pr` finds a line that names no new test, and most
+  breaks that can't run, before a push (`make falsify-records`): it runs no test, so only falsify
+  shows that a break fails its test. The `-> <how the test failed>` part is yours; falsify
   prints what it saw. A test whose title falsify couldn't read has no result to check: give it a
   literal title. A line names a test written with `.each` or `.for` by its title as written,
   placeholders and all, never by one case's title, and the names of the `describe` blocks around

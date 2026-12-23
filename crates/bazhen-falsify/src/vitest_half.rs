@@ -54,6 +54,9 @@ use crate::verdicts::{
 use crate::worktrees::{Worktree, sweep_stale};
 
 mod guard_runs;
+mod records;
+
+pub use records::check_typescript;
 
 /// Set to the repository a run judges, so a run something it ran started on it again refuses.
 const JUDGING: &str = "BZ_FALSIFY_JUDGING";
@@ -229,6 +232,24 @@ struct Repo<'a> {
     /// What the Rust half's shards must agree on, once it has judged.
     assignment: RefCell<Option<Assignment>>,
     mutants: RefCell<Option<MutantShare>>,
+}
+
+impl<'a> Repo<'a> {
+    /// The repository at `top`, its commits `base` to `head` judged whole.
+    fn new(top: PathBuf, rail_root: &'a Path, env: Env, base: String, head: String) -> Self {
+        Self {
+            top,
+            rail_root,
+            env,
+            base,
+            head,
+            shard: None,
+            texts: RefCell::new(HashMap::new()),
+            failure: RefCell::new(None),
+            assignment: RefCell::new(None),
+            mutants: RefCell::new(None),
+        }
+    }
 }
 
 impl Repo<'_> {
@@ -451,34 +472,31 @@ pub fn judge_branch(
         return Ok(BranchJudged::ended(2));
     };
     sweep_stale(&top, &env)?;
-    // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
-    // the whole run's, as make test-falsify caps it.
-    let mut serve = crate::pinned::capped(rail_root, &step_env(&env))?;
-    serve
-        .args(["--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node"])
-        .arg(rail_root.join("scripts/falsify-serve.ts"))
-        .arg("--serve")
-        .current_dir(&top)
-        .env_clear()
-        .envs(step_env(&env));
-    let reader = Served::start(serve, ANSWER_WAIT)?;
+    let reader = started_reader(rail_root, &env, &top)?;
     let repo = Repo {
-        top,
-        rail_root,
-        env,
-        base,
-        head,
         shard: judging.shard,
-        texts: RefCell::new(HashMap::new()),
-        failure: RefCell::new(None),
-        assignment: RefCell::new(None),
-        mutants: RefCell::new(None),
+        ..Repo::new(top, rail_root, env, base, head)
     };
     let Some(found) = targets(&repo, &reader)? else {
         return Ok(repo.ran(1));
     };
     let code = judged(&repo, &reader, &found)?;
     Ok(repo.ran(code))
+}
+
+/// The reader of the tests of the repository at `top`, started.
+fn started_reader(rail_root: &Path, env: &Env, top: &Path) -> Result<Served, Unjudged> {
+    // Under capped, whose time cap ends a server that hangs: falsify signals nothing. Its cap is
+    // the whole run's, as make test-falsify caps it.
+    let mut serve = crate::pinned::capped(rail_root, &step_env(env))?;
+    serve
+        .args(["--memory", RUN_MEMORY, "--time", SERVE_TIME, "--", "node"])
+        .arg(rail_root.join("scripts/falsify-serve.ts"))
+        .arg("--serve")
+        .current_dir(top)
+        .env_clear()
+        .envs(step_env(env));
+    Ok(Served::start(serve, ANSWER_WAIT)?)
 }
 
 /// The caller's environment with a relative `TMPDIR` or `CARGO_HOME` made absolute, as every path
@@ -838,8 +856,7 @@ fn no_new_tests(base: &str, strays: &[String], set_aside: &[String]) -> u8 {
     }
 }
 
-/// The branch's breaks, each checked before anything runs, or `None` when falsify refuses them,
-/// which it says: a commit carries both kinds of line, or more commits carry a kind's break, or a
+/// The branch's breaks, each checked before anything runs, or why falsify refuses them all: a commit carries both kinds of line, or more commits carry a kind's break, or a
 /// break that may rebuild a binary, than falsify runs. A control's break that names only tests
 /// known to be matched by name doesn't run, so it doesn't count.
 fn checked_breaks(
@@ -848,7 +865,7 @@ fn checked_breaks(
     found: &Targets,
     reverts: &[Change],
     reached: &Reached,
-) -> Result<Option<Planned>, Unjudged> {
+) -> Result<Result<Planned, String>, Unjudged> {
     let log = repo.git(&[
         "log",
         "--format=%H%x00%B%x00",
@@ -861,13 +878,12 @@ fn checked_breaks(
             .iter()
             .map(|c| format!("  {}", c.get(..12).unwrap_or(c)))
             .collect();
-        say(&format!(
+        return Ok(Err(format!(
             "falsify: a commit's break is a guard's or a control's, which may break different \
              files, and these commits carry both Guard: and Control: lines. Give each kind a \
              commit of its own:\n{}",
             mixed.join("\n")
-        ));
-        return Ok(None);
+        )));
     }
     guard_runs::check_plans(repo, reader, &mut planned.plans, reverts, reached)?;
     for kind in [BreakKind::Guard, BreakKind::Control] {
@@ -883,11 +899,10 @@ fn checked_breaks(
             .count();
         if breaks > kind.cap() {
             let (word, cap) = (kind.word(), kind.cap());
-            say(&format!(
+            return Ok(Err(format!(
                 "falsify: {breaks} commits carry a {word}'s break, and falsify runs at most {cap}. \
                  Give the {word}s of tests that break the same code one commit."
-            ));
-            return Ok(None);
+            )));
         }
     }
     let rebuilding = planned
@@ -896,15 +911,14 @@ fn checked_breaks(
         .filter(|p| p.may_rebuild(&|t| reached.reaches_binary(&t.file)))
         .count();
     if rebuilding > MAX_REBUILDING_BREAKS {
-        say(&format!(
+        return Ok(Err(format!(
             "falsify: {rebuilding} commits carry a break of the Rust a binary a test runs is built \
              from, and falsify rebuilds a binary for at most {MAX_REBUILDING_BREAKS}, guards' \
              and controls' together. A commit's lines may name several tests, so name each \
              test one break fails in that break's commit."
-        ));
-        return Ok(None);
+        )));
     }
-    Ok(Some(planned))
+    Ok(Ok(planned))
 }
 
 /// Judges what `found` holds, and says what it came to: the code falsify exits with.
@@ -920,7 +934,8 @@ fn judged(repo: &Repo<'_>, reader: &dyn Reader, found: &Targets) -> Result<u8, U
     // base's committed schema it would be neither side's.
     let rust = !reached.wanted.is_empty() || reached.any_reads_shadow();
     let reverts = reverts_of(&found.changes, rust);
-    let Some(planned) = checked_breaks(repo, reader, found, &reverts, &reached)? else {
+    let checked = checked_breaks(repo, reader, found, &reverts, &reached)?;
+    let Ok(planned) = checked.map_err(|why| say(&why)) else {
         return Ok(1);
     };
     let plans = &planned.plans;

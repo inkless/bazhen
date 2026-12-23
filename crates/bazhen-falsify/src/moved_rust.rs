@@ -307,21 +307,84 @@ fn roots(tree: &Tree<'_>, side: Side, target: &str) -> Result<Vec<String>, Strin
     ])
 }
 
-/// The text of `test`'s `fn` item at `side`, or why it can't be read.
-fn item_text(tree: &Tree<'_>, side: Side, test: &RustTest) -> Result<String, String> {
+/// What the source of a target says of a test's `fn` item.
+enum Found {
+    /// The item's text.
+    Item(String),
+    /// It isn't written out where its path says, but something there may make it: what.
+    MayBeMade(String),
+    Nowhere,
+}
+
+/// Whether a side's source has a test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Written {
+    Here,
+    Nowhere,
+    /// The source alone can't tell, and why.
+    CantTell(String),
+}
+
+/// Whether `test` is written out in its target's source at `side`. Where a macro may make it, or
+/// its modules can't be followed, that can't be told: only a test no source could make is nowhere.
+#[must_use]
+pub fn written(tree: &Tree<'_>, side: Side, test: &RustTest) -> Written {
+    let founds = match founds(tree, side, test) {
+        Ok(founds) => founds,
+        Err(why) => return Written::CantTell(why),
+    };
+    let mut made = None;
+    for (_, found) in founds {
+        match found {
+            Found::Item(_) => return Written::Here,
+            Found::MayBeMade(why) => made = Some(why),
+            Found::Nowhere => {}
+        }
+    }
+    made.map_or(Written::Nowhere, Written::CantTell)
+}
+
+/// Whether the `fn` `test` names at `side` has a test attribute, as `#[test]` or `#[tokio::test]`.
+#[must_use]
+pub fn is_test(tree: &Tree<'_>, side: Side, test: &RustTest) -> bool {
+    item_text(tree, side, test).is_ok_and(|text| {
+        syn::parse_str::<syn::ItemFn>(&text).is_ok_and(|item| {
+            item.attrs.iter().any(|a| {
+                a.path()
+                    .segments
+                    .last()
+                    .is_some_and(|last| last.ident == "test")
+            })
+        })
+    })
+}
+
+/// What each root of `test`'s target says of it at `side`.
+fn founds(tree: &Tree<'_>, side: Side, test: &RustTest) -> Result<Vec<(String, Found)>, String> {
     let segments: Vec<&str> = test.path.split("::").collect();
-    let mut found: Vec<(String, String)> = Vec::new();
+    let mut out = Vec::new();
     for root in roots(tree, side, &test.target)? {
         let Some(source) = (tree.text)(side, &root) else {
             continue;
         };
         let dir = root.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-        if let Some(text) = in_file(tree, side, (&root, &source), &dir, &segments)? {
-            found.push((root, text));
-        }
+        let found = in_file(tree, side, (&root, &source), &dir, &segments)?;
+        out.push((root, found));
     }
-    match found.as_slice() {
-        [(_, item)] => Ok(item.clone()),
+    Ok(out)
+}
+
+/// The text of `test`'s `fn` item at `side`, or why it can't be read.
+fn item_text(tree: &Tree<'_>, side: Side, test: &RustTest) -> Result<String, String> {
+    let items: Vec<String> = founds(tree, side, test)?
+        .into_iter()
+        .filter_map(|(_, found)| match found {
+            Found::Item(item) => Some(item),
+            Found::MayBeMade(_) | Found::Nowhere => None,
+        })
+        .collect();
+    match items.as_slice() {
+        [item] => Ok(item.clone()),
         [] => Err(format!(
             "no fn item {} is written out in {}'s source; falsify doesn't read a test a macro \
              makes",
@@ -334,6 +397,26 @@ fn item_text(tree: &Tree<'_>, side: Side, test: &RustTest) -> Result<String, Str
     }
 }
 
+/// What `items`, the items of a module of `file`, may make a test named `name` with, when none of
+/// them is it: a macro run there, or a `fn` of that name an attribute turns into a module of cases.
+fn may_make(file: &str, items: &[Item], name: &str) -> Found {
+    if items
+        .iter()
+        .any(|i| matches!(i, Item::Fn(f) if f.sig.ident == name))
+    {
+        return Found::MayBeMade(format!(
+            "an attribute of {file}'s fn {name} may make its cases"
+        ));
+    }
+    if items
+        .iter()
+        .any(|i| matches!(i, Item::Macro(m) if m.ident.is_none()))
+    {
+        return Found::MayBeMade(format!("a macro {file} runs may make it"));
+    }
+    Found::Nowhere
+}
+
 /// The text of the `fn` item `segments` names, in the file `file`, whose modules declared out of
 /// line live in `dir`.
 fn in_file(
@@ -342,7 +425,7 @@ fn in_file(
     (file, source): (&str, &str),
     dir: &str,
     segments: &[&str],
-) -> Result<Option<String>, String> {
+) -> Result<Found, String> {
     let parsed = syn::parse_file(source).map_err(|e| format!("{file} doesn't parse: {e}"))?;
     in_items(tree, side, (file, source), &parsed.items, dir, segments)
 }
@@ -356,9 +439,9 @@ fn in_items(
     items: &[Item],
     dir: &str,
     segments: &[&str],
-) -> Result<Option<String>, String> {
+) -> Result<Found, String> {
     let found = in_module(tree, side, (file, source), items, dir, segments)?;
-    if found.is_some()
+    if matches!(found, Found::Item(_))
         && side == Side::Head
         && let Some(what) = shadowing(items)
     {
@@ -442,9 +525,9 @@ fn in_module(
     items: &[Item],
     dir: &str,
     segments: &[&str],
-) -> Result<Option<String>, String> {
+) -> Result<Found, String> {
     let [name, rest @ ..] = segments else {
-        return Ok(None);
+        return Ok(Found::Nowhere);
     };
     if rest.is_empty() {
         let fns: Vec<&syn::ItemFn> = items
@@ -455,11 +538,11 @@ fn in_module(
             })
             .collect();
         return match fns.as_slice() {
-            [] => Ok(None),
+            [] => Ok(may_make(file, items, name)),
             [one] => {
                 let span = one.span();
                 spanned_text(source, span.start(), span.end())
-                    .map(Some)
+                    .map(Found::Item)
                     .ok_or_else(|| format!("{file} can't be cut at {name}'s span"))
             }
             many => Err(format!("{file} has {} fns {name}", many.len())),
@@ -474,7 +557,7 @@ fn in_module(
         .collect();
     let [module] = mods.as_slice() else {
         return if mods.is_empty() {
-            Ok(None)
+            Ok(may_make(file, items, name))
         } else {
             Err(format!("{file} has {} modules {name}", mods.len()))
         };
@@ -495,7 +578,7 @@ fn in_module(
         .collect();
     match read.as_slice() {
         [(path, text)] => in_file(tree, side, (path, text), &below, rest),
-        [] => Ok(None),
+        [] => Ok(Found::Nowhere),
         _ => Err(format!(
             "both {} and {} exist",
             candidates[0], candidates[1]
@@ -632,6 +715,41 @@ mod tests {
 
     const STORE_LIB: &str = "pub mod rows;\n";
     const ROWS: &str = "pub fn read() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    /// Reads one.\n    #[test]\n    fn reads_back() {\n        let s = \"a\n  b\";\n        assert_eq!(read(), 1);\n    }\n}\n";
+
+    #[test]
+    fn says_a_test_is_written_nowhere_only_when_no_macro_there_could_make_it() {
+        let lib = "mod rows;\n#[rstest]\n#[case(1)]\nfn cases(#[case] n: u8) {}\nmacro_rules! m {\n    () => {};\n}\n";
+        let made = "proptest::proptest! {\n    #[test]\n    fn any(x in 0..1u8) {}\n}\n";
+        let rows = format!("{ROWS}\nmod properties {{\n{made}}}\n");
+        let files = BTreeMap::from([
+            ("crates/store/Cargo.toml", STORE.1),
+            ("crates/store/src/lib.rs", lib),
+            ("crates/store/src/rows.rs", rows.as_str()),
+        ]);
+        let tree = Tree {
+            text: &|_, path| files.get(path).map(|s| (*s).to_owned()),
+            crates: &|_| vec!["crates/store".to_owned()],
+        };
+        let cant_tell = |why: &str| Written::CantTell(why.to_owned());
+        let runs_macro = "a macro crates/store/src/rows.rs runs may make it";
+        for (path, expected) in [
+            ("rows::tests::reads_back", Written::Here),
+            ("rows::tests::reads_twice", Written::Nowhere),
+            ("rows::gone::reads_back", Written::Nowhere),
+            ("absent", Written::Nowhere),
+            ("rows::properties::any", cant_tell(runs_macro)),
+            (
+                "cases::case_1",
+                cant_tell("an attribute of crates/store/src/lib.rs's fn cases may make its cases"),
+            ),
+        ] {
+            assert_eq!(
+                written(&tree, Side::Head, &t("store", path)),
+                expected,
+                "{path}"
+            );
+        }
+    }
 
     #[test]
     fn reads_each_moved_line_once_and_refuses_one_that_isn_t_two_places() {
