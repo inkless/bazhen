@@ -333,7 +333,8 @@ has a Keys button too, and compact's Fleet tab has the switcher and links to Tas
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
 tabs, an agent's terminal and its Details a segment each. The shell hands each screen the class it
-is drawn in, as an agent's shells sit in a dock beside its terminal, or in tabs when compact. The proof of concept's one-pane layout follows the compact class. Screens get the space
+is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
+tabs, by the room the agent's screen is given (`docs/standards/ui.md`). The proof of concept's one-pane layout follows the compact class. Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
 page is sized to what the window shows and never scrolls; each region scrolls inside itself. The
 centre is a column: the banner (§8), the bar with Fleet and Details where those are panels, then

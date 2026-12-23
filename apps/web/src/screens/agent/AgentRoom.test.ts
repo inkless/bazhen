@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
+import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -11,8 +13,12 @@ import { UNSERVED } from "./dock.fixture.ts";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
+const resized = new Set<() => void>();
 afterEach(() => {
   unmount();
+  vi.unstubAllGlobals();
+  resized.clear();
+  document.documentElement.removeAttribute("data-keyboard");
   window.history.replaceState(null, "", "/");
 });
 
@@ -38,6 +44,20 @@ function Live({ size }: Pick<AgentRoomProps, "size">) {
   return createElement(AgentRoom, { agent: { ...live.data, card }, size, now: NOW });
 }
 
+/** Where the shell draws a screen: a compact window's is in tabs of tabs. */
+function placed(size: AgentRoomProps["size"]) {
+  const live = createElement(Live, { size });
+  if (size !== "compact") return live;
+  const of = {
+    label: "Regions",
+    items: [{ id: "screen", label: "Agent" }],
+    selected: "screen",
+    onSelect: () => undefined,
+  };
+  const segments = { ...of, mode: "tabs" as const, children: live };
+  return createElement(Tabs, of, createElement(SegmentedControl<string>, segments));
+}
+
 /** The room with `shells`, of `count` in all, over a client that answers as `answer` says. */
 function room(
   shells: ShellRow[],
@@ -50,10 +70,12 @@ function room(
   const page = mount(answer);
   const list = (rows: ShellRow[], all = rows.length, card = CARD) =>
     act(() => page.fake.view(1, agentBody({ card, shells: rows, fields: { shellCount: all } })));
-  page.render(createElement(AppKeysProvider, null, createElement(Live, { size })));
+  const resizeWindow = (to: AgentRoomProps["size"]) =>
+    page.render(createElement(AppKeysProvider, null, placed(to)));
+  resizeWindow(size);
   list(shells, count);
   const posts = () => page.fake.sent.flatMap((s) => (s.type === "act" ? [s] : []));
-  return { list, posts };
+  return { list, posts, resizeWindow };
 }
 
 const press = (name: string) =>
@@ -65,7 +87,7 @@ const press = (name: string) =>
     button.click();
   });
 
-const tabs = () => [...document.querySelectorAll<HTMLElement>("[role=tab]")];
+const tabs = () => [...document.querySelectorAll<HTMLElement>(".agent-room [role=tab]")];
 const picked = () =>
   tabs()
     .find((tab) => tab.getAttribute("aria-selected") === "true")
@@ -212,6 +234,164 @@ describe("AgentRoom", () => {
       ["bottom", "false"],
       ["right", "true"],
     ]);
+  });
+});
+
+/** What `dock.css` gives a room, which nothing here reads. */
+const LEAST = [
+  ["--agent-least", 200],
+  ["--dock-least", 150],
+  ["--narrow-dock-least", 180],
+] as const;
+
+/** Gives the room `width` and `height`, and answers what gives it others. */
+function sized(width: number, height: number) {
+  const now = { width, height };
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly #wake: () => void;
+      constructor(wake: () => void) {
+        this.#wake = wake;
+      }
+      observe(element: HTMLElement) {
+        if (!element.matches(".agent-room")) return;
+        resized.add(this.#wake);
+      }
+      unobserve() {}
+      disconnect() {
+        resized.delete(this.#wake);
+      }
+    },
+  );
+  const of = (side: "width" | "height") => ({ configurable: true, get: () => now[side] });
+  return {
+    /** Lays the room out: its own element is measured, which nothing here does. */
+    laidOut: () => {
+      const element = document.querySelector<HTMLElement>(".agent-room");
+      if (element === null) throw new Error("No room is drawn");
+      Object.defineProperties(element, { clientWidth: of("width"), clientHeight: of("height") });
+      for (const [name, px] of LEAST) element.style.setProperty(name, `${px}px`);
+    },
+    resize: (w: number, h: number) =>
+      act(async () => {
+        Object.assign(now, { width: w, height: h });
+        for (const wake of resized) wake();
+      }),
+  };
+}
+
+/** A room of `shells` with the height for both terminals, and what gives it another size. */
+function tallRoom(shells: ShellRow[]) {
+  const { laidOut, resize } = sized(700, 800);
+  room(shells);
+  laidOut();
+  return resize;
+}
+
+const only = () => document.querySelector<HTMLElement>(".docked-room-panes")?.dataset["only"];
+const isTabbed = () => document.querySelector(".agent-tabs") !== null;
+const moves = () =>
+  [...document.querySelectorAll(".dock button")].filter((b) => b.textContent.startsWith("Move"))
+    .length;
+
+describe("AgentRoom in a short window", () => {
+  it("sets the dock beside with no other place to move to, and back where it was after", async () => {
+    const resize = tallRoom([shell(1)]);
+    const seen = [];
+    for (const height of [800, 300, 800]) {
+      await resize(700, height);
+      seen.push([layout()[0], moves()]);
+    }
+    expect(seen).toEqual([
+      ["bottom", 1],
+      ["right", 0],
+      ["bottom", 1],
+    ]);
+  });
+
+  it("makes tabs with the agent's picked, and shows the dock's shell again after", async () => {
+    const resize = tallRoom([shell(1), shell(2)]);
+    await pick(1);
+    const seen = [picked()];
+    await resize(500, 300);
+    seen.push(picked());
+    await resize(500, 800);
+    seen.push(picked());
+    expect([seen, isTabbed()]).toEqual([["shell 2", "lark-3", "shell 2"], false]);
+  });
+
+  it("picks the tab of the shell that was typed in", async () => {
+    const resize = tallRoom([shell(1), shell(2)]);
+    await pick(1);
+    terminalIn(".dock").focus();
+    await resize(500, 300);
+    expect([isTabbed(), picked()]).toEqual([true, "shell 2"]);
+  });
+
+  it("shows only the terminal typed in while the soft keyboard is up, and then both", async () => {
+    const resize = tallRoom([shell(1)]);
+    terminalIn(".dock").focus();
+    document.documentElement.setAttribute("data-keyboard", "");
+    await resize(500, 300);
+    const seen = [only()];
+    document.documentElement.removeAttribute("data-keyboard");
+    await resize(500, 800);
+    seen.push(only());
+    expect(seen).toEqual(["shell", undefined]);
+  });
+
+  it("picks the tab of the shell typed in as the window becomes compact", () => {
+    const { resizeWindow } = room([shell(1), shell(2)]);
+    terminalIn(".dock").focus();
+    resizeWindow("compact");
+    expect(picked()).toBe("shell 1");
+  });
+
+  it("picks the agent's tab as the window becomes compact, and the dock's shell again after", async () => {
+    const { resizeWindow } = room([shell(1), shell(2)]);
+    await pick(1);
+    terminalIn(".docked-room-main").focus();
+    resizeWindow("compact");
+    const seen = [picked()];
+    resizeWindow("large");
+    expect([...seen, picked()]).toEqual(["lark-3", "shell 2"]);
+  });
+
+  it("keeps the shell picked as the window becomes compact with nothing typed in", async () => {
+    const { resizeWindow } = room([shell(1), shell(2)]);
+    await pick(0);
+    resizeWindow("compact");
+    expect(picked()).toBe("shell 1");
+  });
+
+  it("picks nothing for a room opened after another of its agent's was left", async () => {
+    room([shell(1)]);
+    terminalIn(".dock").focus();
+    await act(async () => unmount());
+    room([shell(1)], { size: "compact" });
+    expect(picked()).toBe("lark-3");
+  });
+
+  it("fits the room again as a tablet's keyboard is taken off, which adds the key bar", async () => {
+    const resize = tallRoom([shell(1)]);
+    await resize(700, 400);
+    const seen = [layout()[0]];
+    await act(async () => {
+      const element = document.querySelector<HTMLElement>(".agent-room");
+      element?.style.setProperty("--agent-least", "300px");
+      element?.setAttribute("data-key-bar", "true");
+    });
+    expect([...seen, layout()[0]]).toEqual(["bottom", "right"]);
+  });
+
+  it("keeps the shell picked in a compact window that changes size", async () => {
+    const { laidOut, resize } = sized(500, 800);
+    room([shell(1)], { size: "compact" });
+    laidOut();
+    await pick(1);
+    await resize(800, 100);
+    expect(picked()).toBe("shell 1");
   });
 });
 

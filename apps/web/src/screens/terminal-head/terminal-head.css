@@ -1,11 +1,15 @@
 /* The mockup's terminal head: 48px, in the terminal's colours. */
+:root {
+  --terminal-head-height: 48px;
+}
+
 [data-terminal] .terminal-head {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-10);
   box-sizing: border-box;
-  block-size: 48px;
+  block-size: var(--terminal-head-height);
   padding-inline: 14px var(--space-10);
   border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);

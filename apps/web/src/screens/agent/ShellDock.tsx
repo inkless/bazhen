@@ -36,7 +36,8 @@ export type ShellDockProps = AgentShellsProps & {
    */
   onClose: (shell: DockedShell, confirmed: string | null) => Promise<string | null>;
   position: DockPosition;
-  onMove: () => void;
+  /** Moves it to its other place; absent where it fits in no other. */
+  onMove: (() => void) | undefined;
   expanded: boolean;
   onExpand: () => void;
   onHide: () => void;
@@ -218,11 +219,13 @@ export function ShellDock({
                 <span className="dock-unlisted">{`${unlisted} more not shown`}</span>
               )}
               <span className="dock-gap" />
-              <span className="dock-move">
-                <Button size="sm" onPress={onMove}>
-                  {position === "right" ? "Move to bottom" : "Move right"}
-                </Button>
-              </span>
+              {onMove !== undefined && (
+                <span className="dock-move">
+                  <Button size="sm" onPress={onMove}>
+                    {position === "right" ? "Move to bottom" : "Move right"}
+                  </Button>
+                </span>
+              )}
               <Button size="sm" onPress={onExpand}>
                 {expanded ? "Restore" : "Expand"}
               </Button>

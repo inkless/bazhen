@@ -1,4 +1,4 @@
-import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { appPage, expect, screen, terminalGrid, test, twoFrames, uniqueName } from "./page.ts";
 import { routeViews } from "./needs.ts";
@@ -163,6 +163,181 @@ test("an agent's terminal and the shell docked with it are each wholly in view i
     .evaluateAll((panes) => panes.map((pane) => pane.scrollHeight - pane.clientHeight));
   expect(await scrolls).toEqual([0, 0]);
   expect(await overflow(page)).toEqual({ down: 0, across: 0 });
+});
+
+/** Opens an agent's page with a shell docked with it and the dock shown, whatever the window. */
+async function docked(browser: Browser, options: BrowserContextOptions) {
+  const page = await newPage(browser, options);
+  await softKeyboard(page);
+  await page.addInitScript(`localStorage.setItem("bazhen.shells-dock", '{"hidden":false}')`);
+  const agentId = await startAgent(page, uniqueName("docked"));
+  const shellId = await openShell(page, { linkedAgentId: agentId });
+  await page.goto(appPage(`/agents/${agentId}`));
+  await expect(well(page).first()).toBeVisible();
+  const main = page.locator(".docked-room-main");
+  const dock = page.getByRole("complementary", { name: "Shells for this agent" });
+  /** Types into the terminal in `pane`, so that its grid is the room it has here. */
+  const drive = async (pane: Locator) => {
+    await pane.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type("x");
+    await expect(pane.locator(".terminal-size")).toContainText("this window");
+  };
+  return { page, shellId, main, dock, drive };
+}
+
+/**
+ * What of the terminals drawn isn't wholly in view: each part of one that its pane or the window
+ * cuts off, each well under the least height, 6rem, and each pane that scrolls.
+ */
+const outOfView = (page: Page) =>
+  page.evaluate<string[]>(`(() => {
+    const drawn = (e) => e.getBoundingClientRect().height > 1;
+    const all = (selector) => [...document.querySelectorAll(selector)].filter(drawn);
+    const cut = all(".terminal > *, .terminal .xterm-screen").filter((part) => {
+      const box = part.getBoundingClientRect();
+      const pane = part.closest(".docked-room-main, .dock, .agent-tabs").getBoundingClientRect();
+      return box.top < pane.top - 0.5 || box.bottom > pane.bottom + 0.5 ||
+        box.left < pane.left - 0.5 || box.right > pane.right + 0.5 ||
+        box.bottom > visualViewport.height + 0.5 || box.right > innerWidth + 0.5;
+    });
+    const low = all(".terminal-well").filter((well) => well.offsetHeight < 96);
+    const scrolls = all(".docked-room-panes, .docked-room-main, .dock")
+      .filter((pane) => pane.scrollHeight > pane.clientHeight);
+    const named = (what, list) => list.map((e) => what + " " + e.className);
+    return [...named("cut", cut), ...named("low", low), ...named("scrolls", scrolls)];
+  })()`);
+
+/** Whether the dock sits wholly to the right of the agent's terminal. */
+async function beside(main: Locator, dock: Locator): Promise<boolean> {
+  const [left, right] = await Promise.all([main.boundingBox(), dock.boundingBox()]);
+  return left !== null && right !== null && right.x >= left.x + left.width - 0.5;
+}
+
+for (const [device, options] of [
+  ["a wide desktop", { viewport: { width: 1900, height: 900 } }],
+  ["a desktop", { viewport: { width: 1280, height: 900 } }],
+  ["a tablet", phone(1180, 900)],
+  ["a narrow tablet", phone(640, 900)],
+] as const) {
+  test(`the least heights a room is fitted by are those drawn on ${device}, with larger text too`, async ({
+    browser,
+  }) => {
+    const { page } = await docked(browser, options);
+    await expect(well(page)).toHaveCount(2);
+    for (const px of [16, 24]) {
+      const [read, drawn] = await page.evaluate<[number[], number[]]>(`(() => {
+        document.documentElement.style.fontSize = "${px}px";
+        const room = document.querySelector(".agent-room");
+        const style = getComputedStyle(room);
+        const dock = room.clientWidth < 600 ? "--narrow-dock-least" : "--dock-least";
+        const least = (pane) => {
+          const all = room.querySelector(pane);
+          return all.offsetHeight - all.querySelector(".terminal-well").offsetHeight + 6 * ${px};
+        };
+        return [
+          ["--agent-least", dock].map((name) => parseFloat(style.getPropertyValue(name))),
+          [".docked-room-main", ".dock"].map(least),
+        ];
+      })()`);
+      expect(read, `${px}px text`).toEqual(drawn);
+    }
+    await page.context().close();
+  });
+}
+
+test("a dock with no height under its agent's terminal sits beside it, and offers no other place", async ({
+  browser,
+}) => {
+  const { page, main, dock, drive } = await docked(browser, phone(1024, 520));
+  await drive(main);
+  await drive(dock);
+  await expect
+    .poll(async () => [await outOfView(page), await beside(main, dock)])
+    .toEqual([[], true]);
+  await expect(dock.getByRole("button", { name: "Hide" })).toBeVisible();
+  await expect(dock.getByRole("button", { name: /^Move/ })).toHaveCount(0);
+  // Its own place is under the terminal still, for a window with the height.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect
+    .poll(async () => [await outOfView(page), await beside(main, dock)])
+    .toEqual([[], false]);
+  await page.context().close();
+});
+
+test("an agent and its shells are tabs in a window with no room for two terminals", async ({
+  browser,
+}) => {
+  const { page, shellId, dock } = await docked(browser, phone(640, 520));
+  const tabs = page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  for (const n of [0, 1]) {
+    await tabs.nth(n).tap();
+    await expect(well(page)).toHaveCount(1);
+    await input(page).focus();
+    await page.keyboard.type("x");
+    await expect(size(page)).toContainText("this window");
+    await expect.poll(() => outOfView(page)).toEqual([]);
+  }
+  expect(await screen(page, shellId)).toContain("x");
+
+  // Typed in as the window changes, to a compact one too, the shell goes on taking what is typed.
+  for (const [short, typed] of [
+    [{ width: 640, height: 520 }, "yz"],
+    [{ width: 590, height: 900 }, "vw"],
+  ] as const) {
+    await page.setViewportSize({ width: 640, height: 900 });
+    await expect(dock.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+    await expect.poll(() => outOfView(page)).toEqual([]);
+    await page.setViewportSize(short);
+    await expect(tabs).toHaveCount(2);
+    await expect(well(page)).toHaveCount(1);
+    await expect(input(page)).toBeFocused();
+    await page.keyboard.type(typed);
+    await expect.poll(() => screen(page, shellId)).toContain(typed);
+  }
+  await page.context().close();
+});
+
+test("the soft keyboard sends a tablet's dock beside its agent's terminal, and back under it", async ({
+  browser,
+}) => {
+  const { page, main, dock, drive } = await docked(browser, phone(1180, 820));
+  await drive(main);
+  await drive(dock);
+  expect(await beside(main, dock)).toBe(false);
+  await page.evaluate("bazhenKeyboard(400)");
+  await expect
+    .poll(async () => [await outOfView(page), await beside(main, dock)])
+    .toEqual([[], true]);
+  await expect(dock.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+  await page.evaluate("document.activeElement.blur()");
+  await page.evaluate("bazhenKeyboard(0)");
+  await expect
+    .poll(async () => [await outOfView(page), await beside(main, dock)])
+    .toEqual([[], false]);
+  await page.context().close();
+});
+
+test("the soft keyboard leaves a narrow tablet the terminal typed in, and the other comes back", async ({
+  browser,
+}) => {
+  const { page, main, dock, drive } = await docked(browser, phone(640, 900));
+  await drive(main);
+  for (const [typed, other] of [
+    [dock, main],
+    [main, dock],
+  ] as const) {
+    await drive(typed);
+    await page.evaluate("bazhenKeyboard(420)");
+    await expect(other).toBeHidden();
+    await expect.poll(() => outOfView(page)).toEqual([]);
+    await expect(typed.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
+    await page.evaluate("document.activeElement.blur()");
+    await page.evaluate("bazhenKeyboard(0)");
+    await expect(other).toBeVisible();
+    await expect.poll(() => outOfView(page)).toEqual([]);
+  }
+  await page.context().close();
 });
 
 /** Each element showing `text` that ends past the window's right edge, which clips it unseen. */

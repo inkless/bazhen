@@ -1,6 +1,8 @@
 import { type SizeClass, sizeClass } from "@bazhen/web-ui/viewport.ts";
 import { useSyncExternalStore } from "react";
 
+export { SIZE_CLASS_FROM } from "@bazhen/web-ui/viewport.ts";
+
 /** Calls `listener` whenever the window is resized, as when a phone turns. */
 function subscribe(listener: () => void): () => void {
   window.addEventListener("resize", listener);

@@ -1,3 +1,18 @@
+/* The heights of a terminal's parts, which `dock.css` adds up to say what two of them need. */
+:root {
+  --terminal-well-least: 6rem;
+  --terminal-status-height: calc(30px + var(--stroke-hairline));
+  --key-bar-inset: env(safe-area-inset-bottom, 0px);
+  --key-bar-height: calc(
+    var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline) + var(--key-bar-inset)
+  );
+}
+
+/* The keyboard covers the home indicator. */
+:root[data-keyboard] {
+  --key-bar-inset: 0px;
+}
+
 .terminal {
   display: flex;
   flex: 1;
@@ -11,7 +26,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 6rem;
+  min-height: var(--terminal-well-least);
   overflow: hidden;
 }
 
@@ -121,7 +136,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  height: 30px;
+  box-sizing: border-box;
+  height: var(--terminal-status-height);
   padding: 0 var(--space-14);
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
@@ -177,14 +193,11 @@
 
 [data-terminal] .key-bar {
   flex: none;
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+  min-height: var(--key-bar-height);
+  padding: 0 env(safe-area-inset-right) var(--key-bar-inset) env(safe-area-inset-left);
   border-top: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
-}
-
-/* The keyboard covers the home indicator. */
-:root[data-keyboard] .key-bar {
-  padding-bottom: 0;
 }
 
 .key-bar .toolbar {
