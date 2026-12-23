@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { Button } from "./Button.tsx";
 import { Dialog } from "./Dialog.tsx";
 
@@ -18,7 +18,11 @@ export function ConfirmDialog({
   isDisabled,
   destructive = false,
 }: {
-  trigger: string;
+  /**
+   * The button's label, or a `Button` of its own, as one that is `primary` or can be busy. Its own
+   * `isDisabled` then says whether it opens.
+   */
+  trigger: string | ReactElement;
   title: string;
   /** What the confirm does, in words, or a body of its own, as a list of what it takes with it. */
   message: ReactNode;
@@ -36,7 +40,9 @@ export function ConfirmDialog({
     <Dialog
       role="alertdialog"
       title={title}
-      trigger={<Button isDisabled={isDisabled}>{trigger}</Button>}
+      trigger={
+        typeof trigger === "string" ? <Button isDisabled={isDisabled}>{trigger}</Button> : trigger
+      }
       onOpenChange={(open) => {
         if (!open) return;
         setConfirmed(false);

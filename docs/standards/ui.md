@@ -309,6 +309,9 @@ segmented control's choice is a raised thumb on a `surface.rail` track instead.
   screen's own command should still refuse a second send while the first is in flight.
   `destructive` draws the confirm as `danger`, for an action that ends or discards something:
   closing, removing or cancelling, not one that starts it again.
+  `trigger` is its button's label, or a `Button` where that one is `primary` or can be busy. Such a
+  `Button` has an `isDisabled` of its own, which says whether it opens; the dialog's is then only
+  for the confirm.
 - `Sheet` for a panel that slides in from an edge (`start`, `end` or `bottom`) over the page, such
   as Details on a phone: a modal dialog named by its heading, with a secondary "Close" `Button`.
   Under reduced motion it is at its edge as it opens, with no slide.

@@ -66,7 +66,15 @@ export function taskLists(over: Partial<TaskLists> = {}): TaskLists {
 export function readTask(
   over: Partial<Omit<ReadTask, "card">> & { card?: Partial<ReadTask["card"]> } = {},
 ): ReadTask {
-  const { card, holders = [], past = [], subtasks = [], notes = [], ...counts } = over;
+  const {
+    card,
+    holders = [],
+    past = [],
+    subtasks = [],
+    notes = [],
+    openBelow = [],
+    ...counts
+  } = over;
   return {
     card: {
       id: wireId("task", 1),
@@ -89,6 +97,8 @@ export function readTask(
     holderCount: holders.length,
     pastCount: past.length,
     subtaskCount: subtasks.length,
+    openBelow,
+    openBelowCount: openBelow.length,
     noteCount: notes.length,
     ...counts,
   };
@@ -128,15 +138,15 @@ export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow
 
 /** The body of the task's view. */
 export function taskBody(task: ReadTask): ViewBody {
-  const { card, holders, past, subtasks, notes, ...counts } = task;
+  const { card, holders, past, subtasks, openBelow, notes, ...counts } = task;
   return {
-    fields: { ...counts, openBelowCount: 0 },
+    fields: counts,
     lists: {
       task: [card],
       holders: [...holders],
       past: [...past],
       subtasks: [...subtasks],
-      openBelow: [],
+      openBelow: [...openBelow],
       notes: [...notes],
     },
   };

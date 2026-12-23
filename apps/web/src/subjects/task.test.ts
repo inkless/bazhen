@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
-import { type TaskInFull, useTask } from "./task.ts";
+import { type TaskActions, type TaskInFull, useTask, useTaskActions } from "./task.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -71,9 +71,9 @@ const note = (n: number, over: object = {}) => ({
   ...over,
 });
 
-const COUNTS = { holderCount: 1, pastCount: 30, subtaskCount: 1, noteCount: 2 };
+const COUNTS = { holderCount: 1, pastCount: 30, subtaskCount: 1, openBelowCount: 1, noteCount: 2 };
 const BODY = {
-  fields: { ...COUNTS, openBelowCount: 1 },
+  fields: COUNTS,
   lists: {
     task: [CARD],
     holders: [holder(1)],
@@ -88,7 +88,7 @@ describe("useTask", () => {
   it("holds the task, who is and was on it, its subtasks and notes, and how many of each", () => {
     const { fake, task } = mount();
     act(() => fake.view(1, BODY));
-    const { task: _, openBelow: __, ...lists } = BODY.lists;
+    const { task: _, ...lists } = BODY.lists;
     expect([fake.opened(1).view, fake.opened(1).args, task()]).toEqual([
       "work.task",
       { id: ID },
@@ -106,7 +106,7 @@ describe("useTask", () => {
           holders: [holder(1, { role: 4 }), holder(3)],
           past: [past(2, { endReason: "bored" }), past(4)],
           subtasks: [subtask(2, { state: "paused" }), subtask(3)],
-          openBelow: [],
+          openBelow: [{ id: wireId("task", 2) }, { id: wireId("task", 3), title: "Task 3" }],
           notes: [note(2, { at: "today" }), note(1)],
         },
       }),
@@ -116,10 +116,12 @@ describe("useTask", () => {
       holders: [holder(3)],
       past: [past(4)],
       subtasks: [subtask(3)],
+      openBelow: [{ id: wireId("task", 3), title: "Task 3" }],
       notes: [note(1)],
       holderCount: null,
       pastCount: null,
       subtaskCount: null,
+      openBelowCount: null,
       noteCount: null,
     });
   });
@@ -136,5 +138,52 @@ describe("useTask", () => {
         ?.notes.slice(1)
         .map((row, i) => row === before?.[i]),
     ).toEqual([true, true]);
+  });
+});
+
+describe("useTaskActions", () => {
+  /** What the daemon answers each path. */
+  const ANSWERS = new Map<string, object>([
+    ["/v1/tasks", { assignmentId: null, eventIds: [], taskId: wireId("task", 4) }],
+    [`/v1/tasks/${ID}/assign`, { assignmentId: wireId("asgn", 1), eventIds: [] }],
+  ]);
+
+  const answer = (path: string) => ANSWERS.get(path) ?? { eventIds: [] };
+
+  it("posts each action to the task's own path under the key given, and gives a new task's id", async () => {
+    const fake = fakeSubjects(answer);
+    const seen: TaskActions[] = [];
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    const Probe = () => {
+      seen.push(useTaskActions());
+      return null;
+    };
+    act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
+    const actions = seen[0];
+    const asked = { title: "Sync", brief: "One." };
+    const to = { agentId: wireId("agent", 1), role: "worker" };
+    expect(await actions?.create(asked, "a")).toBe(wireId("task", 4));
+    await actions?.assign(ID, to, "b");
+    await actions?.unassign(ID, wireId("asgn", 1), "c");
+    await actions?.finish(ID, "done", false, "d");
+    await actions?.finish(ID, "cancelled", true, "e");
+    expect(fake.sent).toEqual([
+      { type: "act", path: "/v1/tasks", body: asked, key: "a" },
+      { type: "act", path: `/v1/tasks/${ID}/assign`, body: to, key: "b" },
+      {
+        type: "act",
+        path: `/v1/tasks/${ID}/unassign`,
+        body: { assignmentId: wireId("asgn", 1) },
+        key: "c",
+      },
+      { type: "act", path: `/v1/tasks/${ID}/finish`, body: { outcome: "done" }, key: "d" },
+      {
+        type: "act",
+        path: `/v1/tasks/${ID}/finish`,
+        body: { outcome: "cancelled", cascade: true },
+        key: "e",
+      },
+    ]);
   });
 });
