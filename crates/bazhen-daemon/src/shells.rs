@@ -843,6 +843,7 @@ impl Shells {
             opening.theme,
             opening.restart_of.clone(),
         );
+        let (cols, rows) = (opening.cols, opening.rows);
         let reporting = self
             .deps
             .integration
@@ -878,6 +879,7 @@ impl Shells {
                 if let Some(hash) = &hash {
                     w.note_shell_token(terminal.as_str(), hash)?;
                 }
+                w.note_terminal_size(terminal.as_str(), cols, rows)?;
                 let response = ShellCommandResponse {
                     terminal_id: terminal,
                     event_ids: vec![id],
@@ -1310,12 +1312,18 @@ impl Shells {
             Some(agent) => self.still_linkable(agent).await?,
             None => None,
         };
+        let sized = found.id.clone();
+        let (cols, rows) = self
+            .deps
+            .store
+            .run(move |store| store.reads().terminal_size(sized.as_str()))
+            .await??;
         let opening = Opening {
             cwd: self.restart_cwd(&found)?,
             linked_agent_id,
             theme: req.theme.or(found.theme),
-            cols: None,
-            rows: None,
+            cols,
+            rows,
             restart_of: Some(found.id.clone()),
             opened_by,
             retype,
@@ -3274,6 +3282,40 @@ pub(crate) mod tests {
                 )
             );
             assert_eq!(h.listed().len(), 1);
+        });
+    }
+
+    #[test]
+    fn restarts_at_the_size_it_last_had_and_so_does_a_replacement_no_view_opened() {
+        let h = setup(100);
+        runtime().block_on(async {
+            let lost = h.lost(TuiTheme::Light).await;
+            let sized = lost.clone();
+            h.shells
+                .write(move |w| Ok(w.note_terminal_size(&sized, Some(80), Some(24))?))
+                .await
+                .unwrap();
+            let first = h
+                .shells
+                .restart(&lost, &restarting("r-1"), None)
+                .await
+                .unwrap()
+                .terminal_id;
+            let first_size = h.fake.created_at(first.as_str());
+            h.shells
+                .record(&first, Actor::System, TerminalChange::Lost)
+                .await
+                .unwrap();
+            let second = h
+                .shells
+                .restart(first.as_str(), &restarting("r-2"), None)
+                .await
+                .unwrap()
+                .terminal_id;
+            assert_eq!(
+                [first_size, h.fake.created_at(second.as_str())],
+                [Some((Some(80), Some(24))); 2]
+            );
         });
     }
 

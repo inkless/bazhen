@@ -461,6 +461,8 @@ struct Recording {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
+    cols: Option<u16>,
+    rows: Option<u16>,
     /// The agent launching it, to delegate to it; none for the human's launch.
     launched_by: Option<AgentId>,
     /// What a layer labels it with.
@@ -619,6 +621,18 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })
+    }
+
+    /// Writes `agent`'s prompt to its file, for its harness to read: the file's path.
+    fn file_prompt(&self, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
+        let file = self
+            .deps
+            .prompts
+            .write(agent, &prompt.text)
+            .map_err(|err| {
+                AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
+            })?;
+        Ok(file.to_string_lossy().into_owned())
     }
 
     /// The turns its commands take, which the shells share.
@@ -911,15 +925,7 @@ impl Agents {
             (None, Some(LaunchInstructions::None)) => Composed::given(""),
             (None, None) => Composed::given(&self.told(None).await?),
         };
-        let prompt_file = self
-            .deps
-            .prompts
-            .write(&agent, &prompt.text)
-            .map_err(|err| {
-                AgentError::Internal(format!("agent {agent}'s prompt can't be written: {err}"))
-            })?
-            .to_string_lossy()
-            .into_owned();
+        let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
         let recording = Recording {
@@ -933,6 +939,8 @@ impl Agents {
             compact_window_tokens: req.compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
+            cols: req.cols,
+            rows: req.rows,
             launched_by: by.cloned(),
             labels: given.map_or_else(BTreeMap::new, |given| given.labels),
         };
@@ -1297,6 +1305,7 @@ fn record(
             permission_mode: launch.permission_mode,
         }),
     })?;
+    w.note_terminal_size(launch.terminal.as_str(), launch.cols, launch.rows)?;
     let response = LaunchAgentResponse {
         agent_id: launch.agent,
         terminal_id: Some(launch.terminal),
