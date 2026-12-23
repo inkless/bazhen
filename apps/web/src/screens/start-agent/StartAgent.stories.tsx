@@ -39,8 +39,22 @@ const ROLES = {
   notices: [],
 };
 
-const answer = (path: string) =>
-  path === "/v1/roles" ? ROLES : Promise.reject(new Error("no daemon"));
+const PAST = {
+  sessions: [
+    {
+      id: "0190a000-0000-7000-8000-000000000001",
+      title: "Move the parser's fuzz targets into a crate of their own",
+      updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      heldBy: null,
+    },
+  ],
+};
+
+function answer(path: string) {
+  if (path === "/v1/roles") return ROLES;
+  if (path.startsWith("/v1/harnesses/")) return PAST;
+  return Promise.reject(new Error("no daemon"));
+}
 
 const folder = (path: string) => ({
   id: `dir_${path}`,
@@ -89,20 +103,18 @@ const Opened = ({ serve }: Pick<FakeAppProps, "serve">) => (
 /** As it opens: Start waits for a directory. */
 export const Empty = () => <Opened />;
 
-/** With folders used lately, which it offers under Directory. */
-export const Recent = () => (
-  <Opened
-    serve={({ view }) => {
-      if (view === "recent_folders") return { body: FOLDERS };
-      return view === "agents" ? { body: projectsBody([["lark", [1]]]) } : undefined;
-    }}
-  />
-);
+const serveFolders: NonNullable<FakeAppProps["serve"]> = ({ view }) => {
+  if (view === "recent_folders") return { body: FOLDERS };
+  return view === "agents" ? { body: projectsBody([["lark", [1]]]) } : undefined;
+};
 
-/** With More unfolded. */
+/** With folders used lately, which it offers under Directory. */
+export const Recent = () => <Opened serve={serveFolders} />;
+
+/** With More unfolded, over a folder that has a past conversation. */
 export const More = () => (
-  <Pressed selectors=".start-agent-more > button">
-    <Opened />
+  <Pressed selectors=".start-agent-recent button, .start-agent-more > button">
+    <Opened serve={serveFolders} />
   </Pressed>
 );
 

@@ -264,7 +264,9 @@ const summary = () => document.querySelector(".start-agent-summary")?.textConten
 const notice = () => document.querySelector(".start-agent-wait")?.textContent;
 
 /** The permissions More offers; none while it is folded. */
-const modeLabels = () => [...document.querySelectorAll<HTMLElement>(".start-agent-more label")];
+const modeLabels = () => [
+  ...document.querySelectorAll<HTMLElement>('[aria-label="Permissions"] label'),
+];
 const modes = () => modeLabels().map((label) => label.textContent);
 const pickMode = (name: string) =>
   act(() =>
@@ -272,6 +274,21 @@ const pickMode = (name: string) =>
       .find((label) => label.textContent === name)
       ?.click(),
   );
+/** Lets what was typed settle, and what it asks for come. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(300));
+/** Picks `name` for the conversation, as More offers it. */
+const pickConversation = (name: string) =>
+  act(() =>
+    [...document.querySelectorAll<HTMLElement>('[aria-label="Conversation"] label')]
+      .find((label) => label.textContent === name)
+      ?.click(),
+  );
+const PAST = {
+  id: "0190a000-0000-7000-8000-000000000001",
+  title: "Fix the parser",
+  updatedAt: "2026-12-20T10:00:00.000Z",
+  heldBy: null,
+};
 const pickHarness = (id: string) =>
   act(() =>
     document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
@@ -718,6 +735,53 @@ describe("StartAgent", () => {
     expect([folded, launches().map((l) => l.body)]).toEqual([
       [],
       [expect.objectContaining({ permissionMode: "acceptEdits" })],
+    ]);
+  });
+
+  it("goes on from the folder's last conversation when it is picked", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { launches } = open(
+      () => STARTED,
+      () => ({ sessions: [PAST] }),
+    );
+    type("Directory", "~/src/lark");
+    act(() => button("More")?.click());
+    await settle();
+    pickConversation("Continue the last one");
+    const said = summary();
+    act(() => button("Start")?.click());
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      expect.stringContaining("past conversation"),
+      [expect.objectContaining({ cwd: "~/src/lark", session: PAST.id })],
+    ]);
+  });
+
+  it("goes on from a conversation only in its own folder and harness", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    open(
+      () => STARTED,
+      () => ({ sessions: [PAST] }),
+    );
+    type("Directory", "~/src/lark");
+    act(() => button("More")?.click());
+    await settle();
+    pickConversation("Continue the last one");
+    const seen = [summary()];
+    type("Directory", "~/src/wren");
+    seen.push(summary());
+    await settle();
+    pickConversation("Continue the last one");
+    seen.push(summary());
+    pickHarness("codex");
+    seen.push(summary());
+    pickHarness("claude-code");
+    seen.push(summary());
+    expect(seen.map((line) => line?.includes("past conversation"))).toEqual([
+      true,
+      false,
+      true,
+      false,
+      true,
     ]);
   });
 

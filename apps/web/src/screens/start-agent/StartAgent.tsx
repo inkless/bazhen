@@ -20,6 +20,7 @@ import {
   useLaunchActions,
   useRoles,
 } from "../../subjects/launch.ts";
+import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { harnessName } from "../agent/agent.ts";
@@ -351,6 +352,8 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
+  /** The conversation picked to go on from, and what lists it. */
+  const [picked, setPicked] = useState<{ of: string; conversation: Conversation } | null>(null);
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const { start, pending, refused, forgetRefusal } = useStart(onStarted);
@@ -366,10 +369,11 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
   const canStart = cwd !== "" && project.status === "ready" && role !== null;
-  const defaultName = useDefaultName(
-    isOpen && project.status === "ready" ? cwd : "",
-    project.project,
-  );
+  const folder = isOpen && project.status === "ready" ? cwd : "";
+  const defaultName = useDefaultName(folder, project.project);
+  /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
+  const lister = `${harness} ${cwd}`;
+  const continued = picked?.of === lister ? picked.conversation : null;
   const id = useId();
   const refusalFor = (about: About) =>
     refused !== null && refused.about === about ? refused.why : null;
@@ -390,6 +394,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
       ...(project.project === undefined ? {} : { project: project.project }),
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
       ...(mode === null ? {} : { permissionMode: mode }),
+      ...(continued === null ? {} : { session: continued.id }),
     };
     if (name.trim() === "") {
       start(asked);
@@ -405,6 +410,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     harnessName(harness),
     role?.title,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
+    continued === null ? null : "past conversation",
     cwd || "no directory yet",
   ];
   return (
@@ -527,7 +533,17 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           />
         </label>
         <Problem id={`${id}-name`} why={nameWrong} />
-        <MoreField harness={harness} mode={mode} isDisabled={pending} onMode={setPickedMode} />
+        <MoreField
+          harness={harness}
+          mode={mode}
+          cwd={folder}
+          continued={continued}
+          isDisabled={pending}
+          onMode={setPickedMode}
+          onContinue={(conversation) =>
+            setPicked(conversation === null ? null : { of: lister, conversation })
+          }
+        />
         <Problem id={`${id}-start`} why={refusalFor(null)} />
       </form>
     </Dialog>

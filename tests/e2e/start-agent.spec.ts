@@ -1,8 +1,8 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { workDir } from "./env.ts";
-import { appPage, expect, post, screen, test, uniqueName } from "./page.ts";
+import { appPage, daemonHome, expect, post, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
 // The web app's dialog that starts an agent, end to end: the page, the daemon and a holder.
@@ -118,6 +118,43 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   );
 });
 
+/** Leaves a conversation of Claude Code's in `folder`, as it keeps them, titled `title`. */
+function leaveConversation(folder: string, title: string): string {
+  const id = crypto.randomUUID();
+  const kept = join(daemonHome(), "claude", "projects", folder.replaceAll(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(kept, { recursive: true });
+  const lines = [
+    { type: "user", sessionId: id, cwd: folder, message: { role: "user", content: "Hello" } },
+    { type: "custom-title", customTitle: title, sessionId: id },
+  ];
+  writeFileSync(join(kept, `${id}.jsonl`), lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
+  return id;
+}
+
+test("an agent goes on from its folder's last conversation, which the dialog names", async ({
+  page,
+}) => {
+  const folder = join(workDir(), uniqueName("lark"));
+  mkdirSync(folder);
+  const session = leaveConversation(folder, "Fix the parser");
+  const { agentId } = await launchProbe(page);
+  await page.goto(appPage(`/agents/${agentId}`));
+  await page.getByRole("button", { name: "Start an agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  await dialog.getByRole("textbox", { name: "Directory" }).fill(folder);
+  await dialog.getByRole("button", { name: /^More/ }).click();
+  await expect(dialog.getByText(/^The last one: Fix the parser, /)).toBeVisible();
+  await dialog.getByText("Continue the last one").click();
+
+  const asked = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/v1/agents"),
+  );
+  await dialog.getByRole("button", { name: "Start", exact: true }).click();
+  expect((await asked).postDataJSON()).toEqual(expect.objectContaining({ cwd: folder, session }));
+  await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).not.toHaveURL(new RegExp(agentId));
+});
+
 test("Name and the chosen role show as the start dialog opens, on a laptop and a phone", async ({
   page,
 }) => {
@@ -152,7 +189,7 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   await dialog.getByRole("button", { name: /^More/ }).click();
   const permissions = dialog.getByRole("radiogroup", { name: "Permissions" });
   await expect(permissions).toBeInViewport({ ratio: 1 });
-  await dialog.getByRole("button", { name: "Fewer options" }).click();
+  await dialog.getByRole("button", { name: /^Fewer options/ }).click();
   await expect(permissions).toHaveCount(0);
 
   // The project list takes more than the role list can give, so the body scrolls, to More and the
