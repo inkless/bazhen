@@ -4,7 +4,14 @@ import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "./async.ts";
-import { StoresContext, useView, useViewBody, useViewField, useViewOrder } from "./hooks.ts";
+import {
+  StoresContext,
+  useKeptView,
+  useView,
+  useViewBody,
+  useViewField,
+  useViewOrder,
+} from "./hooks.ts";
 import { type Serve, fakeStores } from "./stores.fixture.ts";
 import { viewRef } from "./views.ts";
 
@@ -66,6 +73,12 @@ function Lists({ seen, tick }: { seen: Async<number>[]; tick: number }) {
   return tick;
 }
 
+function Kept({ seen }: { seen: string[] }) {
+  useKeptView(REF);
+  seen.push(useViewBody(REF).status);
+  return null;
+}
+
 describe("the store's hooks", () => {
   it("hear what a fake client serves each view it opens, after the open", async () => {
     const { render } = mount(serveNeedsYouAlone);
@@ -125,6 +138,26 @@ describe("the store's hooks", () => {
     render(createElement(Inline, { seen, tick: 1 }));
     render(createElement(Inline, { seen, tick: 2 }));
     expect([fake.sent.map((s) => s.type), seen.slice(-2)]).toEqual([["open"], ["ready", "ready"]]);
+  });
+
+  it("keep a view for a reader drawn in another's place", async () => {
+    const { fake, render } = mount();
+    const seen: string[] = [];
+    render(createElement(Kept, { key: "first", seen: [] }));
+    act(() => fake.view(1, BODY));
+    await act(async () => render(createElement(Kept, { key: "second", seen })));
+    expect([seen, fake.sent.map((s) => s.type)]).toEqual([["ready"], ["open"]]);
+  });
+
+  it("close a kept view once the task its last reader left in ends", async () => {
+    const { fake, render } = mount();
+    render(createElement(Kept, { seen: [] }));
+    act(() => fake.view(1, BODY));
+    const sent = () => fake.sent.map((s) => s.type);
+    render(null);
+    const before = sent();
+    await Promise.resolve();
+    expect([before, sent()]).toEqual([["open"], ["open", "close"]]);
   });
 
   it("throw when used outside a StoresContext", () => {

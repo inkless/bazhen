@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { Fragment, type ReactNode, StrictMode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
@@ -14,6 +14,7 @@ afterEach(() => {
 });
 
 const ID = wireId("agent", 1);
+const OTHER = wireId("agent", 2);
 
 const CARD = {
   id: ID,
@@ -76,12 +77,61 @@ function mount<T>(use: () => T) {
   return { fake, seen };
 }
 
+function Agent({ id }: { id: string }) {
+  useAgent(id);
+  return null;
+}
+
+/** A page under a fake client, and what draws in it, inside `Root`: StrictMode only acts there. */
+function mounted(Root: typeof StrictMode = Fragment) {
+  const fake = fakeSubjects();
+  const root = createRoot(document.createElement("div"));
+  roots.push(root);
+  const render = (node: ReactNode) =>
+    act(async () =>
+      root.render(createElement(Root, null, createElement(fake.Provide, null, node))),
+    );
+  return { fake, render };
+}
+
 const detailOf = (seen: Async<AgentDetail>[]) => {
   const last = seen.at(-1);
   return last === undefined || last.status === "loading" ? undefined : last.data;
 };
 
+/** What the page asks of the daemon's views: each one opened, by its agent, and each closed. */
+const viewsAsked = ({ sent }: ReturnType<typeof fakeSubjects>) =>
+  sent.flatMap((s) => {
+    if (s.type === "open") return [["open", s.sub, s.args["id"]]];
+    return s.type === "close" ? [["close", s.sub]] : [];
+  });
+
 describe("useAgent", () => {
+  it("opens the next agent's view and closes the one before as its id changes", async () => {
+    const { fake, render } = mounted();
+    await render(createElement(Agent, { id: ID }));
+    await render(createElement(Agent, { id: OTHER }));
+    expect(viewsAsked(fake)).toEqual([
+      ["open", 1, ID],
+      ["open", 2, OTHER],
+      ["close", 1],
+    ]);
+  });
+
+  it("opens one view under StrictMode, which mounts it twice, and closes it after", async () => {
+    const { fake, render } = mounted(StrictMode);
+    await render(createElement(Agent, { id: ID }));
+    const open = viewsAsked(fake);
+    await render(null);
+    expect([open, viewsAsked(fake)]).toEqual([
+      [["open", 1, ID]],
+      [
+        ["open", 1, ID],
+        ["close", 1],
+      ],
+    ]);
+  });
+
   it("holds the agent, what it does, its messages and how many of each there are", () => {
     const { fake, seen } = mount(() => useAgent(ID));
     act(() => fake.view(1, BODY));

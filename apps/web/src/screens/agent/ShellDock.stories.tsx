@@ -82,7 +82,7 @@ function Room({
   );
   return (
     <StreamsContext value={streams}>
-      <div style={{ display: "flex", maxWidth: width, height }}>
+      <div className="agent-room" style={{ maxWidth: width, height }}>
         <DockedRoom dock={shown ? dock : null} position={position} expanded={expanded}>
           <AgentWell agent={agentSummary()} theme={theme} terminal={TERMINAL} action={button} />
         </DockedRoom>

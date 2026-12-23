@@ -1,5 +1,13 @@
 import type { ViewBody } from "@bazhen/protocol/web";
-import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Client } from "../client/client.ts";
 import type { Async } from "./async.ts";
 import type { CloseTimes } from "./close-times.ts";
@@ -60,6 +68,22 @@ function useTopic<T>(named: ViewRef, topic: Topic, read: (views: ViewStores) => 
 /** The view's body as an `Async`, rendering again on every change of it. */
 export function useViewBody(ref: ViewRef): Async<ViewBody> {
   return useTopic(ref, topics.body, (views) => views.body(ref));
+}
+
+/**
+ * Keeps the view open until the task its reader leaves in ends, so that a reader drawn in its place
+ * finds it ready: React takes the old one's wait away before it starts the new one's. Called before
+ * the reader's own wait on the view, which ends in the same order.
+ */
+export function useKeptView(named: ViewRef): void {
+  const { views } = useStores();
+  const ref = useHeld(named);
+  useEffect(
+    () => () => {
+      queueMicrotask(views.watch(ref, topics.body, () => undefined));
+    },
+    [views, ref],
+  );
 }
 
 /** The event the view's body was read at, null before one comes. */

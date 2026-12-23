@@ -579,14 +579,21 @@ below the fold. So:
   what the user sees. A pinch and a drag in a text field are left alone, and so is a drag's
   first 10px where anything scrolls either way, since a swipe can lean the wrong way at first.
   React Aria's modals and popovers prevent it themselves.
-- Under 600px wide, or 500px tall (`ONE_PANE`, `apps/poc/src/shells/layout.ts`), the app shows
-  one thing at a time: the fleet, or what was opened from it under the Fleet, Inbox and Tasks
-  links. The app's header, the daemon's details, the launch form and the attach commands are on
-  the fleet screen, or a wider one, only there; an agent's TUI and its shells are tabs, not one
-  above the other. Elsewhere a screen too short to stack them (`TOO_SHORT_TO_STACK`; a touch
-  screen's controls are taller) puts the dock beside the TUI where it fits, whatever was chosen,
-  and makes them tabs where it doesn't (`useTabbedDock`), so every terminal shown is wholly in view. When the pane that opens leaves focus nowhere, as on a control the fleet's list
-  took with it, focus moves to the pane.
+- Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
+  app shows one thing at a time: Needs you, the fleet, or the screen opened from them, each a tab,
+  with a screen's Details a segment beside it. An agent's terminal and its shells are tabs too.
+- Every terminal shown is wholly in view. In a wider, taller window the agent's screen measures the
+  room it is given, less any banner, bar or soft keyboard (`dockFit`,
+  `apps/web/src/screens/agent/dock-fit.ts`). With the height for the agent's terminal and its dock
+  at their least, the dock sits where the person chose; without it, beside the terminal from 600px
+  wide, whatever was chosen; and with room for one terminal only, they are tabs. A touch screen's
+  key bars and taller buttons count. `dock.css` adds those heights up from the parts' own, and
+  `dockFit` reads them from it. A room that grows changes only with 16px to spare, so a size near a
+  limit doesn't change it back and forth. While the soft keyboard is up the room changes neither to
+  tabs nor from them, as drawing the terminals anew would close it: a dock with room for one shows
+  only the terminal typed in, and tabs stay tabs, until it goes.
+- When the pane that opens leaves focus nowhere, as on a control the fleet's list took with it,
+  focus moves to the pane.
 - Under 500px tall, as on a phone on its side, an agent's terminal has no head over it: its tab
   shows the same lamp and name, its status row who else drives it, and Details the rest.
 - A terminal is never shorter than `6rem`: the daemon refuses a view of fewer than two rows.

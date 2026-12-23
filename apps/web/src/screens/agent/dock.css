@@ -1,3 +1,57 @@
+/* Lengths, so that `dock-fit.ts` reads each as the px it comes to. */
+@property --agent-least {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --dock-least {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --narrow-dock-least {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --terminal-tab-bar-least: 42px;
+}
+
+/* The least height of the agent's terminal and of its dock, whose bar takes two lines where it is
+   narrow. A line is as tall as its buttons or tabs, or as their text where that is larger. */
+.agent-room {
+  --key-bar-least: 0px;
+  --terminal-least: calc(
+    var(--terminal-well-least) + var(--terminal-status-height) + var(--key-bar-least)
+  );
+  --dock-buttons: max(var(--size-control-sm), 1rem);
+  --dock-tabs: max(var(--size-hit-min), 1.125rem);
+  --agent-least: calc(var(--terminal-head-height) + var(--terminal-least));
+  --dock-least: calc(
+    max(
+        var(--terminal-tab-bar-least),
+        max(var(--dock-buttons), var(--dock-tabs)) + var(--stroke-hairline)
+      ) +
+      var(--stroke-hairline) + var(--terminal-least)
+  );
+  --narrow-dock-least: calc(
+    2 * var(--space-6) + var(--dock-tabs) + var(--space-4) + var(--dock-buttons) + 2 *
+      var(--stroke-hairline) + var(--terminal-least)
+  );
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.agent-room[data-key-bar] {
+  --key-bar-least: var(--key-bar-height);
+}
+
 /* The room is measured by its own width: Details and the rail take from it, not from the window. */
 .docked-room {
   display: flex;
@@ -7,14 +61,13 @@
   container: docked-room / inline-size;
 }
 
-/* Scrolled where the window is too short for both terminals at their least. */
 .docked-room-panes {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  overflow: hidden auto;
+  overflow: hidden;
 }
 
 .docked-room-main {
@@ -22,7 +75,7 @@
   flex: 1 0 0;
   flex-direction: column;
   min-inline-size: 0;
-  min-block-size: 176px;
+  min-block-size: var(--agent-least);
 }
 
 .dock[data-terminal] {
@@ -31,8 +84,7 @@
   flex-direction: column;
   box-sizing: border-box;
   min-inline-size: 0;
-  /* Its tabs, and a terminal at its least. */
-  min-block-size: 170px;
+  min-block-size: var(--dock-least);
   /* A question over the terminal can take it past that. */
   overflow: hidden auto;
   border-block-start: var(--stroke-hairline) solid var(--color-terminal-line);
@@ -44,6 +96,11 @@
   flex-basis: 66%;
 }
 
+.docked-room-panes[data-only="agent"] > .dock[data-terminal],
+.docked-room-panes[data-only="shell"] > .docked-room-main {
+  display: none;
+}
+
 .dock-move {
   display: none;
 }
@@ -51,7 +108,7 @@
 /* Its tabs take two lines. */
 @container docked-room (width < 600px) {
   .dock[data-terminal] {
-    min-block-size: 198px;
+    min-block-size: var(--narrow-dock-least);
   }
 }
 
@@ -118,7 +175,7 @@
 [data-terminal] .tab-bar {
   flex: none;
   box-sizing: border-box;
-  min-block-size: 42px;
+  min-block-size: var(--terminal-tab-bar-least);
   padding-inline: var(--space-8);
   border-block-end: var(--stroke-hairline) solid var(--color-terminal-line);
   background: var(--color-terminal-head);
@@ -195,6 +252,7 @@
 }
 
 .dock-new-slot {
+  display: flex;
   flex: none;
 }
 

@@ -10,7 +10,7 @@ import {
 } from "@bazhen/protocol/web";
 import { useCallback, useMemo } from "react";
 import type { Async } from "../store/async.ts";
-import { useStores, useView } from "../store/hooks.ts";
+import { useKeptView, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
@@ -39,7 +39,10 @@ const shellReader = rowReader(VIEW, ShellRow);
 const messageReader = rowReader(VIEW, ObservedRow);
 const countReader = fieldsReader(VIEW, AgentPageFields);
 
-/** One agent, rendering again on each change; its rows keep their identity. */
+/**
+ * One agent, rendering again on each change; its rows keep their identity. Kept for a screen drawn
+ * in this one's place, as when the window becomes compact.
+ */
 export function useAgent(id: string): Async<AgentDetail> {
   const stores = useStores();
   const select = useCallback(
@@ -58,10 +61,9 @@ export function useAgent(id: string): Async<AgentDetail> {
     },
     [stores],
   );
-  return useView(
-    useMemo(() => viewRef(VIEW, { id }), [id]),
-    select,
-  );
+  const ref = useMemo(() => viewRef(VIEW, { id }), [id]);
+  useKeptView(ref);
+  return useView(ref, select);
 }
 
 /** An agent as the person saw it: one started again since refuses what is asked of it. */
