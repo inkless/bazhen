@@ -41,7 +41,8 @@
         "unpaired",
         "pairing_failed",
         "rate_limited",
-        "terminal_limit"
+        "terminal_limit",
+        "need_unmet"
       ],
       "type": "string"
     },

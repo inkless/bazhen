@@ -217,8 +217,11 @@ struct Settings {
     needs: Vec<String>,
 }
 
+/// The need of a role whose agents must be in a project.
+pub const PROJECT: &str = "project";
+
 /// What a role can need.
-const NEEDS: [&str; 1] = ["project"];
+const NEEDS: [&str; 1] = [PROJECT];
 
 const KEYS: [&str; 6] = [
     "title",

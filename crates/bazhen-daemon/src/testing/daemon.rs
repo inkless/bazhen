@@ -585,6 +585,14 @@ impl Daemon {
         HeldCreates(held)
     }
 
+    /// How many terminals the runtime has been asked to create, those of `to` and `peer` too.
+    #[must_use]
+    pub fn creates_asked(&self) -> usize {
+        let mut asked = 0;
+        self.fake.set(|state| asked = state.creates_asked);
+        asked
+    }
+
     /// Refuses each terminal the runtime is asked to create from now on.
     pub fn refuse_creates(&self) {
         self.fake

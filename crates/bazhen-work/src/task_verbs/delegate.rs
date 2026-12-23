@@ -217,6 +217,8 @@ async fn launch_and_delegate(
             .write(move |tx| replayed(tx, &key, &again))
             .await??
             .ok_or_else(|| Granting::Internal("a repeated launch left no delegation".to_owned())),
+        // The agent it names was undone with its launch.
+        Err(LaunchError::Also(Granting::AgentNeeds(_, unmet))) => Err(Granting::LaunchNeeds(unmet)),
         Err(LaunchError::Also(err)) => Err(err),
         Err(LaunchError::Refused(err)) => Err(Granting::Launch(err)),
         Err(LaunchError::Unavailable) => Err(Granting::NoTerminals),

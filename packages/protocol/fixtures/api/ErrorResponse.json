@@ -254,6 +254,17 @@
     }
   },
   {
+    "name": "error = \"need_unmet\"",
+    "wire": {
+      "error": "need_unmet",
+      "message": ""
+    },
+    "parsed": {
+      "error": "need_unmet",
+      "message": ""
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "error": "unpaired",

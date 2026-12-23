@@ -7,6 +7,7 @@ use bazhen_daemon::layer::{Launch, MAIL_LIMIT, Undelivered, length};
 use bazhen_daemon::testing::{Daemon, StubHarness, caller, pull, taking};
 use bazhen_harness::Delivery;
 use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::names::NameOrNone;
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
 use serde_json::{Value, json};
 
@@ -83,11 +84,26 @@ impl Fixture {
 
     /// An agent the human launched in `role` under `key`, running.
     pub(super) fn launched_in(&self, key: &str, role: &str) -> AgentId {
+        self.launched(key, role, "~/repo", None)
+    }
+
+    /// An agent the human launched as a worker in no project under `key`, running.
+    pub(super) fn launched_alone(&self, key: &str) -> AgentId {
+        self.launched(key, "worker", "~/repo", Some(NameOrNone::None))
+    }
+
+    /// An agent the human launched as a worker in the root, in a project named for it, running.
+    pub(super) fn launched_in_root(&self, key: &str) -> AgentId {
+        let project = NameOrNone::Name("atlas".to_owned());
+        self.launched(key, "worker", "/", Some(project))
+    }
+
+    fn launched(&self, key: &str, role: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
         let launch = Launch {
             idempotency_key: key.to_owned(),
             harness: HarnessId::ClaudeCode,
-            cwd: "~/repo".to_owned(),
-            project: None,
+            cwd: cwd.to_owned(),
+            project,
             name: None,
             theme: None,
             compact_window_tokens: None,
@@ -338,6 +354,53 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
         "{}",
         after.1
     );
+}
+
+/// How a grant of lead to `agent`, in no project, is refused.
+pub(super) fn lacks_a_project(agent: &AgentId) -> Value {
+    json!({
+        "error": "need_unmet",
+        "message": format!("the role lead needs project, and agent {agent} is in none"),
+    })
+}
+
+#[test]
+fn gives_a_role_that_needs_a_project_to_no_agent_in_none_whoever_asks() {
+    let f = fixture();
+    let alone = f.launched_alone("launch-3");
+    let (_, leading) = delegate::led(&f, "p", &f.to);
+    let task = made(&f, "c", "b");
+    let own = json!({ "idempotencyKey": "o", "title": "T", "brief": "b" });
+    let (status, owned) = create_as(&f, Some(&f.to), &own);
+    assert_eq!((status, leading.is_empty()), (200, false), "{owned}");
+    let owned = owned["taskId"].as_str().unwrap().to_owned();
+    let before = (granted(&f), bodies(&f).len(), events(&f));
+    let human = assign_as(&f, None, &task, "a1", alone.as_str(), "lead");
+    let agent = assign_as(&f, Some(&f.to), &owned, "a2", alone.as_str(), "lead");
+    let after = (granted(&f), bodies(&f).len(), events(&f));
+    assert_eq!(
+        [human, agent],
+        [
+            (409, lacks_a_project(&alone)),
+            (409, lacks_a_project(&alone))
+        ]
+    );
+    assert_eq!(after, before);
+    let given = [
+        assign_as(&f, None, &task, "a3", alone.as_str(), "worker"),
+        assign_as(&f, None, &task, "a4", f.peer.as_str(), "lead"),
+    ];
+    assert_eq!(given.each_ref().map(|g| g.0), [200, 200], "{given:?}");
+}
+
+#[test]
+fn makes_no_task_whose_role_its_agent_lacks_a_project_for() {
+    let f = fixture();
+    let alone = f.launched_alone("launch-3");
+    let before = events(&f);
+    let answer = create_as(&f, None, &assigning("c", alone.as_str(), "lead"));
+    assert_eq!(answer, (409, lacks_a_project(&alone)));
+    assert_eq!((tasks_made(&f).len(), events(&f)), (0, before));
 }
 
 #[test]
