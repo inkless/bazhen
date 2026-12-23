@@ -19,8 +19,8 @@ const past = (n: number, heldBy: string | null = null) => ({
   heldBy,
 });
 
-/** Asks for the last conversation of each of `folders` in turn, over a client answering `reply`. */
-async function ask(reply: () => unknown, ...folders: string[]) {
+/** Draws the last conversation of each folder it is given, over a client answering `reply`. */
+function mount(reply: () => unknown) {
   const fake = fakeSubjects(reply);
   const root = createRoot(document.createElement("div"));
   roots.push(root);
@@ -29,10 +29,20 @@ async function ask(reply: () => unknown, ...folders: string[]) {
     seen.push(useLastConversation("codex", cwd, 5));
     return null;
   };
-  for (const cwd of folders) {
-    act(() => root.render(createElement(fake.Provide, null, createElement(Probe, { cwd }))));
-  }
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  /** Draws each of `folders` in turn, then lets the last settle. */
+  const draw = async (...folders: string[]) => {
+    for (const cwd of folders) {
+      act(() => root.render(createElement(fake.Provide, null, createElement(Probe, { cwd }))));
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  return { draw, seen, fake };
+}
+
+/** Asks for the last conversation of each of `folders` in turn, over a client answering `reply`. */
+async function ask(reply: () => unknown, ...folders: string[]) {
+  const { draw, seen, fake } = mount(reply);
+  await draw(...folders);
   return { last: seen.at(-1), asked: fake.sent.flatMap((s) => (s.type === "get" ? s.path : [])) };
 }
 
@@ -45,6 +55,18 @@ describe("useLastConversation", () => {
         status: "ready",
         last: expect.objectContaining({ title: "Conversation 2" }),
       }),
+    );
+  });
+
+  it("gives none of another folder's conversations, however late they come", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const replies = [late.promise, { sessions: [past(2)] }];
+    const { draw, seen } = mount(() => replies.shift());
+    await draw("~/lark");
+    await draw("~/wren");
+    await act(async () => late.resolve({ sessions: [past(1)] }));
+    expect(seen.at(-1)).toEqual(
+      expect.objectContaining({ last: expect.objectContaining({ title: "Conversation 2" }) }),
     );
   });
 

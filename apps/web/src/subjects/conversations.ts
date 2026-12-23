@@ -5,10 +5,18 @@ import { useStores } from "../store/hooks.ts";
 /** A folder's past conversation, for a new agent to go on from a copy of. */
 export type Conversation = Pick<PastSession, "id" | "title" | "updatedAt">;
 
-/** The last conversation of a folder, null for none, and when it was read; or why it can't be. */
+/**
+ * The last conversation of a folder that no agent is on, null for none, whether it has others that
+ * one is on, and when it was read; or why it can't be.
+ */
 export type LastConversation =
   | { readonly status: "reading" }
-  | { readonly status: "ready"; readonly last: Conversation | null; readonly readAt: number }
+  | {
+      readonly status: "ready";
+      readonly last: Conversation | null;
+      readonly hasHeld: boolean;
+      readonly readAt: number;
+    }
   | { readonly status: "failed"; readonly error: unknown };
 
 /** How long a folder is left as it is before its conversations are asked for. */
@@ -39,6 +47,7 @@ export function useLastConversation(
           land({
             status: "ready",
             last: sessions.find(({ heldBy }) => heldBy === null) ?? null,
+            hasHeld: sessions.some(({ heldBy }) => heldBy !== null),
             readAt: Date.now(),
           }),
         (error: unknown) => land({ status: "failed", error }),

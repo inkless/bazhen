@@ -3,8 +3,8 @@ import { type HarnessId, LaunchAgentRequest, type PermissionMode } from "@bazhen
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
-import { MoreField } from "./MoreField.tsx";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { type FolderStatus, MoreField } from "./MoreField.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -29,6 +29,8 @@ function pressEach(harness: HarnessId) {
         harness,
         mode,
         cwd: "",
+        folderStatus: "ready",
+        gone: 0,
         continued: null,
         isDisabled: false,
         onContinue: () => undefined,
@@ -72,10 +74,20 @@ const taken = (harness: HarnessId, modes: readonly (PermissionMode | null)[]) =>
       }).success,
   );
 
+const LAST = {
+  id: "0190a000-0000-7000-8000-000000000001",
+  title: "Fix the parser",
+  updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+  heldBy: null,
+};
 const unreadable = () => Promise.reject(new Error("no such folder"));
 
 /** What Conversation says of `cwd`, whose past conversations are `reply`, and what it lets pick. */
-async function conversationIn(cwd: string, reply: () => unknown) {
+async function conversationIn(
+  cwd: string,
+  reply: () => unknown,
+  folderStatus: FolderStatus = "ready",
+) {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -83,6 +95,8 @@ async function conversationIn(cwd: string, reply: () => unknown) {
     harness: "claude-code",
     mode: null,
     cwd,
+    folderStatus,
+    gone: 0,
     continued: null,
     isDisabled: false,
     onContinue: () => undefined,
@@ -91,8 +105,9 @@ async function conversationIn(cwd: string, reply: () => unknown) {
   act(() => root.render(createElement(fakeSubjects(reply).Provide, null, field)));
   act(() => document.querySelector<HTMLElement>("button")?.click());
   await act(() => vi.advanceTimersByTimeAsync(300));
+  const group = document.querySelector('[aria-label="Conversation"]');
   return {
-    says: document.querySelector('[role="status"]')?.textContent,
+    says: document.getElementById(group?.getAttribute("aria-describedby") ?? "")?.textContent,
     offers: [
       ...document.querySelectorAll<HTMLInputElement>('[aria-label="Conversation"] input'),
     ].map((input) => !input.disabled),
@@ -136,13 +151,7 @@ describe("MoreField", () => {
   });
 
   it("names the folder's last conversation, and offers to go on from it", async () => {
-    const last = {
-      id: "0190a000-0000-7000-8000-000000000001",
-      title: "Fix the parser",
-      updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
-      heldBy: null,
-    };
-    expect(await conversationIn("~/lark", () => ({ sessions: [last] }))).toEqual({
+    expect(await conversationIn("~/lark", () => ({ sessions: [LAST] }))).toEqual({
       says: "The last one: Fix the parser, 2h ago.",
       offers: [true, true],
     });
@@ -153,6 +162,33 @@ describe("MoreField", () => {
       says: "This directory has no past conversation to go on from.",
       offers: [true, false],
     });
+  });
+
+  it("says when an agent is on each of the folder's conversations, and offers none", async () => {
+    const held = { ...LAST, heldBy: wireId("agent", 1) };
+    expect(await conversationIn("~/lark", () => ({ sessions: [held] }))).toEqual({
+      says: "An agent is on each of this directory's past conversations.",
+      offers: [true, false],
+    });
+  });
+
+  it("says that the project is being read, or couldn't be, and not that a folder is wanted", async () => {
+    const reading = await conversationIn("", () => ({ sessions: [LAST] }), "reading");
+    document.body.replaceChildren();
+    const failed = await conversationIn("~/lark", () => ({ sessions: [LAST] }), "failed");
+    expect([reading, failed]).toEqual([
+      { says: "Reading the project first…", offers: [true, false] },
+      {
+        says: "The project couldn't be read, so its conversations aren't looked for.",
+        offers: [true, false],
+      },
+    ]);
+  });
+
+  it("cuts a long title, so the line keeps the room it has", async () => {
+    const long = { ...LAST, title: "🪶".repeat(200) };
+    const { says } = await conversationIn("~/lark", () => ({ sessions: [long] }));
+    expect(says).toBe(`The last one: ${"🪶".repeat(79)}…, 2h ago.`);
   });
 
   it("offers no conversation of a folder it can't read, and says why", async () => {

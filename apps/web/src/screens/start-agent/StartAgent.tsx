@@ -96,8 +96,11 @@ function aboutOf(error: unknown, launch: AgentLaunch): About {
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
 
-/** Asks for the launch, one at a time, and opens the new agent's page. */
-function useStart(onStarted: Starting["onStarted"]) {
+/**
+ * Asks for the launch, one at a time, and opens the new agent's page. `onGone` is called when it is
+ * refused as what it names has gone, and it names a conversation.
+ */
+function useStart(onStarted: Starting["onStarted"], onGone: () => void) {
   const actions = useLaunchActions();
   const { show } = useToast();
   const [pending, setPending] = useState(false);
@@ -125,6 +128,7 @@ function useStart(onStarted: Starting["onStarted"]) {
       (error: unknown) => {
         if (!mayHaveStarted(error)) unsettled.current = null;
         setRefused({ why: failureOf(error), about: aboutOf(error, launch) });
+        if (refusalOf(error).code === "not_found" && launch.session !== undefined) onGone();
         setPending(false);
       },
     );
@@ -356,7 +360,11 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const [picked, setPicked] = useState<{ of: string; conversation: Conversation } | null>(null);
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
-  const { start, pending, refused, forgetRefusal } = useStart(onStarted);
+  const [gone, setGone] = useState(0);
+  const { start, pending, refused, forgetRefusal } = useStart(onStarted, () => {
+    setPicked(null);
+    setGone((times) => times + 1);
+  });
   const pickFolder = (folder: string) => {
     setDirectory(folder);
     forgetRefusal();
@@ -369,8 +377,10 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
   const canStart = cwd !== "" && project.status === "ready" && role !== null;
-  const folder = isOpen && project.status === "ready" ? cwd : "";
-  const defaultName = useDefaultName(folder, project.project);
+  const defaultName = useDefaultName(
+    isOpen && project.status === "ready" ? cwd : "",
+    project.project,
+  );
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
   const lister = `${harness} ${cwd}`;
   const continued = picked?.of === lister ? picked.conversation : null;
@@ -536,7 +546,9 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
         <MoreField
           harness={harness}
           mode={mode}
-          cwd={folder}
+          cwd={cwd}
+          folderStatus={project.status}
+          gone={gone}
           continued={continued}
           isDisabled={pending}
           onMode={setPickedMode}

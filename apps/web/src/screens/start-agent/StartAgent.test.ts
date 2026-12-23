@@ -289,6 +289,17 @@ const PAST = {
   updatedAt: "2026-12-20T10:00:00.000Z",
   heldBy: null,
 };
+/** What is said under the choice of conversation. */
+const conversationWords = () =>
+  document.querySelector('[aria-label="Conversation"] + p')?.textContent;
+/** Answers a read of the past conversations, and any other with `other`. */
+const besidePast = (other: Promise<unknown>) => (path: string) =>
+  path.includes("/sessions?") ? { sessions: [PAST] } : other;
+/** Answers each read of the past conversations with the next of `lists`, and nothing else. */
+const listing =
+  (...lists: (typeof PAST)[][]) =>
+  (path: string) =>
+    path.includes("/sessions?") ? { sessions: lists.shift() } : noAnswer();
 const pickHarness = (id: string) =>
   act(() =>
     document.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)?.click(),
@@ -753,6 +764,68 @@ describe("StartAgent", () => {
     expect([said, launches().map((l) => l.body)]).toEqual([
       expect.stringContaining("past conversation"),
       [expect.objectContaining({ cwd: "~/src/lark", session: PAST.id })],
+    ]);
+  });
+
+  it("starts afresh when Start fresh is picked again, with a key of its own", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { launches } = open(
+      () => refused(null, "couldn't reach the daemon"),
+      () => ({ sessions: [PAST] }),
+    );
+    type("Directory", "~/src/lark");
+    act(() => button("More")?.click());
+    await settle();
+    pickConversation("Continue the last one");
+    await act(async () => button("Start")?.click());
+    pickConversation("Start fresh");
+    await act(async () => button("Start")?.click());
+    expect([
+      launches().map((l) => "session" in l.body),
+      new Set(launches().map((l) => l.key)).size,
+    ]).toEqual([[true, false], 2]);
+  });
+
+  it("reads the conversations again when the one picked has gone, and keeps the rest", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { launches } = open(
+      () => refused("not_found", "claude-code lists no such session"),
+      listing([PAST], [{ ...PAST, title: "Older" }]),
+    );
+    type("Directory", "~/src/lark");
+    type("Name", "wren");
+    act(() => button("More")?.click());
+    await settle();
+    pickConversation("Continue the last one");
+    await act(async () => button("Start")?.click());
+    await settle();
+    expect([launches().length, alerts(), summary(), conversationWords()]).toEqual([
+      1,
+      ["claude-code lists no such session"],
+      "wren · Claude Code · Plain · ~/src/lark",
+      expect.stringContaining("The last one: Older"),
+    ]);
+  });
+
+  it("says how the project chosen stands before the conversation picked", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const project = Promise.withResolvers<unknown>();
+    const { fake } = open(() => STARTED, besidePast(project.promise));
+    fleet(fake, [["lark", [1]]]);
+    type("Directory", "~/src/lark");
+    act(() => button("More")?.click());
+    await settle();
+    pickConversation("Continue the last one");
+    const said = [conversationWords()];
+    vi.useRealTimers();
+    await choose("lark");
+    said.push(conversationWords());
+    await act(async () => project.reject(new Error("no answer")));
+    said.push(conversationWords());
+    expect(said).toEqual([
+      "Goes on from a copy of: Fix the parser",
+      "Reading the project first…",
+      "The project couldn't be read, so its conversations aren't looked for.",
     ]);
   });
 

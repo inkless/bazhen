@@ -34,17 +34,41 @@ export const modeName = (harness: HarnessId, mode: PermissionMode) =>
 /** Brings what was just unfolded into view, as it is drawn past the end of a form that is full. */
 const showWhole = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" });
 
-const titleOf = ({ title }: Conversation) => title ?? "untitled";
+/** The most characters of a title shown: about two lines with the words around it, on a phone. */
+const TITLE_MAX = 80;
+
+function titleOf({ title }: Conversation): string {
+  if (title === null) return "untitled";
+  const characters = Array.from(title);
+  if (characters.length <= TITLE_MAX) return title;
+  return `${characters
+    .slice(0, TITLE_MAX - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
+/** Where the folder to start in stands: known, being read from the project, or unreadable. */
+export type FolderStatus = "ready" | "reading" | "failed";
 
 /** What a new agent may go on from in the folder, or why it can't. */
-function wordsOf(cwd: string, continued: Conversation | null, found: LastConversation): string {
+function wordsOf(
+  { cwd, folderStatus, continued }: ConversationFieldProps,
+  found: LastConversation,
+): string {
+  if (folderStatus === "reading") return "Reading the project first…";
+  if (folderStatus === "failed") {
+    return "The project couldn't be read, so its conversations aren't looked for.";
+  }
   if (continued !== null) {
-    return `Goes on from a copy of: ${titleOf(continued)}. The original stays as it is.`;
+    return `Goes on from a copy of: ${titleOf(continued)}`;
   }
   if (cwd === "") return "Give a directory to go on from a conversation in it.";
   if (found.status === "reading") return "Looking for past conversations…";
   if (found.status === "failed") {
     return `Couldn't read the past conversations: ${failureOf(found.error)}`;
+  }
+  if (found.last === null && found.hasHeld) {
+    return "An agent is on each of this directory's past conversations.";
   }
   if (found.last === null) return "This directory has no past conversation to go on from.";
   const passed = since(found.last.updatedAt, found.readAt);
@@ -56,6 +80,7 @@ interface ConversationFieldProps {
   readonly harness: HarnessId;
   /** The folder the agent will start in; empty until it is known. */
   readonly cwd: string;
+  readonly folderStatus: FolderStatus;
   /** The conversation to go on from, or null to start afresh. */
   readonly continued: Conversation | null;
   readonly isDisabled: boolean;
@@ -64,8 +89,9 @@ interface ConversationFieldProps {
 
 /** Whether to go on from the folder's last conversation, which is asked for as this is drawn. */
 function ConversationField(props: ConversationFieldProps) {
-  const { harness, cwd, continued, isDisabled, onContinue } = props;
-  const found = useLastConversation(harness, cwd);
+  const { harness, cwd, folderStatus, continued, isDisabled, onContinue } = props;
+  const id = useId();
+  const found = useLastConversation(harness, folderStatus === "ready" ? cwd : "");
   const last = continued ?? (found.status === "ready" ? found.last : null);
   return (
     <div className="start-agent-field">
@@ -75,6 +101,7 @@ function ConversationField(props: ConversationFieldProps) {
       <SegmentedControl
         mode="radio"
         label="Conversation"
+        describedBy={id}
         items={[
           { id: "fresh", label: "Start fresh", isDisabled },
           { id: "last", label: "Continue the last one", isDisabled: isDisabled || last === null },
@@ -82,21 +109,23 @@ function ConversationField(props: ConversationFieldProps) {
         selected={continued === null ? "fresh" : "last"}
         onSelect={(chosen) => onContinue(chosen === "last" ? last : null)}
       />
-      <p role="status" className="start-agent-hint start-agent-found">
-        {wordsOf(cwd, continued, found)}
+      <p id={id} role="status" className="start-agent-hint start-agent-found">
+        {wordsOf(props, found)}
       </p>
     </div>
   );
 }
 
 interface MoreFieldProps extends ConversationFieldProps {
+  /** How many conversations picked had gone when a start named them: each has the last read again. */
+  readonly gone: number;
   /** The mode chosen, or null to name none, which leaves it to how the harness is set up. */
   readonly mode: PermissionMode | null;
   readonly onMode: (mode: PermissionMode | null) => void;
 }
 
 /** What few starts need to choose, folded away until asked for. */
-export function MoreField({ mode, onMode, ...conversation }: MoreFieldProps) {
+export function MoreField({ mode, onMode, gone, ...conversation }: MoreFieldProps) {
   const { harness, isDisabled } = conversation;
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
@@ -133,7 +162,7 @@ export function MoreField({ mode, onMode, ...conversation }: MoreFieldProps) {
               Default follows how {harnessName(harness)} is set up, which may not ask first.
             </p>
           </div>
-          <ConversationField {...conversation} />
+          <ConversationField key={gone} {...conversation} />
         </div>
       )}
     </div>
