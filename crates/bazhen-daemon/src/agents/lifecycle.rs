@@ -479,7 +479,7 @@ impl Agents {
         }
         let closing = if found.state == AgentState::Closing {
             let agent = id.to_owned();
-            self.write(move |w| Ok(w.reads().last_event_id(&agent, "agent.closing")?))
+            self.write(move |w| Ok(w.reads().last_event_id("agent", &agent, "agent.closing")?))
                 .await?
         } else {
             let agent = agent.clone();

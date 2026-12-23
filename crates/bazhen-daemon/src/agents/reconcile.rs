@@ -174,8 +174,8 @@ fn relaunched_on(
     found: &FoundAgent,
 ) -> Result<Option<ExternalRef>, AgentError> {
     let reads = w.reads();
-    let asked = reads.last_event_id(agent.as_str(), "agent.relaunch_requested")?;
-    let moved = reads.last_event_id(agent.as_str(), "agent.external_ref_updated")?;
+    let asked = reads.last_event_id("agent", agent.as_str(), "agent.relaunch_requested")?;
+    let moved = reads.last_event_id("agent", agent.as_str(), "agent.external_ref_updated")?;
     let bound = bound(w, agent)?;
     let tagged = found
         .harness_session
@@ -343,7 +343,7 @@ fn settle(
     match (agent.state, agent.terminal_state) {
         (AgentState::Starting, Some(TerminalState::Creating))
             if w.reads()
-                .last_event_id(id.as_str(), "agent.relaunch_requested")?
+                .last_event_id("agent", id.as_str(), "agent.relaunch_requested")?
                 .is_some() =>
         {
             // A relaunch that didn't finish, as a daemon that died mid-way leaves one: the new
