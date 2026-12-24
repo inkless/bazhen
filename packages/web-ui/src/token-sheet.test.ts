@@ -227,7 +227,7 @@ const apart = (a: Oklch, b: Oklch) =>
 describe.each(THEMES)("a role's colours in the %s theme (more contrast: %s)", (scheme, more) => {
   const least = more ? 7 : 4.5;
 
-  test.each(pairs(ROLE_SEEN_ON))(`%s on %s has ${least}:1`, (fg, bg) => {
+  test.each(pairs(ROLE_SEEN_ON))("%s on %s stands out as much as text must", (fg, bg) => {
     expect(ratioIn(themeColours(scheme, more))(fg, bg)).toBeGreaterThanOrEqual(least);
   });
 });
