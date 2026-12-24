@@ -183,7 +183,7 @@ fn wait(p: &Parsed, noun: Noun, daemon: &Daemon, out: &mut Out) -> Step<Exit> {
 }
 
 /// The daemon's state, to find a name in; none when it took the call but answered too late.
-fn read_state(daemon: &Daemon, deadline: Deadline) -> Step<Option<StateSnapshot>> {
+pub(crate) fn read_state(daemon: &Daemon, deadline: Deadline) -> Step<Option<StateSnapshot>> {
     in_time(deadline, daemon.get("/v1/state", deadline.left()))
 }
 

@@ -256,6 +256,21 @@ impl Verb<'_> {
         Ok(r.agent_id.map(|id| id.to_string()))
     }
 
+    /// Whether `agent` names `me`, by its id or by the name `state` gives it. Not that it does
+    /// when the state can't be read: the daemon takes the send either way.
+    fn names(agent: &AgentRef, me: &str, state: impl FnOnce() -> Option<StateSnapshot>) -> bool {
+        if is_id("agent", agent.as_str()) {
+            return agent.as_str() == me;
+        }
+        // By its own entry: an agent that ended may have held the name before.
+        state().is_some_and(|state| {
+            state
+                .agents
+                .iter()
+                .any(|a| a.id.as_str() == me && a.name.eq_ignore_ascii_case(agent.as_str()))
+        })
+    }
+
     /// The role `--role` names, else `fallback`.
     fn role(&self, fallback: &str) -> Step<Role> {
         let given = self.value("role");
@@ -516,6 +531,15 @@ impl Verb<'_> {
         }
         let body = self.body(&self.p.words_from(2), None)?;
         let wait = self.wait_ms()?;
+        if wait.is_some()
+            && let Ok(Some(me)) = self.me()
+            && Self::names(&agent, &me, || self.state().ok())
+        {
+            return usage(
+                "you can't --wait on a message to yourself: it reaches you as your turn goes on, \
+                 which waiting holds up; send it without --wait",
+            );
+        }
         let request = SendMessageRequest {
             idempotency_key: key()?,
             body,
@@ -568,12 +592,19 @@ impl Verb<'_> {
         else {
             return Ok(timed_out(out));
         };
-        if caller.agent_id.is_none() {
+        let Some(me) = caller.agent_id else {
             return Err(Stop::NotHere(
                 "agents send --reply runs inside an agent Bazhen launched: only an agent can be \
                  replied to"
                     .to_owned(),
             ));
+        };
+        let state = || waits::read_state(self.daemon, deadline).ok().flatten();
+        if Self::names(agent, me.as_str(), state) {
+            return usage(
+                "you can't wait for a --reply to a message to yourself: only you could give it; \
+                 send it without --reply",
+            );
         }
         let sent = self.daemon.post(
             &format!(

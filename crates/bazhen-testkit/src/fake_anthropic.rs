@@ -2,6 +2,7 @@
 //! without an account. Each reply is picked by a marker in the latest user text:
 //!
 //! - `[[fake:bash:<command>]]`: a Bash tool call running `<command>`, then `done` once it has run.
+//! - `[[fake:background:<command>]]`: the same call, leaving `<command>` running in the background.
 //! - `[[fake:slow:<ms>]]`: a short text reply, sent `<ms>` milliseconds late.
 //! - `[[fake:agent]]`: an Agent tool call that starts a background subagent, whose own reply comes
 //!   8 s late, so it outlives the turn that started it.
@@ -125,6 +126,19 @@ fn answer(request: &Value) -> Answer {
         && latest.contains(&format!("[[fake:bash:{command}]]"))
     {
         let input = json!({ "command": command, "description": "test command" });
+        return Answer::Tool {
+            name: "Bash",
+            input,
+        };
+    }
+    if let Some(command) = markers(&latest, "background").last()
+        && !continuing
+    {
+        let input = json!({
+            "command": command,
+            "description": "test command",
+            "run_in_background": true,
+        });
         return Answer::Tool {
             name: "Bash",
             input,
@@ -362,6 +376,17 @@ mod tests {
                     tool_result(),
                 ],
                 (None, json!("done")),
+            ),
+            (
+                vec![user(&json!("[[fake:background:sleep 9]]"))],
+                (
+                    Some("Bash"),
+                    json!({
+                        "command": "sleep 9",
+                        "description": "test command",
+                        "run_in_background": true,
+                    }),
+                ),
             ),
             (
                 vec![

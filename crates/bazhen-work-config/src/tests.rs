@@ -529,19 +529,19 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "b6e17332fbf7519635ebc464a3c9fa1894e4c3931d66e4aa9db799dd4dcf9d15",
+            "2a3a12b9e8d20efbfc9ed2f3eaedcff258891c8f772f1a510ad1028224ff190a",
         ),
         (
             "launch lead",
-            "0e852a7da284df6a66ad55579f0c678dbcd4907ac9429df5a01e4f519bf09946",
+            "925c5ab2b9a967663ab6065d6f389dfd1d98408dcdbaed57b4861cf2165b9f8e",
         ),
         (
             "launch worker",
-            "fb3cccbe1af7c5ed60dee4447e1e114734d19ce5757ba6f60401e68287feb861",
+            "85697cba5aec98c2c1dc1a13049a25244a21d3b72f1253d0a8d0463135834828",
         ),
         (
             "launch reviewer",
-            "c7f8464ccc77836da36bbacd9aac74ad7ccc052009560ae4011d245ee4e19569",
+            "3804b04c77b20ee6c79ba5320db96eebf0acf2ea4e46c88666b0889099aef137",
         ),
         (
             "mail lead",

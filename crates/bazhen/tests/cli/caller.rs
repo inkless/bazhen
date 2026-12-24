@@ -124,6 +124,7 @@ const VERBS: &[(&[&str], Set)] = &[
     }),
     (&["agents", "send", OTHER, "hi", "--wait"], |d| {
         sent(d)?;
+        d.takes(Some(AGENT))?;
         d.answer::<mail::WaitMessagesResponse>(
             "POST /v1/messages/wait",
             json!({ "messages": [{ "id": MSG, "agentId": OTHER, "state": "seen" }] }),
