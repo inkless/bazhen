@@ -100,7 +100,8 @@ orphaned() {
 # A waiter retries until its deadline when the daemon can't be reached, drops the request, or cuts
 # a reply short, as it does across a restart; never on a reply it would refuse, nor once its
 # harness has gone. On a 503 it asks again 1, 2, 4, 8 and 16 seconds later, then gives up, as the
-# binary does. Any other hook gives up at once.
+# binary does. It gives up after 23 hours, long before the binary: it can't see its harness go
+# while curl waits. Any other hook gives up at once.
 if [ "$1" = wait ]; then
   deadline=$(($(date +%s) + 82800))
   pause=1

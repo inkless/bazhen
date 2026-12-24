@@ -1,0 +1,121 @@
+//! An agent that asks the human and ends its turn: the answer wakes it, once, whether the daemon
+//! ran on meanwhile or was started again.
+
+use std::time::Duration;
+
+use bazhen_protocol::agents::ActivityValue;
+use bazhen_protocol::mail::{MailboxState, ReplyAttentionResponse};
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
+use bazhen_testkit::fake_responses::FakeResponses;
+use serde_json::json;
+
+use crate::support::{Daemon, Res, wait_within};
+
+/// Past an agent's start and its first turn, or a daemon's start and its agent's next one.
+const TURN: Duration = Duration::from_secs(60);
+
+/// Past an idle agent's taking of an answer. falsify ends a test at four times its passing time, so
+/// a longer wait would end it before it fails.
+const WAKES: Duration = Duration::from_secs(10);
+
+/// What the agent is sent, in this order.
+const SENT: [&str; 4] = [
+    "Say hello.",
+    "Pin 24.",
+    "Ship it on Monday.",
+    "That is all.",
+];
+
+/// Has the idle `agent` escalate `question`: the item it opened.
+fn asks(daemon: &Daemon, agent: &str, question: &str) -> Res<String> {
+    daemon.doing_becomes(agent, ActivityValue::Idle, TURN)?;
+    let asked = daemon.as_agent(agent, &["inbox", "escalate", question])?;
+    let item = daemon.open_naming(question)?.into_iter().next();
+    Ok(item
+        .ok_or_else(|| format!("no item: {}", asked.out()))?
+        .id
+        .to_string())
+}
+
+/// Replies `answer` to `item`: whether the agent took it `within` that.
+fn answered(daemon: &Daemon, item: &str, answer: &str, within: Duration) -> Res<bool> {
+    let reply: ReplyAttentionResponse = daemon
+        .call(
+            "POST",
+            &format!("/v1/attention/{item}/reply"),
+            Some(&json!({ "idempotencyKey": item, "body": answer })),
+        )?
+        .json()?;
+    let id = reply.message_id.ok_or("the reply carried no message")?;
+    Ok(daemon
+        .message_becomes(id.as_str(), MailboxState::Delivered, within)
+        .is_ok())
+}
+
+/// How many requests the model got with each of the two answers as the latest the agent was sent,
+/// once a message after them has reached it too: an answer that woke it twice counts two. None
+/// for either once one went untaken.
+fn turns_on_each(
+    daemon: &mut Daemon,
+    agent: &str,
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<[usize; 2]> {
+    let [hello, first, second, last] = SENT;
+    daemon.message_becomes(
+        &daemon.mail(agent, "hello", hello)?,
+        MailboxState::Delivered,
+        TURN,
+    )?;
+    let item = asks(daemon, agent, "Pin 24 or 26?")?;
+    if !answered(daemon, &item, first, WAKES)? {
+        return Ok([0, 0]);
+    }
+
+    let item = asks(daemon, agent, "Ship when?")?;
+    daemon.crash()?;
+    daemon.restart()?;
+    // The daemon and the agent's harness have yet to find each other again.
+    if !answered(daemon, &item, second, TURN)? {
+        return Ok([0, 0]);
+    }
+
+    daemon.doing_becomes(agent, ActivityValue::Idle, TURN)?;
+    daemon.mail(agent, "last", last)?;
+    wait_within("the last message to reach the model", TURN, || {
+        Ok(requests().iter().any(|r| r.contains(last)))
+    })?;
+    let requests = requests();
+    let latest: Vec<_> = requests
+        .iter()
+        .filter_map(|request| SENT.into_iter().rfind(|sent| request.contains(sent)))
+        .collect();
+    Ok([first, second].map(|answer| latest.iter().filter(|sent| **sent == answer).count()))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_answer_wakes_an_idle_claude_code_agent_once_also_after_a_daemon_restart() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let mut run = || {
+        let agent = daemon.launch_up("asker")?.agent_id.to_string();
+        turns_on_each(&mut daemon, &agent, &|| model.requests())
+    };
+    let turns = run();
+    assert_eq!(daemon.explained(turns).unwrap(), [1; 2]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_answer_wakes_an_idle_codex_agent_once_also_after_a_daemon_restart() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::codex_on(&model, "").unwrap();
+    let mut run = || {
+        let agent = daemon.launch_codex("asker", None)?.agent_id.to_string();
+        turns_on_each(&mut daemon, &agent, &|| model.requests())
+    };
+    let turns = run();
+    assert_eq!(daemon.explained(turns).unwrap(), [1; 2]);
+}

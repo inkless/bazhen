@@ -2,6 +2,7 @@
 //! driven as its clients drive it. Every test starts a daemon, which signals the sessions it
 //! closes, so each runs only in a sandbox.
 
+mod answers;
 mod attach;
 mod budget;
 mod callers;

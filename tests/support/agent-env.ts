@@ -45,6 +45,9 @@ function claudeHome(dir: string, trusted: string): Record<string, string> {
     ANTHROPIC_API_KEY: DUMMY_KEY,
     ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
     DISABLE_AUTOUPDATER: "1",
+    // Without this, Claude Code fetches feature flags where it has a network, and what it does
+    // can change from one day to the next at the same version.
+    DISABLE_GROWTHBOOK: "1",
     // Without this, a fresh config dir makes Claude Code fetch the official plugin marketplace
     // over https in a `git` child that can outlive the test and the daemon that started it.
     CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: "1",
