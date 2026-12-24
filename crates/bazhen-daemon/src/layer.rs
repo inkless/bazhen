@@ -30,7 +30,9 @@ pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
-pub use bazhen_protocol::names::{AgentName, LabelWord, ModelName, NameOrNone, PastSessionId};
+pub use bazhen_protocol::names::{
+    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId,
+};
 pub use bazhen_protocol::shells::TuiTheme;
 pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
@@ -612,6 +614,12 @@ pub struct Launch {
     /// One of the folder's past sessions on the harness, which the agent starts on a copy of, as
     /// the human's launch takes it; a new session when none.
     pub session: Option<PastSessionId>,
+    /// The launcher in `config.toml` to start the harness through. One no person has started an
+    /// agent through, as it is there now, is refused unless this launch is a person's.
+    pub launcher: Option<LauncherName>,
+    /// The launcher's digest as the person launching was shown it, as the human's launch takes it;
+    /// nothing is read from an agent's.
+    pub launcher_digest: Option<String>,
     pub prompt: String,
     /// What the agent is labelled with, each label's value by its key, which the snapshot serves
     /// on it so the layer can find its own agents again. Every agent reads every agent's labels,
@@ -642,6 +650,8 @@ impl fmt::Debug for Launch {
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
             .field("session", &self.session)
+            .field("launcher", &self.launcher)
+            .field("launcher_digest", &self.launcher_digest)
             .field("prompt_len", &self.prompt.len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .field("by", &self.by)
@@ -861,11 +871,14 @@ impl Handle {
             permission_mode: launch.permission_mode,
             session: launch.session,
             instructions: None,
+            launcher: launch.launcher,
+            launcher_digest: launch.launcher_digest,
         };
         let (owner, layer) = (self.owner, self.layer);
         let given = Given {
             prompt: launch.prompt,
             labels: launch.labels,
+            by_person: matches!(actor, LayerActor::User) && by.is_none(),
         };
         let mailer = Arc::clone(&agents);
         let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
@@ -3484,6 +3497,51 @@ mod tests {
         (f, core)
     }
 
+    /// A layer's own launch, its route's for a person, and that one's by an agent, each through a
+    /// launcher no person has started: whether it launched.
+    #[test]
+    fn launches_through_a_launcher_first_only_for_a_person() {
+        let through = |key: &str, by: Option<AgentId>| Launch {
+            launcher: LauncherName::parse("gateway"),
+            launcher_digest: Some(crate::agents::tests::gateway_digest(&["wrapper"])),
+            by,
+            ..launch(key)
+        };
+        let f = setup_with(Setup {
+            harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
+            launchers: crate::agents::tests::gateway(&["wrapper"]),
+            layers: SEGMENTS,
+            ..Setup::default()
+        });
+        let agents = Launcher::default();
+        agents.get_or_init(|| Arc::clone(&f.agents));
+        let owner = f.store.owner(LAYER.name).unwrap();
+        let own = WorkCore::new(f.store.clone(), owner, LAYER.name, Arc::clone(&agents));
+        let config = Arc::from(Path::new("/config"));
+        let route = RouteCore::new(f.store.clone(), owner, LAYER.name, agents, config);
+        let person = route.acting_for(&Caller(None));
+        let by = launcher(&f, "k-0", None);
+        runtime().block_on(async {
+            for refused in [
+                refusal(own.launch(through("k-1", None), keeping).await),
+                refusal(
+                    person
+                        .launch(through("k-2", Some(by.clone())), keeping)
+                        .await,
+                ),
+            ] {
+                assert!(
+                    matches!(refused, Some(AgentError::Forbidden(_))),
+                    "{refused:?}"
+                );
+            }
+            let theirs = person.launch(through("k-3", None), keeping).await;
+            assert_eq!(refusal(theirs), None);
+            let after = own.launch(through("k-4", None), keeping).await;
+            assert_eq!(refusal(after), None);
+        });
+    }
+
     #[test]
     fn keeps_a_layer_s_once_keys_apart_from_its_launches() {
         let stub = StubHarness::new(pull());
@@ -3527,6 +3585,8 @@ mod tests {
             model: None,
             permission_mode: None,
             session: None,
+            launcher: None,
+            launcher_digest: None,
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
             by: None,

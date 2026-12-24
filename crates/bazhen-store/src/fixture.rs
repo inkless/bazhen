@@ -118,6 +118,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-24-program-confirmations",
         "keeps_who_confirmed_a_program_as_the_device_was_named_then",
     ),
+    (
+        "2026-12-24-agent-launchers",
+        "reads_agents_from_before_launchers_as_launched_through_none",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

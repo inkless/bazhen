@@ -22,7 +22,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
         "  bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]",
         "  bazhen agents [list] [--json]",
         "  bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]",
-        "  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]",
+        "  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]",
         "  bazhen agents sessions claude-code|codex [--dir <dir>] [--json]",
         "  bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]",
         "  bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]",

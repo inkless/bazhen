@@ -1914,6 +1914,8 @@ pub(crate) mod tests {
                             compact_window_tokens: None,
                             model: None,
                             permission_mode: None,
+                            launcher: None,
+                            launcher_digest: None,
                         }),
                     })?;
                     Ok(())

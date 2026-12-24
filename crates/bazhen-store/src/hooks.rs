@@ -598,6 +598,7 @@ mod tests {
             theme: None,
             harness_name: None,
             prompt_hash: None,
+            launcher_digest: None,
         };
         append(&mut store, Respawned(respawned));
         store.reads().latest_activity(AGENT).unwrap()

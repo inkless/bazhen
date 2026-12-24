@@ -9,12 +9,42 @@ use rustix::fs::{Access, access};
 
 use crate::env::Env;
 
-/// What doctor reads the agents' `bazhen` from: the captured environment's `PATH` and `HOME`, and
-/// the CLI built beside the daemon.
+/// Where a command the agents run is looked for: the captured environment's `PATH` and `HOME`.
 #[derive(Debug, Clone)]
-pub(crate) struct Lookup {
+pub(crate) struct Search {
     path: Option<OsString>,
     home: Option<OsString>,
+}
+
+impl Search {
+    pub(crate) fn of(env: &Env) -> Self {
+        let var = |name: &str| env.get(OsStr::new(name)).cloned();
+        Self {
+            path: var("PATH"),
+            home: var("HOME"),
+        }
+    }
+
+    /// The first `program` on the `PATH`, as a shell finds it, resolved through links; one named
+    /// by its whole path is looked for there alone. A relative `PATH` entry means the agent's own
+    /// directory, which isn't known here, so it is skipped.
+    pub(crate) fn find(&self, program: &str) -> Option<String> {
+        if program.starts_with('/') {
+            return runnable(Path::new(program));
+        }
+        let home = self.home.as_deref();
+        std::env::split_paths(self.path.as_deref().unwrap_or_default())
+            .map(|entry| expanded(entry.as_os_str(), home))
+            .filter(|dir| dir.is_absolute())
+            .find_map(|dir| runnable(&dir.join(program)))
+    }
+}
+
+/// What doctor reads the agents' `bazhen` from: where a command is looked for, and the CLI built
+/// beside the daemon.
+#[derive(Debug, Clone)]
+pub(crate) struct Lookup {
+    search: Search,
     built: PathBuf,
 }
 
@@ -27,10 +57,8 @@ impl Lookup {
     /// The agents' `bazhen` as `env`, the environment captured for them, finds it, beside the CLI
     /// built beside `exe`, the daemon.
     pub(crate) fn of(env: &Env, exe: &Path) -> Self {
-        let var = |name: &str| env.get(OsStr::new(name)).cloned();
         Self {
-            path: var("PATH"),
-            home: var("HOME"),
+            search: Search::of(env),
             built: exe
                 .parent()
                 .unwrap_or_else(|| Path::new("/"))
@@ -38,18 +66,12 @@ impl Lookup {
         }
     }
 
-    /// The first `bazhen` on the `PATH`, as a shell finds it, and the build, each resolved
-    /// through links, so a link to the build is the build and a copy is not. A relative `PATH`
-    /// entry means the agent's own directory, which isn't known here, so it is skipped.
+    /// The first `bazhen` on the `PATH`, and the build, each resolved through links, so a link to
+    /// the build is the build and a copy is not.
     pub(crate) fn read(&self) -> AgentCli {
-        let home = self.home.as_deref();
-        let on_path = std::env::split_paths(self.path.as_deref().unwrap_or_default())
-            .map(|entry| expanded(entry.as_os_str(), home))
-            .filter(|dir| dir.is_absolute())
-            .find_map(|dir| runnable(&dir.join("bazhen")));
         AgentCli {
             expected: runnable(&self.built),
-            on_path,
+            on_path: self.search.find("bazhen"),
         }
     }
 }

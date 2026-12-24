@@ -1,5 +1,6 @@
 //! What `bazhen status` and `bazhen doctor` say of the daemon, as lines.
 
+use bazhen_protocol::agents::{LaunchersResponse, typed};
 use bazhen_protocol::daemon::{
     AgentCli, AgentShell, CommandSocket, Containment, DoctorResponse, EnvSource, Holder,
     HttpCallers, MemoryCap, NotificationPermission, Notifications, OriginsFrom, Refusing,
@@ -119,6 +120,7 @@ pub(crate) fn lines(d: &DoctorResponse, macos: bool) -> Vec<String> {
         out.extend(agent_cli_lines(cli, d.agents.shell == AgentShell::Login));
     }
     out.extend(settings_lines(d));
+    out.extend(d.launchers.iter().flat_map(launcher_lines));
     if let Some(codex) = &d.codex {
         let server = codex.daemon.as_ref().map_or_else(
             || "not connected yet".to_owned(),
@@ -322,6 +324,28 @@ fn settings_lines(d: &DoctorResponse) -> Vec<String> {
         format!("config: {}{found}", d.config.path),
         format!("agents.shell: {shell}{login}"),
     ]
+}
+
+/// Each launcher `config.toml` names with the command it runs, and why any can't be used.
+fn launcher_lines(listed: &LaunchersResponse) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(problem) = &listed.problem {
+        out.push(format!("launchers: warning: {}", printable(problem)));
+    }
+    for launcher in &listed.launchers {
+        let runs = launcher.harness.map_or_else(String::new, |harness| {
+            let runs = printable(&typed(&launcher.command));
+            format!(" starts {} as {runs}", harness.as_str())
+        });
+        out.push(format!("launcher {}:{runs}", launcher.name));
+        if let Some(problem) = &launcher.problem {
+            out.push(format!(
+                "  warning: it can't be used: {}",
+                printable(problem)
+            ));
+        }
+    }
+    out
 }
 
 /// The origins the daemon admits besides loopback, whether browsers must pair, and the risks.

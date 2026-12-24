@@ -200,6 +200,8 @@ fn restarted(
         theme: None,
         harness_name: None,
         prompt_hash: None,
+        // What its command was then isn't known.
+        launcher_digest: None,
     })
 }
 
@@ -952,6 +954,7 @@ mod tests {
             generation,
             theme: None,
             fresh,
+            launcher_digest: None,
         };
         stopped_at(f, "agent.relaunch_requested", async move {
             agents.relaunch(&id, &req, never).await
@@ -965,6 +968,7 @@ mod tests {
             idempotency_key: "s-1".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         stopped_at(f, "agent.respawn_requested", async move {
             agents.respawn(&id, &req, never).await
@@ -1242,6 +1246,7 @@ mod tests {
             idempotency_key: "s-1".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         let id = agent.as_str();
         let before = f.token_files().len();
@@ -1295,6 +1300,7 @@ mod tests {
             idempotency_key: "s-1".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         let answer = runtime().block_on(f.agents.respawn(agent.as_str(), &req, replaced_now));
         f.fake().set(|state| state.respawns_refused = None);
@@ -1345,6 +1351,7 @@ mod tests {
             generation,
             theme: None,
             fresh: None,
+            launcher_digest: None,
         };
         let id = agent.as_str();
         let before = f.token_files().len();
@@ -1487,6 +1494,7 @@ mod tests {
             idempotency_key: "s-1".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         let id = agent.as_str();
         let answer = runtime().block_on(f.agents.respawn(id, &req, replaced_now));
@@ -1972,6 +1980,7 @@ mod tests {
                         generation,
                         theme: None,
                         fresh: None,
+                        launcher_digest: None,
                     },
                     |_| -> BoxFuture<'static, ()> { Box::pin(async {}) },
                 )

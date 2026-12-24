@@ -186,6 +186,8 @@ async fn launch_and_delegate(
         model: None,
         permission_mode: mode,
         session: None,
+        launcher: launch.launcher.clone(),
+        launcher_digest: None,
         prompt: roles.launch_prompt(Some(&req.role)),
         labels: role_labels(&req.role).map_err(|err| Granting::Internal(err.to_owned()))?,
         by: Some(by.clone()),

@@ -1,0 +1,192 @@
+//! Claude Code started through a launcher config.toml names: a wrapper of the test's own, which
+//! refuses the option a wrapper may need for itself.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::time::Duration;
+
+use bazhen_holder_proto::body::Signal;
+use bazhen_protocol::agents::{ActivityValue, AgentState, LaunchersResponse};
+use bazhen_protocol::mail::{AttentionKind, MailboxState};
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
+use serde_json::json;
+
+use crate::support::{Daemon, Res, UP, terminal, wait_within};
+
+/// Past a turn that runs a tool once allowed.
+const TURN: Duration = Duration::from_secs(60);
+
+/// What the wrapper says of a model it doesn't know, as its last line.
+const REFUSED: &str = "wrapper: no model named claude-unknown";
+
+/// A daemon whose launcher `gateway` is a wrapper that takes no `--settings` and no model named
+/// `claude-unknown`, points Claude Code at `model` and runs it by `run`,
+/// `exec` or nothing. Only the wrapper names `model`, so an agent that takes a turn went through
+/// it.
+fn daemon(model: &FakeAnthropic, run: &str) -> Res<Daemon> {
+    let mut daemon = Daemon::unstarted()?;
+    let wrapper = daemon.home.join("wrapper");
+    fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\n\
+             for arg; do case $arg in\n\
+             --settings*) echo 'wrapper: --settings is mine' >&2; exit 2 ;;\n\
+             claude-unknown) echo '{REFUSED}' >&2; exit 2 ;;\n\
+             esac; done\n\
+             export ANTHROPIC_BASE_URL={}\n\
+             {run} \"$@\"\n\
+             exit $?\n",
+            model.url()
+        ),
+    )?;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+    daemon.write_config(&format!(
+        "[agents]\nstart_deadline_seconds = 10\n\
+         [launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n",
+        wrapper.display().to_string()
+    ))?;
+    daemon.restart()?;
+    Ok(daemon)
+}
+
+/// The agent's state once it is no longer starting.
+fn started(daemon: &Daemon, agent: &str) -> Res<AgentState> {
+    let mut state = AgentState::Starting;
+    wait_within(&format!("{agent} to have started or not"), UP, || {
+        state = daemon.shown_agent(agent)?.state;
+        Ok(state != AgentState::Starting)
+    })?;
+    Ok(state)
+}
+
+/// The digest a person reading the launchers is shown of `gateway`.
+fn shown(daemon: &Daemon) -> Res<String> {
+    let listed: LaunchersResponse = daemon.call("GET", "/v1/launchers", None::<&()>)?.json()?;
+    let gateway = listed.launchers.into_iter().find_map(|l| l.digest);
+    Ok(gateway.ok_or("the launcher can't be read")?)
+}
+
+/// The name of the launcher the agent is shown with.
+fn launcher_of(daemon: &Daemon, agent: &str) -> Res<Option<String>> {
+    let shown = daemon.shown_agent(agent)?.launcher;
+    Ok(shown.map(|name| name.as_str().to_owned()))
+}
+
+/// Mails `agent` a turn that runs `command`, allows it in the inbox, and waits for the turn's end.
+fn allowed_in_the_inbox(daemon: &Daemon, agent: &str, key: &str, command: &str) -> Res<()> {
+    let message = daemon.mail(agent, key, &format!("[[fake:bash:{command}]]"))?;
+    wait_within(&format!("the ask to run {command:?}"), UP, || {
+        Ok(daemon.open_naming(command)?.len() == 1)
+    })?;
+    for item in daemon.open_naming(command)? {
+        daemon.answer(&item, &format!("{key}-allow"), "allow")?;
+    }
+    daemon.message_becomes(&message, MailboxState::Delivered, TURN)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_started_through_a_wrapper_gets_mail_asks_the_inbox_and_goes_through_it_again_respawned()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon
+            .launch_agent_with(json!({ "idempotencyKey": "wrapped", "launcher": "gateway", "launcherDigest": shown(&daemon)? }))?;
+        let agent = launched.agent_id.to_string();
+        let gateway = Some("gateway".to_owned());
+        assert_eq!(launcher_of(&daemon, &agent)?, gateway);
+        assert_eq!(started(&daemon, &agent)?, AgentState::Running);
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        allowed_in_the_inbox(&daemon, &agent, "tool", "touch allowed")?;
+        // A verb agents are taught runs with no ask, which would hold its turn open.
+        let verb = daemon.mail(&agent, "verb", "[[fake:bash:bazhen agents whoami]]")?;
+        daemon.message_becomes(&verb, MailboxState::Delivered, TURN)?;
+        allowed_in_the_inbox(
+            &daemon,
+            &agent,
+            "reads-a-file",
+            "bazhen agents send nobody --file missing.txt",
+        )?;
+        wait_within("a turn in its transcript", UP, || {
+            Ok(daemon.transcript(&agent)?.contains(r#""type":"assistant""#))
+        })?;
+
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        daemon.agent_becomes(&agent, AgentState::Exited)?;
+        let generation = daemon.shown_agent(&agent)?.generation;
+        let respawned = daemon.agent_verb(
+            &agent,
+            "respawn",
+            "respawn",
+            json!({ "generation": generation }),
+        )?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, UP)?;
+        allowed_in_the_inbox(&daemon, &agent, "respawned", "touch allowed-again")?;
+        Ok((
+            respawned,
+            launcher_of(&daemon, &agent)? == gateway,
+            daemon.in_work("allowed").exists(),
+            daemon.in_work("allowed-again").exists(),
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (200, true, true, true),
+        "respawned, its launcher shown, and both tools run once allowed"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_whose_wrapper_refuses_its_model_exits_with_the_wrappers_words_on_its_terminal() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "refused",
+            "launcher": "gateway",
+            "launcherDigest": shown(&daemon)?,
+            "model": "claude-unknown",
+        }))?;
+        let state = started(&daemon, launched.agent_id.as_str())?;
+        assert_eq!(state, AgentState::Exited);
+        daemon.screen(&terminal(&launched)?)
+    };
+    let screen = daemon.explained(run()).unwrap();
+    assert!(screen.contains(REFUSED), "{screen}");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_whose_wrapper_stays_as_its_parent_is_said_stuck_with_what_the_command_must_do() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon
+            .launch_agent_with(json!({ "idempotencyKey": "parent", "launcher": "gateway", "launcherDigest": shown(&daemon)? }))?;
+        let agent = launched.agent_id.to_string();
+        let mut said = None;
+        wait_within("the agent said stuck", UP, || {
+            said = daemon
+                .state()?
+                .attention
+                .into_iter()
+                .find(|a| a.agent_id == launched.agent_id && a.kind == AttentionKind::StuckStarting)
+                .map(|a| a.summary);
+            Ok(said.is_some() || daemon.shown_agent(&agent)?.state != AgentState::Starting)
+        })?;
+        Ok((daemon.shown_agent(&agent)?.state, said))
+    };
+    let (state, said) = daemon.explained(run()).unwrap();
+    assert_eq!(state, AgentState::Starting);
+    assert!(
+        said.as_deref()
+            .is_some_and(|said| said.contains("the launcher gateway must end by replacing itself")),
+        "{said:?}"
+    );
+}

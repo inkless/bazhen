@@ -755,6 +755,22 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/LaunchInstructions.json"),
     ),
     (
+        "LauncherName.json",
+        include_str!("../../../../packages/protocol/schema/LauncherName.json"),
+    ),
+    (
+        "LauncherStarted.json",
+        include_str!("../../../../packages/protocol/schema/LauncherStarted.json"),
+    ),
+    (
+        "LaunchersResponse.json",
+        include_str!("../../../../packages/protocol/schema/LaunchersResponse.json"),
+    ),
+    (
+        "ListedLauncher.json",
+        include_str!("../../../../packages/protocol/schema/ListedLauncher.json"),
+    ),
+    (
         "MailboxState.json",
         include_str!("../../../../packages/protocol/schema/MailboxState.json"),
     ),

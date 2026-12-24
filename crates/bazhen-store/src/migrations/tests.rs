@@ -675,3 +675,33 @@ fn keeps_who_confirmed_a_program_as_the_device_was_named_then() {
         .unwrap();
     assert_eq!(kept, ("Phone".to_owned(), "x".to_owned()));
 }
+
+#[test]
+fn reads_agents_from_before_launchers_as_launched_through_none() {
+    crate::fixture::upgrades_through("2026-12-24-agent-launchers");
+    let dir = crate::testing::TempDir::new("agent-launchers");
+    let path = dir.db("bazhen.db");
+    let before = MIGRATIONS
+        .iter()
+        .position(|m| m.name == "2026-12-24-agent-launchers")
+        .unwrap();
+    drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO events (id, host_id, ts, type, entity_type, entity_id, actor, payload)
+           SELECT 1, id, '2026-11-01T00:00:00.000Z', 'agent.launched', 'agent', 'agent_1',
+             'system', '{}' FROM host;
+         INSERT INTO environments (id, kind, created_event_id) VALUES ('env_1', 'local', 1);
+         INSERT INTO agent_sessions
+           (id, environment_id, harness, project, cwd, state, model, created_event_id,
+            updated_event_id)
+         VALUES ('agent_1', 'env_1', 'codex', 'p', '/', 'running', 'big', 1, 1);",
+    )
+    .unwrap();
+    drop(db);
+    let store = crate::Store::open(&path).unwrap();
+    let launch = store.reads().agent_launch("agent_1").unwrap().unwrap();
+    assert_eq!(launch.model.unwrap().as_str(), "big");
+    assert_eq!(launch.launcher, None);
+    assert!(!store.reads().person_started_launcher("d1").unwrap());
+}

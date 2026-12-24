@@ -13,6 +13,7 @@ use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
+use super::launchers::launchers;
 use super::{
     FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
     NamedPrograms, PairingMode, Shell, sizes,
@@ -562,11 +563,14 @@ impl<'a, 'i> Table<'a, 'i> {
     }
 }
 
+/// Read apart from the rest: nothing it holds stops the daemon.
+const LAUNCHERS: &str = "launchers";
+
 /// What `root`, a parsed file, says, or the message for the first thing wrong with it.
 pub(super) fn file_config(root: &DeTable<'_>) -> Result<FileConfig, String> {
     let strict = root
         .iter()
-        .filter(|(key, _)| key.get_ref().as_ref() != PROGRAMS);
+        .filter(|(key, _)| ![PROGRAMS, LAUNCHERS].contains(&key.get_ref().as_ref()));
     if let Some(why) = strict
         .map(|(_, value)| value)
         .find_map(|value| unreadable(value.get_ref()))
@@ -673,6 +677,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         ])?;
     }
     out.programs = top.get(PROGRAMS).map_or_default(programs);
+    out.launchers = top.get(LAUNCHERS).map_or_default(launchers);
     top.strict(&[
         "daemon",
         "notebook",
@@ -685,6 +690,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         "runtime",
         "web",
         PROGRAMS,
+        LAUNCHERS,
     ])?;
     Ok(out)
 }

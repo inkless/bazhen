@@ -7443,5 +7443,130 @@
       "type": "project.forgotten",
       "payload": {}
     }
+  },
+  {
+    "name": "agent.launched through a launcher",
+    "wire": {
+      "type": "agent.launched",
+      "payload": {
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "project": "bazhen",
+        "cwd": "/work",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "runtime": "holder",
+        "promptHash": "9f86d081",
+        "compactWindowTokens": 200000,
+        "launcher": "gateway",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001"
+      }
+    },
+    "parsed": {
+      "type": "agent.launched",
+      "payload": {
+        "compactWindowTokens": 200000,
+        "cwd": "/work",
+        "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "harness": "claude-code",
+        "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "launcher": "gateway",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001",
+        "name": "dev-27",
+        "nameOrdinal": 3,
+        "project": "bazhen",
+        "promptHash": "9f86d081",
+        "runtime": "holder",
+        "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "agent.respawned through a launcher",
+    "wire": {
+      "type": "agent.respawned",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "codex-thread",
+          "id": "t-1"
+        },
+        "runtimeRef": {
+          "runtime": "holder",
+          "locator": {
+            "pid": "4242"
+          }
+        },
+        "theme": "light",
+        "harnessName": "Codex",
+        "promptHash": "9f86d081",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001"
+      }
+    },
+    "parsed": {
+      "type": "agent.respawned",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "t-1",
+          "kind": "codex-thread"
+        },
+        "harnessName": "Codex",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001",
+        "promptHash": "9f86d081",
+        "runtimeRef": {
+          "locator": {
+            "pid": "4242"
+          },
+          "runtime": "holder"
+        },
+        "theme": "light"
+      }
+    }
+  },
+  {
+    "name": "agent.relaunched through a launcher",
+    "wire": {
+      "type": "agent.relaunched",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "kind": "codex-thread",
+          "id": "t-1"
+        },
+        "runtimeRef": {
+          "runtime": "holder",
+          "locator": {
+            "pid": "4242"
+          }
+        },
+        "theme": "dark",
+        "harnessName": "Claude Code",
+        "promptHash": "9f86d081",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001"
+      }
+    },
+    "parsed": {
+      "type": "agent.relaunched",
+      "payload": {
+        "externalRef": {
+          "environmentId": "env_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "id": "t-1",
+          "kind": "codex-thread"
+        },
+        "harnessName": "Claude Code",
+        "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001",
+        "promptHash": "9f86d081",
+        "runtimeRef": {
+          "locator": {
+            "pid": "4242"
+          },
+          "runtime": "holder"
+        },
+        "theme": "dark"
+      }
+    }
   }
 ]

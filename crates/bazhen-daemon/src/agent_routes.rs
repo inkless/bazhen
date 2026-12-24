@@ -49,6 +49,7 @@ pub(crate) fn refusal(err: &AgentError) -> Response {
         AgentError::NeedsRestart(_) => (StatusCode::CONFLICT, ErrorCode::NeedsRestart),
         AgentError::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
         AgentError::Forbidden(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
+        AgentError::LauncherChanged(_) => (StatusCode::CONFLICT, ErrorCode::LauncherChanged),
         AgentError::Internal(_) => return internal(err),
         AgentError::Shells(err) => return crate::shell_routes::refusal(err),
     };
@@ -144,6 +145,21 @@ pub(crate) async fn models(State(shared): State<Shared>, PathId(harness): PathId
     };
     match answered.await {
         Ok(models) => axum::Json(HarnessModelsResponse { models }).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// `GET /v1/launchers`: the launchers `config.toml` names, each with why no agent can be started
+/// through it now, if none can.
+pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
+    let listed = async {
+        let launchers = Arc::clone(agents_of(&shared)?.launchers());
+        let of = Arc::clone(&launchers);
+        let started = shared.store.run(move |store| of.started(store.reads()));
+        Ok::<_, AgentError>(launchers.listed(&started.await??))
+    };
+    match listed.await {
+        Ok(listed) => axum::Json(listed).into_response(),
         Err(err) => refusal(&err),
     }
 }
@@ -528,6 +544,39 @@ mod tests {
     }
 
     #[test]
+    fn lists_the_launchers_config_names() {
+        let stub =
+            crate::testing::stub_harness::StubHarness::new(crate::testing::stub_harness::pull());
+        let f = crate::agents::tests::behind_gateway(&stub);
+        let shared = crate::routes::Shared::new(
+            &"f".repeat(64),
+            crate::routes::Stop::default(),
+            f.store.clone(),
+        )
+        .with_agents(Arc::clone(&f.agents));
+        let runtime = crate::testing::runtime();
+        let response = runtime.block_on(launchers(State(shared)));
+        let bytes = runtime
+            .block_on(axum::body::to_bytes(response.into_body(), 4096))
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            serde_json::json!({
+                "launchers": [{
+                    "name": "gateway",
+                    "harness": "claude-code",
+                    "command": ["wrapper", "claude"],
+                    "models": [],
+                    "started": "no",
+                    "digest": crate::agents::tests::gateway_digest(&["wrapper", "claude"]),
+                    "problem": null,
+                }],
+                "problem": null,
+            })
+        );
+    }
+
+    #[test]
     fn gives_up_on_a_harness_that_never_lists_its_models() {
         use crate::testing::stub_harness::{StubHarness, pull};
 
@@ -580,6 +629,7 @@ mod tests {
             AgentError::NotResumable("x".to_owned()),
             AgentError::SessionTaken("x".to_owned()),
             AgentError::NeedsRestart("x".to_owned()),
+            AgentError::LauncherChanged("x".to_owned()),
             AgentError::Shells(crate::shells::ShellError::Busy {
                 message: "vim is running in agent x's shells".to_owned(),
                 busy: Vec::new(),
@@ -618,6 +668,7 @@ mod tests {
                 (409, code("not_resumable")),
                 (409, code("not_resumable")),
                 (409, code("needs_restart")),
+                (409, code("launcher_changed")),
                 (409, code("busy")),
                 (503, code("unavailable")),
                 (409, code("conflict")),

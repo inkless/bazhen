@@ -16,16 +16,20 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec};
+use bazhen_harness::{
+    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, SessionRef,
+};
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
     HarnessModel, LaunchAgentRequest, LaunchAgentResponse, LaunchInstructions, PastSession,
-    PermissionMode,
+    PermissionMode, typed,
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::{LabelWord, ModelName, NameOrNone, PastSessionId, folder_name};
+use bazhen_protocol::names::{
+    LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, folder_name,
+};
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{
@@ -41,6 +45,7 @@ use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
 use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
+use crate::launchers::{Found, Launchers};
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -99,6 +104,9 @@ pub(crate) enum AgentError {
     /// The calling agent may not ask it.
     #[error("{0}")]
     Forbidden(String),
+    /// The person asking wasn't shown the launcher as it is now.
+    #[error("{0}")]
+    LauncherChanged(String),
     /// A step on the agent's linked shells, answered as the shells' own.
     #[error(transparent)]
     Shells(ShellError),
@@ -156,8 +164,8 @@ const MODELS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 pub(crate) const NO_HOOK: &str = "this daemon can't launch agents: bazhen-hook, which they report through, isn't built. Build it with make build-hook, then start the daemon again";
 
 /// The request as a launch key keeps it: as it was asked, before its directory was resolved.
-/// It holds no launcher, as the TypeScript daemon's held none: a launch an agent makes is under a
-/// key that names it, so keeping it too would only make this daemon's records differ from that
+/// It doesn't say which agent launches it, as the TypeScript daemon's didn't: a launch an agent
+/// makes is under a key that names it, so keeping it too would only make this daemon's records differ from that
 /// one's. A prompt a layer gives it is kept by its hash alone, and its labels as they are, so a
 /// repeat of the key with another prompt or other labels is another request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +187,8 @@ struct Asked {
     session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instructions: Option<LaunchInstructions>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launcher: Option<LauncherName>,
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
@@ -187,6 +197,8 @@ struct Asked {
 pub(crate) struct Given {
     pub(crate) prompt: String,
     pub(crate) labels: BTreeMap<LabelWord, LabelWord>,
+    /// Whether a person's call asks for it.
+    pub(crate) by_person: bool,
 }
 
 impl Asked {
@@ -202,6 +214,7 @@ impl Asked {
             labels: given.map_or_else(BTreeMap::new, |given| given.labels.clone()),
             session: req.session.as_ref().map(|s| s.as_str().to_owned()),
             instructions: req.instructions,
+            launcher: req.launcher.clone(),
         }
     }
 }
@@ -225,6 +238,15 @@ async fn spec_of(
     match past {
         Some(past) => harness.fork(request, past.as_str(), port).await,
         None => harness.launch(request, port).await,
+    }
+}
+
+/// The session a start gave, as `environment` keeps it.
+fn bound_in(environment: EnvironmentId, session: SessionRef) -> ExternalRef {
+    ExternalRef {
+        environment_id: environment,
+        kind: session.kind,
+        id: session.id,
     }
 }
 
@@ -349,6 +371,7 @@ pub(crate) struct AgentsDeps {
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
     pub(crate) harnesses: Arc<Harnesses>,
+    pub(crate) launchers: Arc<Launchers>,
     /// Whether a hook client is built, which every agent reports through.
     pub(crate) hook_built: bool,
     pub(crate) tokens: AgentTokens,
@@ -424,6 +447,45 @@ fn check_launchers_mode(
     Ok(())
 }
 
+/// Refuses a launch no person asked for through a launcher that no person has started an agent
+/// through as `config.toml` has it now: a person's own start is what allows its command.
+fn check_launcher_started(
+    reads: bazhen_store::Reads<'_>,
+    through: &Through,
+) -> Result<(), AgentError> {
+    if reads.person_started_launcher(&through.digest)? {
+        return Ok(());
+    }
+    let name = &through.name;
+    Err(AgentError::Forbidden(format!(
+        "no person has started an agent through the launcher {name} as config.toml has it now, so \
+         an agent can't: ask them to run `bazhen agents launch {name}` once, and don't try again \
+         until they have"
+    )))
+}
+
+/// Refuses a person's start through a launcher that isn't as they were shown it, or, when the
+/// start doesn't say what that was, that no person has started an agent through as it is now:
+/// their start is what allows its command, so it is never one they haven't read.
+fn check_launcher_shown(
+    reads: bazhen_store::Reads<'_>,
+    through: &Through,
+) -> Result<(), AgentError> {
+    let read = match &through.shown {
+        Some(shown) => *shown == through.digest,
+        None => reads.person_started_launcher(&through.digest)?,
+    };
+    if read {
+        return Ok(());
+    }
+    Err(AgentError::LauncherChanged(format!(
+        "nothing was started: the launcher {} runs `{}` now, which isn't what you were shown. \
+         Start it again if that should run",
+        through.name,
+        typed(&through.command)
+    )))
+}
+
 /// Where `cwd` leads, refused unless that lies under where `root` leads.
 fn beneath(cwd: &str, root: &str) -> Result<String, AgentError> {
     let within = std::fs::canonicalize(root).map_err(|err| {
@@ -448,6 +510,26 @@ fn beneath(cwd: &str, root: &str) -> Result<String, AgentError> {
     })
 }
 
+/// The launcher a start goes through, as it is recorded.
+struct Through {
+    name: LauncherName,
+    command: Vec<String>,
+    digest: String,
+    /// The digest the start was asked with: what a person asking was shown.
+    shown: Option<String>,
+}
+
+impl Through {
+    fn of(found: &Found, shown: Option<&str>) -> Self {
+        Self {
+            name: found.name.clone(),
+            command: found.launcher.command.clone(),
+            digest: found.digest.clone(),
+            shown: shown.map(str::to_owned),
+        }
+    }
+}
+
 /// What a launch records of itself before anything starts.
 struct Recording {
     agent: AgentId,
@@ -461,6 +543,9 @@ struct Recording {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
+    launcher: Option<Through>,
+    /// Whether a person asked for it, not an agent nor the daemon itself.
+    by_person: bool,
     cols: Option<u16>,
     rows: Option<u16>,
     /// The agent launching it, to delegate to it; none for the human's launch.
@@ -488,6 +573,7 @@ struct Launching<'a> {
     compact_window_tokens: Option<u32>,
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
+    launcher: Option<Launcher>,
     /// The past session it starts on a copy of, or none for a new one.
     session: Option<PastSessionId>,
 }
@@ -663,6 +749,16 @@ impl Agents {
     /// of this one's turns or tasks, its hook client built or not as `hook_built` says.
     #[cfg(test)]
     pub(crate) fn restarted(&self, hook_built: bool) -> Arc<Self> {
+        self.restarted_naming(hook_built, Arc::clone(&self.deps.launchers))
+    }
+
+    /// The same, its `config.toml` naming `launchers` now.
+    #[cfg(test)]
+    pub(crate) fn restarted_naming(
+        &self,
+        hook_built: bool,
+        launchers: Arc<Launchers>,
+    ) -> Arc<Self> {
         let deps = &self.deps;
         Arc::new(Self::new(AgentsDeps {
             store: deps.store.clone(),
@@ -673,6 +769,7 @@ impl Agents {
             tracker: TaskTracker::new(),
             told: deps.told.clone(),
             harnesses: Arc::clone(&deps.harnesses),
+            launchers,
             hook_built,
             tokens: deps.tokens.clone(),
             prompts: deps.prompts.clone(),
@@ -853,6 +950,22 @@ impl Agents {
         })
     }
 
+    /// The launcher `name`, to start an agent on `tool` through, or why none can be; none for no
+    /// name.
+    fn launcher(
+        &self,
+        name: Option<&LauncherName>,
+        tool: HarnessId,
+    ) -> Result<Option<Found>, String> {
+        name.map(|name| self.deps.launchers.find(name, tool))
+            .transpose()
+    }
+
+    /// The launchers `config.toml` names, as `GET /v1/launchers` lists them.
+    pub(crate) fn launchers(&self) -> &Arc<Launchers> {
+        &self.deps.launchers
+    }
+
     /// The folder `asked` names, as a launch resolves its own.
     pub(crate) fn folder(&self, asked: &str) -> Result<String, AgentError> {
         Ok(resolve_directory(asked, &self.deps.home)?)
@@ -907,6 +1020,8 @@ impl Agents {
             ))
         })?;
         let channel = self.channel(req.harness)?;
+        let found = self.launcher(req.launcher.as_ref(), req.harness);
+        let found = found.map_err(AgentError::Invalid)?;
         let cwd = self.launch_folder(req, by).await?;
         let project = project_of(req.project.as_ref(), &cwd);
         let agent: AgentId = minted()?;
@@ -936,6 +1051,10 @@ impl Agents {
             compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
+            launcher: found
+                .as_ref()
+                .map(|found| Through::of(found, req.launcher_digest.as_deref())),
+            by_person: by.is_none() && given.as_ref().is_none_or(|given| given.by_person),
             cols: req.cols,
             rows: req.rows,
             launched_by: by.cloned(),
@@ -972,6 +1091,7 @@ impl Agents {
             compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
+            launcher: found.map(|found| found.launcher),
             session: req.session.clone(),
         };
         Ok((
@@ -1274,6 +1394,17 @@ fn record(
         check_launch_limits(reads, by, limits)?;
         check_launchers_mode(reads, by, &launch)?;
     }
+    if let Some(through) = &launch.launcher {
+        if launch.by_person {
+            check_launcher_shown(reads, through)?;
+        } else {
+            check_launcher_started(reads, through)?;
+        }
+    }
+    let (launcher, launcher_digest) = launch
+        .launcher
+        .map(|through| (through.name, through.digest))
+        .unzip();
     let (name, name_ordinal) = match &asked.name {
         None => {
             let (name, ordinal) = reads.next_default_name(&launch.project, &launch.cwd)?;
@@ -1306,6 +1437,8 @@ fn record(
             compact_window_tokens: launch.compact_window_tokens,
             model: launch.model,
             permission_mode: launch.permission_mode,
+            launcher,
+            launcher_digest: launcher_digest.filter(|_| launch.by_person),
         }),
     })?;
     w.note_terminal_size(launch.terminal.as_str(), launch.cols, launch.rows)?;
@@ -1347,6 +1480,7 @@ impl Agents {
             compact_window_tokens,
             model,
             permission_mode,
+            launcher,
             session: past,
         } = launching;
         let token = self
@@ -1368,6 +1502,7 @@ impl Agents {
             model,
             permission_mode,
             agent: Some(agent.clone()),
+            launcher,
         };
         let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
@@ -1382,11 +1517,7 @@ impl Agents {
             theme,
             session,
         } = spec;
-        let external_ref = session.map(|session| ExternalRef {
-            environment_id: environment,
-            kind: session.kind,
-            id: session.id,
-        });
+        let external_ref = session.map(|session| bound_in(environment, session));
         let harness_session = match external_ref.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {
@@ -1585,6 +1716,7 @@ pub(crate) mod tests {
     use std::sync::Mutex as StdMutex;
 
     use bazhen_harness::{Delivery, LaunchError};
+    use bazhen_protocol::agents::LauncherStarted;
     use bazhen_protocol::names::AgentName;
 
     use super::*;
@@ -1618,6 +1750,7 @@ pub(crate) mod tests {
 
     pub(crate) struct Setup {
         pub(crate) harnesses: Harnesses,
+        pub(crate) launchers: Launchers,
         pub(crate) hook_built: bool,
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
@@ -1637,6 +1770,7 @@ pub(crate) mod tests {
         fn default() -> Self {
             Self {
                 harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
+                launchers: Launchers::none(),
                 hook_built: true,
                 max: 100,
                 login_shell: None,
@@ -1678,6 +1812,7 @@ pub(crate) mod tests {
             tracker: TaskTracker::new(),
             told: setup.told,
             harnesses: Arc::new(setup.harnesses),
+            launchers: Arc::new(setup.launchers),
             hook_built: setup.hook_built,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
             prompts: prompts::daemon_prompts(&run, uid),
@@ -1728,6 +1863,8 @@ pub(crate) mod tests {
             permission_mode: None,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         }
     }
 
@@ -2115,7 +2252,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_model_or_mode() {
+    fn refuses_a_repeat_of_a_launchs_key_naming_another_name_model_mode_or_launcher() {
         let f = setup();
         runtime().block_on(async {
             f.launch(named("k-1", "lead")).await.unwrap();
@@ -2132,10 +2269,21 @@ pub(crate) mod tests {
                     ..named("k-1", "lead")
                 })
                 .await;
+            let launched = f
+                .launch(LaunchAgentRequest {
+                    launcher: LauncherName::parse("gateway"),
+                    ..named("k-1", "lead")
+                })
+                .await;
             let conflict = Err(AgentError::Idempotency("k-1".to_owned()));
             assert_eq!(
-                [renamed, moded, modelled],
-                [conflict.clone(), conflict.clone(), conflict]
+                [renamed, moded, modelled, launched],
+                [
+                    conflict.clone(),
+                    conflict.clone(),
+                    conflict.clone(),
+                    conflict
+                ]
             );
         });
     }
@@ -2389,6 +2537,192 @@ pub(crate) mod tests {
             (launched.get("model"), launched.get("permissionMode")),
             (None, None)
         );
+    }
+
+    /// Agents on `stub`, `gateway` in their `config.toml` starting it as `wrapper claude`.
+    pub(crate) fn behind_gateway(stub: &StubHarness) -> Fixture {
+        setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            launchers: gateway(&["wrapper", "claude"]),
+            ..Setup::default()
+        })
+    }
+
+    pub(crate) fn gateway(command: &[&str]) -> Launchers {
+        Launchers::one("gateway", HarnessId::ClaudeCode, command)
+    }
+
+    pub(crate) fn through_gateway(key: &str) -> LaunchAgentRequest {
+        LaunchAgentRequest {
+            launcher: LauncherName::parse("gateway"),
+            launcher_digest: Some(gateway_digest(&["wrapper", "claude"])),
+            ..request(key)
+        }
+    }
+
+    /// What a person is shown of `gateway` when it runs `command`.
+    pub(crate) fn gateway_digest(command: &[&str]) -> String {
+        let listed = gateway(command).listed(&BTreeMap::new());
+        listed.launchers[0].digest.clone().unwrap()
+    }
+
+    #[test]
+    fn a_person_starts_a_launcher_only_as_they_were_shown_it_or_have_started_it() {
+        let f = behind_gateway(&StubHarness::new(pull()));
+        let asked = |key: &str, digest: Option<String>| LaunchAgentRequest {
+            launcher_digest: digest,
+            ..through_gateway(key)
+        };
+        let shown = |command: &[&str]| Some(gateway_digest(command));
+        let refused = |command: &str| {
+            Err(AgentError::LauncherChanged(format!(
+                "nothing was started: the launcher gateway runs `{command}` now, which isn't what \
+                 you were shown. Start it again if that should run"
+            )))
+        };
+        runtime().block_on(async {
+            let before = f.events().len();
+            for (key, digest) in [("k-1", None), ("k-2", shown(&["another"]))] {
+                let launched = f.launch(asked(key, digest)).await;
+                assert_eq!(launched, refused("wrapper claude"));
+            }
+            assert_eq!(f.events().len(), before, "nothing recorded");
+            f.launch(asked("k-2", shown(&["wrapper", "claude"])))
+                .await
+                .unwrap();
+            f.launch(asked("k-3", None)).await.unwrap();
+
+            let changed = f
+                .agents
+                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+            let before = f.events().len();
+            for (key, digest) in [("k-4", None), ("k-5", shown(&["wrapper", "claude"]))] {
+                let launched = changed.launch(&asked(key, digest)).await;
+                assert_eq!(launched, refused("moved claude"));
+            }
+            assert_eq!(f.events().len(), before, "nothing recorded");
+        });
+    }
+
+    #[test]
+    fn starts_an_agent_through_the_launcher_named_and_records_what_the_person_started() {
+        let stub = StubHarness::new(pull());
+        let f = behind_gateway(&stub);
+        let agent = runtime()
+            .block_on(f.launch(through_gateway("k-1")))
+            .unwrap()
+            .agent_id;
+        let asked = stub
+            .launches
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .launcher
+            .clone();
+        assert_eq!(asked.unwrap().command, ["wrapper", "claude"]);
+        let launched = f.last("agent.launched");
+        assert_eq!(launched["launcher"], "gateway");
+        let digest = launched["launcherDigest"].as_str().unwrap().to_owned();
+        let reader = f.store.reader().unwrap();
+        let reads = reader.reads();
+        assert!(reads.person_started_launcher(&digest).unwrap());
+        assert_eq!(
+            f.agents.launchers().started(reads).unwrap(),
+            [(
+                LauncherName::parse("gateway").unwrap(),
+                LauncherStarted::Yes
+            )]
+            .into()
+        );
+        assert_eq!(
+            reads
+                .agent_launch(agent.as_str())
+                .unwrap()
+                .unwrap()
+                .launcher,
+            LauncherName::parse("gateway")
+        );
+        runtime().block_on(f.launch(request("k-2"))).unwrap();
+        let launched = f.last("agent.launched");
+        assert_eq!(
+            (launched.get("launcher"), launched.get("launcherDigest")),
+            (None, None)
+        );
+        assert_eq!(stub.launches.lock().unwrap().last().unwrap().launcher, None);
+    }
+
+    #[test]
+    fn refuses_a_launcher_that_cant_start_the_harness_with_nothing_recorded() {
+        let f = setup_with(Setup {
+            harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
+            launchers: Launchers::one("gateway", HarnessId::Codex, &["wrapper"]),
+            ..Setup::default()
+        });
+        let refused = [
+            LaunchAgentRequest {
+                launcher: LauncherName::parse("gone"),
+                ..request("k-1")
+            },
+            through_gateway("k-2"),
+        ]
+        .map(|asked| runtime().block_on(f.launch(asked)).unwrap_err());
+        assert_eq!(f.types(), Vec::<String>::new());
+        let [gone, other] = refused;
+        assert_eq!(
+            gone,
+            AgentError::Invalid(
+                "config.toml names no launcher gone: add it there, then restart the daemon"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            other,
+            AgentError::Invalid("the launcher gateway starts codex, not claude-code".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_agent_launches_through_a_launcher_only_as_a_person_has_started_it() {
+        let f = behind_gateway(&StubHarness::new(pull()));
+        runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            let before = f.events().len();
+            let never = f.agents.launch_as(&through_gateway("k-2"), Some(&by)).await;
+            let refused = AgentError::Forbidden(
+                "no person has started an agent through the launcher gateway as config.toml has \
+                 it now, so an agent can't: ask them to run `bazhen agents launch gateway` once, \
+                 and don't try again until they have"
+                    .to_owned(),
+            );
+            assert_eq!((never, f.events().len()), (Err(refused.clone()), before));
+
+            f.launch(through_gateway("k-3")).await.unwrap();
+            f.agents
+                .launch_as(&through_gateway("k-4"), Some(&by))
+                .await
+                .unwrap();
+            let launched = f.last("agent.launched");
+            assert_eq!(
+                (&launched["launcher"], launched.get("launcherDigest")),
+                (&serde_json::json!("gateway"), None),
+                "an agent's own start allows nothing"
+            );
+
+            let changed = f
+                .agents
+                .restarted_naming(true, Arc::new(gateway(&["wrapper", "--other", "claude"])));
+            let later = changed
+                .launch_as(
+                    &LaunchAgentRequest {
+                        launcher_digest: Some(gateway_digest(&["wrapper", "--other", "claude"])),
+                        ..through_gateway("k-5")
+                    },
+                    Some(&by),
+                )
+                .await;
+            assert_eq!(later, Err(refused));
+        });
     }
 
     fn uninstructed(key: &str) -> LaunchAgentRequest {

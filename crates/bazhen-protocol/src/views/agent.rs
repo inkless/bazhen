@@ -12,7 +12,7 @@ use crate::agents::{
     PermissionMode, StartDetail, Usage,
 };
 use crate::ids::{AgentId, EnvironmentId, ObservedId, TerminalId};
-use crate::names::{LabelWord, ModelName};
+use crate::names::{LabelWord, LauncherName, ModelName};
 use crate::shells::{NeedsRestart, Shell, TerminalState, TuiTheme};
 
 /// The view of one agent.
@@ -163,6 +163,11 @@ pub struct AgentCard {
         schemars(with = "crate::schema::Required<PermissionMode>")
     )]
     pub permission_mode: Option<PermissionMode>,
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<LauncherName>")
+    )]
+    pub launcher: Option<LauncherName>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Labels"))]
     pub labels: BTreeMap<LabelWord, LabelWord>,
     pub prompt_changed: bool,
@@ -257,6 +262,7 @@ impl AgentCard {
             needs_restart,
             model,
             permission_mode,
+            launcher,
             labels,
             prompt_changed,
             start_requested_at,
@@ -294,6 +300,7 @@ impl AgentCard {
             needs_restart,
             model,
             permission_mode,
+            launcher,
             labels,
             prompt_changed,
             start_requested_at,

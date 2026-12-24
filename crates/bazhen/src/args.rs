@@ -8,7 +8,7 @@ use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 /// The options that take a value.
-const VALUED: [&str; 23] = [
+const VALUED: [&str; 24] = [
     "title",
     "brief",
     "brief-file",
@@ -20,6 +20,7 @@ const VALUED: [&str; 23] = [
     "to",
     "task",
     "launch",
+    "launcher",
     "dir",
     "name",
     "home",

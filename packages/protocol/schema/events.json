@@ -304,6 +304,14 @@
           "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
           "type": "string"
         },
+        "launcher": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+          "type": "string",
+          "x-bazhen-message": "a launcher's name is 1 to 32 of a-z, 0-9 and -, and starts with a letter or digit"
+        },
+        "launcherDigest": {
+          "type": "string"
+        },
         "model": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
           "type": "string",
@@ -581,6 +589,9 @@
         "harnessName": {
           "type": "string"
         },
+        "launcherDigest": {
+          "type": "string"
+        },
         "promptHash": {
           "type": "string"
         },
@@ -608,6 +619,41 @@
             "dark"
           ],
           "type": "string"
+        }
+      },
+      "required": [
+        "externalRef",
+        "runtimeRef"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `agent.respawned` and `agent.relaunched`: the start's new incarnation.",
+      "properties": {
+        "externalRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "harnessName": {
+          "description": "The name the harness's session was started with, for one that is addressed by it.",
+          "type": "string"
+        },
+        "promptHash": {
+          "description": "The SHA-256 of the system prompt the start gave it.",
+          "type": "string"
+        },
+        "runtimeRef": {
+          "$ref": "#/$defs/RuntimeRefPayload"
+        },
+        "theme": {
+          "$ref": "#/$defs/TuiTheme",
+          "description": "The theme the TUI was started for, when one was named."
         }
       },
       "required": [
@@ -722,6 +768,9 @@
         "harnessName": {
           "type": "string"
         },
+        "launcherDigest": {
+          "type": "string"
+        },
         "promptHash": {
           "type": "string"
         },
@@ -749,6 +798,41 @@
             "dark"
           ],
           "type": "string"
+        }
+      },
+      "required": [
+        "externalRef",
+        "runtimeRef"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `agent.respawned` and `agent.relaunched`: the start's new incarnation.",
+      "properties": {
+        "externalRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExternalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "harnessName": {
+          "description": "The name the harness's session was started with, for one that is addressed by it.",
+          "type": "string"
+        },
+        "promptHash": {
+          "description": "The SHA-256 of the system prompt the start gave it.",
+          "type": "string"
+        },
+        "runtimeRef": {
+          "$ref": "#/$defs/RuntimeRefPayload"
+        },
+        "theme": {
+          "$ref": "#/$defs/TuiTheme",
+          "description": "The theme the TUI was started for, when one was named."
         }
       },
       "required": [

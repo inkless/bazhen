@@ -634,6 +634,8 @@ impl Soak {
             permission_mode: None,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         };
         let launched: LaunchAgentResponse = self
             .on_daemon(move |d| d.call(Method::Post, "/v1/agents", Some(&request)))
@@ -776,6 +778,7 @@ impl Soak {
             idempotency_key: key,
             generation,
             theme: None,
+            launcher_digest: None,
         })
         .await?;
         let again = self

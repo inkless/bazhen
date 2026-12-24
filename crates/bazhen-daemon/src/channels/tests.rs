@@ -96,6 +96,7 @@ fn agents_over(
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         harnesses: Arc::new(harnesses),
+        launchers: Arc::new(crate::launchers::Launchers::none()),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -157,6 +158,8 @@ fn fixture_launched(
             permission_mode: mode,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         }))
         .unwrap()
         .agent_id;
@@ -260,6 +263,8 @@ impl Fixture {
                 permission_mode: None,
                 session: None,
                 instructions: None,
+                launcher: None,
+                launcher_digest: None,
             }))
             .unwrap()
             .agent_id;
@@ -403,6 +408,8 @@ impl Fixture {
             permission_mode: None,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         };
         self.tracker
             .spawn(async move { agents.launch(&request).await })
@@ -1242,6 +1249,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 model: None,
                 permission_mode: None,
                 agent: Some(f.agent.clone()),
+                launcher: None,
             }
         )]
     );
@@ -1396,6 +1404,7 @@ fn respawns_a_codex_agent_on_its_thread_resumed_over_the_channel() {
             idempotency_key: "k-3".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         let mut respawned = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
@@ -1431,6 +1440,7 @@ fn relaunches_a_lost_codex_agent_on_its_thread_resumed_over_the_channel() {
             generation,
             theme: None,
             fresh: None,
+            launcher_digest: None,
         };
         let mut relaunched = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
@@ -3955,6 +3965,7 @@ fn relaunched_fresh(f: &Fixture) -> (bool, BTreeMap<String, bool>) {
             generation,
             theme: None,
             fresh: Some(true),
+            launcher_digest: None,
         };
         let agent = f.agent.clone();
         let relaunched = f.tracker.spawn(async move {
@@ -4016,6 +4027,7 @@ fn asks_again_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
             idempotency_key: "k-3".to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         };
         let respawned = f.tracker.spawn(async move {
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };

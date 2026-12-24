@@ -530,3 +530,30 @@ fn counts_holder_terminals_outside_a_scope_saying_to_restart_them_only_when_scop
         ],
     )
 }
+
+#[test]
+fn lists_each_launcher_with_its_command_and_warns_of_one_it_cant_use() -> Res<()> {
+    let s = Scene::new()?;
+    let ran = doctored(
+        &s,
+        json!({ "launchers": {
+            "launchers": [
+                { "name": "bad", "harness": null, "command": [], "models": [], "started": "yes", "digest": null, "problem": "it has no command" },
+                { "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null },
+            ],
+            "problem": "it names 17 launchers",
+        } }),
+    )?;
+    assert_eq!(ran.code, 0);
+    let said = section_is(
+        &ran.stdout,
+        &[
+            "launchers: warning: it names 17 launchers",
+            "launcher bad:",
+            "  warning: it can't be used: it has no command",
+            "launcher gateway: starts claude-code as wrapper claude",
+        ],
+    );
+    assert_eq!(said.map_err(|why| why.to_string()), Ok(()));
+    Ok(())
+}

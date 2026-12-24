@@ -7,10 +7,12 @@ use std::collections::BTreeMap;
 
 use bazhen_protocol::agent_events::AgentRenamed;
 use bazhen_protocol::agents::{
-    AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, PermissionMode,
+    AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, LauncherStarted, PermissionMode,
 };
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, ModelName, default_name_base};
+use bazhen_protocol::names::{
+    LABELS_MAX_BYTES, LabelWord, LauncherName, ModelName, default_name_base,
+};
 use bazhen_protocol::shells::TuiTheme;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
@@ -42,6 +44,8 @@ pub struct AgentLaunch {
     pub model: Option<ModelName>,
     /// What every start lets it do unasked; none for the harness's own setting.
     pub permission_mode: Option<PermissionMode>,
+    /// The launcher every start goes through; none for the harness's own command.
+    pub launcher: Option<LauncherName>,
     /// The harness session it is bound to, once one is.
     pub external_ref: Option<ExternalRef>,
     /// Where that session keeps its conversation, as one of its hooks reported it.
@@ -234,7 +238,7 @@ impl Reads<'_> {
                    (SELECT json_group_object(key, value) FROM agent_labels WHERE agent_id = a.id),
                    a.prompt_hash,
                    a.compact_window, a.external_ref, a.transcript, t.theme, a.model,
-                   a.permission_mode
+                   a.permission_mode, a.launcher
                  FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
                  WHERE a.id = ?",
                 [agent_id],
@@ -290,6 +294,13 @@ impl Reads<'_> {
                                     })
                             })
                             .transpose()?,
+                        launcher: row
+                            .get::<_, Option<String>>(12)?
+                            .map(|name| {
+                                LauncherName::parse(&name)
+                                    .ok_or_else(|| unreadable(12, Type::Text, "its launcher"))
+                            })
+                            .transpose()?,
                         theme: row
                             .get::<_, Option<String>>(9)?
                             .map(|text| {
@@ -323,6 +334,47 @@ impl Reads<'_> {
             "SELECT text FROM agent_prompts WHERE agent_id = ?",
             agent_id,
         )
+    }
+
+    /// Whether a person started an agent through the launcher `digest` is of, the last time a
+    /// person started that agent.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn person_started_launcher(self, digest: &str) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM agent_sessions WHERE launcher_digest = ?)",
+            [digest],
+            |row| row.get(0),
+        )
+    }
+
+    /// Whether a person started an agent through the launcher `name` as `digest` has it, or only
+    /// as it was before.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launcher_started(
+        self,
+        name: &LauncherName,
+        digest: &str,
+    ) -> rusqlite::Result<LauncherStarted> {
+        if self.person_started_launcher(digest)? {
+            return Ok(LauncherStarted::Yes);
+        }
+        let before: bool = self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM agent_sessions
+             WHERE launcher = ? AND launcher_digest IS NOT NULL)",
+            [name.as_str()],
+            |row| row.get(0),
+        )?;
+        Ok(if before {
+            LauncherStarted::Changed
+        } else {
+            LauncherStarted::No
+        })
     }
 
     /// How many agents `agent` launched are still open, those starting, exited or unknown
@@ -862,7 +914,7 @@ mod tests {
             .execute_batch(
                 "UPDATE agent_sessions SET name = 'lead', prompt_hash = 'h1',
                    compact_window = 120000, transcript = '/c/s-1.jsonl', model = 'opus',
-                   permission_mode = 'plan' WHERE id = 'agent_01';
+                   permission_mode = 'plan', launcher = 'gateway' WHERE id = 'agent_01';
                  UPDATE agent_sessions SET harness = 'emacs' WHERE id = 'agent_02';
                  INSERT INTO agent_labels (agent_id, key, value)
                    VALUES ('agent_01', 'role', 'reviewer'), ('agent_02', 'role', 'lead');",
@@ -902,6 +954,7 @@ mod tests {
                     theme: Some(TuiTheme::Light),
                     model: ModelName::parse("opus"),
                     permission_mode: Some(PermissionMode::Plan),
+                    launcher: bazhen_protocol::names::LauncherName::parse("gateway"),
                 })),
                 true,
                 Some(None),
@@ -918,14 +971,19 @@ mod tests {
                     theme: None,
                     model: None,
                     permission_mode: None,
+                    launcher: None,
                 })),
             )
         );
     }
 
     #[test]
-    fn refuses_to_read_a_launch_whose_model_or_mode_no_launch_could_record() {
-        for broken in ["model = '-x'", "permission_mode = 'bypassPermissions'"] {
+    fn refuses_to_read_a_launch_whose_model_mode_or_launcher_no_launch_could_record() {
+        for broken in [
+            "model = '-x'",
+            "permission_mode = 'bypassPermissions'",
+            "launcher = '-x'",
+        ] {
             let dir = TempDir::new("agent-launch-broken");
             let store = store(&dir);
             seed(&store, &AGENT);
@@ -1565,6 +1623,7 @@ mod tests {
             theme: None,
             harness_name: None,
             prompt_hash: None,
+            launcher_digest: None,
         };
         let exited = || {
             Exited(AgentExited {

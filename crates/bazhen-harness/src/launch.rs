@@ -34,6 +34,45 @@ pub struct LaunchRequest {
     /// The agent this start is for, whose verbs a harness may serve it as tools; none, and it is
     /// served none.
     pub agent: Option<AgentId>,
+    /// The user's own command to start the harness through; none, and it is started by its own.
+    pub launcher: Option<Launcher>,
+}
+
+/// A command of the user's that ends as the harness, given the harness's arguments after its own.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Launcher {
+    /// The program and its first arguments.
+    pub command: Vec<String>,
+    /// The folder holding what [`crate::Harness::launcher_files`] names.
+    pub files: String,
+}
+
+/// A file under [`Launcher::files`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct LauncherFile {
+    /// Its path in the folder.
+    pub path: &'static str,
+    pub text: String,
+}
+
+/// By its path: its text shows only its length.
+impl std::fmt::Debug for LauncherFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LauncherFile")
+            .field("path", &self.path)
+            .field("text", &self.text.len())
+            .finish()
+    }
+}
+
+/// Its command is the user's: it shows only how many words it has.
+impl std::fmt::Debug for Launcher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Launcher")
+            .field("command", &self.command.len())
+            .field("files", &self.files)
+            .finish()
+    }
 }
 
 /// Instructions are a prompt the agent is told: they show only how long they are.
@@ -50,6 +89,7 @@ impl std::fmt::Debug for LaunchRequest {
             .field("model", &self.model)
             .field("permission_mode", &self.permission_mode)
             .field("agent", &self.agent)
+            .field("launcher", &self.launcher)
             .finish()
     }
 }
@@ -199,5 +239,14 @@ mod tests {
             session: None,
         };
         hides_the_secret(&spec, &["argv: 3", "CLAUDE_CONFIG_DIR"]);
+    }
+
+    #[test]
+    fn a_launcher_shows_how_many_words_its_command_has_but_never_one() {
+        let launcher = Launcher {
+            command: vec!["wrapper".to_owned(), "--key=s3cret".to_owned()],
+            files: "/state/files".to_owned(),
+        };
+        hides_the_secret(&launcher, &["command: 2", "/state/files"]);
     }
 }

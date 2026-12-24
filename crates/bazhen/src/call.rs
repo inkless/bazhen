@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use bazhen_client::{Caller, Error, Method, exchange};
 use bazhen_protocol::daemon::HealthStatus;
+use bazhen_protocol::id::protocol_id;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tungstenite::WebSocket;
@@ -191,6 +192,13 @@ impl Daemon {
         )
     }
 
+    /// Whether the daemon is of this build's protocol. One that isn't may drop a field it doesn't
+    /// know from a request, and do the rest.
+    pub(crate) fn is_this_build(&self) -> Result<bool, Failed> {
+        let health: Built = self.get("/v1/health", CALL)?;
+        Ok(health.protocol_id == protocol_id())
+    }
+
     /// Whether a daemon answers on the socket at all. Only its status is read, so `stop` still
     /// stops a daemon of another build.
     pub(crate) fn answers(&self) -> Result<bool, Failed> {
@@ -207,6 +215,13 @@ impl Daemon {
             Err(e) => Err(e),
         }
     }
+}
+
+/// All a check of the daemon's build reads of `/v1/health`, so one of another build answers it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Built {
+    protocol_id: String,
 }
 
 /// Why an exchange that never brought an answer failed.

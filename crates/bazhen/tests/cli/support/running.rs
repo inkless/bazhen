@@ -1,15 +1,19 @@
 //! A CLI left running: what it has printed so far, and how it ends.
 
+use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::os::fd::AsFd;
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::fs::OFlags;
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
 use super::{CLI, Calls, RUN, Ran, Res};
 
@@ -67,7 +71,17 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, false)
+        Self::spawn(args, env, cwd, calls, (false, false))
+    }
+
+    /// As `start`, with a terminal as its stderr.
+    pub(super) fn start_at_terminal(
+        args: &[&str],
+        env: &[(String, String)],
+        cwd: &Path,
+        calls: &Calls,
+    ) -> Res<Self> {
+        Self::spawn(args, env, cwd, calls, (false, true))
     }
 
     /// As `start`, with a stdin the test writes to with `feed` and closes with `close_input`.
@@ -77,7 +91,7 @@ impl Running {
         cwd: &Path,
         calls: &Calls,
     ) -> Res<Self> {
-        Self::spawn(args, env, cwd, calls, true)
+        Self::spawn(args, env, cwd, calls, (true, false))
     }
 
     fn spawn(
@@ -85,9 +99,15 @@ impl Running {
         env: &[(String, String)],
         cwd: &Path,
         calls: &Calls,
-        fed: bool,
+        (fed, at_terminal): (bool, bool),
     ) -> Res<Self> {
         let from = calls.len();
+        let (terminal, stderr) = if at_terminal {
+            let (ours, its) = terminal()?;
+            (Some(ours), Stdio::from(its))
+        } else {
+            (None, Stdio::piped())
+        };
         let mut child = Command::new(CLI)
             .args(args)
             .env_clear()
@@ -95,17 +115,25 @@ impl Running {
             .current_dir(cwd)
             .stdin(if fed { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(stderr)
             .spawn()?;
         let input = child.stdin.take();
         let printed: Shared = Arc::default();
         lock(&printed.0).open = 2;
         let stop = Arc::new(AtomicBool::new(false));
         let stdout = child.stdout.take().ok_or("no stdout")?;
-        let stderr = child.stderr.take().ok_or("no stderr")?;
+        let errors = |from: Box<dyn Readable>| {
+            read(
+                from,
+                &printed,
+                Arc::new(AtomicBool::new(false)),
+                |p| &mut p.stderr,
+                |_| {},
+            )
+        };
         let readers = vec![
             read(
-                stdout,
+                Box::new(stdout),
                 &printed,
                 Arc::clone(&stop),
                 |p| &mut p.stdout,
@@ -113,13 +141,10 @@ impl Running {
                     p.stdout_closed = true;
                 },
             ),
-            read(
-                stderr,
-                &printed,
-                Arc::new(AtomicBool::new(false)),
-                |p| &mut p.stderr,
-                |_| {},
-            ),
+            match terminal {
+                Some(terminal) => errors(Box::new(terminal)),
+                None => errors(Box::new(child.stderr.take().ok_or("no stderr")?)),
+            },
         ];
         Ok(Self {
             child,
@@ -199,8 +224,27 @@ impl Running {
         Ok(self.child.try_wait()?.is_none())
     }
 
+    /// Interrupts the CLI, as Ctrl-C does, and waits for it to end.
+    pub(crate) fn interrupted(&mut self) -> Res<ExitStatus> {
+        bazhen_test_signal::signal(self.child.id(), bazhen_test_signal::Signal::INT)?;
+        self.status()
+    }
+
     /// Waits for the CLI to end, by the deadline. Its stdin is closed first, if still open.
     pub(crate) fn ended(&mut self) -> Res<Ran> {
+        let status = self.status()?;
+        let code = status
+            .code()
+            .ok_or_else(|| format!("bazhen {} ended by a signal: {status}", self.args))?;
+        let printed = lock(&self.printed.0);
+        Ok(Ran {
+            code,
+            stdout: String::from_utf8_lossy(&printed.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&printed.stderr).into_owned(),
+        })
+    }
+
+    fn status(&mut self) -> Res<ExitStatus> {
         self.close_input();
         let deadline = Instant::now() + RUN;
         let status = loop {
@@ -220,15 +264,7 @@ impl Running {
         for reader in self.readers.drain(..) {
             let _ = reader.join();
         }
-        let code = status
-            .code()
-            .ok_or_else(|| format!("bazhen {} ended by a signal: {status}", self.args))?;
-        let printed = lock(&self.printed.0);
-        Ok(Ran {
-            code,
-            stdout: String::from_utf8_lossy(&printed.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&printed.stderr).into_owned(),
-        })
+        Ok(status)
     }
 }
 
@@ -241,10 +277,27 @@ impl Drop for Running {
     }
 }
 
+trait Readable: std::io::Read + AsFd + Send {}
+
+impl<T: std::io::Read + AsFd + Send> Readable for T {}
+
+/// A terminal: the end the test reads, and the CLI's.
+fn terminal() -> Res<(File, File)> {
+    let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    grantpt(&ours)?;
+    unlockpt(&ours)?;
+    let its = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(i32::try_from(OFlags::NOCTTY.bits())?)
+        .open(ptsname(&ours, Vec::new())?.to_str()?)?;
+    Ok((File::from(ours), its))
+}
+
 /// Reads `from` into the part of `printed` that `into` picks until it ends, or until `stop` is
 /// set, when it closes `from` unread.
 fn read(
-    mut from: impl std::io::Read + AsFd + Send + 'static,
+    mut from: Box<dyn Readable>,
     printed: &Shared,
     stop: Arc<AtomicBool>,
     into: fn(&mut Printed) -> &mut Vec<u8>,

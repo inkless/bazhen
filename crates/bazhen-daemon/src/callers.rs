@@ -460,6 +460,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "list a folder's past conversations",
     ),
     ("/v1/harnesses/:harness/models", "list a harness's models"),
+    ("/v1/launchers", "list the launchers"),
     ("/v1/agents/:id/close", "close an agent"),
     ("/v1/agents/:id/respawn", "respawn an agent"),
     ("/v1/agents/:id/relaunch", "relaunch an agent"),

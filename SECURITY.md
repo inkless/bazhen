@@ -38,6 +38,9 @@ Out of scope:
 - A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
   that program's startup files and the modules it loads, what the script finds through `PATH`, and
   the files it names by their full path.
+- What a launcher's program does. An agent can start others through a launcher in `config.toml`
+  only once a person has asked for a start through it as its entry stands, but Bazhen checks that entry
+  alone, not the program it names, as with any program on the `PATH`.
 - A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or
   plain HTTP to another host allowed with `web.allow_insecure_origins`.
 - A bug in a dependency, or in the Rust toolchain, that Bazhen's use of it doesn't expose.

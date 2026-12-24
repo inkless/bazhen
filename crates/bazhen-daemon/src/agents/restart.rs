@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bazhen_harness::{BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec};
+use bazhen_harness::{BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec, Launcher};
 use bazhen_protocol::agent_events::{
     AgentRelaunchRejected, AgentRelaunchRequested, AgentRespawnRejected, AgentRestarted,
     RelaunchRejectedReason, RespawnRejectedReason,
@@ -26,7 +26,7 @@ use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as Sto
 
 use super::lifecycle::{Begun, Doing, append, asked, from_runtime, offers, recorded};
 use super::prompts::Composed;
-use super::{AgentError, Agents, minted, session_tag};
+use super::{AgentError, Agents, Through, check_launcher_shown, minted, session_tag};
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
 use crate::failure::failure_detail;
@@ -184,6 +184,7 @@ struct Again<'a> {
     prompt: Composed,
     prompt_file: String,
     theme: Option<TuiTheme>,
+    launcher: Option<Launcher>,
 }
 
 /// The harness's command for a start again, on the agent's new token.
@@ -204,6 +205,8 @@ struct Done {
     was: Option<String>,
     harness_name: Option<String>,
     prompt_hash: String,
+    /// The launcher it went through as it is now, which the person who asked says yes to.
+    launcher_digest: Option<String>,
     resumed: Resumed,
 }
 
@@ -228,6 +231,7 @@ impl Done {
             theme: self.resumed.theme,
             harness_name: self.harness_name,
             prompt_hash: Some(self.prompt_hash),
+            launcher_digest: self.launcher_digest,
         });
         append(w, &self.agent, Actor::User, started)
     }
@@ -270,6 +274,8 @@ impl Agents {
         // Known before anything happens, so it is refused with nothing recorded.
         let session = self.resumable(id, &launch, "")?;
         let channel = self.channel(launch.harness)?;
+        let shown = req.launcher_digest.as_deref();
+        let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
         let (requesting, held_alone, resuming) =
             (agent.clone(), self.held_alone(&launch), session.clone());
@@ -290,6 +296,7 @@ impl Agents {
             prompt_file,
             // Drawn as it was last, unless it is asked otherwise.
             theme: req.theme.or(launch.theme),
+            launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
         match self.start_again(&agent, terminal, again).await {
@@ -309,6 +316,7 @@ impl Agents {
                     was: Some(session.id.clone()),
                     harness_name: launch.name.clone(),
                     prompt_hash,
+                    launcher_digest,
                     resumed,
                 };
                 let finished = self.finish(&agent, key, &request, move |w| {
@@ -349,6 +357,8 @@ impl Agents {
         let fresh = req.fresh == Some(true);
         // Known before anything happens, so it is refused with nothing recorded.
         let channel = self.channel(launch.harness)?;
+        let shown = req.launcher_digest.as_deref();
+        let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
         let session = if fresh {
             None
         } else {
@@ -359,15 +369,13 @@ impl Agents {
         let generation = generation + 1;
         let budget = Arc::clone(&self.deps.budget);
         let (held_alone, resuming) = (self.held_alone(&launch), session.cloned());
-        let (requesting, payload) = (
-            agent.clone(),
-            AgentRelaunchRequested {
-                terminal_id: terminal.clone(),
-                generation,
-                fresh,
-                runtime: Some(RUNTIME.to_owned()),
-            },
-        );
+        let requesting = agent.clone();
+        let change = AgentChange::RelaunchRequested(AgentRelaunchRequested {
+            terminal_id: terminal.clone(),
+            generation,
+            fresh,
+            runtime: Some(RUNTIME.to_owned()),
+        });
         let new = terminal.clone();
         let (requested, environment, size) = self
             .write(move |w| {
@@ -380,7 +388,6 @@ impl Agents {
                     starting: reads.starting_terminals()?,
                 })?;
                 let environment = w.local_environment()?;
-                let change = AgentChange::RelaunchRequested(payload);
                 let requested = append(w, &requesting, Actor::User, change)?;
                 let size = reads.terminal_size(lost.as_str())?;
                 w.note_terminal_size(new.as_str(), size.0, size.1)?;
@@ -397,6 +404,7 @@ impl Agents {
             prompt,
             prompt_file,
             theme: req.theme.or(launch.theme),
+            launcher,
         };
         let prompt_hash = again.prompt.hash.clone();
         match self
@@ -416,12 +424,10 @@ impl Agents {
                 let done = Done {
                     agent: agent.clone(),
                     change: AgentChange::Relaunched,
-                    was: launch
-                        .external_ref
-                        .as_ref()
-                        .map(|session| session.id.clone()),
+                    was: session_of(&launch),
                     harness_name: launch.name.clone(),
                     prompt_hash,
+                    launcher_digest,
                     resumed,
                 };
                 let finished = self.finish(&agent, key, &request, move |w| {
@@ -484,6 +490,28 @@ impl Agents {
             None => format!("agent {id} has no session to resume"),
         };
         Err(AgentError::NotResumable(format!("{why}{instead}")))
+    }
+
+    /// The launcher the agent was launched through, as `config.toml` has it now, and its digest;
+    /// refused unless it is as the person asking was `shown` it, or they have started it so.
+    async fn launched_through(
+        &self,
+        id: &str,
+        launch: &AgentLaunch,
+        shown: Option<&str>,
+    ) -> Result<(Option<Launcher>, Option<String>), AgentError> {
+        let found = self
+            .launcher(launch.launcher.as_ref(), launch.harness)
+            .map_err(|why| {
+                AgentError::Conflict(format!("agent {id} can't be started again: {why}"))
+            })?;
+        let Some(found) = found else {
+            return Ok((None, None));
+        };
+        let through = Through::of(&found, shown);
+        self.write(move |w| check_launcher_shown(w.reads(), &through))
+            .await?;
+        Ok((Some(found.launcher), Some(found.digest)))
     }
 
     /// The prompt the agent was launched with, written again to the file its start reads.
@@ -700,6 +728,7 @@ impl Agents {
             model: again.launch.model.clone(),
             permission_mode: again.launch.permission_mode,
             agent: Some(agent.clone()),
+            launcher: again.launcher,
         };
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let start = || match again.session {
@@ -773,6 +802,12 @@ fn no_terminal(id: &str) -> AgentError {
     AgentError::Conflict(format!("agent {id} has no terminal recorded"))
 }
 
+/// The harness session `launch` was last on.
+fn session_of(launch: &AgentLaunch) -> Option<String> {
+    let session = launch.external_ref.as_ref()?;
+    Some(session.id.clone())
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::convert::Infallible;
@@ -785,7 +820,10 @@ pub(crate) mod tests {
     use bazhen_store::NewEvent;
 
     use super::*;
-    use crate::agents::tests::{Fixture, request, stubbed};
+    use crate::agents::tests::{
+        Fixture, behind_gateway, gateway, gateway_digest, request, stubbed, through_gateway,
+    };
+    use crate::launchers::Launchers;
     use crate::testing::runtime;
     use crate::testing::stub_harness::{STUB_RESUME_ARGV, STUB_SESSION, StubHarness, pull};
 
@@ -863,6 +901,7 @@ pub(crate) mod tests {
             idempotency_key: key.to_owned(),
             generation,
             theme: None,
+            launcher_digest: None,
         }
     }
 
@@ -1231,6 +1270,7 @@ pub(crate) mod tests {
             generation,
             theme: None,
             fresh,
+            launcher_digest: None,
         }
     }
 
@@ -1380,6 +1420,190 @@ pub(crate) mod tests {
         assert_eq!(
             asked,
             [(ModelName::parse("opus"), Some(PermissionMode::AcceptEdits))]
+        );
+    }
+
+    /// An agent a person launched through `gateway`, lost since.
+    fn lost_behind_gateway(stub: &StubHarness) -> (Fixture, AgentId, u64) {
+        let f = behind_gateway(stub);
+        let launched = runtime()
+            .block_on(f.launch(through_gateway("k-1")))
+            .unwrap();
+        let agent = launched.agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        ended(f, agent, AgentChange::Lost)
+    }
+
+    #[test]
+    fn relaunches_an_agent_through_its_launcher_as_config_has_it_now() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = lost_behind_gateway(&stub);
+        let was = f.last("agent.launched")["launcherDigest"].clone();
+        let later = f
+            .agents
+            .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+        runtime()
+            .block_on(later.relaunch(
+                agent.as_str(),
+                &RelaunchAgentRequest {
+                    launcher_digest: Some(gateway_digest(&["moved", "claude"])),
+                    ..relaunching("r-1", generation, None)
+                },
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let asked = stub.resumes_asked.lock().unwrap();
+        let (request, _) = asked.last().unwrap();
+        assert_eq!(
+            request.launcher.as_ref().unwrap().command,
+            ["moved", "claude"]
+        );
+        let now = f.last("agent.relaunched")["launcherDigest"].clone();
+        assert_ne!(now, was);
+        let started = |digest: &serde_json::Value| {
+            let reader = f.store.reader().unwrap();
+            let digest = digest.as_str().unwrap();
+            reader.reads().person_started_launcher(digest).unwrap()
+        };
+        assert_eq!((started(&now), started(&was)), (true, false));
+    }
+
+    #[test]
+    fn relaunches_fresh_through_the_agents_launcher() {
+        let stub = StubHarness::new(pull());
+        let (f, agent, generation) = lost_behind_gateway(&stub);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, Some(true)),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let launches = stub.launches.lock().unwrap();
+        let commands: Vec<_> = launches
+            .iter()
+            .map(|request| request.launcher.as_ref().unwrap().command.clone())
+            .collect();
+        assert_eq!(commands, [["wrapper", "claude"], ["wrapper", "claude"]]);
+    }
+
+    /// What a start again answers when `gateway` runs `moved claude`, which nobody was shown.
+    fn moved_unseen() -> Result<AgentCommandResponse, AgentError> {
+        Err(AgentError::LauncherChanged(
+            "nothing was started: the launcher gateway runs `moved claude` now, which isn't what \
+             you were shown. Start it again if that should run"
+                .to_owned(),
+        ))
+    }
+
+    #[test]
+    fn refuses_a_relaunch_through_a_launcher_changed_since_it_was_shown_recording_nothing() {
+        for shown in [None, Some(gateway_digest(&["wrapper", "claude"]))] {
+            let stub = StubHarness::new(pull()).resuming();
+            let (f, agent, generation) = lost_behind_gateway(&stub);
+            let later = f
+                .agents
+                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+            let before = f.types().len();
+            let relaunched = runtime().block_on(later.relaunch(
+                agent.as_str(),
+                &RelaunchAgentRequest {
+                    launcher_digest: shown,
+                    ..relaunching("r-1", generation, None)
+                },
+                recording(&f, &Calls::default()),
+            ));
+            assert_eq!((relaunched, f.types().len()), (moved_unseen(), before));
+            assert_eq!(stub.resumes_asked.lock().unwrap().len(), 0);
+        }
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn refuses_a_respawn_through_a_launcher_changed_since_it_was_shown_recording_nothing() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        for shown in [None, Some(gateway_digest(&["wrapper", "claude"]))] {
+            let stub = StubHarness::new(pull()).resuming();
+            let f = behind_gateway(&stub);
+            let launched = runtime()
+                .block_on(f.launch(through_gateway("k-1")))
+                .unwrap();
+            let exit = AgentChange::Exited(AgentExited {
+                exit: ExitStatus::Unknown,
+            });
+            let (f, agent, generation) = ended(f, launched.agent_id, exit);
+            let later = f
+                .agents
+                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+            let before = f.types().len();
+            let respawned = runtime().block_on(later.respawn(
+                agent.as_str(),
+                &RespawnAgentRequest {
+                    launcher_digest: shown,
+                    ..respawning("r-1", generation)
+                },
+                recording(&f, &Calls::default()),
+            ));
+            assert_eq!((respawned, f.types().len()), (moved_unseen(), before));
+            assert_eq!(stub.resumes_asked.lock().unwrap().len(), 0);
+        }
+    }
+
+    #[test]
+    fn refuses_to_relaunch_an_agent_whose_launcher_is_gone_recording_nothing() {
+        let stub = StubHarness::new(pull()).resuming();
+        let (f, agent, generation) = lost_behind_gateway(&stub);
+        let before = f.types().len();
+        let later = f.agents.restarted_naming(true, Arc::new(Launchers::none()));
+        let id = agent.as_str();
+        let refused = runtime().block_on(later.relaunch(
+            id,
+            &relaunching("r-1", generation, Some(true)),
+            recording(&f, &Calls::default()),
+        ));
+        assert_eq!(
+            (refused, f.types().len()),
+            (
+                Err(AgentError::Conflict(format!(
+                    "agent {id} can't be started again: config.toml names no launcher gateway: \
+                     add it there, then restart the daemon"
+                ))),
+                before
+            )
+        );
+        assert!(stub.launches.lock().unwrap().len() == 1, "no plain start");
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn respawns_an_agent_through_its_launcher_recording_what_the_person_started() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let stub = StubHarness::new(pull()).resuming();
+        let f = behind_gateway(&stub);
+        let launched = runtime()
+            .block_on(f.launch(through_gateway("k-1")))
+            .unwrap();
+        f.fake_exit_unseen(&f.terminal_of(launched.agent_id.as_str()));
+        let exit = AgentChange::Exited(AgentExited {
+            exit: ExitStatus::Unknown,
+        });
+        let (f, agent, generation) = ended(f, launched.agent_id, exit);
+        runtime()
+            .block_on(f.agents.respawn(
+                agent.as_str(),
+                &respawning("r-1", generation),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let asked = stub.resumes_asked.lock().unwrap();
+        let (request, _) = asked.last().unwrap();
+        assert_eq!(
+            request.launcher.as_ref().unwrap().command,
+            ["wrapper", "claude"]
+        );
+        assert_eq!(
+            f.last("agent.respawned")["launcherDigest"],
+            f.last("agent.launched")["launcherDigest"]
         );
     }
 
@@ -1889,6 +2113,7 @@ pub(crate) mod tests {
                 crate::agents::Given {
                     prompt: given.clone(),
                     labels: std::collections::BTreeMap::new(),
+                    by_person: true,
                 },
                 None,
                 nothing,
@@ -1983,6 +2208,7 @@ pub(crate) mod tests {
                 crate::agents::Given {
                     prompt: words.clone(),
                     labels,
+                    by_person: true,
                 },
                 None,
                 nothing,

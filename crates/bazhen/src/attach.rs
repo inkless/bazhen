@@ -17,10 +17,8 @@ use std::time::Duration;
 
 use bazhen_client::Caller;
 use bazhen_protocol::agents::{Agent, AgentState, ExitStatus, HarnessId, StateSnapshot};
-use bazhen_protocol::id::protocol_id;
 use bazhen_protocol::ids::is_id;
 use bazhen_protocol::waits::{AgentCondition, WaitCondition, WaitRequest, WaitResponse};
-use serde::Deserialize;
 
 use self::attachment::{Attachment, Ending};
 use self::direct::Direct;
@@ -38,13 +36,6 @@ const RECORDED_WITHIN: Duration = Duration::from_secs(2);
 
 const NOT_A_TERMINAL: &str =
     "bazhen terminals attach takes over a terminal: run it in one, not from a pipe or a script";
-
-/// All attaching reads of `/v1/health`, so a daemon of another build still answers it.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Answering {
-    protocol_id: String,
-}
 
 /// How an attachment came to an end, by either path.
 enum Done {
@@ -89,12 +80,12 @@ pub(crate) fn run(
     if p.has("direct") {
         return straight(&holders, socket, daemon, target, &detach, out);
     }
-    match daemon.get::<Answering>("/v1/health", CALL) {
-        Ok(health) if health.protocol_id != protocol_id() => {
+    match daemon.is_this_build() {
+        Ok(false) => {
             out.err(ANOTHER_BUILD);
             return Ok(Exit::Failed);
         }
-        Ok(_) => {}
+        Ok(true) => {}
         Err(Failed::NotRunning) if is_id("term", target) => {
             if let Err(why) = daemon_absent(socket) {
                 out.err(&format!(

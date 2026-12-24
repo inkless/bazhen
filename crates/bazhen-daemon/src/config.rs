@@ -5,6 +5,7 @@
 //! daemon made of each case, and this one is held to it.
 
 pub(crate) mod js;
+mod launchers;
 mod schema;
 mod sizes;
 
@@ -16,6 +17,8 @@ use std::collections::BTreeMap;
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
+
+pub use launchers::{NamedLauncher, NamedLaunchers};
 
 /// Everything the daemon starts from: where it lives, how it is configured, and which file said so.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +79,8 @@ pub struct Config {
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
     pub programs: NamedPrograms,
+    /// The commands of the user's own that agents can be started through.
+    pub launchers: NamedLaunchers,
 }
 
 /// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
@@ -208,6 +213,8 @@ pub struct FileConfig {
     pub listen: Option<Listen>,
     /// `[programs]`.
     pub programs: NamedPrograms,
+    /// `launchers`.
+    pub launchers: NamedLaunchers,
 }
 
 /// A configuration the daemon can't start with; the message names the file or variable, and the
@@ -384,6 +391,7 @@ pub fn resolve_config(
         external_origins_from: origins.from,
         allow_insecure_origins: origins.allow_insecure,
         programs: file.programs.clone(),
+        launchers: file.launchers.clone(),
     })
 }
 

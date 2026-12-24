@@ -29,6 +29,7 @@ use crate::callers::{Caller, caller_of};
 use crate::env::{Capture, EnvRules};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
+use crate::launchers::{Launchers, Started};
 use crate::notifier::AsksPermission;
 use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
@@ -63,6 +64,8 @@ pub(crate) struct Settled {
 pub(crate) struct Current {
     exe: PathBuf,
     rules: EnvRules,
+    /// Their commands are looked up in the environment agents are given now.
+    launchers: Arc<Launchers>,
     shown: StdMutex<Shown>,
 }
 
@@ -88,10 +91,16 @@ fn count(n: usize) -> u64 {
 
 impl Current {
     /// What `capture` holds, for the daemon `exe`, refreshed under `rules`.
-    pub(crate) fn of(capture: &Capture, exe: &Path, rules: &EnvRules) -> Self {
+    pub(crate) fn of(
+        capture: &Capture,
+        exe: &Path,
+        rules: &EnvRules,
+        launchers: Arc<Launchers>,
+    ) -> Self {
         Self {
             exe: exe.to_owned(),
             rules: rules.clone(),
+            launchers,
             shown: StdMutex::new(Shown {
                 env: CapturedEnv {
                     captured_at: capture.at.clone(),
@@ -125,6 +134,7 @@ impl Current {
             removed: Record::new(refreshed.filtered.removed.clone()),
         };
         terminals.replace_env(crate::holder::runtime_env(env));
+        self.launchers.look_in(env);
         *shown = Shown {
             env: captured.clone(),
             agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
@@ -172,6 +182,7 @@ pub(crate) struct Settings<'a> {
     pub(crate) config: &'a crate::config::Settings,
     pub(crate) install: Install,
     pub(crate) capture: &'a Capture,
+    pub(crate) launchers: Arc<Launchers>,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
     /// The desktop notifier this start found, or none where there is none.
@@ -235,7 +246,12 @@ impl Settled {
             },
             bundle: crate::web::Bundle::of(settings.exe, rustix::process::getuid().as_raw()),
             install: settings.install,
-            current: Arc::new(Current::of(capture, settings.exe, &config.env_rules)),
+            current: Arc::new(Current::of(
+                capture,
+                settings.exe,
+                &config.env_rules,
+                settings.launchers,
+            )),
             // Found once the daemon calls itself, after its settings are read.
             http_callers: None,
             // Sized as the daemon starts to serve.
@@ -513,18 +529,20 @@ pub(crate) async fn doctor(
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&"doctor asked of a daemon that runs no terminals");
     };
+    let of = Arc::clone(&settled.current.launchers);
     let counts = shared
         .store
-        .run(|store| -> rusqlite::Result<Counts> {
+        .run(move |store| -> rusqlite::Result<(Counts, Started)> {
             let reads = store.reads();
-            Ok(Counts {
+            let counts = Counts {
                 open: reads.open_terminals()?,
                 starting: reads.starting_terminals()?,
-            })
+            };
+            Ok((counts, of.started(reads)?))
         })
         .await;
-    let counts = match counts {
-        Ok(Ok(counts)) => counts,
+    let (counts, started) = match counts {
+        Ok(Ok(read)) => read,
         Ok(Err(err)) => return internal(&err),
         Err(err) => return internal(&err),
     };
@@ -555,6 +573,10 @@ pub(crate) async fn doctor(
         }
     })
     .await;
+    // A launcher's command is the human's to read, as `GET /v1/launchers` is theirs.
+    let launchers = (!agent)
+        .then(|| settled.current.launchers.listed(&started))
+        .filter(|listed| !listed.launchers.is_empty() || listed.problem.is_some());
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),
         protocol_id: shared.health.protocol_id.clone(),
@@ -575,6 +597,7 @@ pub(crate) async fn doctor(
         http_callers: settled.http_callers,
         socket: settled.socket,
         env,
+        launchers,
     };
     axum::Json(answer).into_response()
 }

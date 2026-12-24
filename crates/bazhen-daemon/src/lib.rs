@@ -29,6 +29,7 @@ mod hook_link;
 mod hooks;
 mod joined;
 pub mod keys;
+mod launchers;
 pub mod layer;
 mod lock;
 mod log;

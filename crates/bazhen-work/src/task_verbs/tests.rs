@@ -113,6 +113,8 @@ impl Fixture {
             model: None,
             permission_mode: None,
             session: None,
+            launcher: None,
+            launcher_digest: None,
             prompt: String::new(),
             labels: crate::roles::role_labels(&Role::parse(role).unwrap()).unwrap(),
             by: None,

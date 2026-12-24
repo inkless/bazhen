@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::LaunchersResponse;
 use crate::ids::AgentId;
 use crate::nullable::Nullable;
 use crate::record::Record;
@@ -512,6 +513,10 @@ pub struct DoctorResponse {
     #[cfg_attr(feature = "schema", schemars(with = "SocketConnections"))]
     pub socket: Option<SocketConnections>,
     pub env: CapturedEnv,
+    /// Absent when `config.toml` names none, for an agent, and from an older daemon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "LaunchersResponse"))]
+    pub launchers: Option<LaunchersResponse>,
 }
 
 /// `POST /v1/daemon/env`: the environment of the shell running `bazhen env refresh`.
@@ -595,11 +600,13 @@ pub enum ErrorCode {
     TerminalLimit,
     /// A role refused to an agent that lacks what the role needs, such as a project.
     NeedUnmet,
+    /// A person's start through a launcher that isn't, or may not be, as they were shown it.
+    LauncherChanged,
 }
 
 impl ErrorCode {
     /// Every code, in the order the protocol lists them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::InvalidRequest,
         Self::Unsupported,
         Self::LaunchFailed,
@@ -619,6 +626,7 @@ impl ErrorCode {
         Self::RateLimited,
         Self::TerminalLimit,
         Self::NeedUnmet,
+        Self::LauncherChanged,
     ];
 }
 

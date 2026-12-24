@@ -87,7 +87,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
@@ -99,6 +99,8 @@ exits 0 once the agent has the message in a prompt (a turn cut short may still g
 if it bounced, and 5 if it is still on its way when the timeout (60 s unless given) runs out.
 send --reply, from inside an agent, waits instead for the agent's reply, and prints who replied
 and the reply's id; the reply arrives as mail.
+<launcher> is a name config.toml gives a command of yours that starts a harness; every start of
+the agent goes through it.
 launch starts in --dir, else where it runs, and --compact-window sets the tokens of context the
 harness compacts at, on every start of the agent. --model names the harness's model, and
 --permission-mode what the agent may do unasked: ask, acceptEdits or plan for claude-code, ask,
@@ -126,7 +128,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks reopen <task> [--to <agent>] [--note <text>]
   bazhen tasks note [<task>] <text> [--handoff]
   bazhen tasks send <task> (<text> | --file <path>) [--wait [--timeout <seconds>]]
-  bazhen tasks delegate (<agent> | --launch claude-code|codex [--dir <dir>] [--name <name>]) --title <title> (--brief <text> | --brief-file <path>) [--task <task>] [--role <role>]
+  bazhen tasks delegate (<agent> | --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--name <name>]) --title <title> (--brief <text> | --brief-file <path>) [--task <task>] [--role <role>]
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 <agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. done from a worker
 ends only its own part while others are on the task. reopen opens a done or cancelled task again and
@@ -134,8 +136,10 @@ gives it to <agent>, or to the last agent on it, with the note as what to change
 the task's owner may. send sends to everyone else on the task, and exits 4 if it skipped anyone;
 with --wait, as agents send --wait. wait exits 0 once the task is done, 1 if it is cancelled, and 5
 if the timeout runs out, as agents wait. delegate --launch starts the agent in --dir, which must lie
-in the delegating agent's own directory or under it; without --dir, in that directory. It waits for
-the agent's harness to start, as agents launch, and exits 5 if the delegation is under way still.";
+in the delegating agent's own directory or under it; without --dir, in that directory. --launcher
+starts it through a command config.toml names, once a person has started an agent through it. It
+waits for the agent's harness to start, as agents launch, and exits 5 if the delegation is under
+way still.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--task <task>]";

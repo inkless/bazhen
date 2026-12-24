@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, AssignmentId, AttentionId, EnvironmentId, TaskId, TerminalId};
 use crate::mail::{Attention, AttentionKind, Message, ObservedMessage};
-use crate::names::{AgentName, LabelWord, ModelName, NameOrNone, PastSessionId, Role};
+use crate::names::{
+    AgentName, LabelWord, LauncherName, ModelName, NameOrNone, PastSessionId, Role,
+};
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
 use crate::tasks::{Assignment, Task};
@@ -452,6 +454,10 @@ pub struct Agent {
     /// daemon's default or the harness's own.
     #[serde(default)]
     pub permission_mode: Option<PermissionMode>,
+    /// The launcher in the user's `config.toml` that every start of it goes through; null for the
+    /// harness's own command.
+    #[serde(default)]
+    pub launcher: Option<LauncherName>,
     /// What the layer that launched it labelled it with, each label's value by its key; none for
     /// one launched through no layer.
     #[serde(default)]
@@ -810,6 +816,29 @@ pub struct LaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "LaunchInstructions"))]
     pub instructions: Option<LaunchInstructions>,
+    /// The launcher in the user's `config.toml` to start the harness through, as `GET /v1/launchers`
+    /// lists them; absent, by the harness's own command. One that starts another harness, or that
+    /// can't be used, is refused.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "LauncherName"))]
+    pub launcher: Option<LauncherName>,
+    /// The launcher's digest as the person asking was shown it. Their launch is refused if the
+    /// launcher is another now, or, with none given, if no person has started it as it is. An
+    /// agent's launch is held to what a person has started, whatever it gives.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
+    )]
+    pub launcher_digest: Option<String>,
 }
 
 /// What a launch produced: the agent, its terminal once it has one, and the events recorded.
@@ -922,6 +951,101 @@ pub struct HarnessModelsResponse {
     pub models: Vec<HarnessModel>,
 }
 
+/// Whether a person has started an agent through a launcher as `config.toml` has it now, after
+/// which agents can start others through it too: `no` when none has through one of its name, or
+/// its entry can't be read, and `changed` when its harness or command was another then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum LauncherStarted {
+    Yes,
+    No,
+    Changed,
+}
+
+/// `command` as a shell would take it: a word that holds more than letters, digits and
+/// `%+,-./:=@_` is quoted, so no two commands read the same.
+#[must_use]
+pub fn typed(command: &[String]) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "%+,-./:=@_".contains(c);
+    let words: Vec<String> = command
+        .iter()
+        .map(|word| {
+            if !word.is_empty() && word.chars().all(plain) {
+                word.clone()
+            } else {
+                format!("'{}'", word.replace('\'', r"'\''"))
+            }
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// A launcher in the user's `config.toml`: a harness started through a command of theirs.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ListedLauncher", rename_all = "camelCase")]
+pub struct ListedLauncher {
+    /// What a launch's `launcher` takes for it.
+    pub name: LauncherName,
+    /// The harness it starts; null when its entry can't be read.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<HarnessId>")
+    )]
+    pub harness: Option<HarnessId>,
+    /// Its program and that one's first arguments; none when its entry can't be read.
+    pub command: Vec<String>,
+    /// The models `config.toml` offers for it, which `GET /v1/harnesses/:harness/models` doesn't
+    /// know of.
+    pub models: Vec<ModelName>,
+    /// Whether a person has started it as it is now.
+    pub started: LauncherStarted,
+    /// Of its name, harness and command: a person's start through it carries it back. Null when
+    /// its entry can't be read.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            with = "crate::schema::Required<String>",
+            regex(pattern = "^[0-9a-f]{64}$")
+        )
+    )]
+    pub digest: Option<String>,
+    /// Why no agent can be started through it now; null when one can.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub problem: Option<String>,
+}
+
+/// Its command is the user's: it shows only how many words it has.
+impl std::fmt::Debug for ListedLauncher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListedLauncher")
+            .field("name", &self.name)
+            .field("harness", &self.harness)
+            .field("command", &self.command.len())
+            .field("models", &self.models)
+            .field("started", &self.started)
+            .field("digest", &self.digest)
+            .field("problem", &self.problem)
+            .finish()
+    }
+}
+
+/// `GET /v1/launchers`: the launchers `config.toml` named when the daemon started, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "LaunchersResponse", rename_all = "camelCase")]
+pub struct LaunchersResponse {
+    pub launchers: Vec<ListedLauncher>,
+    /// What is wrong with the table itself, such as names that can't be used; null when nothing.
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub problem: Option<String>,
+}
+
 /// `POST /v1/agents/:id/close`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -977,6 +1101,18 @@ pub struct RespawnAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "TuiTheme"))]
     pub theme: Option<TuiTheme>,
+    /// The digest of the agent's launcher as the person asking was shown it. The start is refused
+    /// if the launcher is another now, or, with none given, if no person has started it as it is.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
+    )]
+    pub launcher_digest: Option<String>,
 }
 
 /// `POST /v1/agents/:id/relaunch`.
@@ -1002,6 +1138,18 @@ pub struct RelaunchAgentRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub fresh: Option<bool>,
+    /// The digest of the agent's launcher as the person asking was shown it. The start is refused
+    /// if the launcher is another now, or, with none given, if no person has started it as it is.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
+    )]
+    pub launcher_digest: Option<String>,
 }
 
 /// `POST /v1/agents/:id/signal`.
@@ -1043,6 +1191,8 @@ crate::object::objects!(
     PastSessionsResponse,
     HarnessModel,
     HarnessModelsResponse,
+    ListedLauncher,
+    LaunchersResponse,
     CloseAgentRequest,
     RespawnAgentRequest,
     RelaunchAgentRequest,
@@ -1053,6 +1203,24 @@ crate::object::objects!(
 mod tests {
     use super::*;
     use crate::wire::from_slice;
+
+    #[test]
+    fn no_two_commands_are_shown_alike() {
+        let shown =
+            |words: &[&str]| typed(&words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>());
+        assert_eq!(
+            [
+                shown(&["env", "A=1", "~/bin/wrapper", "--flag", "x", "claude"]),
+                shown(&["env", "A=1", "/bin/wrapper", "--flag x", "claude"]),
+                shown(&["sh", "-c", "it's  $HOME", ""]),
+            ],
+            [
+                "env A=1 '~/bin/wrapper' --flag x claude",
+                "env A=1 /bin/wrapper '--flag x' claude",
+                r"sh -c 'it'\''s  $HOME' ''",
+            ]
+        );
+    }
 
     #[test]
     fn every_harness_is_listed_once_in_all() {

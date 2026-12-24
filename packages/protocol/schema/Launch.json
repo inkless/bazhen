@@ -13,6 +13,11 @@
       ],
       "type": "string"
     },
+    "launcher": {
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+      "type": "string",
+      "x-bazhen-message": "a launcher's name is 1 to 32 of a-z, 0-9 and -, and starts with a letter or digit"
+    },
     "name": {
       "pattern": "^(?!(?:host|env|agent|task|asgn|attn|ntc|msg|term|dev|att|lease|obs)_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$)[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
       "type": "string",

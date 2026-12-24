@@ -122,6 +122,13 @@ impl Scene {
         Running::start(args, &all, &self.dir, &self.calls)
     }
 
+    /// As `start`, with a terminal as the CLI's stderr.
+    pub(crate) fn start_at_terminal(&self, args: &[&str]) -> Res<Running> {
+        let mut all = self.base_env();
+        all.push(("BAZHEN_HOME".into(), self.home.display().to_string()));
+        Running::start_at_terminal(args, &all, &self.dir, &self.calls)
+    }
+
     /// As `start_with`, with a stdin the test feeds and closes.
     pub(crate) fn start_fed(&self, args: &[&str], env: &[(&str, &str)]) -> Res<Running> {
         let mut all = self.base_env();

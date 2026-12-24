@@ -881,6 +881,22 @@ fn leaves_a_refused_launchs_key_free_for_one_asked_under_the_delegators_director
 }
 
 #[test]
+fn refuses_a_launcher_not_run_here_rather_than_launch_the_harness_by_itself() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    let before = (agents(&f), tasks(&f).len());
+    let mut body = launching("d", "worker", None);
+    body["launch"]["launcher"] = json!("gateway");
+    let (status, refused) = delegate_as(&f, Some(&f.to), &body);
+    let why = refused.to_string();
+    assert!(
+        why.contains("config.toml names no launcher gateway"),
+        "{why}"
+    );
+    assert_eq!((status, (agents(&f), tasks(&f).len())), (400, before));
+}
+
+#[test]
 fn launches_the_humans_agent_anywhere_recorded_as_asked() {
     let f = fixture();
     let root = root_of(&f, &f.to);
@@ -900,6 +916,8 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             model: None,
             permission_mode: None,
             session: None,
+            launcher: None,
+            launcher_digest: None,
             prompt: String::new(),
             labels: std::collections::BTreeMap::new(),
             by: None,

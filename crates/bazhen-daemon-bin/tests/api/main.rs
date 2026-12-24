@@ -31,6 +31,7 @@ mod key_bindings;
 mod keys;
 mod launch;
 mod launch_options;
+mod launchers;
 mod lifecycle;
 mod mail;
 mod models;

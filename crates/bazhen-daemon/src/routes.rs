@@ -714,6 +714,7 @@ fn core_routes(on: On) -> Listed {
             get(agent_routes::past_sessions),
         )
         .both("/harnesses/{harness}/models", get(agent_routes::models))
+        .both("/launchers", get(agent_routes::launchers))
         .both("/agents/{id}/rename", post(agent_routes::rename))
         .both("/agents/{id}/close", post(agent_routes::close))
         .both("/agents/{id}/signal", post(agent_routes::signal))

@@ -122,6 +122,7 @@ export const wireCard = (over: Partial<AgentCard> = {}): AgentCard => ({
   needsRestart: null,
   model: "opus",
   permissionMode: null,
+  launcher: null,
   labels: { role: "worker" },
   promptChanged: false,
   startRequestedAt: null,
