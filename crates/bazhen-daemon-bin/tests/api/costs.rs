@@ -2,11 +2,12 @@
 
 use bazhen_protocol::agents::{ActivityValue, LaunchAgentResponse};
 use bazhen_testkit::fake_responses::FakeResponses;
+use serde_json::Value;
 
 use crate::support::{Daemon, Res, UP, terminal, wait_within};
 
-/// The input and output tokens the test model server says each turn took.
-const TURN: i64 = 15;
+/// The input and output tokens the test model server says each call took.
+const CALL: i64 = 15;
 
 fn session(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<String> {
     let agent = daemon.shown_agent(launched.agent_id.as_str())?;
@@ -29,6 +30,46 @@ fn counted(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<Option<i64>> 
     )
 }
 
+/// The requests the model got on the thread. Codex's side requests name a thread of their own.
+fn calls(model: &FakeResponses, thread: &str) -> Vec<String> {
+    model
+        .requests()
+        .into_iter()
+        .filter(|r| {
+            serde_json::from_str::<Value>(r)
+                .is_ok_and(|r| r.get("prompt_cache_key").and_then(Value::as_str) == Some(thread))
+        })
+        .collect()
+}
+
+/// The requests the model got on the thread, once its total holds each and no more can come. The
+/// daemon hears Codex in order, so an agent idle after that total has ended the turn they were in.
+fn settled(
+    daemon: &Daemon,
+    model: &FakeResponses,
+    launched: &LaunchAgentResponse,
+    thread: &str,
+) -> Res<Vec<String>> {
+    let mut asked = Vec::new();
+    let mut total = None;
+    wait_within("the agent idle and every call reported", UP, || {
+        asked = calls(model, thread);
+        total = reported(daemon, thread)?;
+        Ok(total == Some(tokens(asked.len())?)
+            && daemon.doing(launched.agent_id.as_str())? == Some(ActivityValue::Idle)
+            && calls(model, thread).len() == asked.len())
+    })
+    .map_err(|e| {
+        let asked = asked.len();
+        format!("{e}: {asked} calls of {CALL} tokens on {thread}, which reported {total:?}")
+    })?;
+    Ok(asked)
+}
+
+fn tokens(calls: usize) -> Res<i64> {
+    Ok(CALL * i64::try_from(calls)?)
+}
+
 fn turn(
     daemon: &Daemon,
     model: &FakeResponses,
@@ -43,8 +84,9 @@ fn turn(
     daemon.doing_becomes(launched.agent_id.as_str(), ActivityValue::Idle, UP)
 }
 
-// A thread `/clear` starts is bound once its first turn has saved it, so that turn may go
-// uncounted; the thread's later ones never do.
+// A thread `/clear` starts is bound once its first turn has saved it, so that turn's calls may go
+// uncounted; the thread's later ones never do. A turn can take more than one call: instructions
+// given to the thread while it runs have Codex ask the model again.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn counts_a_codex_agents_tokens_through_a_daemon_restart_and_on_the_thread_a_clear_starts() {
@@ -58,9 +100,7 @@ fn counts_a_codex_agents_tokens_through_a_daemon_restart_and_on_the_thread_a_cle
         daemon.crash()?;
         daemon.restart()?;
         turn(daemon, &model, &launched, "Say second.")?;
-        wait_within("both turns reported", UP, || {
-            Ok(reported(daemon, &before)? == Some(2 * TURN))
-        })?;
+        settled(daemon, &model, &launched, &before)?;
         let first = counted(daemon, &launched)?;
 
         daemon.prompt(&launched, "/clear")?;
@@ -71,16 +111,29 @@ fn counts_a_codex_agents_tokens_through_a_daemon_restart_and_on_the_thread_a_cle
         })?;
         let after = session(daemon, &launched)?;
         turn(daemon, &model, &launched, "Say fourth.")?;
+        let fourth = settled(daemon, &model, &launched, &after)?;
+        let by_fourth = counted(daemon, &launched)?;
         turn(daemon, &model, &launched, "Say fifth.")?;
-        wait_within("the thread's three turns reported", UP, || {
-            Ok(reported(daemon, &after)? == Some(3 * TURN))
-        })?;
-        Ok((first, counted(daemon, &launched)?))
+        let fifth = settled(daemon, &model, &launched, &after)?;
+        let early = fourth
+            .iter()
+            .take_while(|r| !r.contains("Say fourth."))
+            .count();
+        Ok((
+            [first, by_fourth, counted(daemon, &launched)?],
+            tokens(fourth.len() - early)?..=tokens(fourth.len())?,
+            tokens(fifth.len() - fourth.len())?,
+        ))
     };
     let result = run(&mut daemon);
-    let (first, all) = daemon.explained(result).unwrap();
-    assert_eq!(first, Some(2 * TURN));
-    assert!(all == Some(4 * TURN) || all == Some(5 * TURN), "{all:?}");
+    let ([first, by_fourth, all], cleared, last) = daemon.explained(result).unwrap();
+    assert_eq!(first, Some(2 * CALL));
+    let by_fourth = by_fourth.unwrap();
+    assert!(
+        cleared.contains(&(by_fourth - 2 * CALL)),
+        "{by_fourth} counted by the fourth turn, not {cleared:?} above the first thread's"
+    );
+    assert_eq!(all, Some(by_fourth + last), "the thread's last turn");
 }
 
 #[test]
