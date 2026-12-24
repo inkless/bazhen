@@ -404,7 +404,8 @@ test("Escape goes back to the terminal, from another screen and from the fleet's
   await page.goto(appPage(`/agents/${agentId}`));
   const terminal = page.getByRole("main").locator(".terminal-host .xterm-helper-textarea");
   await expect(terminal).toBeAttached();
-  await page.locator(`[data-agent="${agentId}"]`).getByRole("button").focus();
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  await rail.locator(`[data-agent="${agentId}"]`).getByRole("button").focus();
   await page.keyboard.press("Escape");
   await expect(terminal).toBeFocused();
 
