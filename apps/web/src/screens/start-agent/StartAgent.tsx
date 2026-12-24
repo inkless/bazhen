@@ -1,7 +1,6 @@
 import type {
   HarnessId,
   HarnessModel,
-  NameOrNone,
   PermissionMode,
   RoleDefinition,
   StartPhase,
@@ -24,6 +23,7 @@ import {
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
+import { useSavedProjects } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName } from "../agent/agent.ts";
@@ -31,7 +31,8 @@ import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
-import { type ProjectChoice, ProjectField } from "./ProjectField.tsx";
+import { choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
+import { ProjectField } from "./ProjectField.tsx";
 import "./start-agent.css";
 
 const HARNESSES = (["claude-code", "codex"] as const satisfies readonly HarnessId[]).map((id) => ({
@@ -189,82 +190,6 @@ const Problem = ({ id, why }: { id: string; why: string | null }) =>
     </p>
   );
 
-/** The choice of no project, whose id no project has. */
-const SOLO: ProjectChoice = { id: "", name: "Solo", note: "No project: pick a directory" };
-
-/** What may be chosen: Solo, then the projects, those that can't be started in off. */
-const choicesOf = (projects: readonly Project[]): readonly ProjectChoice[] => [
-  SOLO,
-  ...projects
-    // A launch can't give an empty name, so Solo is the choice for the agents of none.
-    .filter(({ agents }) => agents[0]?.project !== "")
-    .map((project) => {
-      const { id, name, agents } = project;
-      // Its whole name, which a start has to give, is read from an agent of it.
-      if (agents.length === 0) {
-        return {
-          id,
-          name,
-          project,
-          isOff: true,
-          note: "No live agent, so none can be started in it",
-        };
-      }
-      return {
-        id,
-        name,
-        project,
-        note: `${agents.length} agent${agents.length === 1 ? "" : "s"} running`,
-      };
-    }),
-];
-
-/** What is chosen: a project's whole name and folder once read, or why it can't be started in. */
-interface Chosen {
-  readonly choice: ProjectChoice;
-  readonly status: "reading" | "ready" | "failed";
-  /** What a start gives as its project. */
-  readonly project?: NameOrNone;
-  /** The folders its agents are in, to offer where the start's isn't known; none for Solo. */
-  readonly folders?: readonly string[];
-  /** Where it starts, if that is known and the person hasn't asked for another. */
-  readonly folder?: string | undefined;
-  readonly why?: string;
-}
-
-/** Solo is ready at once: a start in it asks for no project, or it would get its folder's name. */
-const IN_NONE: Chosen = { choice: SOLO, status: "ready", project: { none: true } };
-
-/** The project chosen, Solo at first, which is read as it is chosen. */
-function useProjectChoice() {
-  const actions = useLaunchActions();
-  const [chosen, setChosen] = useState<Chosen>(IN_NONE);
-  const choose = (choice: ProjectChoice) => {
-    if (choice.project === undefined) {
-      setChosen(IN_NONE);
-      return;
-    }
-    const reading: Chosen = { choice, status: "reading" };
-    setChosen(reading);
-    /** Settles this choice's read, unless another choice has been made since. */
-    const land = (found: Omit<Chosen, "choice">) =>
-      setChosen((now) => (now === reading ? { choice, ...found } : now));
-    actions.projectOf(choice.project.agents.map(({ id }) => id)).then(
-      ({ name, folder, folders }) =>
-        land(
-          name === null
-            ? { status: "failed", why: "Its name is too long to start an agent in." }
-            : { status: "ready", project: name, folders, folder: folder ?? undefined },
-        ),
-      (error: unknown) =>
-        land({ status: "failed", why: `Couldn't read its name: ${failureOf(error)}` }),
-    );
-  };
-  /** Lets the person give another folder than the project's. */
-  const forgetFolder = () => setChosen((now) => ({ ...now, folder: undefined }));
-  return { ...chosen, isSolo: chosen.choice.id === SOLO.id, choose, forgetFolder };
-}
-
 /** The choice of no role, which no role's key can be. */
 const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs"> = {
   key: "",
@@ -396,6 +321,8 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     forgetRefusal();
   };
   const { projects } = useProjects();
+  const saved = useSavedProjects();
+  const choices = choicesOf(projects, (saved.status === "loading" ? undefined : saved.data) ?? []);
   const project = useProjectChoice();
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
@@ -489,8 +416,8 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
     >
       <form id={`${id}-form`} className="start-agent" onSubmit={submit} onChange={forgetRefusal}>
         <ProjectField
-          choices={choicesOf(projects)}
-          currentId={project.choice.id}
+          choices={choices}
+          currentId={currentIn(choices, project.choice)}
           label={project.isSolo ? "Solo · no project" : project.choice.name}
           describedBy={project.why === undefined ? undefined : `${id}-project`}
           isDisabled={pending}
@@ -501,6 +428,14 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
           }}
         />
         <Problem id={`${id}-project`} why={project.why ?? null} />
+        <Problem
+          id={`${id}-saved`}
+          why={
+            saved.status === "error"
+              ? `Couldn't read the saved projects: ${saved.error.message}`
+              : null
+          }
+        />
         {project.folder === undefined ? (
           <>
             <label className="start-agent-field">
@@ -519,7 +454,7 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
               />
             </label>
             <Problem id={`${id}-directory`} why={directoryProblem} />
-            {project.isSolo ? (
+            {project.status === "ready" && project.folders === undefined ? (
               <LastUsed isDisabled={pending} onPick={pickFolder} />
             ) : (
               <Folders isDisabled={pending} folders={project.folders ?? []} onPick={pickFolder} />

@@ -3,6 +3,7 @@ import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Project } from "../../shell/project.tsx";
+import type { SavedProject } from "../../subjects/projects.ts";
 
 /** What may be chosen: a project, or Solo, which is none. */
 export interface ProjectChoice {
@@ -10,7 +11,10 @@ export interface ProjectChoice {
   readonly name: string;
   /** Its agents, or what choosing it means. */
   readonly note: string;
+  /** Its live agents, if any are listed. */
   readonly project?: Project;
+  /** It as the person saved it, if they did. */
+  readonly saved?: SavedProject;
   /** Whether it can't be chosen, which its note says why. */
   readonly isOff?: boolean;
 }

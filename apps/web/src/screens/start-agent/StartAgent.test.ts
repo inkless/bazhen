@@ -132,6 +132,21 @@ function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
   for (const { sub } of asked) act(() => fake.view(sub, projectsBody(groups)));
 }
 
+/** Answers the view of the saved projects with `names`, each in a folder of its name. */
+function saved(fake: ReturnType<typeof open>["fake"], ...names: string[]) {
+  const projects = names.map((name, i) => ({
+    id: wireId("proj", i),
+    name,
+    folder: `/saved/${name}`,
+    createdAt: "2026-12-20T10:00:00.000Z",
+    groupId: `grp_${name}`,
+  }));
+  const asked = fake.sent
+    .filter((s) => s.type === "open")
+    .filter((s) => s.view === "work.projects");
+  for (const { sub } of asked) act(() => fake.view(sub, { fields: {}, lists: { projects } }));
+}
+
 /**
  * Answers the fleet's view with one Codex agent starting in lark, its start in `startPhase`, and
  * the live agents of `others`.
@@ -1054,8 +1069,36 @@ describe("StartAgent", () => {
     ]);
     expect(offered).toEqual([
       ["Solo No project: pick a directory", null],
-      ["fern 1 agent running", null],
+      ["fern 1 agent", null],
       [expect.stringMatching(/^lark No live agent/), "true"],
+    ]);
+  });
+
+  it("starts in a saved project no agent is in, in its folder, as a Worker", async () => {
+    const { fake, launches } = open(() => STARTED);
+    saved(fake, "lark");
+    await choose("lark");
+    const where = document.querySelector(".start-agent-where")?.textContent;
+    await press("Start");
+    expect([where, launches()]).toEqual([
+      expect.stringContaining("Starts in /saved/lark"),
+      [
+        expect.objectContaining({
+          path: "/v1/roles/worker/agents",
+          body: { harness: "claude-code", cwd: "/saved/lark", project: "lark" },
+        }),
+      ],
+    ]);
+  });
+
+  it("starts in a saved project's own folder, though its agents are in others", async () => {
+    const { fake, launches } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1, 2]]]);
+    saved(fake, "lark");
+    await choose("lark");
+    await press("Start");
+    expect(launches().map((l) => l.body)).toEqual([
+      expect.objectContaining({ cwd: "/saved/lark", project: "lark" }),
     ]);
   });
 
