@@ -200,7 +200,8 @@ test("a new shell takes focus, and closing one gives it to the next, then to the
   await dock(page).getByRole("tab", { selected: true }).focus();
   await page.keyboard.press("Delete");
   await expect(tabs).toHaveCount(2);
-  await expect(dock(page).locator("[role=tab]:focus")).toHaveCount(1);
+  // On the tab of the shell shown, which is what the next Delete would close.
+  await expect(dock(page).getByRole("tab", { selected: true })).toBeFocused();
 
   await tabs.nth(0).click();
   await expect(inputOf(page, first)).toBeFocused();
