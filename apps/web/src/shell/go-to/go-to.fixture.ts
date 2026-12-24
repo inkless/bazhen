@@ -33,7 +33,6 @@ export function goToProject(name: string, agents: number): GoToProject {
 const ALL_ACTIONS: readonly AppAction[] = [
   "needs-you",
   "tasks",
-  "fleet.focus",
   "fleet.toggle",
   "details.toggle",
   "shortcuts",

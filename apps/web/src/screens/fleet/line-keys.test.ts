@@ -62,11 +62,17 @@ function press(key: string, held: KeyboardEventInit = {}) {
 }
 
 describe("useLineKeys", () => {
-  it("moves focus by j, k and the arrows, going round, and to an end by Home and End", () => {
+  it("moves focus by the arrows, going round, and to an end by Home and End", () => {
     const { focus } = draw(running("a", "b", "c"));
     focus("a");
-    const keys = ["k", "j", "ArrowDown", "j", "ArrowUp", "k", "End", "ArrowDown", "Home"];
-    expect(keys.map((key) => press(key))).toEqual(["c", "a", "b", "c", "b", "a", "c", "a", "a"]);
+    const keys = ["ArrowUp", "ArrowDown", "ArrowDown", "ArrowUp", "End", "ArrowDown", "Home"];
+    expect(keys.map((key) => press(key))).toEqual(["c", "a", "b", "a", "c", "a", "a"]);
+  });
+
+  it("stays put on J and K, which step through a screen's list alone", () => {
+    const { focus } = draw(running("a", "b", "c"));
+    focus("b");
+    expect([press("j"), press("k")]).toEqual(["b", "b"]);
   });
 
   it("leaves a key with a modifier alone", () => {
@@ -125,7 +131,7 @@ describe("useLineKeys", () => {
     const { container, focus } = draw(running("a", "b"));
     focus("a");
     press("F2");
-    press("j");
+    press("Home");
     expect(document.activeElement).toBe(container.querySelector("input"));
   });
 

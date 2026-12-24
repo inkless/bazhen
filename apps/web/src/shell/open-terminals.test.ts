@@ -71,7 +71,6 @@ async function page() {
     isOpen: true,
     onOpenChange: () => undefined,
     side: "end",
-    platformChoice: true,
     apple: false,
   });
   function Page({ isShown }: { isShown: boolean }) {

@@ -209,9 +209,8 @@ modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose
 one press on any platform are both skipped, however each is written: off Apple, `ctrl+shift+?` is
 `mod+/`.
 
-`[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.focus`, `fleet.toggle`,
-`details.toggle`, `agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until
-you give it one. An action it doesn't name keeps
+`[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
+`agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until you give it one. An action it doesn't name keeps
 its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
 they are now, and names each entry it couldn't apply and why. It lists `[terminal]`'s chords too,
 without the text they send, and says where the app or the browser takes one first. At most 200

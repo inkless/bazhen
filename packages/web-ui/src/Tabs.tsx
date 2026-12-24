@@ -1,4 +1,4 @@
-import type { Key, KeyboardEvent, ReactNode, SyntheticEvent } from "react";
+import type { Key, ReactNode, SyntheticEvent } from "react";
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from "react-aria-components";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
@@ -21,8 +21,8 @@ export interface TabsProps {
   onSelect: (id: string) => void;
   /** A press of a tab, by a pointer or Enter, the selected one too: to go to what it shows. */
   onOpen?: ((id: string) => void) | undefined;
-  /** Closes a tab, by its × or by Delete on it. Without it, tabs don't close. */
-  onClose?: ((id: string, by: "press" | "key") => void) | undefined;
+  /** Closes a tab. Without it, tabs don't close. */
+  onClose?: ((id: string) => void) | undefined;
   /** Controls after the tabs, on the same row. */
   actions?: ReactNode;
   children?: ReactNode;
@@ -41,8 +41,8 @@ const show = (tab: HTMLElement | null) => {
  * jump, and the panel follows. Only the selected tab's panel is drawn, so a hidden terminal never
  * streams.
  *
- * A tab may hold no button, so its × is for a pointer alone: Delete closes the selected tab, and
- * a screen reader finds the selected tab's close as a button after the list.
+ * A tab may hold no button, so its × is for a pointer alone: the keyboard and a screen reader find
+ * the selected tab's close as a button after the list.
  */
 export function Tabs({
   label,
@@ -75,7 +75,7 @@ export function Tabs({
               onClick={(event) => {
                 keep(event);
                 // The next tab's × may have moved under a double click.
-                if (event.detail <= 1) onClose?.(item.id, "press");
+                if (event.detail <= 1) onClose?.(item.id);
               }}
             >
               <Icon name="x" />
@@ -86,18 +86,6 @@ export function Tabs({
     </TabList>
   );
   const current = items.find((item) => item.id === selected);
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    // Held down, it would close each tab focus moves on to.
-    if (event.key !== "Delete" || event.repeat || !(event.target instanceof Element)) return;
-    const id = event.target.closest("[role=tab]")?.getAttribute("data-key");
-    const item = items.find((one) => one.id === id);
-    // Focus may be on another tab, as after a close: what goes is always the one shown.
-    if (item !== undefined && id !== selected) {
-      event.currentTarget.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
-      return;
-    }
-    if (item !== undefined && canClose(item)) onClose?.(item.id, "key");
-  };
   return (
     <AriaTabs
       className="tabs"
@@ -107,11 +95,11 @@ export function Tabs({
       {onClose === undefined && actions === undefined ? (
         list
       ) : (
-        <div className="tab-bar" role="presentation" onKeyDown={onKeyDown}>
+        <div className="tab-bar" role="presentation">
           {list}
           {current !== undefined && canClose(current) && (
             <span className="tab-close-named">
-              <Button size="sm" variant="quiet" onPress={() => onClose?.(current.id, "press")}>
+              <Button size="sm" variant="quiet" onPress={() => onClose?.(current.id)}>
                 {`Close ${current.name ?? current.id}`}
               </Button>
             </span>

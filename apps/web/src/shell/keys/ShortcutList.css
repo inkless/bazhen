@@ -1,14 +1,6 @@
-/* The shortcut list: the filter and the platform switch, then a group of keys at a time. */
+/* The shortcut list: the filter, then a group of keys at a time. */
 .shortcut-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-12);
   margin-block-end: var(--space-16);
-}
-
-.shortcut-controls .search-field {
-  flex: 1 1 12rem;
 }
 
 .shortcut-group h3 {
@@ -48,8 +40,7 @@
   color: var(--color-text-muted);
 }
 
-.shortcut-none,
-.shortcut-then {
+.shortcut-none {
   color: var(--color-text-muted);
 }
 

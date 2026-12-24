@@ -42,7 +42,6 @@ import { type AppAction, chordFor } from "./keys/table.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
-import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
@@ -580,14 +579,6 @@ function Frame({
         : openByKey(() => setGoToOpen(true), compact ? centreRef : goToButton, back),
     goToOpen,
   );
-  useAppKey("fleet.focus", () => {
-    // Each change is drawn before focus moves, so the rail it lands on is there.
-    if (railInDrawer) openByKey(() => flushSync(() => setRailAsked(true)), stripFleet, back);
-    else if (compact) flushSync(() => setPicked("fleet"));
-    else flushSync(() => setRailHidden(false));
-    const region = railRef.current;
-    if (region !== null) (railStopIn(region) ?? region).focus();
-  });
   useAppKey(
     "fleet.toggle",
     compact ? undefined : () => (railInDrawer ? toggleDrawer() : hideRail(railShown)),
@@ -626,12 +617,7 @@ function Frame({
       screens[route.name].centre(route, size)
     );
   const shortcuts = (
-    <ShortcutList
-      isOpen={keysOpen}
-      onOpenChange={setKeysOpen}
-      side={compact ? "bottom" : "end"}
-      platformChoice={!compact}
-    />
+    <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
   );
   const overlays = (
     <>
@@ -694,7 +680,6 @@ function Frame({
               as="nav"
               role="navigation"
               label="Rail"
-              ref={railRef}
               tabIndex={-1}
               className="bz-shell-rail"
             >

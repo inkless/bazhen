@@ -23,7 +23,6 @@ function drawn(served: ServedKeys) {
     isOpen: true,
     onOpenChange: () => undefined,
     side: "end",
-    platformChoice: true,
     apple: false,
   });
   act(() => root.render(createElement(AppKeysProvider, { served }, list)));

@@ -22,7 +22,6 @@ const ITEMS = [
 /** `items` as tabs that close, the first selected, and what was closed and selected since. */
 function closable(items: readonly TabItem[] = ITEMS) {
   const closed: string[] = [];
-  const how: string[] = [];
   const picked: string[] = [];
   const opened: string[] = [];
   const root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -35,16 +34,13 @@ function closable(items: readonly TabItem[] = ITEMS) {
         selected: "a",
         onSelect: (id: string) => picked.push(id),
         onOpen: (id: string) => opened.push(id),
-        onClose: (id: string, by: string) => {
-          closed.push(id);
-          how.push(by);
-        },
+        onClose: (id: string) => closed.push(id),
         actions: createElement("button", null, "New"),
       }),
     ),
   );
   picked.length = 0;
-  return { closed, how, picked, opened };
+  return { closed, picked, opened };
 }
 
 const tab = (name: string) =>
@@ -52,12 +48,11 @@ const tab = (name: string) =>
     t.textContent?.includes(name),
   );
 
-/** Presses Delete on the focused element, or tells of it held down. */
-const pressDelete = (repeat = false) =>
+/** Tells the focused element of `key`, down or up. */
+const pressed = (type: string, name: string) =>
   act(() => {
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true, repeat }),
-    );
+    const init = { key: name, code: name, bubbles: true, cancelable: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent(type, init));
   });
 
 /** Clicks `on` with a mouse, as a browser tells of it: the `nth` click of a run. */
@@ -82,39 +77,11 @@ describe("Tabs that close", () => {
     expect([closed, byClose, picked]).toEqual([["b"], [], ["b"]]);
   });
 
-  it("closes the focused tab on Delete", () => {
+  it("closes nothing on Delete", () => {
     const { closed } = closable();
     act(() => tab("web")?.focus());
-    pressDelete();
-    expect(closed).toEqual(["a"]);
-  });
-
-  it("closes no tab but the selected one on Delete, which goes to that one first", () => {
-    const { closed } = closable();
-    act(() => tab("tests")?.focus());
-    pressDelete();
-    const first = [[...closed], document.activeElement === tab("web")];
-    pressDelete();
-    expect([first, closed]).toEqual([[[], true], ["a"]]);
-  });
-
-  it("says whether a press or a key closed it", () => {
-    const { how } = closable();
-    act(() => tab("web")?.focus());
-    pressDelete();
-    click(tab("web")?.querySelector(".tab-close"));
-    expect(how).toEqual(["key", "press"]);
-  });
-
-  it("closes one tab however long Delete is held", () => {
-    const { closed } = closable();
-    act(() => tab("web")?.focus());
-    pressDelete();
-    pressDelete(true);
-    act(() => tab("tests")?.focus());
-    pressDelete(true);
-    pressDelete(true);
-    expect(closed).toEqual(["a"]);
+    pressed("keydown", "Delete");
+    expect(closed).toEqual([]);
   });
 
   it("closes one tab on a double click, though the next moves under it", () => {
@@ -126,8 +93,6 @@ describe("Tabs that close", () => {
 
   it("offers no close of a tab that can't be closed now", () => {
     const { closed } = closable([{ id: "a", label: "web", closes: false }, ...ITEMS.slice(1)]);
-    act(() => tab("web")?.focus());
-    pressDelete();
     const named = [...document.querySelectorAll("button")].map((b) => b.textContent);
     expect([closed, named, document.querySelectorAll(".tab-close").length]).toEqual([
       [],
@@ -163,13 +128,6 @@ describe("Tabs that close", () => {
     expect([action?.isConnected, action?.closest("[role=tablist]")]).toEqual([true, null]);
   });
 });
-
-/** Tells the focused element of `key`, down or up. */
-const pressed = (type: string, name: string) =>
-  act(() => {
-    const init = { key: name, code: name, bubbles: true, cancelable: true };
-    document.activeElement?.dispatchEvent(new KeyboardEvent(type, init));
-  });
 
 describe("Tabs that open", () => {
   it("opens the tab clicked, the selected one too, but not one an arrow moves to", () => {

@@ -71,10 +71,6 @@ const watched = (line: FleetRow, drawn: string[]): FleetRow => ({
   },
 });
 
-/** The line the fleet's key puts focus on. */
-const marked = (container: HTMLElement) =>
-  container.querySelector<HTMLElement>("[data-rail-stop]") ?? container;
-
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
     const { show, texts } = draw({ agents: ["c", "a"].map((id) => fleetLine(id)) });
@@ -162,17 +158,14 @@ describe("FleetList", () => {
     expect([...new Set(drawn)]).toEqual(["b"]);
   });
 
-  it("is one tab stop over the live and the ended agents, marked for the fleet's key", () => {
+  it("is one tab stop over the live and the ended agents", () => {
     const { container } = draw({
       agents: [fleetLine("a"), fleetLine("b")],
       ended: { ...ended, count: 1, asked: 20, lines: [fleetLine("c", { state: "closed" })] },
       current: "c",
     });
     const lines = [...container.querySelectorAll<HTMLElement>(".agent-line-open")];
-    expect([lines.map((line) => line.tabIndex), lines.indexOf(marked(container))]).toEqual([
-      [-1, -1, 0],
-      2,
-    ]);
+    expect(lines.map((line) => line.tabIndex)).toEqual([-1, -1, 0]);
   });
 
   it("keeps what the shell puts in its head, whether or not an order waits there", () => {

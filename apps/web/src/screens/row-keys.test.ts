@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { afterEach, describe, expect, it } from "vitest";
-import { rowAfter, stepRows } from "./row-keys.ts";
+import { ARROWS, rowAfter, stepRows } from "./row-keys.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -49,11 +49,11 @@ function press(from: string, key: string, held: KeyboardEventInit = {}) {
 
 describe("rowAfter", () => {
   it("starts at the first row going down and the last going up, and steps nowhere in no rows", () => {
-    expect([rowAfter("j", -1, 3), rowAfter("k", -1, 3), rowAfter("j", -1, 0)]).toEqual([
-      0,
-      2,
-      undefined,
-    ]);
+    expect([
+      rowAfter(ARROWS, "ArrowDown", -1, 3),
+      rowAfter(ARROWS, "ArrowUp", -1, 3),
+      rowAfter(ARROWS, "ArrowDown", -1, 0),
+    ]).toEqual([0, 2, undefined]);
   });
 });
 
