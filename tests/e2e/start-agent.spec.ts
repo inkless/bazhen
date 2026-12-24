@@ -39,6 +39,16 @@ async function chooseProject(page: Page, dialog: Locator, name: string): Promise
   await expect(chosen).toContainText(name);
 }
 
+/** Holds each of the roles of `titles` to show whole in the role list, which scrolls. */
+async function expectWholeInView(dialog: Locator, ...titles: string[]): Promise<void> {
+  for (const title of titles) {
+    const row = dialog.locator(".start-agent-role", {
+      has: dialog.page().getByText(title, { exact: true }),
+    });
+    await expect(row).toBeInViewport({ ratio: 1 });
+  }
+}
+
 test("an agent is started from another's terminal, through Go to, and its page opens", async ({
   page,
 }) => {
@@ -99,6 +109,7 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   // The button is beside the project's agents, so the dialog opens on it.
   const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await expect(chosen).toContainText(project);
+  await expectWholeInView(dialog, "Lead", "Worker");
   await chooseProject(page, dialog, "Solo");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
   const lead = dialog.getByRole("radio", { name: /^Lead/ });
@@ -270,6 +281,7 @@ for (const { device, size } of [
     await name.focus();
     await expect(directory).toHaveAccessibleDescription(/does not exist/);
     await directory.fill(folder);
+    await expectWholeInView(dialog, "Lead", "Worker");
     await dialog.getByText("Lead", { exact: true }).click();
     await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeChecked();
     await dialog.getByRole("button", { name: "Start", exact: true }).click();
@@ -290,5 +302,6 @@ for (const { device, size } of [
     await expect(chosen).toContainText(project);
     await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
+    await expectWholeInView(dialog, "Lead", "Worker");
   });
 }
