@@ -184,7 +184,7 @@ pub(crate) fn device_name(requested: Option<&str>) -> String {
 }
 
 /// `\p{Cc}`, `\p{Cf}`, `\p{Zl}` and `\p{Zp}`.
-fn unprintable(c: char) -> bool {
+pub(crate) fn unprintable(c: char) -> bool {
     control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}')
 }
 

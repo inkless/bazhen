@@ -20,6 +20,7 @@ pub mod names;
 pub mod notices;
 pub mod nullable;
 mod object;
+pub mod programs;
 pub mod record;
 #[cfg(test)]
 mod redaction;
