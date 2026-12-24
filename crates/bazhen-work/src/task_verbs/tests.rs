@@ -20,6 +20,7 @@ mod delegate_launch;
 mod edge;
 mod escalate;
 mod projects;
+mod reopen;
 mod routes;
 mod state;
 mod views;

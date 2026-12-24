@@ -1,5 +1,5 @@
 //! The task and assignment events after `task.created`, as the TypeScript store projected them: a
-//! task finished, moved up to another owner or noted, and an assignment granted or ended. Ending
+//! task finished, opened again, moved up to another owner or noted, and an assignment granted or ended. Ending
 //! one ends every assignment granted under it, however deep. Each is checked against the work
 //! layer's rows, appended as the layer's event, then projected on those rows under its id, all in
 //! the write's transaction.
@@ -9,10 +9,10 @@ use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged,
+    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged, TaskReopened,
 };
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
-use bazhen_store::{AppendError, Gated, LayerEvent};
+use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 use serde::Serialize;
@@ -21,6 +21,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum TaskChange {
     Finished(TaskFinished),
+    Reopened(TaskReopened),
     OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
 }
@@ -36,6 +37,7 @@ impl TaskChange {
     pub(crate) const fn name(&self) -> &'static str {
         match self {
             Self::Finished(_) => "task.finished",
+            Self::Reopened(_) => "task.reopened",
             Self::OwnerChanged(_) => "task.owner_changed",
             Self::Noted(_) => "task.noted",
         }
@@ -44,6 +46,7 @@ impl TaskChange {
     fn payload(&self) -> Result<serde_json::Map<String, serde_json::Value>, AppendError> {
         match self {
             Self::Finished(p) => fields(p),
+            Self::Reopened(p) => fields(p),
             Self::OwnerChanged(p) => fields(p),
             Self::Noted(p) => fields(p),
         }
@@ -161,12 +164,12 @@ pub(crate) fn end_descendants(gated: &Gated<'_>, event: u64) -> Result<(), Appen
     Ok(())
 }
 
-/// Records `change` to the task `id`, noted by `author` when it is a note; answers the event's id.
+/// Records `change` to the task `id`, any note it carries being `author`'s; answers the event's id.
 ///
 /// # Errors
 ///
-/// [`AppendError::Refused`] for a task that isn't there or a finish its state can't take, with
-/// nothing recorded.
+/// [`AppendError::Refused`] for a task that isn't there, or a finish or an opening again its state
+/// can't take, with nothing recorded.
 pub(crate) fn change_task(
     tx: &LayerTx<'_>,
     id: &str,
@@ -178,21 +181,45 @@ pub(crate) fn change_task(
         reason,
     };
     let state = state_of(tx, "tasks", id)?.ok_or_else(|| refuse(format!("no task {id}")))?;
-    let finished = match change {
-        TaskChange::Finished(p) => {
-            let was: TaskState = serde_json::from_value(serde_json::Value::String(state))?;
-            Some(task::next(was, p.outcome).map_err(|e| refuse(e.to_string()))?)
-        }
-        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) => None,
-    };
+    let was: TaskState = serde_json::from_value(serde_json::Value::String(state))?;
+    let to = match change {
+        TaskChange::Finished(p) => task::next(was, p.outcome),
+        TaskChange::Reopened(_) => task::reopen(was),
+        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) => Ok(was),
+    }
+    .map_err(|e| refuse(e.to_string()))?;
     let recorded = tx.append(&LayerEvent {
         kind: change.name(),
         entity_id: id.to_owned(),
         payload: change.payload()?,
     })?;
     let event = recorded.id;
-    match (change, finished) {
-        (TaskChange::OwnerChanged(p), _) => update(
+    match change {
+        TaskChange::Reopened(p) => {
+            update(
+                tx,
+                event,
+                "tasks",
+                id,
+                &[
+                    ("state", text(to.as_str())),
+                    ("note", Value::Null),
+                    ("finished_at", Value::Null),
+                    (
+                        "owner_agent_id",
+                        optional(p.owner_agent_id.as_ref().map(Id::as_str)),
+                    ),
+                    (
+                        "delegated_from",
+                        optional(p.delegated_from.as_ref().map(Id::as_str)),
+                    ),
+                ],
+            )?;
+            if let Some(note) = &p.note {
+                add_note(tx, &recorded, id, author, (None, note, false))?;
+            }
+        }
+        TaskChange::OwnerChanged(p) => update(
             tx,
             event,
             "tasks",
@@ -208,7 +235,7 @@ pub(crate) fn change_task(
                 ),
             ],
         )?,
-        (TaskChange::Finished(p), Some(to)) => {
+        TaskChange::Finished(p) => {
             update(
                 tx,
                 event,
@@ -229,21 +256,13 @@ pub(crate) fn change_task(
             )?;
             end_descendants(tx, event)?;
         }
-        (TaskChange::Finished(_), None) => {}
-        (TaskChange::Noted(p), _) => {
-            tx.execute(
-                "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-                   handoff, at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    int(event)?,
-                    id,
-                    author.map(Id::as_str),
-                    p.role.as_ref().map(Role::as_str),
-                    &p.text,
-                    i64::from(p.handoff),
-                    &recorded.ts,
-                ),
+        TaskChange::Noted(p) => {
+            add_note(
+                tx,
+                &recorded,
+                id,
+                author,
+                (p.role.as_ref(), &p.text, p.handoff),
             )?;
             if let Some(author) = author {
                 tx.note_agent(recorded.id, author, id, &p.text)?;
@@ -251,6 +270,32 @@ pub(crate) fn change_task(
         }
     }
     Ok(event)
+}
+
+/// Keeps a note on the task `id` as `recorded` brought it: its author, the role they wrote it in,
+/// its text and whether it hands the task over.
+fn add_note(
+    gated: &Gated<'_>,
+    recorded: &Recorded,
+    id: &str,
+    author: Option<&AgentId>,
+    (role, text, handoff): (Option<&Role>, &str, bool),
+) -> Result<(), AppendError> {
+    gated.execute(
+        "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
+           handoff, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            int(recorded.id)?,
+            id,
+            author.map(Id::as_str),
+            role.map(Role::as_str),
+            text,
+            i64::from(handoff),
+            &recorded.ts,
+        ),
+    )?;
+    Ok(())
 }
 
 /// Records `change` to the assignment `id`; answers the event's id.

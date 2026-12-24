@@ -285,7 +285,7 @@ fn prepare(
         subtasks: Vec::new(),
         notes: Vec::new(),
     };
-    brief_of(gated, &subtask, &req.role, book, Some(by), Some(by))?;
+    brief_of(gated, &subtask, &req.role, book, (Some(by), Some(by)), None)?;
     let delegator = gated.reads().launched_with(by.as_str())?;
     let mode = delegator.as_ref().and_then(|d| d.permission_mode);
     if let Some(mode) = mode
@@ -365,6 +365,7 @@ impl Delegating<'_> {
                 parent: &parent,
                 by,
             },
+            reopening: None,
         }
         .record(tx)?;
         let mut event_ids = vec![made.event];

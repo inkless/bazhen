@@ -7,7 +7,7 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
     AssignmentEnded, AssignmentEndedReason, AssignmentGranted, TaskFinished, TaskNoted,
-    TaskOwnerChanged,
+    TaskOwnerChanged, TaskReopened,
 };
 use bazhen_protocol::tasks::{TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
@@ -208,6 +208,21 @@ pub(crate) fn finish_task(
             note: note.map(str::to_owned),
         }),
     )
+}
+
+/// Opens the finished `task` again in `tx`, as `reopened` says, for `by`, the human as `None`: what
+/// they said to change is kept as their note on it.
+///
+/// # Errors
+///
+/// [`AppendError`]: an open task is refused.
+pub(crate) fn reopen_task(
+    tx: &LayerTx<'_>,
+    task: &TaskId,
+    by: Option<&AgentId>,
+    reopened: TaskReopened,
+) -> Result<u64, AppendError> {
+    change_task(tx, task.as_str(), by, &TaskChange::Reopened(reopened))
 }
 
 /// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`, in `tx`, as a

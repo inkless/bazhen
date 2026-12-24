@@ -462,6 +462,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/task_verbs.rs::finish" = """\
   hands its body to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs/reopen.rs::reopen" = """\
+  hands its body to edge::edge for ReopenTaskRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs/reopen.rs::reopened" = """\
+  reopen's body, handed to edge::edge for ReopenTaskRequest, which the protocol's edge target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/escalate.rs::escalate" = """\
   hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads \
   no path"""
