@@ -376,6 +376,7 @@ fn offers_a_dismissal_of_all_but_a_harness_request_and_a_reply_while_its_agent_t
             offered(AttentionKind::Approval, Some("running")),
             offered(AttentionKind::Question, Some("running")),
             offered(AttentionKind::StuckStarting, Some("starting")),
+            offered(AttentionKind::Quiet, Some("running")),
             offered(AttentionKind::Unknown("later".to_owned()), Some("running")),
             offered(AttentionKind::Failed, Some("running")),
             offered(AttentionKind::Failed, Some("lost")),
@@ -387,6 +388,7 @@ fn offers_a_dismissal_of_all_but_a_harness_request_and_a_reply_while_its_agent_t
         [
             vec![],
             vec![],
+            vec![Dismiss],
             vec![Dismiss],
             vec![Dismiss],
             vec![Reply, Dismiss],

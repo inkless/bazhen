@@ -14,7 +14,8 @@
         "undeliverable",
         "escalation",
         "task_done",
-        "stuck_starting"
+        "stuck_starting",
+        "quiet"
       ],
       "type": "string"
     }

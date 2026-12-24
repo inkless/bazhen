@@ -514,6 +514,44 @@ fn a_turn_the_user_starts_on_an_interrupted_thread_is_not_the_servers_own() {
 }
 
 #[test]
+fn says_what_a_turn_runs_as_it_begins_and_ends_and_never_what_is_only_said() {
+    let codex = harness();
+    let a = agent();
+    let item = |kind: &str| json!({ "threadId": THREAD, "turnId": "t1", "item": { "type": kind, "id": "i1" } });
+    let id = || "i1".to_owned();
+    let ran = |kind: &str| {
+        ["item/started", "item/completed"]
+            .map(|method| notify(&codex, Some(&a), method, &item(kind)))
+            .concat()
+    };
+    let run = vec![
+        on(THREAD, Observed::RunStarted { id: id() }),
+        on(THREAD, Observed::RunEnded { id: id() }),
+    ];
+    assert_eq!(
+        [
+            "commandExecution",
+            "mcpToolCall",
+            "laterThanThisBuild",
+            "userMessage",
+            "agentMessage",
+            "reasoning",
+            "plan",
+        ]
+        .map(ran),
+        [
+            run.clone(),
+            run.clone(),
+            run,
+            vec![],
+            vec![],
+            vec![],
+            vec![]
+        ]
+    );
+}
+
+#[test]
 fn a_turn_that_takes_one_of_bazhens_messages_says_so_under_its_thread() {
     let codex = harness();
     let a = agent();

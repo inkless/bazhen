@@ -879,6 +879,9 @@ async fn moved(
             let from = bound.session.clone();
             let refused = match rebound(shared, agent, watched, &from, &to, forked_from).await? {
                 Rebound::Bound { instructed } => {
+                    if to.id != from.id {
+                        shared.hooks.quiet.moved(agent);
+                    }
                     pickup.ended(Some(facts));
                     shared.hooks.titles.rebound(&watched.terminal);
                     let on = locked.on();
