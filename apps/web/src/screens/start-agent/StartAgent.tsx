@@ -275,7 +275,7 @@ const PROJECT_ROLE = "worker";
  * choice again once a project is.
  */
 function useRoleChoice(isOpen: boolean, isSolo: boolean) {
-  const read = useRoles(isOpen);
+  const { read, readAgain } = useRoles(isOpen);
   const [picked, pick] = useState<string | null>(null);
   const roles = [...(read.status === "ready" ? read.roles : []), PLAIN].map((role) => ({
     ...role,
@@ -287,7 +287,8 @@ function useRoleChoice(isOpen: boolean, isSolo: boolean) {
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
   /** Whether the person picked it, and it isn't the project's own. */
   const isPicked = role !== null && role.key === picked;
-  return { roles, role, isPicked, why, pick };
+  const isReading = read.status === "loading";
+  return { roles, role, isPicked, isReading, why, pick, readAgain };
 }
 
 interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
@@ -325,7 +326,8 @@ function useCheckedInView(key: string | undefined, isPicked: boolean) {
   return ref;
 }
 
-function RoleField({ id, roles, role, isPicked, why, pick, isDisabled }: RoleFieldProps) {
+function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
+  const { roles, role, isPicked, isReading, why, pick, readAgain } = choice;
   const list = useCheckedInView(role?.key, isPicked);
   const off = roles.filter(({ isOff }) => isOff).map(({ title }) => title);
   return (
@@ -360,7 +362,25 @@ function RoleField({ id, roles, role, isPicked, why, pick, isDisabled }: RoleFie
           ))}
         </div>
       </fieldset>
+      {isReading && (
+        <p className="start-agent-hint" role="status">
+          Reading the roles…
+        </p>
+      )}
       <Problem id={`${id}-problem`} why={why} />
+      {why !== null && (
+        <Button
+          size="sm"
+          isDisabled={isDisabled}
+          onPress={() => {
+            // The button goes as the roles are read, so focus goes to the ones there are.
+            list.current?.querySelector<HTMLElement>("input:not([disabled])")?.focus();
+            readAgain();
+          }}
+        >
+          Read the roles again
+        </Button>
+      )}
     </>
   );
 }

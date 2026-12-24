@@ -36,12 +36,13 @@ export function useLastConversation(
   const asked = `/v1/harnesses/${harness}/sessions?cwd=${encodeURIComponent(cwd)}`;
   useEffect(() => {
     if (cwd === "") return undefined;
-    let current = true;
+    const reading = new AbortController();
+    const { signal } = reading;
     const land = (found: LastConversation) => {
-      if (current) setAnswer({ asked, found });
+      if (!signal.aborted) setAnswer({ asked, found });
     };
     const timer = setTimeout(() => {
-      client.get(asked, PastSessionsResponse).then(
+      client.get(asked, PastSessionsResponse, signal).then(
         // The daemon gives the newest first.
         ({ sessions }) =>
           land({
@@ -54,7 +55,7 @@ export function useLastConversation(
       );
     }, settleMs);
     return () => {
-      current = false;
+      reading.abort();
       clearTimeout(timer);
     };
   }, [client, cwd, asked, settleMs]);

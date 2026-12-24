@@ -46,6 +46,19 @@ export function refusal(status: number, text: string): Problem {
   };
 }
 
+/** What a read says once the daemon has gone on asking for it later. */
+export const TOO_BUSY = "Bazhen is too busy to answer right now.";
+
+/**
+ * Why a read failed. The daemon gives `retry-after` when it couldn't tell in time who asks, which
+ * says nothing to a person; any other refusal keeps its words, as one says to restart the daemon.
+ */
+export function readRefusal(res: Response, text: string): Problem {
+  const problem = refusal(res.status, text);
+  const isLater = res.status === 503 && res.headers.has("retry-after");
+  return isLater ? { ...problem, message: TOO_BUSY } : problem;
+}
+
 /** The daemon couldn't be reached at all. */
 export const UNREACHABLE: Problem = {
   code: null,

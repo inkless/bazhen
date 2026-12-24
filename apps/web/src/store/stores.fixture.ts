@@ -48,6 +48,8 @@ export function fakeStores(
   startsUp = true,
 ) {
   const sent: Sent[] = [];
+  /** The signal each read was given, in order, for a test to see it abort. */
+  const signals: (AbortSignal | undefined)[] = [];
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
@@ -56,8 +58,9 @@ export function fakeStores(
   const builds = new Set<(another: boolean) => void>();
   let keys = 0;
   const client: Client = {
-    get: (path, schema) => {
+    get: (path, schema, signal) => {
       sent.push({ type: "get", path });
+      signals.push(signal);
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));
@@ -135,6 +138,7 @@ export function fakeStores(
     client,
     stores,
     sent,
+    signals,
     logged,
     details,
     opened,

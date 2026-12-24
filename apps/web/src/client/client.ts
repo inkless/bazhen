@@ -7,7 +7,7 @@ import {
   ViewServerFrame,
   parseJson,
 } from "@bazhen/protocol/web";
-import { ProblemError, type Schema, UNREACHABLE, readBody, refusal } from "./http.ts";
+import { ProblemError, type Schema, UNREACHABLE, readBody, readRefusal, refusal } from "./http.ts";
 
 /** What a socket carries: a text frame, or a binary one. */
 export type SocketData = string | Uint8Array<ArrayBuffer>;
@@ -62,8 +62,11 @@ export interface ViewRequest {
 }
 
 export interface Client {
-  /** Reads `path`; rejects with a ProblemError. */
-  get<T>(path: string, schema: Schema<T>): Promise<T>;
+  /**
+   * Reads `path`, and again a few times while its problem is retryable; rejects with the last
+   * one's ProblemError. Once `signal` aborts, it asks no more and rejects with the signal's reason.
+   */
+  get<T>(path: string, schema: Schema<T>, signal?: AbortSignal): Promise<T>;
   /**
    * Posts `body` to `path` with the idempotency key `key`; rejects with a ProblemError. A retry of
    * the same action passes the same key, so an action that landed doesn't run twice.
@@ -121,6 +124,11 @@ export const SLEPT_MS = 15_000;
 /** The same, once the page was hidden: a browser runs a hidden page's timers as rarely as once a minute. */
 export const THROTTLED_MS = 120_000;
 
+/** How long a read waits before each try after its first. */
+export const READ_PAUSES_MS = [500, 1000, 2000, 4000] as const;
+/** How long after its first try a read may still start another: a person waits on it. */
+export const LAST_READ_MS = 8_000;
+
 type Listeners<T> = Set<(value: T) => void>;
 
 function emit<T>(listeners: Listeners<T>, value: T): void {
@@ -169,26 +177,64 @@ export function createClient(env: ClientEnv): Client {
   /** Whether the page was hidden at any time since the pending watch was set. */
   let hiddenWhileWatching = false;
   let unlisten: (() => void)[] = [];
+  /** Ends each read's wait for its next try. */
+  const waits = new Set<() => void>();
 
   /** Tells `listeners`, unless the client was stopped. */
   function tell<T>(listeners: Listeners<T>, value: T): void {
     if (!stopped) emit(listeners, value);
   }
 
-  async function request<T>(path: string, init: RequestInit | undefined, schema: Schema<T>) {
+  async function request<T>(
+    path: string,
+    init: RequestInit | undefined,
+    schema: Schema<T>,
+    refused = (res: Response, text: string) => refusal(res.status, text),
+  ) {
     let res: Response;
     try {
       res = await env.fetch(path, init);
     } catch {
+      init?.signal?.throwIfAborted();
       throw new ProblemError(UNREACHABLE);
     }
     if (res.status === 401) tell(unpaired, undefined);
     const text = await res.text();
-    if (!res.ok) throw new ProblemError(refusal(res.status, text));
+    if (!res.ok) throw new ProblemError(refused(res, text));
     return readBody(text, schema);
   }
 
-  const get = <T>(path: string, schema: Schema<T>) => request(path, undefined, schema);
+  /** Waits `ms`, or until `signal` aborts or the client stops. */
+  const wait = (ms: number, signal: AbortSignal | undefined) =>
+    new Promise<void>((resolve) => {
+      const end = () => {
+        env.clearTimeout(timer);
+        waits.delete(end);
+        signal?.removeEventListener("abort", end);
+        resolve();
+      };
+      const timer = env.setTimeout(end, ms);
+      waits.add(end);
+      signal?.addEventListener("abort", end);
+    });
+
+  async function get<T>(path: string, schema: Schema<T>, signal?: AbortSignal): Promise<T> {
+    const init = signal === undefined ? undefined : { signal };
+    const lastStart = env.now() + LAST_READ_MS;
+    for (const pause of READ_PAUSES_MS) {
+      try {
+        return await request(path, init, schema, readRefusal);
+      } catch (err) {
+        signal?.throwIfAborted();
+        const isLast = stopped || env.now() + pause > lastStart;
+        if (isLast || !(err instanceof ProblemError && err.problem.retryable)) throw err;
+        await wait(pause, signal);
+        signal?.throwIfAborted();
+        if (stopped) throw err;
+      }
+    }
+    return request(path, init, schema, readRefusal);
+  }
 
   const act = <T>(path: string, body: object, key: string, schema: Schema<T>) =>
     request(
@@ -210,7 +256,7 @@ export function createClient(env: ClientEnv): Client {
     const reached = () => {
       if (down && !up) probedDown = true;
     };
-    get("/v1/health", HealthResponse).then(
+    request("/v1/health", undefined, HealthResponse).then(
       (health) => {
         reached();
         tell(anotherBuild, health.protocolId !== env.protocol);
@@ -403,6 +449,7 @@ export function createClient(env: ClientEnv): Client {
         if (timer !== null) env.clearTimeout(timer);
       }
       retry = heartbeat = steady = watch = null;
+      for (const end of waits) end();
       const old = socket;
       socket = null;
       if (up) {

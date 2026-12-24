@@ -345,6 +345,10 @@ a.task-row-title::after {
   resize: vertical;
 }
 
+.task-form > .button {
+  align-self: start;
+}
+
 .task-form .task-problem {
   margin: 0;
   color: var(--color-tone-danger-fg);

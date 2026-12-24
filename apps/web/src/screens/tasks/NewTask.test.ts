@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { field, fill, isOff, press, refusing, saidOf, taken } from "./forms.fixture.ts";
+import { ROLES, field, fill, isOff, press, refusing, saidOf, taken } from "./forms.fixture.ts";
 import { NewTask } from "./NewTask.tsx";
 import { taskAgent } from "./tasks.fixture.ts";
 
@@ -29,6 +29,10 @@ function write() {
   fill("Brief", typed.brief);
 }
 const alerts = () => [...document.querySelectorAll(".task-problem")].map((e) => e.textContent);
+
+/** Answers as `taken` does, but the roles by `roles`. */
+const withRoles = (roles: unknown) => (path: string) =>
+  path === "/v1/roles" ? roles : taken(path);
 
 /** What describes each field, in turn. */
 const said = () => ["Title", "Brief", "Agent", "Role"].map((label) => saidOf(field(label)));
@@ -61,6 +65,43 @@ describe("NewTask", () => {
     expect(isOff("Create task")).toBe(false);
     fill("Agent", LARK.id);
     expect([isOff("Create task"), alerts()]).toEqual([true, ["Couldn't read the roles: no roles"]]);
+  });
+
+  it("says it is reading the roles, and gives the task to the agent picked meanwhile", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const posted = await open(withRoles(late.promise));
+    write();
+    fill("Agent", LARK.id);
+    const before = [field("Role").textContent, isOff("Create task")];
+    await act(async () => late.resolve(ROLES));
+    await press("Create task");
+    expect([before, posted()]).toEqual([
+      ["Reading…", true],
+      [[{ ...typed, assign: { agentId: LARK.id, role: "worker" } }, "key-1"]],
+    ]);
+  });
+
+  it("reads the roles again once they couldn't be read, when asked to", async () => {
+    await open(refusing("/v1/roles", ["unavailable", "busy"]));
+    write();
+    fill("Agent", LARK.id);
+    const before = [alerts(), field("Role").textContent, isOff("Create task")];
+    await press("Read the roles again");
+    expect([
+      before,
+      alerts(),
+      field("Role").value,
+      isOff("Create task"),
+      isOff("Read the roles again"),
+      document.activeElement === field("Agent"),
+    ]).toEqual([
+      [["Couldn't read the roles: busy"], "Not read yet", true],
+      [],
+      "worker",
+      false,
+      undefined,
+      true,
+    ]);
   });
 
   it("describes each field by why the task was refused, until one changes", async () => {

@@ -213,6 +213,10 @@
   font-variant-ligatures: none;
 }
 
+.start-agent > .button {
+  align-self: start;
+}
+
 .start-agent > .start-agent-roles {
   display: flex;
   flex: 0 1 auto;

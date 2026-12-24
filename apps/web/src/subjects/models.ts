@@ -1,5 +1,5 @@
 import { type HarnessId, type HarnessModel, HarnessModelsResponse } from "@bazhen/protocol/web";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 
 /** The models a harness offers, or why it can't be asked. */
@@ -25,16 +25,29 @@ export function useModelLists(): ModelLists {
   const { client } = useStores();
   const [lists, setLists] = useState<Partial<Record<HarnessId, OfferedModels>>>({});
   const asked = useRef(new Set<HarnessId>());
+  const reading = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      reading.current?.abort();
+      reading.current = null;
+      asked.current = new Set();
+    },
+    [],
+  );
   const ask = useCallback(
     (harness: HarnessId) => {
       if (asked.current.has(harness)) return;
       asked.current.add(harness);
-      const land = (found: OfferedModels) => setLists((now) => ({ ...now, [harness]: found }));
+      reading.current ??= new AbortController();
+      const { signal } = reading.current;
+      const land = (found: OfferedModels) => {
+        if (!signal.aborted) setLists((now) => ({ ...now, [harness]: found }));
+      };
       land(READING);
-      client.get(`/v1/harnesses/${harness}/models`, HarnessModelsResponse).then(
+      client.get(`/v1/harnesses/${harness}/models`, HarnessModelsResponse, signal).then(
         ({ models }) => land({ status: "ready", models }),
         (error: unknown) => {
-          asked.current.delete(harness);
+          if (!signal.aborted) asked.current.delete(harness);
           land({ status: "failed", error });
         },
       );

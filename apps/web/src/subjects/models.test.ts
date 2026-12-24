@@ -29,6 +29,7 @@ async function askEach(replies: Promise<unknown>[], ...harnesses: HarnessId[]) {
   for (const harness of harnesses) await act(async () => seen.at(-1)?.ask(harness));
   return {
     of: (harness: HarnessId) => seen.at(-1)?.of(harness),
+    signals: fake.signals,
     asked: fake.sent.flatMap((s) => (s.type === "get" ? s.path : [])),
   };
 }
@@ -52,6 +53,13 @@ describe("useModelLists", () => {
     const replies = [new Promise(() => undefined), Promise.resolve({ models: [] })];
     const lists = await askEach(replies, "claude-code", "codex", "claude-code", "codex");
     expect(lists.asked).toEqual([CLAUDE, CODEX]);
+  });
+
+  it("stops its reads once its screen is left", async () => {
+    const { signals } = await askEach([new Promise(() => undefined)], "codex");
+    const before = signals.map((signal) => signal?.aborted);
+    act(() => roots.pop()?.unmount());
+    expect([before, signals.map((signal) => signal?.aborted)]).toEqual([[false], [true]]);
   });
 
   it("says why a harness can't list its models, and asks it again", async () => {
