@@ -92,6 +92,12 @@ export interface Session {
   close(): void;
 }
 
+/**
+ * How long after a take the grid of the new size may still be on its way. A resize that fails sends
+ * none, so a press isn't kept from the program for longer.
+ */
+export const GRID_ARRIVES_MS = 500;
+
 /** Draws a terminal in `host` and sends what is typed in it. */
 export function openSession(
   host: HTMLElement,
@@ -168,18 +174,15 @@ export function openSession(
   let grid: GridSize | null = null;
   let attached = false;
   let driving = false;
-  /** Whether another view's size is drawn here, which this one would change by driving. */
-  const isApart = () => {
+  /** Whether this view drives since a moment ago, so the grid of its size may be on its way. */
+  let justTook = false;
+  /** Whether the grid isn't the size this view would ask for. */
+  const isOtherSize = () => {
     const own = measure();
-    return (
-      !driving &&
-      grid !== null &&
-      own !== null &&
-      (grid.cols !== own.cols || grid.rows !== own.rows)
-    );
+    return grid !== null && own !== null && (grid.cols !== own.cols || grid.rows !== own.rows);
   };
-  /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
-  const setApart = () => host.toggleAttribute("data-apart", isApart());
+  /** Marks another view's grid of a size this one wouldn't ask for, which is drawn apart. */
+  const setApart = () => host.toggleAttribute("data-apart", !driving && isOtherSize());
   const watch = () => {
     sight.watch(driving ? null : grid);
     setApart();
@@ -222,6 +225,12 @@ export function openSession(
       room.attached(attached);
       taking.attached(attached);
       if (status.kind === "attached") {
+        if (status.driving && !driving) {
+          justTook = true;
+          env.setTimeout(() => {
+            justTook = false;
+          }, GRID_ARRIVES_MS);
+        }
         driving = status.driving;
         watch();
       }
@@ -269,7 +278,11 @@ export function openSession(
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
     send(encoder.encode(text));
   };
-  const presses = holdPress(host, isApart);
+  const presses = holdPress(
+    host,
+    () => (!driving || justTook) && isOtherSize(),
+    () => taking.clicked(),
+  );
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
     if (presses.holdsBack(data)) return;
     if (isDeliberate(data)) send(ctrl ? encoder.encode(withCtrl(data)) : bytes);

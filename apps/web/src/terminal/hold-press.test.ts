@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { holdPress } from "./hold-press.ts";
 
 const DRAG = "\x1b[<32;4;2M";
@@ -13,10 +13,11 @@ function pressable() {
   const host = document.createElement("div");
   document.body.append(host);
   const takes = { only: true };
-  const hold = holdPress(host, () => takes.only);
+  const released = vi.fn<() => void>();
+  const hold = holdPress(host, () => takes.only, released);
   const mouse = (type: string, buttons: number) =>
     host.dispatchEvent(new MouseEvent(type, { buttons, bubbles: true }));
-  return { takes, hold, mouse };
+  return { takes, hold, mouse, released };
 }
 
 it("holds back a press, and not the wheel turned in it", () => {
@@ -53,6 +54,21 @@ it("lets the next press through though the last one's release never came", () =>
   takes.only = false;
   mouse("mousedown", LEFT);
   expect(hold.holdsBack(DRAG)).toBe(false);
+});
+
+it("says once that a press kept from the program is over, and of no other", () => {
+  const { hold, mouse, released } = pressable();
+  mouse("mousedown", LEFT);
+  mouse("mouseup", 0);
+  const unheard = released.mock.calls.length;
+  mouse("mousedown", RIGHT);
+  hold.holdsBack(DRAG);
+  const down = released.mock.calls.length;
+  mouse("mouseup", 0);
+  mouse("mousemove", 0);
+  mouse("mousedown", LEFT);
+  mouse("mouseup", 0);
+  expect([unheard, down, released.mock.calls.length]).toEqual([0, 0, 1]);
 });
 
 it("holds nothing back once detached", () => {

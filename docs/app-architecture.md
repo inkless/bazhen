@@ -379,8 +379,9 @@ person putting focus in the terminal or clicking in it, once they are still for 
 (`terminal/take-on-focus.ts`): never while a mouse button is down, nor with text selected, as the
 new size would move the text. A press in a program that asked for the mouse is input too, and goes
 to it at once, unless taking the terminal would change its size: then the press, up to its release,
-is kept from the program (`terminal/hold-press.ts`) and only takes the terminal, as a click does,
-for the cell it names may hold something else at the new size. Nothing else does, a page load and
+is kept from the program (`terminal/hold-press.ts`) and only takes the terminal, as a click does but
+on any button, for the cell it names may hold something else at the new size. So is one made in the
+moment after a take, before the grid of the new size has come. Nothing else does, a page load and
 another view's take included, so two windows can't trade it back and forth. A connection lost gives
 up a take still to come, as another view may have taken the terminal since. The terminal takes the
 driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps the size it

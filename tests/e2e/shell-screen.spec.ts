@@ -300,12 +300,13 @@ test("a drag in a program with the mouse only takes over a shell of another size
   await watching.mouse.up();
   await expect(size(watching)).toContainText("this window");
   await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
-  expect(program.received(since)).toBe("");
+  // Of the drag nothing, and of the take that focus is here.
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[I"));
 
   await toCell(watching, id, 5, (await viewportTop(watching, id)) + 3);
   await watching.mouse.down();
   await watching.mouse.up();
-  await expect.poll(() => program.received(since)).toBe(hex("\x1b[<0;6;4M\x1b[<0;6;4m"));
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[I\x1b[<0;6;4M\x1b[<0;6;4m"));
 });
 
 /** The middle of the terminal, as much of it as shows. */

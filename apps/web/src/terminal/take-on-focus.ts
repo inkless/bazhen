@@ -26,6 +26,8 @@ export interface Taking {
    * have taken the terminal since.
    */
   attached(now: boolean): void;
+  /** Counts a click the terminal's program was kept from, whichever button it was. */
+  clicked(): void;
   /** Gives up a take still to come: a key took it already, or the terminal left the page. */
   drop(): void;
   detach(): void;
@@ -45,6 +47,8 @@ export function takeOnFocus(
   let link: "opening" | "attached" | "lost" = "opening";
   /** The button that is down since a press in the terminal. */
   let pressed: number | null = null;
+  /** Whether focus has left since that press. */
+  let wentAway = false;
   /** Whether the press is a click that takes, if it selects nothing. */
   let clicks = false;
   let settling: number | null = null;
@@ -75,18 +79,30 @@ export function takeOnFocus(
     if (pressed === null) settle(FOCUS_SETTLES_MS);
   };
   const left = () => {
+    wentAway = pressed !== null;
+    drop();
+  };
+  const menu = () => {
     pressed = null;
     drop();
   };
   const down = ({ button, target }: MouseEvent) => {
     drop();
     pressed = button;
+    wentAway = false;
     clicks = button === 0 && !(target instanceof Element && target.closest(".scrollbar"));
   };
-  const up = ({ button }: MouseEvent) => {
-    if (button !== pressed) return;
+  const release = () => {
     pressed = null;
     if (clicks) settle(CLICK_SETTLES_MS);
+    else if (wentAway) settle(FOCUS_SETTLES_MS);
+  };
+  const up = ({ button }: MouseEvent) => {
+    if (button === pressed) release();
+  };
+  /** A release outside the window may never come, but the next move tells of it. */
+  const moved = ({ buttons }: MouseEvent) => {
+    if (pressed !== null && buttons === 0) release();
   };
 
   const listening = new AbortController();
@@ -97,8 +113,9 @@ export function takeOnFocus(
   input.addEventListener("compositionstart", drop, how);
   host.addEventListener("mousedown", down, how);
   // Its release may never come.
-  host.addEventListener("contextmenu", left, how);
+  host.addEventListener("contextmenu", menu, how);
   document.addEventListener("mouseup", up, how);
+  document.addEventListener("mousemove", moved, how);
   const unwatch = env.onVisibility(focused);
 
   return {
@@ -108,6 +125,7 @@ export function takeOnFocus(
       if (now) takeIfDue();
       else drop();
     },
+    clicked: () => settle(CLICK_SETTLES_MS),
     drop,
     detach() {
       listening.abort();
