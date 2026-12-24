@@ -4,9 +4,9 @@ import type { StreamEnv } from "../client/terminal-stream.ts";
 import { DEFAULT_KEY_MAP } from "./keymap.ts";
 import { lastRoomReader } from "./last-room.fixture.ts";
 import { ROOM_HELD_MS } from "./room.ts";
-import { type SessionEvents, openSession } from "./session.ts";
+import { GRID_ARRIVES_MS, type SessionEvents, openSession } from "./session.ts";
 import { BUILT_IN, type TerminalSettings } from "./settings.ts";
-import { FOCUS_SETTLES_MS } from "./take-on-focus.ts";
+import { CLICK_SETTLES_MS, FOCUS_SETTLES_MS } from "./take-on-focus.ts";
 import { fakeStreams } from "./terminal.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -55,7 +55,7 @@ function box(cols: number, rows: number) {
   };
   fit(cols, rows);
   const unpadded = document.createElement("style");
-  unpadded.textContent = ".xterm { padding: 0px; }";
+  unpadded.textContent = ".xterm, .xterm-screen { padding: 0px; }";
   document.body.append(unpadded, host);
   const resize = (c: number, r: number) => {
     fit(c, r);
@@ -200,10 +200,10 @@ const frameName = (data: unknown) =>
 const story = (lever: string) => Reflect.apply(Reflect.get(globalThis, lever), undefined, []);
 
 /** The shell on a phone, open here too, attached, and drawn. */
-async function openHere() {
+async function openHere(scene: Partial<Parameters<typeof fakeStreams>[0]> = {}) {
   vi.useFakeTimers();
   const { host, resize } = box(132, 43);
-  const env = fakeStreams(ON_A_PHONE);
+  const env = fakeStreams({ ...ON_A_PHONE, ...scene });
   const frames: string[] = [];
   const socket: StreamEnv["socket"] = (path, events) => {
     const real = env.socket(path, events);
@@ -218,11 +218,18 @@ async function openHere() {
   const session = open({ ...env, socket }, host);
   await pass(ROOM_HELD_MS * 2);
   frames.length = 0;
+  /** Does `type` with the main button, or another, in the third column and second row. */
+  const mouse = (type: string, init: MouseEventInit = {}) => {
+    const at = { clientX: 25, clientY: 30, bubbles: true, cancelable: true };
+    host.querySelector(".xterm-screen")?.dispatchEvent(new MouseEvent(type, { ...at, ...init }));
+  };
   const close = () => {
+    // xterm.js listens on the document until the button is up, past its terminal's close.
+    mouse("mouseup");
     session.close();
     vi.useRealTimers();
   };
-  return { session, resize, frames, close };
+  return { session, resize, frames, mouse, close };
 }
 
 it("takes a terminal over once focus has stayed in it, telling its program of focus once", async () => {
@@ -345,4 +352,141 @@ it("keeps a new size until it has held, whatever is typed, where this view drive
   const held = lastAsked();
   close();
   expect([typed, held]).toEqual(["132x43", "100x30"]);
+});
+
+/** A program that asked for the mouse, every move included, in the SGR encoding. */
+const WITH_MOUSE = { screen: "\x1b[?1003h\x1b[?1006h" };
+const PRESS = "\x1b[<0;3;2M";
+const DRAG = "\x1b[<32;4;2M";
+const RELEASE = "\x1b[<0;3;2m";
+const HOVER = "\x1b[<35;4;2M";
+const NEXT_CELL = { clientX: 35 };
+
+it("only takes a terminal of another size with a press its program asked for, once released, and gives the program the next", async () => {
+  const { mouse, close } = await openHere(WITH_MOUSE);
+  mouse("mousedown", { buttons: 1 });
+  mouse("mousemove", { buttons: 1, ...NEXT_CELL });
+  await pass(CLICK_SETTLES_MS * 2);
+  mouse("mouseup");
+  const gesture = [...sent()];
+  await pass(CLICK_SETTLES_MS);
+  const taken = [...sent()];
+  await pass(GRID_ARRIVES_MS);
+  mouse("mousedown", { buttons: 1 });
+  mouse("mousemove", { buttons: 1, ...NEXT_CELL });
+  mouse("mouseup");
+  const next = sent().slice(taken.length);
+  close();
+  expect([gesture, taken, next]).toEqual([[], ["<engage>"], [PRESS, DRAG, RELEASE]]);
+});
+
+/** What the program of a terminal like `scene` is sent for a click. */
+async function pressIn(scene: Parameters<typeof openHere>[0]) {
+  const { mouse, close } = await openHere({ ...WITH_MOUSE, ...scene });
+  mouse("mousedown", { buttons: 1 });
+  mouse("mouseup");
+  const gesture = [...sent()];
+  close();
+  return gesture;
+}
+
+it("keeps a press from a program only where taking its terminal changes the size", async () => {
+  const same = await pressIn({ grid: { cols: 132, rows: 43 } });
+  const other = await pressIn({});
+  expect([same, other]).toEqual([["<engage>", PRESS, RELEASE], []]);
+});
+
+it.each([
+  ["the right button", { button: 2, buttons: 2 }, ["contextmenu", "mouseup"]],
+  ["the right button on Windows", { button: 2, buttons: 2 }, ["mouseup", "contextmenu"]],
+  ["the middle button", { button: 1, buttons: 4 }, ["mouseup"]],
+  ["Ctrl-click on a Mac", { button: 0, buttons: 1, ctrlKey: true }, ["contextmenu", "mouseup"]],
+])("takes a terminal its program was kept from a press of, on %s", async (_, init, then) => {
+  const { mouse, close } = await openHere(WITH_MOUSE);
+  mouse("mousedown", init);
+  for (const type of then) mouse(type, { ...init, buttons: 0 });
+  await pass(CLICK_SETTLES_MS - 1);
+  const before = [...sent()];
+  await pass(1);
+  const after = [...sent()];
+  close();
+  expect([before, after]).toEqual([[], ["<engage>"]]);
+});
+
+it("keeps back a press made before the grid of its new size has come, and no longer", async () => {
+  const { session, mouse, close } = await openHere(WITH_MOUSE);
+  session.press("tab");
+  await pass(0);
+  const before = sent().length;
+  mouse("mousedown", { buttons: 1 });
+  mouse("mouseup");
+  const early = sent().slice(before);
+  await pass(GRID_ARRIVES_MS);
+  mouse("mousedown", { buttons: 1 });
+  mouse("mouseup");
+  const later = sent().slice(before);
+  close();
+  expect([early, later]).toEqual([[], [PRESS, RELEASE]]);
+});
+
+it("keeps the rest of a press from a program whose terminal is taken before the release, though it never comes", async () => {
+  const { session, mouse, close } = await openHere(WITH_MOUSE);
+  mouse("mousedown", { buttons: 1 });
+  session.press("tab");
+  const before = [...sent()];
+  mouse("mousemove", { buttons: 1, ...NEXT_CELL });
+  const dragged = sent().slice(before.length);
+  mouse("mousemove", { buttons: 0, ...NEXT_CELL });
+  const moved = sent().slice(before.length);
+  close();
+  expect([before, dragged, moved]).toEqual([["<engage>", "\t"], [], [HOVER]]);
+});
+
+it("tells a program of focus that came with a press which only takes its terminal", async () => {
+  const { mouse, close } = await openHere({ screen: `\x1b[?1004h${WITH_MOUSE.screen}` });
+  mouse("mousedown", { buttons: 1 });
+  mouse("mouseup");
+  await pass(CLICK_SETTLES_MS);
+  const all = [...sent()];
+  close();
+  expect(all).toEqual(["<engage>", "\x1b[I"]);
+});
+
+/** The listeners put on `emitter` from now on, by type, that are still on it. */
+function listenersOn(emitter: Window | Document) {
+  const on: { type: string; listener: unknown; signal: AbortSignal | undefined }[] = [];
+  const add = emitter.addEventListener.bind(emitter);
+  const remove = emitter.removeEventListener.bind(emitter);
+  vi.spyOn(emitter, "addEventListener").mockImplementation(
+    (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      const signal = typeof options === "object" ? options.signal : undefined;
+      on.push({ type, listener, signal });
+      add(type, listener, options);
+    },
+  );
+  vi.spyOn(emitter, "removeEventListener").mockImplementation(
+    (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | EventListenerOptions,
+    ) => {
+      const at = on.findIndex((one) => one.type === type && one.listener === listener);
+      if (at !== -1) on.splice(at, 1);
+      remove(type, listener, options);
+    },
+  );
+  return () => on.filter(({ signal }) => signal?.aborted !== true).map(({ type }) => type);
+}
+
+it("leaves no listener on the page once closed", async () => {
+  const [onWindow, onDocument] = [listenersOn(window), listenersOn(document)];
+  const { mouse, close } = await openHere(WITH_MOUSE);
+  mouse("mousedown", { buttons: 1 });
+  const during = [onWindow(), onDocument()].map((types) => types.includes("mouseup"));
+  close();
+  expect([during, onWindow(), onDocument()]).toEqual([[true, true], [], []]);
 });

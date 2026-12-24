@@ -377,16 +377,19 @@ repeats included, until it is let go or pressed anew in one: Enter could answer 
 Input takes it (a key, a paste, or a click the program asked for), and in the web app so does a
 person putting focus in the terminal or clicking in it, once they are still for a moment
 (`terminal/take-on-focus.ts`): never while a mouse button is down, nor with text selected, as the
-new size would move the text. A press in a program that asked for the mouse is input, so it takes
-the terminal at once, and a drag begun by it is resized under the mouse. Nothing else does, a page
-load and another view's take included, so two windows can't trade it back and forth. A connection
-lost gives up a take still to come, as another view may have taken the terminal since. The terminal
-takes the driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps
-the size it has: a view opening, or the driver's leaving, does not change it. The one exception is a
-terminal no view has sized yet, whose first open must get its size right: the first interactive view
-to open it sizes it, before its screen is drawn. That view goes on sizing it while it is open and
-shown, until any view drives: a page measures again as its font arrives. The holder remembers that a
-size was set (`sized`), so no later view does this, across the daemon's restarts too.
+new size would move the text. A press in a program that asked for the mouse is input too, and goes
+to it at once, unless taking the terminal would change its size: then the press, up to its release,
+is kept from the program (`terminal/hold-press.ts`) and only takes the terminal, as a click does but
+on any button, for the cell it names may hold something else at the new size. So is one made in the
+moment after a take, before the grid of the new size has come. Nothing else does, a page load and
+another view's take included, so two windows can't trade it back and forth. A connection lost gives
+up a take still to come, as another view may have taken the terminal since. The terminal takes the
+driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps the size it
+has: a view opening, or the driver's leaving, does not change it. The one exception is a terminal no
+view has sized yet, whose first open must get its size right: the first interactive view to open it
+sizes it, before its screen is drawn. That view goes on sizing it while it is open and shown, until
+any view drives: a page measures again as its font arrives. The holder remembers that a size was set
+(`sized`), so no later view does this, across the daemon's restarts too.
 A shell or an agent the page starts gets the room the page last had for a terminal
 (`terminal/last-room.ts`), so its program first draws at about the size it will have. That is a
 guess and not a sizing: the first open still corrects it. With no terminal shown yet the page sends

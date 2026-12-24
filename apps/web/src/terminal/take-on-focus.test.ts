@@ -84,6 +84,9 @@ function terminal({ attached = true } = {}) {
       focus();
     },
     release: (button = 0) => mouse("mouseup", document.body, button),
+    /** The pointer moves over the page, with `buttons` down. */
+    move: (buttons = 0) =>
+      document.body.dispatchEvent(new MouseEvent("mousemove", { buttons, bubbles: true })),
     menu: () => mouse("contextmenu", screen),
     compose: () => input.dispatchEvent(new CompositionEvent("compositionstart")),
     scrollbar,
@@ -235,14 +238,28 @@ describe("focus coming to a terminal", () => {
     expect(view.is.taken).toBe(0);
   });
 
-  it("takes one that gets focus again after a press whose release never came", () => {
-    const view = terminal();
-    view.press();
-    view.blur();
-    view.focus();
-    view.advance(FOCUS_SETTLES_MS);
-    expect(view.is.taken).toBe(1);
-  });
+  it.each([
+    ["its release", "release"],
+    ["the next move, its release lost", "move"],
+  ] as const)(
+    "takes one that gets focus back while a button is down only once %s says it is up",
+    (_, end) => {
+      const view = terminal();
+      view.press();
+      view.blur();
+      view.focus();
+      view.move(1);
+      view.advance(LATER_MS);
+      const down = view.is.taken;
+      view[end]();
+      view.advance(FOCUS_SETTLES_MS);
+      const up = view.is.taken;
+      view.press(undefined, 2);
+      view.release(2);
+      view.advance(LATER_MS);
+      expect([down, up, view.is.taken]).toEqual([0, 1, 1]);
+    },
+  );
 
   it("leaves one alone whose page is in front again without focus in it", () => {
     const view = terminal();
@@ -348,6 +365,47 @@ describe("the mouse in a terminal", () => {
     view.release();
     view.advance(CLICK_SETTLES_MS);
     expect([under, view.is.taken]).toEqual([0, 1]);
+  });
+
+  it.each([
+    ["before the release, as on a Mac and Linux", ["menu", "release"]],
+    ["after it, as on Windows", ["release", "menu"]],
+  ] as const)(
+    "takes it after a click its program was kept from, though its menu opens %s",
+    (_, order) => {
+      const view = terminal();
+      const steps = {
+        menu: view.menu,
+        release: () => {
+          view.release(2);
+          view.taking.clicked();
+        },
+      };
+      view.press(undefined, 2);
+      for (const step of order) steps[step]();
+      view.advance(CLICK_SETTLES_MS - 1);
+      const before = view.is.taken;
+      view.advance(1);
+      const after = view.is.taken;
+      view.press();
+      view.menu();
+      view.release();
+      view.advance(LATER_MS);
+      expect([before, after, view.is.taken]).toEqual([0, 1, 1]);
+    },
+  );
+
+  it("doesn't take it as focus comes back while the button that opened its menu is down", () => {
+    const view = terminal();
+    view.press(undefined, 2);
+    view.menu();
+    view.blur();
+    view.focus();
+    view.advance(LATER_MS);
+    const down = view.is.taken;
+    view.release(2);
+    view.advance(FOCUS_SETTLES_MS);
+    expect([down, view.is.taken]).toEqual([0, 1]);
   });
 
   it("doesn't take it on a press of its scrollbar", () => {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isDeliberate } from "./deliberate.ts";
+import { isButtonOrMove, isDeliberate } from "./deliberate.ts";
 
 it.each([
   ["a letter", "a"],
@@ -23,4 +23,19 @@ it.each([
   ["the wheel, as X10 reports it", "\x1b[M`#$"],
 ])("doesn't take the lease for %s", (_, data) => {
   expect(isDeliberate(data)).toBe(false);
+});
+
+it.each([
+  ["a button pressed", "\x1b[<0;3;4M", true],
+  ["a button released", "\x1b[<0;3;4m", true],
+  ["the pointer dragging", "\x1b[<32;3;4M", true],
+  ["the pointer moving", "\x1b[<35;3;4M", true],
+  ["a button released, as X10 reports it", "\x1b[M##$", true],
+  ["the wheel", "\x1b[<64;3;4M", false],
+  ["the wheel, as X10 reports it", "\x1b[M`#$", false],
+  ["focus coming", "\x1b[I", false],
+  ["a letter", "a", false],
+  ["a paste with a report in it", "\x1b[200~\x1b[<0;3;4M\x1b[201~", false],
+])("tells %s from a button or a move of the pointer", (_, data, is) => {
+  expect(isButtonOrMove(data)).toBe(is);
 });
