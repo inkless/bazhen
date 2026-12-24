@@ -50,7 +50,7 @@ impl Fixture {
     }
 
     fn asks(&self) -> Asks {
-        self.rt.block_on(asks(&self.store))
+        self.rt.block_on(asks(&self.store, self.programs.asked()))
     }
 }
 
@@ -86,15 +86,20 @@ fn a_list_is_offered_with_what_it_means_beside_what_was_confirmed() {
         file: "~/config/answers.toml".to_owned(),
         time_limit_seconds: 0,
         text: text.to_owned(),
-        means: Some(means.to_owned()),
+        means: Some(format!(
+            "{means} Questions go to whoever gave the task for 15 minutes, then come to you."
+        )),
     };
     assert_eq!(
         (offer.now, offer.confirmed),
         (
-            text(NO_LIMIT, "You are asked until you answer."),
+            text(
+                NO_LIMIT,
+                "A permission request is asked of you until you answer."
+            ),
             Some(text(
                 LIST,
-                "You are asked. After 45 minutes the answer is no."
+                "A permission request is asked of you. After 45 minutes the answer is no."
             ))
         )
     );
@@ -173,5 +178,18 @@ fn a_confirmed_list_that_cant_be_read_or_understood_leaves_the_default() {
     assert_eq!(
         [before, not_understood, w.asks()],
         [Asks { no_after: None }, minutes(30), minutes(30)]
+    );
+}
+
+#[test]
+fn a_list_for_what_agents_ask_leaves_the_permission_requests_to_theirs() {
+    let w = Fixture::plain("list-layers");
+    w.write_list(&format!("{LIST}[questions]\nask = [\"lead\"]\n"));
+    w.confirm_list();
+    let means = w.offer_list().unwrap().now.means.unwrap();
+    assert_eq!(w.asks(), minutes(45));
+    assert!(
+        means.contains("After 45 minutes the answer is no. Questions go to whoever gave the task"),
+        "{means}"
     );
 }

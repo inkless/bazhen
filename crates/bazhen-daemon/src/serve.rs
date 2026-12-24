@@ -467,6 +467,7 @@ async fn shells(
         hooks: Arc::clone(&shared.hooks),
         handing,
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
+        asked: layer::asked(startup.layers).map_err(Refused::Said)?,
         launch_limits: startup.settings.config.launch_limits,
         shorten_at: startup.settings.config.shorten_at,
     }));
@@ -746,6 +747,7 @@ async fn run_on(
                 uid: startup.uid,
                 env: commands.env().clone(),
                 origin: startup.external_origins.first().cloned(),
+                asked: layer::asked(startup.layers).map_err(Refused::Said)?,
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
@@ -814,6 +816,7 @@ pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result
     let reminds = layer::reminds(layers, config)
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
+    layer::asked(layers).map_err(refused)?;
     let views = crate::views::Views::of(store, layers).map_err(refused)?;
     let words = (told, mail, reminds);
     Ok((routes, open, agents, (waits, views), words))

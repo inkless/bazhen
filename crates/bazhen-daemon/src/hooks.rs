@@ -1282,7 +1282,9 @@ impl Hooks {
         asking: Asking<'_>,
     ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
         let time = if asking.kind == AttentionKind::Approval {
-            crate::programs::asks(&shared.store).await.no_after
+            crate::programs::asks(&shared.store, shared.programs.asked())
+                .await
+                .no_after
         } else {
             None
         };

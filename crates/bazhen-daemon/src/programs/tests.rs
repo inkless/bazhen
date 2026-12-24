@@ -54,6 +54,7 @@ impl Fixture {
                     .map(|(name, value)| ((*name).into(), (*value).into()))
                     .collect(),
                 origin: Some("https://bazhen.example.com".to_owned()),
+                asked: Some(crate::answers::testing::QUESTIONS),
                 tracker: TaskTracker::new(),
                 stop: CancellationToken::new(),
             },

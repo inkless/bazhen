@@ -409,8 +409,8 @@ fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Re
         Ok(ask_of(&daemon, &phone, "POST", &path, None::<&()>)?.status)
     };
     let (tried, stopped) = (post("try")?, post("stop")?);
-    let half_an_hour = "You are asked. After 30 minutes the answer is no.";
-    let two_hours = "You are asked. After 2 hours the answer is no.";
+    let half_an_hour = "A permission request is asked of you. After 30 minutes the answer is no.";
+    let two_hours = "A permission request is asked of you. After 2 hours the answer is no.";
     let says = |asked: &str, state: Option<&str>| (asked.to_owned(), state.map(str::to_owned));
     assert_eq!(none, says(half_an_hour, None));
     assert_eq!(waiting, says(half_an_hour, Some("unconfirmed")));
