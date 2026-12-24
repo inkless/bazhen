@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
+import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { useRailHead } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
@@ -316,6 +317,22 @@ describe("the shell's top bar", () => {
     const { container } = openShell("/settings");
     act(() => press(container, '[role="tab"]', "Fleet"));
     expect(controls(".bz-shell-rail")).toEqual(["Tasks", "Settings"]);
+  });
+
+  it("marks Settings while a program waits, in the bar and over a compact window's agents", () => {
+    const { container, fake } = openShell("/needs-you");
+    const wait = () => {
+      const opened = fake.sent
+        .filter((s) => s.type === "open")
+        .filter((s) => s.view === "programs");
+      for (const { sub } of opened) act(() => fake.view(sub, programsBody([programRow()])));
+      return controls(".bz-shell").filter((name) => name.startsWith("Settings"));
+    };
+    const bar = wait();
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    const marked = "Settings, a program waits to be confirmed";
+    expect([bar, wait()]).toEqual([[marked], [marked]]);
   });
 
   it("stays when the rail is hidden", () => {

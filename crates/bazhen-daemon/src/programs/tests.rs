@@ -108,19 +108,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        // A copy's folder can't be written, so the test's directory can't be removed around it.
-        for folder in std::fs::read_dir(self.dir.path().join("programs"))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let _ = clear(&folder.path());
-        }
-    }
-}
-
 async fn paired(store: &Writer, name: &str) -> DeviceId {
     let device = bazhen_store::NewDevice {
         name: name.to_owned(),
@@ -134,6 +121,10 @@ async fn paired(store: &Writer, name: &str) -> DeviceId {
         .run(move |store| store.pair_device(&device).unwrap().device_id)
         .await
         .unwrap()
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::symlink_metadata(path).unwrap().mode() & 0o777
 }
 
 fn writable(path: &Path) {
@@ -239,7 +230,6 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
         ("a neighbour beside it", &|| {
             writable(&folder);
             std::fs::write(folder.join("json.py"), "planted").unwrap();
-            std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
         }),
         ("a folder that can't be written in it", &|| {
             writable(&folder);
@@ -259,11 +249,51 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(entries, ["alert.sh"], "{how}");
-        for path in [&copy, &folder] {
-            let meta = std::fs::symlink_metadata(path).unwrap();
-            assert_eq!(meta.mode() & 0o777, 0o500, "{how}: {}", path.display());
-        }
+        assert_eq!([mode(&copy), mode(&folder)], [0o500, 0o700], "{how}");
     }
+}
+
+#[test]
+fn a_copys_folder_can_be_removed_and_one_locked_before_is_opened_at_its_next_use() {
+    let w = Fixture::plain("program-folder");
+    w.confirm_what_is_shown();
+    let (copy, folder) = w.copy();
+    let made_ready = || {
+        w.rt.block_on(async {
+            let read = w
+                .programs
+                .in_force(&w.store, "notify".to_owned())
+                .await
+                .unwrap()
+                .unwrap();
+            w.programs.ready(&w.store, read).await.is_ok()
+        });
+        [mode(&copy), mode(&folder)]
+    };
+    let first = made_ready();
+    std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
+    assert_eq!([first, made_ready()], [[0o500, 0o700]; 2]);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_program_runs_in_the_root_folder_and_leaves_nothing_beside_its_copy() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new(
+        "program-where",
+        "#!/bin/sh\npwd\ntouch left\n",
+        10,
+        &[("PATH", "/usr/bin:/bin")],
+    );
+    w.confirm_what_is_shown();
+    let ran = w.try_now().unwrap();
+    let (copy, folder) = w.copy();
+    let beside: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!((ran.stdout.as_str(), beside), ("/\n", vec![copy]));
 }
 
 #[test]
@@ -287,11 +317,11 @@ fn a_stopped_program_doesnt_run_until_it_is_confirmed_again() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_program_runs_in_its_own_folder_with_a_few_of_the_users_variables_and_no_input() {
+fn a_program_is_given_a_few_of_the_users_variables_and_no_input() {
     bazhen_test_signal::require_sandbox().unwrap();
     let w = Fixture::new(
         "program-env",
-        "#!/bin/sh\npwd\necho \"$HOME ${LC_ALL-} ${XDG_CACHE_HOME-} ${API_KEY-unset}\"\ncat\necho err >&2\nexit 3\n",
+        "#!/bin/sh\necho \"$HOME ${LC_ALL-} ${XDG_CACHE_HOME-} ${API_KEY-unset}\"\ncat\necho err >&2\nexit 3\n",
         10,
         &[
             ("PATH", "/usr/bin:/bin"),
@@ -302,14 +332,12 @@ fn a_program_runs_in_its_own_folder_with_a_few_of_the_users_variables_and_no_inp
         ],
     );
     w.confirm_what_is_shown();
-    let ran = w.try_now().unwrap();
-    let folder = std::fs::canonicalize(w.copy().1).unwrap();
     assert_eq!(
-        ran,
+        w.try_now().unwrap(),
         TryProgramResponse {
             exit_code: Some(3),
             problem: None,
-            stdout: format!("{}\n/home/u C /c unset\n", folder.display()),
+            stdout: "/home/u C /c unset\n".to_owned(),
             stderr: "err\n".to_owned(),
         }
     );
@@ -460,10 +488,8 @@ fn a_stop_that_comes_while_the_copy_is_made_ready_holds() {
     );
 }
 
-#[test]
-fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
-    let w = Fixture::plain("program-altered");
-    w.confirm_what_is_shown();
+/// Changes the text the store holds as confirmed, and not its hash.
+fn alter(w: &Fixture) {
     w.rt.block_on(w.store.run(|store| {
         store.write(|w| {
             w.connection()
@@ -472,6 +498,51 @@ fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
     }))
     .unwrap()
     .unwrap();
+}
+
+#[test]
+fn an_offer_shows_as_confirmed_only_a_text_its_hash_was_recorded_of() {
+    let w = Fixture::plain("program-altered-offer");
+    w.confirm_what_is_shown();
+    let shown = || {
+        let offer = w.offer().unwrap();
+        (offer.confirmed.map(|was| was.text), offer.altered)
+    };
+    let before = shown();
+    alter(&w);
+    assert_eq!(
+        (before, shown()),
+        ((Some(SCRIPT.to_owned()), false), (None, true))
+    );
+}
+
+#[test]
+fn a_file_beside_a_copy_goes_and_the_copy_stays_and_isnt_called_changed() {
+    let w = Fixture::plain("program-beside");
+    w.confirm_what_is_shown();
+    let (copy, folder) = w.copy();
+    let id = || std::fs::symlink_metadata(&copy).unwrap().ino();
+    let before = id();
+    std::fs::create_dir(folder.join("made")).unwrap();
+    std::fs::write(folder.join("made/by-a-run"), "").unwrap();
+    let ready = w.rt.block_on(async {
+        let read = w
+            .programs
+            .in_force(&w.store, "notify".to_owned())
+            .await
+            .unwrap()
+            .unwrap();
+        w.programs.ready(&w.store, read).await.unwrap()
+    });
+    let left = std::fs::read_dir(&folder).unwrap().count();
+    assert_eq!((ready.written, id(), left), (false, before, 1));
+}
+
+#[test]
+fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
+    let w = Fixture::plain("program-altered");
+    w.confirm_what_is_shown();
+    alter(&w);
     let ran = w.try_now();
     assert!(matches!(ran, Err(ProgramError::Altered(_))), "{ran:?}");
     w.confirm_what_is_shown();

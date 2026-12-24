@@ -91,10 +91,9 @@ pub(crate) struct World {
     pub(crate) stop: CancellationToken,
 }
 
-/// A confirmed program's copy, alone in its folder, and whether it had to be written just now.
+/// A confirmed program's copy, and whether it had to be written just now.
 struct Copied {
     path: PathBuf,
-    folder: PathBuf,
     written: bool,
 }
 
@@ -129,6 +128,11 @@ fn digest(name: &str, of: &ProgramText) -> String {
         "{name}\0{}\0{}\0{}",
         of.file, of.time_limit_seconds, of.text
     ))
+}
+
+/// Whether the text the store holds isn't the one that was confirmed.
+pub(crate) fn is_altered(confirmed: &Confirmation) -> bool {
+    sha256_hex(&confirmed.text) != confirmed.sha256
 }
 
 fn text_of(confirmed: Confirmation) -> ProgramText {
@@ -339,13 +343,16 @@ impl Programs {
         .await
     }
 
-    /// What confirming `name` now would confirm, beside what runs until then.
+    /// What confirming `name` now would confirm, beside what runs until then. A text changed in the
+    /// database isn't shown as confirmed: it doesn't run, and all of what is there now is to be read.
     pub(crate) async fn offer(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
     ) -> Result<ProgramOffer, ProgramError> {
-        let confirmed = self.in_force(store, name.clone()).await?.map(text_of);
+        let held = self.in_force(store, name.clone()).await?;
+        let altered = held.as_ref().is_some_and(is_altered);
+        let confirmed = held.filter(|_| !altered).map(text_of);
         self.blocking(move |programs| {
             let now = programs.now(&name)?;
             Ok(ProgramOffer {
@@ -353,6 +360,7 @@ impl Programs {
                 name,
                 now,
                 confirmed,
+                altered,
             })
         })
         .await
@@ -451,10 +459,8 @@ impl Programs {
         let copy = self.ready(store, confirmed.clone()).await?;
         let start = || {
             let mut command = Command::new(&copy.path);
-            command
-                .env_clear()
-                .envs(&self.world.env)
-                .current_dir(&copy.folder);
+            // Not the copy's folder: what a run wrote there would go at the next one's start.
+            command.env_clear().envs(&self.world.env).current_dir("/");
             run_fed(command, input, OUTPUT_MAX, limit)
         };
         let mut ran = start().await;
@@ -475,7 +481,7 @@ impl Programs {
         store: &Writer,
         confirmed: Confirmation,
     ) -> Result<Copied, ProgramError> {
-        if sha256_hex(&confirmed.text) != confirmed.sha256 {
+        if is_altered(&confirmed) {
             return Err(ProgramError::Altered(confirmed.name));
         }
         let (name, meant) = (confirmed.name.clone(), confirmed.clone());
@@ -499,7 +505,8 @@ impl Programs {
         }
     }
 
-    /// The copy of what was `confirmed`, written unless it is there and holds the confirmed text.
+    /// The copy of what was `confirmed`, alone in its folder, and written unless it is there and
+    /// holds the confirmed text: one that does stays, as a run of it may be under way.
     fn copy(&self, confirmed: &Confirmation) -> Result<Copied, ProgramError> {
         let folder = self
             .world
@@ -512,9 +519,14 @@ impl Programs {
         let path = folder.join(name);
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         if self.holds(&folder, &path, &confirmed.text) {
+            clear_beside(&folder, &path).map_err(|err| {
+                internal(format!(
+                    "can't clear the folder of {}: {err}",
+                    confirmed.name
+                ))
+            })?;
             return Ok(Copied {
                 path,
-                folder,
                 written: false,
             });
         }
@@ -529,24 +541,33 @@ impl Programs {
         }
         Ok(Copied {
             path,
-            folder,
             written: true,
         })
     }
 
-    /// Whether `copy` is `text`, alone in `folder`, and neither can be written.
+    /// Whether `copy`, in `folder`, is `text` and can't be written.
     fn holds(&self, folder: &Path, copy: &Path, text: &str) -> bool {
-        let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool| {
+        let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool, mode: u32| {
             std::fs::symlink_metadata(path).is_ok_and(|meta| {
-                is(&meta) && meta.uid() == self.world.uid && meta.mode() & 0o7777 == 0o500
+                is(&meta) && meta.uid() == self.world.uid && meta.mode() & 0o7777 == mode
             })
         };
-        kept(folder, std::fs::Metadata::is_dir)
-            && kept(copy, std::fs::Metadata::is_file)
-            && std::fs::read_dir(folder).is_ok_and(|entries| entries.count() == 1)
+        kept(folder, std::fs::Metadata::is_dir, 0o700)
+            && kept(copy, std::fs::Metadata::is_file, 0o500)
             && read_regular(copy, PROGRAM_TEXT_MAX as u64)
                 .is_ok_and(|bytes| bytes == text.as_bytes())
     }
+}
+
+/// Removes what a run, or anything else, left in `folder` beside `copy`.
+fn clear_beside(folder: &Path, copy: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path != copy {
+            clear(&path)?;
+        }
+    }
+    Ok(())
 }
 
 /// Puts `text` at `copy`, alone in `folder`, in place of whatever is there. A crash midway leaves
@@ -561,7 +582,7 @@ fn write_copy(folder: &Path, copy: &Path, text: &str) -> std::io::Result<()> {
         .open(copy)?;
     file.write_all(text.as_bytes())?;
     file.set_permissions(Permissions::from_mode(0o500))?;
-    std::fs::set_permissions(folder, Permissions::from_mode(0o500))
+    std::fs::set_permissions(folder, Permissions::from_mode(0o700))
 }
 
 #[cfg(test)]

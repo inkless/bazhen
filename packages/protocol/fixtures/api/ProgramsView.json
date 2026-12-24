@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
@@ -31,6 +32,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -52,7 +58,8 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": true
           },
           {
             "id": "e",
@@ -97,21 +104,25 @@
     },
     "parsed": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
           {
             "id": "a",
             "state": "unconfirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           },
           {
             "id": "b",
             "state": "confirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
@@ -120,11 +131,17 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": false
           },
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -133,11 +150,13 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": false
           },
           {
             "id": "d",
             "state": "unnamed",
+            "changed": [],
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
@@ -146,23 +165,28 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": true
           },
           {
             "id": "e",
             "state": "unusable",
+            "changed": [],
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           },
           {
             "id": "f",
             "state": "stopped",
+            "changed": [],
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           }
         ],
         "changes": [
@@ -203,7 +227,8 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "mayAct": false
       },
       "lists": {
         "programs": [],
@@ -216,6 +241,7 @@
     "wire": {
       "fields": {
         "problem": null,
+        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -263,6 +289,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -379,21 +410,25 @@
     },
     "parsed": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
           {
             "id": "a",
             "state": "unconfirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           },
           {
             "id": "b",
             "state": "confirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
@@ -402,11 +437,17 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": false
           },
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -415,11 +456,13 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": false
           },
           {
             "id": "d",
             "state": "unnamed",
+            "changed": [],
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
@@ -428,23 +471,28 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": false
           },
           {
             "id": "e",
             "state": "unusable",
+            "changed": [],
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           },
           {
             "id": "f",
             "state": "stopped",
+            "changed": [],
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "altered": false
           }
         ],
         "changes": [
@@ -500,7 +548,8 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "mayAct": false
       },
       "lists": {
         "programs": [],

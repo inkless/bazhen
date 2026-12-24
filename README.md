@@ -81,8 +81,8 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 ## Configuration
 
 `~/.config/bazhen/config.toml` (or `<BAZHEN_HOME>/config/config.toml`). An unknown key or a wrong
-value stops the daemon with a message naming the file and the key; `bazhen doctor` shows what it
-runs with.
+value stops the daemon with a message naming the file and the key, except in `[programs]`, whose
+mistakes Settings shows; `bazhen doctor` shows what it runs with.
 
 ```toml
 [daemon]
@@ -116,6 +116,10 @@ default = "holder" # the only runtime: "tmux" is refused when the config is read
 
 [attach]
 detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl-p,ctrl-q; or --detach-keys
+
+[programs.notify] # a script Bazhen may run once you confirm it; see "Programs you confirm"
+file = "~/bin/notify" # absolute, or under your home as ~/
+time_limit_seconds = 10 # 1 to 120; 10 unless you say
 
 [terminals]
 max_open = 100 # agents' and shells' terminals open at once
@@ -296,10 +300,12 @@ matcher, which also keeps strangers away from the pairing form.
 
 With no external origin (`web.pairing = "auto"`, the default), Bazhen serves loopback only and
 asks no browser on this machine to pair: any process or user on this machine that can reach the
-daemon's port can drive your agents, as `bazhen doctor` says. Your agents' own processes are among
-them, since the daemon tells an agent from you only on its socket. A browser that reaches it through
-`ssh -L` must pair once, whatever the setting. A request a proxy forwarded from another
-machine (its `X-Forwarded-For` or `Forwarded` header names one) must pair whatever the setting.
+daemon's port can drive your agents, as `bazhen doctor` says. The daemon tells your agents' own
+processes from you there as it does on its socket, as far as
+[What Bazhen knows about who is calling](#what-bazhen-knows-about-who-is-calling) says. A browser
+that reaches it through `ssh -L` must pair once, whatever the setting. A request a proxy forwarded
+from another machine (its `X-Forwarded-For` or `Forwarded` header names one) must pair whatever the
+setting.
 A forwarder that adds no such header, such as `ssh -R` or `socat` onto the daemon's or the dev
 server's port, isn't noticed: with one, set `web.pairing = "always"`. On a machine other people log in to, set
 `web.pairing = "always"` (or `BAZHEN_PAIRING=always`) to require pairing on loopback too.
@@ -339,6 +345,43 @@ done about it now:
   MCP servers' elicitations and permission requests are answered in the terminal.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
   the agent as a message), Send the message again, or Dismiss.
+
+## Programs you confirm
+
+Bazhen can run a script of yours by name, as you, but only one whose text you have read and
+confirmed on a paired device. Try, in Settings, is all that starts one so far.
+
+1. Name it in `config.toml`, as `[programs.notify]` above does, and restart the daemon: it reads
+   `config.toml` only as it starts. The script is a UTF-8 text file of at most 64 KiB that starts
+   with `#!` and holds no character that doesn't show.
+2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
+   pressed once the end of the text has been on screen.
+3. **Try** runs it once, and shows how it ended and what it printed.
+
+What you confirm is the script's text, its path and its time limit. Bazhen keeps a copy and runs
+that, so:
+
+- An edit to the file changes nothing by itself. Settings shows what changed, and what you confirmed
+  before still runs until you confirm the new text.
+- **Removing the entry from `config.toml` doesn't stop a confirmed program.** Only **Stop**, in
+  Settings, takes a confirmation back. Then the program doesn't start again until you confirm it
+  again; a run under way ends within its time limit.
+- What runs the script, such as `python3`, isn't part of what you confirm, nor are its startup files
+  and modules, or the commands the script finds through `PATH`. They can change without Bazhen asking
+  you again.
+- The copy lies alone in a folder of Bazhen's, so the script won't find files kept beside the
+  original. Name them by their full path; they aren't part of what you confirm either. It starts in
+  `/`, and anything written beside the copy is removed when the program is next run or confirmed.
+- It is given only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`, `TMPDIR`, and what starts
+  with `LC_` or `XDG_`. A script behind a proxy must set the proxy itself.
+
+At a run's time limit, or when the daemon stops, Bazhen ends the script and the processes in its
+process group. One that has left the group, as `setsid` makes it do, goes on. If the daemon crashes,
+nothing ends a run at its limit any more.
+
+Each confirmation and each stop shows in the inbox with the device it came from, and Settings lists
+the latest; open a line there for the device's id. If you didn't make one, stop the program, then
+run `bazhen devices revoke <id>`.
 
 ## Where Bazhen keeps data
 

@@ -25,6 +25,9 @@ In scope:
 - The web client, including escape sequences from a terminal reaching the page.
 - The Rust binaries: the `bazhen` CLI, the hook, the holder and the peer.
 - Anything that makes Bazhen signal, write to or end a process it didn't start.
+- Anything that makes Bazhen run a program other than as a paired device confirmed it
+  ([Programs you confirm](README.md#programs-you-confirm)): another text, path or time limit, or one
+  that was stopped. Removing a program's entry from `config.toml` doesn't stop it; only Stop does.
 
 Out of scope:
 
@@ -32,6 +35,9 @@ Out of scope:
   sets out to evade the checks
   ([What Bazhen knows about who is calling](README.md#what-bazhen-knows-about-who-is-calling)).
   That user is the trust boundary.
+- A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
+  that program's startup files and the modules it loads, what the script finds through `PATH`, and
+  the files it names by their full path.
 - A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or
   plain HTTP to another host allowed with `web.allow_insecure_origins`.
 - A bug in a dependency, or in the Rust toolchain, that Bazhen's use of it doesn't expose.

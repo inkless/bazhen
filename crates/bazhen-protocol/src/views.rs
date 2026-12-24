@@ -44,8 +44,8 @@ pub use keys::{
     KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,
 };
 pub use programs::{
-    PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramConfirmation, ProgramRow,
-    ProgramState, ProgramsArgs, ProgramsFields, ProgramsLists, ProgramsView,
+    PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramConfirmation, ProgramPart,
+    ProgramRow, ProgramState, ProgramsArgs, ProgramsFields, ProgramsLists, ProgramsView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,

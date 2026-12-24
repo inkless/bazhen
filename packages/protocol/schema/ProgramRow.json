@@ -2,6 +2,22 @@
   "$id": "ProgramRow",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "altered": {
+      "default": false,
+      "type": "boolean"
+    },
+    "changed": {
+      "default": [],
+      "items": {
+        "enum": [
+          "text",
+          "path",
+          "time_limit"
+        ],
+        "type": "string"
+      },
+      "type": "array"
+    },
     "confirmation": {
       "anyOf": [
         {

@@ -22,6 +22,8 @@ export interface DaemonSetup {
   readonly home: string;
   readonly daemonPort: number;
   readonly appPort: number;
+  /** What its config.toml holds after its runtime. */
+  readonly config?: string;
 }
 
 /**
@@ -33,11 +35,15 @@ export function daemonEnv({
   home,
   daemonPort,
   appPort,
+  config = "",
 }: DaemonSetup): Record<string, string> {
   // Private, as a daemon's home is.
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(join(home, "config"), { recursive: true });
-  writeFileSync(join(home, "config", "config.toml"), `[runtime]\ndefault = "${runtime}"\n`);
+  writeFileSync(
+    join(home, "config", "config.toml"),
+    `[runtime]\ndefault = "${runtime}"\n${config}`,
+  );
   return {
     ...loginEnv(),
     BAZHEN_HOME: home,

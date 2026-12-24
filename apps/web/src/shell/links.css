@@ -1,0 +1,74 @@
+/* Links drawn as the buttons beside them. */
+.bz-shell-top-link,
+.bz-shell-icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  box-sizing: border-box;
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-12);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.bz-shell-top-link {
+  margin-inline-start: auto;
+}
+
+.bz-shell-icon-link {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  inline-size: var(--size-control);
+  padding-inline: 0;
+}
+
+/* On the icon's top corner. Drawn as a border, which forced colours keep where they drop a fill. */
+.bz-shell-icon-dot {
+  position: absolute;
+  inset-block-start: calc(50% - var(--size-icon-md) / 2 - var(--size-dot) / 2);
+  inset-inline-start: calc(50% + var(--size-icon-md) / 2 - var(--size-dot) / 2);
+  border: calc(var(--size-dot) / 2) solid var(--tone-solid);
+  border-radius: var(--radius-pill);
+}
+
+:is(.bz-shell-top-link, .bz-shell-icon-link):hover {
+  background: var(--color-surface-hover);
+}
+
+:is(.bz-shell-top-link, .bz-shell-icon-link)[aria-current="page"] {
+  border-color: var(--color-accent);
+  background: var(--selection-fill);
+  color: var(--color-on-accent);
+}
+
+/* Its own colour would vanish on the fill. */
+.bz-shell-icon-link[aria-current="page"] .bz-shell-icon-dot {
+  border-color: currentColor;
+}
+
+/* The hint's own tint and grey would vanish on the fill. */
+.bz-shell-top-link[aria-current="page"] .kbd {
+  background: none;
+  color: inherit;
+}
+
+@media (forced-colors: active) {
+  :is(.bz-shell-top-link, .bz-shell-icon-link, .bz-shell-rail-link)[aria-current="page"] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  :is(
+      .bz-shell-top-link,
+      .bz-shell-icon-link,
+      .bz-shell-rail-link
+    )[aria-current="page"]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}

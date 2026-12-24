@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
@@ -31,6 +32,7 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": ["text", "path", "time_limit"],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -52,7 +54,8 @@
               "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
-            }
+            },
+            "altered": true
           },
           {
             "id": "e",
@@ -113,6 +116,7 @@
     "wire": {
       "fields": {
         "problem": null,
+        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -152,6 +156,7 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": ["text", "path", "time_limit"],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,

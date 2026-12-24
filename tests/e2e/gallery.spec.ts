@@ -396,6 +396,49 @@ for (const group of GROUPS) {
   });
 }
 
+/**
+ * Of each block of a program, or of its sheet, that holds a right-to-left letter, its text, and its letters
+ * in the order they are drawn: down the lines, and from left to right.
+ */
+const DRAWN_ORDER = `[...document.querySelectorAll(
+  ".programs code, .program-sheet :is(p, dd, pre, .program-line > span)")].flatMap((block) => {
+    if (!/[\\u05d0-\\u05ea]/.test(block.textContent)) return [];
+    const drawn = [];
+    const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const { data } = texts.currentNode;
+      for (let at = 0; at < data.length; at++) {
+        const range = document.createRange();
+        range.setStart(texts.currentNode, at);
+        range.setEnd(texts.currentNode, at + 1);
+        const { top, left } = range.getBoundingClientRect();
+        if (data[at].trim() !== "") drawn.push({ letter: data[at], top: Math.round(top), left });
+      }
+    }
+    drawn.sort((a, b) => a.top - b.top || a.left - b.left);
+    return [{
+      held: block.textContent.replace(/\\s/g, ""),
+      drawn: drawn.map(({ letter }) => letter).join(""),
+    }];
+  })`;
+
+for (const [id, blocks] of [
+  ["programs--right-to-left", 1],
+  ["program-sheet--right-to-left", 3],
+  ["program-sheet--right-to-left-changed", 5],
+] as const) {
+  test(`${id} draws every letter in the order the file holds it`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await drawn(page, id, "light");
+    const found = await page.evaluate<{ held: string; drawn: string }[]>(DRAWN_ORDER);
+    expect(found.map((block) => block.drawn)).toEqual(found.map((block) => block.held));
+    expect(found).toHaveLength(blocks);
+    // An element's innerText leaves out the spaces its style folds together.
+    const path = page.locator(".programs code, .program-sheet dd").first();
+    expect(await path.innerText()).toBe(await path.textContent());
+  });
+}
+
 test("a story that draws an overlay open waits for its button on the index", async ({ page }) => {
   await page.goto("/gallery.html#dialog--form");
   const form = page.getByRole("region", { name: "Dialog, Form" });

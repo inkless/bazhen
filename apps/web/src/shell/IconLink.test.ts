@@ -1,0 +1,51 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ProgramRow } from "../subjects/programs.ts";
+import { programRow, programsBody } from "../subjects/programs.fixture.ts";
+import { fakeSubjects } from "../subjects/subjects.fixture.ts";
+import { SettingsLink } from "./IconLink.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+/** What the way to Settings says now, and whether it is marked. */
+const now = () => [
+  document.querySelector("a")?.textContent,
+  document.querySelector(".bz-shell-icon-dot") !== null,
+];
+
+/** `now` before the daemon answers, then as it serves each list. */
+function seen(...served: readonly (readonly ProgramRow[])[]) {
+  const fake = fakeSubjects();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  act(() => root.render(createElement(fake.Provide, null, createElement(SettingsLink))));
+  const before = now();
+  const after = served.map((programs) => {
+    act(() => fake.view(1, programsBody(programs)));
+    return now();
+  });
+  return [before, ...after];
+}
+
+const PLAIN = ["Settings", false];
+const MARKED = ["Settings, a program waits to be confirmed", true];
+
+describe("the way to Settings", () => {
+  it("is marked, with no count, while programs wait to be confirmed", () => {
+    const [one, two] = [programRow(), programRow({ id: "page-me", state: "changed" })];
+    expect(seen([one, two], [one], [])).toEqual([PLAIN, MARKED, MARKED, PLAIN]);
+  });
+
+  it("isn't marked for a program that waits for nothing", () => {
+    const states = ["confirmed", "stopped", "unusable", "unnamed"] as const;
+    expect(seen(states.map((state) => programRow({ id: state, state })))).toEqual([PLAIN, PLAIN]);
+  });
+});

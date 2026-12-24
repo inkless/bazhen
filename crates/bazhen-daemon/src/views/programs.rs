@@ -3,33 +3,46 @@
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::{
-    JsonObject, PROGRAM_CHANGES_SHOWN, ProgramChangeRow, ProgramConfirmation, ProgramRow,
-    ProgramState, ProgramsFields, ProgramsLists, ProgramsView, ViewBody,
+    JsonObject, PROGRAM_CHANGES_SHOWN, ProgramChangeRow, ProgramConfirmation, ProgramPart,
+    ProgramRow, ProgramState, ProgramsFields, ProgramsLists, ProgramsView, ViewBody,
 };
 use bazhen_store::{ProgramChange, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of};
 use crate::config::NamedProgram;
-use crate::programs::Programs;
+use crate::programs::{Programs, is_altered};
 
 pub(super) fn build(
     reads: Reads<'_>,
     inputs: &Inputs,
     _: &JsonObject,
-    _: ViewerClass,
+    viewer: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
-    body_of(&view(reads, &inputs.programs)?)
+    body_of(&view(reads, &inputs.programs, viewer)?)
 }
 
-fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildError> {
+fn view(
+    reads: Reads<'_>,
+    programs: &Programs,
+    viewer: ViewerClass,
+) -> Result<ProgramsView, BuildError> {
     let newest = reads.newest_program_changes()?;
     let of = |name: &str| newest.iter().find(|change| change.name == name);
+    let altered = |name: &str| -> rusqlite::Result<bool> {
+        let in_force = reads.program_in_force(name)?;
+        Ok(in_force.as_ref().is_some_and(is_altered))
+    };
     let named = programs
         .named()
         .named
         .iter()
-        .map(|(name, entry)| named_row(programs, name, entry, of(name)))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|(name, entry)| {
+            Ok(ProgramRow {
+                altered: altered(name)?,
+                ..named_row(programs, name, entry, of(name))?
+            })
+        })
+        .collect::<Result<Vec<_>, BuildError>>()?;
     let unnamed = newest
         .iter()
         .filter(|change| !change.stopped && !programs.named().named.contains_key(&change.name))
@@ -37,10 +50,12 @@ fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildErro
             Ok(ProgramRow {
                 id: change.name.clone(),
                 state: ProgramState::Unnamed,
+                changed: Vec::new(),
                 problem: None,
                 file: Some(change.file.clone()),
                 time_limit_seconds: Some(change.time_limit_seconds),
                 confirmation: in_force(Some(change))?,
+                altered: altered(&change.name)?,
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
@@ -54,6 +69,7 @@ fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildErro
     Ok(ProgramsView {
         fields: ProgramsFields {
             problem: programs.named().problem.clone(),
+            may_act: viewer == ViewerClass::Device,
         },
         lists: ProgramsLists {
             programs: rows,
@@ -73,28 +89,49 @@ fn named_row(
         .as_ref()
         .map_err(Clone::clone)
         .and_then(|program| Ok((program, programs.sha256_now(name, program)?)));
+    let changed = match (&now, newest) {
+        (Ok((program, sha256)), Some(newest)) if !newest.stopped => {
+            changed_parts(program, sha256, newest)
+        }
+        _ => Vec::new(),
+    };
     let state = match (&now, newest) {
         (Err(_), _) => ProgramState::Unusable,
         (Ok(_), None) => ProgramState::Unconfirmed,
         (Ok(_), Some(newest)) if newest.stopped => ProgramState::Stopped,
-        (Ok((program, sha256)), Some(newest))
-            if newest.file == program.file
-                && newest.time_limit_seconds == program.time_limit_seconds
-                && newest.sha256 == *sha256 =>
-        {
-            ProgramState::Confirmed
-        }
+        (Ok(_), Some(_)) if changed.is_empty() => ProgramState::Confirmed,
         (Ok(_), Some(_)) => ProgramState::Changed,
     };
     let entry = entry.as_ref().ok();
     Ok(ProgramRow {
         id: name.to_owned(),
         state,
+        changed,
         problem: now.err(),
         file: entry.map(|program| program.file.clone()),
         time_limit_seconds: entry.map(|program| program.time_limit_seconds),
         confirmation: in_force(newest)?,
+        altered: false,
     })
+}
+
+/// What of `program`, whose text hashes to `sha256`, isn't as `confirmed`.
+fn changed_parts(
+    program: &NamedProgram,
+    sha256: &str,
+    confirmed: &ProgramChange,
+) -> Vec<ProgramPart> {
+    [
+        (confirmed.sha256 != sha256, ProgramPart::Text),
+        (confirmed.file != program.file, ProgramPart::Path),
+        (
+            confirmed.time_limit_seconds != program.time_limit_seconds,
+            ProgramPart::TimeLimit,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(differs, part)| differs.then_some(part))
+    .collect()
 }
 
 /// The confirmation `newest` is, unless it is a stop.

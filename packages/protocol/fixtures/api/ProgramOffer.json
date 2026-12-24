@@ -19,7 +19,8 @@
         "timeLimitSeconds": 10,
         "text": "#!/bin/sh\ncat\n"
       },
-      "confirmed": null
+      "confirmed": null,
+      "altered": false
     }
   },
   {
@@ -50,7 +51,33 @@
         "file": "/srv/alert",
         "timeLimitSeconds": 10,
         "text": "#!/bin/sh\n"
-      }
+      },
+      "altered": false
+    }
+  },
+  {
+    "name": "a confirmed text altered since",
+    "wire": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": null,
+      "altered": true
+    },
+    "parsed": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": null,
+      "altered": true
     }
   },
   {
@@ -83,7 +110,8 @@
         "timeLimitSeconds": 10,
         "text": "#!/bin/sh\ncat\n"
       },
-      "confirmed": null
+      "confirmed": null,
+      "altered": false
     }
   },
   {
@@ -129,7 +157,8 @@
         "file": "/srv/alert",
         "timeLimitSeconds": 10,
         "text": "#!/bin/sh\n"
-      }
+      },
+      "altered": false
     }
   }
 ]

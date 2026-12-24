@@ -935,6 +935,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ProgramOffer.json"),
     ),
     (
+        "ProgramPart.json",
+        include_str!("../../../../packages/protocol/schema/ProgramPart.json"),
+    ),
+    (
         "ProgramRow.json",
         include_str!("../../../../packages/protocol/schema/ProgramRow.json"),
     ),
