@@ -460,6 +460,23 @@ test("the soft keyboard leaves a phone's agent its terminal, status and keys, no
   await page.context().close();
 });
 
+test("a narrow phone's key bar shows the keys that answer a prompt beside Copy text, which the soft keyboard's own button replaces", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(360, 740));
+  await softKeyboard(page);
+  await shell(page);
+  const key = (name: string) => keyBar(page).getByRole("button", { name, exact: true });
+  for (const name of ["Esc", "Tab", "Ctrl", "Up arrow", "Down arrow", "Enter", "Copy text"]) {
+    await expect(key(name), name).toBeInViewport({ ratio: 1 });
+  }
+  await expect(key("Close keyboard")).toBeHidden();
+  await page.evaluate("bazhenKeyboard(340)");
+  await expect(key("Close keyboard")).toBeVisible();
+  await expect(key("Copy text")).toBeHidden();
+  await page.context().close();
+});
+
 test("a drag over what can't scroll doesn't move the page, but a pinch is the browser's", async ({
   browser,
 }) => {

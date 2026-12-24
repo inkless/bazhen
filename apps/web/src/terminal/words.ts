@@ -1,3 +1,4 @@
+import type { BufferText } from "./buffer-text.ts";
 import type { Follow } from "./follow.ts";
 import type { Sight } from "./sight.ts";
 import type { GridSize, StreamStatus } from "../client/terminal-stream.ts";
@@ -58,4 +59,13 @@ export function gridWords(
     ...(sight.clipped && !sight.byHand ? ["follows the cursor"] : []),
   ];
   return how.length === 0 ? size : `${size} · ${how.join(", ")}`;
+}
+
+/** What the sheet with a terminal's text says of what isn't in it, or null when it all is. */
+export function takenWords({ text, fullScreen, isCut }: BufferText): string | null {
+  if (text === "") return "This terminal has no text yet.";
+  if (fullScreen) {
+    return "Only what is on the screen. To copy something earlier, close this and scroll to it first.";
+  }
+  return isCut ? "Only the latest lines. Older ones are left out." : null;
 }

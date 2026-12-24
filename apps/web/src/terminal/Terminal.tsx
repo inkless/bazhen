@@ -2,7 +2,9 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { LiveStatus } from "@bazhen/web-ui/LiveStatus.tsx";
 import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { BufferText } from "./buffer-text.ts";
 import { KeyBar, useWantsKeyBar } from "./KeyBar.tsx";
+import { TerminalText } from "./TerminalText.tsx";
 import { GuardsCloseContext, KeyMapContext, SettingsContext, useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
@@ -37,6 +39,9 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const look = useRef({ kind, theme, keyMap, settings });
   const [state, setState] = useState(OPENING);
   const hasBar = useWantsKeyBar();
+  // Kept once the sheet closes, as it slides off with its text still in it.
+  const [taken, setTaken] = useState<BufferText | null>(null);
+  const [isTextOpen, setTextOpen] = useState(false);
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
@@ -130,7 +135,16 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
             // The letter to send with it is typed on the soft keyboard, which focus opens.
             if (on) view.current?.session()?.focus();
           }}
+          onCopyText={() => {
+            const session = view.current?.session();
+            if (!session) return;
+            setTaken(session.text());
+            setTextOpen(true);
+          }}
         />
+      )}
+      {taken !== null && (
+        <TerminalText taken={taken} isOpen={isTextOpen} onOpenChange={setTextOpen} />
       )}
     </section>
   );

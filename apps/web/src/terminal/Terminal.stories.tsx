@@ -6,7 +6,7 @@ import { KeyBar } from "./KeyBar.tsx";
 import { Terminal } from "./Terminal.tsx";
 import { offersInstall, thisPlatform } from "./install.ts";
 import { DEFAULT_KEY_MAP, type KeyMap } from "./keymap.ts";
-import { GuardsCloseContext, KeyMapContext, StreamsContext } from "./streams.ts";
+import { CopyContext, GuardsCloseContext, KeyMapContext, StreamsContext } from "./streams.ts";
 import { type Scene, fakeStreams } from "./terminal.fixture.ts";
 
 export default { title: "Terminal", component: Terminal } satisfies StoryMeta;
@@ -40,6 +40,10 @@ const guardsClose = () =>
     thisPlatform({ host: "browser", os: navigator.platform.startsWith("Mac") ? "mac" : "linux" }),
   );
 
+/** As the app's host copies, in a browser that has a clipboard. */
+const copy =
+  "clipboard" in navigator ? (text: string) => navigator.clipboard.writeText(text) : null;
+
 /** A terminal over a fake daemon in `scene`, under a head that says who drives. */
 function Shown({
   scene,
@@ -69,16 +73,18 @@ function Shown({
     <GuardsCloseContext value={guards}>
       <StreamsContext value={streams}>
         <KeyMapContext value={keyMap}>
-          <div style={{ display: "flex", height: "20rem" }}>
-            <Terminal
-              terminalId={terminalId}
-              generation={generation}
-              kind={kind}
-              theme={theme}
-              label="api shell"
-              head={headOf}
-            />
-          </div>
+          <CopyContext value={copy}>
+            <div style={{ display: "flex", height: "20rem" }}>
+              <Terminal
+                terminalId={terminalId}
+                generation={generation}
+                kind={kind}
+                theme={theme}
+                label="api shell"
+                head={headOf}
+              />
+            </div>
+          </CopyContext>
         </KeyMapContext>
       </StreamsContext>
     </GuardsCloseContext>
@@ -212,7 +218,7 @@ export const TouchKeys = () => {
   return (
     <div data-terminal="dark">
       {headOf(null)}
-      <KeyBar ctrl={ctrl} onCtrl={setCtrl} onPress={() => setCtrl(false)} />
+      <KeyBar ctrl={ctrl} onCtrl={setCtrl} onPress={() => setCtrl(false)} onCopyText={() => {}} />
     </div>
   );
 };

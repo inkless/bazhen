@@ -33,6 +33,7 @@ import { createViewStores } from "./store/views.ts";
 import { useConnection } from "./subjects/connection.ts";
 import { offersInstall, thisPlatform } from "./terminal/install.ts";
 import {
+  CopyContext,
   DeviceKeysContext,
   GuardsCloseContext,
   SettingsContext,
@@ -111,6 +112,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
   });
   const connection = createConnection(client);
   const guardsClose = offersInstall(thisPlatform(host.platform));
+  const copy = host.capabilities.has("copy") ? (text: string) => host.copy(text) : null;
   const device = createDeviceStore({ ...windowPage(window), storage: host.storage });
   const stores: Omit<Stores, "startTheme"> = {
     client,
@@ -131,7 +133,9 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
             <StreamsContext value={streams}>
               <GuardsCloseContext value={guardsClose}>
                 <SettingsContext value={terminal}>
-                  <DeviceKeysContext value={keys}>{children}</DeviceKeysContext>
+                  <DeviceKeysContext value={keys}>
+                    <CopyContext value={copy}>{children}</CopyContext>
+                  </DeviceKeysContext>
                 </SettingsContext>
               </GuardsCloseContext>
             </StreamsContext>

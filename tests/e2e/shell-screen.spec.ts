@@ -286,6 +286,39 @@ async function phoneView(browser: Browser, id: string) {
   return { phone, sent, swipe };
 }
 
+test("a phone copies a line its shell wrapped as one line, from output it saw and from a snapshot", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const phone = await context.newPage();
+  const id = await shell(phone);
+  await run(phone, "printf '%0150d\\n' 7");
+  const copied = async () => {
+    await expect.poll(() => screen(phone, id)).toMatch(/\n0+7\s*\n/);
+    await phone.getByRole("button", { name: "Copy text" }).tap();
+    const sheet = phone.getByRole("dialog", { name: "Terminal text" });
+    const copyAll = sheet.getByRole("button", { name: "Copy all" });
+    // At rest: a tap on a moving button can make Playwright scroll the sheet to where it closes.
+    await expect(copyAll).toBeInViewport({ ratio: 1 });
+    await copyAll.tap();
+    await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
+    const text = String(await phone.evaluate("navigator.clipboard.readText()"));
+    return text.split("\n").filter((line) => /^0+7$/.test(line));
+  };
+  const line = `${"0".repeat(149)}7`;
+  expect(await copied()).toEqual([line]);
+  await phone.evaluate("navigator.clipboard.writeText('')");
+  await phone.reload();
+  expect(await copied()).toEqual([line]);
+  await closeOpenedShells(phone);
+  await context.close();
+});
+
 /** The edges of the terminal's grid that its well shows. */
 const edgesInView = (page: Page) =>
   page.evaluate<string[]>(`(() => {

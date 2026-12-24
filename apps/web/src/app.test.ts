@@ -11,7 +11,7 @@ import { navigate } from "./shell/router.tsx";
 import { useStores } from "./store/hooks.ts";
 import { fakeStores } from "./store/stores.fixture.ts";
 import { useNeedsYou } from "./subjects/needs-you.ts";
-import { DeviceKeysContext, SettingsContext } from "./terminal/streams.ts";
+import { CopyContext, DeviceKeysContext, SettingsContext } from "./terminal/streams.ts";
 import { fakeStreams } from "./terminal/terminal.fixture.ts";
 
 const STREAMS = fakeStreams({ screen: "" });
@@ -83,6 +83,25 @@ describe("createApp", () => {
     roots.push(root);
     act(() => root.render(createElement(app.Root, null, createElement(Reader))));
     expect(seen).toEqual([['"Iosevka"', "light", [["ctrl+j", "x"]]]]);
+  });
+
+  it("hands its terminals the host's clipboard, and none where the page has none", async () => {
+    const { host, copied } = fakeHost();
+    const handed = [host, { ...host, capabilities: new Set<never>() }].map((on) => {
+      const app = createApp(fakeStores().client, on, STREAMS);
+      const seen: unknown[] = [];
+      const Reader = () => {
+        const copy = use(CopyContext);
+        seen.push(copy !== null);
+        void copy?.("text");
+        return null;
+      };
+      const root = createRoot(document.createElement("div"));
+      roots.push(root);
+      act(() => root.render(createElement(app.Root, null, createElement(Reader))));
+      return seen;
+    });
+    expect([handed, copied]).toEqual([[[true], [false]], ["text"]]);
   });
 
   it("closes every view its screens opened when disposed", () => {
