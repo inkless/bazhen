@@ -125,6 +125,11 @@ detach_keys = "ctrl-],ctrl-]" # what detaches `bazhen terminals attach`, as ctrl
 file = "~/bin/notify" # absolute, or under your home as ~/
 time_limit_seconds = 10 # 1 to 120; 10 unless you say
 
+[launchers.gateway] # a name of yours to start a harness by; see below
+tool = "claude-code" # the only harness a launcher starts
+command = ["my-wrapper", "claude"] # the program and its first arguments
+models = ["opus"] # optional: models the app offers for it
+
 [terminals]
 max_open = 100 # agents' and shells' terminals open at once
 history_lines = 10000 # lines of history each new terminal keeps, up to 100000; see below
@@ -132,6 +137,22 @@ memory_max = "50%" # each holder terminal's memory, where it can be contained; s
 total_memory_max = "80%" # every holder terminal's together: at least 64M, a whole 1-100%, or "infinity"
 swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 ```
+
+A launcher starts Claude Code through a command of your own, such as a wrapper that signs in first:
+`bazhen agents launch gateway`. Bazhen adds Claude Code's own arguments after `command`'s, so the
+command must pass them on, and must end by replacing itself with Claude Code (`exec` in a shell
+script), or Bazhen can't tell the agent is up. Put no secret in `command`: it is shown in
+`bazhen doctor` and to other programs on this machine. The file is read when the daemon starts, so
+restart the daemon after a change. An agent keeps its launcher for every later start, and one whose
+launcher is gone from the file doesn't start until it is back. An agent can start others through a
+launcher only once you have asked for a start through it yourself, whether or not that start then
+worked, and again after its entry changes. A respawn or relaunch of yours counts once it has
+worked. It runs the entry as it is now, after showing you its command if you haven't started it as
+it is, and a start of yours is refused if the entry isn't as you were shown it. An agent running
+through a launcher that starts others with a plain `--launch claude-code` gets Claude Code by
+itself: it names the launcher with `--launcher` to use it. An agent started through a launcher
+doesn't report its cost or how full its memory is, and isn't given Bazhen's light or dark theme.
+Bazhen checks the entry, not the program it names: whoever can change that file changes what runs.
 
 `bazhen terminals attach` uses the local terminal grid. The first view to open a terminal sizes it;
 after that it takes the size of the view last typed in or, in the web app, last focused or clicked,
@@ -533,27 +554,27 @@ sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harne
 A task is a title and a brief, given to agents as its lead, worker or reviewer. Giving an agent
 a task mails it the brief and the commands to answer with:
 
-| Command                                                        | Does                                                                                      |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `bazhen tasks list [--all]`                                    | Open tasks; inside an agent, its own                                                      |
-| `bazhen tasks show <task>`                                     | One task in full: brief, assignments, subtasks, note                                      |
-| `bazhen tasks create --title … --brief …\|--brief-file …`      | A new task, optionally `--assign <agent> --role <role>`, or `--parent <task>`             |
-| `bazhen tasks assign <task> <agent> [--role …]`                | Give the task to another agent                                                            |
-| `bazhen tasks unassign <task> <assignment>`                    | Take it back, with everything that agent handed on                                        |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`            | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks   |
-| `bazhen tasks cancel <task> [--note …] [--cascade]`            | Cancel it                                                                                 |
-| `bazhen tasks reopen <task> [--to <agent>] [--note …]`         | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
-| `bazhen tasks send <task> <text>\|--file …`                    | Message everyone else on the task                                                         |
-| `bazhen tasks wait <task> done`                                | Wait until the task is done                                                               |
-| `bazhen agents list [--json]`                                  | The agents running, by name and id, to delegate to                                        |
-| `bazhen agents whoami`                                         | Inside an agent: its name, id, tasks, and whom it reports to on each                      |
-| `bazhen roles`                                                 | The roles defined, what each hands on, and any role file skipped                          |
-| `bazhen agents rename <agent> <name>`                          | Rename an agent; inside an agent, only itself                                             |
-| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`       | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
-| `bazhen agents send <agent> <text> --reply`                    | Inside an agent: send, then wait for that agent's reply                                   |
-| `bazhen inbox escalate <question> [--task …]`                  | Inside an agent: put a question or problem in the human's inbox                           |
-| `bazhen tasks delegate <agent> --title … --brief … [--task …]` | Inside an agent: hand part of a task it leads to another agent                            |
-| `bazhen tasks delegate --launch <harness> [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
+| Command                                                                       | Does                                                                                      |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `bazhen tasks list [--all]`                                                   | Open tasks; inside an agent, its own                                                      |
+| `bazhen tasks show <task>`                                                    | One task in full: brief, assignments, subtasks, note                                      |
+| `bazhen tasks create --title … --brief …\|--brief-file …`                     | A new task, optionally `--assign <agent> --role <role>`, or `--parent <task>`             |
+| `bazhen tasks assign <task> <agent> [--role …]`                               | Give the task to another agent                                                            |
+| `bazhen tasks unassign <task> <assignment>`                                   | Take it back, with everything that agent handed on                                        |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`                           | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks   |
+| `bazhen tasks cancel <task> [--note …] [--cascade]`                           | Cancel it                                                                                 |
+| `bazhen tasks reopen <task> [--to <agent>] [--note …]`                        | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
+| `bazhen tasks send <task> <text>\|--file …`                                   | Message everyone else on the task                                                         |
+| `bazhen tasks wait <task> done`                                               | Wait until the task is done                                                               |
+| `bazhen agents list [--json]`                                                 | The agents running, by name and id, to delegate to                                        |
+| `bazhen agents whoami`                                                        | Inside an agent: its name, id, tasks, and whom it reports to on each                      |
+| `bazhen roles`                                                                | The roles defined, what each hands on, and any role file skipped                          |
+| `bazhen agents rename <agent> <name>`                                         | Rename an agent; inside an agent, only itself                                             |
+| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                      | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
+| `bazhen agents send <agent> <text> --reply`                                   | Inside an agent: send, then wait for that agent's reply                                   |
+| `bazhen inbox escalate <question> [--task …]`                                 | Inside an agent: put a question or problem in the human's inbox                           |
+| `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
+| `bazhen tasks delegate --launch <harness> [--launcher …] [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
 
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
@@ -743,21 +764,21 @@ exit 3.
 
 The verbs the web client's agent controls use, for a terminal or a script:
 
-| Command                                                                                                                                 | Does                                                                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bazhen agents launch claude-code\|codex [--dir …] [--name …] [--role …] [--compact-window <tokens>] [--model …] [--permission-mode …]` | Start an agent in `--dir`, else where the command runs; `--compact-window` sets when its harness compacts, `--model` its model, and `--permission-mode` what it may do unasked (`ask`, `acceptEdits` or `plan` for Claude Code; `ask`, `auto` or `readOnly` for Codex), on every start |
-| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                | Close it; `--confirm-busy` also ends what runs in its shells                                                                                                                                                                                                                           |
-| `bazhen agents respawn <agent>`                                                                                                         | Start an exited agent again, on its harness session                                                                                                                                                                                                                                    |
-| `bazhen agents relaunch <agent> [--fresh]`                                                                                              | Start a lost agent again on a new terminal; `--fresh` if its session can't resume                                                                                                                                                                                                      |
-| `bazhen agents signal <agent> INT\|TERM\|HUP\|KILL`                                                                                     | Send its process a signal, named with or without `SIG`                                                                                                                                                                                                                                 |
-| `bazhen shells list [--all]`                                                                                                            | The shells neither closed nor failed, or with `--all` every one                                                                                                                                                                                                                        |
-| `bazhen shells open [<agent> \| --dir …]`                                                                                               | A shell beside an agent, in its directory, else in `--dir` or where it runs                                                                                                                                                                                                            |
-| `bazhen shells close <shell> [--confirm-busy] [--force]`                                                                                | Close a shell, named by its id or a name one open shell has, in any case                                                                                                                                                                                                               |
-| `bazhen projects [list]`                                                                                                                | The projects you made, each with its id and the folder its agents start in                                                                                                                                                                                                             |
-| `bazhen projects add <name> <folder>`                                                                                                   | Make a project: a name to start agents under and the folder they start in                                                                                                                                                                                                              |
-| `bazhen projects folder <project> <folder>`                                                                                             | Give a project, named by its name in any case or its id, another folder                                                                                                                                                                                                                |
-| `bazhen projects forget <project>`                                                                                                      | Forget a project; its agents, its folder and what is in it stay as they are                                                                                                                                                                                                            |
-| `bazhen events follow [--after <event>]`                                                                                                | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                        |
+| Command                                                                                                                                             | Does                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bazhen agents launch claude-code\|codex\|<launcher> [--dir …] [--name …] [--role …] [--compact-window <tokens>] [--model …] [--permission-mode …]` | Start an agent in `--dir`, else where the command runs; `--compact-window` sets when its harness compacts, `--model` its model, and `--permission-mode` what it may do unasked (`ask`, `acceptEdits` or `plan` for Claude Code; `ask`, `auto` or `readOnly` for Codex), on every start |
+| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                            | Close it; `--confirm-busy` also ends what runs in its shells                                                                                                                                                                                                                           |
+| `bazhen agents respawn <agent>`                                                                                                                     | Start an exited agent again, on its harness session                                                                                                                                                                                                                                    |
+| `bazhen agents relaunch <agent> [--fresh]`                                                                                                          | Start a lost agent again on a new terminal; `--fresh` if its session can't resume                                                                                                                                                                                                      |
+| `bazhen agents signal <agent> INT\|TERM\|HUP\|KILL`                                                                                                 | Send its process a signal, named with or without `SIG`                                                                                                                                                                                                                                 |
+| `bazhen shells list [--all]`                                                                                                                        | The shells neither closed nor failed, or with `--all` every one                                                                                                                                                                                                                        |
+| `bazhen shells open [<agent> \| --dir …]`                                                                                                           | A shell beside an agent, in its directory, else in `--dir` or where it runs                                                                                                                                                                                                            |
+| `bazhen shells close <shell> [--confirm-busy] [--force]`                                                                                            | Close a shell, named by its id or a name one open shell has, in any case                                                                                                                                                                                                               |
+| `bazhen projects [list]`                                                                                                                            | The projects you made, each with its id and the folder its agents start in                                                                                                                                                                                                             |
+| `bazhen projects add <name> <folder>`                                                                                                               | Make a project: a name to start agents under and the folder they start in                                                                                                                                                                                                              |
+| `bazhen projects folder <project> <folder>`                                                                                                         | Give a project, named by its name in any case or its id, another folder                                                                                                                                                                                                                |
+| `bazhen projects forget <project>`                                                                                                                  | Forget a project; its agents, its folder and what is in it stay as they are                                                                                                                                                                                                            |
+| `bazhen events follow [--after <event>]`                                                                                                            | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                        |
 
 All but `shells list`, which only reads, are yours alone: the daemon refuses them to an agent, and
 the CLI prints its refusal. A command acts on the agent or shell as `/v1/state` shows it at that
