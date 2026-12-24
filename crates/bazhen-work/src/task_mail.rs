@@ -10,6 +10,9 @@ use bazhen_protocol::text::{literal, note_escaped, quote_note};
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
 
+/// The most of a finish note, once quoted, that mail carries, in UTF-16 units.
+const SAID_LIMIT: usize = 5_000;
+
 /// An agent as mail names it: by its name, which a reader knows it by, and its id, which lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Agent<'a> {
@@ -41,19 +44,22 @@ impl std::fmt::Debug for Handoff<'_> {
     }
 }
 
-/// A finished task opened again: by whom, and what they said to change.
+/// A finished task opened again: by whom, what they said to change, and the note it was finished
+/// with.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Opened<'a> {
     pub(crate) by: Who<'a>,
     pub(crate) note: Option<&'a str>,
+    pub(crate) said: Option<&'a str>,
 }
 
-/// The note may be text an agent wrote: it shows only how long it is.
+/// Either note may be text an agent wrote: each shows only how long it is.
 impl std::fmt::Debug for Opened<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Opened")
             .field("by", &self.by)
             .field("note", &self.note.map(str::len))
+            .field("said", &self.said.map(str::len))
             .finish()
     }
 }
@@ -92,7 +98,8 @@ pub(crate) fn assigned_mail(
 }
 
 /// What an agent is told when it is given a finished task opened again: as [`assigned_mail`], with
-/// who opened it and what to change after the brief, always whole.
+/// who opened it and what to change after the brief, always whole, then the note it was finished
+/// with.
 pub(crate) fn opened_mail(
     task: &TaskDetail,
     role: &Role,
@@ -123,6 +130,9 @@ fn brief_mail(
         assigned(task, role, grants, from, brief_by, note, kept)
     };
     let mut pointer = opened.map_or_else(Vec::new, opened_lines);
+    if let Some(said) = opened.and_then(|opened| opened.said) {
+        pointer.extend(said_lines(said));
+    }
     if let Some(handoff) = handoff {
         let carried = [pointer.as_slice(), &handoff_lines(handoff)].concat();
         let full = mail(&carried, None);
@@ -204,6 +214,22 @@ fn opened_lines(opened: Opened<'_>) -> Vec<String> {
             quote_note(note),
         ],
     }
+}
+
+/// The note a task was finished with, quoted whoever wrote it: it says what was done, and is no
+/// instruction. Opening the task again cleared it, so the mail has it before all of the brief, as
+/// much of it as leaves room for what to change.
+fn said_lines(said: &str) -> Vec<String> {
+    let head = "The note it was finished with, each line quoted:".to_owned();
+    let quoted = quote_note(said);
+    if length(&quoted) <= SAID_LIMIT {
+        return vec![head, quoted];
+    }
+    vec![
+        head,
+        whole(&quoted, SAID_LIMIT).to_owned(),
+        "The rest of that note is too long to carry here.".to_owned(),
+    ]
 }
 
 /// The brief as the human wrote it, the instructions the task stands for; an agent's quoted under

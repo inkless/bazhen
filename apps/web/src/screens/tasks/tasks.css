@@ -95,8 +95,21 @@
   list-style: none;
 }
 
-.task-rows > li + li {
+.task-rows li + li,
+.task-subrows {
   border-top: var(--stroke-hairline) solid var(--color-border);
+}
+
+/* The first three levels are each set in by one step, on the row's own ground. */
+.task-subrows {
+  margin: 0;
+  padding: 0 0 0 var(--space-24);
+  background: var(--color-surface-raised);
+  list-style: none;
+}
+
+.task-subrows .task-subrows .task-subrows .task-subrows {
+  padding-left: 0;
 }
 
 /* The title is over the line that says more; the age is beside both. Only the title is in the

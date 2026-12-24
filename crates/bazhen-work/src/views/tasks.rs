@@ -84,6 +84,13 @@ pub struct HeldTaskRow {
     pub holders: Vec<TaskHolder>,
     /// How many assignments of it are in force.
     pub holder_count: u64,
+    /// The task it is a subtask of, shown here or not; left out for a task that is no subtask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub parent_task_id: Option<TaskId>,
 }
 
 /// An agent holding a task, in a role.
@@ -212,7 +219,7 @@ const FINISHED_WITHIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(2
 fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
     let assignments = gated.query_map(
         &format!(
-            "SELECT t.id, t.title, a.agent_session_id, a.role
+            "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
               WHERE t.id IN (SELECT t.id FROM tasks t WHERE {HELD}
                               ORDER BY t.created_event_id, t.id LIMIT ?)
@@ -225,11 +232,13 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
                 agent_id: id_at(row, 2)?,
                 role: row.get(3)?,
             };
-            Ok((id, row.get::<_, String>(1)?, holder))
+            let parent = row.get::<_, Option<String>>(4)?;
+            let parent: Option<TaskId> = parent.is_some().then(|| id_at(row, 4)).transpose()?;
+            Ok((id, row.get::<_, String>(1)?, holder, parent))
         },
     )?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
-    for (id, title, holder) in assignments {
+    for (id, title, holder, parent_task_id) in assignments {
         if let Some(row) = rows.last_mut().filter(|row| row.id == id) {
             row.holder_count += 1;
             if row.holders.len() < HOLDERS_SHOWN {
@@ -242,6 +251,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             title: row_text(&title, TITLE_MAX_BYTES),
             holders: vec![holder],
             holder_count: 1,
+            parent_task_id,
         });
     }
     Ok(rows)

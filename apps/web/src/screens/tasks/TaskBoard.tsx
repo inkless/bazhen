@@ -5,10 +5,12 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { stepRows } from "../row-keys.ts";
 import {
   type BoardSection,
+  type RowGroup,
   type SectionId,
   type TaskAgent,
   type TaskLists,
   boardSections,
+  groupsOf,
   projectsOf,
   scopedTo,
 } from "./sections.ts";
@@ -121,6 +123,21 @@ export function TaskBoard({ tasks, agents, now, action, children }: TaskBoardPro
   );
 }
 
+type GroupsProps = { groups: readonly RowGroup[]; now: number; withProject: boolean };
+
+function Groups({ groups, now, withProject }: GroupsProps) {
+  return groups.map(({ row, under }) => (
+    <li key={row.id}>
+      <TaskRow row={row} now={now} withProject={withProject} />
+      {under.length > 0 && (
+        <ul className="task-subrows" aria-label={`Subtasks of ${row.title}`}>
+          <Groups groups={under} now={now} withProject={withProject} />
+        </ul>
+      )}
+    </li>
+  ));
+}
+
 type SectionProps = {
   section: BoardSection;
   now: number;
@@ -146,11 +163,7 @@ function Section({ section, now, scoped, withProject }: SectionProps) {
       </header>
       {rows.length > 0 && (
         <ul className="task-rows" aria-labelledby={id}>
-          {rows.map((row) => (
-            <li key={row.id}>
-              <TaskRow row={row} now={now} withProject={withProject} />
-            </li>
-          ))}
+          <Groups groups={groupsOf(rows)} now={now} withProject={withProject} />
         </ul>
       )}
       {rows.length === 0 && left === 0 && cut === null && <p>{empty}</p>}

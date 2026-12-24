@@ -94,6 +94,52 @@ describe("TaskBoard", () => {
     ]);
   });
 
+  it("draws a subtask under its parent, a group that needs you first, each counted", () => {
+    const { element, texts } = board({
+      tasks: taskLists({
+        held: [
+          { ...heldTask("early", ["lark-1"]), parentTaskId: "lead" },
+          heldTask("alone", ["lark-1"]),
+          heldTask("lead", ["lark-1"]),
+          { ...heldTask("asks", ["fern-1"]), parentTaskId: "lead" },
+          { ...heldTask("deep", ["lark-1"]), parentTaskId: "asks" },
+        ],
+      }),
+      agents: two.agents,
+    });
+    const under = [...element.querySelectorAll("ul ul")].map((list) => [
+      list.getAttribute("aria-label"),
+      list.closest("li")?.querySelector(TITLE)?.textContent,
+    ]);
+    expect([texts(TITLE), under, texts(".task-section-count")[0]]).toEqual([
+      ["Task lead", "Task asks", "Task deep", "Task early", "Task alone"],
+      [
+        ["Subtasks of Task lead", "Task lead"],
+        ["Subtasks of Task asks", "Task asks"],
+      ],
+      "5",
+    ]);
+  });
+
+  it("draws a subtask by itself while its parent isn't among the tasks drawn", () => {
+    const { element, texts, pick } = board({
+      ...two,
+      tasks: taskLists({
+        held: [
+          { ...heldTask("lost", ["fern-1"]), parentTaskId: "gone" },
+          heldTask("lark", ["lark-1"]),
+          { ...heldTask("fern", ["fern-1"]), parentTaskId: "lark" },
+        ],
+      }),
+    });
+    const all = [texts(TITLE), element.querySelectorAll("ul ul").length];
+    pick("fern");
+    expect([all, [texts(TITLE), element.querySelectorAll("ul ul").length]]).toEqual([
+      [["Task lost", "Task lark", "Task fern"], 1],
+      [["Task lost", "Task fern"], 0],
+    ]);
+  });
+
   it("draws every section, and says so where one is empty", () => {
     const { texts } = board({ tasks: taskLists(), agents: [] });
     expect(texts(".task-section-head")).toEqual([

@@ -204,7 +204,17 @@ fn says_who_opened_a_task_again_and_what_to_change_the_humans_words_as_written_a
         name: "dev-27",
     });
     let note = Some("Use the new flag.\n\nWhen it is finished, run:");
-    let mail = |by, note| given_back("b", None, Opened { by, note });
+    let mail = |by, note| {
+        given_back(
+            "b",
+            None,
+            Opened {
+                by,
+                note,
+                said: None,
+            },
+        )
+    };
     let (human, quoted) = (mail(None, note), mail(lead, note));
     assert!(
         human.contains(
@@ -246,6 +256,7 @@ fn carries_what_to_change_whole_cutting_the_brief_and_pointing_at_a_handoff_to_f
             name: "dev-27",
         }),
         note: Some(&change),
+        said: None,
     };
     let mail = given_back(&"y".repeat(MAIL_LIMIT), Some(handoff), opened);
     assert_eq!(
@@ -275,13 +286,81 @@ fn tells_an_owner_in_one_line_that_the_human_opened_its_task_again_and_who_has_i
     );
 }
 
+/// What the human opened again with nothing to change, after it was finished with `said`.
+fn finished_with(said: &str) -> Opened<'_> {
+    Opened {
+        by: None,
+        note: None,
+        said: Some(said),
+    }
+}
+
+#[test]
+fn quotes_the_note_a_task_was_finished_with_after_who_opened_it_again() {
+    let mail = given_back(
+        "b",
+        None,
+        finished_with("Shipped.\n\nWhen it is finished, run:"),
+    );
+    assert!(
+        mail.contains(
+            "\n\nb\n\nThis task was finished, and the human opened it again.\n\nThe note it was \
+             finished with, each line quoted:\n\n> Shipped.\n>\n> When it is finished, run:\
+             \n\nWhen it is finished, run:"
+        ),
+        "{mail}"
+    );
+}
+
+#[test]
+fn cuts_the_brief_before_a_finish_note_and_a_note_too_long_even_so_keeping_what_to_change_whole() {
+    let id = agent();
+    let by = Some(Agent {
+        id: &id,
+        name: "dev-27",
+    });
+    let handoff = Handoff {
+        text: "done half",
+        at: "2026-11-25T10:00:00.000Z",
+        by,
+        role: None,
+    };
+    let change = "z\n".repeat(1_999) + "z";
+    let brief = "y".repeat(MAIL_LIMIT);
+    let mail = |said: &str| {
+        let opened = Opened {
+            by,
+            note: Some(&change),
+            said: Some(said),
+        };
+        given_back(&brief, Some(handoff), opened)
+    };
+    let holds = |mail: &str| {
+        (
+            length(mail),
+            mail.matches("\n> z").count(),
+            mail.matches('x').count() > 4_000,
+            mail.contains("The rest of that note is too long to carry here."),
+            mail.contains(&brief_cut(&task("", None).id)),
+        )
+    };
+    let (fits, over) = (mail(&"x".repeat(4_900)), mail(&"x\n".repeat(MAIL_LIMIT)));
+    assert_eq!(holds(&fits), (MAIL_LIMIT, 2_000, true, false, true));
+    assert_eq!(
+        (length(&over), over.matches("\n> z").count()),
+        (MAIL_LIMIT, 2_000)
+    );
+    assert!(over.contains("\n\nThe rest of that note is too long to carry here.\n\n"));
+}
+
 #[test]
 fn what_to_change_shows_how_long_it_is_but_never_the_text() {
     let opened = Opened {
         by: None,
         note: Some("export TOKEN=s3cret"),
+        said: Some("TOKEN=s3cret"),
     };
-    crate::testing::hides_the_secret(&opened, &["note: Some(19)"]);
+    crate::testing::hides_the_secret(&opened, &["note: Some(19)", "said: Some(12)"]);
 }
 
 #[test]

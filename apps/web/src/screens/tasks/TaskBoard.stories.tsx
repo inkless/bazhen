@@ -53,6 +53,26 @@ export const Full = () => <TaskBoard tasks={TASKS} agents={AGENTS} now={NOW} />;
 /** No task in any section. */
 export const Empty = () => <TaskBoard tasks={taskLists()} agents={[]} now={NOW} />;
 
+/** Subtasks under their parent, two deep, which comes first as one of them needs you. */
+export const Subtasks = () => (
+  <TaskBoard
+    tasks={taskLists({
+      held: [
+        titled("The rail keeps its width", heldTask("1", ["lark-7"])),
+        titled("Sync works offline", heldTask("2", ["lark-3"])),
+        titled("Resolve conflicts without a reload", {
+          ...heldTask("3", ["lark-3"]),
+          parentTaskId: "2",
+        }),
+        titled("Move the sync tables", { ...heldTask("4", ["lark-6"]), parentTaskId: "2" }),
+        titled("Try it on a copy of staging", { ...heldTask("5", ["lark-7"]), parentTaskId: "4" }),
+      ],
+    })}
+    agents={AGENTS}
+    now={NOW}
+  />
+);
+
 /** Every task in one project: no switch, and no project on the rows. */
 export const OneProject = () => (
   <TaskBoard

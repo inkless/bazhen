@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ago } from "../fleet/fleet.fixture.ts";
-import { type BoardSection, boardSections, projectsOf, scopedTo } from "./sections.ts";
+import { type BoardSection, boardSections, groupsOf, projectsOf, scopedTo } from "./sections.ts";
 import { availableTask, finishedTask, heldTask, taskAgent, taskLists } from "./tasks.fixture.ts";
 
-/** Each section's rows, by id. */
+/** Each section's rows as they are drawn, by id. */
 const idsIn = (sections: readonly BoardSection[]) =>
-  Object.fromEntries(sections.map(({ id, rows }) => [id, rows.map((row) => row.id)]));
+  Object.fromEntries(sections.map(({ id, rows }) => [id, groupsOf(rows).map(({ row }) => row.id)]));
 
 const heldRows = (sections: readonly BoardSection[]) =>
   sections.filter(({ id }) => id === "working").flatMap(({ rows }) => rows);
