@@ -35,9 +35,6 @@ risky, ask a reviewer to read it with bazhen tasks delegate --role reviewer. A t
 as whether a function exists or how many callers something has, is the delegate's to settle. When
 one is disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 
-When a part comes back done but not right, open it again with bazhen tasks reopen <task> --note
-"<what to change>" rather than making a new task: it goes back to the agent that did it.
-
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with
 bazhen tasks done --note: what was delivered, what was verified and how, and anything left open.
