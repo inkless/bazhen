@@ -17,6 +17,7 @@ import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
+export type { Outcome } from "../store/drafts.ts";
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
  * there are of each. */

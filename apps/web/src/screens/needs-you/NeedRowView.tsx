@@ -20,9 +20,11 @@ import { useToast } from "../../shell/toasts.tsx";
 import {
   type NeedActions,
   type NeedRow,
+  type Outcome,
   useDraft,
   useNeedActions,
 } from "../../subjects/needs-you.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { waited } from "./waited.ts";
@@ -70,6 +72,12 @@ export function failureOf(error: unknown): string {
   return typeof problem.message === "string" ? problem.message : FAILED;
 }
 
+/**
+ * Whether the daemon itself said no. Any other failure may have come after it did what was asked:
+ * an answer lost on its way back looks the same as a request that never arrived.
+ */
+const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";
+
 /** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
 export const whose = (row: NeedRow): string =>
   row.agentLabel ?? `\u201c${row.device?.name ?? row.summary}\u201d`;
@@ -85,11 +93,15 @@ export const pairedFrom = (device: NoticeDevice): string =>
  */
 interface Attempt {
   readonly label: string;
+  /** What to say of a failure that isn't the daemon's no, where it may have been done. */
+  readonly doubt: string | undefined;
   readonly key: string;
   readonly run: (key: string) => Promise<void>;
   readonly row: NeedRow;
   readonly flying: boolean;
   readonly failure: string | null;
+  /** The failure was the daemon's no. */
+  readonly refused: boolean;
 }
 
 function useAttempt(row: NeedRow, actions: NeedActions) {
@@ -101,18 +113,20 @@ function useAttempt(row: NeedRow, actions: NeedActions) {
   const pending = current !== null && current.failure === null;
   const start = useCallback((next: Attempt) => {
     setAttempt(next);
-    const settle = (failure: string | null) =>
-      setAttempt((was) => (was === next ? { ...next, flying: false, failure } : was));
+    const settle = (failure: string | null, refused = false) =>
+      setAttempt((was) => (was === next ? { ...next, flying: false, failure, refused } : was));
     next.run(next.key).then(
       () => settle(null),
-      (error: unknown) => settle(failureOf(error)),
+      (error: unknown) => settle(failureOf(error), saidNo(error)),
     );
   }, []);
-  const act = (label: string, run: (key: string) => Promise<void>) => {
-    if (!pending) start({ label, key: actions.newKey(), run, row, flying: true, failure: null });
+  const act = (label: string, run: (key: string) => Promise<void>, doubt?: string) => {
+    if (pending) return;
+    const key = actions.newKey();
+    start({ label, doubt, key, run, row, flying: true, failure: null, refused: false });
   };
   useRefusalToast(current, row, start);
-  return { act, pending, label: current?.label };
+  return { act, pending, flying: current?.flying === true, label: current?.label };
 }
 
 /**
@@ -130,7 +144,8 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
   useEffect(() => {
     if (refused === null) return undefined;
     const words = refused.failure;
-    const key = show(`${refused.label} didn't go through for ${whose(refused.row)}.`, {
+    const said = refused.refused ? undefined : refused.doubt;
+    const key = show(said ?? `${refused.label} didn't go through for ${whose(refused.row)}.`, {
       failure: true,
       detail: words === null || words === FAILED ? undefined : words,
       action: {
@@ -185,19 +200,24 @@ function Note({ row }: { row: NeedRow }) {
   return null;
 }
 
-/** Why the words in a row's box can't be sent from it, or that they have been. */
-function whyOver(ended: boolean, sent: boolean, words: boolean): string {
-  const copy = "Copy them if you still need them.";
-  if (sent)
-    return words ? `Your reply was sent without these words. ${copy}` : "Your reply was sent.";
-  if (ended) {
-    return words
-      ? `This was closed or answered elsewhere, so your words weren't sent. ${copy}`
-      : "This was closed or answered elsewhere.";
+/** Why the words in a row's box can't be sent from it, or what came of them. */
+function whyOver(ended: boolean, outcome: Outcome, words: boolean): string {
+  const copy = words ? " Copy them if you still need them." : "";
+  if (outcome === "unsure") {
+    const why = ended ? "This has closed" : "This agent takes no messages now";
+    return `${why}, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.`;
   }
-  return words
-    ? `This agent takes no messages now, so your words can't be sent. ${copy}`
-    : "This agent takes no messages now.";
+  if (outcome === "sent") {
+    return words ? `Your reply was sent without these words.${copy}` : "Your reply was sent.";
+  }
+  if (!ended) {
+    return words
+      ? `This agent takes no messages now, so your words can't be sent.${copy}`
+      : "This agent takes no messages now.";
+  }
+  const why =
+    outcome === "dismissed" ? "You dismissed this" : "This was closed or answered elsewhere";
+  return words ? `${why}, so your words weren't sent.${copy}` : `${why}.`;
 }
 
 /** Copies the words of a box that can't be sent; not drawn where the page has no clipboard. */
@@ -233,7 +253,8 @@ function CopyWords({ text }: { text: string }) {
  * A question's reply has its box from the start, which takes no focus until the person gives it;
  * R goes into it and Escape back to the row. Its words are kept as drafts are. A row that has
  * `ended` under them says so, and offers them to copy or discard: were it to go, focus would pass
- * to the next row, and the letters still being typed would press that one's buttons.
+ * to the next row, and the letters still being typed would press that one's buttons. An answer no
+ * word came back of may have arrived, and the row says that too, so nobody sends it twice.
  */
 export const NeedRowView = memo(function NeedRowView({
   row,
@@ -251,32 +272,42 @@ export const NeedRowView = memo(function NeedRowView({
   early: (id: string) => boolean;
 }) {
   const actions = useNeedActions();
-  const { act, pending, label } = useAttempt(row, actions);
+  const { act, pending: waiting, flying, label } = useAttempt(row, actions);
+  // A row that has ended changes no more, so what was done waits for nothing past its answer.
+  const pending = ended ? flying : waiting;
   const { draft, drafts } = useDraft(row.id);
   const text = draft?.text ?? "";
-  const inHand = draft !== undefined && !draft.putAway;
+  // Focus in the box keeps it, whatever came of the item: with the box gone, focus would pass on
+  // and the letters with it.
+  const inHand = draft !== undefined && (draft.typing || !draft.putAway);
   const [replying, setReplying] = useState(inHand);
   const card = useRef<HTMLLIElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const holdsFocus = useRef(false);
+  const pressing = useRef(false);
   const offers = (action: Action) => !ended && row.actions.includes(action);
   const asks = ASKS.has(row.kind);
   const boxed = offers("reply") ? asks || replying : inHand;
-  const sent = draft?.sent === true;
+  const outcome = draft?.outcome ?? "none";
+  const sent = outcome === "sent";
   const over = boxed && !offers("reply") && (sent || !pending);
   const reply = asks ? "Your answer" : "Your message";
   const sending = pending && label === reply;
 
   useEffect(() => {
-    if (boxed) drafts.takeUp(row.id);
-  }, [boxed, drafts, row.id]);
-  useEffect(() => () => drafts.leave(row.id), [drafts, row.id]);
+    if (!ended) drafts.follow(row);
+  }, [drafts, ended, row]);
+  useEffect(() => {
+    if (boxed && !ended) drafts.takeUp(row.id);
+  }, [boxed, drafts, ended, row.id]);
+  // A box that goes takes its focus with it, and not every browser says so.
+  useEffect(() => (boxed ? () => drafts.leave(row.id) : undefined), [boxed, drafts, row.id]);
   // What had focus may go as the row says it is over: a button it no longer offers.
   useLayoutEffect(() => {
-    if (over && holdsFocus.current && document.activeElement === document.body) {
+    if ((over || ended) && holdsFocus.current && document.activeElement === document.body) {
       card.current?.focus();
     }
-  }, [over]);
+  }, [over, ended]);
   const notice = row.source === "notice";
   const subject = row.device?.name ?? row.summary;
 
@@ -310,7 +341,7 @@ export const NeedRowView = memo(function NeedRowView({
       if (document.activeElement === field.current) card.current?.focus();
       act(NAMES.dismiss, async (key) => {
         await (notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key));
-        drafts.putAway(row.id);
+        drafts.dismiss(row.id);
       });
     },
   };
@@ -330,10 +361,19 @@ export const NeedRowView = memo(function NeedRowView({
     </Button>
   );
   const send = () =>
-    act(reply, async (key) => {
-      await actions.reply(row.id, text, key);
-      drafts.land(row, text);
-    });
+    act(
+      reply,
+      async (key) => {
+        try {
+          await actions.reply(row.id, text, key);
+        } catch (error) {
+          if (!saidNo(error)) drafts.doubt(row.id);
+          throw error;
+        }
+        drafts.land(row, text);
+      },
+      `It isn't known whether ${reply.toLowerCase()} reached ${whose(row)}.`,
+    );
   const cancel = () => {
     setReplying(false);
     drafts.putAway(row.id);
@@ -344,10 +384,28 @@ export const NeedRowView = memo(function NeedRowView({
     if (target === field.current) drafts.enter(row);
   };
   // The window losing focus leaves the element its own, to have back with the window's.
-  const onBlur = ({ target }: FocusEvent) => {
+  const onBlur = ({ target, relatedTarget: next }: FocusEvent) => {
     if (document.activeElement === target) return;
     holdsFocus.current = false;
-    if (target === field.current) drafts.leave(row.id);
+    // A closed card with an empty box goes as focus leaves it, but not under a press of a button
+    // of its own, which would then do nothing.
+    const toButton = next !== card.current && card.current?.contains(next) === true;
+    if (!over || !(toButton || pressing.current)) drafts.leave(row.id);
+  };
+  // Not every browser gives a pressed button focus, so a press is told by its own start and end.
+  const onPointerDown = () => {
+    pressing.current = true;
+    const ends = new AbortController();
+    const end = () => {
+      ends.abort();
+      // After the click this ends in.
+      setTimeout(() => {
+        pressing.current = false;
+        if (card.current?.contains(document.activeElement) !== true) drafts.leave(row.id);
+      });
+    };
+    document.addEventListener("pointerup", end, { signal: ends.signal });
+    document.addEventListener("pointercancel", end, { signal: ends.signal });
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;
@@ -380,6 +438,7 @@ export const NeedRowView = memo(function NeedRowView({
       tabIndex={-1}
       onFocus={onFocus}
       onBlur={onBlur}
+      onPointerDownCapture={onPointerDown}
       onKeyDown={onKeyDown}
     >
       <p className="need-meta">
@@ -413,7 +472,7 @@ export const NeedRowView = memo(function NeedRowView({
       )}
       {over && (
         <p className="need-over" role="alert">
-          {whyOver(ended, sent, text !== "")}
+          {whyOver(ended, outcome, text !== "")}
         </p>
       )}
       {(boxed || DRAWN.some(offers) || open !== undefined) && (

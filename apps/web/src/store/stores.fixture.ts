@@ -131,7 +131,7 @@ export function fakeStores(
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),
-    drafts: createDrafts(),
+    drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
     startTheme: null,
     log,
   };

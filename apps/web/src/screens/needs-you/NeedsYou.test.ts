@@ -44,6 +44,10 @@ function screen(answer?: (path: string) => unknown) {
 /** The label of the button pending in `row`, if one is. */
 const pendingIn = (row: Element) => row.querySelector("button[data-pending]")?.textContent;
 
+/** The key of each action `sent`. */
+const keysSent = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
+  sent.flatMap((s) => (s.type === "act" ? [s.key] : []));
+
 /** The reply's box of `row`. */
 function fieldOf(row: Element) {
   const field = row.querySelector("textarea");
@@ -57,6 +61,10 @@ const question = (id: string, over: Parameters<typeof needRow>[1] = {}) =>
 
 /** An approval, which a stray letter would answer. */
 const approval = (id: string) => needRow(id, { actions: ["allow", "deny"] });
+
+/** The daemon's own no, in its words. */
+const saysNo = (message: string) =>
+  Object.assign(new Error(message), { problem: { code: "conflict", message } });
 
 /** Types `value` into the textarea of `row`, as a person would. */
 function typeInto(row: Element, value: string) {
@@ -112,13 +120,17 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 /** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
-async function point(button: Element, pointerType = "mouse") {
+async function point(button: Element, pointerType = "mouse", whileDown = () => {}) {
   const init = { bubbles: true, cancelable: true, button: 0, detail: 1, pointerType };
   const contact = { pointerId: 1, width: 1, height: 1 };
   await act(async () => {
     button.dispatchEvent(
       new PointerEvent("pointerdown", { ...init, ...contact, pressure: 0.5, buttons: 1 }),
     );
+  });
+  // Drawn between the two, as in a browser.
+  act(whileDown);
+  await act(async () => {
     button.dispatchEvent(new PointerEvent("pointerup", { ...init, ...contact }));
     button.dispatchEvent(new PointerEvent("click", init));
   });
@@ -1033,7 +1045,7 @@ describe("a question's reply", () => {
     let refuse: (() => void) | undefined;
     const held = () =>
       new Promise((_, fail) => {
-        refuse = () => fail(new Error("not open"));
+        refuse = () => fail(saysNo("That is closed."));
       });
     const { fake, sub, row, press } = typing([question("a")], "main", held);
     await press("Send");
@@ -1042,6 +1054,100 @@ describe("a question's reply", () => {
     await act(async () => refuse?.());
     expect([flying, fieldOf(row("a")).value]).toEqual([["Send", false], "main"]);
     expect(row("a").textContent).toContain(CLOSED_ELSEWHERE);
+  });
+
+  it("says it isn't known whether an answer arrived, where no word came back, until one does", async () => {
+    const replies = [answered, () => Promise.reject(new Error("offline"))];
+    const lost = (path: string) => replies.pop()?.(path);
+    const { fake, sub, row, press, element } = typing([question("a")], "main", lost);
+    await press("Send");
+    act(() => fake.view(sub(1), needsBody([])));
+    const doubt = row("a").querySelector(".need-over")?.textContent;
+    const toast = refusals().join();
+    await press("Try again", document);
+    expect([doubt, toast]).toEqual([
+      "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
+      expect.stringContaining("It isn't known whether your answer reached api."),
+    ]);
+    expect(keysSent(fake.sent)).toEqual(["key-1", "key-1"]);
+    act(() => row("a").focus());
+    expect(element.querySelector('[data-need="a"]')).toBeNull();
+  });
+
+  it("stays under a person back in its box as their dismissal lands, and goes as they leave", async () => {
+    let land: (() => void) | undefined;
+    const slow = (path: string) =>
+      new Promise((resolve) => {
+        land = () => resolve(answered(path));
+      });
+    const { fake, sub, row, press, field, element } = typing([question("a")], "main", slow);
+    await press("Dismiss");
+    act(() => field.focus());
+    await act(async () => land?.());
+    act(() => fake.view(sub(1), needsBody([])));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    const stayed = document.activeElement === field;
+    pressKey("Escape");
+    expect([said, stayed, element.querySelector("[data-need]")]).toEqual([
+      "You dismissed this, so your words weren't sent. Copy them if you still need them.",
+      true,
+      null,
+    ]);
+  });
+
+  it.each([
+    ["takes focus", (button: HTMLElement) => button.focus()],
+    ["takes no focus, as in some browsers", (_: HTMLElement, field: HTMLElement) => field.blur()],
+  ])(
+    "opens the terminal of a closed card with an empty box by a press that %s",
+    async (_, move) => {
+      const id = wireId("agent", 1);
+      const { fake, sub, row, field } = typing([question("a", { agentId: id })], "");
+      act(() => fake.view(sub(1), needsBody([])));
+      const button = buttonIn(row("a"), "Open terminal");
+      await point(button, "mouse", () => move(button, field));
+      expect(window.location.pathname + window.location.hash).toContain(id);
+    },
+  );
+
+  it("keeps a closed card with an empty box as Tab goes from its box to its button", () => {
+    const { fake, sub, row } = typing([question("a"), approval("b")], "");
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    const button = buttonIn(row("a"), "Open terminal");
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+    expect(row("a").contains(button)).toBe(true);
+  });
+
+  it("keeps no card for an empty box the person was in as they left the page", () => {
+    const { fake, sub, element, render } = typing([question("a")], "");
+    render(null);
+    render(createElement(NeedsYouScreen, { now: 0 }));
+    act(() => fake.view(sub(2), needsBody([])));
+    expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("lets a closed card with an empty box go once a press on it ends off its buttons", async () => {
+    const { fake, sub, row, field, element } = typing([question("a")], "");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(row("a"), "mouse", () => field.blur());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("keeps focus on its card as it closes under a Dismiss, its agent taking no messages", () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([question("a", { actions: ["dismiss"] })])));
+    act(() => buttonIn(row("a"), "Dismiss").focus());
+    act(() => fake.view(sub(1), needsBody([])));
+    expect(document.activeElement).toBe(row("a"));
+  });
+
+  it("stays as its agent is called when it closes, not as when its words were begun", () => {
+    const { fake, sub, row } = typing([question("a", { agentLabel: "api" })], "main");
+    act(() => fake.view(sub(1), needsBody([question("a", { agentLabel: "lark-3" })])));
+    act(() => fake.view(sub(1), needsBody([])));
+    expect(fieldOf(row("a")).labels[0]?.textContent).toBe("Your answer to lark-3");
   });
 
   it("dismisses nothing by D on its Send", async () => {

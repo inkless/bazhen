@@ -122,7 +122,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
-    drafts: createDrafts(),
+    drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => {
