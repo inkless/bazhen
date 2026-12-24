@@ -534,17 +534,22 @@ mod tests {
             allow: guard::allowlists(7900, &[], external),
             pairing_required,
         };
-        let through = |unseen| Shared {
-            peers: crate::peer::through_a_forwarder(unseen),
+        let through = |peers| Shared {
+            peers,
             ..shared.clone()
         };
         Daemon {
             socket: socket_router(shared.clone()),
             forwarder: crate::testing::from_port_1000(http_router(
-                through(vec![960]),
+                through(crate::peer::through_a_forwarder(vec![960])),
                 gate.clone(),
             )),
-            changing: crate::testing::from_port_1000(http_router(through(vec![951]), gate.clone())),
+            changing: crate::testing::from_port_1000(http_router(
+                through(
+                    crate::peer::through_a_forwarder(vec![951]).within(Duration::from_millis(50)),
+                ),
+                gate.clone(),
+            )),
             http: crate::testing::connected(http_router(shared.clone(), gate)),
             shared,
             path,

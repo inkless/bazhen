@@ -12,7 +12,7 @@ use thiserror::Error;
 #[cfg(target_os = "macos")]
 use crate::macos::start_micros as read_mark;
 pub use bazhen_pid::stat::{
-    has_exited, own_pid, parent_field, session_field, start_ticks, stat_field,
+    has_exited, is_exiting, own_pid, parent_field, session_field, start_ticks, stat_field,
 };
 
 #[derive(Debug, Error)]

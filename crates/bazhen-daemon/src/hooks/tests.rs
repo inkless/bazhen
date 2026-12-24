@@ -492,9 +492,11 @@ fn tells_an_acking_client_to_try_again_when_its_caller_was_read_late_or_changed(
     let said = f.agent.as_str();
     let late = ack_reply_of(f.ack(said, PeerRead::Late));
     let changed = ack_reply_of(f.ack(said, PeerRead::Retry("its process changed".to_owned())));
-    let body = json!({ "error": "unavailable", "message": crate::callers::LATE_REASON });
-    let asked = (503, Some("1".to_owned()), body.to_string());
-    assert_eq!([late, changed], [asked.clone(), asked]);
+    let asked = [crate::callers::LATE_REASON, crate::callers::RACED_REASON].map(|why| {
+        let body = json!({ "error": "unavailable", "message": why });
+        (503, Some("1".to_owned()), body.to_string())
+    });
+    assert_eq!([late, changed], asked);
 }
 
 #[test]

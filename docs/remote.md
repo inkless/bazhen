@@ -67,8 +67,9 @@ reach the daemon's loopback port too, and with `auto` the daemon can't tell them
 Once a browser is paired through the forward, a request through it is yours when it carries that
 browser's cookie and every process of yours on the daemon host that may hold its connection unseen
 reads as yours, not an agent's. A browser paired on the daemon host itself, or through a proxy that
-only says in a header that it forwarded the request, doesn't count. A request that finds those
-processes changing while it reads them is told to try again (`503`).
+only says in a header that it forwarded the request, doesn't count. When those
+processes change while the daemon reads them, as they do while a build runs, it reads them again for
+up to 2 seconds, and then tells the request to try again (`503`).
 
 ## Tailscale
 

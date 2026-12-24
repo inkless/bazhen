@@ -349,13 +349,31 @@ fn of_pinned(pid: Pid, accepted: u64, pinned: Option<u64>) -> Result<Peer, Refus
 ///
 /// # Errors
 ///
-/// `Changed` when it went, or another process took its pid, after the scan read it, which a request
-/// made again may read for sure; else as `Refused` says, a process on its line that can't be read
-/// included.
+/// `Changed` when it went, or is exiting, or another process took its pid, after the scan read it,
+/// which another reading may read for sure; else as `Refused` says, a process on its line that can't
+/// be read included.
 #[cfg(target_os = "linux")]
 pub fn candidate_of(candidate: tcp::Candidate) -> Result<Peer, Refused> {
+    candidate_by(candidate, stat_of)
+}
+
+/// `candidate_of`, each process's `stat` read by `stat`. An exiting process shows no arguments, for
+/// as long as it takes to give up its memory, so it is refused at once rather than read until its
+/// line holds still.
+#[cfg(target_os = "linux")]
+fn candidate_by(
+    candidate: tcp::Candidate,
+    stat: impl Fn(Pid) -> io::Result<Vec<u8>>,
+) -> Result<Peer, Refused> {
     let pid = candidate.pid;
     let moved = Cell::new(false);
+    let step = |at: Pid| {
+        let stat = stat(at)?;
+        if at == pid && start_time::is_exiting(&stat) {
+            return Err(io::Error::other(format!("process {at:?} is exiting")));
+        }
+        step_in(at, &stat)
+    };
     let pinned = |at: Pid| {
         let read = step(at);
         if at == pid && !matches!(&read, Ok(read) if read.started == candidate.started) {
@@ -481,13 +499,23 @@ fn walk(pid: Pid, step: impl Fn(Pid) -> io::Result<Step>) -> Result<Vec<Walked>,
 /// zombie has already handed its children on, so it is on no line.
 #[cfg(target_os = "linux")]
 fn step(pid: Pid) -> io::Result<Step> {
-    let stat = std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid()))?;
-    if start_time::has_exited(&stat) {
+    step_in(pid, &stat_of(pid)?)
+}
+
+#[cfg(target_os = "linux")]
+fn stat_of(pid: Pid) -> io::Result<Vec<u8>> {
+    std::fs::read(format!("/proc/{}/stat", pid.as_raw_pid()))
+}
+
+/// What `pid`'s `stat` says of its place on a line, with its name.
+#[cfg(target_os = "linux")]
+fn step_in(pid: Pid, stat: &[u8]) -> io::Result<Step> {
+    if start_time::has_exited(stat) {
         return Err(io::Error::other(format!("process {pid:?} has exited")));
     }
     let unread = |what: &str| io::Error::other(format!("process {pid:?} names no {what}"));
-    let parent = start_time::parent_field(&stat).ok_or_else(|| unread("parent"))?;
-    let started = start_time::start_ticks(&stat).ok_or_else(|| unread("start"))?;
+    let parent = start_time::parent_field(stat).ok_or_else(|| unread("parent"))?;
+    let started = start_time::start_ticks(stat).ok_or_else(|| unread("start"))?;
     Ok(Step {
         parent: Pid::from_raw(parent),
         started,

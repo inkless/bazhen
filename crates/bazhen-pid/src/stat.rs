@@ -44,6 +44,16 @@ pub fn has_exited(stat: &[u8]) -> bool {
     matches!(stat_field(stat, 3), Some(b"Z" | b"X"))
 }
 
+/// Whether a `/proc/<pid>/stat` line is of a process that is exiting: `PF_EXITING` in its flags,
+/// field 9, which the kernel sets before the process gives up its memory, and with it who may read
+/// it, and keeps once it is a zombie.
+pub fn is_exiting(stat: &[u8]) -> bool {
+    const PF_EXITING: u64 = 0x4;
+    stat_field(stat, 9)
+        .and_then(decimal)
+        .is_some_and(|flags| flags & PF_EXITING != 0)
+}
+
 /// Whether a `/proc/<pid>/stat` line is of a process whose every thread has exited. The state,
 /// field 3, is the first thread's: a group whose first thread has exited reads `Z` while its
 /// others run, so `Z` has ended only once `num_threads`, field 20, counts no other. A `Z` whose
@@ -114,6 +124,18 @@ mod tests {
         assert_eq!(start_ticks(b"4242 sh S 1"), None);
         assert!(!has_exited(b"4242 (sh)"));
         assert!(!has_exited(b"4242 sh Z 1"));
+    }
+
+    #[test]
+    fn reads_a_process_as_exiting_by_its_flags_whatever_its_state() {
+        let with_flags = |flags: &str| {
+            is_exiting(format!("4242 (a) 4) R 1 4242 4242 0 -1 {flags} 4 4 4 4").as_bytes())
+        };
+        assert_eq!(
+            ["4194564", "4", "4194560", "3", "0", "x"].map(with_flags),
+            [true, true, false, false, false, false]
+        );
+        assert!(!is_exiting(b"4242 (a) R 1 4242 4242 0 -1"));
     }
 
     /// A line in state `state` whose `num_threads`, field 20, reads `threads`.
