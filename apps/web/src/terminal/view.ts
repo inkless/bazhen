@@ -46,7 +46,7 @@ interface Shows {
 
 /**
  * A terminal's view, which outlives the widget that shows it for as long as it is recent. Hidden,
- * it gives up the lease, and drives again only once it is shown and typed in.
+ * it gives up the lease, and drives again only once it is shown and focused, clicked or typed in.
  */
 export interface TerminalView {
   state(): ViewState;

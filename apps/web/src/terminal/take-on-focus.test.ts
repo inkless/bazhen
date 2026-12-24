@@ -63,7 +63,7 @@ function terminal({ attached = true } = {}) {
       take: () => (is.taken += 1),
     },
   );
-  taking.attached(attached);
+  if (attached) taking.attached(true);
   const focus = () => {
     if (is.focused) return;
     is.focused = true;
@@ -85,6 +85,7 @@ function terminal({ attached = true } = {}) {
     },
     release: (button = 0) => mouse("mouseup", document.body, button),
     menu: () => mouse("contextmenu", screen),
+    compose: () => input.dispatchEvent(new CompositionEvent("compositionstart")),
     scrollbar,
     /** Output comes, which is drawn once `drawn` is called. */
     output: () => (waiting = []),
@@ -145,6 +146,53 @@ describe("focus coming to a terminal", () => {
       [0, 0],
       [1, 0],
     ]);
+  });
+
+  it("doesn't take one as it reattaches, for focus that came before the connection was lost", () => {
+    const waiting = terminal();
+    const due = terminal();
+    waiting.focus();
+    waiting.advance(FOCUS_SETTLES_MS - 1);
+    due.output();
+    due.focus();
+    due.advance(FOCUS_SETTLES_MS);
+    for (const view of [waiting, due]) {
+      view.taking.attached(false);
+      view.drawn();
+      view.advance(LATER_MS);
+      view.taking.attached(true);
+      view.advance(LATER_MS);
+    }
+    expect([waiting.is.taken, due.is.taken]).toEqual([0, 0]);
+  });
+
+  it("doesn't take one as it reattaches, for a click while the connection was lost", () => {
+    const view = terminal();
+    view.taking.attached(false);
+    view.press();
+    view.release();
+    view.advance(CLICK_SETTLES_MS - 1);
+    view.taking.attached(true);
+    view.advance(LATER_MS);
+    expect(view.is.taken).toBe(0);
+  });
+
+  it("takes one on a click after it reattached", () => {
+    const view = terminal();
+    view.taking.attached(false);
+    view.taking.attached(true);
+    view.press();
+    view.release();
+    view.advance(CLICK_SETTLES_MS);
+    expect(view.is.taken).toBe(1);
+  });
+
+  it("doesn't take one while text is composed in it, which takes it once committed", () => {
+    const view = terminal();
+    view.focus();
+    view.compose();
+    view.advance(LATER_MS);
+    expect(view.is.taken).toBe(0);
   });
 
   it("doesn't take one again as it reattaches", () => {

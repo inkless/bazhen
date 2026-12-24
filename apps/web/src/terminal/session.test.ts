@@ -192,17 +192,37 @@ const ON_A_PHONE = {
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
+/** What a view sent, by its type, or `input` for what goes to the program. */
+const frameName = (data: unknown) =>
+  typeof data === "string" ? String(Reflect.get(Object(JSON.parse(data)), "type")) : "input";
+
+/** Calls one of the fake daemon's levers, as `storyDrops`. */
+const story = (lever: string) => Reflect.apply(Reflect.get(globalThis, lever), undefined, []);
+
 /** The shell on a phone, open here too, attached, and drawn. */
 async function openHere() {
   vi.useFakeTimers();
   const { host, resize } = box(132, 43);
-  const session = open(fakeStreams(ON_A_PHONE), host);
+  const env = fakeStreams(ON_A_PHONE);
+  const frames: string[] = [];
+  const socket: StreamEnv["socket"] = (path, events) => {
+    const real = env.socket(path, events);
+    return {
+      send(data) {
+        frames.push(frameName(data));
+        real.send(data);
+      },
+      close: () => real.close(),
+    };
+  };
+  const session = open({ ...env, socket }, host);
   await pass(ROOM_HELD_MS * 2);
+  frames.length = 0;
   const close = () => {
     session.close();
     vi.useRealTimers();
   };
-  return { session, resize, close };
+  return { session, resize, frames, close };
 }
 
 it("takes a terminal over once focus has stayed in it, telling its program of focus once", async () => {
@@ -236,7 +256,7 @@ it("leaves a terminal to the view that took it back since a key here", async () 
   session.focus();
   session.press("tab");
   await pass(0);
-  Reflect.apply(Reflect.get(globalThis, "storyTaken"), undefined, []);
+  story("storyTaken");
   await pass(FOCUS_SETTLES_MS * 4);
   const all = [...sent()];
   close();
@@ -254,13 +274,75 @@ it("doesn't take over a terminal that left the page before focus had stayed", as
 });
 
 it("says the room it has now as it takes a terminal over, not once that has held", async () => {
-  const { session, resize, close } = await openHere();
+  const { session, resize, frames, close } = await openHere();
   session.focus();
   await pass(FOCUS_SETTLES_MS - 10);
   resize(132, 25);
   const before = lastAsked();
   await pass(20);
-  const taken = [lastAsked(), sent().includes("<engage>")];
+  const taken = [lastAsked(), [...frames]];
   close();
-  expect([before, taken]).toEqual(["132x43", ["132x25", true]]);
+  expect([before, taken]).toEqual(["132x43", ["132x25", ["resize", "engage", "input"]]]);
+});
+
+it("says the room it has now before a key that takes a terminal over", async () => {
+  const { session, resize, frames, close } = await openHere();
+  resize(132, 25);
+  session.focus();
+  session.press("tab");
+  const typed = [lastAsked(), [...frames]];
+  close();
+  expect(typed).toEqual(["132x25", ["resize", "engage", "input", "input"]]);
+});
+
+it("leaves a terminal alone as its stream comes back, though focus came just before it was lost", async () => {
+  const { session, frames, close } = await openHere();
+  session.focus();
+  await pass(FOCUS_SETTLES_MS / 2);
+  story("storyDrops");
+  await pass(FOCUS_SETTLES_MS * 10);
+  const back = [...frames];
+  close();
+  expect([back.includes("hello"), back.includes("engage")]).toEqual([true, false]);
+});
+
+it("takes over a terminal as it attaches, though a key was pressed before it could be sent", async () => {
+  vi.useFakeTimers();
+  const { host } = box(132, 43);
+  const session = open(fakeStreams(ON_A_PHONE), host);
+  session.focus();
+  session.press("tab");
+  await pass(FOCUS_SETTLES_MS * 2);
+  const all = [...sent()];
+  session.close();
+  vi.useRealTimers();
+  expect(all).toEqual(["<engage>", "\x1b[I"]);
+});
+
+it("comes back at the size it had, though a key was typed in the smaller room it had while away", async () => {
+  const { session, resize, close } = await openHere();
+  session.focus();
+  const before = asked();
+  story("storyDrops");
+  resize(132, 38);
+  session.press("tab");
+  resize(132, 43);
+  await pass(FOCUS_SETTLES_MS * 10);
+  const rooms = [Reflect.get(globalThis, "storyRooms")].flat().slice(before);
+  close();
+  expect(rooms.map(({ room }) => room)).toEqual(["132x43"]);
+});
+
+it("keeps a new size until it has held, whatever is typed, where this view drives", async () => {
+  const { session, resize, close } = await openHere();
+  session.focus();
+  session.press("tab");
+  await pass(ROOM_HELD_MS);
+  resize(100, 30);
+  session.press("tab");
+  const typed = lastAsked();
+  await pass(ROOM_HELD_MS);
+  const held = lastAsked();
+  close();
+  expect([typed, held]).toEqual(["132x43", "100x30"]);
 });

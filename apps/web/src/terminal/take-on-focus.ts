@@ -20,7 +20,11 @@ interface Taken {
 }
 
 export interface Taking {
-  /** Whether the view is attached: a take that comes due before then waits for it. */
+  /**
+   * The view attached, or lost its connection. A take that comes due before the view first attaches
+   * waits for that. One from before a loss, or during it, never comes: another view may have taken
+   * the terminal since.
+   */
   attached(now: boolean): void;
   /** Gives up a take still to come: a key took it already, or the terminal left the page. */
   drop(): void;
@@ -38,7 +42,7 @@ export function takeOnFocus(
   env: Pick<StreamEnv, "setTimeout" | "clearTimeout" | "visible" | "onVisibility">,
   { holdsFocus, hasSelection, inTurn, take }: Taken,
 ): Taking {
-  let isAttached = false;
+  let link: "opening" | "attached" | "lost" = "opening";
   /** The button that is down since a press in the terminal. */
   let pressed: number | null = null;
   /** Whether the press is a click that takes, if it selects nothing. */
@@ -53,12 +57,13 @@ export function takeOnFocus(
   };
   const takeIfDue = () =>
     inTurn(() => {
-      if (!isDue || !isAttached) return;
+      if (!isDue || link !== "attached") return;
       isDue = false;
       if (env.visible() && holdsFocus() && !hasSelection()) take();
     });
   const settle = (ms: number) => {
     drop();
+    if (link === "lost") return;
     settling = env.setTimeout(() => {
       settling = null;
       isDue = true;
@@ -88,6 +93,8 @@ export function takeOnFocus(
   const how = { capture: true, signal: listening.signal };
   input.addEventListener("focus", focused, how);
   input.addEventListener("blur", left, how);
+  // What is composed is typed, and takes it, once it is committed.
+  input.addEventListener("compositionstart", drop, how);
   host.addEventListener("mousedown", down, how);
   // Its release may never come.
   host.addEventListener("contextmenu", left, how);
@@ -96,8 +103,9 @@ export function takeOnFocus(
 
   return {
     attached(now) {
-      isAttached = now;
-      takeIfDue();
+      link = now ? "attached" : "lost";
+      if (now) takeIfDue();
+      else drop();
     },
     drop,
     detach() {

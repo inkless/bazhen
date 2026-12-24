@@ -126,8 +126,9 @@ swap_max = "0" # each holder terminal's swap: bytes, "0" for none, or "infinity"
 ```
 
 `bazhen terminals attach` uses the local terminal grid. The first view to open a terminal sizes it;
-after that it takes the size of the view last typed in, and opening or closing one leaves it. When another view drives at a different
-size, lines in a passive CLI view can wrap and scroll differently. Web views use the holder's grid.
+after that it takes the size of the view last typed in or, in the web app, last focused or clicked,
+and closing one leaves it. When another view drives at a different size, lines in a passive CLI view
+can wrap and scroll differently. Web views use the holder's grid.
 
 A program that takes the mouse, as Claude Code's and Codex's full screens do, gets a drag in the web
 app too. To select its text in the page instead, hold Shift as you drag, or Option on a Mac, where a

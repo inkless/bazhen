@@ -165,6 +165,7 @@ export function openSession(
   /** Until the daemon says what size the terminal is, the grid is the size of the view's room. */
   let mirrored = false;
   let grid: GridSize | null = null;
+  let attached = false;
   let driving = false;
   /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
   const setApart = () => {
@@ -198,6 +199,9 @@ export function openSession(
   );
   /** Asks to drive, if this view doesn't. */
   const takeOver = () => {
+    // Told first, so that the terminal is resized once.
+    const size = attached && !driving ? measure() : null;
+    if (size !== null) stream?.resize(size);
     // Focus that came while the view didn't drive went unreported, so the program is told of it now.
     if (stream?.take() === true && term.modes.sendFocusMode && holdsFocus()) {
       presence.report(FOCUS_IN);
@@ -207,18 +211,13 @@ export function openSession(
     holdsFocus: () => document.hasFocus() && holdsFocus(),
     hasSelection: () => term.hasSelection(),
     inTurn,
-    take() {
-      if (driving) return;
-      // Told first, so that the terminal is resized once.
-      const size = measure();
-      if (size !== null) stream?.resize(size);
-      takeOver();
-    },
+    take: takeOver,
   });
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
-      room.attached(status.kind === "attached");
-      taking.attached(status.kind === "attached");
+      attached = status.kind === "attached";
+      room.attached(attached);
+      if (status.kind !== "connecting") taking.attached(attached);
       if (status.kind === "attached") {
         driving = status.driving;
         watch();
