@@ -400,16 +400,41 @@ ask = ["me for 2h", "no"]
 - `ask = ["me"]` asks you until you answer: with Claude Code for 22 hours in the inbox, and after that
   in the terminal.
 
+An agent's question goes to whoever gave it the task, and after 15 minutes to you too. A list can
+name others to ask before you:
+
+```toml
+[questions]
+ask = ["lead for 15m", "codex-lead for 1h", "me"]
+
+[questions.review]
+ask = ["lead for 1h", "me"]
+```
+
+- `lead` is whoever gave the task; any other word is an agent's name. Each is asked in turn, alone,
+  for its time. One that is gone, or that the asker started or ever gave work, is passed over.
+- You are always asked last, whether or not the list ends in `"me"`. `"no"` can't be listed: a
+  question isn't a yes or no, so dismiss one you won't answer.
+- An agent listed with no time, as `"lead"`, is asked for as long as it runs. One that hangs, is out
+  of quota, or was started again with a fresh conversation keeps the question waiting, so give a time
+  where that matters.
+- `[questions.review]` is for questions named `review` (`--name review`) and replaces the general list
+  for them. The agent that asks picks the name, so treat it as a hint, not a check.
+- When you gave the task yourself, `lead` is you: you are asked at once, and nobody listed after it
+  gets the question, also while you are away. The same goes for an agent that has no task, or no
+  longer has one because its lead closed.
+- A name means whichever agent has it when its turn comes.
+
 **It changes nothing until you confirm it.** Agents can write this file too, so open Settings in a
 paired browser and press **Read and confirm** under Who is asked. The sheet says in words what the
 list means. Bazhen notices a new or changed file within half a minute, without a restart.
 
-- What you confirmed holds for the requests that come after it, also once the file is edited, wrong
-  or deleted. **Use the default**, in Settings, goes back to the 30 minutes. A request that is open already
-  keeps the time it came with.
+- What you confirmed holds for the requests and questions that come after it, also once the file is
+  edited, wrong or deleted. **Use the default**, in Settings, goes back to what holds with no file.
+  A request or a question that is open already keeps the list it came under.
 - A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
-  `"me"` and `"no"` are all it can list so far, for permission requests alone, and a project can't
-  have a list of its own.
+  A permission request can be asked of nobody but you so far, and a project can't have a list of its
+  own.
 - If you confirmed a `notify` program, it runs at once when no Bazhen page is in sight. While one is,
   it waits for up to 5 minutes, so with a shorter time than that it may not run at all.
 
@@ -669,12 +694,13 @@ a task mails it the brief and the commands to answer with:
 
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
-twice. No new agent can be named `me`, `no` or `approver`, whatever the case, as they mean something
-else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its session's
+twice. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the case, as they mean
+something else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its session's
 name, which keeps the old one after a rename until the agent next starts. Mail stays with the
 agent's id, which a rename doesn't change.
 
-An agent's question goes to whoever gave it the task. When that is another agent, it gets the
+An agent's question goes to whoever gave it the task, unless your
+[lists](#who-is-asked) say otherwise. When that is another agent, it gets the
 question as mail and has 15 minutes to answer; then, or as soon as that agent closes, the question
 shows in your inbox too, and the first answer counts. It goes to you at once when you gave the task,
 when the agent is on several tasks and names none, or when the one to ask is the agent itself, one

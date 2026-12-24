@@ -11,18 +11,23 @@ use super::escalate::{escalate_as, escalations, raised_id, turned};
 use super::reopen::reopen_as;
 use super::routes::{router, send};
 use super::*;
-use crate::questions::{LEAD_TIME, spend, start};
+use crate::questions::{LEAD_TIME, pass_time, start};
 use crate::testing::system;
 
 /// `f.peer` leading a task the human gave it, and `f.to` on a subtask of it: the
 /// subtask, the lead's assignment on the task, and the task.
-fn led(f: &Fixture) -> (String, String, String) {
+pub(super) fn led(f: &Fixture) -> (String, String, String) {
     led_by(f, &f.peer, &f.to, "led")
 }
 
 /// `lead` leading a task the human gave it, with `worker` on a subtask it made, keyed by `key`:
 /// as a lead too, so that it may be on several tasks and make some of its own.
-fn led_by(f: &Fixture, lead: &AgentId, worker: &AgentId, key: &str) -> (String, String, String) {
+pub(super) fn led_by(
+    f: &Fixture,
+    lead: &AgentId,
+    worker: &AgentId,
+    key: &str,
+) -> (String, String, String) {
     let task = made(f, &format!("{key}-task"), "b");
     let own = assign_as(
         f,
@@ -59,7 +64,7 @@ fn given_by(f: &Fixture, by: &AgentId, to: &AgentId, key: &str) -> String {
 }
 
 /// Asks, as `caller`, that question `id` be answered `words`, under a key of its own.
-fn answer_as(f: &Fixture, by: Option<&AgentId>, id: &str, words: &str) -> (u16, Value) {
+pub(super) fn answer_as(f: &Fixture, by: Option<&AgentId>, id: &str, words: &str) -> (u16, Value) {
     let body = json!({ "idempotencyKey": format!("answer-{id}-{words}"), "body": words });
     f.answer(crate::task_verbs::escalate::answered(
         State(f.core.clone()),
@@ -70,7 +75,7 @@ fn answer_as(f: &Fixture, by: Option<&AgentId>, id: &str, words: &str) -> (u16, 
 }
 
 /// Asks, as `by`, that question `id` be passed to `to`, by name or id, or to the human, under `key`.
-fn pass_as(
+pub(super) fn pass_as(
     f: &Fixture,
     by: Option<&AgentId>,
     id: &str,
@@ -98,21 +103,18 @@ fn asked_the_lead(f: &Fixture) -> (String, String) {
 }
 
 /// The agent the question was asked of first, as the answer to its asker says.
-fn asked_of(answer: &(u16, Value)) -> Option<&str> {
+pub(super) fn asked_of(answer: &(u16, Value)) -> Option<&str> {
     assert_eq!(answer.0, 200, "{}", answer.1);
     answer.1.get("askedAgentId").and_then(Value::as_str)
 }
 
 /// Takes `spent` off the time of the agents asked, as the layer does while the daemon runs.
-fn after(f: &Fixture, spent: Duration) {
-    f.runtime
-        .block_on(system(f).write(move |tx| spend(tx, spent)))
-        .unwrap()
-        .unwrap();
+pub(super) fn after(f: &Fixture, spent: Duration) {
+    f.runtime.block_on(pass_time(&system(f), spent)).unwrap();
 }
 
 /// Runs what the layer does as `agent` closes, once it is recorded closed.
-fn close(f: &Fixture, agent: &AgentId) {
+pub(super) fn close(f: &Fixture, agent: &AgentId) {
     f.set_state(agent, "closed");
     let agent = agent.clone();
     let hook = crate::layer().on_close.unwrap();
@@ -127,7 +129,7 @@ fn close(f: &Fixture, agent: &AgentId) {
 }
 
 /// Records that `by` launched `agent`.
-fn launched_by(f: &Fixture, agent: &AgentId, by: &AgentId) {
+pub(super) fn launched_by(f: &Fixture, agent: &AgentId, by: &AgentId) {
     let (agent, by) = (agent.to_string(), by.to_string());
     sql(f, move |db| {
         db.execute(

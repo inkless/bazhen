@@ -58,8 +58,8 @@ fn at_start(
     task_lift::at_start(tx)
 }
 
-/// What the layer does as an agent closes: ends what it held, then asks the human what waited for
-/// it to answer.
+/// What the layer does as an agent closes: ends what it held, then asks whoever is next what waited
+/// for it to answer.
 fn on_close(
     tx: &bazhen_daemon::layer::LayerTx<'_>,
     agent: &bazhen_daemon::layer::AgentId,
@@ -84,6 +84,7 @@ pub const fn layer() -> Layer {
         on_attention: Some(attention::on_attention),
         at_start: Some(at_start),
         start: questions::start,
+        asked: Some(questions::LISTS),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(roles::told),

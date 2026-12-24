@@ -1,5 +1,5 @@
-//! `POST /v1/escalations`: an agent's question or problem, asked of whoever gave it its task or put
-//! in the human's inbox; `POST /v1/escalations/:id/answer`, an agent's answer to one; and
+//! `POST /v1/escalations`: an agent's question or problem, asked of the agents the human's list
+//! names, as whoever gave it its task, or put in the human's inbox; `POST /v1/escalations/:id/answer`, an agent's answer to one; and
 //! `POST /v1/escalations/:id/pass`, which passes one on.
 
 use axum::Extension;
@@ -37,8 +37,8 @@ struct KeptEscalate<'a> {
     name: Option<&'a str>,
 }
 
-/// `POST /v1/escalations`: asks an agent's question of whoever gave it its task, about one of its
-/// own tasks when it names one, and otherwise puts it in the human's inbox. Only an agent
+/// `POST /v1/escalations`: asks an agent's question of the first the human's list names, about one of
+/// its own tasks when it names one, and otherwise puts it in the human's inbox. Only an agent
 /// escalates; the human has nobody to escalate to. Asked of the human it sends no mail, so it
 /// answers on a daemon that runs no agents.
 pub(crate) async fn escalate(
@@ -114,9 +114,10 @@ impl Escalating<'_> {
             }
             about = Some(task);
         }
-        let first = questions::first(tx, caller, about.as_ref())?;
-        if let First::Lead(_, task) = &first {
-            about = Some(task.clone());
+        let turns = tx.turns(&questions::LISTS, self.name)?;
+        let first = questions::first(tx, caller, about.as_ref(), &turns)?;
+        if let First::Agent(_, task) = &first {
+            about.clone_from(task);
         }
         let on = about.as_ref().map(TaskId::as_str);
         let open: Vec<_> = tx
@@ -182,7 +183,7 @@ impl Escalating<'_> {
                 name: self.name,
                 text: &text,
             },
-            &first,
+            first,
         )
     }
 }

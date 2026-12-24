@@ -742,7 +742,7 @@ fn escalate_sends_the_question_s_name_and_says_who_was_asked_and_why_the_human_w
     assert_eq!(
         said,
         [
-            format!("asked {OTHER} as {attn}; the human is asked too unless it answers in time\n"),
+            format!("asked {OTHER} as {attn}; the human is asked last, unless an agent answers\n"),
             format!("escalated as {attn}; asked the human, as you have 3 tasks\n"),
         ]
     );

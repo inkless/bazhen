@@ -496,7 +496,7 @@ impl Verb<'_> {
         let id = r.attention_id;
         Ok(match (r.asked_agent_id, r.why) {
             (Some(agent), _) => {
-                format!("asked {agent} as {id}; the human is asked too unless it answers in time")
+                format!("asked {agent} as {id}; the human is asked last, unless an agent answers")
             }
             (None, Some(why)) => {
                 format!("escalated as {id}; asked the human, as {}", printable(&why))
