@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agent_events::AgentRenamed;
 use bazhen_protocol::agents::{
     AgentCommandResponse, ExternalRef, ExternalRefKind, HarnessId, LauncherStarted, PermissionMode,
@@ -52,6 +53,14 @@ pub struct AgentLaunch {
     pub transcript: Option<String>,
     /// The theme its terminal was last drawn for, once it has a terminal that was.
     pub theme: Option<TuiTheme>,
+}
+
+impl AgentLaunch {
+    /// The server every start of it goes over, for a harness that runs one.
+    #[must_use]
+    pub fn server(&self) -> ServerId {
+        ServerId::of(self.harness, self.launcher.clone())
+    }
 }
 
 /// A stored word, such as a state or an id, read as the protocol's type for it.
@@ -116,23 +125,25 @@ impl Reads<'_> {
         rows.query_map((), |row| row.get(0))?.collect()
     }
 
-    /// The agents of `harness` its server serves, by id: each starting or running on a session of
-    /// its, whose server picks the session up on every new connection.
+    /// The agents `server` serves, by id: each starting or running on a session of its, which it
+    /// picks up on every new connection. One started through a launcher is on that one's server,
+    /// never on the harness's own.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
-    pub fn served_agents(self, harness: HarnessId) -> rusqlite::Result<Vec<String>> {
+    pub fn served_agents(self, server: &ServerId) -> rusqlite::Result<Vec<String>> {
+        let launcher = server.launcher.as_ref().map(LauncherName::as_str);
         let mut rows = self.0.prepare(
-            "SELECT id FROM agent_sessions WHERE harness = ? AND state IN ('starting', 'running')
-               AND external_ref IS NOT NULL ORDER BY id",
+            "SELECT id FROM agent_sessions WHERE harness = ? AND launcher IS ?
+               AND state IN ('starting', 'running') AND external_ref IS NOT NULL ORDER BY id",
         )?;
-        rows.query_map([harness.as_str()], |row| row.get(0))?
+        rows.query_map((server.harness.as_str(), launcher), |row| row.get(0))?
             .collect()
     }
 
-    /// The one agent of `harness` its server serves on the session `session` names, by id, none
-    /// where two are, so nothing meant for one reaches the other.
+    /// The one agent of `harness` on the session `session` names, by id, whichever of the harness's
+    /// servers it is on; none where two are, so nothing meant for one reaches the other.
     ///
     /// # Errors
     ///
@@ -142,9 +153,10 @@ impl Reads<'_> {
         Ok(<[String; 1]>::try_from(ids).ok().map(|[id]| id))
     }
 
-    /// Every agent of `harness` its server serves on the session `session` names, by id: none,
-    /// one, or more than one, which [`Self::served_on`] can't tell apart. A session is one of the
-    /// kind the harness binds by: an agent of `harness` whose ref is of another kind serves none.
+    /// Every agent of `harness` on the session `session` names, by id, whichever of the harness's
+    /// servers each is on: none, one, or more than one, which [`Self::served_on`] can't tell apart.
+    /// A session is one of the kind the harness binds by: an agent of `harness` whose ref is of
+    /// another kind is on none.
     ///
     /// The caller guard in the daemon's `callers.rs` takes who a Codex tool call is from this, so
     /// a change to which rows it admits is a change to that guard.
@@ -163,6 +175,19 @@ impl Reads<'_> {
             |row| row.get(0),
         )?
         .collect()
+    }
+
+    /// The agents of [`Self::served_by`] on `server`. Two servers know one session where a
+    /// launcher's command leaves the harness its own home, and each tells the daemon of it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn served_there(self, server: &ServerId, session: &str) -> rusqlite::Result<Vec<String>> {
+        let there = self.served_agents(server)?;
+        let mut ids = self.served_by(server.harness, session)?;
+        ids.retain(|id| there.contains(id));
+        Ok(ids)
     }
 
     /// The agents that hold the harness session `session` names, by id: each bound to it that
@@ -785,9 +810,10 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use crate::testing::TempDir;
+    use bazhen_core::server::ServerId;
     use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
     use bazhen_protocol::ids::{AgentId, TerminalId};
-    use bazhen_protocol::names::ModelName;
+    use bazhen_protocol::names::{LauncherName, ModelName};
     use bazhen_protocol::shells::TerminalState;
 
     use crate::{AgentTerminal, LiveTerminal, Store};
@@ -1260,7 +1286,9 @@ mod tests {
         }
         let reads = store.reads();
         assert_eq!(
-            reads.served_agents(HarnessId::Codex).unwrap(),
+            reads
+                .served_agents(&ServerId::own(HarnessId::Codex))
+                .unwrap(),
             ["agent_01", "agent_02", "agent_06", "agent_07"]
         );
         assert_eq!(
@@ -1285,6 +1313,54 @@ mod tests {
                 vec!["agent_06".to_owned(), "agent_07".to_owned()],
                 Vec::new()
             ]
+        );
+    }
+
+    #[test]
+    fn serves_an_agent_started_through_a_launcher_on_that_ones_server_and_no_other() {
+        let dir = TempDir::new("served-launcher");
+        let store = store(&dir);
+        for (id, launcher) in [
+            ("agent_01", None),
+            ("agent_02", Some("gateway")),
+            ("agent_03", Some("other")),
+        ] {
+            let agent = Agent {
+                id,
+                harness: "codex",
+                external_ref: Some(r#"{"kind":"codex-thread","id":"t-1"}"#),
+                ..AGENT
+            };
+            seed(&store, &agent);
+            store
+                .db
+                .execute(
+                    "UPDATE agent_sessions SET launcher = ? WHERE id = ?",
+                    (launcher, id),
+                )
+                .unwrap();
+        }
+        let served = |launcher: Option<&str>| {
+            let launcher = launcher.and_then(LauncherName::parse);
+            let server = ServerId::of(HarnessId::Codex, launcher);
+            store.reads().served_agents(&server).unwrap()
+        };
+        assert_eq!(
+            [
+                served(None),
+                served(Some("gateway")),
+                served(Some("other")),
+                served(Some("gone")),
+            ],
+            [vec!["agent_01"], vec!["agent_02"], vec!["agent_03"], vec![]]
+        );
+        let there = |launcher, session| {
+            let through = ServerId::of(HarnessId::Codex, LauncherName::parse(launcher));
+            store.reads().served_there(&through, session).unwrap()
+        };
+        assert_eq!(
+            [there("gateway", "t-1"), there("gateway", "t-2")],
+            [vec!["agent_02"], vec![]]
         );
     }
 

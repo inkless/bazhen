@@ -13,9 +13,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bazhen_harness::{
     AgentRef, BoxFuture, ChannelPort, Delivery, Harness, Harnesses, Outgoing, Output, PushPort,
-    Pushed, RunError, RunPort, SessionRef,
+    Pushed, RunError, RunPort, ServerId, SessionRef,
 };
-use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, MessageId};
@@ -24,7 +23,9 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{MailAccepted, MailUndeliverable, UndeliverableReason};
 use bazhen_protocol::text::quote_note;
-use bazhen_store::{AppendError, MailChange, NewMail, OnceError, Store, Writer as StoreWriter};
+use bazhen_store::{
+    AgentBinding, AppendError, MailChange, NewMail, OnceError, Store, Writer as StoreWriter,
+};
 use serde::Serialize;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -609,7 +610,7 @@ pub(crate) fn queue_written(
         .reads()
         .agent_binding(agent.as_str())?
         .ok_or_else(takes_none)?;
-    let harness = harness_of(harnesses, &binding.harness).ok_or_else(takes_none)?;
+    let harness = harness_of(harnesses, &binding).ok_or_else(takes_none)?;
     let delivery = harness.capabilities().delivery;
     if delivery == Delivery::None {
         return Err(takes_none());
@@ -641,8 +642,12 @@ pub(crate) fn queue_written(
     })
 }
 
-pub(crate) fn harness_of<'a>(harnesses: &'a Harnesses, harness: &str) -> Option<&'a dyn Harness> {
-    harnesses.get(HarnessId::parse(harness)?)
+/// The harness that talks to the server the agent of `binding` is on.
+pub(crate) fn harness_of<'a>(
+    harnesses: &'a Harnesses,
+    binding: &AgentBinding,
+) -> Option<&'a dyn Harness> {
+    harnesses.at(&binding.server()?)
 }
 
 /// The wording of a daemon no layer gives one: the sender's words alone, each line quoted, so none
@@ -816,7 +821,7 @@ async fn queued(
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
     let pushes = binding
-        .and_then(|b| harness_of(agents.harnesses(), &b.harness))
+        .and_then(|b| harness_of(agents.harnesses(), &b))
         .is_some_and(|h| h.capabilities().delivery == Delivery::Push);
     if !pushes {
         return Ok(Vec::new());
@@ -837,11 +842,12 @@ enum Push {
 }
 
 /// What a push reads before each attempt: the message's body while it is still queued for
-/// `agent`, and the agent's harness and session, unless its mail is held: it is in a state of
+/// `agent`, and the agent's server and session, unless its mail is held: it is in a state of
 /// [`HELD`], or its TUI is moving between sessions.
 struct Pushable {
     body: String,
-    harness: String,
+    /// None for a harness this build doesn't know.
+    server: Option<ServerId>,
     session: Option<SessionRef>,
 }
 
@@ -872,13 +878,19 @@ async fn push(
             Standing::Held => return Ok(Push::NotNow),
             Standing::Pushable(now) => now,
         };
-        let Some(harness) = harness_of(agents.harnesses(), &now.harness) else {
+        let Some((server, harness)) = now
+            .server
+            .as_ref()
+            .and_then(|server| Some((server, agents.harnesses().at(server)?)))
+        else {
             return Ok(Push::Went);
         };
         // A harness that serves none, or whose channels aren't served yet, or with no connection
         // up, is handed no channel.
-        let connection = HarnessId::parse(&now.harness)
-            .and_then(|id| agents.channel(id).ok().flatten())
+        let connection = agents
+            .channel(server)
+            .ok()
+            .flatten()
             .and_then(Channel::connection);
         let port = Port { run, connection };
         let pushed = harness
@@ -972,7 +984,7 @@ fn pushable_in(
     }
     Ok(Standing::Pushable(Pushable {
         body: queued.body,
-        harness: binding.harness,
+        server: binding.server(),
         session: binding.session.map(|s| SessionRef {
             kind: s.kind,
             id: s.id,

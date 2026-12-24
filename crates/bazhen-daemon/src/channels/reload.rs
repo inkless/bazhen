@@ -7,8 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{Reloaded, SessionKey};
-use bazhen_protocol::agents::HarnessId;
+use bazhen_harness::{Reloaded, ServerId, SessionKey};
 use bazhen_protocol::ids::AgentId;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -42,27 +41,27 @@ struct Entry {
     again: bool,
 }
 
-/// One harness's reload clocks, each on `tracker` until `stop`.
+/// One server's reload clocks, each on `tracker` until `stop`.
 #[derive(Debug)]
 pub(super) struct Clocks {
-    harness: HarnessId,
+    server: ServerId,
     running: StdMutex<Running>,
     tracker: TaskTracker,
     stop: CancellationToken,
 }
 
 impl Clocks {
-    pub(super) fn new(harness: HarnessId, tracker: TaskTracker, stop: CancellationToken) -> Self {
+    pub(super) fn new(server: ServerId, tracker: TaskTracker, stop: CancellationToken) -> Self {
         Self {
-            harness,
+            server,
             running: StdMutex::default(),
             tracker,
             stop,
         }
     }
 
-    pub(super) fn harness(&self) -> HarnessId {
-        self.harness
+    pub(super) fn server(&self) -> &ServerId {
+        &self.server
     }
 
     fn running(&self) -> MutexGuard<'_, Running> {
@@ -111,11 +110,11 @@ impl Clocks {
     /// `agent`'s session, `session`, was compacted, as `on` told: it is given its instructions
     /// again there, and then what it is to be reminded of.
     pub(super) fn instruct(&self, shared: &Shared, agent: AgentId, session: SessionKey, on: Rpc) {
-        let (shared, harness) = (shared.clone(), self.harness);
+        let (shared, server) = (shared.clone(), self.server.clone());
         self.tracker.spawn(async move {
-            super::instruct::give(&shared, harness, &agent, &session.0, &on).await;
+            super::instruct::give(&shared, &server, &agent, &session.0, &on).await;
             let over = Over::Server {
-                harness,
+                server: &server,
                 session: &session.0,
                 on: &on,
             };
@@ -135,10 +134,10 @@ impl Clocks {
         if due == Due::Nothing {
             return;
         }
-        let (shared, harness) = (shared.clone(), self.harness);
+        let (shared, server) = (shared.clone(), self.server.clone());
         self.tracker.spawn(async move {
             let over = Over::Server {
-                harness,
+                server: &server,
                 session: &session.0,
                 on: &on,
             };
@@ -223,12 +222,12 @@ impl Clock {
     /// it, or the connection it was unloaded on is no longer up. What a load holds is told after
     /// what the server sent before it.
     async fn reload(&self) -> Result<bool, String> {
-        let harness = self.clocks.harness;
+        let server = &self.clocks.server;
         let Some(channel) = self
             .shared
             .agents
             .as_ref()
-            .and_then(|agents| agents.channel(harness).ok().flatten())
+            .and_then(|agents| agents.channel(server).ok().flatten())
         else {
             return Ok(false);
         };
@@ -240,7 +239,7 @@ impl Clock {
                 return Ok(false);
             }
             // Read under the lock, so a move off the session can't come between.
-            if served_on(&self.shared, harness, &self.session)
+            if served_on(&self.shared, server, &self.session)
                 .await?
                 .as_ref()
                 != Some(&self.agent)

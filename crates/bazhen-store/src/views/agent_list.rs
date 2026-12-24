@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{AgentState, HarnessId, START_OVERDUE_AFTER_MS};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::shells::TerminalState;
@@ -36,7 +37,8 @@ const AGENTS: &str = "SELECT a.id, coalesce(a.name, ''), a.environment_id, a.har
        CASE WHEN a.state = 'starting' THEN (SELECT ts FROM events WHERE id = (
           SELECT max(id) FROM events WHERE entity_type = 'agent' AND entity_id = a.id
             AND type IN ('agent.launched', 'agent.respawn_requested',
-                         'agent.relaunch_requested'))) END
+                         'agent.relaunch_requested'))) END,
+       a.launcher
      FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
      LEFT JOIN activity_latest s ON s.agent_session_id = a.id
      LEFT JOIN agent_notes n ON n.event_id = (
@@ -193,6 +195,7 @@ impl Reads<'_> {
                     state_changed_at: row.get(12)?,
                     needs_you: row.get(13)?,
                     start_requested_at: row.get(14)?,
+                    launcher: row.get(15)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -235,6 +238,7 @@ struct Columns {
     state_changed_at: String,
     needs_you: bool,
     start_requested_at: Option<String>,
+    launcher: Option<String>,
 }
 
 impl Columns {
@@ -246,9 +250,10 @@ impl Columns {
         let state: AgentState = word(self.state)?;
         let terminal_state: Option<TerminalState> = self.terminal_state.map(word).transpose()?;
         let harness: HarnessId = word(self.harness)?;
+        let server = ServerId::named(harness, self.launcher.as_deref());
         let start_phase = agents
             .filter(|_| start_unsettled(state, terminal_state))
-            .and_then(|agents| agents.starting(harness))
+            .and_then(|agents| agents.starting(server.as_ref()?))
             .map(|starting| starting.phase);
         let start_overdue_at = self
             .start_requested_at

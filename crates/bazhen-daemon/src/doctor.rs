@@ -12,7 +12,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort};
+use bazhen_harness::{BoxFuture, ChannelPort, Harness, Output, RunError, RunPort, ServerId};
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{
     AgentShell, AgentsSettings, CapturedEnv, Codex, ConfigFile, DoctorResponse, EnvRefreshRequest,
@@ -442,7 +442,10 @@ async fn tool_calls(
 ) -> Nullable<ToolCalls> {
     let bound = match shared
         .store
-        .run(|store| store.reads().served_agents(HarnessId::Codex))
+        .run(|store| {
+            let own = ServerId::own(HarnessId::Codex);
+            store.reads().served_agents(&own)
+        })
         .await
     {
         Ok(read) => read.map_err(|err| err.to_string()),
@@ -472,7 +475,7 @@ async fn codex(shared: &Shared, agent: bool) -> Option<Codex> {
     };
     let harness = agents.harnesses().get(HarnessId::Codex)?;
     let channel = agents
-        .channel(HarnessId::Codex)
+        .channel(&ServerId::own(HarnessId::Codex))
         .ok()
         .flatten()
         .map(|channel| channel as &dyn ChannelPort);

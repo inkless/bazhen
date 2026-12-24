@@ -1,6 +1,7 @@
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
-use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord};
+use bazhen_protocol::names::{LABELS_MAX_BYTES, LabelWord, LauncherName};
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_protocol::views::{
     AgentListArgs, AgentListRow, AgentListView, ShellCount, ViewBody, ViewOp, diff,
@@ -18,8 +19,8 @@ fn at(second: u32) -> String {
     format!("2026-12-01T00:{:02}:{:02}.000Z", second / 60, second % 60)
 }
 
-/// A daemon whose starts on this harness install first.
-struct Installing(HarnessId);
+/// A daemon whose starts on this server install first.
+struct Installing(ServerId);
 
 impl AgentView for Installing {
     fn resumes(&self, _: &Evidence<'_>) -> bool {
@@ -34,8 +35,8 @@ impl AgentView for Installing {
         false
     }
 
-    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
-        (harness == self.0).then(|| StartDetail {
+    fn starting(&self, server: &ServerId) -> Option<StartDetail> {
+        (*server == self.0).then(|| StartDetail {
             phase: StartPhase::Installing,
             doing: "unpacking it".to_owned(),
         })
@@ -678,7 +679,7 @@ fn keeps_a_body_of_the_most_agents_with_every_field_at_its_longest_under_half_wh
                 ended: 200,
                 live: 200,
             },
-            Some(&Installing(HarnessId::ClaudeCode)),
+            Some(&Installing(ServerId::own(HarnessId::ClaudeCode))),
         )
         .unwrap();
     let bytes = serde_json::to_vec(&view).unwrap().len();
@@ -778,20 +779,22 @@ fn moves_an_agent_across_the_cut_by_putting_one_dropping_the_stalest_and_countin
 }
 
 #[test]
-fn says_what_a_start_not_yet_answered_is_doing_only_on_the_harness_that_does_it() {
+fn says_what_a_start_not_yet_answered_is_doing_only_on_the_server_that_does_it() {
     let f = Fixture::new("agents-start-phase");
-    for (n, harness, state, terminal) in [
-        (1, "codex", "starting", "creating"),
-        (2, "codex", "starting", "exited"),
-        (3, "codex", "starting", "running"),
-        (4, "codex", "running", "running"),
-        (5, "claude-code", "starting", "creating"),
+    for (n, harness, launcher, state, terminal) in [
+        (1, "codex", "NULL", "starting", "creating"),
+        (2, "codex", "NULL", "starting", "exited"),
+        (3, "codex", "NULL", "starting", "running"),
+        (4, "codex", "NULL", "running", "running"),
+        (5, "claude-code", "NULL", "starting", "creating"),
+        (6, "codex", "'gateway'", "starting", "creating"),
     ] {
         let agent = f.agent(n, 1, "p", state, 1);
         let shell = id("term", n);
         f.shell(n, &agent, terminal, false);
         f.sql(&format!(
-            "UPDATE agent_sessions SET harness = '{harness}', terminal_id = '{shell}'
+            "UPDATE agent_sessions SET harness = '{harness}', launcher = {launcher},
+               terminal_id = '{shell}'
                WHERE id = '{agent}'"
         ));
     }
@@ -802,10 +805,18 @@ fn says_what_a_start_not_yet_answered_is_doing_only_on_the_harness_that_does_it(
     };
     let installing = Some(StartPhase::Installing);
     assert_eq!(
-        [phases(Some(&Installing(HarnessId::Codex))), phases(None)],
         [
-            vec![installing, installing, None, None, None],
-            vec![None; 5]
+            phases(Some(&Installing(ServerId::own(HarnessId::Codex)))),
+            phases(Some(&Installing(ServerId::of(
+                HarnessId::Codex,
+                LauncherName::parse("gateway")
+            )))),
+            phases(None)
+        ],
+        [
+            vec![installing, installing, None, None, None, None],
+            vec![None, None, None, None, None, installing],
+            vec![None; 6]
         ]
     );
 }

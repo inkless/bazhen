@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 
-use bazhen_harness::{ChannelErrorKind, HarnessId};
+use bazhen_harness::{ChannelErrorKind, ServerId};
 use bazhen_protocol::agents::ExternalRef;
 use bazhen_protocol::ids::AgentId;
 
@@ -138,7 +138,7 @@ pub(crate) enum Over<'a> {
     Mail,
     /// The session, on the connection its harness's server told the moment on.
     Server {
-        harness: HarnessId,
+        server: &'a ServerId,
         session: &'a str,
         on: &'a Rpc,
     },
@@ -189,10 +189,10 @@ pub(crate) async fn remind(shared: &Shared, agent: &AgentId, moment: MemoryMomen
         match over {
             Over::Mail => mailed(shared, agent, reminder.text).await?,
             Over::Server {
-                harness,
+                server,
                 session,
                 on,
-            } => placed(shared, harness, session, on, &reminder.text).await?,
+            } => placed(shared, server, session, on, &reminder.text).await?,
         }
         Ok::<_, String>(Some(reminder.name))
     };
@@ -256,7 +256,7 @@ async fn mailed(shared: &Shared, agent: &AgentId, text: String) -> Result<(), St
 /// Puts `text` on `session`. Why it couldn't be is in fixed words: an error's own may quote it.
 async fn placed(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     session: &str,
     on: &Rpc,
     text: &str,
@@ -264,7 +264,7 @@ async fn placed(
     let agents = shared.agents.as_ref().ok_or("this daemon runs no agents")?;
     let harness = agents
         .harnesses()
-        .get(harness)
+        .at(server)
         .ok_or("this daemon doesn't run its harness")?;
     harness
         .remind(text, session, on)

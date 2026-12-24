@@ -18,7 +18,8 @@ mod redaction;
 mod report;
 mod text;
 
-/// The protocol's ids this API takes, so a caller needs no other crate to drive it.
+/// The ids this API takes, so a caller needs no other crate to drive it.
+pub use bazhen_core::server::ServerId;
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
 pub use codex::{CODEX_TAKES, CodexTakes};
@@ -569,43 +570,78 @@ pub struct HarnessDoctor {
     pub command_socket: Option<CommandSocket>,
 }
 
-/// The harnesses the daemon runs agents in, by id.
+/// The harnesses the daemon runs agents in, by the server each talks to: what one server said is
+/// kept by the harness it said it to, so each has a harness of its own.
 pub struct Harnesses {
-    served: Vec<(HarnessId, Box<dyn Harness>)>,
+    served: Vec<(ServerId, Box<dyn Harness>)>,
 }
 
 impl fmt::Debug for Harnesses {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list()
-            .entries(self.served.iter().map(|(id, _)| id))
+            .entries(self.served.iter().map(|(server, _)| server))
             .finish()
     }
 }
 
 impl Harnesses {
-    /// These harnesses, as a test drives the daemon with its own.
+    /// These harnesses, each on its own server, as a test drives the daemon with its own.
     pub fn new(served: Vec<(HarnessId, Box<dyn Harness>)>) -> Self {
-        Self { served }
+        let own = |(id, harness)| (ServerId::own(id), harness);
+        Self {
+            served: served.into_iter().map(own).collect(),
+        }
     }
 
-    /// The harness by its id, or none for one this daemon doesn't serve.
+    /// These, and `harness` for the agents on `server`.
+    #[must_use]
+    pub fn and(mut self, server: ServerId, harness: Box<dyn Harness>) -> Self {
+        self.served.push((server, harness));
+        self
+    }
+
+    /// The harness by its id, or none for one this daemon doesn't serve: what it says that holds
+    /// for each of its agents, whichever server it is on.
     pub fn get(&self, id: HarnessId) -> Option<&dyn Harness> {
+        self.on(&ServerId::own(id))
+    }
+
+    /// The harness that talks to `server`. One that runs no server is the same through any
+    /// launcher; for one that does, there is none for a launcher it isn't served through.
+    pub fn at(&self, server: &ServerId) -> Option<&dyn Harness> {
+        self.on(server).or_else(|| {
+            self.get(server.harness)
+                .filter(|harness| harness.session().is_none())
+        })
+    }
+
+    fn on(&self, server: &ServerId) -> Option<&dyn Harness> {
+        self.iter()
+            .find_map(|(served, harness)| (served == server).then_some(harness))
+    }
+
+    /// Each server with its harness.
+    pub fn iter(&self) -> impl Iterator<Item = (&ServerId, &dyn Harness)> {
         self.served
             .iter()
-            .find(|(served, _)| *served == id)
-            .map(|(_, harness)| harness.as_ref())
+            .map(|(server, harness)| (server, harness.as_ref()))
     }
 }
 
-/// The harnesses this build serves.
+/// Codex on the server of the Codex home `deps` name, for the agents on that one alone.
+pub fn codex_on(deps: &HarnessDeps) -> Box<dyn Harness> {
+    Box::new(codex::Codex::new(deps))
+}
+
+/// The harnesses this build serves, each on its own server.
 pub fn production(deps: HarnessDeps) -> Harnesses {
-    let codex = codex::Codex::new(&deps);
+    let codex = codex_on(&deps);
     Harnesses::new(vec![
         (
             HarnessId::ClaudeCode,
             Box::new(claude_code::ClaudeCode::new(deps)),
         ),
-        (HarnessId::Codex, Box::new(codex)),
+        (HarnessId::Codex, codex),
     ])
 }
 
@@ -617,8 +653,57 @@ pub fn compiled(deps: HarnessDeps) -> Harnesses {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_protocol::names::LauncherName;
+
     use super::*;
     use crate::redaction::hides_the_secret;
+
+    fn deps() -> HarnessDeps {
+        HarnessDeps {
+            new_session_id: Box::new(|| "session-1".to_owned()),
+            hook_command: "hook".to_owned(),
+            daemon_env: Box::new(|_| None),
+            user_env: Box::new(|_| None),
+            home: "/home/u".to_owned(),
+            read_file: Box::new(|_| None),
+            scan_transcript: Box::new(|_, _| false),
+            list_dir: Box::new(|_| Vec::new()),
+            now_ms: Box::new(|| 0),
+            daemon_socket: "/run/b.sock".to_owned(),
+            real_path: Arc::new(|path| Some(path.to_owned())),
+            agent_cli: None,
+        }
+    }
+
+    /// An agent whose launcher has no server here must not reach the harness's own, which is on
+    /// another account.
+    #[test]
+    fn serves_a_launchers_agents_by_the_harness_on_its_server_and_by_no_other() {
+        let through = |id, name| ServerId::of(id, LauncherName::parse(name));
+        let harnesses =
+            production(deps()).and(through(HarnessId::Codex, "gateway"), codex_on(&deps()));
+        let at = |server: ServerId| {
+            let found = harnesses.at(&server)?;
+            harnesses
+                .iter()
+                .find(|(_, harness)| std::ptr::addr_eq(*harness, found))
+                .map(|(server, _)| server.to_string())
+        };
+        assert_eq!(
+            [
+                at(ServerId::own(HarnessId::Codex)),
+                at(through(HarnessId::Codex, "gateway")),
+                at(through(HarnessId::Codex, "gone")),
+                at(through(HarnessId::ClaudeCode, "gateway")),
+            ],
+            [
+                Some("codex".to_owned()),
+                Some("codex through gateway".to_owned()),
+                None,
+                Some("claude-code".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn a_command_shows_how_long_its_output_is_but_never_the_output() {

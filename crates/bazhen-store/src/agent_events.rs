@@ -865,7 +865,7 @@ mod tests {
 
         fn starting(
             &self,
-            _: bazhen_protocol::agents::HarnessId,
+            _: &bazhen_core::server::ServerId,
         ) -> Option<bazhen_protocol::agents::StartDetail> {
             None
         }

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bazhen_core::cost::Spend;
-use bazhen_harness::{HarnessId, Keyed, Observed};
+use bazhen_harness::{Keyed, Observed, ServerId};
 use bazhen_protocol::agents::{ActivityValue, Usage};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::AppendError;
@@ -180,8 +180,8 @@ impl Watch {
 #[derive(Debug, Default)]
 struct Watched {
     watch: Watch,
-    /// The harness whose server tells of it, none for one whose hooks do.
-    served: Option<HarnessId>,
+    /// The server that tells of it, none for one whose hooks do.
+    served: Option<ServerId>,
     spent: Option<Spend>,
     /// What the time until it is looked at counts from; none once it was, until its next step.
     since: Option<Instant>,
@@ -215,14 +215,16 @@ impl Watches {
     fn heard(
         &self,
         agent: &AgentId,
-        served: Option<HarnessId>,
+        served: Option<&ServerId>,
         (subagent, heard): (Option<&str>, Heard<'_>),
         now: Instant,
     ) -> bool {
         let mut agents = self.agents();
         let watched = agents.entry(agent.clone()).or_default();
         watched.watch.heard(subagent, heard, now);
-        watched.served = served;
+        if watched.served.as_ref() != served {
+            watched.served = served.cloned();
+        }
         if watched.since.replace(now).is_none() {
             self.armed.notify_one();
         }
@@ -239,11 +241,10 @@ impl Watches {
             .is_some_and(|before| before != *total)
     }
 
-    /// `harness`'s server went, with every turn it ran: none of its agents can take a step until
-    /// it is back.
-    pub(crate) fn unserved(&self, harness: HarnessId) {
+    /// `server` went, with every turn it ran: none of its agents can take a step until it is back.
+    pub(crate) fn unserved(&self, server: &ServerId) {
         for watched in self.agents().values_mut() {
-            if watched.served == Some(harness) {
+            if watched.served.as_ref() == Some(server) {
                 watched.unheard();
             }
         }
@@ -350,7 +351,7 @@ impl super::Hooks {
         &self,
         shared: &Shared,
         agent: &AgentId,
-        source: Source,
+        source: Source<'_>,
         (passes, subagent): (Passes, Option<&str>),
         observed: &[Keyed],
     ) {
@@ -374,12 +375,12 @@ impl super::Hooks {
     }
 
     /// `agent` took a step, as `heard` from its own session or a subagent of it, by its hooks or
-    /// by the server of the harness `served`: an item that says it has gone quiet is closed.
+    /// by the server `served`: an item that says it has gone quiet is closed.
     pub(crate) async fn stepped(
         &self,
         shared: &Shared,
         agent: &AgentId,
-        served: Option<HarnessId>,
+        served: Option<&ServerId>,
         heard: (Option<&str>, Heard<'_>),
     ) {
         if !self.quiet.heard(agent, served, heard, Instant::now()) {

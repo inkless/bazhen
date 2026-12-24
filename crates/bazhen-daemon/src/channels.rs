@@ -1,13 +1,15 @@
-//! Each served harness's own server, for a harness that runs one: a channel to it, connected
-//! while the daemon serves an agent on one of its sessions, and one task that hands each event the
-//! channel tells to the hooks before it reads the next, so a request the server asks again on a
-//! new connection lands ahead of what the connection says of its sessions.
+//! Each server of the harnesses that run one, the harness's own and any a launcher's command
+//! starts: a channel to it, connected while the daemon serves an agent on one of its sessions, and
+//! one task that hands each event the channel tells to the hooks before it reads the next, so a
+//! request the server asks again on a new connection lands ahead of what the connection says of
+//! its sessions.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::{
-    Bound, Held, IngestContext, Key, LaunchRequest, Observed, Reply, Report, RunPort, SessionKey,
+    Bound, Held, IngestContext, Key, LaunchRequest, Observed, Reply, Report, RunPort, ServerId,
+    SessionKey,
 };
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::AgentId;
@@ -33,23 +35,23 @@ const QUEUE: usize = 256;
 /// The most of a version a server names that is recorded, in bytes.
 const VERSION_CAP: usize = 128;
 
-/// The channel to each served harness's server, for the harnesses that run one.
+/// The channel to each server of the harnesses that run one.
 #[derive(Debug, Default)]
-pub(crate) struct Channels(Vec<(HarnessId, Channel)>);
+pub(crate) struct Channels(Vec<(ServerId, Channel)>);
 
 impl Channels {
-    pub(crate) fn get(&self, harness: HarnessId) -> Option<&Channel> {
+    pub(crate) fn get(&self, server: &ServerId) -> Option<&Channel> {
         self.0
             .iter()
-            .find_map(|(id, channel)| (*id == harness).then_some(channel))
+            .find_map(|(served, channel)| (served == server).then_some(channel))
     }
 }
 
-/// Starts a channel to the server of each harness `shared`'s agents run that has one, and its
-/// task, both on `tracker` until `stop`, and hands the agents the channels to start theirs over:
-/// once the agents are reconciled, so a channel picks up only the sessions still served. It
-/// connects at once if the daemon serves an agent on one of its sessions; `run` runs the
-/// harness's command that starts its server where none listens.
+/// Starts a channel to each server of the harnesses `shared`'s agents run, and its task, both on
+/// `tracker` until `stop`, and hands the agents the channels to start theirs over: once the agents
+/// are reconciled, so a channel picks up only the sessions still served. It connects at once if
+/// the daemon serves an agent on one of its sessions; `run` runs the harness's command that starts
+/// its server where none listens.
 pub(crate) fn start(
     shared: &Shared,
     run: &Arc<Commands>,
@@ -72,59 +74,55 @@ fn start_retrying(
         return;
     };
     let mut channels = Vec::new();
-    for harness in HarnessId::ALL {
-        let Some(session) = agents
-            .harnesses()
-            .get(harness)
-            .and_then(bazhen_harness::Harness::session)
-        else {
+    for (server, harness) in agents.harnesses().iter() {
+        let Some(session) = harness.session() else {
             continue;
         };
+        let server = server.clone();
         let (events, told) = mpsc::channel(QUEUE);
         let store = shared.store.clone();
         let nudge = shared.hooks.approvals.nudge.clone();
+        let bound_on = server.clone();
         let options = Options {
             session,
-            bound: Box::new(move || bound(&store, harness)),
+            bound: Box::new(move || bound(&store, &bound_on)),
             run: Arc::clone(run),
             events,
             installing_changed: Box::new(move || nudge.nudge()),
             first_retry,
         };
-        shared.hooks.releases.serve(harness);
-        channels.push((harness, Channel::start(options, tracker, stop.clone())));
-        let clocks = Arc::new(Clocks::new(harness, tracker.clone(), stop.clone()));
+        shared.hooks.releases.serve(server.clone());
+        let channel = Channel::start(options, tracker, stop.clone());
+        channels.push((server.clone(), channel));
+        let clocks = Clocks::new(server.clone(), tracker.clone(), stop.clone());
+        let clocks = Arc::new(clocks);
         tracker.spawn(hear(shared.clone(), Arc::clone(&clocks), told));
         tracker.spawn(release::drive(shared.clone(), clocks, stop.clone()));
-        tracker.spawn(follow::drive(shared.clone(), harness, stop.clone()));
+        tracker.spawn(follow::drive(shared.clone(), server, stop.clone()));
     }
     agents.serve(Channels(channels));
 }
 
-/// The agents the daemon serves on `harness`'s sessions, as its server picks each up again: on
+/// The agents the daemon serves on `server`'s sessions, as it picks each up again: on
 /// the session it is bound to, with what its launch set that a pickup gives again. None while the
 /// store can't be read, which the next connection reads again; an agent whose launch can't be
 /// read is left out, and the rest are picked up.
-fn bound(store: &Writer, harness: HarnessId) -> Vec<Bound> {
-    read_bound(store, harness).unwrap_or_else(|err| {
-        tracing::warn!(
-            "bazhen: the agents on {}'s sessions can't be read: {err}",
-            harness.as_str()
-        );
+fn bound(store: &Writer, server: &ServerId) -> Vec<Bound> {
+    read_bound(store, server).unwrap_or_else(|err| {
+        tracing::warn!("bazhen: the agents on {server}'s sessions can't be read: {err}");
         Vec::new()
     })
 }
 
-fn read_bound(store: &Writer, harness: HarnessId) -> rusqlite::Result<Vec<Bound>> {
+fn read_bound(store: &Writer, server: &ServerId) -> rusqlite::Result<Vec<Bound>> {
     let reader = store.reader()?;
     let reads = reader.reads();
     let mut bound = Vec::new();
-    for id in reads.served_agents(harness)? {
+    for id in reads.served_agents(server)? {
         match bound_of(reads, &id) {
             Ok(agent) => bound.extend(agent),
             Err(err) => tracing::warn!(
-                "bazhen: {id} on {}'s sessions isn't picked up, as its launch can't be read: {err}",
-                harness.as_str()
+                "bazhen: {id} on {server}'s sessions isn't picked up, as its launch can't be read: {err}"
             ),
         }
     }
@@ -169,27 +167,29 @@ async fn read_bound_of(store: &Writer, agent: &AgentId) -> Result<Option<Bound>,
         .map_err(|err| err.to_string())
 }
 
-/// Hands each event a harness's channel tells to the hooks, one at a time, until the channel
-/// ends, and picks up each session its server unloads on `clocks`.
+/// Hands each event a server's channel tells to the hooks, one at a time, until the channel
+/// ends, and picks up each session the server unloads on `clocks`.
 async fn hear(shared: Shared, clocks: Arc<Clocks>, mut told: mpsc::Receiver<Event>) {
-    let harness = clocks.harness();
     while let Some(event) = told.recv().await {
         if let Err(why) = heard(&shared, &clocks, event).await {
             tracing::warn!(
                 "bazhen: what {}'s server said wasn't all applied: {why}",
-                harness.as_str()
+                clocks.server()
             );
         }
     }
 }
 
 async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<(), String> {
-    let harness = clocks.harness();
+    let server = clocks.server();
     match event {
         Event::Inbound { message, on } => inbound(shared, clocks, message, on).await,
-        Event::Version(Some(version)) => recorded(shared, harness, version).await,
-        // A server that names none leaves the last one recorded.
-        Event::Version(None) => Ok(()),
+        // The harness's version is its own server's, and a server that names none leaves the last
+        // one recorded.
+        Event::Version(Some(version)) if server.launcher.is_none() => {
+            recorded(shared, server.harness, version).await
+        }
+        Event::Version(_) => Ok(()),
         // The server asked again each request it still holds before this is told, so what it
         // hasn't is stale. Only a new connection does: a session picked up again on the same one
         // asks again only its own, and stales nothing.
@@ -201,19 +201,19 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
                     _ => None,
                 })
                 .collect();
-            let swept = shared.hooks.connected(shared, harness).await;
+            let swept = shared.hooks.connected(shared, server).await;
             let applied = shared
                 .hooks
-                .channel(shared, harness, observed, None, None)
+                .channel(shared, server, observed, None, None)
                 .await;
             // A follow that waited for a connection tries again on this one.
-            shared.hooks.follows.connected(harness);
+            shared.hooks.follows.connected(server);
             // The turns that take a resumed session's mail will be seen now: what is still queued
             // for its agent is handed over again, as after a daemon that stopped mid hand-over.
-            match served_on_each(shared, harness, resumed).await {
-                Ok(served) => {
-                    for served in served.into_values() {
-                        match served {
+            match served_on_each(shared, server, resumed).await {
+                Ok(agents) => {
+                    for agent in agents.into_values() {
+                        match agent {
                             Ok(Some(agent)) => crate::mail::push_queued(shared, &agent),
                             Ok(None) => {}
                             // The other resumed sessions' mail still goes.
@@ -232,17 +232,17 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
         Event::Reloaded(observed) => {
             let applied = shared
                 .hooks
-                .channel(shared, harness, observed, None, None)
+                .channel(shared, server, observed, None, None)
                 .await;
             applied.map(drop)
         }
         Event::Disconnected(observed) => {
-            shared.hooks.approvals.disconnected(harness);
+            shared.hooks.approvals.disconnected(server);
             let applied = shared
                 .hooks
-                .channel(shared, harness, observed, None, None)
+                .channel(shared, server, observed, None, None)
                 .await;
-            shared.hooks.quiet.unserved(harness);
+            shared.hooks.quiet.unserved(server);
             applied.map(drop)
         }
     }
@@ -277,8 +277,9 @@ async fn inbound(
     message: Inbound,
     on: Rpc,
 ) -> Result<(), String> {
-    let id = clocks.harness();
-    let Some(harness) = shared.agents.as_ref().and_then(|a| a.harnesses().get(id)) else {
+    let server = clocks.server();
+    let agents = shared.agents.as_ref();
+    let Some(harness) = agents.and_then(|a| a.harnesses().at(server)) else {
         return Ok(());
     };
     let (method, params, request) = match message {
@@ -300,7 +301,7 @@ async fn inbound(
     };
     let session = harness.route(&report);
     let (agent, bound_to) = match &session {
-        Some(session) => served_with_session(shared, id, session).await?,
+        Some(session) => served_with_session(shared, server, session).await?,
         None => (None, None),
     };
     let context = IngestContext {
@@ -320,7 +321,7 @@ async fn inbound(
     // Followed to on the harness's clock, which asks the harness under the lock: never here.
     for keyed in &ingested.observed {
         if let (Key::Account, Observed::SessionAnnounced { session }) = (&keyed.key, &keyed.fact) {
-            shared.hooks.follows.announced(id, session.clone());
+            shared.hooks.follows.announced(server, session.clone());
         }
     }
     // Whatever the server tells of the agent's session is a step of its, a word its model says
@@ -329,7 +330,10 @@ async fn inbound(
         && let Some(agent) = &agent
     {
         let step = (None, Heard::Step);
-        shared.hooks.stepped(shared, agent, Some(id), step).await;
+        shared
+            .hooks
+            .stepped(shared, agent, Some(server), step)
+            .await;
     }
     // Apart from what else the server says, which waits for none of it.
     if let (Some(session), Some(agent)) = (&session, &agent)
@@ -361,20 +365,31 @@ async fn inbound(
     });
     shared
         .hooks
-        .channel(shared, id, ingested.observed, routed, held)
+        .channel(shared, server, ingested.observed, routed, held)
         .await?;
-    // The routed session's agent is the one found already.
+    picked_up_again(shared, clocks, unloaded, routed, &on).await
+}
+
+/// Has `clocks` pick up again each of `unloaded`, told of on `on`, for the agent on it: `routed`'s
+/// is the one found already.
+async fn picked_up_again(
+    shared: &Shared,
+    clocks: &Arc<Clocks>,
+    unloaded: Vec<SessionKey>,
+    routed: Option<(&SessionKey, Option<&AgentId>)>,
+    on: &Rpc,
+) -> Result<(), String> {
     let (routed_session, others): (Vec<_>, Vec<_>) = unloaded
         .into_iter()
-        .partition(|session| Some(session) == routed.map(|(on, _)| on));
-    if let Some(agent) = &agent {
+        .partition(|session| Some(session) == routed.map(|(session, _)| session));
+    if let Some((_, Some(agent))) = routed {
         for session in routed_session {
             clocks.unloaded(shared, agent.clone(), session, on.clone());
         }
     }
-    let served = served_on_each(shared, id, others.clone()).await?;
+    let agents = served_on_each(shared, clocks.server(), others.clone()).await?;
     for session in others {
-        if let Some(agent) = served.get(&session).cloned().transpose()?.flatten() {
+        if let Some(agent) = agents.get(&session).cloned().transpose()?.flatten() {
             clocks.unloaded(shared, agent, session, on.clone());
         }
     }

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bazhen_harness::{HarnessId, Key, Keyed, Observed, Origin, SessionKey, SessionRef};
+use bazhen_harness::{HarnessId, Key, Keyed, Observed, Origin, ServerId, SessionKey, SessionRef};
 use bazhen_protocol::agents::UsageLimit;
 use bazhen_protocol::ids::{AgentId, MessageId};
 use bazhen_protocol::mail::MailboxState;
@@ -22,27 +22,37 @@ const SERVED: Passes = Passes {
     owner: false,
 };
 
-/// The one agent `harness`'s server serves on `session`, none where there is none or two.
+/// The one agent `server` serves on `session`, none where there is none or two.
 ///
 /// # Errors
 ///
 /// The store's.
 pub(crate) async fn served_on(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     session: &SessionKey,
 ) -> Result<Option<AgentId>, String> {
-    let session = session.0.clone();
+    let (server, session) = (server.clone(), session.0.clone());
     let id = shared
         .store
-        .run(move |store| store.reads().served_on(harness, &session))
+        .run(move |store| alone_on(store.reads(), &server, &session))
         .await
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
     Ok(id.as_deref().and_then(AgentId::parse))
 }
 
-/// The agent `harness`'s server serves on `session`, as [`served_on`] finds it, and the session
+/// The same, by id, as `reads` sees it.
+fn alone_on(
+    reads: bazhen_store::Reads<'_>,
+    server: &ServerId,
+    session: &str,
+) -> rusqlite::Result<Option<String>> {
+    let ids = reads.served_there(server, session)?;
+    Ok(<[String; 1]>::try_from(ids).ok().map(|[id]| id))
+}
+
+/// The agent `server` serves on `session`, as [`served_on`] finds it, and the session
 /// that agent is bound to, which may be another, in one job on the writer.
 ///
 /// # Errors
@@ -50,15 +60,15 @@ pub(crate) async fn served_on(
 /// The store's.
 pub(crate) async fn served_with_session(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     session: &SessionKey,
 ) -> Result<(Option<AgentId>, Option<SessionRef>), String> {
-    let session = session.0.clone();
+    let (server, session) = (server.clone(), session.0.clone());
     let (id, binding) = shared
         .store
         .run(move |store| {
             let reads = store.reads();
-            let Some(id) = reads.served_on(harness, &session)? else {
+            let Some(id) = alone_on(reads, &server, &session)? else {
                 return Ok((None, None));
             };
             let binding = reads.agent_binding(&id)?;
@@ -82,12 +92,13 @@ pub(crate) async fn served_with_session(
 /// The store's, when the job itself can't run.
 pub(crate) async fn served_on_each(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     sessions: Vec<SessionKey>,
 ) -> Result<HashMap<SessionKey, Result<Option<AgentId>, String>>, String> {
     if sessions.is_empty() {
         return Ok(HashMap::new());
     }
+    let server = server.clone();
     shared
         .store
         .run(move |store| {
@@ -95,11 +106,10 @@ pub(crate) async fn served_on_each(
             sessions
                 .into_iter()
                 .map(|session| {
-                    let served = reads
-                        .served_on(harness, &session.0)
+                    let agent = alone_on(reads, &server, &session.0)
                         .map(|id| id.as_deref().and_then(AgentId::parse))
                         .map_err(|err| err.to_string());
-                    (session, served)
+                    (session, agent)
                 })
                 .collect()
         })
@@ -108,7 +118,7 @@ pub(crate) async fn served_on_each(
 }
 
 impl Hooks {
-    /// Applies what one report from `harness`'s server says, in order: each fact of a session to
+    /// Applies what one report from `server` says, in order: each fact of a session to
     /// the agent served on it, and none to no agent's; the account's limits to every agent it
     /// serves; and a message a turn took, by the message. `routed` is the session the report was
     /// routed to and the agent found served on it, which its facts of that session go to, so that
@@ -123,7 +133,7 @@ impl Hooks {
     pub(crate) async fn channel(
         &self,
         shared: &Shared,
-        harness: HarnessId,
+        server: &ServerId,
         observed: Vec<Keyed>,
         routed: Option<(&SessionKey, Option<&AgentId>)>,
         mut held: Option<Hold>,
@@ -152,11 +162,12 @@ impl Hooks {
                 named.push(session.clone());
             }
         }
-        let served = served_on_each(shared, harness, named).await?;
+        let harness = server.harness;
+        let on_each = served_on_each(shared, server, named).await?;
         for keyed in observed {
             let agent = match (&keyed.key, &keyed.fact) {
                 (Key::Account, Observed::AccountLimits(update)) => {
-                    self.account(shared, harness, update.clone()).await?;
+                    self.account(shared, server, update.clone()).await?;
                     continue;
                 }
                 (Key::Account, _) => continue,
@@ -166,14 +177,14 @@ impl Hooks {
                 }
                 // By the request: its thread may have no agent on it now, or another.
                 (Key::Session(_), Observed::ApprovalSettled { key, how }) => {
-                    let ids = self.approvals.served_matching(harness, key);
+                    let ids = self.approvals.served_matching(server, key);
                     let reason = settled_for(*how);
                     self.approvals.settle(&shared.store, ids, reason).await?;
                     continue;
                 }
                 (Key::Session(session), _) => match routed {
                     Some((on, agent)) if on == session => agent.cloned(),
-                    _ => served.get(session).cloned().transpose()?.flatten(),
+                    _ => on_each.get(session).cloned().transpose()?.flatten(),
                 },
                 (Key::Agent(agent), _) => Some(agent.clone()),
             };
@@ -182,7 +193,7 @@ impl Hooks {
                 if let Observed::ApprovalAsked { key, .. } | Observed::QuestionAsked { key, .. } =
                     &keyed.fact
                 {
-                    self.approvals.unhold(harness, key);
+                    self.approvals.unhold(server, key);
                 }
                 continue;
             };
@@ -208,7 +219,7 @@ impl Hooks {
                 ..keyed
             };
             let _turn = self.turn(&agent).await;
-            let source = Source::Server(harness);
+            let source = Source::Server(server);
             let observed = (&[one][..], &mut held);
             self.apply(shared, &agent, source, &origin, (SERVED, None), observed)
                 .await?;
@@ -216,35 +227,31 @@ impl Hooks {
         Ok(())
     }
 
-    /// `harness`'s server is connected again, and has asked again each request it still holds:
-    /// each item it asked before and hasn't asked again is stale, as the server that held its
-    /// request is gone.
+    /// `server` is connected again, and has asked again each request it still holds: each item it
+    /// asked before and hasn't asked again is stale, as what held its request is gone.
     ///
     /// # Errors
     ///
     /// The store's.
-    pub(crate) async fn connected(
-        &self,
-        shared: &Shared,
-        harness: HarnessId,
-    ) -> Result<(), String> {
-        let ids = self.approvals.not_asked_again(harness);
+    pub(crate) async fn connected(&self, shared: &Shared, server: &ServerId) -> Result<(), String> {
+        let ids = self.approvals.not_asked_again(server);
         let stale = AttentionClosedReason::Stale;
         self.approvals.settle(&shared.store, ids, stale).await
     }
 
-    /// Records an update of the account's limits for every agent `harness`'s server serves, as
-    /// each shares the account.
+    /// Records an update of the account's limits for every agent `server` serves, as each shares
+    /// its account. Another of the harness's servers may be on another account.
     async fn account(
         &self,
         shared: &Shared,
-        harness: HarnessId,
+        server: &ServerId,
         update: Vec<UsageLimit>,
     ) -> Result<(), String> {
         let (limits, now) = (Arc::clone(&self.limits), jiff::Timestamp::now());
+        let server = server.clone();
         write(&shared.store, move |w| {
-            let served = w.reads().served_agents(harness)?;
-            let agents: Vec<AgentId> = served.iter().filter_map(|id| AgentId::parse(id)).collect();
+            let ids = w.reads().served_agents(&server)?;
+            let agents: Vec<AgentId> = ids.iter().filter_map(|id| AgentId::parse(id)).collect();
             limits.account_limits(w, &agents, &update, now)
         })
         .await

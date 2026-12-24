@@ -4,8 +4,7 @@
 //!
 //! [`Harness::instruct`]: bazhen_harness::Harness::instruct
 
-use bazhen_harness::ChannelErrorKind;
-use bazhen_protocol::agents::HarnessId;
+use bazhen_harness::{ChannelErrorKind, ServerId};
 use bazhen_protocol::ids::AgentId;
 
 use crate::channel::rpc::Rpc;
@@ -15,12 +14,12 @@ use crate::routes::Shared;
 /// the next compaction gives them.
 pub(super) async fn give(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     agent: &AgentId,
     session: &str,
     on: &Rpc,
 ) {
-    if let Err(why) = given(shared, harness, agent, session, on).await {
+    if let Err(why) = given(shared, server, agent, session, on).await {
         tracing::warn!(
             "bazhen: agent {} wasn't given its instructions again: {why}",
             agent.as_str()
@@ -32,7 +31,7 @@ pub(super) async fn give(
 /// prompt.
 async fn given(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     agent: &AgentId,
     session: &str,
     on: &Rpc,
@@ -40,7 +39,7 @@ async fn given(
     let Some(agents) = &shared.agents else {
         return Ok(());
     };
-    let Some(harness) = agents.harnesses().get(harness) else {
+    let Some(harness) = agents.harnesses().at(server) else {
         return Ok(());
     };
     let id = agent.as_str().to_owned();

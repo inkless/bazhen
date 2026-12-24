@@ -17,7 +17,8 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use bazhen_harness::{
-    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, SessionRef,
+    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, Launcher, ServerId,
+    SessionRef,
 };
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
@@ -556,7 +557,7 @@ struct Recording {
 
 /// What a recorded launch goes on to start with.
 struct Launching<'a> {
-    id: HarnessId,
+    server: ServerId,
     harness: &'a dyn Harness,
     /// The channel to its server, for a harness that has one.
     channel: Option<&'a Channel>,
@@ -618,20 +619,24 @@ impl Agents {
         }
     }
 
-    /// The channel `harness`'s starts go over, none for a harness with no server. One with a
-    /// server can't be started before the daemon has started its channel, so it is refused with
-    /// nothing recorded, rather than failed for want of a server.
-    pub(crate) fn channel(&self, harness: HarnessId) -> Result<Option<&Channel>, AgentError> {
-        if let Some(channels) = self.channels.get() {
-            return Ok(channels.get(harness));
-        }
-        let served = self
-            .deps
+    /// The harness that talks to `server`.
+    fn harness_at(&self, server: &ServerId) -> Result<&dyn Harness, AgentError> {
+        self.deps
             .harnesses
-            .get(harness)
-            .and_then(Harness::session)
-            .is_some();
-        if served {
+            .at(server)
+            .ok_or_else(|| AgentError::Unsupported(format!("this environment cannot run {server}")))
+    }
+
+    /// The channel the starts on `server` go over, none for a harness with no server. One with a
+    /// server can't be started before the daemon has started its channel, so it is refused with
+    /// nothing recorded, rather than failed for want of a server; nor can one on a server this
+    /// daemon has no harness for.
+    pub(crate) fn channel(&self, server: &ServerId) -> Result<Option<&Channel>, AgentError> {
+        let harness = self.harness_at(server)?;
+        if let Some(channels) = self.channels.get() {
+            return Ok(channels.get(server));
+        }
+        if harness.session().is_some() {
             return Err(AgentError::Unavailable(NO_CHANNEL.to_owned()));
         }
         Ok(None)
@@ -1013,15 +1018,11 @@ impl Agents {
         if !self.deps.hook_built {
             return Err(AgentError::Unavailable(NO_HOOK.to_owned()).into());
         }
-        let harness = self.deps.harnesses.get(req.harness).ok_or_else(|| {
-            AgentError::Unsupported(format!(
-                "this environment cannot run {}",
-                req.harness.as_str()
-            ))
-        })?;
-        let channel = self.channel(req.harness)?;
         let found = self.launcher(req.launcher.as_ref(), req.harness);
         let found = found.map_err(AgentError::Invalid)?;
+        let server = ServerId::of(req.harness, req.launcher.clone());
+        let harness = self.harness_at(&server)?;
+        let channel = self.channel(&server)?;
         let cwd = self.launch_folder(req, by).await?;
         let project = project_of(req.project.as_ref(), &cwd);
         let agent: AgentId = minted()?;
@@ -1075,7 +1076,7 @@ impl Agents {
             }
         };
         let launching = Launching {
-            id: req.harness,
+            server,
             harness,
             channel,
             agent,
@@ -1109,7 +1110,7 @@ impl Agents {
         cwd: &str,
     ) -> Result<Vec<bazhen_harness::PastSession>, AgentError> {
         let harnesses = Arc::clone(&self.deps.harnesses);
-        let channel = self.channel(id)?.cloned();
+        let channel = self.channel(&ServerId::own(id))?.cloned();
         let cwd = cwd.to_owned();
         let runtime = tokio::runtime::Handle::current();
         let listed = self
@@ -1219,7 +1220,7 @@ impl Agents {
         let harness = self.deps.harnesses.get(id).ok_or_else(|| {
             AgentError::Unsupported(format!("this environment cannot run {}", id.as_str()))
         })?;
-        let channel = self.channel(id)?.cloned();
+        let channel = self.channel(&ServerId::own(id))?.cloned();
         let port = channel.as_ref().map(|c| c as &dyn ChannelPort);
         let listed = tokio::time::timeout(MODELS_WITHIN, harness.models(port, run))
             .await
@@ -1464,7 +1465,7 @@ impl Agents {
     /// the runtime refusing it would. The error is the failure's own text.
     async fn start(&self, launching: Launching<'_>) -> Result<Started, StartFailed> {
         let Launching {
-            id,
+            server,
             harness,
             channel,
             agent,
@@ -1522,7 +1523,7 @@ impl Agents {
             Ok(tag) => tag,
             Err(err) => {
                 token.abandoned().await;
-                self.unused(id, external_ref);
+                self.unused(&server, external_ref);
                 return Err(StartFailed::Refused(err.to_string()));
             }
         };
@@ -1557,7 +1558,7 @@ impl Agents {
                     return Err(StartFailed::Unknown(err.to_string()));
                 }
                 token.abandoned().await;
-                self.unused(id, external_ref);
+                self.unused(&server, external_ref);
                 Err(StartFailed::Refused(err.to_string()))
             }
         }
@@ -1569,10 +1570,10 @@ impl Agents {
         &self.deps.hooks
     }
 
-    /// Lets go of `session`, which `harness`'s server gave a start that failed.
-    fn unused(&self, harness: HarnessId, session: Option<ExternalRef>) {
+    /// Lets go of `session`, which `server` gave a start that failed.
+    fn unused(&self, server: &ServerId, session: Option<ExternalRef>) {
         if let Some(session) = session {
-            self.deps.hooks.releases.unused(harness, session.id);
+            self.deps.hooks.releases.unused(server, session.id);
         }
     }
 

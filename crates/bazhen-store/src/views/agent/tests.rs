@@ -1,3 +1,4 @@
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{HarnessId, StartDetail, StartPhase};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::AttentionAction;
@@ -34,8 +35,8 @@ impl AgentView for Plain {
     }
 
     /// Only Codex's starts install first.
-    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
-        (harness == HarnessId::Codex).then(|| StartDetail {
+    fn starting(&self, server: &ServerId) -> Option<StartDetail> {
+        (server.harness == HarnessId::Codex).then(|| StartDetail {
             phase: StartPhase::Installing,
             doing: "unpacking it".to_owned(),
         })
