@@ -97,13 +97,14 @@ describe("a read", () => {
     expect([await read, askedAt]).toEqual(["ok", [0, 1_000, 2_000]]);
   });
 
-  it("fails in words for a person once its last try is refused too", async () => {
+  it("fails in words for a person once the last try there is time for is refused too", async () => {
     const { fake, client, askedAt } = reader(tooLate);
+    fake.page.random = 1;
     const problem = problemOf(client.get("/v1/a", HealthStatus));
     await pass(fake, 30_000);
     expect([await problem, askedAt]).toEqual([
       { code: "unavailable", message: TOO_BUSY, retryable: true },
-      [0, 1_000, 2_000, 4_000, 8_000],
+      [0, 1_250, 2_500, 4_750],
     ]);
   });
 
