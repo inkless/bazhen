@@ -1666,6 +1666,44 @@
     }
   },
   {
+    "name": "a task opened again, an agent's",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag."
+      }
+    },
+    "parsed": {
+      "type": "task.reopened",
+      "payload": {
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag.",
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "a task opened again, the human's",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": null,
+        "delegatedFrom": null,
+        "note": null
+      }
+    },
+    "parsed": {
+      "type": "task.reopened",
+      "payload": {
+        "delegatedFrom": null,
+        "note": null,
+        "ownerAgentId": null
+      }
+    }
+  },
+  {
     "name": "example 87",
     "wire": {
       "type": "task.noted",
@@ -6552,6 +6590,64 @@
       "type": "task.owner_changed",
       "payload": {
         "delegatedFrom": null,
+        "ownerAgentId": null
+      }
+    }
+  },
+  {
+    "name": "a task opened again, an agent's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag.",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.reopened",
+      "payload": {
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag.",
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    }
+  },
+  {
+    "name": "a task opened again, the human's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": null,
+        "delegatedFrom": null,
+        "note": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.reopened",
+      "payload": {
+        "delegatedFrom": null,
+        "note": null,
         "ownerAgentId": null
       }
     }

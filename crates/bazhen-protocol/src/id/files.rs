@@ -1047,6 +1047,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ReopenNeedResponse.json"),
     ),
     (
+        "ReopenTaskRequest.json",
+        include_str!("../../../../packages/protocol/schema/ReopenTaskRequest.json"),
+    ),
+    (
+        "ReopenTaskResponse.json",
+        include_str!("../../../../packages/protocol/schema/ReopenTaskResponse.json"),
+    ),
+    (
         "ReplyAttentionRequest.json",
         include_str!("../../../../packages/protocol/schema/ReplyAttentionRequest.json"),
     ),
