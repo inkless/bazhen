@@ -327,8 +327,8 @@ test("the index's sidebar and its stories each scroll alone, and a story's link 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 500 });
-  // The first group, whose link is in view with the sidebar at its top, where it then opens.
-  await page.goto("/gallery.html");
+  // A group taller than the window, whose link is in view with the sidebar at its top.
+  await page.goto("/gallery.html#agent-details");
   const index = page.locator(".gallery-index");
   const content = page.getByRole("main");
   await expect(page.locator(".gallery-story").first()).toBeVisible();

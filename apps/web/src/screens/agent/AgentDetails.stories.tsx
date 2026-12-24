@@ -1,7 +1,7 @@
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
-import { MESSAGES, agentDetails } from "./agent.fixture.ts";
+import { MESSAGES, agentDetails, listedLauncher } from "./agent.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
@@ -42,6 +42,16 @@ export const Lost = () => (
       agent: { state: "lost", contextUsedPercent: 97 },
       commands: ["close", "relaunch"],
       closeUnconfirmed: true,
+    })}
+  />
+);
+
+/** Started through a launcher that has changed since: a respawn runs it as it is now. */
+export const ThroughLauncher = () => (
+  <Panel
+    {...agentDetails({
+      agent: { launcher: "claude-gateway", model: "some-model", contextUsedPercent: null },
+      launcher: listedLauncher({ started: "changed" }),
     })}
   />
 );

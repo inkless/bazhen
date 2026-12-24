@@ -70,6 +70,9 @@ export function useAgent(id: string): Async<AgentDetail> {
 /** An agent as the person saw it: one started again since refuses what is asked of it. */
 export type SeenAgent = { readonly id: string; readonly generation: number };
 
+/** The digest of an agent's launcher as the person saw it; null for none, or one not read. */
+export type SeenLauncher = string | null;
+
 /** Which shells outlive a close, and the programs the person was shown it would end. */
 export type ClosedShells = { keepShells: string[]; confirmedBusy: BusyShell[] };
 
@@ -80,14 +83,19 @@ export type ClosedShells = { keepShells: string[]; confirmedBusy: BusyShell[] };
 export interface AgentActions {
   newKey(): string;
   rename(id: string, name: string, key: string): Promise<void>;
-  /** Starts it again in the terminal it has. */
-  respawn(agent: SeenAgent, key: string): Promise<void>;
-  /** Starts a lost one in a new terminal, on its last session unless `fresh`. */
-  relaunch(agent: SeenAgent, fresh: boolean, key: string): Promise<void>;
+  /** Starts it again in the terminal it has, through its launcher only if that is as `seen`. */
+  respawn(agent: SeenAgent, seen: SeenLauncher, key: string): Promise<void>;
+  /**
+   * Starts a lost one in a new terminal, on its last session unless `fresh`, through its launcher
+   * only if that is as `seen`.
+   */
+  relaunch(agent: SeenAgent, seen: SeenLauncher, fresh: boolean, key: string): Promise<void>;
   close(agent: SeenAgent, shells: ClosedShells, key: string): Promise<void>;
   /** Records one that is closing as closed, though its process may still run. */
   forceClose(agent: SeenAgent, key: string): Promise<void>;
 }
+
+const asSeen = (seen: SeenLauncher) => (seen === null ? {} : { launcherDigest: seen });
 
 export function useAgentActions(): AgentActions {
   const { client, startTheme } = useStores();
@@ -99,10 +107,10 @@ export function useAgentActions(): AgentActions {
     return {
       newKey: () => client.newKey(),
       rename: (id, name, key) => post(id, "rename", { name }, key),
-      respawn: ({ id, generation }, key) =>
-        post(id, "respawn", { generation, ...inTheme(startTheme) }, key),
-      relaunch: ({ id, generation }, fresh, key) =>
-        post(id, "relaunch", { generation, fresh, ...inTheme(startTheme) }, key),
+      respawn: ({ id, generation }, seen, key) =>
+        post(id, "respawn", { generation, ...asSeen(seen), ...inTheme(startTheme) }, key),
+      relaunch: ({ id, generation }, seen, fresh, key) =>
+        post(id, "relaunch", { generation, fresh, ...asSeen(seen), ...inTheme(startTheme) }, key),
       close: ({ id, generation }, shells, key) => post(id, "close", { generation, ...shells }, key),
       forceClose: ({ id, generation }, key) => post(id, "close", { generation, force: true }, key),
     };

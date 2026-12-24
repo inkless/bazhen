@@ -190,8 +190,8 @@ describe("useAgentActions", () => {
     const agent = { id: "agent/1", generation: 3 };
     const shells = { keepShells: ["s1"], confirmedBusy: [{ terminalId: "s2", program: "vim" }] };
     await actions?.rename("agent/1", "wren", "k1");
-    await actions?.respawn(agent, "k2");
-    await actions?.relaunch(agent, true, "k3");
+    await actions?.respawn(agent, null, "k2");
+    await actions?.relaunch(agent, null, true, "k3");
     await actions?.close(agent, shells, "k4");
     await actions?.forceClose(agent, "k5");
     expect(fake.sent).toEqual([
@@ -200,6 +200,28 @@ describe("useAgentActions", () => {
       { type: "act", path: path("relaunch"), body: { generation: 3, fresh: true }, key: "k3" },
       { type: "act", path: path("close"), body: { generation: 3, ...shells }, key: "k4" },
       { type: "act", path: path("close"), body: { generation: 3, force: true }, key: "k5" },
+    ]);
+  });
+
+  it("starts an agent again only through its launcher as it was seen", async () => {
+    const { fake, seen } = mount<AgentActions>(useAgentActions);
+    const [actions] = seen;
+    const agent = { id: "agent/1", generation: 3 };
+    await actions?.respawn(agent, "d1", "k1");
+    await actions?.relaunch(agent, "d2", false, "k2");
+    expect(fake.sent).toEqual([
+      {
+        type: "act",
+        path: path("respawn"),
+        body: { generation: 3, launcherDigest: "d1" },
+        key: "k1",
+      },
+      {
+        type: "act",
+        path: path("relaunch"),
+        body: { generation: 3, fresh: false, launcherDigest: "d2" },
+        key: "k2",
+      },
     ]);
   });
 });

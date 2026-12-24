@@ -29,8 +29,8 @@ async function starts(startTheme: "light" | null) {
       () => shells.open("k", { cwd: "/srv" }),
       () => shells.open("k", { linkedAgentId: agentId, theme: "dark" }),
       () => shells.restart(seen, "k"),
-      () => agents.respawn(seen, "k"),
-      () => agents.relaunch(seen, true, "k"),
+      () => agents.respawn(seen, null, "k"),
+      () => agents.relaunch(seen, null, true, "k"),
     );
     return null;
   };

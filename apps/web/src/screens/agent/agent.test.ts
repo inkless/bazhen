@@ -7,6 +7,12 @@ describe("subtitleOf", () => {
     expect(subtitleOf(agentSummary())).toBe("Worker · lark · Claude Code");
   });
 
+  it("names the launcher an agent was started through in place of its harness", () => {
+    expect(subtitleOf(agentSummary({ launcher: "claude-gateway" }))).toBe(
+      "Worker · lark · claude-gateway",
+    );
+  });
+
   it("gives an agent in no project by its directory, and one with no role as Plain", () => {
     expect(subtitleOf(agentSummary({ role: null, project: null, harness: "codex" }))).toBe(
       "Plain · No project · /home/ada/src/lark · Codex",

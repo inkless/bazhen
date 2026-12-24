@@ -108,6 +108,18 @@
   margin-block-start: var(--space-4);
 }
 
+.agent-launcher {
+  flex-basis: 100%;
+}
+
+.launcher-command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+  font-variant-ligatures: none;
+}
+
 .agent-close-shells {
   display: flex;
   flex-direction: column;

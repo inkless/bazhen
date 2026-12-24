@@ -4,6 +4,7 @@ import { useToast } from "../../shell/toasts.tsx";
 import {
   type AgentCard,
   type SeenAgent,
+  type SeenLauncher,
   type ShellRow,
   useAgentActions,
 } from "../../subjects/agent.ts";
@@ -35,9 +36,14 @@ type Command = { label: string; key: string; run: (key: string) => Promise<void>
  * before then would name the generation the first one replaced. A refusal is said in a toast, with
  * a try again under the same key; it outlives the panel, which may be put away meanwhile. A close
  * refused for programs the person wasn't shown has no try again, as it would be refused again:
- * `found` has them, for the next close to show and confirm.
+ * `found` has them, for the next close to show and confirm. Neither has a start refused as its
+ * launcher wasn't as the person saw it: `onLauncherChanged` is told, to read it and show it again.
  */
-export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) {
+export function useAgentCommands(
+  agent: Commanded,
+  shells: readonly ShellRow[],
+  onLauncherChanged: () => void,
+) {
   const actions = useAgentActions();
   const rename = useRenameAgent();
   const { show, close } = useToast();
@@ -46,10 +52,10 @@ export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) 
   const [found, setFound] = useState<Found | null>(null);
   const flying = useRef(false);
   const said = useRef<string | null>(null);
-  const latest = useRef({ agent, shells });
+  const latest = useRef({ agent, shells, onLauncherChanged });
   useEffect(() => {
-    latest.current = { agent, shells };
-  }, [agent, shells]);
+    latest.current = { agent, shells, onLauncherChanged };
+  }, [agent, shells, onLauncherChanged]);
 
   const begin = useCallback(
     function start(command: Command) {
@@ -87,6 +93,14 @@ export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) 
             });
             return;
           }
+          if (code === "launcher_changed") {
+            latest.current.onLauncherChanged();
+            said.current = show(`${command.label} didn't go through for ${name}.`, {
+              failure: true,
+              detail: failureOf(error),
+            });
+            return;
+          }
           said.current = show(`${command.label} didn't go through for ${name}.`, {
             failure: true,
             detail: failureOf(error),
@@ -109,9 +123,10 @@ export function useAgentCommands(agent: Commanded, shells: readonly ShellRow[]) 
     closeUnconfirmed: unconfirmed !== null && unconfirmed === agent.generation,
     found: found !== null && found.generation === agent.generation ? standing(found, shells) : [],
     onRename: (name: string) => rename(agent.id, agent.name, name),
-    onRespawn: () => command("Respawn", (seen, key) => actions.respawn(seen, key)),
-    onRelaunch: (fresh: boolean) =>
-      command("Relaunch", (seen, key) => actions.relaunch(seen, fresh, key)),
+    onRespawn: (launcher: SeenLauncher) =>
+      command("Respawn", (seen, key) => actions.respawn(seen, launcher, key)),
+    onRelaunch: (launcher: SeenLauncher, fresh: boolean) =>
+      command("Relaunch", (seen, key) => actions.relaunch(seen, launcher, fresh, key)),
     onClose: (request: CloseRequest) =>
       command(agent.state === "lost" ? "Remove" : "Close", (seen, key) =>
         actions.close(seen, request, key),

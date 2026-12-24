@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentActions } from "./AgentActions.tsx";
-import { agentDetails } from "./agent.fixture.ts";
+import { agentDetails, listedLauncher } from "./agent.fixture.ts";
 import { buttons, clear, draw, press } from "./page.fixture.ts";
 
 afterEach(clear);
@@ -16,6 +16,11 @@ const answer = (label: string) =>
   );
 const forceOffered = () => buttons().some((button) => button.textContent === "Force close…");
 
+/** The words for a first start through a launcher, and for one through a launcher that changed. */
+const runs = (action: string) => `${action} runs wrapper claude, and your agents can use it too.`;
+const changed = (action: string) =>
+  `The launcher claude-gateway has changed since you last started it. ${action} now runs wrapper claude, and your agents can use it too.`;
+
 describe("AgentActions", () => {
   it("offers only what the daemon would take", () => {
     const { box, again } = draw(AgentActions, agentDetails({ commands: ["respawn"] }));
@@ -25,6 +30,53 @@ describe("AgentActions", () => {
     again(agentDetails({ commands: ["close", "relaunch"], agent: { state: "lost" } }));
     offered.push(actions());
     expect(offered).toEqual([["Respawn"], ["Relaunch…", "Remove…"]]);
+  });
+
+  it("says what a first start through a launcher does, by a respawn and in a relaunch's dialog", () => {
+    const said = [
+      listedLauncher(),
+      listedLauncher({ started: "changed" }),
+      listedLauncher({ started: "yes" }),
+      listedLauncher({ problem: "its command is empty" }),
+    ].map((launcher) => {
+      const { box } = draw(
+        AgentActions,
+        agentDetails({ commands: ["respawn", "relaunch"], launcher }),
+      );
+      const respawn = box.querySelector(".agent-actions p")?.textContent;
+      press("Relaunch…");
+      const relaunch = document.querySelector("[role=alertdialog]")?.textContent;
+      clear();
+      return [respawn, relaunch?.match(/new terminal\.(.*)Cancel/u)?.[1]];
+    });
+    expect(said).toEqual([
+      [runs("Respawn"), ` ${runs("Relaunch")}`],
+      [changed("Respawn"), ` ${changed("Relaunch")}`],
+      [undefined, ""],
+      [undefined, ""],
+    ]);
+  });
+
+  it("starts it again with the digest of the launcher it shows, and not before that is read", () => {
+    const seen: unknown[] = [];
+    const props = {
+      commands: ["respawn", "relaunch"] as const,
+      onRespawn: (digest: unknown) => seen.push(digest),
+      onRelaunch: (digest: unknown) => seen.push(digest),
+    };
+    const { box, again } = draw(AgentActions, agentDetails({ ...props, isReadingLauncher: true }));
+    const off = () => [...box.querySelectorAll("button")].map((b) => b.disabled);
+    const reading = off();
+    again(agentDetails({ ...props, launcher: listedLauncher({ digest: "d1" }) }));
+    const read = off();
+    press("Respawn");
+    press("Relaunch…");
+    answer("Relaunch");
+    expect([reading, read, seen]).toEqual([
+      [true, true],
+      [false, false],
+      ["d1", "d1"],
+    ]);
   });
 
   it("offers a force close only once a close couldn't be confirmed", () => {
@@ -50,7 +102,10 @@ describe("AgentActions", () => {
 
   it("confirms nothing in a dialog left open once another command is on its way", () => {
     const fresh: boolean[] = [];
-    const props = { commands: ["relaunch"] as const, onRelaunch: (f: boolean) => fresh.push(f) };
+    const props = {
+      commands: ["relaunch"] as const,
+      onRelaunch: (_: unknown, f: boolean) => fresh.push(f),
+    };
     const { again } = draw(AgentActions, agentDetails({ ...props, resumable: false }));
     press("Relaunch…");
     again(agentDetails({ ...props, resumable: false, pending: true }));
@@ -60,7 +115,10 @@ describe("AgentActions", () => {
 
   it("asks for a fresh session only when the last can't be resumed", () => {
     const fresh: boolean[] = [];
-    const props = { commands: ["relaunch"] as const, onRelaunch: (f: boolean) => fresh.push(f) };
+    const props = {
+      commands: ["relaunch"] as const,
+      onRelaunch: (_: unknown, f: boolean) => fresh.push(f),
+    };
     const { again } = draw(AgentActions, agentDetails(props));
     press("Relaunch…");
     act(() => document.querySelector<HTMLElement>(".dialog-actions .button-primary")?.click());

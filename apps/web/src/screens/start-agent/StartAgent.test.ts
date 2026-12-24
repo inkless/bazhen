@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import type { StartPhase } from "@bazhen/protocol/web";
+import type { HarnessId, StartPhase } from "@bazhen/protocol/web";
 import { act, createElement, Fragment, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { wireCard, wireId } from "../agent/agent.fixture.ts";
+import { listedLauncher, wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { type Project, ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
@@ -66,17 +66,19 @@ const ROLES = rolesAnswer([roleOf("lead", "Lead", ["project"]), roleOf("worker",
 const LAUNCH = /^\/v1\/(?:roles\/[^/]+\/)?agents$/;
 
 /**
- * Draws the page; each launch is answered by `reply`, the roles by `roles`, and all else by
- * `others`, given its path.
+ * Draws the page; each launch is answered by `reply`, the roles by `roles`, the launchers by
+ * `launchers`, and all else by `others`, given its path.
  */
 function open(
   reply: () => unknown,
   others: (path: string) => unknown = noAnswer,
   roles: () => unknown = () => ROLES,
+  launchers: () => unknown = () => ({ launchers: [], problem: null }),
 ) {
   window.history.replaceState(null, "", "/needs-you");
   const answer = (path: string) => {
     if (LAUNCH.test(path)) return reply();
+    if (path === "/v1/launchers") return launchers();
     return path === "/v1/roles" ? roles() : others(path);
   };
   const page = mount(answer, null);
@@ -89,7 +91,7 @@ function open(
 
 /** The path of a view it read once. */
 const viewRead = (s: ReturnType<typeof open>["fake"]["sent"][number]) =>
-  s.type === "get" && s.path !== "/v1/roles" ? [s.path] : [];
+  s.type === "get" && !["/v1/roles", "/v1/launchers"].includes(s.path) ? [s.path] : [];
 
 const field = (label: string) =>
   [...document.querySelectorAll("label")]
@@ -178,16 +180,17 @@ function saved(fake: ReturnType<typeof open>["fake"], ...names: string[]) {
 }
 
 /**
- * Answers the fleet's view with one Codex agent starting in lark, its start in `startPhase`, and
- * the live agents of `others`.
+ * Answers the fleet's view with one agent of `harness` starting in lark, its start in `startPhase`,
+ * and the live agents of `others`.
  */
-function codexStarts(
+function oneStarts(
   fake: ReturnType<typeof open>["fake"],
   startPhase: StartPhase | null,
   others: Groups = [],
+  harness: HarnessId = "codex",
 ) {
   const { fields, lists } = projectsBody([["lark", [1]], ...others]);
-  const starting = { harness: "codex", state: "starting", startPhase };
+  const starting = { harness, state: "starting", startPhase };
   const agents = (lists["agents"] ?? []).map((row, i) => (i === 0 ? { ...row, ...starting } : row));
   const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of asked) act(() => fake.view(sub, { fields, lists: { ...lists, agents } }));
@@ -320,6 +323,27 @@ function following(fake: ReturnType<typeof open>["fake"]) {
 
 const recent = () =>
   [...document.querySelectorAll('[role="group"] button')].map((b) => b.textContent);
+
+/** Lets what the form asked as it opened land. */
+const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+/** Draws the page with `launchers` named in the file. */
+const openWith = (launchers: readonly object[], reply: () => unknown = () => STARTED) =>
+  open(reply, pastOf, undefined, () => ({ launchers, problem: null }));
+
+/** What is said under Harness, a line each. */
+const launcherWords = () => {
+  const group = document.querySelector('[aria-label="Harness"]');
+  const by = document.getElementById(group?.getAttribute("aria-describedby") ?? "");
+  return [...(by?.querySelectorAll("p") ?? [])].map((line) => line.textContent);
+};
+
+/** Each choice of harness, and whether it can be picked. */
+const harnessChoices = () =>
+  [...document.querySelectorAll('[aria-label="Harness"] label')].map((label) => [
+    label.textContent,
+    label.querySelector("input")?.disabled === false,
+  ]);
 
 const summary = () => document.querySelector(".start-agent-summary")?.textContent;
 
@@ -474,7 +498,7 @@ describe("StartAgent", () => {
 
   it("says a pending start waits on its harness's install, for as long as it runs", async () => {
     const { fake } = open(() => new Promise(() => undefined));
-    codexStarts(fake, "installing");
+    oneStarts(fake, "installing");
     type("Directory", "~/src/lark");
     await act(async () =>
       document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
@@ -482,7 +506,7 @@ describe("StartAgent", () => {
     const before = waitsOn();
     await press("Start");
     const during = waitsOn();
-    codexStarts(fake, null);
+    oneStarts(fake, null);
     expect([before, during, waitsOn()]).toEqual([
       "",
       "Codex is installing first. That happens once, and can take a few minutes.",
@@ -492,7 +516,7 @@ describe("StartAgent", () => {
 
   it("says a start in one project waits on its harness's install for another's agent", async () => {
     const { fake } = open(() => new Promise(() => undefined), cardAt("fern"));
-    codexStarts(fake, "installing", [["fern", [2]]]);
+    oneStarts(fake, "installing", [["fern", [2]]]);
     await choose("fern");
     await act(async () =>
       document.querySelector<HTMLInputElement>('input[type="radio"][value="codex"]')?.click(),
@@ -503,7 +527,7 @@ describe("StartAgent", () => {
 
   it("says nothing of an install by another harness than the one it starts", async () => {
     const { fake } = open(() => new Promise(() => undefined));
-    codexStarts(fake, "installing");
+    oneStarts(fake, "installing");
     type("Directory", "~/src/lark");
     await press("Start");
     expect(waitsOn()).toBe("");
@@ -912,6 +936,207 @@ describe("StartAgent", () => {
     expect(new Set(launches().map((l) => l.key)).size).toBe(2);
   });
 
+  it("starts an agent through the launcher picked, on a model of the launcher's own", async () => {
+    const { launches } = openWith([listedLauncher()]);
+    await settled();
+    type("Directory", "~/src/lark");
+    await press("More");
+    pickHarness("launcher claude-gateway");
+    pickModel("some-model");
+    const said = summary();
+    await press("Start");
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      expect.stringContaining("claude-gateway · Plain · model: some-model"),
+      [
+        expect.objectContaining({
+          harness: "claude-code",
+          launcher: "claude-gateway",
+          launcherDigest: "a".repeat(64),
+          model: "some-model",
+        }),
+      ],
+    ]);
+  });
+
+  it("says what a launcher runs, and that agents can use it too unless its person has started it", async () => {
+    const said = [];
+    for (const started of ["no", "changed", "yes"] as const) {
+      openWith([listedLauncher({ started })]);
+      await settled();
+      const before = launcherWords();
+      pickHarness("launcher claude-gateway");
+      said.push([...before, ...launcherWords()]);
+      unmount();
+    }
+    const runs = "Claude Code, started with wrapper claude.";
+    const lets = "Once you start it, your agents can use it too.";
+    expect(said).toEqual([
+      ["", `${runs} ${lets}`],
+      ["", `${runs} The launcher has changed since you last started it. ${lets}`],
+      ["", runs],
+    ]);
+  });
+
+  it("offers a launcher that can't be used greyed, with why, and says nothing without launchers", async () => {
+    const said = [];
+    const why = "old-wrapper isn't on the PATH agents start with";
+    for (const launchers of [[listedLauncher({ name: "old", problem: why })], []]) {
+      openWith(launchers);
+      await settled();
+      said.push([harnessChoices(), launcherWords()]);
+      unmount();
+    }
+    const alone = [
+      ["Claude Code", true],
+      ["Codex", true],
+    ];
+    expect(said).toEqual([
+      [
+        [...alone, ["old", false]],
+        ["", `old can't be used: ${why}.`],
+      ],
+      [alone, []],
+    ]);
+  });
+
+  it("says why no launcher is offered when they can't be read, or none in the file can", async () => {
+    const said = [];
+    for (const answer of [
+      () => refused("unavailable", "Bazhen is busy."),
+      () => ({ launchers: [], problem: "launchers is a table" }),
+    ]) {
+      open(() => STARTED, pastOf, undefined, answer);
+      await settled();
+      said.push(launcherWords().at(-1));
+      unmount();
+    }
+    expect(said).toEqual([
+      "Couldn't read the launchers: Bazhen is busy.",
+      "The launchers in config.toml can't be used: launchers is a table",
+    ]);
+  });
+
+  it("starts nothing once a restarted daemon no longer names the launcher picked", async () => {
+    const lists = [[listedLauncher()], []];
+    const { fake } = open(
+      () => STARTED,
+      pastOf,
+      undefined,
+      () => ({
+        launchers: lists.shift(),
+        problem: null,
+      }),
+    );
+    await settled();
+    type("Directory", "~/src/lark");
+    pickHarness("launcher claude-gateway");
+    const before = button("Start")?.disabled;
+    await act(async () => fake.up());
+    await settled();
+    expect([before, button("Start")?.disabled, launcherWords().at(-1)]).toEqual([
+      false,
+      true,
+      "claude-gateway can't be used: config.toml no longer names it.",
+    ]);
+  });
+
+  it("shows what the launcher has become once a start through it as it was is refused", async () => {
+    const lists = [
+      listedLauncher({ started: "yes", digest: "1".repeat(64) }),
+      listedLauncher({ started: "changed", digest: "2".repeat(64), command: ["moved", "claude"] }),
+    ];
+    const why = "the launcher claude-gateway runs `moved claude` now";
+    const { launches } = open(
+      () => refused("launcher_changed", why),
+      pastOf,
+      undefined,
+      () => ({ launchers: [lists.shift()], problem: null }),
+    );
+    await settled();
+    type("Directory", "~/src/lark");
+    type("Name", "wren");
+    pickHarness("launcher claude-gateway");
+    const before = launcherWords().at(-1);
+    await press("Start");
+    await settled();
+    const said = [before, launcherWords().at(-1), alerts()];
+    await press("Start");
+    expect([said, launches().map((l) => l.body)]).toEqual([
+      [
+        "Claude Code, started with wrapper claude.",
+        expect.stringContaining(
+          "moved claude. The launcher has changed since you last started it.",
+        ),
+        [why],
+      ],
+      [
+        expect.objectContaining({ launcherDigest: "1".repeat(64) }),
+        expect.objectContaining({ launcherDigest: "2".repeat(64) }),
+      ],
+    ]);
+  });
+
+  it("sends an unanswered start again as it was though its launcher has changed since", async () => {
+    const lists = [
+      listedLauncher({ digest: "1".repeat(64) }),
+      listedLauncher({ digest: "2".repeat(64) }),
+    ];
+    const { fake, launches } = open(
+      () => refused("unavailable", "Bazhen is restarting."),
+      pastOf,
+      undefined,
+      () => ({ launchers: [lists.shift()], problem: null }),
+    );
+    await settled();
+    type("Directory", "~/src/lark");
+    pickHarness("launcher claude-gateway");
+    await press("Start");
+    await act(async () => fake.up());
+    await settled();
+    await press("Start");
+    const [first, second] = launches();
+    expect([first?.key === second?.key, first?.body, second?.body]).toEqual([
+      true,
+      expect.objectContaining({ launcherDigest: "1".repeat(64) }),
+      expect.objectContaining({ launcherDigest: "1".repeat(64) }),
+    ]);
+  });
+
+  it("says a refusal of a launcher of the start as a whole, not of its directory", async () => {
+    const why = "the launcher claude-gateway can't be used";
+    openWith([listedLauncher()], () => refused("invalid_request", why));
+    await settled();
+    type("Directory", "~/src/lark");
+    pickHarness("launcher claude-gateway");
+    await press("Start");
+    expect([wrong("Directory"), alerts()]).toEqual([["false", null], [why]]);
+  });
+
+  it("doesn't say that a launcher waits on its harness's install, which it doesn't use", async () => {
+    const { fake } = openWith([listedLauncher()], never);
+    await settled();
+    oneStarts(fake, "installing", [], "claude-code");
+    type("Directory", "~/src/lark");
+    pickHarness("launcher claude-gateway");
+    await press("Start");
+    expect(notice()).toBe("");
+  });
+
+  it("says that a launcher lacks the model picked, and starts on the launcher's default", async () => {
+    openWith([listedLauncher()]);
+    await settled();
+    await press("More");
+    pickModel("opus");
+    pickHarness("launcher claude-gateway");
+    const dropped = notice();
+    pickModel("some-model");
+    pickHarness("claude-code");
+    expect([dropped, notice()]).toEqual([
+      "Opus is Claude Code's, so the model is Default.",
+      "some-model is claude-gateway's, so the model is Default.",
+    ]);
+  });
+
   it("says that another harness lacks the model picked, and starts on its default", async () => {
     const { launches } = open(() => STARTED, pastOf);
     type("Directory", "~/src/lark");
@@ -1121,7 +1346,7 @@ describe("StartAgent", () => {
     await press("Cancel");
     expect([before, stopped(fake)]).toEqual([
       ["/v1/roles", cardPath(1)],
-      ["/v1/roles", "/v1/harnesses/claude-code/models", cardPath(1), cardPath(2)],
+      ["/v1/launchers", "/v1/roles", "/v1/harnesses/claude-code/models", cardPath(1), cardPath(2)],
     ]);
   });
 

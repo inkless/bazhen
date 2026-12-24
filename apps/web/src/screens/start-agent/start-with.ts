@@ -1,0 +1,64 @@
+import type { HarnessId, ListedLauncher } from "@bazhen/protocol/web";
+import type { ReadLaunchers } from "../../subjects/launchers.ts";
+import type { ModelLists, OfferedModels } from "../../subjects/models.ts";
+import { harnessName } from "../agent/agent.ts";
+
+/** What an agent is started with: a harness by itself, or through a launcher of the person's. */
+export interface StartWith {
+  /** Tells a launcher from a harness, whatever its name. */
+  readonly id: string;
+  readonly name: string;
+  readonly harness: HarnessId;
+  readonly launcher: ListedLauncher | null;
+  /** Why it can't be used; null when it can. */
+  readonly problem: string | null;
+}
+
+const alone = (harness: HarnessId): StartWith => ({
+  id: harness,
+  name: harnessName(harness),
+  harness,
+  launcher: null,
+  problem: null,
+});
+
+/** What a form starts with until the person picks another. */
+export const CLAUDE_CODE = alone("claude-code");
+
+export const HARNESSES: readonly StartWith[] = [CLAUDE_CODE, alone("codex")];
+
+/** The harnesses, then each launcher read, those that can't be used among them. */
+export function startsWith(read: ReadLaunchers): readonly StartWith[] {
+  if (read.status !== "ready") return HARNESSES;
+  const launchers = read.launchers.map((launcher) => ({
+    id: `launcher ${launcher.name}`,
+    name: launcher.name,
+    // One whose entry can't be read says none, and can't be picked either.
+    harness: launcher.harness ?? CLAUDE_CODE.harness,
+    launcher,
+    problem: launcher.problem,
+  }));
+  return [...HARNESSES, ...launchers];
+}
+
+/**
+ * `picked` as `read` has it now. A launcher that has gone since isn't exchanged for the harness
+ * alone, which would start something the person didn't pick.
+ */
+export const currentOf = (picked: StartWith, read: ReadLaunchers): StartWith =>
+  startsWith(read).find(({ id }) => id === picked.id) ?? {
+    ...picked,
+    problem:
+      read.status === "ready"
+        ? "config.toml no longer names it"
+        : "the launchers haven't been read again",
+  };
+
+/** The models `one` offers: a launcher's are those its entry names, and a harness is asked. */
+export const modelsOf = ({ harness, launcher }: StartWith, lists: ModelLists): OfferedModels =>
+  launcher === null
+    ? lists.of(harness)
+    : {
+        status: "ready",
+        models: launcher.models.map((id) => ({ id, name: id, description: null })),
+      };

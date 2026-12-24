@@ -22,11 +22,13 @@ import {
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
+import { type ReadLaunchers, useLaunchers } from "../../subjects/launchers.ts";
 import { type SavedProject, useProjectActions, useSavedProjects } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { useRoles } from "../../subjects/roles.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName } from "../agent/agent.ts";
+import { CommandOf } from "../agent/LauncherWords.tsx";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -35,12 +37,15 @@ import { modeName, MoreField } from "./MoreField.tsx";
 import { checkProjectName, ProjectNameField } from "./NewProject.tsx";
 import { choiceOf, choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
 import { ProjectField } from "./ProjectField.tsx";
+import {
+  CLAUDE_CODE,
+  currentOf,
+  HARNESSES,
+  modelsOf,
+  type StartWith,
+  startsWith,
+} from "./start-with.ts";
 import "./start-agent.css";
-
-const HARNESSES = (["claude-code", "codex"] as const satisfies readonly HarnessId[]).map((id) => ({
-  id,
-  label: harnessName(id),
-}));
 
 /** What a start waits on in each phase, for the harness of the name given. */
 const WAITS_ON: Readonly<Record<StartPhase, (harness: string) => string>> = {
@@ -50,9 +55,11 @@ const WAITS_ON: Readonly<Record<StartPhase, (harness: string) => string>> = {
 
 /**
  * What a start on `harness` waits on now, if anything is worth saying. Its own agent isn't known
- * until it is answered, but every start on a harness waits on the same install.
+ * until it is answered, but every start on a harness waits on the same install, except through a
+ * launcher, which brings its own.
  */
-function waitOf(projects: readonly Project[], harness: HarnessId): string | null {
+function waitOf(projects: readonly Project[], { harness, launcher }: StartWith): string | null {
+  if (launcher !== null) return null;
   const phase = projects
     .flatMap(({ agents }) => agents)
     .find((agent) => agent.harness === harness && agent.startPhase !== null)?.startPhase;
@@ -62,16 +69,16 @@ function waitOf(projects: readonly Project[], harness: HarnessId): string | null
 /** Says that `picked` is dropped, as `harness` lacks it: Default may ask less than it did. */
 function droppedMode(harness: HarnessId, picked: PermissionMode | null): string | null {
   if (picked === null || modeName(harness, picked)) return null;
-  const other = HARNESSES.find(({ id }) => modeName(id, picked));
-  const words = other && modeName(other.id, picked);
+  const other = HARNESSES.find((one) => modeName(one.harness, picked));
+  const words = other && modeName(other.harness, picked);
   return `${harnessName(harness)} has no “${words}”, so its permissions are Default.`;
 }
 
-/** Says that the model picked for `of` is dropped, as `harness` has models of its own. */
-const droppedModel = (harness: HarnessId, picked: PickedModel | null, models: ModelLists) =>
-  picked === null || picked.of === harness
+/** Says that the model picked for `of` is dropped, as what starts instead has models of its own. */
+const droppedModel = (startWith: StartWith, picked: PickedModel | null, models: ModelLists) =>
+  picked === null || picked.of.id === startWith.id
     ? null
-    : `${modelLabel(picked.model, models.of(picked.of))} is ${harnessName(picked.of)}'s, so the model is Default.`;
+    : `${modelLabel(picked.model, modelsOf(picked.of, models))} is ${picked.of.name}'s, so the model is Default.`;
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
 export function StartAgent({ isOpen, ...starting }: Starting) {
@@ -93,12 +100,14 @@ interface Refused {
 
 /**
  * The field a refusal of `launch` is about, as near as the daemon's code tells: only a name taken
- * conflicts, and once the name is checked only the folder can be invalid. Or the role, if one is
- * asked for and has gone since the roles were read, so then it is said of the start as a whole.
+ * conflicts, and once the name is checked only the folder can be invalid. Or the role or launcher,
+ * if one is asked for and has gone since it was read, so then it is said of the start as a whole.
  */
 function aboutOf(error: unknown, launch: AgentLaunch): About {
   const { code } = refusalOf(error);
-  if (code === "invalid_request") return launch.role === undefined ? "directory" : null;
+  if (code === "invalid_request") {
+    return launch.role === undefined && launch.launcher === undefined ? "directory" : null;
+  }
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
 
@@ -130,6 +139,8 @@ type NewProject = Pick<SavedProject, "name" | "folder">;
 interface StartEvents extends Pick<Starting, "onStarted"> {
   /** The launch is refused as what it names has gone, and it names a conversation. */
   readonly onGone: () => void;
+  /** The launch is refused as its launcher isn't as the person was shown it. */
+  readonly onLauncherChanged: () => void;
   /** The new project is saved, and the agent to start in it isn't started. */
   readonly onSavedAlone: (project: SavedProject) => void;
 }
@@ -138,7 +149,7 @@ interface StartEvents extends Pick<Starting, "onStarted"> {
  * Asks for the launch, one at a time, at the room the page last had for a terminal, and opens the
  * new agent's page. A launch in a new project saves that first.
  */
-function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
+function useStart({ onStarted, onGone, onLauncherChanged, onSavedAlone }: StartEvents) {
   const actions = useLaunchActions();
   const projects = useProjectActions();
   const lastRoom = useLastRoom();
@@ -160,7 +171,8 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
     made: SavedProject | null,
   ) => {
     // Without its size, so a try again from a window resized since is the same launch.
-    actions.launch({ ...launch, ...lastRoom() }, launches.keyOf(launch)).then(
+    const key = launches.keyOf(launch);
+    actions.launch({ ...launch, ...lastRoom() }, key).then(
       (id) => {
         onStarted(() => go({ name: "agent", id }));
         void announce(id, launch.name);
@@ -177,7 +189,9 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
           about: aboutOf(error, launch),
         });
         if (made !== null) onSavedAlone(made);
-        if (refusalOf(error).code === "not_found" && launch.session !== undefined) onGone();
+        const { code } = refusalOf(error);
+        if (code === "not_found" && launch.session !== undefined) onGone();
+        if (code === "launcher_changed") onLauncherChanged();
         setPending(false);
       },
     );
@@ -391,22 +405,95 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
   );
 }
 
-/** A model picked, and the harness it is one of. */
+interface HarnessFieldProps {
+  readonly choices: readonly StartWith[];
+  readonly startWith: StartWith;
+  readonly read: ReadLaunchers;
+  readonly isDisabled: boolean;
+  readonly onChoose: (startWith: StartWith) => void;
+}
+
+/** What a start through a launcher runs, and that agents can use it too once a person has. */
+function LauncherHint({ startWith: { harness, launcher, problem } }: { startWith: StartWith }) {
+  if (launcher === null || problem !== null) return null;
+  return (
+    <>
+      {harnessName(harness)}, started with <CommandOf launcher={launcher} />.
+      {launcher.started === "changed" && " The launcher has changed since you last started it."}
+      {launcher.started !== "yes" && " Once you start it, your agents can use it too."}
+    </>
+  );
+}
+
+/** Which harness starts, or which launcher it starts through; and why any launcher can't. */
+function HarnessField({ choices, startWith, read, isDisabled, onChoose }: HarnessFieldProps) {
+  const id = useId();
+  const unlisted = choices.some((one) => one.id === startWith.id) ? [] : [startWith];
+  const unusable = [...choices, ...unlisted].filter(({ problem }) => problem !== null);
+  const why =
+    read.status === "failed"
+      ? `Couldn't read the launchers: ${failureOf(read.error)}`
+      : read.status === "ready" && read.problem !== null
+        ? `The launchers in config.toml can't be used: ${read.problem}`
+        : null;
+  const says = choices.length > HARNESSES.length || unusable.length > 0 || why !== null;
+  return (
+    <div className="start-agent-field start-agent-group">
+      <span aria-hidden="true" className="start-agent-label">
+        Harness
+      </span>
+      <SegmentedControl
+        mode="radio"
+        label="Harness"
+        {...(says ? { describedBy: id } : {})}
+        items={choices.map((one) => ({
+          id: one.id,
+          label: one.name,
+          isDisabled: isDisabled || one.problem !== null,
+        }))}
+        selected={startWith.id}
+        onSelect={(chosen) => {
+          const one = choices.find((choice) => choice.id === chosen);
+          if (one !== undefined) onChoose(one);
+        }}
+      />
+      {says && (
+        <div id={id}>
+          <p className="start-agent-hint" role="status">
+            <LauncherHint startWith={startWith} />
+          </p>
+          {unusable.map((one) => (
+            <p key={one.id} className="start-agent-hint">
+              {one.name} can't be used: {one.problem}.
+            </p>
+          ))}
+          {why !== null && <p className="start-agent-hint">{why}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A model picked, and what it is one of. */
 interface PickedModel {
-  readonly of: HarnessId;
+  readonly of: StartWith;
   readonly model: HarnessModel;
 }
 
 function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Starting) {
   const [directory, setDirectory] = useState("");
-  const [harness, setHarness] = useState<HarnessId>("claude-code");
+  const { read: launchers, readAgain: readLaunchersAgain } = useLaunchers(isOpen);
+  const harnesses = startsWith(launchers);
+  const [pickedStart, setPickedStart] = useState(CLAUDE_CODE);
+  const startWith = currentOf(pickedStart, launchers);
+  const { harness, launcher } = startWith;
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
   const models = useModelLists(isOpen);
   const [pickedModel, setPickedModel] = useState<PickedModel | null>(null);
-  /** Each harness has models of its own, so one picked holds for its own alone. */
-  const model = pickedModel?.of === harness ? pickedModel.model : null;
+  /** Each harness and launcher has models of its own, so one picked holds for its own alone. */
+  const model = pickedModel?.of.id === startWith.id ? pickedModel.model : null;
   /** The conversation picked to go on from, and what lists it. */
   const [picked, setPicked] = useState<{ of: string; conversation: Conversation } | null>(null);
   const [name, setName] = useState("");
@@ -419,6 +506,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
       setPicked(null);
       setGone((times) => times + 1);
     },
+    onLauncherChanged: readLaunchersAgain,
     onSavedAlone: (saved) => standOn(saved),
   });
   /** Whether the person is done with Directory for now, so what is wrong with it can be said. */
@@ -461,7 +549,8 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
   const isNamed = !project.isNew || newName.trim() !== "";
-  const canStart = cwd !== "" && project.status === "ready" && role !== null && isNamed;
+  const isUsable = startWith.problem === null;
+  const canStart = cwd !== "" && project.status === "ready" && role !== null && isNamed && isUsable;
   const preview = useStartPreview(isOpen && project.status === "ready" ? cwd : "", inProject);
   // With no project named yet, the daemon names the agent for the folder, which it won't be.
   const defaultName = inProject === undefined ? null : preview.name;
@@ -517,6 +606,8 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     const toSave = checkedNew === null ? undefined : { name: checkedNew.name, folder: cwd };
     const asked = {
       harness,
+      ...(launcher === null ? {} : { launcher: launcher.name }),
+      ...(launcher?.digest ? { launcherDigest: launcher.digest } : {}),
       cwd,
       ...(inProject === undefined ? {} : { project: inProject }),
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
@@ -530,9 +621,9 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
 
   const summary = [
     name.trim() || defaultName,
-    harnessName(harness),
+    startWith.name,
     role?.title,
-    model === null ? null : `model: ${modelLabel(model, models.of(harness))}`,
+    model === null ? null : `model: ${modelLabel(model, modelsOf(startWith, models))}`,
     mode === null ? null : `permissions: ${modeName(harness, mode)}`,
     continued === null ? null : "past conversation",
     cwd || "no directory yet",
@@ -555,8 +646,8 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             <p className="start-agent-summary">{summary.filter(Boolean).join(" · ")}</p>
             <p className="start-agent-wait" role="status">
               {pending
-                ? waitOf(projects, harness)
-                : [droppedMode(harness, pickedMode), droppedModel(harness, pickedModel, models)]
+                ? waitOf(projects, startWith)
+                : [droppedMode(harness, pickedMode), droppedModel(startWith, pickedModel, models)]
                     .filter(Boolean)
                     .join(" ")}
             </p>
@@ -672,18 +763,13 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             <Problem id={`${id}-directory`} why={directoryProblem} />
           </>
         )}
-        <div className="start-agent-field start-agent-group">
-          <span aria-hidden="true" className="start-agent-label">
-            Harness
-          </span>
-          <SegmentedControl
-            mode="radio"
-            label="Harness"
-            items={HARNESSES.map((item) => ({ ...item, isDisabled: pending }))}
-            selected={harness}
-            onSelect={setHarness}
-          />
-        </div>
+        <HarnessField
+          choices={harnesses}
+          startWith={startWith}
+          read={launchers}
+          isDisabled={pending}
+          onChoose={setPickedStart}
+        />
         <RoleField {...roleChoice} id={`${id}-role`} isDisabled={pending} />
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
@@ -704,7 +790,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
         </label>
         <Problem id={`${id}-name`} why={nameWrong} />
         <MoreField
-          harness={harness}
+          startWith={startWith}
           models={models}
           model={model}
           mode={mode}
@@ -714,7 +800,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
           continued={continued}
           isDisabled={pending}
           onModel={(chosen) =>
-            setPickedModel(chosen === null ? null : { of: harness, model: chosen })
+            setPickedModel(chosen === null ? null : { of: startWith, model: chosen })
           }
           onMode={setPickedMode}
           onContinue={(conversation) =>

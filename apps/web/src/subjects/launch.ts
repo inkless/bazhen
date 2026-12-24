@@ -15,6 +15,8 @@ import { inTheme } from "./start-theme.ts";
 export type AgentLaunch = Pick<
   LaunchAgentRequest,
   | "harness"
+  | "launcher"
+  | "launcherDigest"
   | "cwd"
   | "name"
   | "project"

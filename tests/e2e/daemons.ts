@@ -44,9 +44,9 @@ const e2eDaemon = (runtime: Runtime): E2eDaemon => ({
 export const e2eDaemons = () => RUNTIMES.map(e2eDaemon);
 
 /**
- * The daemon a spec stops and starts itself, which no other spec uses, so a restart that fails
- * leaves the rest of the run its daemons. The config starts only the app's dev server beside
- * it, proxying to its port; the spec starts the daemon.
+ * The daemon a test stops and starts itself, one test at a time, so a restart that fails leaves the
+ * rest of the run its daemons. The config starts only the app's dev server beside it, proxying to
+ * its port; the test starts the daemon, and stops it with no agent left open.
  */
 export interface RestartableDaemon {
   readonly runtime: Runtime;

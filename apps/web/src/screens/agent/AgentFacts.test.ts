@@ -18,6 +18,17 @@ describe("AgentFacts", () => {
     expect(facts(box)).toEqual(["Name", "Harness", "Role", "Started by", "Directory"]);
   });
 
+  it("names an agent's launcher before its harness, whose memory isn't reported through one", () => {
+    const agent = { launcher: "claude-gateway", model: "some-model", contextUsedPercent: null };
+    const { box } = draw(AgentFacts, agentDetails({ agent }));
+    const said = [...box.querySelectorAll("dd")].map((dd) => dd.textContent);
+    expect([facts(box).slice(1, 5), said[1], said[4]]).toEqual([
+      ["Harness", "Role", "Started by", "Context"],
+      "claude-gateway · Claude Code · some-model",
+      "Not reported through a launcher",
+    ]);
+  });
+
   it("links to the agent that started it, and says You for one the person did", () => {
     const by = agentDetails();
     const { box, again } = draw(AgentFacts, by);

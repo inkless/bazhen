@@ -1,4 +1,4 @@
-import type { ViewBody } from "@bazhen/protocol/web";
+import type { ListedLauncher, ViewBody } from "@bazhen/protocol/web";
 import type { AgentCard, AgentLive, ObservedRow, ShellRow } from "../../subjects/agent.ts";
 import type { AgentSummary } from "./agent.ts";
 import type { AgentDetailsProps } from "./AgentDetails.tsx";
@@ -13,6 +13,7 @@ export const agentSummary = (over: Partial<AgentSummary> = {}): AgentSummary => 
   project: "lark",
   cwd: "/home/ada/src/lark",
   harness: "claude-code",
+  launcher: null,
   starting: null,
   ...over,
 });
@@ -24,6 +25,18 @@ export const NOW = Date.parse("2026-12-20T10:05:00Z");
 export const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 
 const nothing = () => undefined;
+
+/** A launcher nobody has started an agent through, or what `over` makes of it. */
+export const listedLauncher = (over: Partial<ListedLauncher> = {}): ListedLauncher => ({
+  name: "claude-gateway",
+  harness: "claude-code",
+  command: ["wrapper", "claude"],
+  models: ["some-model"],
+  started: "no",
+  digest: "a".repeat(64),
+  problem: null,
+  ...over,
+});
 
 /** What Details is given for an agent that has reported everything, or what `over` makes of it. */
 export function agentDetails(
@@ -37,6 +50,7 @@ export function agentDetails(
       name: "lark-3",
       state: "running",
       harness: "claude-code",
+      launcher: null,
       model: "opus",
       role: "worker",
       startedBy: { id: "agent_lead", label: "lark-lead" },
@@ -52,6 +66,9 @@ export function agentDetails(
     unlisted: 0,
     found: [],
     commands: ["close", "respawn", "signal"],
+    launcher: null,
+    isReadingLauncher: false,
+    launcherUnread: null,
     resumable: true,
     pending: false,
     closeUnconfirmed: false,

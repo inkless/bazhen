@@ -69,7 +69,7 @@ export default defineConfig<object, DaemonOptions>({
       ];
     })
     .concat({
-      // The restartable daemon's page, proxying to its port; the spec that owns it starts it.
+      // The restartable daemon's page, proxying to its port; a test that uses it starts it.
       command: runCommand(
         { ...daemonEnv(restartable), BAZHEN_APP_CACHE_DIR: join(restartable.home, "vite") },
         ["make", "-C", "../..", "web-app-dev"],

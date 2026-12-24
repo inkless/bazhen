@@ -117,7 +117,8 @@ function ConversationField(props: ConversationFieldProps) {
   );
 }
 
-interface MoreFieldProps extends ConversationFieldProps, Omit<ModelFieldProps, "isContinued"> {
+interface MoreFieldProps
+  extends Omit<ConversationFieldProps, "harness">, Omit<ModelFieldProps, "isContinued"> {
   /** How many conversations picked had gone when a start named them: each has the last read again. */
   readonly gone: number;
   /** The mode chosen, or null to name none, which leaves it to how the harness is set up. */
@@ -129,13 +130,15 @@ interface MoreFieldProps extends ConversationFieldProps, Omit<ModelFieldProps, "
 export function MoreField({
   mode,
   onMode,
+  startWith,
   models,
   model,
   onModel,
   gone,
   ...conversation
 }: MoreFieldProps) {
-  const { harness, isDisabled } = conversation;
+  const { harness } = startWith;
+  const { isDisabled } = conversation;
   const [isOpen, setIsOpen] = useState(false);
   const id = useId();
   return (
@@ -154,7 +157,7 @@ export function MoreField({
       {isOpen && (
         <div ref={showWhole} className="start-agent-options">
           <ModelField
-            harness={harness}
+            startWith={startWith}
             models={models}
             model={model}
             isContinued={conversation.continued !== null}
@@ -179,7 +182,7 @@ export function MoreField({
               Default follows how {harnessName(harness)} is set up, which may not ask first.
             </p>
           </div>
-          <ConversationField key={gone} {...conversation} />
+          <ConversationField key={gone} harness={harness} {...conversation} />
         </div>
       )}
     </div>

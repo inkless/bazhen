@@ -4,7 +4,9 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { OfferedModels } from "../../subjects/models.ts";
+import { listedLauncher } from "../agent/agent.fixture.ts";
 import { ModelField } from "./ModelField.tsx";
+import { CLAUDE_CODE, type StartWith, startsWith } from "./start-with.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -18,12 +20,17 @@ const OPUS = { id: "opus", name: "Opus", description: "For complex work" };
 const SONNET = { id: "sonnet", name: "Sonnet", description: null };
 
 /** Draws the field with `model` chosen, over the harness's answer `found`. */
-function draw(model: HarnessModel | null, found: OfferedModels, isContinued = false) {
+function draw(
+  model: HarnessModel | null,
+  found: OfferedModels,
+  isContinued = false,
+  startWith: StartWith = CLAUDE_CODE,
+) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const asked: HarnessId[] = [];
   const field = createElement(ModelField, {
-    harness: "claude-code",
+    startWith,
     models: { of: () => found, ask: (harness) => asked.push(harness) },
     model,
     isContinued,
@@ -46,6 +53,13 @@ const failed: OfferedModels = {
 };
 const BY_DEFAULT = "Default is the model that Claude Code's own settings pick.";
 
+/** Draws the field for a launcher whose entry names `models`, over a harness that has Opus. */
+const through = (models: string[], isContinued = false) => {
+  const launchers = [listedLauncher({ models })];
+  const [startWith] = startsWith({ status: "ready", launchers, problem: null }).slice(-1);
+  return draw(null, listing(OPUS), isContinued, startWith);
+};
+
 describe("ModelField", () => {
   it("offers the harness's models after Default, which it says the settings pick", () => {
     expect(draw(null, listing(OPUS, SONNET))).toEqual({
@@ -54,6 +68,15 @@ describe("ModelField", () => {
       says: BY_DEFAULT,
       asked: ["claude-code"],
     });
+  });
+
+  it("offers a launcher's own models, asking no harness, and leaves Default to the launcher", () => {
+    const byDefault = "Default is the model that claude-gateway picks.";
+    expect([through(["big", "small"]), through([]), through([], true).says]).toEqual([
+      { offered: ["Default", "big", "small"], chosen: "Default", says: byDefault, asked: [] },
+      { offered: ["Default"], chosen: "Default", says: byDefault, asked: [] },
+      "Default leaves the model to claude-gateway, which may keep the conversation's own.",
+    ]);
   });
 
   it("says that Default may keep the model of a conversation gone on from", () => {
