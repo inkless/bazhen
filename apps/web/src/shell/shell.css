@@ -201,8 +201,18 @@ body {
 }
 
 @media (forced-colors: active) {
-  :is(.bz-shell-top-link, .bz-shell-top-settings)[aria-current="page"] {
+  :is(.bz-shell-top-link, .bz-shell-top-settings, .bz-shell-rail-link)[aria-current="page"] {
     outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  :is(
+      .bz-shell-top-link,
+      .bz-shell-top-settings,
+      .bz-shell-rail-link
+    )[aria-current="page"]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 }
 
@@ -336,7 +346,7 @@ body {
 }
 
 .bz-shell[data-size="compact"] > .tabs > .tab-list {
-  padding-inline: var(--edge-left) var(--edge-right);
+  padding-inline: calc(var(--space-4) + var(--edge-left)) calc(var(--space-4) + var(--edge-right));
 }
 
 /* Typing into a terminal with the soft keyboard up, what is left of a compact window is the
@@ -383,9 +393,12 @@ body {
   --edge-left: 0px;
 }
 
-/* The lists take the height they need, and scroll when that is more than the rail has. */
+/* The lists take the height they need, and scroll when that is more than the rail has. They reach
+   into its padding for the room a line's focus ring takes, which they would cut. */
 .bz-shell-fleet {
   min-block-size: 0;
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
   overflow: auto;
 }
 
@@ -396,13 +409,24 @@ body {
   box-sizing: border-box;
   justify-content: space-between;
   gap: var(--space-8);
-  padding: var(--space-8);
+  margin: var(--space-2) 0;
+  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-12);
+  border-radius: var(--radius-m);
   color: inherit;
   text-decoration: none;
 }
 
+.bz-shell-rail-link:hover {
+  background: var(--color-surface-hover);
+}
+
 .bz-shell-rail-link[aria-current="page"] {
+  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-accent);
   background: var(--color-surface-selected);
+}
+
+.bz-shell-rail-link[aria-current="page"]:hover {
+  background: var(--color-surface-selected-hover);
 }
 
 /* The banner over what the daemon last said, at the head of the centre. */

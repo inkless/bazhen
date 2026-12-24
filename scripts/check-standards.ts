@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { cssDeclarations } from "../packages/web-ui/src/token-sheet.ts";
 import { isMain } from "./is-main.ts";
 import { type Area, MATRIX } from "./lint-config.ts";
+import { SELECTED, selectionFailures } from "./selection-marks.ts";
 import {
   SIGNAL_CHOKEPOINTS,
   allowedSignalFailures,
@@ -1070,6 +1071,13 @@ function checkSuppressions(): void {
   }
 }
 
+function checkSelections(): void {
+  const sheets = STORY_DIRS.flatMap((dir) => filesUnder(dir.slice(0, -1))).filter((f) =>
+    f.endsWith(".css"),
+  );
+  failures.push(...selectionFailures(sourcesOf(sheets), SELECTED));
+}
+
 /** Every check `make check` runs, in order. */
 export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkSiblingTests,
@@ -1078,6 +1086,7 @@ export const STANDARDS_CHECKS: readonly (() => void)[] = [
   checkBreakpoints,
   checkFontWeights,
   checkSafeArea,
+  checkSelections,
   checkStories,
   checkLayers,
   checkSignalChokepoints,

@@ -119,9 +119,6 @@ function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListP
                   if (choice.isOff !== true) onChoose(choice);
                 }}
               >
-                <span className="start-agent-project-mark">
-                  {choice.id === currentId && <Icon name="check" size="sm" />}
-                </span>
                 <span className="start-agent-project-row">{choice.name}</span>{" "}
                 <span className="start-agent-project-note">{choice.note}</span>
               </button>

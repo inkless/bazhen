@@ -198,7 +198,6 @@
 }
 
 [data-terminal] .tab {
-  border-radius: var(--radius-s);
   color: var(--color-terminal-muted);
 }
 
@@ -208,7 +207,7 @@
 
 [data-terminal] .tab[data-selected],
 [data-terminal] .tab[data-selected][data-hovered] {
-  border-inline-start-color: var(--color-terminal-tone-accent);
+  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-terminal-tone-accent);
   background: var(--color-terminal-raised);
   color: var(--color-terminal-bright);
 }
@@ -304,14 +303,7 @@
 }
 
 [data-terminal] .shells-button .toggle-button[data-selected] {
-  border-color: var(--color-terminal-banner-positive-text);
-  background: var(--color-terminal-banner-positive-bg);
-  color: var(--color-terminal-banner-positive-text);
-}
-
-@media (forced-colors: active) {
-  [data-terminal] .tab[data-selected],
-  [data-terminal] .tab[data-selected][data-hovered] {
-    border-inline-start-color: Highlight;
-  }
+  border-color: var(--color-terminal-tone-accent);
+  background: var(--color-terminal-tone-accent);
+  color: var(--color-terminal-bg);
 }

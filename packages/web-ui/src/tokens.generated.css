@@ -38,8 +38,8 @@
   --color-on-inverse: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-backdrop: light-dark(oklch(0.199 0.005 248.1 / 0.32), oklch(0 0 0 / 0.5));
   --color-link: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
-  --color-focus-ring: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
-  --color-focus-ring-on-inverse: light-dark(oklch(0.753 0.126 272.1), oklch(0.464 0.167 265.2));
+  --color-focus-ring: light-dark(oklch(0.204 0.007 258.4), oklch(0.946 0.006 128.5));
+  --color-focus-ring-on-inverse: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-tone-neutral-fg: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
   --color-tone-neutral-subtle: light-dark(oklch(0.959 0.005 117.9), oklch(0.241 0.01 248.2));
   --color-tone-neutral-solid: light-dark(oklch(0.491 0.013 256.7), oklch(0.699 0.01 150.6));
@@ -174,7 +174,7 @@
   --elevation-drawer-shadow-left: 16px 0px 40px 0px oklch(0 0 0 / 0.2);
   --elevation-drawer-shadow-right: -16px 0px 40px 0px oklch(0 0 0 / 0.2);
   --stroke-hairline: 1px;
-  --stroke-selection: 3px;
+  --stroke-selection: 1.5px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --size-class-medium: 600px;

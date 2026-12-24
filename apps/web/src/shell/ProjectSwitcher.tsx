@@ -110,9 +110,6 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
                   aria-current={project.id === current.id ? "true" : undefined}
                   onClick={() => choose(project)}
                 >
-                  <span className="project-row-mark">
-                    {project.id === current.id && <Icon name="check" size="sm" />}
-                  </span>
                   <span className="project-row-name">
                     {project.name}{" "}
                     <span className="project-row-agents">

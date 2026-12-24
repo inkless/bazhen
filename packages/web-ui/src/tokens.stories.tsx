@@ -133,7 +133,7 @@ const stroked: CSSProperties = {
   background: "var(--color-surface-selected)",
 };
 
-/** A stroke as a bar on a box's start edge; the focus ring's width and offset as the ring. */
+/** A stroke as the edge round a box; the focus ring's width and offset as the ring. */
 const Stroked: Drawn = ({ name }) =>
   name.startsWith("focus-") ? (
     <span
@@ -144,9 +144,7 @@ const Stroked: Drawn = ({ name }) =>
       }}
     />
   ) : (
-    <span
-      style={{ ...stroked, borderInlineStart: `${tokenVar(name)} solid var(--color-accent)` }}
-    />
+    <span style={{ ...stroked, boxShadow: `inset 0 0 0 ${tokenVar(name)} var(--color-accent)` }} />
   );
 
 /** Each spacing step, as a bar that long. */

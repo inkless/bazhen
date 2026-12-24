@@ -64,12 +64,13 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
+/* Within the current entry's edge, so both are seen. */
 .gallery-index a:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
+  outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
 }
 
 .gallery-index a[aria-current] {
-  box-shadow: inset var(--stroke-selection) 0 var(--color-accent);
+  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-accent);
   background: var(--color-surface-selected);
   color: var(--color-text);
 }
@@ -154,5 +155,10 @@
   .gallery-index a[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .gallery-index a[aria-current]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-3 * var(--focus-ring-width));
   }
 }

@@ -48,21 +48,10 @@ const TONE_SEEN_ON = Object.fromEntries(
 // Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and what marks a
 // selected thing.
 const SEEN_ON = {
-  // A selected row's or tab's bar, on its own fill and on what the row sits on; a chosen segment's
+  // A selected row's or tab's edge, on its own fill and on what the row sits on; a chosen segment's
   // fill on its track, and the current link's on the top bar.
-  "color-accent": [
-    "color-bg",
-    "color-surface-selected",
-    "color-surface-selected-hover",
-    "color-surface-rail",
-  ],
-  "color-focus-ring": [
-    "color-bg",
-    "color-surface",
-    "color-surface-selected",
-    "color-surface-raised",
-    "color-surface-rail",
-  ],
+  "color-accent": SURFACES,
+  "color-focus-ring": SURFACES,
   // A toast's buttons are focused on its ink.
   "color-focus-ring-on-inverse": ["color-inverse"],
   "color-border-strong": [
@@ -79,6 +68,8 @@ const CHROME = ["color-terminal-bg", "color-terminal-head"];
 const TERMINAL_TEXT_ON = {
   "color-terminal-text": [...CHROME, "color-terminal-raised", "color-terminal-hover"],
   "color-terminal-selection-text": ["color-terminal-selection"],
+  // The words on the Shells button and a sticky key while they are on.
+  "color-terminal-bg": ["color-terminal-tone-accent"],
   "color-terminal-bright": [...CHROME, "color-terminal-raised"],
   "color-terminal-muted": [...CHROME, "color-terminal-raised"],
   "color-terminal-dim": CHROME,
@@ -96,12 +87,10 @@ const TERMINAL_SEEN_ON = {
   "color-terminal-cursor": ["color-terminal-bg"],
   // Selected text keeps its place on screen; the selection must stand out from what is around it.
   "color-terminal-selection": ["color-terminal-bg"],
-  // A selected tab's bar, and the edge of the Shells button while it is on.
+  // A selected tab's edge, and the fill of the Shells button and a sticky key while they are on.
   "color-terminal-tone-accent": ["color-terminal-head", "color-terminal-raised"],
-  "color-terminal-banner-positive-text": [
-    "color-terminal-head",
-    "color-terminal-banner-positive-bg",
-  ],
+  // The focus ring in a terminal.
+  "color-terminal-bright": [...CHROME, "color-terminal-raised"],
 };
 
 const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap(

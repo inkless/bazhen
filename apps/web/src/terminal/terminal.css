@@ -5,6 +5,11 @@
   --key-bar-height: calc(var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline));
 }
 
+/* The page may be in the other theme, so what is focused here takes the terminal's text colour. */
+[data-terminal] {
+  --color-focus-ring: var(--color-terminal-bright);
+}
+
 /* The innermost of a terminal's surfaces clears the screen's foot, so that a terminal does it in the
    ground of its last row. Each row clears the sides itself, its own ground reaching them. */
 [data-terminal]:not(:has([data-terminal])) {
@@ -259,7 +264,8 @@
 }
 
 [data-terminal] .key-bar .button[data-selected] {
-  background: var(--color-terminal-bright);
+  border-color: var(--color-terminal-tone-accent);
+  background: var(--color-terminal-tone-accent);
   color: var(--color-terminal-bg);
 }
 
