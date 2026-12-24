@@ -225,7 +225,6 @@ pub(crate) fn tags(socket: &Path) -> Res<BTreeMap<String, String>> {
 }
 
 /// The terminal's process: the holder's child.
-#[cfg(target_os = "linux")]
 pub(crate) fn child(socket: &Path) -> Res<u64> {
     Ok(hello(socket)?.child_pid.into())
 }
