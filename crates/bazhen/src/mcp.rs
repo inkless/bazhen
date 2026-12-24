@@ -30,8 +30,8 @@ use Kind::{Assignment, Flag, Seconds, Task, Text};
 pub(crate) const MCP_USAGE: &str = "usage:
   bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
 mcp serves a Codex thread's agent verbs as MCP tools on stdin and stdout, the tools its
-permission mode offers: ask, auto and acceptEdits offer every agent verb; plan, readOnly and no
-mode only those that change nothing. Bazhen starts it for each Codex thread, with BAZHEN_SOCKET
+permission mode offers: ask, auto, acceptEdits and no mode offer every agent verb; plan and
+readOnly only those that change nothing. Bazhen starts it for each Codex thread, with BAZHEN_SOCKET
 and BAZHEN_AGENT_ID set.";
 
 /// The most bytes one message may take, its newline left out. A message holds what a tool is
@@ -1141,6 +1141,25 @@ mod tests {
             .map_or_else(BTreeSet::new, |(modes, _)| modes.split('|').collect());
         let taken: BTreeSet<&str> = PermissionMode::ALL.iter().map(|m| m.as_str()).collect();
         assert_eq!(named, taken);
+    }
+
+    #[test]
+    fn the_usage_says_which_modes_offer_every_verb_and_which_only_those_that_change_nothing() {
+        let usage = MCP_USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (every, reading) = usage
+            .split_once("mode offers: ")
+            .and_then(|(_, after)| after.split_once("; "))
+            .unwrap();
+        let reading = reading.split_once(". ").unwrap().0;
+        let modes = PermissionMode::ALL.iter().map(|m| (Some(*m), m.as_str()));
+        for (mode, name) in modes.chain([(None, "no mode")]) {
+            let offers_every = tools_for(mode).count() == AGENT_TOOLS.len();
+            assert_eq!(
+                (every.contains(name), reading.contains(name)),
+                (offers_every, !offers_every),
+                "{name}"
+            );
+        }
     }
 
     #[test]
