@@ -330,6 +330,7 @@ impl Session for CodexSession {
         t.requests.clear();
         t.questions.clear();
         t.asking.clear();
+        t.files.clear();
         Vec::new()
     }
 

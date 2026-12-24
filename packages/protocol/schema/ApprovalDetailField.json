@@ -5,7 +5,8 @@
     "tool",
     "command",
     "path",
-    "cwd"
+    "cwd",
+    "files"
   ],
   "type": "string"
 }

@@ -4032,7 +4032,8 @@
           "command": "git push --force-with-lease origin lk-198",
           "path": null,
           "cwd": "/w/lk-198",
-          "cut": ["command", "cwd"]
+          "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+          "cut": ["command", "cwd", "files"]
         }
       }
     }
@@ -4054,7 +4055,14 @@
           "command": "git push --force-with-lease origin lk-198",
           "path": null,
           "cwd": "/w/lk-198",
-          "cut": ["command", "cwd"],
+          "files": {
+            "names": [],
+            "total": null,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          "cut": ["command", "cwd", "files"],
           "fieldFromANewerDaemon": {
             "any": [1]
           }
@@ -4086,6 +4094,29 @@
           "path": "/w/lk-198/src/a.rs",
           "cwd": null,
           "cut": ["tool", "path"]
+        }
+      }
+    }
+  },
+  {
+    "name": "an approval opened to run a command",
+    "wire": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "approval",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true,
+        "detail": {
+          "tool": "Bash",
+          "command": "git status",
+          "path": null,
+          "cwd": null,
+          "files": null,
+          "cut": []
         }
       }
     }

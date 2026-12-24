@@ -73,7 +73,8 @@
                         "tool",
                         "command",
                         "path",
-                        "cwd"
+                        "cwd",
+                        "files"
                       ],
                       "type": "string"
                     },
@@ -84,6 +85,38 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "files": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "names": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "total": {
+                            "format": "uint64",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "names",
+                          "total"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
                   },
                   "path": {
                     "type": [
@@ -309,7 +342,8 @@
                         "tool",
                         "command",
                         "path",
-                        "cwd"
+                        "cwd",
+                        "files"
                       ],
                       "type": "string"
                     },
@@ -320,6 +354,38 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "files": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "names": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "total": {
+                            "format": "uint64",
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "names",
+                          "total"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
                   },
                   "path": {
                     "type": [

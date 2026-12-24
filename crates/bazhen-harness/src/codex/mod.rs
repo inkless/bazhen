@@ -29,6 +29,7 @@ use approvals::Asking;
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
+use bazhen_protocol::mail::ApprovalFiles;
 use bazhen_protocol::shells::TuiTheme;
 use session::{CodexSession, Home, Move};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -71,6 +72,9 @@ struct Threads {
     questions: HashMap<String, (String, String)>,
     /// What an open approval asked and in which turn, by its key, and its thread.
     asking: HashMap<String, (String, Asking)>,
+    /// The files of each patch that has started and not ended, by the key its requests have, and
+    /// its thread. A request to change files names none itself.
+    files: HashMap<String, (String, ApprovalFiles)>,
     /// The threads the server announced, oldest first, where a title's thread is looked for
     /// before the server is asked.
     seen: VecDeque<String>,
@@ -92,6 +96,7 @@ impl Threads {
         self.requests.retain(|_, (on, _)| on != thread);
         self.questions.retain(|_, (on, _)| on != thread);
         self.asking.retain(|_, (on, _)| on != thread);
+        self.files.retain(|_, (on, _)| on != thread);
     }
 
     /// The request `id` was answered in the TUI, or nothing where the inbox answered it first.
@@ -265,6 +270,7 @@ impl Codex {
             out.push(t.spent(&thread, &usage));
             out.extend(usage.filled().map(|fact| on(&thread, fact)));
         } else if let Some(turn) = signals::read_turn(method, params) {
+            t.files.retain(|_, (on, _)| *on != thread);
             if turn.started {
                 if let Some(id) = turn.id {
                     t.turns.insert(thread.clone(), id);
@@ -312,7 +318,15 @@ impl Codex {
                 out.push(t.signal(&thread, value, None));
             }
         }
-        out.extend(signals::read_run(method, params).map(|fact| on(&thread, fact)));
+        if let Some((item, files)) = approvals::read_patch(method, params) {
+            t.files
+                .insert(call_key(&thread, &item), (thread.clone(), files));
+        }
+        let run = signals::read_run(method, params);
+        if let Some(Observed::RunEnded { id }) = &run {
+            t.files.remove(&call_key(&thread, id));
+        }
+        out.extend(run.map(|fact| on(&thread, fact)));
         out
     }
 
@@ -329,10 +343,16 @@ impl Codex {
             (None, None) => return Ingested::nothing(),
         };
         let key = ToolKey {
-            key: Js::Array(vec![Js::String(thread.clone()), Js::String(tool.clone())]).stringify(),
+            key: call_key(thread, tool),
             caller: None,
             prompt_id: None,
         };
+        let mut detail = approval.as_ref().map(|a| a.detail.clone());
+        if approvals::changes_files(method) {
+            let files = self.threads().files.get(&key.key).cloned();
+            let (_, files) = files.unwrap_or_default();
+            detail = detail.map(|detail| crate::detail::changing(detail, files));
+        }
         let answers = question.as_ref().and_then(|q| q.answers.clone());
         let fact = match (&approval, &answers) {
             (None, None) => Observed::QuestionAsked {
@@ -343,7 +363,7 @@ impl Codex {
                 key: key.clone(),
                 summary: summary.clone(),
                 question: answers.is_some(),
-                detail: approval.as_ref().map(|a| a.detail.clone()),
+                detail,
             },
         };
         let mut t = self.threads();
@@ -385,6 +405,15 @@ impl Codex {
             reply_gate: Gate::None,
         }
     }
+}
+
+/// The key of what is asked of `call` on `thread`.
+fn call_key(thread: &str, call: &str) -> String {
+    Js::Array(vec![
+        Js::String(thread.to_owned()),
+        Js::String(call.to_owned()),
+    ])
+    .stringify()
 }
 
 /// The request id a `serverRequest/resolved` names, as JSON text, as the daemon reports a request's.

@@ -21,6 +21,7 @@ const bash = (
   command,
   cut,
   cwd: "/home/dev/api",
+  files: null,
   path: null,
   tool: "Bash",
 });
@@ -109,7 +110,14 @@ export const Approvals = () => (
         agentShortLabel: "3f9a2c",
         project: "web",
         summary: "Edit a file",
-        detail: { command: null, cut: [], cwd: null, path: "apps/web/src/main.tsx", tool: "Edit" },
+        detail: {
+          command: null,
+          cut: [],
+          cwd: null,
+          files: null,
+          path: "apps/web/src/main.tsx",
+          tool: "Edit",
+        },
       }),
       needRow("summary", {
         actions: ["allow", "deny"],
@@ -126,6 +134,43 @@ export const Approvals = () => (
         detail: bash(
           `node scripts/seed.mjs --rows=${"0123456789abcdef".repeat(12)} --then=verify-everything`,
         ),
+      }),
+    ]}
+  />
+);
+
+const changing = (names: string[], total: number | null): NeedRow["detail"] => ({
+  command: null,
+  cut: names.length === total ? [] : ["files"],
+  cwd: null,
+  files: { names, total },
+  path: null,
+  tool: "fileChange",
+});
+
+const DEEP = "/home/dev/api/packages/billing/src/invoices";
+
+/** Files to change: two, more than fit, and none known. */
+export const FileChanges = () => (
+  <Rows
+    rows={[
+      needRow("two", {
+        actions: ["allow", "deny"],
+        summary: "Change files",
+        detail: changing([`${DEEP}/totals.ts`, `${DEEP}/totals.test.ts`], 2),
+      }),
+      needRow("many", {
+        actions: ["allow", "deny"],
+        summary: "Change files: rename the invoice fields",
+        detail: changing(
+          Array.from({ length: 24 }, (_, n) => `${DEEP}/fields/field-${n + 1}.ts`),
+          310,
+        ),
+      }),
+      needRow("unknown", {
+        actions: ["allow", "deny"],
+        summary: "Change files",
+        detail: changing([], null),
       }),
     ]}
   />

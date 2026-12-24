@@ -8,6 +8,8 @@
 //!   reply, never a call it would refuse.
 //! - `[[fake:sandboxed:<command>]]`: the same call, running `<command>` in the sandbox the
 //!   thread's mode gives it.
+//! - `[[fake:patch:<file> ...]]`: a call to `apply_patch` through the shell tool, in the sandbox,
+//!   that adds each `<file>`; then `done`.
 //! - `[[fake:slow:<ms>]]`: the reply, sent `<ms>` milliseconds late.
 //! - `[[fake:ask]]`: a `request_user_input` call, one question with two choices; then `done`.
 //! - `[[fake:mcp:<tool>]]`: a call of the MCP tool `<tool>` with no arguments, inside its server's
@@ -98,6 +100,8 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         shells.iter().flat_map(call).collect()
     } else if let Some(command) = markers(&user, "sandboxed").first() {
         shell_call(request.get("tools"), command, false)
+    } else if let Some(files) = markers(&user, "patch").first() {
+        shell_call(request.get("tools"), &patch(files), false)
     } else if user.contains("[[fake:ask]]") {
         ask_call()
     } else if let Some(call) = markers(&user, "mcp").first() {
@@ -222,6 +226,15 @@ fn shell_call(tools: Option<&Value>, command: &str, escalated: bool) -> Vec<Valu
         arguments.insert("justification".to_owned(), json!("the test asks"));
     }
     function_call(name, &arguments)
+}
+
+/// The command that adds each of `files`, by the `apply_patch` Codex takes out of a shell call.
+fn patch(files: &str) -> String {
+    let added: String = files
+        .split_whitespace()
+        .flat_map(|file| ["*** Add File: ", file, "\n+added\n"])
+        .collect();
+    format!("apply_patch <<'EOF'\n*** Begin Patch\n{added}*** End Patch\nEOF")
 }
 
 /// A call of the MCP tool `wanted` with `arguments`, as Codex offers it: alone, or inside the
@@ -387,6 +400,17 @@ mod tests {
             (call.get("name"), arguments(&call)),
             (Some(&json!("exec_command")), json!({ "cmd": "touch x" }))
         );
+    }
+
+    #[test]
+    fn adds_each_file_a_patch_marker_names_in_one_patch() {
+        let (call, _) = answered(
+            &json!([user("[[fake:patch:a.txt b.txt]]")]),
+            &json!([{ "name": "exec_command" }]),
+        );
+        let command = "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a.txt\n+added\n\
+                       *** Add File: b.txt\n+added\n*** End Patch\nEOF";
+        assert_eq!(arguments(&call), json!({ "cmd": command }));
     }
 
     #[test]

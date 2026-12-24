@@ -60,8 +60,11 @@ export type AppKey = z.infer<typeof AppKey>;
 export const ApprovalDecision = z.enum(["allow", "deny"]);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;
 
-export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd"]);
+export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files"]);
 export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
+
+export const ApprovalFiles = z.object({ names: z.array(z.string()), total: z.number().int().min(0).max(9007199254740991).nullable() });
+export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
 
 export const AssignmentEndReason = z.enum(["unassigned", "completed", "task_finished", "agent_closed", "parent_ended"]);
 export type AssignmentEndReason = z.infer<typeof AssignmentEndReason>;
@@ -675,7 +678,7 @@ export type AnswerAttentionRequest = z.infer<typeof AnswerAttentionRequest>;
 export const AnswerAttentionResponse = z.object({ eventIds: z.array(EventId), reasonGiven: z.boolean().optional() });
 export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 
-export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), path: z.string().nullable(), tool: z.string() });
+export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), path: z.string().nullable(), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
 export const AssignTaskResponse = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId) });

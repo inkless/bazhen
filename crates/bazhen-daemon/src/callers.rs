@@ -3324,12 +3324,18 @@ mod tests {
 
     #[test]
     fn shows_what_an_approval_asks_to_do_to_the_human_only_and_never_in_debug() {
-        use bazhen_protocol::mail::{ApprovalDetail, Attention, AttentionKind, AttentionState};
+        use bazhen_protocol::mail::{
+            ApprovalDetail, ApprovalFiles, Attention, AttentionKind, AttentionState,
+        };
         let detail = ApprovalDetail {
             tool: "Bash".to_owned(),
             command: Some("curl -H 'token: s3cret' x".to_owned()),
             path: Some("/home/me/.secret".to_owned()),
             cwd: Some("/home/me/w".to_owned()),
+            files: Some(ApprovalFiles {
+                names: vec!["/home/me/.s3cret".to_owned()],
+                total: Some(1),
+            }),
             cut: Vec::new(),
         };
         let item = Attention {

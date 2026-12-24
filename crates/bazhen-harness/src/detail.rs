@@ -1,8 +1,8 @@
 //! What a permission request asks to do, as the inbox shows it.
 
-use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField};
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles};
 
-use crate::text::whole;
+use crate::text::{utf16_len, whole};
 
 /// The longest tool name kept, in UTF-16 units.
 const TOOL_MAX: usize = 256;
@@ -33,8 +33,32 @@ pub(crate) fn approval(
         command,
         path,
         cwd,
+        files: None,
         cut,
     }
+}
+
+/// The first of `names` that fit [`TEXT_MAX`] together, each whole, and how many there are.
+pub(crate) fn files(names: &[&str]) -> ApprovalFiles {
+    let mut room = TEXT_MAX;
+    let kept = names.iter().map_while(|name| {
+        room = room.checked_sub(utf16_len(name))?;
+        Some((*name).to_owned())
+    });
+    ApprovalFiles {
+        names: kept.collect(),
+        total: u64::try_from(names.len()).ok(),
+    }
+}
+
+/// `detail` as a request to change `files`, named in `cut` where any is left out or none is known.
+pub(crate) fn changing(mut detail: ApprovalDetail, files: ApprovalFiles) -> ApprovalDetail {
+    let shown = u64::try_from(files.names.len()).ok();
+    if files.names.is_empty() || files.total != shown {
+        detail.cut.push(ApprovalDetailField::Files);
+    }
+    detail.files = Some(files);
+    detail
 }
 
 #[cfg(test)]
@@ -67,5 +91,43 @@ mod tests {
         let whole = approval("Bash", Some(&"a".repeat(TEXT_MAX)), None, None);
         assert_eq!(whole.command.map(|c| c.len()), Some(TEXT_MAX));
         assert_eq!(whole.cut, Vec::<ApprovalDetailField>::new());
+    }
+
+    #[test]
+    fn keeps_the_first_files_that_fit_together_each_whole_and_counts_them_all() {
+        let half = "é".repeat(TEXT_MAX / 2);
+        let kept = |names: &[&str]| {
+            let kept = files(names);
+            (kept.names, kept.total)
+        };
+        assert_eq!(
+            kept(&["/w/a", "/w/b"]),
+            (vec!["/w/a".to_owned(), "/w/b".to_owned()], Some(2))
+        );
+        assert_eq!(
+            kept(&[&half, &half, "/w/c"]),
+            (vec![half.clone(), half.clone()], Some(3))
+        );
+        assert_eq!(
+            kept(&[&format!("{half}{half}é"), "/w/c"]),
+            (vec![], Some(2))
+        );
+    }
+
+    #[test]
+    fn marks_a_change_cut_unless_it_names_every_file() {
+        let cut = |names: &[&str], total| {
+            let files = ApprovalFiles {
+                names: names.iter().map(|&name| name.to_owned()).collect(),
+                total,
+            };
+            let detail = changing(approval("fileChange", None, None, None), files.clone());
+            assert_eq!(detail.files, Some(files));
+            detail.cut
+        };
+        assert_eq!(cut(&["/w/a", "/w/b"], Some(2)), []);
+        assert_eq!(cut(&["/w/a"], Some(2)), [ApprovalDetailField::Files]);
+        assert_eq!(cut(&[], None), [ApprovalDetailField::Files]);
+        assert_eq!(cut(&[], Some(0)), [ApprovalDetailField::Files]);
     }
 }

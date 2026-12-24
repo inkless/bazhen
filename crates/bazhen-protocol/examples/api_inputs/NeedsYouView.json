@@ -36,7 +36,8 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "cut": ["tool", "command", "path", "cwd"]
+              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+              "cut": ["tool", "command", "path", "cwd", "files"]
             },
             "device": null
           },
@@ -66,6 +67,7 @@
               "command": null,
               "path": null,
               "cwd": null,
+              "files": null,
               "cut": []
             },
             "device": null
@@ -91,7 +93,13 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
+            "detail": {
+              "tool": "Bash",
+              "command": null,
+              "path": null,
+              "cwd": null,
+              "cut": []
+            },
             "device": null
           },
           {
@@ -228,7 +236,8 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "cut": ["tool", "command", "path", "cwd"]
+              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+              "cut": ["tool", "command", "path", "cwd", "files"]
             },
             "device": null
           },
@@ -258,6 +267,7 @@
               "command": null,
               "path": null,
               "cwd": null,
+              "files": null,
               "cut": []
             },
             "device": null
@@ -283,7 +293,13 @@
             "refusesAt": null,
             "unanswered": false,
             "reopenable": false,
-            "detail": null,
+            "detail": {
+              "tool": "Bash",
+              "command": null,
+              "path": null,
+              "cwd": null,
+              "cut": []
+            },
             "device": null
           },
           {
@@ -436,7 +452,14 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "cut": ["tool", "command", "path", "cwd"],
+              "files": {
+                "names": [],
+                "total": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              "cut": ["tool", "command", "path", "cwd", "files"],
               "fieldFromANewerDaemon": {
                 "any": [1]
               }
@@ -509,7 +532,14 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "cut": ["tool", "command", "path", "cwd"],
+              "files": {
+                "names": [],
+                "total": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              "cut": ["tool", "command", "path", "cwd", "files"],
               "fieldFromANewerDaemon": {
                 "any": [1]
               }

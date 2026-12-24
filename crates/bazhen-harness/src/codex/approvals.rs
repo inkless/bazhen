@@ -7,7 +7,7 @@ use crate::js::Js;
 use crate::text::whole;
 use crate::{ServerCall, Why};
 use bazhen_core::mail::quote_labels;
-use bazhen_protocol::mail::ApprovalDetail;
+use bazhen_protocol::mail::{ApprovalDetail, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
 
@@ -101,10 +101,49 @@ impl std::fmt::Debug for Approval {
 /// Whether a request is answered with a decision, allow or deny: an approval to run a command or
 /// change files. Any other is answered otherwise, or not by Bazhen.
 pub(super) fn takes_decision(method: &str) -> bool {
-    matches!(
-        method,
-        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
-    )
+    method == "item/commandExecution/requestApproval" || changes_files(method)
+}
+
+/// Whether a request is to change files, which it names none of: its patch's `item/started` did.
+pub(super) fn changes_files(method: &str) -> bool {
+    method == "item/fileChange/requestApproval"
+}
+
+/// The patch an `item/started` tells, by its item's id, and the files it changes: none known where
+/// any of them can't be read.
+pub(super) fn read_patch(method: &str, params: &Js) -> Option<(String, ApprovalFiles)> {
+    if method != "item/started" {
+        return None;
+    }
+    let item = field(params, "item")?;
+    if string(item, "type")? != "fileChange" {
+        return None;
+    }
+    let id = string(item, "id")?.to_owned();
+    let files = changed(item).map(|names| crate::detail::files(&names));
+    Some((id, files.unwrap_or_default()))
+}
+
+/// The files a patch changes, a renamed one by both its names.
+fn changed(item: &Js) -> Option<Vec<&str>> {
+    let Some(Js::Array(changes)) = field(item, "changes") else {
+        return None;
+    };
+    let mut names = Vec::new();
+    for change in changes {
+        names.push(string(change, "path")?);
+        let kind = field(change, "kind")?;
+        match string(kind, "type")? {
+            "add" | "delete" => {}
+            "update" => match field(kind, "move_path")? {
+                Js::Null => {}
+                Js::String(to) => names.push(to),
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    Some(names)
 }
 
 /// An approval to run a command or change files, as one for the inbox (foundation-design §5.8);
@@ -128,7 +167,9 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
         let cwd = nullish_string(params, "cwd").ok().flatten();
         crate::detail::approval("commandExecution", asked, None, cwd)
     } else {
-        crate::detail::approval("fileChange", None, None, None)
+        // Codex takes an allow for this one request, whatever root it asks for.
+        let root = nullish_string(params, "grantRoot").ok().flatten();
+        crate::detail::approval("fileChange", None, root, None)
     };
     Some(Approval {
         thread_id: thread_id.to_owned(),
@@ -331,6 +372,7 @@ mod tests {
                 command: Some("export TOKEN=s3cret".to_owned()),
                 path: None,
                 cwd: None,
+                files: None,
                 cut: Vec::new(),
             },
             asking: Some(Asking {

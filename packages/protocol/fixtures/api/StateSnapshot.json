@@ -14004,9 +14004,17 @@
             "command": "git push --force-with-lease origin lk-198",
             "path": null,
             "cwd": "/w/lk-198",
+            "files": {
+              "names": [
+                "/w/lk-198/src/a.rs",
+                "/w/lk-198/src/b.rs"
+              ],
+              "total": 3
+            },
             "cut": [
               "command",
-              "cwd"
+              "cwd",
+              "files"
             ]
           }
         },
@@ -14026,6 +14034,7 @@
             "command": null,
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
+            "files": null,
             "cut": [
               "tool",
               "path"
@@ -14436,9 +14445,17 @@
             "command": "git push --force-with-lease origin lk-198",
             "path": null,
             "cwd": "/w/lk-198",
+            "files": {
+              "names": [
+                "/w/lk-198/src/a.rs",
+                "/w/lk-198/src/b.rs"
+              ],
+              "total": 3
+            },
             "cut": [
               "command",
-              "cwd"
+              "cwd",
+              "files"
             ]
           }
         },
@@ -14458,6 +14475,7 @@
             "command": null,
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
+            "files": null,
             "cut": [
               "tool",
               "path"
@@ -14967,9 +14985,19 @@
             "command": "git push --force-with-lease origin lk-198",
             "path": null,
             "cwd": "/w/lk-198",
+            "files": {
+              "names": [],
+              "total": null,
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
             "cut": [
               "command",
-              "cwd"
+              "cwd",
+              "files"
             ],
             "fieldFromANewerDaemon": {
               "any": [
@@ -15532,9 +15560,14 @@
             "command": "git push --force-with-lease origin lk-198",
             "path": null,
             "cwd": "/w/lk-198",
+            "files": {
+              "names": [],
+              "total": null
+            },
             "cut": [
               "command",
-              "cwd"
+              "cwd",
+              "files"
             ]
           }
         },
@@ -15554,6 +15587,7 @@
             "command": null,
             "path": "/w/lk-198/src/a.rs",
             "cwd": null,
+            "files": null,
             "cut": [
               "tool",
               "path"

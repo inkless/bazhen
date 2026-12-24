@@ -1,10 +1,10 @@
 //! What a Codex agent asks the human: a command outside the sandbox, answered from the inbox or in
-//! the TUI, and a question, answered from the inbox.
+//! the TUI, a change to files, and a question, answered from the inbox.
 
 use std::time::Duration;
 
 use bazhen_protocol::agents::LaunchAgentResponse;
-use bazhen_protocol::mail::{AttentionAction, AttentionCloseReason, AttentionKind};
+use bazhen_protocol::mail::{ApprovalFiles, AttentionAction, AttentionCloseReason, AttentionKind};
 use bazhen_protocol::stream::AttachmentMode;
 use bazhen_testkit::fake_responses::{FAKE_QUESTION, FakeResponses};
 use serde_json::json;
@@ -152,6 +152,39 @@ fn tells_the_agent_why_one_request_was_denied_and_leaves_the_other_it_asked_to_b
         ),
         "the reason given, the denied item closed as answered, the first request the model gets \
          after it holding both the refusal and the reason, and the denied command never run"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn names_every_file_a_change_is_to_and_makes_it_once_allowed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_codex("codex-asker", None)?;
+        daemon.prompt(&launched, "[[fake:patch:one.txt two.txt]]")?;
+        let item = daemon
+            .open_item_for("Change files")
+            .map_err(|e| format!("{e}; tool outputs: {:?}", tool_outputs(&model)))?;
+        let before = daemon.has_file("one.txt") || daemon.has_file("two.txt");
+        daemon.answer(&item, "allow", "allow")?;
+        wait_within("the allowed change to be made", UP, || {
+            Ok(daemon.has_file("one.txt") && daemon.has_file("two.txt"))
+        })?;
+        let detail = item.detail.ok_or("no detail")?;
+        Ok((before, detail.files, detail.cut))
+    };
+    let work = daemon.work();
+    let names = ["one.txt", "two.txt"].map(|file| format!("{work}/{file}"));
+    let files = ApprovalFiles {
+        names: names.to_vec(),
+        total: Some(2),
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (false, Some(files), vec![]),
+        "nothing changed before the answer, and both files named, none left out"
     );
 }
 

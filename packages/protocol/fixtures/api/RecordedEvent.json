@@ -6930,9 +6930,17 @@
           "command": "git push --force-with-lease origin lk-198",
           "path": null,
           "cwd": "/w/lk-198",
+          "files": {
+            "names": [
+              "/w/lk-198/src/a.rs",
+              "/w/lk-198/src/b.rs"
+            ],
+            "total": 3
+          },
           "cut": [
             "command",
-            "cwd"
+            "cwd",
+            "files"
           ]
         }
       }
@@ -6945,9 +6953,17 @@
           "command": "git push --force-with-lease origin lk-198",
           "cut": [
             "command",
-            "cwd"
+            "cwd",
+            "files"
           ],
           "cwd": "/w/lk-198",
+          "files": {
+            "names": [
+              "/w/lk-198/src/a.rs",
+              "/w/lk-198/src/b.rs"
+            ],
+            "total": 3
+          },
           "path": null,
           "tool": "Bash"
         },
@@ -6977,9 +6993,19 @@
           "command": "git push --force-with-lease origin lk-198",
           "path": null,
           "cwd": "/w/lk-198",
+          "files": {
+            "names": [],
+            "total": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
           "cut": [
             "command",
-            "cwd"
+            "cwd",
+            "files"
           ],
           "fieldFromANewerDaemon": {
             "any": [
@@ -7007,9 +7033,14 @@
           "command": "git push --force-with-lease origin lk-198",
           "cut": [
             "command",
-            "cwd"
+            "cwd",
+            "files"
           ],
           "cwd": "/w/lk-198",
+          "files": {
+            "names": [],
+            "total": null
+          },
           "path": null,
           "tool": "Bash"
         },
@@ -7057,8 +7088,52 @@
             "path"
           ],
           "cwd": null,
+          "files": null,
           "path": "/w/lk-198/src/a.rs",
           "tool": "Edit"
+        },
+        "kind": "approval",
+        "mainAgent": true,
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
+      }
+    }
+  },
+  {
+    "name": "an approval opened to run a command",
+    "wire": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "approval",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true,
+        "detail": {
+          "tool": "Bash",
+          "command": "git status",
+          "path": null,
+          "cwd": null,
+          "files": null,
+          "cut": []
+        }
+      }
+    },
+    "parsed": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "detail": {
+          "command": "git status",
+          "cut": [],
+          "cwd": null,
+          "files": null,
+          "path": null,
+          "tool": "Bash"
         },
         "kind": "approval",
         "mainAgent": true,

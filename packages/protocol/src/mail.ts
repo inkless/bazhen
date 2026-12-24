@@ -88,8 +88,17 @@ export const AttentionAction = z.enum(["allow", "deny", "reply", "resend", "dism
 export type AttentionAction = z.infer<typeof AttentionAction>;
 
 /** A field of an approval's detail. */
-export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd"]);
+export const ApprovalDetailField = z.enum(["tool", "command", "path", "cwd", "files"]);
 export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
+
+/** The files a permission request would change, a renamed one by both its names. */
+export const ApprovalFiles = z.object({
+  /** The first of them that fit, each whole. */
+  names: z.array(z.string()),
+  /** How many there are, those not in `names` among them; null where its harness didn't say. */
+  total: z.int().min(0).nullable(),
+});
+export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
 
 /**
  * What a permission request asks to do, as its harness said it. Each field is cut to a length of
@@ -99,10 +108,15 @@ export const ApprovalDetail = z.object({
   /** Claude Code's tool name, or Codex's kind of request: `commandExecution` or `fileChange`. */
   tool: z.string(),
   command: z.string().nullable(),
-  /** The file or directory it acts on. */
+  /**
+   * The file or directory it acts on; for a request to change `files`, the directory it asks to
+   * write under from then on, if it asks that.
+   */
   path: z.string().nullable(),
   /** The directory it runs in. */
   cwd: z.string().nullable(),
+  /** Null for a request that isn't to change files, and one asked before the daemon kept them. */
+  files: ApprovalFiles.nullable().default(null),
   cut: z.array(ApprovalDetailField),
 });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;

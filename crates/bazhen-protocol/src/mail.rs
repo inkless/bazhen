@@ -556,6 +556,30 @@ pub enum ApprovalDetailField {
     Command,
     Path,
     Cwd,
+    Files,
+}
+
+/// The files a permission request would change, a renamed one by both its names.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ApprovalFiles")]
+pub struct ApprovalFiles {
+    /// The first of them that fit, each whole.
+    pub names: Vec<String>,
+    /// How many there are, those not in `names` among them; null where its harness didn't say.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u64>"))]
+    pub total: Option<u64>,
+}
+
+/// A name may hold a secret: only how many there are is said.
+impl fmt::Debug for ApprovalFiles {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { names, total } = self;
+        f.debug_struct("ApprovalFiles")
+            .field("names", &names.len())
+            .field("total", total)
+            .finish()
+    }
 }
 
 /// What a permission request asks to do, as its harness said it. Each field is cut to a length
@@ -570,12 +594,21 @@ pub struct ApprovalDetail {
     /// The command line it would run.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub command: Option<String>,
-    /// The file or directory it acts on.
+    /// The file or directory it acts on; for a request to change `files`, the directory it asks to
+    /// write under from then on, if it asks that.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub path: Option<String>,
     /// The directory it would run in.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub cwd: Option<String>,
+    /// The files it would change; null for a request that isn't to change files, and for one asked
+    /// before the daemon kept them.
+    #[serde(default)]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<ApprovalFiles>")
+    )]
+    pub files: Option<ApprovalFiles>,
     pub cut: Vec<ApprovalDetailField>,
 }
 
@@ -587,6 +620,7 @@ impl fmt::Debug for ApprovalDetail {
             command,
             path,
             cwd,
+            files,
             cut,
         } = self;
         f.debug_struct("ApprovalDetail")
@@ -594,6 +628,7 @@ impl fmt::Debug for ApprovalDetail {
             .field("command", &command.as_ref().map(|_| "…"))
             .field("path", &path.as_ref().map(|_| "…"))
             .field("cwd", &cwd.as_ref().map(|_| "…"))
+            .field("files", files)
             .field("cut", cut)
             .finish()
     }
@@ -832,6 +867,7 @@ crate::object::objects!(
     AgentMessagesResponse,
     ObservedMessage,
     ApprovalDetail,
+    ApprovalFiles,
     Attention,
     SendMessageRequest,
     SendMessageResponse,

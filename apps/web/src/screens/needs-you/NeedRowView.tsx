@@ -1,6 +1,7 @@
 import {
   AnswerAttentionRequest,
   type ApprovalDecision,
+  type ApprovalFiles,
   type NoticeDevice,
   SendMessageRequest,
 } from "@bazhen/protocol/web";
@@ -170,8 +171,43 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
   }, [refused, show, close, start]);
 }
 
-/** What an approval asks to do: its tool, then its command, else the file it acts on. */
+/** `name` with each character that isn't drawn, or turns the text around it, spelled out. */
+function spelled(name: string): string {
+  return name.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+}
+
+/** The files a request would change, one a line, then how many it would besides. */
+function Files({ tool, files }: { tool: string; files: ApprovalFiles }) {
+  const more = (files.total ?? files.names.length) - files.names.length;
+  const named = files.names.length > 0;
+  return (
+    <div className="need-detail">
+      <span className="need-tool">{tool}</span>
+      {named && (
+        <ul className="need-files">
+          {files.names.map((name, at) => (
+            <li key={at}>
+              <code>{spelled(name)}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      {more > 0 && <p className="need-more">{moreFiles(more, named)}</p>}
+    </div>
+  );
+}
+
+function moreFiles(count: number, named: boolean): string {
+  const files = count === 1 ? "file" : "files";
+  return named ? `and ${count} more ${files}` : `${count} ${files}`;
+}
+
+/** What an approval asks to do: its tool, then its command, else the files it acts on. */
 function Detail({ row }: { row: NeedRow }) {
+  if (row.detail?.files != null) return <Files tool={row.detail.tool} files={row.detail.files} />;
   const shown = row.detail?.command ?? row.detail?.path ?? null;
   if (row.detail === null || shown === null) return null;
   return (
@@ -183,7 +219,12 @@ function Detail({ row }: { row: NeedRow }) {
 }
 
 /** Where all of what a row is about can be read. No screen shows an undelivered message whole. */
-function whereWhole(kind: string): string {
+function whereWhole({ kind, detail, summaryCut }: NeedRow): string {
+  const unnamed = detail?.files?.names.length === 0;
+  if (unnamed && (summaryCut || detail.cut.some((field) => field !== "files")))
+    return "This request is cut short here, and the files it would change are shown only in the agent's terminal. Read all of it there before you allow it.";
+  if (unnamed)
+    return "The files it would change are shown only in the agent's terminal. Read them there before you allow it.";
   if (kind === "approval")
     return "This request is cut short here. Read all of it in the agent's terminal before you allow it.";
   if (kind === "undeliverable")
@@ -194,7 +235,7 @@ function whereWhole(kind: string): string {
 /** That the row doesn't show all of what it is about, so nobody allows what they haven't seen. */
 function CutShort({ row }: { row: NeedRow }) {
   if (!row.summaryCut && (row.detail === null || row.detail.cut.length === 0)) return null;
-  return <p className="need-cut">{whereWhole(row.kind)}</p>;
+  return <p className="need-cut">{whereWhole(row)}</p>;
 }
 
 /** The one thing worth saying about a row besides its actions, if there is one. */
@@ -208,6 +249,10 @@ function Note({ row }: { row: NeedRow }) {
       </p>
     );
   }
+  if (row.detail?.files != null && row.detail.path !== null)
+    return (
+      <p className="need-note">{`It also asks to write anywhere in ${spelled(row.detail.path)}. Allowing it here allows only this change.`}</p>
+    );
   if (row.detail?.cwd != null)
     return <p className="need-note">{`Working directory ${row.detail.cwd}`}</p>;
   return null;
