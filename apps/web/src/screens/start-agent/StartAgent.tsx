@@ -124,6 +124,8 @@ function useKeyOf(newKey: () => string) {
   };
 }
 
+type NewProject = Pick<SavedProject, "name" | "folder">;
+
 interface StartEvents extends Pick<Starting, "onStarted"> {
   /** The launch is refused as what it names has gone, and it names a conversation. */
   readonly onGone: () => void;
@@ -142,6 +144,8 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
   const { show } = useToast();
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
+  /** The project whose save had no clear answer: it may be saved, and the list then has it. */
+  const [unsure, setUnsure] = useState<NewProject | null>(null);
   const launches = useKeyOf(() => actions.newKey());
   const saves = useKeyOf(() => actions.newKey());
   /** Says the agent of `id` started, by the name asked for, or else by the one it was given. */
@@ -149,8 +153,11 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
     const name = asked ?? (await actions.nameOf(id).catch(() => "an agent"));
     show(`Started ${name}.`);
   };
-  const open = (launch: AgentLaunch, made: SavedProject | null) => {
-    const go = navigateFromHere();
+  const open = (
+    launch: AgentLaunch,
+    go: ReturnType<typeof navigateFromHere>,
+    made: SavedProject | null,
+  ) => {
     // Without its size, so a try again from a window resized since is the same launch.
     actions.launch({ ...launch, ...lastRoom() }, launches.keyOf(launch)).then(
       (id) => {
@@ -158,10 +165,14 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
         void announce(id, launch.name);
       },
       (error: unknown) => {
-        if (!mayBeDone(error)) launches.settle();
+        const isUnsure = mayBeDone(error);
+        if (!isUnsure) launches.settle();
         const why = failureOf(error);
+        const saved = isUnsure
+          ? `Saved ${made?.name}. Its agent may have started: Start is safe to press again, and won't start a second one.`
+          : `Saved ${made?.name}, but its agent didn't start:`;
         setRefused({
-          why: made === null ? why : `Saved ${made.name}, but its agent didn't start: ${why}`,
+          why: made === null ? why : `${saved} ${why}`.trimEnd(),
           about: aboutOf(error, launch),
         });
         if (made !== null) onSavedAlone(made);
@@ -171,28 +182,40 @@ function useStart({ onStarted, onGone, onSavedAlone }: StartEvents) {
     );
   };
   /** Starts `launch`, in a project it saves first where `project` is given. */
-  const start = (launch: AgentLaunch, project?: Pick<SavedProject, "name" | "folder">) => {
+  const start = (launch: AgentLaunch, project?: NewProject) => {
     if (pending) return;
+    // Before the save too, so nobody who has gone elsewhere during it is taken away from there.
+    const go = navigateFromHere();
     setPending(true);
     setRefused(null);
     if (project === undefined) {
-      open(launch, null);
+      open(launch, go, null);
       return;
     }
     projects.save(project, saves.keyOf(project)).then(
       (made) => {
         saves.settle();
-        // By the folder as it was typed, which is what a try again gives.
-        open(launch, { ...made, folder: project.folder });
+        setUnsure(null);
+        // As it was typed, which is what a try again gives.
+        open(launch, go, { ...made, ...project });
       },
       (error: unknown) => {
-        if (!mayBeDone(error)) saves.settle();
+        if (mayBeDone(error)) setUnsure(project);
+        else saves.settle();
         setRefused({ why: failureOf(error), about: aboutSave(error) });
         setPending(false);
       },
     );
   };
-  return { start, pending, refused, forgetRefusal: () => setRefused(null) };
+  /** Says that the project whose save had no clear answer is saved, once the list has it. */
+  const foundSaved = (name: string) => {
+    setUnsure(null);
+    setRefused({
+      why: `Saved ${name}, but its agent isn't started yet. Press Start to start it.`,
+      about: null,
+    });
+  };
+  return { start, pending, refused, unsure, foundSaved, forgetRefusal: () => setRefused(null) };
 }
 
 /** The most folders offered. */
@@ -364,17 +387,13 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const [gone, setGone] = useState(0);
   const startButton = useRef<HTMLButtonElement>(null);
-  const { start, pending, refused, forgetRefusal } = useStart({
+  const { start, pending, refused, unsure, foundSaved, forgetRefusal } = useStart({
     onStarted,
     onGone: () => {
       setPicked(null);
       setGone((times) => times + 1);
     },
-    onSavedAlone: (saved) => {
-      // The fields of a new project go, and one of them may have focus.
-      startButton.current?.focus();
-      project.choose({ id: saved.id, name: saved.name, note: "", saved });
-    },
+    onSavedAlone: (saved) => standOn(saved),
   });
   /** Whether the person is done with Directory for now, so what is wrong with it can be said. */
   const [leftDirectory, setLeftDirectory] = useState(false);
@@ -385,12 +404,28 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   };
   const { projects } = useProjects();
   const saved = useSavedProjects();
-  const choices = choicesOf(projects, (saved.status === "loading" ? undefined : saved.data) ?? []);
+  const savedProjects = (saved.status === "loading" ? undefined : saved.data) ?? [];
+  const choices = choicesOf(projects, savedProjects);
   const [first] = useState(() => choiceOf(choices, startsIn));
   const project = useProjectChoice(first);
   const [newName, setNewName] = useState("");
   const [newNameProblem, setNewNameProblem] = useState<string | null>(null);
-  const checkedNew = project.isNew ? checkProjectName(newName, choices) : null;
+  const standOn = (one: SavedProject) =>
+    project.choose({ id: one.id, name: one.name, note: "", saved: one });
+  /** The new project the list has though its save had no clear answer. */
+  const landed =
+    unsure !== null && project.isNew && !pending
+      ? savedProjects.find((one) => one.name === unsure.name)
+      : undefined;
+  const isLandedNamed = landed !== undefined && newName.trim() === landed.name;
+  // Nothing was changed since the save, or its refusal wouldn't show.
+  if (isLandedNamed && refused !== null) {
+    standOn(landed);
+    foundSaved(landed.name);
+  }
+  // The list has a project being saved before its save is answered, and neither is another's name.
+  const others = pending ? [] : choices.filter(({ id }) => id !== landed?.id);
+  const checkedNew = project.isNew ? checkProjectName(newName, others) : null;
   const inProject = checkedNew !== null && "name" in checkedNew ? checkedNew.name : project.project;
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
@@ -431,11 +466,18 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     if (refused.about === "project") newNameField.current?.focus();
     if (refused.about === "directory" || isOfFolder) directoryField.current?.focus();
     if (refused.about === "name") nameField.current?.focus();
+    // The fields of a new project go once it is saved, and one of them may have had focus.
+    if (document.activeElement === document.body) startButton.current?.focus();
   }, [refused, isOfFolder]);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canStart) return;
+    if (isLandedNamed) {
+      standOn(landed);
+      foundSaved(landed.name);
+      return;
+    }
     const checkedName = name.trim() === "" ? null : checkAgentName(name.trim());
     const isNewWrong = checkedNew !== null && "problem" in checkedNew;
     const isNameWrong = checkedName !== null && "problem" in checkedName;
@@ -545,6 +587,11 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
               }}
             />
             <Problem id={`${id}-new`} why={newNameWrong} />
+            {landed !== undefined && (
+              <p className="start-agent-hint" role="status">
+                {landed.name} was saved, and is in the list.
+              </p>
+            )}
           </>
         )}
         {project.folder === undefined ? (
