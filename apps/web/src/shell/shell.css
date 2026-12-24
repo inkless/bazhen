@@ -178,10 +178,20 @@ body {
 }
 
 .bz-shell-icon-link {
+  position: relative;
   flex: none;
   justify-content: center;
   inline-size: var(--size-control);
   padding-inline: 0;
+}
+
+/* On the icon's top corner. Drawn as a border, which forced colours keep where they drop a fill. */
+.bz-shell-icon-dot {
+  position: absolute;
+  inset-block-start: calc(50% - var(--size-icon-md) / 2 - var(--size-dot) / 2);
+  inset-inline-start: calc(50% + var(--size-icon-md) / 2 - var(--size-dot) / 2);
+  border: calc(var(--size-dot) / 2) solid var(--tone-solid);
+  border-radius: var(--radius-pill);
 }
 
 :is(.bz-shell-top-link, .bz-shell-icon-link):hover {
@@ -192,6 +202,11 @@ body {
   border-color: var(--color-accent);
   background: var(--selection-fill);
   color: var(--color-on-accent);
+}
+
+/* Its own colour would vanish on the fill. */
+.bz-shell-icon-link[aria-current="page"] .bz-shell-icon-dot {
+  border-color: currentColor;
 }
 
 /* The hint's own tint and grey would vanish on the fill. */

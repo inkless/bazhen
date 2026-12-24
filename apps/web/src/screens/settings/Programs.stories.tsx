@@ -2,7 +2,12 @@ import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx
 import type { ReactNode } from "react";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { Programs } from "./Programs.tsx";
-import { CONFIRMATION, changeRow, programRow, programsBody } from "./programs.fixture.ts";
+import {
+  CONFIRMATION,
+  changeRow,
+  programRow,
+  programsBody,
+} from "../../subjects/programs.fixture.ts";
 
 export default { title: "Programs", component: Programs } satisfies StoryMeta;
 

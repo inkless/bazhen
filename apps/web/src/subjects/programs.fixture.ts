@@ -1,5 +1,5 @@
-import type { ProgramChangeRow, ProgramOffer, ProgramRow } from "../../subjects/programs.ts";
-import { wireId } from "../../subjects/subjects.fixture.ts";
+import type { ProgramChangeRow, ProgramOffer, ProgramRow } from "./programs.ts";
+import { wireId } from "./subjects.fixture.ts";
 
 const DEVICE = {
   deviceId: wireId("dev", 1),

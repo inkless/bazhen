@@ -5,7 +5,13 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
-import { CONFIRMATION, changeRow, programRow, programsBody, refused } from "./programs.fixture.ts";
+import {
+  CONFIRMATION,
+  changeRow,
+  programRow,
+  programsBody,
+  refused,
+} from "../../subjects/programs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

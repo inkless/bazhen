@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ProgramOffer } from "../../subjects/programs.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { programOffer, programText } from "./programs.fixture.ts";
+import { programOffer, programText } from "../../subjects/programs.fixture.ts";
 
 export default {
   title: "Program sheet",

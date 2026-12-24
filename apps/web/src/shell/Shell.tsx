@@ -32,6 +32,7 @@ import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
+import { IconLink, SettingsLink } from "./IconLink.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { useEscaping } from "./keys/back-to-terminal.ts";
@@ -149,14 +150,6 @@ function useHintFor() {
   };
 }
 
-/** A way to `to`, its icon alone on screen and its name to a reader. */
-const IconLink = ({ to }: { to: "tasks" | "settings" }) => (
-  <RouteLink to={{ name: to }} className="bz-shell-icon-link">
-    <span className="visually-hidden">{TITLES[to]}</span>
-    <Icon name={TAB_ICONS[to]} />
-  </RouteLink>
-);
-
 /** The mockup's mark: a square of squares, its centre open and one lit. */
 function Mark() {
   return (
@@ -216,7 +209,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
       <Button ref={keys} icon="keyboard" {...hintFor("shortcuts")} onPress={openKeys}>
         Keys
       </Button>
-      <IconLink to="settings" />
+      <SettingsLink />
     </Landmark>
   );
 }
@@ -685,8 +678,8 @@ function Frame({
             >
               <div className="bz-shell-rail-ways">
                 <ProjectSwitcher opensAgent={false} />
-                <IconLink to="tasks" />
-                <IconLink to="settings" />
+                <IconLink to={{ name: "tasks" }} name={TITLES.tasks} icon={TAB_ICONS.tasks} />
+                <SettingsLink />
               </div>
               <RailLists
                 head={startButton && <span className="bz-shell-rail-keys">{startButton}</span>}

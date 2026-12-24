@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProgramOffer } from "../../subjects/programs.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { programOffer, programText, refused } from "./programs.fixture.ts";
+import { programOffer, programText, refused } from "../../subjects/programs.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
