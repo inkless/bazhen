@@ -2711,6 +2711,44 @@ fn a_thread_with_the_tools_is_told_to_call_them_and_one_without_hears_nothing_of
     }
 }
 
+#[test]
+fn a_thread_instructed_again_is_told_what_its_launch_told_it() {
+    let request = LaunchRequest {
+        agent: Some(agent()),
+        instructions: Some("Run bazhen agents whoami.".to_owned()),
+        ..launch_request(&json!({}))
+    };
+    let answers = fixture("starts.json")[0]["answers"].clone();
+    let (launched, again) = (Server::new(answers.clone()), Server::new(answers));
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    ready(codex.launch(&request, Some(&launched))).unwrap();
+    ready(codex.instruct(&request, THREAD, &again)).unwrap();
+    assert_eq!(bound_with(&again), bound_with(&launched));
+    let sent = again.sent();
+    assert_eq!(
+        (
+            &sent[0]["params"]["threadId"],
+            sent.as_array().unwrap().len()
+        ),
+        (&json!(THREAD), 1)
+    );
+}
+
+#[test]
+fn a_thread_instructed_again_is_told_to_call_the_tools_only_if_it_has_them() {
+    let request = LaunchRequest {
+        agent: Some(agent()),
+        instructions: Some("Run bazhen agents whoami.".to_owned()),
+        ..launch_request(&json!({}))
+    };
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let codex = serving(Some("/opt/bazhen/bin/bazhen"));
+    ready(codex.instruct(&request, THREAD, &server)).unwrap();
+    let text = bound_with(&server);
+    let condition = "If this thread has the tools of the bazhen MCP server, they are its";
+    assert!(text.contains(condition), "{text}");
+}
+
 fn codex_model(id: &str, extra: &Value) -> Value {
     let mut model = json!({
         "model": id, "id": "a preset", "displayName": id.to_uppercase(),

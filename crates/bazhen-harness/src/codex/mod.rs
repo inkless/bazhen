@@ -19,11 +19,11 @@ pub use launch::{CODEX_TAKES, CodexTakes};
 use crate::HarnessId;
 use crate::js::Js;
 use crate::{
-    ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery,
-    Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held, IngestContext,
-    Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen, MailRefusal,
-    Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource, Reply, Report,
-    Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
+    ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelError, ChannelPort,
+    Delivery, Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
+    IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen,
+    MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
+    Reply, Report, Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
 };
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
@@ -495,6 +495,15 @@ impl Harness for Codex {
                 .fork(request, session, connected(channel)?)
                 .await
         })
+    }
+
+    fn instruct<'a>(
+        &'a self,
+        request: &'a LaunchRequest,
+        session: &'a str,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(self.starts.instruct(request, session, channel))
     }
 
     /// The server keeps every thread, so any the agent was bound to can be resumed.

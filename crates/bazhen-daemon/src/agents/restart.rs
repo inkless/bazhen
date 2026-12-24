@@ -19,6 +19,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
+use bazhen_protocol::names::LabelWord;
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
@@ -491,6 +492,17 @@ impl Agents {
         agent: &AgentId,
         launch: &AgentLaunch,
     ) -> Result<(Composed, String), AgentError> {
+        let prompt = self.prompt_of(agent, launch.labels.clone()).await?;
+        let prompt_file = self.file_prompt(agent, &prompt)?;
+        Ok((prompt, prompt_file))
+    }
+
+    /// The prompt the agent was launched with, `labels` its labels.
+    pub(crate) async fn prompt_of(
+        &self,
+        agent: &AgentId,
+        labels: BTreeMap<LabelWord, LabelWord>,
+    ) -> Result<Composed, AgentError> {
         let (store, reading) = (self.deps.store.clone(), agent.clone());
         let given = self
             .deps
@@ -505,12 +517,10 @@ impl Agents {
             })??;
         // An agent launched before its prompt was kept is told what one launched now with
         // its labels is: the words it was launched with, if a layer's haven't changed since.
-        let prompt = match given {
+        Ok(match given {
             Some(text) => Composed::given(&text),
-            None => Composed::given(&self.told(launch.labels.clone()).await?),
-        };
-        let prompt_file = self.file_prompt(agent, &prompt)?;
-        Ok((prompt, prompt_file))
+            None => Composed::given(&self.told(labels).await?),
+        })
     }
 
     /// Whether a session of the agent's harness is one agent's at a time.

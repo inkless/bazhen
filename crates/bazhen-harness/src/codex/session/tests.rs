@@ -723,7 +723,11 @@ fn a_title_naming_the_agents_own_thread_keeps_it_there() {
     let agent = bound_to(THREAD);
     assert_eq!(
         ready(s.follow(&agent, "019a8f3c-5b7e-7d21-9f4a-0c1e2", &wire)),
-        Followed::Bound(thread_ref(THREAD), vec![])
+        Followed::Bound {
+            session: thread_ref(THREAD),
+            forked_from: None,
+            facts: vec![]
+        }
     );
     assert_eq!(wire.sent(), Vec::<Value>::new());
 }
@@ -737,10 +741,11 @@ fn a_title_naming_a_thread_the_server_announced_moves_the_agent_once_it_is_resum
     let wire = resumes(&[(OTHER, Some("idle"))]);
     assert_eq!(
         ready(s.follow(&bound_to(THREAD), OTHER_TITLE, &wire)),
-        Followed::Bound(
-            thread_ref(OTHER),
-            vec![on_thread(OTHER, ActivityValue::Idle, None)]
-        )
+        Followed::Bound {
+            session: thread_ref(OTHER),
+            forked_from: None,
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+        }
     );
     assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
 }
@@ -795,10 +800,11 @@ fn a_title_naming_a_thread_the_server_lists_moves_the_agent_once_it_is_resumed()
     );
     assert_eq!(
         ready(s.follow(&bound_to(THREAD), OTHER_TITLE, &wire)),
-        Followed::Bound(
-            thread_ref(OTHER),
-            vec![on_thread(OTHER, ActivityValue::Idle, None)]
-        )
+        Followed::Bound {
+            session: thread_ref(OTHER),
+            forked_from: None,
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+        }
     );
     assert_eq!(
         listed_at(&wire),
@@ -808,6 +814,27 @@ fn a_title_naming_a_thread_the_server_lists_moves_the_agent_once_it_is_resumed()
         ]
     );
     assert_eq!(wire.sent().last(), Some(&resume_of(OTHER)));
+}
+
+#[test]
+fn a_move_to_a_copy_of_a_thread_names_the_thread_it_was_copied_from() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let wire = Wire::new(|method, _| match method {
+        "thread/list" => Ok(json!({ "data": [{ "id": OTHER }], "nextCursor": null })),
+        "thread/resume" => Ok(json!({ "thread": {
+            "id": OTHER, "status": { "type": "idle" }, "forkedFromId": THREAD
+        } })),
+        _ => Err(refused(method)),
+    });
+    assert_eq!(
+        ready(s.follow(&bound_to(THREAD), OTHER_TITLE, &wire)),
+        Followed::Bound {
+            session: thread_ref(OTHER),
+            forked_from: Some(THREAD.to_owned()),
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+        }
+    );
 }
 
 #[test]
@@ -938,10 +965,11 @@ fn a_thread_that_cant_be_resumed_yet_is_tried_again_without_looking_again() {
     let wire = lists(&[], &[OTHER]);
     assert_eq!(
         ready(s.follow(&agent, OTHER_TITLE, &wire)),
-        Followed::Bound(
-            thread_ref(OTHER),
-            vec![on_thread(OTHER, ActivityValue::Idle, None)]
-        )
+        Followed::Bound {
+            session: thread_ref(OTHER),
+            forked_from: None,
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)]
+        }
     );
     assert_eq!(wire.sent(), vec![config_read(), resume_of(OTHER)]);
     // Bound, so the move is over: the same title is looked for again from the start.
@@ -1011,10 +1039,11 @@ fn only_the_newest_threads_the_server_announced_are_kept_to_follow_a_title_to() 
         (followed, wire.asked())
     };
     let found = (
-        Followed::Bound(
-            thread_ref(OTHER),
-            vec![on_thread(OTHER, ActivityValue::Idle, None)],
-        ),
+        Followed::Bound {
+            session: thread_ref(OTHER),
+            forked_from: None,
+            facts: vec![on_thread(OTHER, ActivityValue::Idle, None)],
+        },
         vec!["config/read".to_owned(), "thread/resume".to_owned()],
     );
     announce(OTHER);

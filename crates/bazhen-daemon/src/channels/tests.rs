@@ -32,13 +32,13 @@ use super::*;
 use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
-use crate::channel::rpc::RequestId;
+use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::{STUB_SESSION, StubHarness, pull};
-use crate::testing::{Server, TempDir, accepted, runtime, say, within};
+use crate::testing::{Server, TempDir, accepted, bounded, runtime, say, within};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
@@ -1680,23 +1680,16 @@ async fn resumed(server: &mut Server, status: &str, began: std::time::Instant) -
     at
 }
 
-/// The server unloads the agent's thread, then compacts it, so the unload has been heard once
-/// the compaction is recorded.
+/// The server unloads the agent's thread, and the daemon has heard of it.
 async fn unload(f: &Fixture, server: &mut Server) {
     unload_of(f, server, STUB_SESSION).await;
 }
 
 /// The same, of the thread `thread`.
 async fn unload_of(f: &Fixture, server: &mut Server, thread: &str) {
-    let compacted = f.of("agent.compacted").len();
     let unloaded = status_of(thread, "notLoaded");
     say(server, notification("thread/status/changed", &unloaded)).await;
-    let item = json!({ "threadId": thread, "item": { "type": "contextCompaction", "id": format!("i-{compacted}") } });
-    say(server, notification("item/completed", &item)).await;
-    until("the unload was never heard", || {
-        f.of("agent.compacted").len() > compacted
-    })
-    .await;
+    applied_so_far(f, server).await;
 }
 
 /// Binds the agent to thread `thread`, as a move to it would.
@@ -2147,6 +2140,148 @@ fn moves_the_agent_to_the_one_thread_its_title_names_and_applies_what_its_resume
     assert_eq!(moved, (true, true), "{:?}", f.bound_to(&f.agent));
 }
 
+/// The server says it compacted `thread`.
+async fn compacted(server: &mut Server, thread: &str) {
+    let item = json!({ "type": "contextCompaction", "id": "item-1" });
+    let done = json!({ "threadId": thread, "item": item });
+    say(server, notification("item/completed", &done)).await;
+}
+
+/// Answers the instructions the daemon gives next: the thread they go to, and their text.
+async fn instructed(server: &mut Server) -> (Value, String) {
+    let params = bounded(answered(server, "thread/inject_items", json!({}))).await;
+    let text = params["items"][0]["content"][0]["text"].as_str().unwrap();
+    (params["threadId"].clone(), text.to_owned())
+}
+
+/// What the fixture's agent is given on `thread`.
+fn told_on(thread: &str) -> (Value, String) {
+    let text = "This thread belongs to an agent that Bazhen runs.\n\nfleet";
+    (json!(thread), text.to_owned())
+}
+
+#[test]
+fn gives_the_agent_its_instructions_again_each_time_its_thread_is_compacted() {
+    let f = fixture();
+    let given = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        compacted(&mut server, STUB_SESSION).await;
+        let first = instructed(&mut server).await;
+        compacted(&mut server, STUB_SESSION).await;
+        let second = instructed(&mut server).await;
+        (first, second, hears_nothing(&mut server, QUIET).await)
+    });
+    assert_eq!(given, (told_on(STUB_SESSION), told_on(STUB_SESSION), true));
+}
+
+#[test]
+fn gives_an_agent_launched_with_no_instructions_none_when_its_thread_is_compacted() {
+    let f = fixture();
+    let quiet = runtime().block_on(async {
+        let agent = f.agent.clone();
+        let emptied = f.shared.store.run(move |store| {
+            store.write(|w| {
+                let sql = "UPDATE agent_prompts SET text = '' WHERE agent_id = ?";
+                w.connection().execute(sql, [agent.as_str()])?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        emptied.await.unwrap().unwrap();
+        let (mut server, _) = f.picked_up().await;
+        compacted(&mut server, STUB_SESSION).await;
+        until("the compaction was never recorded", || {
+            f.of("agent.compacted").len() == 1
+        })
+        .await;
+        hears_nothing(&mut server, QUIET).await
+    });
+    assert!(quiet);
+}
+
+#[test]
+fn logs_that_an_agent_was_not_given_its_instructions_and_never_the_servers_words() {
+    let f = fixture();
+    let said = crate::shells::tests::Said::default();
+    let logging = said.logging();
+    runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        compacted(&mut server, STUB_SESSION).await;
+        let asked = bounded(heard(&mut server)).await;
+        let error = json!({ "code": -32602, "message": format!("can't take {}", asked["params"]) });
+        say(&mut server, json!({ "id": asked["id"], "error": error })).await;
+        within_wait(Duration::from_secs(2), || {
+            said.text().contains("wasn't given its instructions again")
+        })
+        .await;
+    });
+    drop(logging);
+    let text = said.text();
+    assert_eq!(
+        (
+            text.contains("again: the server refused them"),
+            text.contains("fleet"),
+            text.contains("can't take")
+        ),
+        (true, false, false),
+        "{text}"
+    );
+}
+
+/// Answers each request a follow asks, a resume of a thread as a copy of the one `copies` pairs it
+/// with, if any: the threads given instructions meanwhile, once `done` ends.
+async fn instructed_while(
+    server: &mut Server,
+    copies: &[(&str, &str)],
+    done: impl Future<Output = ()>,
+) -> Vec<Value> {
+    let mut given = Vec::new();
+    let mut done = std::pin::pin!(done);
+    loop {
+        let asked = tokio::select! {
+            () = &mut done => return given,
+            asked = crate::testing::heard(server) => asked,
+        };
+        let thread = &asked["params"]["threadId"];
+        let of = copies.iter().find(|(copy, _)| thread == copy).map(|c| c.1);
+        let result = match asked["method"].as_str() {
+            Some("config/read") => json!({ "config": {}, "origins": {} }),
+            Some("thread/list") => {
+                let all = [OTHER, THIRD].map(|id| json!({ "id": id }));
+                json!({ "data": all, "nextCursor": null })
+            }
+            Some("thread/inject_items") => {
+                given.push(thread.clone());
+                json!({})
+            }
+            _ => {
+                json!({ "thread": { "id": thread, "status": { "type": "idle" }, "forkedFromId": of } })
+            }
+        };
+        say(server, json!({ "id": asked["id"], "result": result })).await;
+    }
+}
+
+#[test]
+fn gives_the_agent_its_instructions_on_a_thread_it_moves_to_unless_that_one_holds_them() {
+    let f = fixture();
+    let given = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        // A thread of its own, then a copy of that one, then back.
+        let moves = async {
+            for to in [OTHER, THIRD, OTHER] {
+                titled(&f, &terminal, generation, to);
+                until("the agent never moved", || {
+                    f.bound_to(&f.agent).as_deref() == Some(to)
+                        && !f.shared.hooks.follows.held(&f.agent)
+                })
+                .await;
+            }
+        };
+        instructed_while(&mut server, &[(THIRD, OTHER)], moves).await
+    });
+    assert_eq!(given, [OTHER]);
+}
+
 #[test]
 fn holds_the_agents_mail_while_it_waits_to_move_and_lets_it_go_to_the_new_thread_once_it_has() {
     let (f, queues) = queueing();
@@ -2160,6 +2295,34 @@ fn holds_the_agents_mail_while_it_waits_to_move_and_lets_it_go_to_the_new_thread
         let held = !within_wait(Duration::from_millis(300), || !queues.threads().is_empty()).await;
         let loaded = json!({ "thread": { "id": OTHER, "status": { "type": "idle" } } });
         say(&mut server, json!({ "id": resume["id"], "result": loaded })).await;
+        // Still held until it has its instructions there.
+        let asked = heard(&mut server).await;
+        let held = held && queues.threads().is_empty();
+        assert_eq!(asked["method"], "thread/inject_items", "{asked}");
+        say(&mut server, json!({ "id": asked["id"], "result": {} })).await;
+        within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
+        (held, queues.threads())
+    });
+    assert_eq!(pushed, (true, vec![OTHER.to_owned()]));
+}
+
+#[test]
+fn lets_held_mail_go_to_the_new_thread_when_its_instructions_are_never_taken_there() {
+    let (f, queues) = queueing();
+    let pushed = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        let resume = bounded(heard(&mut server)).await;
+        mailed(&f, &f.agent).await;
+        let loaded = json!({ "thread": { "id": OTHER, "status": { "type": "idle" } } });
+        say(&mut server, json!({ "id": resume["id"], "result": loaded })).await;
+        let asked = bounded(heard(&mut server)).await;
+        assert_eq!(asked["method"], "thread/inject_items", "{asked}");
+        let held = !within_wait(QUIET, || !queues.threads().is_empty()).await;
+        tokio::time::pause();
+        tokio::time::advance(REQUEST_TIMEOUT).await;
+        tokio::time::resume();
         within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
         (held, queues.threads())
     });
@@ -2324,10 +2487,12 @@ fn follows_a_title_changed_during_a_follow_once_more_reading_the_latest() {
         titled(&f, &terminal, generation, THIRD);
         let loaded = json!({ "thread": { "id": OTHER, "status": { "type": "idle" } } });
         say(&mut server, json!({ "id": resume["id"], "result": loaded })).await;
-        // The thread it moved to first is left at once for the next, in either order.
+        // Its instructions on the thread it moved to, then in either order the next move and the
+        // letting go of the thread it was on first.
         let mut asked = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let next = told(&mut server).await;
+            say(&mut server, json!({ "id": next["id"], "result": {} })).await;
             asked.push(next["method"].to_string());
         }
         asked.contains(&r#""thread/list""#.to_owned())
@@ -2642,6 +2807,7 @@ fn holds_no_mail_again_for_a_title_it_gave_up_on_told_again_and_moves_once_its_t
         let page = json!({ "data": [{ "id": OTHER }], "nextCursor": null });
         say(&mut server, json!({ "id": list["id"], "result": page })).await;
         resumed_as(&mut server, OTHER, "idle").await;
+        instructed(&mut server).await;
         within_wait(Duration::from_secs(2), || {
             f.bound_to(&f.agent).as_deref() == Some(OTHER)
         })
@@ -3328,6 +3494,7 @@ fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_
         titled(&f, &terminal, generation, OTHER);
         listed(&mut server, &[OTHER]).await;
         resumed_as(&mut server, OTHER, "idle").await;
+        instructed(&mut server).await;
         let handed = quiet(&mut server).await;
         let accepting = message.clone();
         let accepted = f.shared.store.run(move |store| {
@@ -3773,6 +3940,7 @@ fn lets_go_of_the_thread_an_agent_moved_off_and_of_no_other() {
         titled(&f, &terminal, generation, OTHER);
         listed(&mut server, &[OTHER]).await;
         resumed_as(&mut server, OTHER, "idle").await;
+        instructed(&mut server).await;
         let asked = told(&mut server).await;
         unsubscribed(&mut server, &asked).await;
         (asked_of(&asked), quiet(&mut server).await)

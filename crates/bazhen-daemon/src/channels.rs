@@ -320,6 +320,15 @@ async fn inbound(
             shared.hooks.follows.announced(id, session.clone());
         }
     }
+    // Apart from what else the server says, which waits for none of it.
+    if let (Some(session), Some(agent)) = (&session, &agent)
+        && ingested
+            .observed
+            .iter()
+            .any(|keyed| matches!(keyed.fact, Observed::Compacted { .. }))
+    {
+        clocks.instruct(shared, agent.clone(), session.clone(), on.clone());
+    }
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));
     let held = request.filter(|_| holds).map(|request| {
@@ -352,6 +361,7 @@ async fn inbound(
 }
 
 pub(crate) mod follow;
+mod instruct;
 pub(crate) mod release;
 mod reload;
 

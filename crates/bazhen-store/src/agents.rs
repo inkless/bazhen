@@ -189,6 +189,20 @@ impl Reads<'_> {
             .collect()
     }
 
+    /// Whether `agent` was ever bound to the harness session `id`.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn had_session(self, agent: &AgentId, id: &str) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM events WHERE entity_type = 'agent' AND entity_id = ?
+               AND json_extract(payload, '$.externalRef.id') = ?)",
+            [agent.as_str(), id],
+            |row| row.get(0),
+        )
+    }
+
     /// The agent's state, or `None` for an agent the store doesn't know.
     ///
     /// # Errors

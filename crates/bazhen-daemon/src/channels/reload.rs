@@ -105,6 +105,15 @@ impl Clocks {
         };
         self.tracker.spawn(clock.run());
     }
+
+    /// `agent`'s session, `session`, was compacted, as `on` told: it is given its instructions
+    /// again there.
+    pub(super) fn instruct(&self, shared: &Shared, agent: AgentId, session: SessionKey, on: Rpc) {
+        let (shared, harness) = (shared.clone(), self.harness);
+        self.tracker.spawn(async move {
+            super::instruct::give(&shared, harness, &agent, &session.0, &on).await;
+        });
+    }
 }
 
 /// One agent's clock.

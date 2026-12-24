@@ -6,7 +6,7 @@ use super::launch::{Starts, control_socket, resume_params, server_install};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
 use super::threads::{matching, read_thread_list, title_prefix};
-use super::wire::string;
+use super::wire::{field, string};
 use super::{AUTO_CONTINUED, INTERRUPTED, Threads, lock, on};
 use crate::js::Js;
 use crate::{
@@ -350,7 +350,11 @@ impl Session for CodexSession {
             };
             // Still the same thread, as after `/compact`, or back on it.
             if agent.session.id.starts_with(prefix) {
-                return Followed::Bound(agent.session.clone(), Vec::new());
+                return Followed::Bound {
+                    session: agent.session.clone(),
+                    forked_from: None,
+                    facts: Vec::new(),
+                };
             }
             let waited = waited.filter(|m| m.prefix == prefix);
             let mut found = owned(matching(
@@ -380,7 +384,13 @@ impl Session for CodexSession {
                     kind: ExternalRefKind::CodexThread,
                     id: thread.clone(),
                 };
-                return Followed::Bound(reference, self.resumed(thread, &result));
+                return Followed::Bound {
+                    session: reference,
+                    forked_from: field(&result, "thread")
+                        .and_then(|thread| string(thread, "forkedFromId"))
+                        .map(str::to_owned),
+                    facts: self.resumed(thread, &result),
+                };
             }
             let prefix = prefix.to_owned();
             lock(&self.threads)
