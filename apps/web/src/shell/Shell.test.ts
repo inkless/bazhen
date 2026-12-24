@@ -676,7 +676,7 @@ describe("the shell's layout", () => {
         .filter((s) => s.type === "open")
         .filter((s) => s.view === "needs_you");
       const body = {
-        fields: { closedCount: 0, openCount, openings: [] },
+        fields: { closedCount: 0, openCount, openings: [], unansweredAt: [] },
         lists: { open: [], closed: [] },
       };
       for (const { sub } of opened) act(() => fake.view(sub, body));

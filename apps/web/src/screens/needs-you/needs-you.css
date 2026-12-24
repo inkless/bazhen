@@ -172,8 +172,9 @@
 
 .need-closed {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-4) var(--space-10);
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
   border: var(--stroke-hairline) dashed var(--color-border);
   border-radius: var(--radius-l);
@@ -191,8 +192,18 @@
   color: var(--color-text-muted);
 }
 
+.need-closed-where {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.needs-you-refused {
+  color: var(--color-text);
+}
+
 .need-closed-what {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

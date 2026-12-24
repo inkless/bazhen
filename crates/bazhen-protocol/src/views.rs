@@ -73,8 +73,10 @@ pub const OPEN_SHOWN: usize = 50;
 /// The most closed rows `needs_you` shows.
 pub const CLOSED_MAX: u32 = 100;
 
-/// How long a row's summary may be, in bytes as JSON writes it.
+/// How long an open row's summary may be, in bytes as JSON writes it, and a closed one's, which
+/// nobody decides on any more.
 pub const NEED_SUMMARY_MAX_BYTES: usize = 300;
+pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 
 /// How long each field of a row's detail may be, in bytes as JSON writes it: the tool's name, the
 /// command, and each of the path and the directory. The command is what a person decides on, so its
@@ -581,6 +583,10 @@ pub struct NeedsYouFields {
     pub openings: Vec<u64>,
     /// How many items and notices are closed, all of them, of which `closed` shows the newest.
     pub closed_count: u64,
+    /// When each item closed with a no because nobody answered it, the newest first, of the
+    /// [`CLOSED_MAX`] items closed last. An app counts those of the last hours by its own clock.
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Timestamp>"))]
+    pub unanswered_at: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -632,7 +638,7 @@ pub struct NeedRow {
     /// no project and for one the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub project: Option<String>,
-    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] says.
+    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] and [`CLOSED_SUMMARY_MAX_BYTES`] say.
     pub summary: String,
     /// The summary here is only the start of it.
     pub summary_cut: bool,

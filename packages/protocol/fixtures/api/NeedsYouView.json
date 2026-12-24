@@ -8,7 +8,10 @@
           43,
           41
         ],
-        "closedCount": 2
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ]
       },
       "lists": {
         "open": [
@@ -434,7 +437,10 @@
           43,
           41
         ],
-        "closedCount": 2
+        "closedCount": 2,
+        "unansweredAt": [
+          "2026-12-14T09:10:00.000Z"
+        ]
       },
       "lists": {
         "open": [
@@ -864,6 +870,7 @@
           41
         ],
         "closedCount": 2,
+        "unansweredAt": [],
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -1072,7 +1079,8 @@
           43,
           41
         ],
-        "closedCount": 2
+        "closedCount": 2,
+        "unansweredAt": []
       },
       "lists": {
         "open": [

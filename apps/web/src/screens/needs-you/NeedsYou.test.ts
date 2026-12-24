@@ -893,9 +893,45 @@ describe("NeedsYouScreen", () => {
     const shown = text("[data-closed]");
     await press("Hide closed");
     expect([shown, opensOf(fake.sent).at(-1), text("[data-closed]")]).toEqual([
-      ["\u2713 answered hereAllow c0", "Allow c1"],
+      ["\u2713 answered hereAllow c0web \u00b7 api", "Allow c1web \u00b7 api"],
       { closed: 0 },
       [],
+    ]);
+  });
+
+  it("counts in its foot what became no in the last 24 hours, with nothing open too", () => {
+    const { fake, sub, text } = screen();
+    const foot = (unansweredAt: readonly string[]) => {
+      act(() => fake.view(sub(1), needsBody([], [], 12, 0, [], unansweredAt)));
+      return text(".needs-you-closed > span");
+    };
+    const [late, early, before] = [
+      "2026-12-20T03:10:00Z",
+      "2026-12-19T10:05:01Z",
+      "2026-12-19T10:05:00Z",
+    ];
+    expect([foot([late, early, before]), foot([late]), foot([before]), foot([])]).toEqual([
+      ["2 refused in the last 24 hours, because nobody answered. 12 closed."],
+      ["1 refused in the last 24 hours, because nobody answered. 12 closed."],
+      ["12 closed."],
+      ["12 closed."],
+    ]);
+  });
+
+  it("says on a closed row whose it was and how long ago it closed", async () => {
+    const { fake, sub, press, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 3)));
+    await press("Show closed");
+    const closed = [
+      needRow("c0", { closedAt: "2026-12-20T10:04:50Z" }),
+      needRow("c1", { closedAt: "2026-12-20T03:05:00Z" }),
+      needRow("c2", { ...NOTICE, closedAt: "2026-12-18T10:05:00Z" }),
+    ];
+    act(() => fake.view(sub(2), needsBody([], closed, 3)));
+    expect(text(".need-closed-where")).toEqual([
+      "web \u00b7 api \u00b7 just now",
+      "web \u00b7 api \u00b7 7 h ago",
+      "2 d ago",
     ]);
   });
 
@@ -936,7 +972,7 @@ describe("NeedsYouScreen", () => {
       ["Undo"],
       [["/v1/needs/c0/reopen", {}]],
       "Undo",
-      ["\u2713 answered hereAllow c1"],
+      ["\u2713 answered hereAllow c1web \u00b7 api"],
     ]);
   });
 

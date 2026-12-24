@@ -339,6 +339,7 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Run the migration against staging",
           closeText: "nobody answered: refused",
+          closedAt: "2026-12-20T03:10:00Z",
           unanswered: true,
         }),
         needRow("dismissed", {
@@ -373,7 +374,7 @@ export const Closed = () => (
           closeText: "device revoked",
         }),
       ].map((row) => (
-        <ClosedRowView key={row.id} row={row} />
+        <ClosedRowView key={row.id} row={row} now={NOW} />
       ))}
     </ul>
   </FakeApp>

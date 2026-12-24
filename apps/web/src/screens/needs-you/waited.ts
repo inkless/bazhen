@@ -7,6 +7,12 @@ export function waited(openedAt: string, now: number): string {
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
+/** How long before `now` something happened at `at`. */
+export function ago(at: string, now: number): string {
+  const time = waited(at, now);
+  return time === "now" ? "just now" : `${time} ago`;
+}
+
 const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 /** When an answer nobody gives becomes no, for a person at `now`: it is always within a day. */

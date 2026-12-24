@@ -29,6 +29,8 @@ export interface NeedsYou {
   readonly openings: readonly number[];
   /** Null when this build can't read it. */
   readonly closedCount: number | null;
+  /** When each request nobody answered became no, of the latest closed. */
+  readonly unansweredAt: readonly string[];
   readonly open: readonly NeedRow[];
   readonly closed: readonly NeedRow[];
 }
@@ -49,6 +51,7 @@ function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFiel
       counts?.openings ??
       open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
     closedCount: counts?.closedCount ?? null,
+    unansweredAt: counts?.unansweredAt ?? [],
     open,
     closed: rows("closed"),
   };
