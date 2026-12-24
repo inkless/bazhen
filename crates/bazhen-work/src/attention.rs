@@ -1,8 +1,15 @@
 //! The kinds of item the layer raises for the human, drawn and offered as the core drew and
-//! offered them while it raised them.
+//! offered them while it raised them; and what an agent is told when the human dismisses its
+//! question.
 
-use bazhen_daemon::layer::{AttentionAction, AttentionKindSpec};
+use bazhen_daemon::layer::{
+    AttentionAction, AttentionItem, AttentionKindSpec, AttentionTurn, HookError, LayerTx,
+};
 use bazhen_protocol::views::Tone;
+use rusqlite::OptionalExtension as _;
+
+use crate::task_mail::{dismissed_mail, reopened_mail};
+use crate::telling::{Tell, tell};
 
 /// An agent asks the human for help, or a subtask fell to the human.
 pub(crate) const ESCALATION: &str = "escalation";
@@ -28,6 +35,42 @@ pub(crate) const KINDS: &[AttentionKindSpec] = &[
         held: true,
     },
 ];
+
+/// Tells the agent that asked the human `item` that they dismissed it, or opened it again, as
+/// event `event` recorded: an agent may have stopped to wait for the answer. A subtask that fell to
+/// the human was never its agent's question, so its agent is told nothing.
+///
+/// # Errors
+///
+/// `SQLite`'s, or mail refused other than for an agent that takes none now; the core undoes what
+/// the hook wrote, logs it, and what the human did stands.
+pub(crate) fn on_attention(
+    tx: &LayerTx<'_>,
+    item: &AttentionItem,
+    turn: AttentionTurn,
+    event: u64,
+) -> Result<Vec<u64>, HookError> {
+    let fell = tx
+        .query_row(
+            "SELECT fell FROM escalations WHERE attention_id = ?",
+            [item.id.as_str()],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if fell || item.kind.as_str() != ESCALATION {
+        return Ok(Vec::new());
+    }
+    let body = match turn {
+        AttentionTurn::Dismissed => dismissed_mail(&item.id),
+        AttentionTurn::Reopened => reopened_mail(&item.id),
+    };
+    let to = vec![Tell {
+        agent: item.agent.clone(),
+        body,
+    }];
+    Ok(tell(tx, event, to, None)?)
+}
 
 #[cfg(test)]
 mod tests {

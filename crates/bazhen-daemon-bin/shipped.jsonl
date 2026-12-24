@@ -13,3 +13,4 @@
 {"layer":"work","event":"project.forgotten","entity":"project"}
 {"layer":"work","migration":"2026-12-22-projects","sql":"-- The projects the human made: each a name agents are launched under, and the folder they start in.\n-- name_key is the name in lower case, so two names never differ by case alone.\nCREATE TABLE projects (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  name_key TEXT NOT NULL UNIQUE,\n  folder TEXT NOT NULL,\n  created_at TEXT NOT NULL\n) STRICT;\n"}
 {"layer":"work","event":"task.reopened","entity":"task"}
+{"layer":"work","migration":"2026-12-24-escalations-fell","sql":"-- Whether the item tells the human of a subtask that fell to them, which its agent never asked:\n-- an agent is told when the human dismisses its question, and not of these.\nALTER TABLE escalations ADD COLUMN fell INTEGER NOT NULL DEFAULT 0;\n"}

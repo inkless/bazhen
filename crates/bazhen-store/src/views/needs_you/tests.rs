@@ -1,9 +1,10 @@
-use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetailField, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_protocol::views::{CLOSED_MAX, NeedRow, NeedsYouArgs, NeedsYouView, OPEN_SHOWN, Tone};
 
 use crate::attention::raised;
+use crate::events::Writer;
 use crate::testing::TempDir;
 use crate::{
     AttentionKindSpec, AttentionView, Dismissal, NewDevice, OpenAttention, Reopening, Segment,
@@ -31,6 +32,10 @@ impl AttentionView for Offers {
         }
     }
 }
+
+/// Tells no one that an item opened again.
+const UNTOLD: fn(&Writer<'_>, &AttentionId, u64) -> rusqlite::Result<Vec<u64>> =
+    |_, _, _| Ok(Vec::new());
 
 fn id(prefix: &str, n: u16) -> String {
     format!("{prefix}_0190000000007000800000000000{n:04}")
@@ -687,12 +692,15 @@ fn puts_an_item_opened_again_back_where_it_was_among_the_open_with_its_open_acti
     };
     assert_eq!(view(&store).fields.closed_count, 1);
     store
-        .reopen_need(&Reopening {
-            need: second.to_string(),
-            key: "k".to_owned(),
-            by: Viewer::OwnerSocket,
-            from_device: None,
-        })
+        .reopen_need(
+            &Reopening {
+                need: second.to_string(),
+                key: "k".to_owned(),
+                by: Viewer::OwnerSocket,
+                from_device: None,
+            },
+            UNTOLD,
+        )
         .unwrap();
     let reopened = view(&store);
     assert_eq!(

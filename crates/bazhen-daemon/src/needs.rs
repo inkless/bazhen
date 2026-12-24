@@ -13,6 +13,7 @@ use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_store::{OnceError, ReopenError, Reopening};
 
+use crate::layer::AttentionTurn;
 use crate::paired::Viewer;
 use crate::routes::{PathId, Shared, fail, header, internal};
 
@@ -49,9 +50,28 @@ pub(crate) async fn reopen(
         // The store records it only for a notice, and only if that device was ever paired.
         from_device: named.as_deref().and_then(DeviceId::parse),
     };
+    let (agents, on_items) = (shared.agents.clone(), shared.on_items.clone());
     let answer = shared
         .store
-        .run(move |store| store.reopen_need(&reopening))
+        .run(move |store| {
+            let mut queued = Vec::new();
+            let reopened = store.reopen_need(&reopening, |w, item, event| {
+                let Some(agents) = &agents else {
+                    return Ok(Vec::new());
+                };
+                let Some(item) = w.reads().attention_item(item.as_str())? else {
+                    return Ok(Vec::new());
+                };
+                let turn = (AttentionTurn::Reopened, event);
+                on_items.run(w, agents.harnesses(), &item, turn, &mut queued)
+            })?;
+            // Committed: handed over here, so a caller gone before the answer leaves none of its
+            // mail behind.
+            if let Some(agents) = agents {
+                agents.hand(queued);
+            }
+            Ok::<_, ReopenError>(reopened)
+        })
         .await;
     match answer {
         Ok(Ok(reopened)) => {

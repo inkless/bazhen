@@ -253,6 +253,11 @@ fn upgrades_through_the_escalations_table() {
 }
 
 #[test]
+fn upgrades_through_the_mark_on_the_subtasks_that_fell_to_the_human() {
+    upgrades_through("2026-12-24-escalations-fell");
+}
+
+#[test]
 fn keeps_who_made_each_task_and_when_each_note_was_written_as_their_events_have_them() {
     let dir = TempDir::try_new("adopt-backfill").unwrap();
     let db = upgraded(&dir);

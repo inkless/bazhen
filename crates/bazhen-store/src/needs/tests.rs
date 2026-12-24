@@ -6,12 +6,16 @@ use bazhen_protocol::notices::NoticeReopener;
 
 use super::{ReopenError, Reopening};
 use crate::attention::raised;
-use crate::events::{AppendError, NewEvent};
+use crate::events::{AppendError, NewEvent, Writer};
 use crate::testing::TempDir;
 use crate::{Dismissal, NewDevice, OnceError, Store, Viewer};
 
 const AGENT: &str = "agent_01900000000070008000000000000001";
 const ENV: &str = "env_01900000000070008000000000000009";
+
+/// Tells no one that an item opened again.
+const UNTOLD: fn(&Writer<'_>, &AttentionId, u64) -> rusqlite::Result<Vec<u64>> =
+    |_, _, _| Ok(Vec::new());
 
 fn store(dir: &TempDir) -> Store {
     let store = Store::open(&dir.db("needs.db")).unwrap();
@@ -111,7 +115,7 @@ fn opens_again_an_item_the_human_dismissed_for_any_viewer_and_answers_a_repeat_a
     close(&mut store, &item, AttentionClosedReason::Dismissed);
     let device = Viewer::Device(DeviceId::mint(1, [7; 16]));
     let first = store
-        .reopen_need(&reopening("k", item.as_str(), device.clone()))
+        .reopen_need(&reopening("k", item.as_str(), device.clone()), UNTOLD)
         .unwrap();
     let event = latest(&store);
     assert_eq!(first.event_ids, [event]);
@@ -119,9 +123,9 @@ fn opens_again_an_item_the_human_dismissed_for_any_viewer_and_answers_a_repeat_a
         item_row(&store, &item),
         ("open".to_owned(), None, i64::try_from(event).unwrap())
     );
-    let again = store.reopen_need(&reopening("k", item.as_str(), device));
+    let again = store.reopen_need(&reopening("k", item.as_str(), device), UNTOLD);
     assert_eq!(again.unwrap(), first);
-    let other = store.reopen_need(&reopening("k", item.as_str(), Viewer::OwnerSocket));
+    let other = store.reopen_need(&reopening("k", item.as_str(), Viewer::OwnerSocket), UNTOLD);
     assert!(
         matches!(other, Err(ReopenError::Once(OnceError::Conflict(_)))),
         "{other:?}"
@@ -157,11 +161,10 @@ fn refuses_to_open_again_an_item_open_or_closed_any_way_but_dismissed() {
     let before = latest(&store);
     let rows: Vec<_> = items.iter().map(|item| item_row(&store, item)).collect();
     for (n, item) in items.iter().enumerate() {
-        let refused = store.reopen_need(&reopening(
-            &format!("k{n}"),
-            item.as_str(),
-            Viewer::OwnerSocket,
-        ));
+        let refused = store.reopen_need(
+            &reopening(&format!("k{n}"), item.as_str(), Viewer::OwnerSocket),
+            UNTOLD,
+        );
         assert!(
             matches!(&refused, Err(ReopenError::NotDismissed(id)) if id == item.as_str()),
             "{item}: {refused:?}"
@@ -169,7 +172,7 @@ fn refuses_to_open_again_an_item_open_or_closed_any_way_but_dismissed() {
     }
     let unknown = AttentionId::mint(1, [7; 16]);
     for id in [unknown.as_str(), "attn_nope", "nope"] {
-        let refused = store.reopen_need(&reopening(id, id, Viewer::OwnerSocket));
+        let refused = store.reopen_need(&reopening(id, id, Viewer::OwnerSocket), UNTOLD);
         assert!(
             matches!(&refused, Err(ReopenError::NotFound(n)) if n == id),
             "{refused:?}"
@@ -203,21 +206,21 @@ fn opens_again_a_notice_the_owner_dismissed_forgetting_who_did_and_refuses_a_pai
         ]
     );
     let dismissed = latest(&store);
-    let by_device = store.reopen_need(&reopening("v", &notice, Viewer::Device(device)));
+    let by_device = store.reopen_need(&reopening("v", &notice, Viewer::Device(device)), UNTOLD);
     assert!(
         matches!(&by_device, Err(ReopenError::ByDevice(n)) if *n == notice),
         "{by_device:?}"
     );
     assert_eq!(latest(&store), dismissed);
     let reopened = store
-        .reopen_need(&reopening("k", &notice, Viewer::OwnerLoopback))
+        .reopen_need(&reopening("k", &notice, Viewer::OwnerLoopback), UNTOLD)
         .unwrap();
     assert_eq!(reopened.event_ids, [dismissed + 1]);
     assert_eq!(
         notice_row(&store, &notice),
         [Some("open".to_owned()), None, None, None]
     );
-    let open_now = store.reopen_need(&reopening("k2", &notice, Viewer::OwnerLoopback));
+    let open_now = store.reopen_need(&reopening("k2", &notice, Viewer::OwnerLoopback), UNTOLD);
     assert!(
         matches!(&open_now, Err(ReopenError::NotDismissed(n)) if *n == notice),
         "{open_now:?}"
@@ -231,13 +234,16 @@ fn refuses_to_open_again_a_notice_its_device_s_revocation_closed_or_one_never_op
     let (device, notice) = paired(&mut store);
     store.revoke_device(device.as_str()).unwrap();
     let revoked = latest(&store);
-    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket));
+    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket), UNTOLD);
     assert!(
         matches!(&refused, Err(ReopenError::NotDismissed(n)) if *n == notice),
         "{refused:?}"
     );
     let unknown = NoticeId::mint(1, [7; 16]);
-    let never = store.reopen_need(&reopening("k2", unknown.as_str(), Viewer::OwnerSocket));
+    let never = store.reopen_need(
+        &reopening("k2", unknown.as_str(), Viewer::OwnerSocket),
+        UNTOLD,
+    );
     assert!(
         matches!(&never, Err(ReopenError::NotFound(n)) if n == unknown.as_str()),
         "{never:?}"
@@ -286,10 +292,13 @@ fn records_who_opened_a_notice_again_and_from_which_device_s_shell_only_if_paire
             })
             .unwrap();
         store
-            .reopen_need(&Reopening {
-                from_device: from,
-                ..reopening(&format!("r{n}"), &notice, by)
-            })
+            .reopen_need(
+                &Reopening {
+                    from_device: from,
+                    ..reopening(&format!("r{n}"), &notice, by)
+                },
+                UNTOLD,
+            )
             .unwrap();
         let payload: String = store
             .db
@@ -399,7 +408,7 @@ fn refuses_to_open_again_a_dismissed_notice_whose_device_was_revoked_since() {
         .unwrap();
     store.revoke_device(device.as_str()).unwrap();
     let before = latest(&store);
-    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket));
+    let refused = store.reopen_need(&reopening("k", &notice, Viewer::OwnerSocket), UNTOLD);
     let appended = store.write(|w| {
         w.append(&NewEvent::NoticeReopened {
             notice: NoticeId::parse(&notice).unwrap(),
@@ -455,7 +464,10 @@ fn opens_again_a_dismissed_notice_that_names_no_device() {
             from_device: None,
         })
         .unwrap();
-    let reopened = store.reopen_need(&reopening("k", notice.as_str(), Viewer::OwnerSocket));
+    let reopened = store.reopen_need(
+        &reopening("k", notice.as_str(), Viewer::OwnerSocket),
+        UNTOLD,
+    );
     assert!(reopened.is_ok(), "{reopened:?}");
     assert_eq!(
         notice_row(&store, notice.as_str())[0].as_deref(),
