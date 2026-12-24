@@ -88,7 +88,7 @@ fn gone(id: &str, want: &str) -> Judged<WaitResponse> {
 
 /// Idle: its harness said itself that a turn ended, nothing sent to it is still on the way, and
 /// that turn ended after the last message reached it, with how where it says more. A daemon
-/// restart puts an unknown over what the harness last said, until its next hook; a parked agent
+/// restart puts a guess over what the harness last said, until its next hook; a parked agent
 /// sends none, so an idle it reported before the restart, after its last message, still counts,
 /// and the answer says so. Otherwise, why not, for a person.
 fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
@@ -139,6 +139,11 @@ fn idleness(turn: &TurnAfterMail) -> Result<&'static str, String> {
     } else {
         Err("no turn since its last message".to_owned())
     }
+}
+
+/// Whether an agent whose turn stands so is idle, as a wait for it to be judges.
+pub(crate) fn was_idle(turn: &TurnAfterMail) -> bool {
+    idleness(turn).is_ok()
 }
 
 /// The agent `id` as `want` asks, read from `view`; `turn` is its turn against its mail, which

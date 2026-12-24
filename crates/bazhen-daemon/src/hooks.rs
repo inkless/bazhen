@@ -59,6 +59,7 @@ use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
 use crate::reminders::{self, Over};
 use crate::routes::{Shared, retry_soon};
+use crate::waits::judges::was_idle;
 use crate::writer::Writer;
 
 /// How long a hook that asks for the agent's owner, from a session the agent isn't on, waits for
@@ -1423,8 +1424,9 @@ impl Hooks {
     }
 
     /// The daemon started with each agent running or starting on a harness its hooks report for
-    /// already under way: each reads unknown, and its waiters' word is passed over, until a hook
-    /// of its own session says what it is doing. Read after the start's reconcile, so an agent it
+    /// already under way: each reads idle where a wait would still judge it so, as a parked agent
+    /// sends no hook, and else unknown, and its waiters' word is passed over, until a hook of its
+    /// own session says what it is doing. Read after the start's reconcile, so an agent it
     /// found gone isn't marked, and before any hook is taken. Each is marked only once the store
     /// has recorded it.
     ///
@@ -1437,19 +1439,27 @@ impl Hooks {
         harnesses: &Harnesses,
     ) -> Result<(), String> {
         let live = store
-            .run(|store| -> rusqlite::Result<Vec<(AgentId, String)>> {
-                let reads = store.reads();
-                let mut live = Vec::new();
-                for agent in reads.recoverable_agents()? {
-                    if !matches!(agent.state, AgentState::Running | AgentState::Starting) {
-                        continue;
+            .run(
+                |store| -> rusqlite::Result<Vec<(AgentId, String, ActivityValue)>> {
+                    let reads = store.reads();
+                    let mut live = Vec::new();
+                    for agent in reads.recoverable_agents()? {
+                        if !matches!(agent.state, AgentState::Running | AgentState::Starting) {
+                            continue;
+                        }
+                        if let Some(binding) = reads.agent_binding(agent.agent_id.as_str())? {
+                            let turn = reads.turn_after_mail(agent.agent_id.as_str())?;
+                            let doing = if was_idle(&turn) {
+                                ActivityValue::Idle
+                            } else {
+                                ActivityValue::Unknown
+                            };
+                            live.push((agent.agent_id, binding.harness, doing));
+                        }
                     }
-                    if let Some(binding) = reads.agent_binding(agent.agent_id.as_str())? {
-                        live.push((agent.agent_id, binding.harness));
-                    }
-                }
-                Ok(live)
-            })
+                    Ok(live)
+                },
+            )
             .await
             .map_err(|err| err.to_string())?
             .map_err(|err| err.to_string())?;
@@ -1458,28 +1468,30 @@ impl Hooks {
                 .and_then(|id| harnesses.get(id))
                 .is_some_and(|h| h.capabilities().activity == bazhen_harness::ActivitySource::Hooks)
         };
-        let marked: Vec<AgentId> = live
+        let marks: Vec<(AgentId, Activity)> = live
             .into_iter()
-            .filter(|(_, harness)| hooked(harness))
-            .map(|(agent, _)| agent)
+            .filter(|(_, harness, _)| hooked(harness))
+            .map(|(agent, _, value)| {
+                let mark = Activity {
+                    value,
+                    source: ActivitySource::Heuristic,
+                    confidence: 1.0,
+                    observed_at: format!("{:.3}", jiff::Timestamp::now()),
+                    detail: Some(RESTARTED.to_owned()),
+                    resets_at: None,
+                };
+                (agent, mark)
+            })
             .collect();
-        let activity = Activity {
-            value: ActivityValue::Unknown,
-            source: ActivitySource::Heuristic,
-            confidence: 1.0,
-            observed_at: format!("{:.3}", jiff::Timestamp::now()),
-            detail: Some(RESTARTED.to_owned()),
-            resets_at: None,
-        };
         let marked = write(store, move |w| {
-            for agent in &marked {
-                w.record_activity(agent, &activity)?;
+            for (agent, mark) in &marks {
+                w.record_activity(agent, mark)?;
             }
-            Ok(marked)
+            Ok(marks)
         })
         .await?;
         let mut tracker = self.tracker();
-        for agent in &marked {
+        for (agent, _) in &marked {
             tracker.restarted(agent);
         }
         Ok(())

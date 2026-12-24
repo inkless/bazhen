@@ -20,7 +20,7 @@ describe("lampOf", () => {
       { lamp: "finished", word: "finished" },
       { lamp: "failing", word: "failing" },
       { lamp: "failing", word: "limited" },
-      { lamp: "idle", word: "idle" },
+      { lamp: "idle", word: "unknown" },
     ]);
   });
 
