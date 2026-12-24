@@ -15,6 +15,20 @@ const MIXES = [
 const wearing = (page: Page, theme: string) =>
   page.addInitScript({ content: `localStorage.setItem("bazhen.theme", "${theme}");` });
 
+/**
+ * A token of the page's as words over the terminal are drawn in it, then as the page's own are.
+ * They are one colour in the build, which settles a token on the root: a dev server that left it
+ * to the browser would settle it by the terminal's theme, and the contrast below would say nothing.
+ */
+const pageText = (page: Page) =>
+  page.evaluate<string[]>(`[".terminal-head", "body"].map((where) => {
+    const probe = document.querySelector(where).appendChild(document.createElement("i"));
+    probe.style.color = "var(--color-text)";
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  })`);
+
 /** The contrast of the words of the button over the terminal with what is drawn behind them. */
 const contrast = (page: Page) =>
   page.evaluate<number>(`(() => {
@@ -52,6 +66,8 @@ for (const { app, terminal } of MIXES) {
     const head = page.locator(`[data-terminal="${terminal}"] .terminal-head`);
     const details = head.getByRole("button", { name: "Details" });
     await expect(details).toBeVisible();
+    const [over, own] = await pageText(page);
+    expect(over).toBe(own);
     await expect.poll(() => contrast(page)).toBeGreaterThanOrEqual(4.5);
     await details.hover();
     await expect(details).toHaveAttribute("data-hovered", "true");
@@ -69,6 +85,8 @@ for (const { app, terminal } of MIXES) {
     const head = page.locator(`[data-terminal="${terminal}"] .terminal-head`);
     const shells = head.getByRole("button", { name: /^Shells \d+$/ });
     await expect(shells).toBeVisible();
+    const [over, own] = await pageText(page);
+    expect(over).toBe(own);
     for (const on of [false, true]) {
       await page.mouse.move(0, 0);
       await expect(shells).toHaveAttribute("aria-pressed", String(!on));
