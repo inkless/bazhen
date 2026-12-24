@@ -71,6 +71,18 @@ export function FleetList({
   const head = useRailHead();
   const more = liveCount === null || read < liveCount;
 
+  /** Whether the keyboard pressed Re-sort, until focus is on a line of the order it draws. */
+  const resorted = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (resorted.current !== null) {
+      keys.focusStop();
+      setKeyed(resorted.current);
+      resorted.current = null;
+    }
+    // React tells of no blur as a focused line is taken away.
+    if (keys.list.current?.contains(document.activeElement) !== true) setKeyed(false);
+  }, [keys]);
+
   const lines = (list: readonly FleetRow[], labelledBy: string, named = false) => (
     <ul aria-labelledby={labelledBy}>
       {list.map((line) => (
@@ -124,9 +136,8 @@ export function FleetList({
           <Button
             size="sm"
             variant="primary"
-            onPress={() => {
-              // The button goes, so focus moves to a line first.
-              keys.focusStop();
+            onPress={({ pointerType }) => {
+              resorted.current = pointerType === "keyboard" || pointerType === "virtual";
               shown.resort();
             }}
           >

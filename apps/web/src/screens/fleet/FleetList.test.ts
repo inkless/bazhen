@@ -75,6 +75,22 @@ const watched = (line: FleetRow, drawn: string[]): FleetRow => ({
 const marked = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('.agent-line-open[tabindex="0"]') ?? container;
 
+/** Presses `button` as a mouse or the keyboard does. */
+const press = (button: HTMLElement | null, by: string) =>
+  act(() => {
+    if (by === "keyboard") {
+      const key = { key: "Enter", bubbles: true, cancelable: true };
+      button?.focus();
+      button?.dispatchEvent(new KeyboardEvent("keydown", key));
+      button?.dispatchEvent(new KeyboardEvent("keyup", key));
+      return;
+    }
+    const pointer = { bubbles: true, pointerId: 1, pointerType: by, width: 1, height: 1 };
+    button?.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, button: 0 }));
+    button?.dispatchEvent(new PointerEvent("pointerup", { ...pointer, button: 0 }));
+    button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: 1 }));
+  });
+
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
     const { show, texts } = draw({ agents: ["c", "a"].map((id) => fleetLine(id)) });
@@ -232,6 +248,55 @@ describe("FleetList", () => {
     expect([texts(".agent-line-title"), texts(".agent-line-word")]).toEqual([
       ["a", "b"],
       ["working", "needs you"],
+    ]);
+  });
+
+  it("holds nothing more once Re-sort takes away the line the keyboard was on", () => {
+    const [a, b, c] = [fleetLine("a"), fleetLine("b"), fleetLine("c")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [b] });
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.click());
+    const seen = [texts(".agent-line-title"), document.activeElement === marked(container)];
+    act(() => marked(container).blur());
+    show({ agents: [c, b] });
+    expect([...seen, texts(".agent-line-title")]).toEqual([["b"], true, ["c", "b"]]);
+  });
+
+  it("holds nothing more once the keyboard's line goes and leaves none to focus", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [] });
+    const seen = [texts(".agent-line-title")];
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.click());
+    show({ agents: [b] });
+    expect([...seen, texts(".agent-line-title")]).toEqual([["a"], ["b"]]);
+  });
+
+  it("holds the next order after a Re-sort by the keyboard, and follows it after one by mouse", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const next = ["keyboard", "mouse"].map((by) => {
+      const { container, show, texts, point } = draw({ agents: [a, b] });
+      for (const line of container.querySelectorAll(".agent-line-open")) {
+        vi.spyOn(line, "matches").mockReturnValue(true);
+      }
+      point("pointerover");
+      show({ agents: [b, a] });
+      press(container.querySelector<HTMLElement>(".fleet-list-head button"), by);
+      point("pointerout");
+      show({ agents: [a, b] });
+      return texts(".agent-line-title");
+    });
+    expect(next).toEqual([
+      ["b", "a"],
+      ["a", "b"],
     ]);
   });
 
