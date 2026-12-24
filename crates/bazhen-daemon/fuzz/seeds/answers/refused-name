@@ -1,0 +1,2 @@
+[permissions]
+ask = ["approver", "me for 2h", "no"]

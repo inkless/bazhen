@@ -432,7 +432,7 @@ mod tests {
             (
                 json!({
                     "type": "view", "sub": 1, "gen": 4, "at": 0,
-                    "body": { "fields": { "closedCount": 0, "openCount": 0, "openings": [] }, "lists": { "closed": [], "open": [] } },
+                    "body": { "fields": { "closedCount": 0, "openCount": 0, "openings": [], "unansweredAt": [] }, "lists": { "closed": [], "open": [] } },
                 }),
                 json!({ "type": "gone", "sub": 2, "gen": 1, "reason": "unknown_view" }),
                 true,
@@ -735,7 +735,7 @@ mod tests {
             let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             answers.push((status, body["body"].clone(), body["error"].clone()));
         }
-        let fields = json!({ "fields": { "closedCount": 0, "openCount": 0, "openings": [] }, "lists": { "closed": [], "open": [] } });
+        let fields = json!({ "fields": { "closedCount": 0, "openCount": 0, "openings": [], "unansweredAt": [] }, "lists": { "closed": [], "open": [] } });
         let keys = json!({ "fields": { "problemCount": 0 }, "lists": { "app": [], "problems": [], "terminal": [] } });
         let agents = json!({
             "fields": { "endedCount": 0, "liveCount": 0 },

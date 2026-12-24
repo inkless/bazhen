@@ -25,6 +25,9 @@ export const CLOSED_MAX = 100;
 /** How often "how long it waited" moves on, which is as fine as it reads. */
 const TICK_MS = 30_000;
 
+/** For how long the foot says that a request nobody answered was refused. */
+const DAY_MS = 24 * 60 * 60_000;
+
 /** The ask to notify, offered until the browser has been asked; a refusal is said once. */
 function NotifyControl() {
   const host = useHost();
@@ -111,7 +114,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                 </ul>
               )}
               <More count={shown.openCount - shown.open.length} />
-              <Closed needs={shown} asked={closed} ask={setClosed} />
+              <Closed needs={shown} asked={closed} ask={setClosed} now={clock} />
             </>
           )}
         </div>
@@ -137,13 +140,16 @@ function Closed({
   needs,
   asked,
   ask,
+  now,
 }: {
   needs: NeedsYou;
   asked: number;
   ask: (closed: number) => void;
+  now: number;
 }) {
   if (needs.closedCount === 0) return null;
   const { closedCount: count, closed } = needs;
+  const refused = needs.unansweredAt.filter((at) => now - Date.parse(at) < DAY_MS).length;
   const more =
     asked > 0 &&
     asked < CLOSED_MAX &&
@@ -154,12 +160,19 @@ function Closed({
       {asked > 0 && (
         <ul className="needs-list" aria-label="Closed">
           {needs.closed.map((row) => (
-            <ClosedRowView key={row.id} row={row} />
+            <ClosedRowView key={row.id} row={row} now={now} />
           ))}
         </ul>
       )}
       <div className="needs-you-closed">
-        <span>{count === null ? "How many are closed can't be read." : `${count} closed.`}</span>
+        <span>
+          {refused > 0 && (
+            <b className="needs-you-refused">
+              {`${refused} refused in the last 24 hours, because nobody answered. `}
+            </b>
+          )}
+          {count === null ? "How many are closed can't be read." : `${count} closed.`}
+        </span>
         <Button onPress={() => ask(asked === 0 ? CLOSED_STEP : 0)}>
           {asked === 0 ? "Show closed" : "Hide closed"}
         </Button>

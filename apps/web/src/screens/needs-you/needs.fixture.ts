@@ -53,25 +53,29 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     label: "Approval",
     openedAt: "2026-12-20T10:00:00Z",
     openedEvent: 1,
+    refusesAt: null,
     reopenable: false,
     source: "attention",
     summary: `Allow ${id}`,
     summaryCut: false,
     tone: "attention",
+    unanswered: false,
     ...over,
   };
 }
 
-/** A body of needs_you with these rows, `openCount` open in all, opened by `openings`. */
+/** A body of needs_you with these rows, `openCount` open in all, opened by `openings`, and
+ * those nobody answered closed at `unansweredAt`. */
 export function needsBody(
   open: readonly NeedRow[],
   closed: readonly NeedRow[] = [],
   closedCount = closed.length,
   openCount = open.length,
   openings = open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
+  unansweredAt: readonly string[] = [],
 ): ViewBody {
   return {
-    fields: { closedCount, openCount, openings },
+    fields: { closedCount, openCount, openings, unansweredAt },
     lists: { open: [...open], closed: [...closed] },
   };
 }

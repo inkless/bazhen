@@ -32,7 +32,7 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
-import { waited } from "./waited.ts";
+import { ago, becomesNo, waited } from "./waited.ts";
 
 /** A reply goes as a message, so it is held to a message's length. */
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
@@ -352,13 +352,16 @@ export const NeedRowView = memo(function NeedRowView({
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const whereId = useId();
-  const where = [
+  const noId = useId();
+  const no = row.refusesAt === null || ended ? null : becomesNo(row.refusesAt, now);
+  const where = dotted(
     row.project,
     row.agentShortLabel,
     row.device === null ? null : pairedFrom(row.device),
-  ]
-    .filter((part) => part !== null)
-    .join(" \u00b7 ");
+  );
+  const described = [where === "" ? null : whereId, no === null ? null : noId]
+    .filter((id) => id !== null)
+    .join(" ");
 
   const decide = (decision: ApprovalDecision) => (key: string) =>
     actions.answer(row.id, decision, key);
@@ -482,7 +485,7 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-need={row.id}
       aria-label={`${row.label}: ${subject}`}
-      aria-describedby={where === "" ? undefined : whereId}
+      aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -507,6 +510,11 @@ export const NeedRowView = memo(function NeedRowView({
       <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
       <Note row={row} />
+      {no !== null && (
+        <p className="need-note" id={noId}>
+          {no}
+        </p>
+      )}
       <CutShort row={row} />
       {boxed && (
         <TextArea
@@ -587,17 +595,38 @@ export const NeedRowView = memo(function NeedRowView({
   );
 });
 
+/** The parts there are, as one line. */
+const dotted = (...parts: readonly (string | null)[]) =>
+  parts.filter((part) => part !== null).join(" \u00b7 ");
+
 /**
  * A closed row: how it closed, and what it was; and an undo where the daemon says its viewer may
  * open it again, as after a dismissal, pending until the row leaves the closed rows.
  */
-export const ClosedRowView = memo(function ClosedRowView({ row }: { row: NeedRow }) {
+export const ClosedRowView = memo(function ClosedRowView({
+  row,
+  now,
+}: {
+  row: NeedRow;
+  now: number;
+}) {
   const actions = useNeedActions();
   const { act, pending } = useAttempt(row, actions);
   return (
     <li className="need-closed" data-closed={row.id}>
-      {row.closeText !== null && <b className="need-closed-how">{`\u2713 ${row.closeText}`}</b>}
+      {row.closeText !== null && (
+        <b className="need-closed-how" data-unanswered={row.unanswered || undefined}>
+          {`${row.unanswered ? "\u2013" : "\u2713"} ${row.closeText}`}
+        </b>
+      )}
       <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
+      <span className="need-closed-where">
+        {dotted(
+          row.project,
+          row.agentShortLabel,
+          row.closedAt === null ? null : ago(row.closedAt, now),
+        )}
+      </span>
       {row.reopenable && (
         <Button
           variant="quiet"

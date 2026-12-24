@@ -29,6 +29,7 @@ const ALLOW_OR_DENY = needRow("allow-or-deny", {
   actions: ["allow", "deny"],
   summary: "Run the migration against staging",
   detail: bash("pnpm db:migrate --env staging"),
+  refusesAt: "2026-12-20T10:30:00Z",
 });
 
 const QUESTION = needRow("question", {
@@ -327,12 +328,21 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Install the new lint rules",
           closeText: "answered here",
+          closedAt: "2026-12-20T10:04:50Z",
         }),
         needRow("in-terminal", {
           ...agentOf("docs", "docs"),
           tone: "neutral",
           summary: "Edit README.md",
           closeText: "answered in the terminal",
+          closedAt: "2026-12-20T09:41:00Z",
+        }),
+        needRow("unanswered", {
+          tone: "neutral",
+          summary: "Run the migration against staging",
+          closeText: "nobody answered: refused",
+          closedAt: "2026-12-20T03:10:00Z",
+          unanswered: true,
         }),
         needRow("dismissed", {
           ...agentOf("lead"),
@@ -341,6 +351,7 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Should the migration wait for the release?",
           closeText: "dismissed",
+          closedAt: "2026-12-19T16:20:00Z",
           reopenable: true,
         }),
         needRow("gone", {
@@ -350,6 +361,7 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Delete the build cache",
           closeText: "agent closed",
+          closedAt: "2026-12-19T09:00:00Z",
         }),
         needRow("resent", {
           kind: "undeliverable",
@@ -357,6 +369,7 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Pause after the tests pass",
           closeText: "sent again",
+          closedAt: "2026-12-18T14:30:00Z",
         }),
         needRow("revoked", {
           ...NOTICE,
@@ -364,9 +377,10 @@ export const Closed = () => (
           tone: "neutral",
           device: DEVICE,
           closeText: "device revoked",
+          closedAt: "2026-12-17T08:00:00Z",
         }),
       ].map((row) => (
-        <ClosedRowView key={row.id} row={row} />
+        <ClosedRowView key={row.id} row={row} now={NOW} />
       ))}
     </ul>
   </FakeApp>

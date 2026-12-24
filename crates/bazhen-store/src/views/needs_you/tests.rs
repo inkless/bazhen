@@ -31,6 +31,10 @@ impl AttentionView for Offers {
             _ => vec![AttentionAction::Dismiss],
         }
     }
+
+    fn refuses_at(&self, id: &AttentionId) -> Option<String> {
+        (!id.as_str().ends_with("0002")).then(|| at(90))
+    }
 }
 
 /// Tells no one that an item opened again.
@@ -437,6 +441,58 @@ fn labels_each_item_s_agent_by_name_with_its_short_id_once_ended_and_one_the_sto
             "agent 000009"
         ]
     );
+}
+
+#[test]
+fn says_when_an_open_items_answer_becomes_no_and_that_it_did_once_closed() {
+    let f = Fixture::new("refuses");
+    let agent = f.agent(1, Some("lead"), "running");
+    let timed = f.item(1, &agent, "approval", 1);
+    let untimed = f.item(2, &agent, "approval", 2);
+    let open = f.owner(0).lists.open;
+    f.close_item(&timed, Some("timed_out"), 10);
+    let closed = f.owner(20).lists.closed;
+    let said = |row: &NeedRow| {
+        let NeedRow {
+            refuses_at,
+            close_text,
+            unanswered,
+            ..
+        } = row.clone();
+        (refuses_at, close_text, unanswered)
+    };
+    assert_eq!(
+        [
+            said(row(&open, &timed)),
+            said(row(&open, &untimed)),
+            said(row(&closed, &timed))
+        ],
+        [
+            (Some(at(90)), None, false),
+            (None, None, false),
+            (None, Some("nobody answered: refused".to_owned()), true)
+        ]
+    );
+}
+
+#[test]
+fn says_when_each_request_nobody_answered_became_no_among_as_many_closed_as_it_shows() {
+    let f = Fixture::new("unanswered");
+    let agent = f.agent(1, Some("lead"), "running");
+    let closed = |n: u16, reason: &str| {
+        let second = u32::from(n);
+        let item = f.item(n, &agent, "approval", second);
+        f.close_item(&item, Some(reason), second);
+    };
+    closed(1, "timed_out");
+    closed(2, "answered");
+    closed(3, "timed_out");
+    let few = f.owner(0).fields.unanswered_at;
+    for n in 4..=u16::try_from(CLOSED_MAX).unwrap() + 1 {
+        closed(n, "answered");
+    }
+    let many = f.owner(0).fields.unanswered_at;
+    assert_eq!((few, many), (vec![at(3), at(1)], vec![at(3)]));
 }
 
 #[test]
@@ -909,6 +965,36 @@ fn drops_a_closed_items_detail_and_keeps_an_open_ones() {
     );
 }
 
+#[test]
+fn cuts_a_closed_items_summary_shorter_than_an_open_ones() {
+    let f = Fixture::new("closed-summary-cut");
+    let agent = f.agent(1, Some("lead"), "running");
+    let items = [240, 241, 300].map(|length: u16| {
+        let item = f.item(length, &agent, "failed", 1);
+        f.sql(&format!(
+            "UPDATE attention_items SET summary = '{}' WHERE id = '{item}'",
+            "s".repeat(length.into())
+        ));
+        item
+    });
+    let [fits, long, open] = &items;
+    f.close_item(fits, Some("dismissed"), 2);
+    f.close_item(long, Some("dismissed"), 3);
+    let view = f.owner(20);
+    let summary = |rows: &[NeedRow], item: &str| {
+        let row = row(rows, item);
+        (row.summary.len(), row.summary_cut)
+    };
+    assert_eq!(
+        [
+            summary(&view.lists.closed, fits),
+            summary(&view.lists.closed, long),
+            summary(&view.lists.open, open)
+        ],
+        [(240, false), (240, true), (300, false)]
+    );
+}
+
 /// The most a body may come to: an app gets it whole as it opens the view, over a phone's link too.
 const BODY_BUDGET: usize = 512 * 1024;
 
@@ -929,7 +1015,7 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     for n in 1..=200 {
         let item = f.raise(n, &agent, "approval", 1, Some("toolu_1"), Some(&detail));
         if n > 80 {
-            f.close_item(&item, Some("dismissed"), 2);
+            f.close_item(&item, Some("timed_out"), 2);
         }
     }
     f.store
@@ -947,6 +1033,11 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     let view = f.owner(CLOSED_MAX);
     let bytes = serde_json::to_vec(&view).unwrap().len();
 
-    assert_eq!((view.lists.open.len(), view.lists.closed.len()), (50, 100));
+    let full = [
+        view.lists.open.len(),
+        view.lists.closed.len(),
+        view.fields.unanswered_at.len(),
+    ];
+    assert_eq!(full, [50, 100, 100]);
     assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
 }

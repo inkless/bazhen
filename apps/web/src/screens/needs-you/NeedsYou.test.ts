@@ -6,6 +6,7 @@ import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { becomesNo } from "./waited.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -513,6 +514,25 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("describes a row by when its answer becomes no too, where one does", () => {
+    const { fake, sub, row, element } = screen();
+    const refusesAt = "2026-12-20T10:30:00Z";
+    act(() =>
+      fake.view(
+        sub(1),
+        needsBody([needRow("a", { refusesAt }), needRow("b", { ...NOTICE, refusesAt })]),
+      ),
+    );
+    const described = ["a", "b"].map((id) =>
+      row(id)
+        .getAttribute("aria-describedby")
+        ?.split(" ")
+        .map((of) => element.querySelector(`[id="${of}"]`)?.textContent),
+    );
+    const no = becomesNo(refusesAt, Date.parse("2026-12-20T10:05:00Z"));
+    expect(described).toEqual([["web \u00b7 api", no], [no]]);
+  });
+
   it("names no task on a row of no agent, or of an agent that holds none or several", () => {
     const { fake, sub, tasks, text } = screen();
     const rows = [
@@ -717,6 +737,14 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] .need-note")).toEqual(["Answer it in the agent's terminal."]);
   });
 
+  it("says when a request nobody answers becomes no, and nothing of a time where it has none", () => {
+    const { fake, sub, text } = screen();
+    const refusesAt = "2026-12-20T10:30:00Z";
+    act(() => fake.view(sub(1), needsBody([needRow("a", { refusesAt }), needRow("b")])));
+    const now = Date.parse("2026-12-20T10:05:00Z");
+    expect(text("[data-need] .need-note")).toEqual([becomesNo(refusesAt, now)]);
+  });
+
   it("draws no row of actions where a row has none to offer", () => {
     const { fake, sub, text } = screen();
     act(() =>
@@ -884,9 +912,60 @@ describe("NeedsYouScreen", () => {
     const shown = text("[data-closed]");
     await press("Hide closed");
     expect([shown, opensOf(fake.sent).at(-1), text("[data-closed]")]).toEqual([
-      ["\u2713 answered hereAllow c0", "Allow c1"],
+      ["\u2713 answered hereAllow c0web \u00b7 api", "Allow c1web \u00b7 api"],
       { closed: 0 },
       [],
+    ]);
+  });
+
+  it("counts in its foot what became no in the last 24 hours, with nothing open too", () => {
+    const { fake, sub, text } = screen();
+    const foot = (unansweredAt: readonly string[]) => {
+      act(() => fake.view(sub(1), needsBody([], [], 12, 0, [], unansweredAt)));
+      return text(".needs-you-closed > span");
+    };
+    const [late, early, before] = [
+      "2026-12-20T03:10:00Z",
+      "2026-12-19T10:05:01Z",
+      "2026-12-19T10:05:00Z",
+    ];
+    expect([foot([late, early, before]), foot([late]), foot([before]), foot([])]).toEqual([
+      ["2 refused in the last 24 hours, because nobody answered. 12 closed."],
+      ["1 refused in the last 24 hours, because nobody answered. 12 closed."],
+      ["12 closed."],
+      ["12 closed."],
+    ]);
+  });
+
+  it("says on a closed row whose it was and how long ago it closed", async () => {
+    const { fake, sub, press, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 3)));
+    await press("Show closed");
+    const closed = [
+      needRow("c0", { closedAt: "2026-12-20T10:04:50Z" }),
+      needRow("c1", { closedAt: "2026-12-20T03:05:00Z" }),
+      needRow("c2", { ...NOTICE, closedAt: "2026-12-18T10:05:00Z" }),
+    ];
+    act(() => fake.view(sub(2), needsBody([], closed, 3)));
+    expect(text(".need-closed-where")).toEqual([
+      "web \u00b7 api \u00b7 just now",
+      "web \u00b7 api \u00b7 7 h ago",
+      "2 d ago",
+    ]);
+  });
+
+  it("ticks no closed row nobody answered, as nobody decided it", async () => {
+    const { fake, sub, press, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 2)));
+    await press("Show closed");
+    const closed = [
+      needRow("c0", { closeText: "nobody answered: refused", unanswered: true }),
+      needRow("c1", { closeText: "answered here" }),
+    ];
+    act(() => fake.view(sub(2), needsBody([], closed, 2)));
+    expect([text(".need-closed-how"), text("[data-unanswered]")]).toEqual([
+      ["\u2013 nobody answered: refused", "\u2713 answered here"],
+      ["\u2013 nobody answered: refused"],
     ]);
   });
 
@@ -912,7 +991,7 @@ describe("NeedsYouScreen", () => {
       ["Undo"],
       [["/v1/needs/c0/reopen", {}]],
       "Undo",
-      ["\u2713 answered hereAllow c1"],
+      ["\u2713 answered hereAllow c1web \u00b7 api"],
     ]);
   });
 

@@ -24,9 +24,11 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::HookReply;
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::Store;
+use jiff::Timestamp;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use crate::answers::{Asks, Clock};
 use crate::channel::rpc::{RequestId, Rpc};
 use crate::writer::Writer;
 
@@ -128,6 +130,8 @@ pub(crate) struct Entry {
     pub(crate) responder: Option<Responder>,
     /// The server that asked it, none for a hook's.
     pub(crate) served: Option<Served>,
+    /// Its time until the answer is no; none for one that waits until it is answered.
+    pub(crate) clock: Option<Clock>,
 }
 
 #[derive(Debug, Default)]
@@ -141,6 +145,8 @@ struct Registry {
 #[derive(Debug, Default)]
 pub(crate) struct Approvals {
     registry: StdMutex<Registry>,
+    /// Whom a request that opens now is asked of.
+    pub(crate) asks: StdMutex<Asks>,
     /// The answer under way to each item, by the key it was sent under, and what ends with it.
     answering: StdMutex<HashMap<AttentionId, (String, CancellationToken)>>,
     /// Nudged as an item opens, is held or let go, or goes: what the human can do about it
@@ -157,6 +163,12 @@ impl Approvals {
         self.answering
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How long a permission request that opens now has until its answer is no.
+    pub(crate) fn no_after(&self) -> Option<Duration> {
+        let asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
+        asks.no_after
     }
 
     /// Begins the answer sent under `key` to the item `id`, unless one is under way.
@@ -243,6 +255,15 @@ impl Approvals {
             .get(id)
             .and_then(|entry| entry.responder.as_ref())
             .is_some_and(Responder::reachable)
+    }
+
+    /// When the answer to the open item `id` becomes no, where it is `now`; none while a no can't
+    /// reach what asked.
+    pub(crate) fn refuses_at(&self, id: &AttentionId, now: Timestamp) -> Option<Timestamp> {
+        let registry = self.registry();
+        let entry = registry.open.get(id)?;
+        let reachable = entry.responder.as_ref().is_some_and(Responder::reachable);
+        entry.clock.as_ref().filter(|_| reachable)?.runs_out(now)
     }
 
     /// Whether `agent`'s own session waits on the inbox's answer to a hook. A subagent's request
@@ -602,6 +623,7 @@ mod tests {
                 harness: HarnessId::Codex,
                 asked_since: true,
             }),
+            clock: None,
         }
     }
 

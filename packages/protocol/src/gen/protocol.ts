@@ -345,9 +345,6 @@ export type NeedsRestart = z.infer<typeof NeedsRestart>;
 export const NeedsYouArgs = z.object({ closed: z.number().int().min(0).max(100).refine(checks.listStep, checks.listStep.message).default(0) });
 export type NeedsYouArgs = z.infer<typeof NeedsYouArgs>;
 
-export const NeedsYouFields = z.object({ closedCount: z.number().int().min(0).max(9007199254740991), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)) });
-export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
-
 export const NewTaskBrief = z.string().min(1).max(20000).refine(checks.briefText, checks.briefText.message);
 export type NewTaskBrief = z.infer<typeof NewTaskBrief>;
 
@@ -834,6 +831,9 @@ export type ListedLauncher = z.infer<typeof ListedLauncher>;
 export const Message = z.object({ agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), id: z.string().regex(new RegExp("^msg_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), state: MailboxState });
 export type Message = z.infer<typeof Message>;
 
+export const NeedsYouFields = z.object({ closedCount: z.number().int().min(0).max(9007199254740991), openCount: z.number().int().min(0).max(9007199254740991), openings: z.array(z.number().int().min(0).max(9007199254740991)), unansweredAt: z.array(Timestamp) });
+export type NeedsYouFields = z.infer<typeof NeedsYouFields>;
+
 export const Notice = z.object({ actions: z.array(z.string()), closeReason: z.string().nullable(), closedBy: z.string().nullable(), closedFrom: ClosedFrom.nullable(), device: NoticeDevice.nullable(), id: z.string().regex(new RegExp("^ntc_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), kind: z.string(), openedAt: Timestamp, state: NoticeState, summary: z.string() });
 export type Notice = z.infer<typeof Notice>;
 
@@ -1032,7 +1032,7 @@ export type KeysView = z.infer<typeof KeysView>;
 export const LaunchersResponse = z.object({ launchers: z.array(ListedLauncher), problem: z.string().nullable() });
 export type LaunchersResponse = z.infer<typeof LaunchersResponse>;
 
-export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone });
+export const NeedRow = z.object({ actions: z.array(AttentionAction), agentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), agentLabel: z.string().nullable(), agentShortLabel: z.string().nullable(), answersInTerminal: z.boolean(), closeText: z.string().nullable(), closedAt: Timestamp.nullable(), detail: ApprovalDetail.nullable(), device: NoticeDevice.nullable(), id: z.string(), kind: z.string(), label: z.string(), openedAt: Timestamp, openedEvent: z.number().int().min(0).max(9007199254740991), project: z.string().nullable(), refusesAt: Timestamp.nullable(), reopenable: z.boolean(), source: NeedSource, summary: z.string(), summaryCut: z.boolean(), tone: Tone, unanswered: z.boolean() });
 export type NeedRow = z.infer<typeof NeedRow>;
 
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });

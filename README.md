@@ -358,16 +358,17 @@ no app and doesn't ask.
 Everything an agent needs you for collects in the inbox, and each item offers only what can be
 done about it now:
 
-- **Approvals** (a tool call asking to run): Allow or Deny, while the harness is still waiting: up
-  to 22 hours for Claude Code, after which the item says to answer in the agent's terminal, and as
-  long as its server runs for Codex. Answering in the terminal instead closes the item. If the
-  daemon restarts meanwhile, Codex asks again and a new item opens; Claude Code doesn't, so its
-  request leaves the inbox and waits in the terminal. A request from a Codex thread that belongs to
-  no Bazhen agent shows only in the terminal. **Deny with a reason** tells the agent why, in up to
-  2,000 characters. Claude Code gets it as the refusal's own message. Codex has no place for one, so
-  it goes into the agent's turn just before the refusal, and shows in its terminal as if typed there.
-  If the agent may not have got it, the request is denied all the same, and the item says so and
-  keeps your words.
+- **Approvals** (a tool call asking to run): Allow or Deny. If nobody answers within 30 minutes, the
+  answer becomes no: the agent is told that nobody answered, and the item says when that will be.
+  The time stops while the machine sleeps. Answering in the terminal instead closes the item. If the
+  daemon restarts meanwhile, Codex asks again and a new item opens, with the full time; Claude Code
+  doesn't, so its request leaves the inbox and waits in the terminal, where it never becomes no. A
+  request from a Codex thread that belongs to no Bazhen agent shows only in the terminal. **Deny
+  with a reason** tells the agent why, in up to 2,000 characters. Claude Code gets it as the
+  refusal's own message. Codex has no place for one, so it goes into the agent's turn just before
+  the refusal, and shows in its terminal as if typed there. If the agent may not have got it, the
+  request is denied all the same, and the item says so and keeps your words. That nobody answered
+  reaches Codex the same way, but the item doesn't say if the agent may not have got it.
 - **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to
   it. A Codex question (`request_user_input`) can be answered from the inbox when it is a single
   question and not a secret. Codex 0.166 lets an agent ask one only in **Plan mode** (switched

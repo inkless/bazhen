@@ -45,6 +45,8 @@ const row = (id: string, summary: string) => ({
   agentLabel: null,
   agentShortLabel: null,
   answersInTerminal: false,
+  refusesAt: null,
+  unanswered: false,
   closeText: null,
   closedAt: null,
   detail: null,
@@ -63,7 +65,12 @@ const row = (id: string, summary: string) => ({
 });
 
 const BODY: ViewBody = {
-  fields: { closedCount: 4, openCount: 7, openings: [9, 5] },
+  fields: {
+    closedCount: 4,
+    openCount: 7,
+    openings: [9, 5],
+    unansweredAt: ["2026-12-20T03:10:00Z"],
+  },
   lists: {
     open: [row("a", "Allow Bash"), row("b", "Allow Edit"), row("c", "Allow Read")],
     closed: [],
@@ -110,7 +117,14 @@ describe("useNeedsYou", () => {
       {
         status: "ready",
         stale: false,
-        data: { openCount: 7, openings: [9, 5], closedCount: 4, open: BODY.lists.open, closed: [] },
+        data: {
+          openCount: 7,
+          openings: [9, 5],
+          closedCount: 4,
+          unansweredAt: BODY.fields.unansweredAt,
+          open: BODY.lists.open,
+          closed: [],
+        },
       },
     ]);
   });
@@ -126,6 +140,7 @@ describe("useNeedsYou", () => {
           openCount: 3,
           openings: [5, 5, 5],
           closedCount: null,
+          unansweredAt: [],
           open: BODY.lists.open,
           closed: [],
         },

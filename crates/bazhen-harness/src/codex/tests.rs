@@ -725,7 +725,8 @@ fn tells_a_denials_reason_to_the_turn_that_asked_as_the_owners_words_about_that_
     }
     let told = |method, call: &str, reason: &str| {
         let key = tool(call);
-        let told = codex.tell_reason(&Pending::ServerRequest { method, key: &key }, reason)?;
+        let to = Pending::ServerRequest { method, key: &key };
+        let told = codex.tell_reason(&to, Why::Human(reason))?;
         let text = told.params["input"][0]["text"].as_str()?.to_owned();
         let expected = json!({
             "threadId": THREAD,
@@ -766,6 +767,29 @@ fn tells_a_denials_reason_to_the_turn_that_asked_as_the_owners_words_about_that_
             None,
             None,
         ]
+    );
+}
+
+#[test]
+fn tells_why_nobody_answered_as_nobodys_words() {
+    let codex = harness();
+    ask(
+        &codex,
+        Some(&agent()),
+        "item/commandExecution/requestApproval",
+        &command(),
+        "7",
+    );
+    let to = Pending::ServerRequest {
+        method: "item/commandExecution/requestApproval",
+        key: &tool("call-1"),
+    };
+    let told = codex.tell_reason(&to, Why::Daemon("Nobody answered."));
+    assert_eq!(
+        told.map(|told| told.params["input"][0]["text"].clone()),
+        Some(json!(
+            "About your request to run \"rm -rf build\": Nobody answered."
+        ))
     );
 }
 

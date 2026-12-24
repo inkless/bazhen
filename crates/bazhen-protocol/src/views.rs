@@ -73,8 +73,10 @@ pub const OPEN_SHOWN: usize = 50;
 /// The most closed rows `needs_you` shows.
 pub const CLOSED_MAX: u32 = 100;
 
-/// How long a row's summary may be, in bytes as JSON writes it.
+/// How long an open row's summary may be, in bytes as JSON writes it, and a closed one's, which
+/// nobody decides on any more.
 pub const NEED_SUMMARY_MAX_BYTES: usize = 300;
+pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 
 /// How long each field of a row's detail may be, in bytes as JSON writes it: the tool's name, the
 /// command, and each of the path and the directory. The command is what a person decides on, so its
@@ -581,6 +583,10 @@ pub struct NeedsYouFields {
     pub openings: Vec<u64>,
     /// How many items and notices are closed, all of them, of which `closed` shows the newest.
     pub closed_count: u64,
+    /// When each item closed with a no because nobody answered it, the newest first, of the
+    /// [`CLOSED_MAX`] items closed last. An app counts those of the last hours by its own clock.
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Timestamp>"))]
+    pub unanswered_at: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -632,7 +638,7 @@ pub struct NeedRow {
     /// no project and for one the store no longer has.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub project: Option<String>,
-    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] says.
+    /// Cut as [`NEED_SUMMARY_MAX_BYTES`] and [`CLOSED_SUMMARY_MAX_BYTES`] say.
     pub summary: String,
     /// The summary here is only the start of it.
     pub summary_cut: bool,
@@ -654,6 +660,15 @@ pub struct NeedRow {
     pub reopenable: bool,
     /// An approval or a question the viewer can answer only in the agent's terminal.
     pub answers_in_terminal: bool,
+    /// When the answer to an open approval becomes no, if nobody gives one; later once the machine
+    /// has slept, as its time stops meanwhile.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub refuses_at: Option<String>,
+    /// Whether it closed with a no because nobody answered it in time.
+    pub unanswered: bool,
     /// What an open approval asks to do, each field cut as [`DETAIL_COMMAND_MAX_BYTES`] and its
     /// like say, and named in `cut` where it was; none once closed.
     #[cfg_attr(
@@ -1369,7 +1384,7 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "detail": null, "device": null
+            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "unanswered": false, "detail": null, "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

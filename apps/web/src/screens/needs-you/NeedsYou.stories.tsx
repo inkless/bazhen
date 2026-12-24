@@ -106,6 +106,24 @@ export const Empty = () => (
   </FakeApp>
 );
 
+/** The morning after: nothing is open, and three requests became no in the night. */
+export const RefusedInTheNight = () => (
+  <FakeApp
+    serve={() => ({
+      body: needsBody(
+        [],
+        [],
+        12,
+        0,
+        [],
+        ["2026-12-20T03:10:00Z", "2026-12-20T01:45:00Z", "2026-12-19T23:30:00Z"],
+      ),
+    })}
+  >
+    <NeedsYouScreen now={NOW} />
+  </FakeApp>
+);
+
 /** The daemon can't send the view. */
 export const ViewFailed = () => (
   <FakeApp serve={() => ({ gone: "too_large" })}>

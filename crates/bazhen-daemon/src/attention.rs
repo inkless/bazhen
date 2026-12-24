@@ -18,15 +18,15 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_harness::{Answer, HarnessId, Harnesses, Pending, Resolution};
+use bazhen_harness::{Answer, HarnessId, Harnesses, Pending, Resolution, Why};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     AnswerAttentionRequest, AnswerAttentionResponse, AttentionAction, AttentionKind,
-    DismissAttentionRequest, DismissAttentionResponse, MailboxState, ReplyAttentionRequest,
-    ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
+    DismissAttentionRequest, DismissAttentionResponse, HookReply, MailboxState,
+    ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
 use bazhen_protocol::text::trim;
@@ -34,6 +34,7 @@ use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
 };
+use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
@@ -54,6 +55,11 @@ pub(crate) struct Inbox(pub(crate) Arc<Approvals>, pub(crate) Arc<Kinds>);
 impl AttentionView for Inbox {
     fn attention_actions(&self, item: &OpenAttention<'_>) -> Vec<AttentionAction> {
         actions(item.kind, item.agent_state, self.0.held(item.id), &self.1)
+    }
+
+    fn refuses_at(&self, id: &AttentionId) -> Option<String> {
+        let at = self.0.refuses_at(id, Timestamp::now())?;
+        Some(crate::paired::iso(at.as_millisecond()))
     }
 }
 
@@ -236,10 +242,6 @@ async fn decided(
     req: AnswerAttentionRequest,
 ) -> Result<AnswerAttentionResponse, Refusal> {
     let id = attention.as_str().to_owned();
-    let action = match req.decision {
-        ApprovalDecision::Allow => AttentionAction::Allow,
-        ApprovalDecision::Deny => AttentionAction::Deny,
-    };
     let approvals = Arc::clone(&shared.hooks.approvals);
     let kept = kept_answer(&id, &req);
     let _answering = loop {
@@ -248,74 +250,198 @@ async fn decided(
             Begun::Underway(done) => done.cancelled().await,
             Begun::Another => {
                 let prior = replayed(&shared, &req.idempotency_key, &kept).await?;
+                let action = action_of(req.decision);
                 return prior.ok_or(Refusal::Refused { id, action });
             }
         }
     };
-    let mut told_on = None;
-    if let Some(reason) = &req.reason
+    // Told once: a repeat of an answered one says nothing more.
+    if req.reason.is_some()
         && approvals.held_by_server(&attention)
+        && let Some(prior) = replayed(&shared, &req.idempotency_key, &kept).await?
     {
-        if let Some(prior) = replayed(&shared, &req.idempotency_key, &kept).await? {
-            return Ok(prior);
-        }
-        told_on = told(&agents, &approvals, &attention, reason).await;
+        return Ok(prior);
     }
-    let kinds = shared.store.kinds();
-    let with = Resolution::Decision(req.decision, req.reason.as_deref());
-    let reply = built(&shared, &approvals, &attention, with).await?;
-    let decision = req.decision;
-    let reasoned = req.reason.is_some();
-    let given = move |given: bool| reasoned.then_some(given);
+    let why = req.reason.as_deref().map(Why::Human);
+    let deciding = Deciding::on(&shared, &agents, &attention, req.decision, why).await?;
     shared
         .store
         .run(move |store| {
-            let (mut claimed, mut result) = (None, None);
+            let mut taken = Taken::default();
             let outcome = store.once(&req.idempotency_key, &kept, |w| {
-                let item = offering(w, &approvals, &kinds, &id, action)?;
-                let refused = || Refusal::Refused {
-                    id: id.clone(),
-                    action,
-                };
-                let entry = approvals.claim(&attention).ok_or_else(refused)?;
-                let entry = claimed.insert(entry);
-                let (event, reason_given) = match &entry.responder {
-                    // Only a hook whose reply was built before the claim is answered, and only
-                    // while its agent runs to read it.
-                    Some(Responder::Hook(hook))
-                        if reply.is_some() && !hook.is_closed() && !ended(item.agent_state) =>
-                    {
-                        let given = given(true);
-                        (
-                            w.answer_attention(&attention, decision, given, actor)?,
-                            given,
-                        )
-                    }
-                    Some(Responder::Server(hold)) if hold.on.open() => {
-                        let given = given(told_on.is_some_and(|on| on.same(&hold.on)));
-                        let event = w.answer_attention(&attention, decision, given, actor)?;
-                        // Last, as the harness forgets the request once it answers it.
-                        let with = Resolution::Decision(decision, None);
-                        let answered = server_result(&agents, entry, hold, with);
-                        result = Some(answered.ok_or_else(refused)?);
-                        (event, given)
-                    }
-                    _ => return Err(refused()),
-                };
-                Ok::<_, Refusal>(AnswerAttentionResponse {
-                    event_ids: vec![event],
-                    reason_given,
+                deciding.take(w, &mut taken, |told| {
+                    let given = req.reason.is_some().then_some(told);
+                    let event = w.answer_attention(&attention, req.decision, given, actor)?;
+                    Ok(AnswerAttentionResponse {
+                        event_ids: vec![event],
+                        reason_given: given,
+                    })
                 })
             });
-            match (claimed, &outcome) {
-                (Some(entry), Ok(_)) => answer_held(entry, reply, result),
-                (Some(entry), Err(_)) => approvals.put_back(attention, entry),
-                (None, _) => {}
-            }
+            deciding.end(taken, outcome.is_ok());
             outcome
         })
         .await
         .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+fn action_of(decision: ApprovalDecision) -> AttentionAction {
+    match decision {
+        ApprovalDecision::Allow => AttentionAction::Allow,
+        ApprovalDecision::Deny => AttentionAction::Deny,
+    }
+}
+
+/// Answers no for the item `attention`, which nobody answered within `time`, as the human's denial
+/// would, and closes it as timed out. Whether it did: not while its server is away, nor where
+/// another answer is under way or came first.
+pub(crate) async fn nobody_answered(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    attention: &AttentionId,
+    time: Duration,
+) -> bool {
+    match unanswered(shared, agents, attention, time).await {
+        Ok(()) => true,
+        Err(Refusal::Refused { .. } | Refusal::Closed(_) | Refusal::Gone) => false,
+        Err(err) => {
+            tracing::warn!("bazhen: a request nobody answered couldn't be refused: {err:?}");
+            false
+        }
+    }
+}
+
+async fn unanswered(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    attention: &AttentionId,
+    time: Duration,
+) -> Result<(), Refusal> {
+    let approvals = &shared.hooks.approvals;
+    let refused = || Refusal::Refused {
+        id: attention.as_str().to_owned(),
+        action: AttentionAction::Deny,
+    };
+    let Begun::Ours(_answering) = approvals.begin(attention, "") else {
+        return Err(refused());
+    };
+    if !approvals.held(attention) {
+        return Err(refused());
+    }
+    let words = crate::answers::nobody_answered_in(time);
+    let (deny, why) = (ApprovalDecision::Deny, Some(Why::Daemon(&words)));
+    let deciding = Deciding::on(shared, agents, attention, deny, why).await?;
+    shared
+        .store
+        .run(move |store| {
+            let mut taken = Taken::default();
+            let outcome = store.write(|w| {
+                deciding.take(w, &mut taken, |_| {
+                    let timed_out = AttentionClosedReason::TimedOut;
+                    w.close_attention(&deciding.attention, timed_out, "system")
+                })
+            });
+            deciding.end(taken, outcome.is_ok());
+            outcome.map(drop)
+        })
+        .await
+        .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+/// A decision on an item, with all that is awaited for it done before the job that claims it.
+struct Deciding {
+    agents: Arc<Agents>,
+    approvals: Arc<Approvals>,
+    kinds: Arc<Kinds>,
+    attention: AttentionId,
+    decision: ApprovalDecision,
+    /// What the hook held is answered with, if one is.
+    reply: Option<HookReply>,
+    /// The connection the item's server was told why on, once it took it.
+    told_on: Option<Rpc>,
+}
+
+/// What a decision claimed, and what its server's request is answered with.
+#[derive(Default)]
+struct Taken {
+    entry: Option<Entry>,
+    result: Option<serde_json::Value>,
+}
+
+impl Deciding {
+    /// Tells the item's server `why`, where one holds it, and builds what a hook held is answered.
+    async fn on(
+        shared: &Shared,
+        agents: &Arc<Agents>,
+        attention: &AttentionId,
+        decision: ApprovalDecision,
+        why: Option<Why<'_>>,
+    ) -> Result<Self, Refusal> {
+        let approvals = Arc::clone(&shared.hooks.approvals);
+        let told_on = match why {
+            Some(why) if approvals.held_by_server(attention) => {
+                told(agents, &approvals, attention, why).await
+            }
+            _ => None,
+        };
+        let with = Resolution::Decision(decision, why.map(Why::text));
+        let reply = built(shared, &approvals, attention, with).await?;
+        Ok(Self {
+            agents: Arc::clone(agents),
+            approvals,
+            kinds: shared.store.kinds(),
+            attention: attention.clone(),
+            decision,
+            reply,
+            told_on,
+        })
+    }
+
+    /// Claims the item into `taken` and has `record` write down that it is answered, given whether
+    /// the agent gets the reason.
+    fn take<T>(
+        &self,
+        w: &StoreWriter<'_>,
+        taken: &mut Taken,
+        record: impl FnOnce(bool) -> Result<T, AppendError>,
+    ) -> Result<T, Refusal> {
+        let (id, action) = (self.attention.as_str(), action_of(self.decision));
+        let item = offering(w, &self.approvals, &self.kinds, id, action)?;
+        let refused = || Refusal::Refused {
+            id: id.to_owned(),
+            action,
+        };
+        let entry = self.approvals.claim(&self.attention).ok_or_else(refused)?;
+        let entry = taken.entry.insert(entry);
+        match &entry.responder {
+            // Only a hook whose reply was built before the claim is answered, and only while its
+            // agent runs to read it.
+            Some(Responder::Hook(hook))
+                if self.reply.is_some() && !hook.is_closed() && !ended(item.agent_state) =>
+            {
+                Ok(record(true)?)
+            }
+            Some(Responder::Server(hold)) if hold.on.open() => {
+                let told_on = self.told_on.as_ref();
+                let recorded = record(told_on.is_some_and(|on| on.same(&hold.on)))?;
+                // Last, as the harness forgets the request once it answers it.
+                let with = Resolution::Decision(self.decision, None);
+                let answered = server_result(&self.agents, entry, hold, with);
+                taken.result = Some(answered.ok_or_else(refused)?);
+                Ok(recorded)
+            }
+            _ => Err(refused()),
+        }
+    }
+
+    /// Sends what answers the item `taken`, once that is `committed`, or puts it back.
+    fn end(self, taken: Taken, committed: bool) {
+        match taken.entry {
+            Some(entry) if committed => answer_held(entry, self.reply, taken.result),
+            Some(entry) => self.approvals.put_back(self.attention, entry),
+            None => {}
+        }
+    }
 }
 
 /// What the request kept as `kept` was answered under `key`, if it was.
@@ -332,13 +458,13 @@ async fn replayed(
         .map_err(|err| Refusal::Internal(err.to_string()))?
 }
 
-/// Tells the agent the item `id` is of `reason`, why it is about to be denied, on the connection
-/// its server asked on, which is given back once the server took it.
+/// Tells the agent the item `id` is of `why` it is about to be denied, on the connection its
+/// server asked on, which is given back once the server took it.
 async fn told(
     agents: &Agents,
     approvals: &Approvals,
     id: &AttentionId,
-    reason: &str,
+    why: Why<'_>,
 ) -> Option<Rpc> {
     let asked = approvals.asked(id)?;
     let to = Pending::ServerRequest {
@@ -348,7 +474,7 @@ async fn told(
     let call = agents
         .harnesses()
         .get(asked.harness)?
-        .tell_reason(&to, reason)?;
+        .tell_reason(&to, why)?;
     match asked
         .on
         .request_within(call.method, call.params, TELL_WAIT)
@@ -376,11 +502,7 @@ fn ended(state: Option<AgentState>) -> bool {
 
 /// Sends what answers the claimed `entry`, its answer committed: the hook's `reply`, or the
 /// server's request's `result`.
-fn answer_held(
-    entry: Entry,
-    reply: Option<bazhen_protocol::mail::HookReply>,
-    result: Option<serde_json::Value>,
-) {
+fn answer_held(entry: Entry, reply: Option<HookReply>, result: Option<serde_json::Value>) {
     match (entry.responder, reply, result) {
         // Its client may have gone already, as the human answered in the TUI.
         (Some(Responder::Hook(hook)), Some(reply), _) => drop(hook.send(reply)),
@@ -421,7 +543,7 @@ async fn built(
     approvals: &Approvals,
     id: &AttentionId,
     with: Resolution<'_>,
-) -> Result<Option<bazhen_protocol::mail::HookReply>, Refusal> {
+) -> Result<Option<HookReply>, Refusal> {
     let held = approvals.held(id) && !approvals.held_by_server(id);
     let Some(agent) = approvals.agent_of(id).filter(|_| held) else {
         return Ok(None);
@@ -439,7 +561,7 @@ async fn built(
         return Ok(None);
     };
     match harness.answer(&Pending::Approval, with) {
-        Answer::Hook(output) => Ok(Some(bazhen_protocol::mail::HookReply {
+        Answer::Hook(output) => Ok(Some(HookReply {
             exit_code: output.exit_code,
             stdout: output.stdout,
             stderr: output.stderr,

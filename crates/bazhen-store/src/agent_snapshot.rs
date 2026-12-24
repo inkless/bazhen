@@ -43,6 +43,11 @@ pub trait AgentView {
 pub trait AttentionView {
     /// What the human can do about an open item now.
     fn attention_actions(&self, item: &OpenAttention<'_>) -> Vec<AttentionAction>;
+    /// When the answer to the open item `id` becomes no, if nobody gives one; none for an item
+    /// that waits until it is answered.
+    fn refuses_at(&self, _id: &AttentionId) -> Option<String> {
+        None
+    }
 }
 
 /// What says whether an agent's harness session can be resumed.

@@ -8,6 +8,8 @@ const asked = (id: string): NeedRow => ({
   agentLabel: null,
   agentShortLabel: null,
   answersInTerminal: false,
+  refusesAt: null,
+  unanswered: false,
   closeText: null,
   closedAt: null,
   detail: null,
