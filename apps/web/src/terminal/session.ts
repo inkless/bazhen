@@ -17,6 +17,7 @@ import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { holdPress } from "./hold-press.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
 import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
@@ -167,16 +168,18 @@ export function openSession(
   let grid: GridSize | null = null;
   let attached = false;
   let driving = false;
-  /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
-  const setApart = () => {
+  /** Whether another view's size is drawn here, which this one would change by driving. */
+  const isApart = () => {
     const own = measure();
-    const apart =
+    return (
       !driving &&
       grid !== null &&
       own !== null &&
-      (grid.cols !== own.cols || grid.rows !== own.rows);
-    host.toggleAttribute("data-apart", apart);
+      (grid.cols !== own.cols || grid.rows !== own.rows)
+    );
   };
+  /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
+  const setApart = () => host.toggleAttribute("data-apart", isApart());
   const watch = () => {
     sight.watch(driving ? null : grid);
     setApart();
@@ -266,7 +269,9 @@ export function openSession(
     if (term.options.scrollOnUserInput === true) term.scrollToBottom();
     send(encoder.encode(text));
   };
+  const presses = holdPress(host, isApart);
   const pass = (data: string, bytes: Uint8Array<ArrayBuffer>) => {
+    if (presses.holdsBack(data)) return;
     if (isDeliberate(data)) send(ctrl ? encoder.encode(withCtrl(data)) : bytes);
     else presence.report(data, bytes);
   };
@@ -340,6 +345,7 @@ export function openSession(
     scroll.detach();
     room.stop();
     taking.detach();
+    presses.detach();
     releaseF6();
     releaseClose();
     host.removeEventListener("focusout", left);

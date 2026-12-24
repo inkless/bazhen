@@ -283,6 +283,31 @@ test("text dragged over in a shell another view drives stays under the mouse and
   await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
 });
 
+test("a drag in a program with the mouse only takes over a shell of another size, once released, and the next click reaches the cell under it", async ({
+  page,
+}) => {
+  const program = await probe(page, "--mouse");
+  const { id } = program;
+  const watching = await secondView(page, id, "key-probe ready");
+  await watching.setViewportSize({ width: 1600, height: 1000 });
+  const grid = await terminalGrid(page, id);
+  const since = program.mark();
+  await toCell(watching, id, 2, (await viewportTop(watching, id)) + 1);
+  await watching.mouse.down();
+  await toCell(watching, id, 9, (await viewportTop(watching, id)) + 1);
+  await watching.waitForTimeout(STILL_MS);
+  expect(await terminalGrid(watching, id)).toBe(grid);
+  await watching.mouse.up();
+  await expect(size(watching)).toContainText("this window");
+  await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
+  expect(program.received(since)).toBe("");
+
+  await toCell(watching, id, 5, (await viewportTop(watching, id)) + 3);
+  await watching.mouse.down();
+  await watching.mouse.up();
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[<0;6;4M\x1b[<0;6;4m"));
+});
+
 /** The middle of the terminal, as much of it as shows. */
 async function middle(page: Page): Promise<[number, number]> {
   const box = await well(page).boundingBox();
