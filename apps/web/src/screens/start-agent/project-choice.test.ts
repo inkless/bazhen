@@ -26,7 +26,7 @@ describe("choicesOf", () => {
       [live("wren", [1, 2]), live("lark", [3])],
       [saved(1, "fern"), saved(2, "wren")],
     );
-    expect(said(choices).slice(1)).toEqual([
+    expect(said(choices).slice(2)).toEqual([
       ["fern", "No agents running", false],
       ["lark", "1 agent", false],
       ["wren", "2 agents", false],
@@ -35,7 +35,7 @@ describe("choicesOf", () => {
 
   it("lets a saved project be chosen once its last agent has gone, and no other", () => {
     const choices = choicesOf([live("lark", []), live("wren", [])], [saved(1, "wren")]);
-    expect(said(choices).slice(1)).toEqual([
+    expect(said(choices).slice(2)).toEqual([
       ["lark", expect.stringMatching(/^No live agent/), true],
       ["wren", "No agents running", false],
     ]);
@@ -46,6 +46,6 @@ describe("currentIn", () => {
   it("finds a project chosen before it was saved under the id it has since", () => {
     const before = choicesOf([live("lark", [1])], []);
     const now = choicesOf([live("lark", [1])], [saved(1, "lark")]);
-    expect(before.slice(1).map((chosen) => currentIn(now, chosen))).toEqual([wireId("proj", 1)]);
+    expect(before.slice(2).map((chosen) => currentIn(now, chosen))).toEqual([wireId("proj", 1)]);
   });
 });

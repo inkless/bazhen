@@ -13,6 +13,14 @@ export const SOLO: ProjectChoice = {
   note: "No project: pick a directory",
 };
 
+/** The choice of a project to be made, whose id no project has. */
+const NEW: ProjectChoice = {
+  id: "new",
+  name: "New project",
+  note: "Name it and pick its folder",
+  isNew: true,
+};
+
 const agentsNote = ({ agents }: Project) =>
   `${agents.length} agent${agents.length === 1 ? "" : "s"}`;
 
@@ -26,7 +34,7 @@ function unsavedChoice(project: Project): ProjectChoice {
 }
 
 /**
- * What may be chosen: Solo, then the projects by name, each once: those `saved`, and the others
+ * What may be chosen: Solo, a new project, then the projects by name, each once: those `saved`, and the others
  * with live agents. One that can't be started in is off.
  */
 export function choicesOf(
@@ -46,7 +54,7 @@ export function choicesOf(
     // A launch can't give an empty name, so Solo is the choice for the agents of none.
     .filter(({ id, agents }) => !groups.has(id) && agents[0]?.project !== "")
     .map(unsavedChoice);
-  return [SOLO, ...[...kept, ...others].toSorted((a, b) => a.name.localeCompare(b.name))];
+  return [SOLO, NEW, ...[...kept, ...others].toSorted((a, b) => a.name.localeCompare(b.name))];
 }
 
 /** The id `chosen` has in `choices`, where a project saved since it was chosen has another. */
@@ -59,7 +67,7 @@ export const currentIn = (choices: readonly ProjectChoice[], chosen: ProjectChoi
 interface Chosen {
   readonly choice: ProjectChoice;
   readonly status: "reading" | "ready" | "failed";
-  /** What a start gives as its project. */
+  /** What a start gives as its project; none for a new one, whose name is still being typed. */
   readonly project?: NameOrNone;
   /** The folders its agents are in, to offer where the start's isn't known; none but for a project not saved. */
   readonly folders?: readonly string[];
@@ -82,7 +90,7 @@ export function useProjectChoice() {
       return;
     }
     if (choice.project === undefined) {
-      setChosen(IN_NONE);
+      setChosen(choice.isNew === true ? { choice, status: "ready" } : IN_NONE);
       return;
     }
     const reading: Chosen = { choice, status: "reading" };
@@ -103,5 +111,11 @@ export function useProjectChoice() {
   };
   /** Lets the person give another folder than the project's. */
   const forgetFolder = () => setChosen((now) => ({ ...now, folder: undefined }));
-  return { ...chosen, isSolo: chosen.choice.id === SOLO.id, choose, forgetFolder };
+  return {
+    ...chosen,
+    isSolo: chosen.choice.id === SOLO.id,
+    isNew: chosen.choice.isNew === true,
+    choose,
+    forgetFolder,
+  };
 }

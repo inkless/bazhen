@@ -1,7 +1,7 @@
 import type { Grant, TaskOutcome } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../shell/toasts.tsx";
-import { mayHaveStarted } from "../../subjects/launch.ts";
+import { mayBeDone } from "../../subjects/launch.ts";
 import { useTaskActions } from "../../subjects/task.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
@@ -50,7 +50,7 @@ export function useTryKey(newKey: () => string) {
     },
     /** The try failed with `error`; a refusal settles it. */
     failed: (error: unknown) => {
-      if (!mayHaveStarted(error)) unsettled.current = null;
+      if (!mayBeDone(error)) unsettled.current = null;
     },
     landed: () => {
       unsettled.current = null;
@@ -116,7 +116,7 @@ export function useTaskCommands(task: ReadTask): TaskCommands {
     said.current = show(message, {
       failure: true,
       detail: failureOf(error),
-      ...(mayHaveStarted(error) ? { action: { label: "Try again", onAction: again } } : {}),
+      ...(mayBeDone(error) ? { action: { label: "Try again", onAction: again } } : {}),
     });
   };
   const finish = (outcome: TaskOutcome, cascade: boolean) => {

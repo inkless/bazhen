@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import type { Project } from "../../shell/project.tsx";
 import type { SavedProject } from "../../subjects/projects.ts";
 
-/** What may be chosen: a project, or Solo, which is none. */
+/** What may be chosen: a project, a new one, or Solo, which is none. */
 export interface ProjectChoice {
   readonly id: string;
   readonly name: string;
@@ -17,6 +17,8 @@ export interface ProjectChoice {
   readonly saved?: SavedProject;
   /** Whether it can't be chosen, which its note says why. */
   readonly isOff?: boolean;
+  /** Whether choosing it makes a project, so it is offered whatever the filter says. */
+  readonly isNew?: boolean;
 }
 
 export interface ProjectFieldProps {
@@ -82,7 +84,10 @@ interface ProjectListProps extends Pick<ProjectFieldProps, "choices" | "currentI
 function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListProps) {
   const [filter, setFilter] = useState("");
   const wanted = filter.trim().toLowerCase();
-  const found = choices.filter(({ name }) => name.toLowerCase().includes(wanted));
+  const found = choices.filter(
+    ({ name, isNew }) => isNew !== true && name.toLowerCase().includes(wanted),
+  );
+  const offered = wanted === "" ? choices : [...found, ...choices.filter(({ isNew }) => isNew)];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
     // Escape closes the list alone, and not the dialog it is in.
@@ -109,11 +114,10 @@ function ProjectList({ id, choices, currentId, onChoose, onClose }: ProjectListP
         onChange={(event) => setFilter(event.target.value)}
         onKeyDown={onFilterKeyDown}
       />
-      {found.length === 0 ? (
-        <p>No project matches.</p>
-      ) : (
+      {found.length === 0 && <p>No project matches.</p>}
+      {offered.length > 0 && (
         <ul>
-          {found.map((choice) => (
+          {offered.map((choice) => (
             <li key={choice.id}>
               <button
                 type="button"

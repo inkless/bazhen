@@ -16,6 +16,7 @@ const CHOICES: readonly ProjectChoice[] = [
   { id: "lark", name: "lark", note: "No live agent", isOff: true },
   { id: "larch", name: "larch", note: "1 agent running" },
   { id: "fern", name: "fern", note: "2 agents running" },
+  { id: "new", name: "New project", note: "", isNew: true },
 ];
 
 const button = () => document.querySelector<HTMLButtonElement>("[aria-expanded]");
@@ -76,7 +77,7 @@ describe("ProjectField", () => {
     const open = rows().length;
     act(() => rows()[1]?.click());
     expect([open, chosen, rows().length, document.activeElement === button()]).toEqual([
-      3,
+      4,
       ["larch"],
       0,
       true,
@@ -89,7 +90,16 @@ describe("ProjectField", () => {
     filter("LAR");
     const found = rows().length;
     key("Enter");
-    expect([found, chosen, heard]).toEqual([2, ["larch"], ["Enter", "Enter stopped"]]);
+    expect([found, chosen, heard]).toEqual([3, ["larch"], ["Enter", "Enter stopped"]]);
+  });
+
+  it("offers a new project whatever the filter says, and never picks it on Enter", () => {
+    const { chosen, key } = draw();
+    toggle();
+    filter("new");
+    const offered = rows().map((row) => row.textContent.trim());
+    key("Enter");
+    expect([offered, chosen]).toEqual([["New project"], []]);
   });
 
   it("closes on Escape, which goes no further", () => {
@@ -106,6 +116,6 @@ describe("ProjectField", () => {
     const found = rows().length;
     toggle();
     toggle();
-    expect([found, filterField()?.value, rows().length]).toEqual([1, "", 3]);
+    expect([found, filterField()?.value, rows().length]).toEqual([2, "", 4]);
   });
 });

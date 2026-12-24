@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { mayHaveStarted, useDefaultName, useLaunchActions } from "./launch.ts";
+import { mayBeDone, useStartPreview, useLaunchActions } from "./launch.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -49,9 +49,9 @@ describe("useLaunchActions", () => {
   });
 });
 
-describe("useDefaultName in a project", () => {
+describe("useStartPreview in a project", () => {
   it("asks again for the same folder in another project", async () => {
-    const page = mount((project: string) => useDefaultName("~/lark", project, 5), named);
+    const page = mount((project: string) => useStartPreview("~/lark", project, 5), named);
     await page.draw("lark");
     await page.draw("fern");
     expect(page.posted().map((p) => p.body)).toEqual([
@@ -61,43 +61,49 @@ describe("useDefaultName in a project", () => {
   });
 });
 
-describe("mayHaveStarted", () => {
+describe("mayBeDone", () => {
   it("holds for no answer and for one that couldn't tell, and for no refusal", () => {
     const codes = [null, "unavailable", "launch_failed", "conflict", "invalid_request"];
-    expect(codes.map((code) => mayHaveStarted(failed(code)))).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+    expect(codes.map((code) => mayBeDone(failed(code)))).toEqual([true, true, false, false, false]);
   });
 });
 
 const named = () => ({ name: "lark-3", project: "lark" });
-const noFolder = () => Promise.reject(new Error("no such folder"));
+const noFolder = () => Promise.reject(failed("invalid_request"));
+const noAnswer = () => Promise.reject(failed("unavailable"));
 
-describe("useDefaultName", () => {
+describe("useStartPreview", () => {
   it("asks for the folder typed last alone, once it has stood", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), named);
+    const page = mount((cwd: string) => useStartPreview(cwd, undefined, 5), named);
     await page.draw("", "~/l", "~/lark");
     expect([page.posted().map((p) => p.body), page.seen.at(-1)]).toEqual([
       [{ cwd: "~/lark" }],
-      "lark-3",
+      { name: "lark-3", refusal: null },
     ]);
   });
 
   it("gives no name for a folder other than the one it was answered for", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), named);
+    const page = mount((cwd: string) => useStartPreview(cwd, undefined, 5), named);
     await page.draw("~/lark");
     const before = page.seen.length;
     await page.draw("");
-    expect(page.seen.slice(before)).toEqual([null]);
+    expect(page.seen.slice(before)).toEqual([{ name: null, refusal: null }]);
   });
 
-  it("gives no name for a folder the daemon refuses", async () => {
-    const page = mount((cwd: string) => useDefaultName(cwd, undefined, 5), noFolder);
+  it("gives why the daemon refuses a folder, for that folder alone", async () => {
+    const page = mount((cwd: string) => useStartPreview(cwd, undefined, 5), noFolder);
     await page.draw("~/nowhere");
-    expect([page.posted().length, page.seen.at(-1)]).toEqual([1, null]);
+    const refused = page.seen.at(-1);
+    await page.draw("");
+    expect([refused, page.seen.at(-1)]).toEqual([
+      { name: null, refusal: failed("invalid_request") },
+      { name: null, refusal: null },
+    ]);
+  });
+
+  it("says nothing of the folder when the daemon couldn't look", async () => {
+    const page = mount((cwd: string) => useStartPreview(cwd, undefined, 5), noAnswer);
+    await page.draw("~/lark");
+    expect([page.posted().length, page.seen.at(-1)]).toEqual([1, { name: null, refusal: null }]);
   });
 });
