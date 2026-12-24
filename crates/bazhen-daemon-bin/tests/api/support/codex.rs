@@ -15,7 +15,9 @@ use bazhen_testkit::slots::{self, Slot};
 use serde_json::{Value, json};
 use tungstenite::{Message, WebSocket};
 
-use super::daemon::{Builds, Daemon};
+#[cfg(target_os = "linux")]
+use super::daemon::Builds;
+use super::daemon::Daemon;
 use super::{Res, SETTLE, UP, holder, wait_within};
 
 /// What Codex's TUI shows once it is up.
