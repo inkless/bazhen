@@ -402,14 +402,16 @@ fn a_token_report_gives_its_latest_call_as_new_only_in_a_turn_seen_to_start_on_i
     notify(&codex, None, method, &token_usage("t1", total, last));
     let forgotten = report("t1");
     let spent = |fresh| {
-        vec![on(
-            THREAD,
-            Observed::Spent(Spent {
-                model: None,
-                total: tokens(total),
-                fresh,
-            }),
-        )]
+        let spent = Spent {
+            model: None,
+            total: tokens(total),
+            fresh,
+        };
+        let filled = Observed::Filled {
+            tokens: 15,
+            window: Some(258_400),
+        };
+        vec![on(THREAD, Observed::Spent(spent)), on(THREAD, filled)]
     };
     let none = spent(Spend::default());
     assert_eq!(
@@ -2747,6 +2749,26 @@ fn a_thread_instructed_again_is_told_to_call_the_tools_only_if_it_has_them() {
     let text = bound_with(&server);
     let condition = "If this thread has the tools of the bazhen MCP server, they are its";
     assert!(text.contains(condition), "{text}");
+}
+
+#[test]
+fn a_thread_is_reminded_in_a_developers_words_put_on_it_as_they_are() {
+    let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+    let codex = harness();
+    ready(codex.remind("Write it down.\n", THREAD, &server)).unwrap();
+    assert_eq!(
+        server.sent(),
+        json!([{
+            "method": "thread/inject_items",
+            "params": {
+                "threadId": THREAD,
+                "items": [{
+                    "type": "message", "role": "developer",
+                    "content": [{ "type": "input_text", "text": "Write it down.\n" }],
+                }],
+            },
+        }])
+    );
 }
 
 fn codex_model(id: &str, extra: &Value) -> Value {

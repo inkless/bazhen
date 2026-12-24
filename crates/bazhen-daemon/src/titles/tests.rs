@@ -113,6 +113,7 @@ fn agents_over(
         handing: tokio::sync::mpsc::unbounded_channel().0,
         on_close: crate::layer::OnCloses::default(),
         launch_limits: crate::config::LaunchLimits::default(),
+        shorten_at: None,
     })
 }
 

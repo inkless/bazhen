@@ -199,6 +199,10 @@ impl Hooks {
                     .map_err(|err| err.to_string())?;
                 continue;
             }
+            // Read on the connection that told it, where a reminder goes (`channels`).
+            if matches!(keyed.fact, Observed::Filled { .. }) {
+                continue;
+            }
             let one = Keyed {
                 key: Key::Agent(agent.clone()),
                 ..keyed

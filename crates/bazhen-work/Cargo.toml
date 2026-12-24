@@ -11,6 +11,7 @@ schema = ["dep:schemars"]
 
 [dependencies]
 axum = { workspace = true }
+bazhen-client = { workspace = true }
 bazhen-core = { workspace = true }
 bazhen-daemon = { workspace = true }
 bazhen-json = { workspace = true }

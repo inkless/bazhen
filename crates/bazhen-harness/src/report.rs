@@ -205,6 +205,12 @@ pub enum Observed {
     },
     /// What the session has spent, from a harness that reports it apart from its usage.
     Spent(Spent),
+    /// How many tokens the session's context holds, and how many its model's window takes, when
+    /// the report says.
+    Filled {
+        tokens: u64,
+        window: Option<u64>,
+    },
     /// The account's usage limits, under [`Key::Account`].
     AccountLimits(Vec<UsageLimit>),
     /// The server unloaded the session, so its facts stop until [`crate::Session::reload`] picks
@@ -312,6 +318,11 @@ impl std::fmt::Debug for Observed {
                 .field("spent", spent)
                 .finish(),
             Self::Spent(value) => f.debug_tuple("Spent").field(value).finish(),
+            Self::Filled { tokens, window } => f
+                .debug_struct("Filled")
+                .field("tokens", tokens)
+                .field("window", window)
+                .finish(),
             Self::AccountLimits(value) => f.debug_tuple("AccountLimits").field(value).finish(),
             Self::Unloaded => f.write_str("Unloaded"),
             Self::Resumed => f.write_str("Resumed"),

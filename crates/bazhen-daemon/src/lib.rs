@@ -47,6 +47,7 @@ mod programs;
 mod readiness;
 #[cfg(test)]
 mod redaction;
+mod reminders;
 mod restarts;
 mod retention;
 mod routes;

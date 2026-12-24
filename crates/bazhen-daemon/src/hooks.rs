@@ -32,7 +32,7 @@ use bazhen_harness::{
     Report, SessionRef, Settled, ToolKey,
 };
 use bazhen_peer::Peer;
-use bazhen_protocol::agent_events::{CompactedHook, ReadySign};
+use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
 use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, Usage};
 use bazhen_protocol::edge::{edge, hook_refusal_logged};
 use bazhen_protocol::ids::{AgentId, AttentionId};
@@ -53,8 +53,10 @@ use self::waiters::{Waiters, Waiting};
 use crate::accept::{Arrived, Held as Place, Holdable};
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
+use crate::layer::MemoryMoment;
 use crate::peer::{PeerRead, PeerSocket, root_of};
 use crate::readiness::{Reports, Sign, Signs, StatusLine};
+use crate::reminders::{self, Over};
 use crate::routes::{Shared, retry_soon};
 use crate::writer::Writer;
 
@@ -790,6 +792,38 @@ pub(crate) fn count_spent(
     }
 }
 
+/// Takes in that a hook on `session` said `agent`'s context holds `tokens` of its model's `window`,
+/// and reminds the agent when that calls for it.
+async fn filled_by(
+    shared: &Shared,
+    agent: &AgentId,
+    session: Option<&str>,
+    (tokens, window): (u64, Option<u64>),
+) {
+    if let Some(session) = session {
+        let due = shared.reminders.reading(agent, session, tokens, window);
+        reminders::answer(shared, agent, due, Over::Mail).await;
+    }
+}
+
+/// Records that `agent`'s memory was shortened, and reminds the agent if a `hook` reported it: one
+/// a server told of is answered on its connection (`channels`).
+async fn compacted_by(
+    shared: &Shared,
+    agent: &AgentId,
+    sign: CompactedSign,
+    hook: Option<CompactedHook>,
+) -> Result<(), String> {
+    let hooked = hook.is_some();
+    let id = agent.clone();
+    let recorded = write(&shared.store, move |w| w.record_compaction(&id, sign, hook)).await?;
+    if hooked && recorded.is_some() {
+        shared.reminders.shortened(agent);
+        reminders::remind(shared, agent, MemoryMoment::Shortened, Over::Mail).await;
+    }
+    Ok(())
+}
+
 impl Hooks {
     /// Hooks whose start wait is `start_wait`.
     pub(crate) fn waiting(start_wait: Duration) -> Self {
@@ -1025,6 +1059,10 @@ impl Hooks {
                     write(&shared.store, move |w| limits.usage(w, &agent, &usage, now)).await?;
                     continue;
                 }
+                Observed::Filled { tokens, window } => {
+                    filled_by(shared, agent, session, (*tokens, *window)).await;
+                    continue;
+                }
                 Observed::Activity(doing) => Change::Doing(doing.clone()),
                 Observed::SubagentStarted { id } => Change::SubagentStarted(id.clone()),
                 Observed::SubagentStopped { id } => Change::SubagentStopped(id.clone()),
@@ -1075,11 +1113,7 @@ impl Hooks {
                         session_id: origin.session.as_ref().map(|s| s.id.clone()),
                         pid,
                     });
-                    let (agent, sign) = (agent.clone(), *sign);
-                    write(&shared.store, move |w| {
-                        w.record_compaction(&agent, sign, compacted)
-                    })
-                    .await?;
+                    compacted_by(shared, agent, *sign, compacted).await?;
                     continue;
                 }
                 _ => continue,

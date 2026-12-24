@@ -15,6 +15,9 @@
 //!   JSON object with no `]` in it; anything else there gets a text reply saying so.
 //! - Anything else: a short text reply echoing it.
 //!
+//! With `[[fake:holds:<tokens>]]` beside any of these, the reply says the context holds that many
+//! tokens after it, rather than 15.
+//!
 //! Every Responses request is kept, so a test can check what the model was sent.
 
 use std::sync::Mutex;
@@ -22,7 +25,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use crate::Error;
-use crate::fake_http::{Reply, Server, keep, markers, next_id};
+use crate::fake_http::{Reply, Server, held, keep, markers, next_id};
 
 /// The question `[[fake:ask]]` asks.
 pub const FAKE_QUESTION: &str = "Which branch should it work on?";
@@ -111,7 +114,7 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         };
         message(&format!("echo: {tail}"))
     };
-    respond(&output).slowed_by(&user)
+    respond(&output, held(&user).unwrap_or(15)).slowed_by(&user)
 }
 
 /// An input item's text, whether its content is a string or a list of parts.
@@ -126,8 +129,9 @@ fn text_of(item: &Value) -> String {
     }
 }
 
-/// One response's stream around the events of its one output item, as Codex reads a provider's.
-fn respond(output: &[Value]) -> Reply {
+/// One response's stream around the events of its one output item, as Codex reads a provider's,
+/// after which the context holds `held` tokens.
+fn respond(output: &[Value], held: u64) -> Reply {
     let id = next_id("resp");
     let mut events = vec![json!({
         "type": "response.created",
@@ -140,11 +144,11 @@ fn respond(output: &[Value]) -> Reply {
             "id": id,
             "status": "completed",
             "usage": {
-                "input_tokens": 10,
+                "input_tokens": held.saturating_sub(5),
                 "input_tokens_details": { "cached_tokens": 0 },
                 "output_tokens": 5,
                 "output_tokens_details": { "reasoning_tokens": 0 },
-                "total_tokens": 15,
+                "total_tokens": held,
             },
         },
     }));
@@ -324,6 +328,19 @@ mod tests {
 
     fn arguments(item: &Value) -> Value {
         serde_json::from_str(item.get("arguments").and_then(Value::as_str).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn says_the_context_holds_the_tokens_a_holds_marker_names() {
+        let held = |text: &str| {
+            let body = json!({ "input": [user(text)] }).to_string();
+            let reply = reply_to("/v1/responses", body.as_bytes(), &Mutex::default());
+            [15, 40_000].map(|n| reply.body.contains(&format!("\"total_tokens\":{n}")))
+        };
+        assert_eq!(
+            [held("hi"), held("hi [[fake:holds:40000]]")],
+            [[true, false], [false, true]]
+        );
     }
 
     #[test]

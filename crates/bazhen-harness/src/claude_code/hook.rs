@@ -63,6 +63,8 @@ pub(super) enum Hook {
     /// cost.
     Statusline {
         usage: Usage,
+        /// How full its context is in tokens, as [`Observed::Filled`] when it says.
+        filled: Option<Observed>,
         spent: Option<Spent>,
     },
     SubagentStarted {
@@ -128,9 +130,14 @@ impl std::fmt::Debug for Hook {
                 .field("use_id", use_id)
                 .field("fold", fold)
                 .finish(),
-            Self::Statusline { usage, spent } => f
+            Self::Statusline {
+                usage,
+                filled,
+                spent,
+            } => f
                 .debug_struct("Statusline")
                 .field("usage", usage)
+                .field("filled", filled)
                 .field("spent", spent)
                 .finish(),
             Self::SubagentStarted { id } => {
@@ -303,8 +310,13 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
                 }
             }
         }
-        Hook::Statusline { usage, spent } => {
+        Hook::Statusline {
+            usage,
+            filled,
+            spent,
+        } => {
             facts.push((in_session, Observed::Usage { usage, spent }));
+            facts.extend(filled.map(|filled| (in_session, filled)));
         }
         // What a subagent does is the agent's activity, from its session alone; the requests a
         // stopped one made are over whoever's session it ran in.
@@ -349,6 +361,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
         },
         "statusline" => Hook::Statusline {
             usage: usage_of(payload),
+            filled: filled_of(payload),
             spent: spent_of(payload),
         },
         "SubagentStart" | "SubagentStop" => match str_field(payload, "agent_id") {
@@ -601,6 +614,18 @@ fn usage_of(payload: &Js) -> Usage {
             .and_then(|size| format!("{size:.0}").parse().ok()),
         limits: (!limits.is_empty()).then_some(limits),
     }
+}
+
+/// How many tokens a status line's input says the context holds, of its model's window. The share
+/// it gives is no way to tell: since 2.1.336 it is of the size Claude Code compacts at. Zero is
+/// what it gives before the first response, and tells nothing of a session picked up again.
+fn filled_of(payload: &Js) -> Option<Observed> {
+    let context = payload.field("context_window")?;
+    let number = |name| context.field(name).and_then(Js::as_number).and_then(count);
+    Some(Observed::Filled {
+        tokens: number("total_input_tokens").filter(|tokens| *tokens > 0)?,
+        window: number("context_window_size").filter(|size| *size > 0),
+    })
 }
 
 /// What a status line's input says its session has cost, which Claude Code estimates.

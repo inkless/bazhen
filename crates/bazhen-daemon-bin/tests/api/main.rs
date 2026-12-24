@@ -38,6 +38,7 @@ mod programs;
 mod prompt;
 mod readiness;
 mod readiness_codex;
+mod reminders;
 mod restart;
 mod restart_codex;
 mod resume;

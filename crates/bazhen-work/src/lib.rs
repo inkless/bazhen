@@ -14,6 +14,7 @@ pub mod fuzzed;
 mod mail;
 mod migrations;
 mod projects;
+mod reminders;
 mod roles;
 mod state;
 mod store;
@@ -71,6 +72,7 @@ pub const fn layer() -> Layer {
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(roles::told),
         mail: Some(mail::word),
+        reminds: Some(reminders::reminds),
         waits: task_wait::WAITS,
         views: views::VIEWS,
         state: Some(state::STATE),

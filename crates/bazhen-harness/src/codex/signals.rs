@@ -3,7 +3,7 @@
 
 use super::wire::{field, object, string};
 use crate::js::Js;
-use crate::report::LimitStop;
+use crate::report::{LimitStop, Observed};
 use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
 use bazhen_core::cost::Spend;
 use bazhen_protocol::agents::{ActivityValue, UsageLimit};
@@ -154,6 +154,18 @@ pub(super) struct TokenUsage {
     pub(super) total: Spend,
     /// The latest model call's own.
     pub(super) last: Option<Spend>,
+    /// The tokens the latest model call left in the thread's context.
+    pub(super) held: Option<u64>,
+    /// The tokens the model's context window takes.
+    pub(super) window: Option<u64>,
+}
+
+impl TokenUsage {
+    /// How full it leaves the thread's context, when it says.
+    pub(super) fn filled(&self) -> Option<Observed> {
+        let window = self.window;
+        self.held.map(|tokens| Observed::Filled { tokens, window })
+    }
 }
 
 pub(super) fn read_token_usage(method: &str, params: &Js) -> Option<TokenUsage> {
@@ -166,11 +178,17 @@ pub(super) fn read_token_usage(method: &str, params: &Js) -> Option<TokenUsage> 
         turn_id: turn_id.to_owned(),
         total: tokens(field(usage, "total")?)?,
         last: field(usage, "last").and_then(tokens),
+        held: field(usage, "last").and_then(|last| number(last, "totalTokens")),
+        window: number(usage, "modelContextWindow"),
     })
 }
 
+fn number(of: &Js, name: &str) -> Option<u64> {
+    field(of, name)?.as_number().and_then(count)
+}
+
 fn tokens(breakdown: &Js) -> Option<Spend> {
-    let number = |name| field(breakdown, name)?.as_number().and_then(count);
+    let number = |name| number(breakdown, name);
     Some(Spend {
         usd_micros: 0,
         input_tokens: number("inputTokens")?,

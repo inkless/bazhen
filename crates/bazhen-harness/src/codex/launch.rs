@@ -289,6 +289,15 @@ pub(super) async fn unsubscribe(
     Ok(())
 }
 
+/// Puts `text` on `thread` as a developer's words, so that it doesn't pass for the user's.
+pub(super) async fn remind(
+    text: &str,
+    thread: &str,
+    channel: &dyn ChannelPort,
+) -> Result<(), ChannelError> {
+    inject(thread, &[developer(text)], channel).await
+}
+
 /// Puts `items` on `thread`, after what it holds and with no model call.
 async fn inject(
     thread: &str,

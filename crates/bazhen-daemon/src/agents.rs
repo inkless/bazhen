@@ -368,6 +368,8 @@ pub(crate) struct AgentsDeps {
     /// How many agents an agent may have launched open at once, and how far down a chain of
     /// launches one may still launch.
     pub(crate) launch_limits: LaunchLimits,
+    /// The size a launch that names none has its harness compact at.
+    pub(crate) shorten_at: Option<u32>,
 }
 
 /// Refuses a launch by `by` past its limits: as many agents it launched still open as it may
@@ -680,6 +682,7 @@ impl Agents {
             handing: deps.handing.clone(),
             on_close: deps.on_close.clone(),
             launch_limits: deps.launch_limits,
+            shorten_at: deps.shorten_at,
         }))
     }
 
@@ -922,6 +925,7 @@ impl Agents {
         let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
+        let compact_window_tokens = req.compact_window_tokens.or(self.deps.shorten_at);
         let recording = Recording {
             agent: agent.clone(),
             terminal: terminal.clone(),
@@ -929,7 +933,7 @@ impl Agents {
             project,
             cwd: cwd.clone(),
             prompt: prompt.clone(),
-            compact_window_tokens: req.compact_window_tokens,
+            compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
             cols: req.cols,
@@ -965,7 +969,7 @@ impl Agents {
             theme: req.theme,
             cols: req.cols,
             rows: req.rows,
-            compact_window_tokens: req.compact_window_tokens,
+            compact_window_tokens,
             model: req.model.clone(),
             permission_mode: req.permission_mode,
             session: req.session.clone(),
@@ -1618,6 +1622,7 @@ pub(crate) mod tests {
         pub(crate) max: u64,
         pub(crate) login_shell: Option<String>,
         pub(crate) launch_limits: LaunchLimits,
+        pub(crate) shorten_at: Option<u32>,
         /// The layers its store opens with.
         pub(crate) layers: &'static [bazhen_store::Segment],
         /// The layers whose hooks run as an agent closes, each among `layers`.
@@ -1636,6 +1641,7 @@ pub(crate) mod tests {
                 max: 100,
                 login_shell: None,
                 launch_limits: LaunchLimits::default(),
+                shorten_at: None,
                 layers: &[],
                 closing: &[],
                 told: crate::testing::told(),
@@ -1681,6 +1687,7 @@ pub(crate) mod tests {
             handing,
             on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
             launch_limits: setup.launch_limits,
+            shorten_at: setup.shorten_at,
         });
         Fixture {
             agents: Arc::new(agents),
@@ -2320,6 +2327,34 @@ pub(crate) mod tests {
             Some(200_000)
         );
         assert_eq!(f.last("agent.launched")["compactWindowTokens"], 200_000);
+    }
+
+    #[test]
+    fn starts_and_records_an_agent_whose_launch_names_no_compaction_window_with_the_owners() {
+        let stub = StubHarness::new(pull());
+        let f = setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            shorten_at: Some(400_000),
+            ..Setup::default()
+        });
+        let started = [None, Some(200_000)].map(|compact_window_tokens| {
+            let key = format!("k-{compact_window_tokens:?}");
+            let launch = LaunchAgentRequest {
+                compact_window_tokens,
+                ..request(&key)
+            };
+            runtime().block_on(f.launch(launch)).unwrap();
+            let recorded = f.last("agent.launched")["compactWindowTokens"].as_u64();
+            let launches = stub.launches.lock().unwrap();
+            (launches.last().unwrap().compact_window_tokens, recorded)
+        });
+        assert_eq!(
+            started,
+            [
+                (Some(400_000), Some(400_000)),
+                (Some(200_000), Some(200_000))
+            ]
+        );
     }
 
     #[test]
