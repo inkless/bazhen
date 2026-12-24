@@ -302,10 +302,6 @@ const OVERLAYS = {
     await goTo(page, "keyboard shortcuts");
     await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
   },
-  "the page's keys": async (page: Page) => {
-    await page.keyboard.press("g");
-    await expect(page.locator(".page-keys")).toBeVisible();
-  },
 };
 
 for (const { name, options, insets } of DEVICES.slice(0, 2)) {

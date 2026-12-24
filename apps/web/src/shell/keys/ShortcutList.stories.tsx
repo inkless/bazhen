@@ -16,10 +16,10 @@ function Open(props: Omit<ShortcutListProps, "isOpen" | "onOpenChange">) {
 }
 
 /** Linux's keys, with the browsers' caveats on the keys they may take. */
-export const Linux = () => <Open side="end" platformChoice apple={false} />;
+export const Linux = () => <Open side="end" apple={false} />;
 
 /** A Mac's keys, with their caveats. */
-export const Mac = () => <Open side="end" platformChoice apple />;
+export const Mac = () => <Open side="end" apple />;
 
 /** keys.toml's keys over the defaults: a key moved, one unbound, one the browser keeps, a terminal's, and what wasn't applied. */
 export const FromKeysToml = () => (
@@ -46,6 +46,6 @@ export const FromKeysToml = () => (
       problemCount: 1,
     }}
   >
-    <Open side="end" platformChoice apple={false} />
+    <Open side="end" apple={false} />
   </AppKeysProvider>
 );

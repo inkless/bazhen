@@ -223,13 +223,12 @@ test("a new shell takes focus, and closing one gives it to the next, then to the
   closeLater(made ?? "");
   await expect(inputOf(page, made ?? "")).toBeFocused();
 
-  // By Delete, focus stays on the tabs, for the next Delete to reach no program.
+  // By the keyboard, from the shell's tab.
   await dock(page).getByRole("tab", { selected: true }).focus();
-  await page.keyboard.press("Delete");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
   await expect(tabs).toHaveCount(2);
-  // It may be on another tab than the shown shell's: the next Delete then only goes to that one.
-  await page.keyboard.press("Delete");
-  await expect(dock(page).getByRole("tab", { selected: true })).toBeFocused();
+  await expect(typing(dock(page))).toBeFocused();
 
   await tabs.nth(0).click();
   await expect(inputOf(page, first)).toBeFocused();

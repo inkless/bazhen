@@ -2,7 +2,6 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
-import { RAIL_STOP } from "../../shell/rail-stop.ts";
 import { type FleetLine, contextTone, ended, lampOf, roleMark, roleOf } from "./line.ts";
 
 export type AgentLineProps = {
@@ -66,7 +65,6 @@ export const AgentLine = memo(function AgentLine({
           type="button"
           className="agent-line-open"
           tabIndex={tabStop ? 0 : -1}
-          {...(tabStop ? RAIL_STOP : {})}
           aria-current={current ? "page" : undefined}
           aria-label={[task ?? line.label, ...said].join(", ")}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}

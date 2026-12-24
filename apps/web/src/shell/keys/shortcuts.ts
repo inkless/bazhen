@@ -18,8 +18,6 @@ export interface ShortcutRow {
   readonly id: AppAction | ListKeyRow["id"] | `terminal.${string}`;
   readonly label: string;
   readonly chords: readonly string[];
-  /** Its keys are pressed one after the other, and drawn as "G then N". */
-  readonly inTurn?: true;
   /** Why its key needs trying on the platform shown, when it does. */
   readonly caveat?: string;
   /** Why each of its keys that never gets to it doesn't. */
@@ -130,11 +128,9 @@ export function shortcutGroups(
   keyMap: KeyMap,
 ): ShortcutGroup[] {
   const wanted = folded(filter);
-  const holds = ({ label, chords, inTurn }: ShortcutRow) => {
+  const holds = ({ label, chords }: ShortcutRow) => {
     const keys = chords.map((chord) => chordLabel(chord, apple).shown);
-    return [label, ...(inTurn === true ? [keys.join(" then ")] : keys)].some((text) =>
-      folded(text).includes(wanted),
-    );
+    return [label, ...keys].some((text) => folded(text).includes(wanted));
   };
   return KEY_GROUPS.flatMap((group) => {
     const rows = [

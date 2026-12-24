@@ -43,7 +43,7 @@ describe("shortcutGroups", () => {
       "Shells",
       "View",
       "In a terminal",
-      "Outside a terminal: lists and views",
+      "In lists",
       "In Needs you",
     ]);
     const inTable = KEY_GROUPS.flatMap((group) => APP_KEY_TABLE.filter((r) => r.group === group));
@@ -73,13 +73,13 @@ describe("shortcutGroups", () => {
     expect([
       caveat(false, "needs-you"),
       caveat(true, "needs-you"),
-      caveat(false, "fleet.focus"),
+      caveat(false, "tasks"),
       caveat(true, "fleet.toggle"),
       caveat(true, "details.toggle"),
     ]).toEqual([
       "Chrome and Firefox open their developer tools on Ctrl+Shift+I.",
       undefined,
-      "Firefox opens its network monitor on Ctrl+Shift+E.",
+      "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
       undefined,
       "Chrome opens its bookmark manager on ⌘⌥B.",
     ]);
@@ -112,24 +112,22 @@ describe("shortcutGroups", () => {
     ]);
   });
 
-  it("lists the lists' own keys: the fleet's rename after the app's, those of every list apart", () => {
+  it("lists the way back to the terminal with the app's, and a screen's list's keys apart", () => {
     const groups = groupsOf("", false, DEFAULT_BINDINGS);
     const rows = (group: string) =>
       groups.find((g) => g.group === group)?.rows.map((r) => [r.label, r.chords]);
-    expect([rows("Agent"), rows("Outside a terminal: lists and views")]).toEqual([
+    expect([rows("Go"), rows("In lists")]).toEqual([
       [
-        ["Start an agent", []],
-        ["Previous agent", ["mod+arrowup"]],
-        ["Next agent", ["mod+arrowdown"]],
-        ["Back to the last agent", ["mod+;"]],
-        ["Rename the selected agent (in the fleet list)", ["f2"]],
+        ["Go to", ["mod+k"]],
+        ["Needs you", ["mod+i"]],
+        ["Tasks", ["mod+o"]],
+        ["Keyboard shortcuts", ["mod+/", "?"]],
+        ["Settings", []],
+        ["Back to the terminal", ["escape"]],
       ],
       [
         ["Move down or up (or ↓ ↑)", ["j", "k"]],
         ["Open", ["enter"]],
-        ["Back to the terminal", ["escape"]],
-        ["Go to Needs you", ["g", "n"]],
-        ["Go to Tasks", ["g", "t"]],
       ],
     ]);
   });
@@ -143,22 +141,23 @@ describe("shortcutGroups", () => {
     ]);
   });
 
-  it("finds keys pressed in turn by how they are drawn, not by one of them", () => {
-    expect([found("g then"), found("gthent")]).toEqual([
-      ["Go to Needs you", "Go to Tasks"],
-      ["Go to Tasks"],
+  it("names no key of the fleet's list", () => {
+    expect([found("rename"), found("fleet"), found("f2")]).toEqual([
+      [],
+      ["Show or hide the fleet"],
+      [],
     ]);
   });
 
   it("keeps a list's key whatever keys.toml binds under its name", () => {
-    expect(boundRow("fleet.rename", ["mod+j"])?.chords).toEqual(["f2"]);
+    expect(boundRow("list.open", ["mod+j"])?.chords).toEqual(["enter"]);
   });
 
   it("says which app action takes a list's key first", () => {
-    const groups = groupsOf("", false, [{ action: "goto", chords: ["f2", "j"] }]);
-    const notes = groups.flatMap((g) => g.rows).filter((r) => /^(fleet\.rename|list\.)/.test(r.id));
+    const groups = groupsOf("", false, [{ action: "goto", chords: ["escape", "j"] }]);
+    const notes = groups.flatMap((g) => g.rows).filter((r) => /^(page|list)\./.test(r.id));
     expect(notes.flatMap((r) => r.unreachable)).toEqual([
-      "Go to has F2 too, and takes it first.",
+      "Go to has Esc too, and takes it first.",
       "Go to has J too, and takes it first.",
     ]);
   });

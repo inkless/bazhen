@@ -47,7 +47,7 @@ const pointAt = (box: HTMLElement) =>
 
 const pressF2 = (box: HTMLElement) =>
   box
-    .querySelector("[data-rail-stop]")
+    .querySelector('.agent-line-open[tabindex="0"]')
     ?.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
 
 /** An agent moved up while a pointer is over the rail: the order waits behind Re-sort. */

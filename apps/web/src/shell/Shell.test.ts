@@ -9,7 +9,6 @@ import { HostContext } from "../host/hooks.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { useRailHead } from "./RailLists.tsx";
-import { RAIL_STOP } from "./rail-stop.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
@@ -799,27 +798,6 @@ describe("the shell's keys", () => {
     expect(focused).toEqual(["Fleet", "Fleet"]);
   });
 
-  it("moves focus to the rail on Mod+E, showing it if hidden", () => {
-    resize(1280, 800);
-    openShell("/tasks");
-    chord("KeyB", "B");
-    chord("KeyE", "E");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
-  });
-
-  it("moves focus to the tab stop a list in the rail marks on Mod+E, in the drawer too", () => {
-    const list = createElement("button", RAIL_STOP, "lark-3");
-    resize(1280, 800);
-    openShell("/tasks", SCREENS, list);
-    chord("KeyB", "B");
-    chord("KeyE", "E");
-    const focused = [document.activeElement?.textContent];
-    act(() => resize(700, 800));
-    chord("KeyE", "E");
-    focused.push(document.activeElement?.textContent);
-    expect(focused).toEqual(["lark-3", "lark-3"]);
-  });
-
   it("opens the next agent on Mod+↓ with the rail hidden", () => {
     resize(1280, 800);
     const { fake } = openShell("/tasks");
@@ -827,13 +805,6 @@ describe("the shell's keys", () => {
     listOneAgent(fake);
     chord("ArrowDown", "ArrowDown");
     expect(window.location.pathname).toBe(`/agents/${wireId("agent", 1)}`);
-  });
-
-  it("moves focus to the rail in medium's drawer on Mod+E", () => {
-    resize(700, 800);
-    openShell("/tasks");
-    chord("KeyE", "E");
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Rail");
   });
 
   it("closes the drawer, the sheet and the list on the key that opened each", () => {
@@ -923,7 +894,7 @@ describe("the shell's keys", () => {
     act(() => resize(390, 844));
     expect([large?.includes("Show or hide the fleet"), goTo()]).toEqual([
       true,
-      ["Needs you", "Tasks", "Move focus to the fleet", "Keyboard shortcuts", "Settings"],
+      ["Needs you", "Tasks", "Keyboard shortcuts", "Settings"],
     ]);
   });
 
@@ -931,13 +902,7 @@ describe("the shell's keys", () => {
     resize(390, 844);
     openShell("/tasks");
     chord("KeyK", "K");
-    expect(goTo()).toEqual([
-      "Needs you",
-      "Tasks",
-      "Move focus to the fleet",
-      "Keyboard shortcuts",
-      "Settings",
-    ]);
+    expect(goTo()).toEqual(["Needs you", "Tasks", "Keyboard shortcuts", "Settings"]);
   });
 
   it("leaves Details' action out of Go to on a screen without any", () => {
@@ -978,6 +943,16 @@ describe("the shell's keys", () => {
     expect(sheets()).toEqual(["Keyboard shortcuts"]);
   });
 
+  it("offers no other platform's keys in the shortcut list", () => {
+    resize(1280, 800);
+    openShell("/tasks");
+    chord("Slash", "?");
+    expect([sheets(), document.querySelectorAll(".sheet [role=radiogroup]").length]).toEqual([
+      ["Keyboard shortcuts"],
+      0,
+    ]);
+  });
+
   it("opens the shortcut list from the top bar's Keys button", () => {
     const { container } = openShell("/tasks");
     act(() => press(container, ".bz-shell-top button", "Keys"));
@@ -1000,16 +975,14 @@ describe("the shell's keys", () => {
 });
 
 describe("the page's own keys", () => {
-  it("goes to Tasks on G then T, and to Needs you on G then N", () => {
+  it("goes nowhere on G then N, or on G then T", () => {
     openShell("/settings");
-    const seen: string[] = [];
-    pressKey("g");
-    pressKey("t");
-    seen.push(window.location.pathname);
-    pressKey("g");
-    pressKey("n");
-    seen.push(window.location.pathname);
-    expect(seen).toEqual(["/tasks", "/needs-you"]);
+    const seen = ["n", "t"].map((key) => {
+      pressKey("g");
+      pressKey(key);
+      return window.location.pathname;
+    });
+    expect(seen).toEqual(["/settings", "/settings"]);
   });
 
   it("puts focus in the page's terminal on Escape from the rail", () => {

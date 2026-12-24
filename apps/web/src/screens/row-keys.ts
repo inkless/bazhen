@@ -2,7 +2,11 @@ import type { KeyboardEvent } from "react";
 import { typesText } from "../shell/keys/match.ts";
 
 /** How far each key that steps through a list's rows goes. */
-const STEPS: Readonly<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 };
+export type Steps = Readonly<Record<string, 1 | -1>>;
+
+export const ARROWS: Steps = { ArrowDown: 1, ArrowUp: -1 };
+
+const SCREEN_STEPS: Steps = { ...ARROWS, j: 1, k: -1 };
 
 const HELD = ["ctrlKey", "altKey", "metaKey", "shiftKey"] as const;
 
@@ -13,11 +17,12 @@ export function alone(event: KeyboardEvent): boolean {
 }
 
 /**
- * The row `key` steps to from row `at` of `count`, round from either end, or undefined for a key
- * that steps nowhere. From no row, an `at` of -1, it is the first going down and the last going up.
+ * The row `key` steps to by `steps` from row `at` of `count`, round from either end, or undefined
+ * for a key that steps nowhere. From no row, an `at` of -1, it is the first going down and the last
+ * going up.
  */
-export function rowAfter(key: string, at: number, count: number): number | undefined {
-  const by = Object.hasOwn(STEPS, key) ? STEPS[key] : undefined;
+export function rowAfter(steps: Steps, key: string, at: number, count: number): number | undefined {
+  const by = Object.hasOwn(steps, key) ? steps[key] : undefined;
   if (by === undefined || count === 0) return undefined;
   if (at < 0) return by === 1 ? 0 : count - 1;
   return (at + by + count) % count;
@@ -34,6 +39,7 @@ export function stepRows(event: KeyboardEvent<HTMLElement>, selector: string): v
   if (!(target instanceof HTMLElement) || !screen.contains(target) || typesText(target)) return;
   const rows = [...screen.querySelectorAll<HTMLElement>(selector)];
   const to = rowAfter(
+    SCREEN_STEPS,
     key,
     rows.findIndex((row) => row.contains(target)),
     rows.length,

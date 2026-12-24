@@ -396,7 +396,7 @@ async function pressIn(page: Page, key: string): Promise<string> {
   })()`);
 }
 
-test("G then N or T goes to a screen, and Escape back to the terminal, from the fleet's drawer too", async ({
+test("Escape goes back to the terminal, from another screen and from the fleet's drawer too", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -404,17 +404,11 @@ test("G then N or T goes to a screen, and Escape back to the terminal, from the 
   await page.goto(appPage(`/agents/${agentId}`));
   const terminal = page.getByRole("main").locator(".terminal-host .xterm-helper-textarea");
   await expect(terminal).toBeAttached();
-  await page.keyboard.press("Control+Shift+E");
-  await expect(terminal).not.toBeFocused();
+  await page.locator(`[data-agent="${agentId}"]`).getByRole("button").focus();
   await page.keyboard.press("Escape");
   await expect(terminal).toBeFocused();
 
-  await page.keyboard.press("Control+Shift+E");
-  await page.keyboard.press("g");
-  await page.keyboard.press("n");
-  await expect(page).toHaveURL(/\/needs-you$/);
-  await page.keyboard.press("g");
-  await page.keyboard.press("t");
+  await page.keyboard.press("Control+Shift+O");
   await expect(page).toHaveURL(/\/tasks$/);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));

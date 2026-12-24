@@ -13,7 +13,6 @@ const SOURCES = goToSources();
 const ACTIONS: readonly AppAction[] = [
   "needs-you",
   "tasks",
-  "fleet.focus",
   "fleet.toggle",
   "details.toggle",
   "shortcuts",

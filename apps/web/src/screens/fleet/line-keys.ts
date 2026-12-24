@@ -1,5 +1,5 @@
 import { type FocusEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { alone, rowAfter } from "../row-keys.ts";
+import { alone, ARROWS, rowAfter } from "../row-keys.ts";
 import { type FleetLine, ended } from "./line.ts";
 
 const LINES = ".agent-line-open";
@@ -12,7 +12,7 @@ const agentOf = (element: Element) =>
 function lineAfter(key: string, at: number, count: number): number | undefined {
   if (key === "Home") return 0;
   if (key === "End") return count - 1;
-  return rowAfter(key, at, count);
+  return rowAfter(ARROWS, key, at, count);
 }
 
 /**

@@ -23,7 +23,6 @@ describe("goToResults", () => {
         [
           "Needs you",
           "Tasks",
-          "Move focus to the fleet",
           "Keyboard shortcuts",
           "Show or hide the fleet",
           "Show or hide Details",

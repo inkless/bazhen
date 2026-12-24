@@ -73,7 +73,9 @@ test("a shell opened beside an agent takes typing, and keeps its screen while hi
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("42-here");
 });
 
-test("a busy shell beside an agent is asked about before it is closed", async ({ page }) => {
+test("the keyboard alone closes a busy shell beside an agent, once asked about it", async ({
+  page,
+}) => {
   await agent(page);
   const dock = page.getByRole("complementary", { name: "Shells for this agent" });
   await shellHere(page);
@@ -83,9 +85,14 @@ test("a busy shell beside an agent is asked about before it is closed", async ({
   const tab = dock.getByRole("tab");
   await expect(tab).toContainText("running", { timeout: 15_000 });
   await tab.focus();
-  await page.keyboard.press("Delete");
+  await page.keyboard.press("Tab");
+  await expect(dock.getByRole("button", { name: /^Close / })).toBeFocused();
+  await page.keyboard.press("Enter");
   const question = page.getByRole("alertdialog", { name: /^sleep is still running in / });
-  await question.getByRole("button", { name: "Close it" }).click();
+  await expect(question.getByRole("button", { name: "Keep" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(question.getByRole("button", { name: "Close it" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(tab).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator(".docked-room-main").getByRole("textbox")).toBeFocused();
 });

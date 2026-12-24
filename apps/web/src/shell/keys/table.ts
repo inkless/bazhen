@@ -6,7 +6,6 @@ export type AppAction =
   | "needs-you"
   | "tasks"
   | "settings"
-  | "fleet.focus"
   | "fleet.toggle"
   | "details.toggle"
   | "shortcuts"
@@ -26,7 +25,7 @@ export const KEY_GROUPS = [
   "Shells",
   "View",
   "In a terminal",
-  "Outside a terminal: lists and views",
+  "In lists",
   "In Needs you",
 ] as const;
 
@@ -85,14 +84,6 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
         reason: "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
       },
     ],
-  },
-  {
-    action: "fleet.focus",
-    label: "Move focus to the fleet",
-    group: "Go",
-    chords: ["mod+e"],
-    boundWhile: "while the fleet's list is drawn",
-    caveats: [{ apple: false, reason: "Firefox opens its network monitor on Ctrl+Shift+E." }],
   },
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
   // No default: browsers keep Mod+N for a new window, so keys.toml may give it one.
@@ -186,66 +177,27 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
 /** A key a list handles itself, on its own lines: listed with the app's, and bound nowhere else. */
 export interface ListKeyRow {
   readonly id:
-    | "fleet.rename"
     | "list.move"
     | "list.open"
     | "page.terminal"
-    | "page.needs-you"
-    | "page.tasks"
     | "need.allow"
     | "need.deny"
     | "need.reply";
   readonly label: string;
   readonly group: KeyGroup;
   readonly chords: readonly string[];
-  /** Its keys are pressed one after the other, as G then N, rather than either one. */
-  readonly inTurn?: true;
 }
 
 /**
- * The keys of the fleet's list (`screens/fleet/line-keys.ts`), of it, Needs you and Tasks
- * (`screens/row-keys.ts`), and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`), and
- * the page's own outside a terminal (`page-keys.ts`), which keys.toml doesn't move.
+ * The page's own key outside a terminal (`page-keys.ts`), and the keys of Needs you's and Tasks'
+ * lists (`screens/row-keys.ts`) and of a card in Needs you (`screens/needs-you/NeedRowView.tsx`),
+ * which keys.toml doesn't move. The fleet's list (`screens/fleet/line-keys.ts`) has keys too, for
+ * someone without a mouse, which the shortcut list leaves out.
  */
 export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
-  {
-    id: "fleet.rename",
-    label: "Rename the selected agent (in the fleet list)",
-    group: "Agent",
-    chords: ["f2"],
-  },
-  {
-    id: "list.move",
-    label: "Move down or up (or ↓ ↑)",
-    group: "Outside a terminal: lists and views",
-    chords: ["j", "k"],
-  },
-  {
-    id: "list.open",
-    label: "Open",
-    group: "Outside a terminal: lists and views",
-    chords: ["enter"],
-  },
-  {
-    id: "page.terminal",
-    label: "Back to the terminal",
-    group: "Outside a terminal: lists and views",
-    chords: ["escape"],
-  },
-  {
-    id: "page.needs-you",
-    label: "Go to Needs you",
-    group: "Outside a terminal: lists and views",
-    chords: ["g", "n"],
-    inTurn: true,
-  },
-  {
-    id: "page.tasks",
-    label: "Go to Tasks",
-    group: "Outside a terminal: lists and views",
-    chords: ["g", "t"],
-    inTurn: true,
-  },
+  { id: "page.terminal", label: "Back to the terminal", group: "Go", chords: ["escape"] },
+  { id: "list.move", label: "Move down or up (or ↓ ↑)", group: "In lists", chords: ["j", "k"] },
+  { id: "list.open", label: "Open", group: "In lists", chords: ["enter"] },
   {
     id: "need.allow",
     label: "Allow, or approve, the selected card",

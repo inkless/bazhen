@@ -342,10 +342,9 @@ A new button or switch that is filled when on goes in `FILLED` in `scripts/selec
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams. `onOpen` is a click on a tab or Enter on it, the selected one too, which goes to what it
-  shows. With `onClose` each tab has a × for a pointer; Delete closes the selected tab, once however
-  long it is held, and from another tab only goes to the selected one; and a button after the list
-  closes the selected one for a screen reader, as a tab may hold no button. `actions` are controls
-  on the tabs' row.
+  shows. With `onClose` each tab has a × for a pointer, and a button after the list, drawn while it
+  has focus, closes the selected one for the keyboard and a screen reader, as a tab may hold no
+  button. `actions` are controls on the tabs' row.
 - `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
@@ -437,11 +436,11 @@ list closes it again.
 
 A list's own keys are not app keys: they answer only while focus is on one of its lines, so the list
 handles them itself (`apps/web/src/screens/fleet/line-keys.ts`). The rail's agents are one tab stop,
-where J, K and the arrows move between lines and go round, Home and End go to the first and last,
-Enter opens the agent and F2 renames a live one in its line's place. A list in the rail marks its
-tab stop with `RAIL_STOP`, and the key for the fleet puts focus there.
+where the arrows move between lines and go round, Home and End go to the first and last, Enter opens
+the agent and F2 renames a live one in its line's place. They are for someone without a mouse, and
+the shortcut list doesn't name them.
 
-A screen's list steps through its rows by the same J, K and arrows, with `stepRows`
+A screen's list steps through its rows by J, K and the arrows, with `stepRows`
 (`apps/web/src/screens/row-keys.ts`) on the screen, so they start at an end of the list from the
 scroll pane, where a screen's focus begins. The selected row is the one with focus: no index is
 kept beside it, so a list that changes can't move the selection to another row. In Needs you that is
@@ -454,16 +453,15 @@ runs, only with focus on the row or in it, and ignores a held key's repeats: the
 command, and the next row may have focus by the second. For the same reason a row given focus as
 another left takes none of these keys for half a second, so a double tap can't answer the next one.
 
-Outside a terminal the page has keys of its own (`apps/web/src/shell/keys/page-keys.ts`): G then N
-or T goes where the app keys for Needs you and Tasks do, and Escape goes back to the terminal, the
-page's or, while it is live, the one last shown. While G waits a line at the page's foot says
-for what, and any other key ends the wait. They act in the window's bubble phase, so a widget that takes Escape
-keeps it, and they stand down in a text field and while a modal is open, even one that ignores the
-key. The fleet's drawer alone also goes to the terminal as its Escape closes it.
+Outside a terminal the page has a key of its own (`apps/web/src/shell/keys/page-keys.ts`): Escape
+goes back to the terminal, the page's or, while it is live, the one last shown. It acts in the
+window's bubble phase, so a widget that takes Escape keeps it, and it stands down in a text field
+and while a modal is open, even one that ignores the key. The fleet's drawer alone also goes to the
+terminal as its Escape closes it.
 
-The shortcut list shows a list's own keys after the app keys of their group, from a table
-of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't move them,
-and where it gives one of them to an app key, the list says the app takes it first.
+The shortcut list shows the page's own key and a screen's list's after the app keys of their group,
+from a table of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't
+move them, and where it gives one of them to an app key, the list says the app takes it first.
 
 What a terminal's chords send is `keyMapFrom` in `apps/web/src/terminal/keymap.ts`: the platform's
 built-in keys, under keys.toml's `[terminal]` table, under the device's own `bazhen.keyMap`. A
@@ -473,9 +471,10 @@ the list says only "Sends your text", and nothing logs it. The list undoes a US 
 find what takes a chord first, but not a Mac's Option: it doesn't see that `alt+meta+∫` is ⌘⌥B.
 
 The shortcut list, `apps/web/src/shell/keys/ShortcutList.tsx`, draws the table: a sheet opened by
-its key or the rail's Keys button, filtered by an action's label or its keys as drawn, for a Mac
-or Linux. A default something before the page may take on one platform, such as a browser's
-developer tools, is a caveat in the table, which the list marks "Needs testing", with its reason.
+its key or the rail's Keys button, filtered by an action's label or its keys as drawn. It draws the
+device's own keys, a Mac's or the others'. A default something before the page may take on one
+platform, such as a browser's developer tools, is a caveat in the table, which the list marks "Needs
+testing", with its reason.
 
 A default must reach the page in a browser tab, so none is a chord Chrome or Firefox keeps for its
 tabs and windows (new, close or reopen a tab or window, the next tab, a private window, quit), on

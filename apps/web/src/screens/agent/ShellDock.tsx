@@ -37,7 +37,7 @@ export type ShellDockProps = AgentShellsProps & {
    * the program found running that wasn't confirmed; the caller says any other failure itself.
    */
   onClose: (shell: DockedShell, confirmed: string | null) => Promise<string | null>;
-  /** A shell is being closed, by anything but a key on its tab, which leaves focus on the tabs. */
+  /** A shell is being closed, so focus is to go to what is shown next. */
   onLeave: (id: string) => void;
   position: DockPosition;
   /** Moves it to its other place; absent where it fits in no other. */
@@ -172,12 +172,12 @@ export function ShellDock({
       )
       .finally(() => setClosing((all) => new Set([...all].filter((id) => id !== shell.id))));
   };
-  const close = (id: string, by: "press" | "key") => {
+  const close = (id: string) => {
     const shell = shells.find((one) => one.id === id);
     if (shell === undefined) return;
     const how = tabClose(shell, standingOf(shell, now, closedAt.get(id)));
     const asks = how.by === "close" && how.program !== null;
-    if (by === "press" && how.by !== "nothing" && !asks) onLeave(id);
+    if (how.by !== "nothing" && !asks) onLeave(id);
     if (how.by === "offer") onOffer(id, how.offer);
     else if (how.by === "close" && how.program === null) send(shell, null);
     else if (how.by === "close" && how.program !== null) {

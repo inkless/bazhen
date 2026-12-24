@@ -80,22 +80,14 @@ const press = (name: string) =>
     button.click();
   });
 
-const deleteTab = (name: string) =>
+/** Clicks the × of the tab `name` with focus on that tab, as when its shell goes while it has it. */
+const closeTab = (name: string) =>
   act(async () => {
     const tab = [...document.querySelectorAll<HTMLElement>("[role=tab]")].find((one) =>
       one.textContent?.startsWith(name),
     );
     tab?.focus();
-    tab?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }),
-    );
-  });
-
-/** Presses `key` on what has focus, or tells of it held down. */
-const keyDown = (key: string, repeat = false) =>
-  act(async () => {
-    const init = { key, repeat, bubbles: true, cancelable: true };
-    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", init));
+    tab?.querySelector<HTMLElement>(".tab-close")?.click();
   });
 
 const asked = () => document.querySelector("[role=alertdialog]")?.getAttribute("aria-label");
@@ -155,34 +147,19 @@ describe("ShellDock", () => {
 
   it("moves focus from a closed tab to the next, and from the last to + Shell here", async () => {
     dock([dockedShell("web", UNSERVED), dockedShell("tests", UNSERVED)]);
-    await deleteTab("web");
+    await closeTab("web");
     const next = focused();
-    await deleteTab("tests");
+    await closeTab("tests");
     expect([next, focused()]).toEqual([expect.stringMatching(/^tests/), "+ Shell here"]);
   });
 
-  it("closes only the shell shown by Delete, whatever is pressed while a close is on its way", async () => {
+  it("closes a shell once, however often its close is pressed while it is on its way", async () => {
     const { promise, resolve } = Promise.withResolvers<void>();
-    const names = ["one", "two", "three"];
-    const all = names.map((name) => dockedShell(name, UNSERVED));
-    const { closes } = dock(all, { answered: promise });
-    const three = document.querySelectorAll<HTMLElement>("[role=tab]")[2];
-    await act(async () => three?.click());
-    await act(async () => three?.focus());
-    await keyDown("Delete");
-    await keyDown("Delete", true);
-    await keyDown("Shift");
-    await keyDown("Delete");
+    const { closes } = dock([dockedShell("web", UNSERVED)], { answered: promise });
+    await press("Close web");
+    await press("Close web");
     await act(async () => resolve());
-    await keyDown("Delete", true);
-    await keyDown("Delete", true);
-    await keyDown("Delete");
-    const held = [closes.map((close) => Reflect.get(Object(close), 0)), focused()];
-    await keyDown("Delete");
-    expect([held, closes.at(-1)]).toEqual([
-      [["three"], expect.stringMatching(/^one/)],
-      ["one", null],
-    ]);
+    expect(closes).toEqual([["web", null]]);
   });
 
   it("moves focus to + Shell here once the last shell is closed from its question", async () => {
@@ -207,7 +184,7 @@ describe("ShellDock", () => {
     expect(document.querySelector(".dock-unlisted")?.textContent).toBe("3 more not shown");
   });
 
-  it("tells of a shell closed from its notice or its ×, and of none closed by Delete", async () => {
+  it("tells of a shell closed from its notice or its ×, and closes none on Delete", async () => {
     const lost = dockedShell("web", { state: "lost" });
     const { left, offers } = dock([lost]);
     await press("Dismiss");
@@ -217,7 +194,7 @@ describe("ShellDock", () => {
       const tab = document.querySelector<HTMLElement>("[role=tab]");
       tab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
     });
-    expect([told, left, offers.length]).toEqual([["web", "web"], ["web", "web"], 3]);
+    expect([told, left, offers.length]).toEqual([["web", "web"], ["web", "web"], 2]);
   });
 
   it("offers no new shell to an agent that can't have one", () => {
