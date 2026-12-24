@@ -384,12 +384,16 @@ holder selected so its `sandbox-tripwire` is on). It refuses to run off a sandbo
 left out of every other profile, and builds only that binary (`-p bazhen-daemon-bin -p
 bazhen-holder --test make_dev`, the holder selected so its `sandbox-tripwire` is on), not the
 whole workspace: its tests run `make dev`, whose release daemon only
-`make test-make-dev` builds before it runs them. It refuses to run off a sandbox too. `test-holder` is
+`make test-make-dev` builds before it runs them. It refuses to run off a sandbox too. `test-fleet` is
+`test-all` in nextest's `fleet` profile, which runs only the api tests' `fleet` module, left out of
+every other profile, and builds only the api tests (`-p bazhen-daemon-bin -p bazhen-holder --test api`, the
+holder selected as for `test-make-dev`): its 25 agents run on the release builds
+`make test-fleet` makes first. It refuses to run off a sandbox too. `test-holder` is
 `test-all` built for the packages `bazhen-holder` and `bazhen-stand-in-daemon` alone: the
 holder's tests, its binary's among them, and the chaos tests (`make test-holder`, which
 `make test-real ARGS=holder` runs). It refuses to run off a sandbox as `test-all` does.
 
-`test-all`, `test-namespace`, `test-containment`, `test-make-dev` and `test-holder` pass
+`test-all`, `test-namespace`, `test-containment`, `test-make-dev`, `test-fleet` and `test-holder` pass
 `--no-fail-fast`, so a run
 reports every failing test, not the first: they run only in a sandbox, CI's runner or `make
 test-real`, where a run backs `Control:` trailers or a check rather than someone watching it. `CI`,
@@ -398,7 +402,7 @@ It only widens the run, so it can't make a gate pass. A local `make test-rust` s
 failure.
 
 `--partition <k>/<n>`, given to `test`, `test-all`, `test-namespace`, `test-containment`,
-`test-make-dev` or `test-holder`, runs the `k`th of `n` slices of the tests:
+`test-make-dev`, `test-fleet` or `test-holder`, runs the `k`th of `n` slices of the tests:
 nextest's `--partition slice:<k>/<n>`, every `n`th test of the run, counted across all its test
 binaries. It narrows the run, so CI runs every slice of
 `test-all` side by side, each a leg of the check `rust (linux)` or `rust (macos)` (in CI's runs,

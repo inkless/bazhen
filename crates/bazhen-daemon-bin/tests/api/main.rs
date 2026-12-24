@@ -23,6 +23,8 @@ mod events;
 mod external_origin;
 mod files;
 mod fish_completions;
+#[cfg(target_os = "linux")]
+mod fleet;
 mod holder_socket;
 mod key_bindings;
 mod keys;

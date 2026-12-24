@@ -47,6 +47,7 @@ Engineering at Google_.
 | medium | `crates/bazhen-host-guard/tests/containment.rs` | holders in real systemd scopes         | `make test-containment`, CI's containment job only |
 | large  | `crates/bazhen-daemon-bin/tests/make_dev.rs`    | `make dev`'s daemon and vite, a pty    | `make test-real ARGS=api`                          |
 | large  | `crates/bazhen-daemon-bin/tests/api`            | the daemon as a process, holders, CLI  | `make test-real ARGS=rust`                         |
+| large  | `crates/bazhen-daemon-bin/tests/api/fleet.rs`   | 25 real agents on a daemon killed -9   | `make test-real ARGS=fleet`, never CI              |
 | large  | `tests/e2e/*.spec.ts` but the gallery's         | a daemon on holders, web, browser      | `make test-real ARGS=e2e`                          |
 | large  | `tests/e2e/gallery.spec.ts`                     | web, a browser in the renderer         | `make test-gallery`                                |
 | large  | `bazhen-soak smoke` (`crates/bazhen-soak`)      | a daemon on holders, for minutes       | `make test-real ARGS=soak`                         |
@@ -63,7 +64,8 @@ starts it on a home it must refuse, so it exits before it serves. The Rust tests
 holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
 child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
-(all of them), or CI. Either suite takes `--test <name>,…` to run only the tests whose paths
+(all of them but `make dev`'s and the fleet, which have suites of their own), or CI. Either suite
+takes `--test <name>,…` to run only the tests whose paths
 contain a name, `make test-real ARGS='rust --test a_test'`; names no test has fail the run.
 With both suites named, each takes every name, so names only one of them has tests for fail the
 other with no tests to run: run such tests in their own suite. The api and e2e tests run the
@@ -74,8 +76,8 @@ alone, and CI runs them on Linux and
 macOS; for the e2e tests and `make dev`'s suite the host must also be Linux. Each refuses to
 start anywhere else. Never create that file on a machine you work on. Inside a container or CI
 they are the `make test-rust-all` and `make test-e2e` targets, `make test-make-dev` for the suite
-of `make dev`, and `make test-api` for what CI's api job runs: that suite, then the api tests of
-shell integration.
+of `make dev`, `make test-fleet` for the fleet, and `make test-api` for what CI's api job runs:
+`make dev`'s suite, then the api tests of shell integration.
 
 The e2e and gallery suites take Playwright's arguments after a `--`, to run one spec or test with
 no config edited: `make test-real ARGS='e2e -- fleet.spec.ts'`, `make test-real ARGS='e2e -- -g "a
@@ -187,9 +189,11 @@ suite holds the daemon to its behaviour whatever language either is written in.
   `make test-real ARGS=rust` or CI, never on the host.
 - **Unit and medium tests may be internal.** They import the packages they test, and
   would be rewritten with the code.
-- **The release daemon runs the rest.** The e2e config, the soak and `make dev`'s suite in
+- **The release daemon runs the rest.** The e2e config, the soak, the fleet and `make dev`'s suite in
   `crates/bazhen-daemon-bin/tests/make_dev.rs` start the daemon's release build, which their make targets build first with
   `make build-daemon`, and `bazhen start` starts the `bazhen-daemon` beside the CLI.
+- **The fleet's limits were measured in its container**, 8 CPUs and 12 GiB with nothing else building:
+  on a busier or smaller machine its times say little.
 - **The e2e suite's process work is `bazhen-testkit`'s** (`crates/bazhen-testkit`), which
   `make build-testkit` builds: the sandbox gate, starting each web server with exactly the
   environment the config built, and the teardown that stops the daemons and closes the holders they

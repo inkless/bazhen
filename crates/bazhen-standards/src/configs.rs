@@ -110,10 +110,11 @@ test_tool = "nextest"
 
 /// nextest's one config. It sets no profile key that chooses which tests run but the filters
 /// that keep capped's namespace tests to a profile of their own, host-guard's containment tests
-/// and capped's scope tests to another, and `make dev`'s tests to a third, and runs the chaos
+/// and capped's scope tests to another, `make dev`'s tests to a third and the fleet's to a
+/// fourth, and runs the chaos
 /// cases, each flooding holders, and `make dev`'s, each building into the one target, one at a
 /// time. The make-dev profile prints what a passing test wrote, so a run that passes still shows
-/// how long a build before `make dev` took.
+/// how long a build before `make dev` took, and the fleet profile what the fleet cost.
 /// The default profile writes each test's time to `junit.xml`, which CI keeps from every leg.
 const NEXTEST_CONFIG: &str = r#"
 [test-groups]
@@ -130,7 +131,7 @@ test-group = "xtask-builds"
 filter = "binary_id(bazhen-stand-in-daemon::chaos)"
 test-group = "chaos"
 [profile.default]
-default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev))"
+default-filter = "not (binary_id(bazhen-capped::namespace) | binary_id(bazhen-capped::scope) | binary_id(bazhen-host-guard::containment) | binary_id(bazhen-daemon-bin::make_dev) | (binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)))"
 [profile.default.junit]
 path = "junit.xml"
 [profile.namespace]
@@ -143,6 +144,9 @@ success-output = "final"
 [[profile.make-dev.overrides]]
 filter = "binary_id(bazhen-daemon-bin::make_dev)"
 test-group = "make-dev"
+[profile.fleet]
+default-filter = "binary_id(bazhen-daemon-bin::api) & test(/^fleet::/)"
+success-output = "final"
 "#;
 
 const XTASK_SCRIPT: &str = "scripts/xtask.sh";

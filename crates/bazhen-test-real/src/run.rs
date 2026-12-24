@@ -602,9 +602,9 @@ mod tests {
     const GROUP_SIGNAL: &str = "TINI_KILL_PROCESS_GROUP=1";
     /// What asks a suite's outermost capped to claim the container's PID namespace.
     const OWNS_NAMESPACE: &str = "BZ_CAPPED_OWNS_PID_NAMESPACE=1";
-    const ALL_SUITES: [&str; 10] = [
-        "api", "e2e", "gallery", "falsify", "rust", "holder", "mutants", "soak", "--group",
-        "signal",
+    const ALL_SUITES: [&str; 11] = [
+        "api", "e2e", "gallery", "falsify", "rust", "holder", "mutants", "soak", "fleet",
+        "--group", "signal",
     ];
 
     fn words(words: &[&str]) -> Vec<String> {

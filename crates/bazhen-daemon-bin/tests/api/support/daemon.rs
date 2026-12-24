@@ -59,6 +59,42 @@ fn beside_daemon(name: &str) -> Res<PathBuf> {
     }
 }
 
+/// The binaries a daemon is laid out from.
+pub(super) struct Builds {
+    daemon: PathBuf,
+    cli: PathBuf,
+    hook: PathBuf,
+    holder: PathBuf,
+}
+
+impl Builds {
+    /// What cargo built for these tests.
+    fn tested() -> Res<Self> {
+        Ok(Self {
+            daemon: DAEMON.into(),
+            cli: beside_daemon("bazhen")?,
+            hook: beside_daemon("bazhen-hook")?,
+            holder: beside_daemon("bazhen-holder")?,
+        })
+    }
+
+    /// The release builds `make test-fleet` makes first.
+    #[cfg(target_os = "linux")]
+    pub(super) fn released() -> Res<Self> {
+        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
+        let of = |name: &str| {
+            let path = target.join(name);
+            fs::canonicalize(&path).map_err(|e| format!("{}: {e}", path.display()))
+        };
+        Ok(Self {
+            daemon: of("release/bazhen-daemon")?,
+            cli: of("release/bazhen")?,
+            hook: of("release/bazhen-hook")?,
+            holder: of("release-holder/bazhen-holder")?,
+        })
+    }
+}
+
 /// A directory under `/tmp` of this process's own: short, as a socket's path must be.
 fn fresh_home() -> Res<PathBuf> {
     static MADE: AtomicU32 = AtomicU32::new(0);
@@ -211,12 +247,17 @@ impl Daemon {
 
     /// A daemon laid out on a fresh home, with `env` over its environment, not yet started.
     pub(super) fn prepared(env: &[(&str, &str)]) -> Res<Self> {
+        Self::prepared_from(&Builds::tested()?, env)
+    }
+
+    /// As `prepared`, running `builds`.
+    pub(super) fn prepared_from(builds: &Builds, env: &[(&str, &str)]) -> Res<Self> {
         let home = fresh_home()?;
         fs::create_dir(work_dir(&home))?;
         let mut daemon = Self {
             owns_home: true,
             binary: home.join("target/release/bazhen-daemon"),
-            cli: beside_daemon("bazhen")?,
+            cli: builds.cli.clone(),
             port: 0,
             env: Vec::new(),
             child: None,
@@ -227,7 +268,7 @@ impl Daemon {
             by_cli: false,
             home,
         };
-        daemon.lay_out()?;
+        daemon.lay_out(builds)?;
         // The `bazhen` an agent's commands run, as a user's PATH would have it.
         let cli = daemon.home.join("cli");
         fs::create_dir(&cli)?;
@@ -395,18 +436,14 @@ impl Daemon {
     /// The daemon and holder builds copied under the home, as `make build` lays them out: the
     /// daemon starts holders from `release-holder` beside its own directory, and finds that from
     /// its own path, so a link to the build cargo made would find none.
-    fn lay_out(&self) -> Res<()> {
-        let holder = beside_daemon("bazhen-holder")?;
+    fn lay_out(&self, builds: &Builds) -> Res<()> {
         let target = self.home.join("target");
         fs::create_dir_all(target.join("release"))?;
         fs::create_dir_all(target.join("release-holder"))?;
-        fs::copy(DAEMON, &self.binary)?;
+        fs::copy(&builds.daemon, &self.binary)?;
         // Agents report through the hook client, which the daemon looks for beside itself.
-        fs::copy(
-            beside_daemon("bazhen-hook")?,
-            self.binary.with_file_name("bazhen-hook"),
-        )?;
-        fs::copy(holder, target.join("release-holder/bazhen-holder"))?;
+        fs::copy(&builds.hook, self.binary.with_file_name("bazhen-hook"))?;
+        fs::copy(&builds.holder, target.join("release-holder/bazhen-holder"))?;
         Ok(())
     }
 
@@ -850,6 +887,12 @@ impl Daemon {
     #[cfg(target_os = "linux")]
     pub(crate) fn agent_pid(&self, agent: &str) -> Res<u64> {
         self.terminal_pid(&self.terminal_of(agent)?)
+    }
+
+    /// What the agent's holder says of itself and of the agent's process.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn agent_holder(&self, agent: &str) -> Res<bazhen_holder_proto::body::HelloReply> {
+        holder::hello(&self.holder_at(&self.terminal_of(agent)?))
     }
 
     /// The terminal's process: its holder's child.
