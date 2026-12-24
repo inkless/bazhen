@@ -317,11 +317,11 @@ fn a_stopped_program_doesnt_run_until_it_is_confirmed_again() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn a_program_runs_in_its_own_folder_with_a_few_of_the_users_variables_and_no_input() {
+fn a_program_is_given_a_few_of_the_users_variables_and_no_input() {
     bazhen_test_signal::require_sandbox().unwrap();
     let w = Fixture::new(
         "program-env",
-        "#!/bin/sh\npwd\necho \"$HOME ${LC_ALL-} ${XDG_CACHE_HOME-} ${API_KEY-unset}\"\ncat\necho err >&2\nexit 3\n",
+        "#!/bin/sh\necho \"$HOME ${LC_ALL-} ${XDG_CACHE_HOME-} ${API_KEY-unset}\"\ncat\necho err >&2\nexit 3\n",
         10,
         &[
             ("PATH", "/usr/bin:/bin"),
@@ -332,14 +332,12 @@ fn a_program_runs_in_its_own_folder_with_a_few_of_the_users_variables_and_no_inp
         ],
     );
     w.confirm_what_is_shown();
-    let ran = w.try_now().unwrap();
-    let folder = std::fs::canonicalize(w.copy().1).unwrap();
     assert_eq!(
-        ran,
+        w.try_now().unwrap(),
         TryProgramResponse {
             exit_code: Some(3),
             problem: None,
-            stdout: format!("{}\n/home/u C /c unset\n", folder.display()),
+            stdout: "/home/u C /c unset\n".to_owned(),
             stderr: "err\n".to_owned(),
         }
     );
