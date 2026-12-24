@@ -13,6 +13,14 @@
       "$root": {
         "$value": "{color.border.strong}"
       }
+    },
+    "role": {
+      "purple": {
+        "$value": { "colorSpace": "oklch", "components": [0.443, 0.236, 297.9], "hex": "#6906c0" }
+      },
+      "pink": {
+        "$value": { "colorSpace": "oklch", "components": [0.434, 0.173, 340], "hex": "#89156e" }
+      }
     }
   }
 }

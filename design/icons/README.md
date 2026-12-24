@@ -17,6 +17,8 @@ The web client's `Icon` draws these through `packages/web-ui/src/icons.generated
 - Product: `diamond`, `square-terminal`, `list-checks`, `file-text`, `folder`, `git-branch`,
   `git-pull-request`.
 - Theme: `sun`, `moon`, `monitor`.
+- Roles, which a role file picks from: `flag`, `hammer`, `eye`, `compass`, `flask-conical`, `bug`,
+  `book-open`, `pen-line`, `shield`, `star`.
 
 ## Adding an icon
 

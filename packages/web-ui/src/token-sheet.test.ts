@@ -2,6 +2,7 @@ import { describe, expect, it, test } from "vitest";
 import {
   contrast,
   inSrgb,
+  linearSrgb,
   rootDeclarations,
   sheetTokens,
   tokenVar,
@@ -44,6 +45,23 @@ const TONE_TEXT_ON = Object.fromEntries(
 // A lamp's shape is the only mark of its colour, so its solid must be seen on any row.
 const TONE_SEEN_ON = Object.fromEntries(
   TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
+);
+// A role's icon sits on a line of the rail, whichever way the line is lit.
+const ROLE_COLOURS = ["color-role-purple", "color-role-pink", "color-role-cyan"];
+const ROLE_SEEN_ON = Object.fromEntries(
+  ROLE_COLOURS.map((role) => [
+    role,
+    [
+      "color-surface-rail",
+      "color-surface-hover",
+      "color-surface-selected",
+      "color-surface-selected-hover",
+    ],
+  ]),
+);
+/** The tones a lamp or a word on such a line is drawn in, beside the icon. */
+const LINE_TONES = ["neutral", "accent", "positive", "caution", "attention"].map(
+  (tone) => `color-tone-${tone}-fg`,
 );
 // Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and what marks a
 // selected thing.
@@ -119,11 +137,15 @@ const THEMES: [Scheme, boolean][] = [
   ["dark", true],
 ];
 
-const ratioIn = (colours: ReadonlyMap<string, Oklch>) => (fg: string, bg: string) => {
-  const [a, b] = [colours.get(fg), colours.get(bg)];
-  if (a === undefined || b === undefined) throw new Error(`no token ${a ? bg : fg}`);
-  return contrast(a, b);
-};
+const measureIn =
+  (colours: ReadonlyMap<string, Oklch>, measure: (a: Oklch, b: Oklch) => number) =>
+  (one: string, other: string) => {
+    const [a, b] = [colours.get(one), colours.get(other)];
+    if (a === undefined || b === undefined) throw new Error(`no token ${a ? other : one}`);
+    return measure(a, b);
+  };
+
+const ratioIn = (colours: ReadonlyMap<string, Oklch>) => measureIn(colours, contrast);
 
 describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
   const ratio = ratioIn(themeColours(scheme, more));
@@ -137,6 +159,89 @@ describe.each(THEMES)("the %s theme (more contrast: %s)", (scheme, more) => {
 
   test.each([...pairs(SEEN_ON), ...pairs(TONE_SEEN_ON)])("%s on %s is visible (3:1)", (fg, bg) => {
     expect(ratio(fg, bg)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+type Triple = readonly [number, number, number];
+
+/** Linear sRGB as each kind of sight has it: Machado et al. 2009, at full strength. */
+const SIGHTS: Readonly<Record<string, readonly [Triple, Triple, Triple]>> = {
+  usual: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  protan: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  deutan: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+  tritan: [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
+};
+
+const times = (rows: readonly [Triple, Triple, Triple], [x, y, z]: Triple): Triple => {
+  const [a, b, c] = rows;
+  const dot = (row: Triple) => row[0] * x + row[1] * y + row[2] * z;
+  return [dot(a), dot(b), dot(c)];
+};
+
+/** Linear sRGB as OKLab, in Björn Ottosson's matrices. */
+const oklab = (rgb: Triple): Triple => {
+  const [l, m, s] = times(
+    [
+      [0.4122214708, 0.5363325363, 0.0514459929],
+      [0.2119034982, 0.6806995451, 0.1073969566],
+      [0.0883024619, 0.2817188376, 0.6299787005],
+    ],
+    rgb,
+  );
+  return times(
+    [
+      [0.2104542553, 0.793617785, -0.0040720468],
+      [1.9779984951, -2.428592205, 0.4505937099],
+      [0.0259040371, 0.7827717662, -0.808675766],
+    ],
+    [Math.cbrt(Math.max(0, l)), Math.cbrt(Math.max(0, m)), Math.cbrt(Math.max(0, s))],
+  );
+};
+
+/** How far apart two colours are to the sight that tells them apart the least: OKLab times 100. */
+const apart = (a: Oklch, b: Oklch) =>
+  Math.min(
+    ...Object.values(SIGHTS).map((sight) => {
+      const [l, m, s] = oklab(times(sight, linearSrgb(a)));
+      const [x, y, z] = oklab(times(sight, linearSrgb(b)));
+      return 100 * Math.hypot(l - x, m - y, s - z);
+    }),
+  );
+
+describe.each(THEMES)("a role's colours in the %s theme (more contrast: %s)", (scheme, more) => {
+  const least = more ? 7 : 4.5;
+
+  test.each(pairs(ROLE_SEEN_ON))(`%s on %s has ${least}:1`, (fg, bg) => {
+    expect(ratioIn(themeColours(scheme, more))(fg, bg)).toBeGreaterThanOrEqual(least);
+  });
+});
+
+// Not with more contrast, where every colour is near black or white and the shapes are what differ.
+describe.each(["light", "dark"] as const)("a role's colours in the %s theme", (scheme) => {
+  const distance = measureIn(themeColours(scheme, false), apart);
+
+  test.each(
+    ROLE_COLOURS.flatMap((role, i) =>
+      [...ROLE_COLOURS.slice(i + 1), ...LINE_TONES].map((other) => [role, other] as const),
+    ),
+  )("%s is told from %s under every kind of sight", (role, other) => {
+    expect(distance(role, other)).toBeGreaterThanOrEqual(5);
   });
 });
 

@@ -71,6 +71,9 @@
   --color-tone-danger-solid-hover: light-dark(oklch(0.564 0.192 32.7), oklch(0.733 0.167 36.4));
   --color-tone-danger-on-solid: light-dark(oklch(0.991 0.003 106.4), oklch(0.168 0.031 41.1));
   --color-tone-danger-on-inverse: light-dark(oklch(0.719 0.177 35), oklch(0.534 0.181 32.8));
+  --color-role-purple: light-dark(oklch(0.45 0.24 297.8), oklch(0.85 0.1 310.1));
+  --color-role-pink: light-dark(oklch(0.451 0.18 339.9), oklch(0.751 0.18 344));
+  --color-role-cyan: light-dark(oklch(0.401 0.069 208.9), oklch(0.9 0.08 197.8));
   --space-2: 2px;
   --space-4: 4px;
   --space-6: 6px;
@@ -195,6 +198,8 @@
     --color-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
     --color-text-muted: light-dark(oklch(0.204 0.007 258.4), oklch(0.946 0.006 128.5));
     --color-link: light-dark(oklch(0.25 0.077 265.2), oklch(0.95 0.022 272.1));
+    --color-role-purple: light-dark(oklch(0.443 0.236 297.9), oklch(0.85 0.1 310.1));
+    --color-role-pink: light-dark(oklch(0.434 0.173 340), oklch(0.82 0.125 342.5));
     --elevation-1-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
     --elevation-2-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
     --elevation-3-border: light-dark(oklch(0.571 0.009 248.4), oklch(0.616 0.008 166.2));
