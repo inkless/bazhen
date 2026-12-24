@@ -2,6 +2,7 @@
 
 use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
+use super::super::delegate::{delegate_as, delegating, led, subtask};
 use super::super::routes::{router, send};
 use super::super::*;
 use crate::views::{AVAILABLE_SHOWN, FINISHED_SHOWN, HELD_SHOWN, HOLDERS_SHOWN, TITLE_MAX_BYTES};
@@ -93,6 +94,22 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                 },
             })
         )
+    );
+}
+
+#[test]
+fn names_the_parent_of_a_held_subtask_and_none_for_a_task_that_is_no_subtask() {
+    let f = fixture();
+    let (parent, _) = led(&f, "p", &f.to);
+    let sub = subtask(&delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d", f.peer.as_str(), "worker", None),
+    ));
+    let held = &tasks(&f).1["lists"]["held"];
+    assert_eq!(
+        [&held[0], &held[1]].map(|row| (&row["id"], row.get("parentTaskId"))),
+        [(&json!(parent), None), (&json!(sub), Some(&json!(parent)))]
     );
 }
 
@@ -189,10 +206,10 @@ fn keeps_its_largest_body_within_a_layer_views_budget_showing_the_first_of_each_
             let task = format!("task_{}", body(n));
             let finished = n >= held + free;
             db.execute(
-                "INSERT INTO tasks (id, title, brief, state, owner_agent_id, created_event_id,
-                   updated_event_id, created_by, finished_at)
-                 VALUES (?, ?, '', ?, ?, 1, 1, 'human',
-                   iif(?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL))",
+                "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
+                   created_event_id, updated_event_id, created_by, finished_at)
+                 VALUES (?1, ?2, '', ?3, ?4, ?1, 1, 1, 'human',
+                   iif(?5, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), NULL))",
                 (
                     &task,
                     "\"".repeat(200),

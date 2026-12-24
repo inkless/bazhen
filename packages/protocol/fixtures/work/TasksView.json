@@ -5,7 +5,7 @@
       "fields": {
         "availableCount": 2,
         "finishedCount": 2,
-        "heldCount": 1
+        "heldCount": 2
       },
       "lists": {
         "available": [
@@ -47,6 +47,18 @@
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
+          },
+          {
+            "holderCount": 1,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "worker"
+              }
+            ],
+            "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Write the release notes"
           }
         ]
       }
@@ -55,7 +67,7 @@
       "fields": {
         "availableCount": 2,
         "finishedCount": 2,
-        "heldCount": 1
+        "heldCount": 2
       },
       "lists": {
         "available": [
@@ -97,6 +109,18 @@
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
+          },
+          {
+            "holderCount": 1,
+            "holders": [
+              {
+                "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
+                "role": "worker"
+              }
+            ],
+            "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "title": "Write the release notes"
           }
         ]
       }

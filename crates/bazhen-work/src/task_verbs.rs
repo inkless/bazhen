@@ -1085,6 +1085,8 @@ pub(crate) struct Grant<'a> {
 pub(crate) struct Reopening<'a> {
     /// What to change, if the one who opened it said.
     pub(crate) note: Option<&'a str>,
+    /// The note it was finished with, which opening it clears.
+    pub(crate) said: Option<&'a str>,
 }
 
 /// Refuses a role nothing defines.
@@ -1200,8 +1202,12 @@ fn brief_of(
         name: &author_name,
     });
     let body = match reopening {
-        Some(Reopening { note }) => {
-            let opened = Opened { by: from, note };
+        Some(Reopening { note, said }) => {
+            let opened = Opened {
+                by: from,
+                note,
+                said,
+            };
             opened_mail(detail, role, grants, brief_by, handoff, opened)
         }
         None => assigned_mail(detail, role, grants, from, brief_by, handoff),

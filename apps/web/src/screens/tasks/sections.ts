@@ -37,7 +37,12 @@ export type BoardRow = {
   at: string | null;
   /** The project the task is placed in; null when nothing names one. */
   project: string | null;
+  /** The task it is a subtask of, listed or not. */
+  parent?: string | undefined;
 };
+
+/** A row, and those of its subtasks drawn under it. */
+export type RowGroup = { row: BoardRow; under: readonly RowGroup[] };
 
 export type BoardSection = {
   id: SectionId;
@@ -61,10 +66,10 @@ function heldRow(
 ): BoardRow {
   const listed = task.holders.flatMap(({ agentId }) => agents.get(agentId) ?? []);
   const lead = listed.find((agent) => lampOf(agent).lamp === "needs-you") ?? listed[0];
-  const { id, title, holderCount } = task;
+  const { id, title, holderCount, parentTaskId: parent } = task;
   if (lead === undefined) {
     const who = unnamed(holderCount, fleetRead);
-    return { id, title, who, lead: null, says: null, at: null, project: null };
+    return { id, title, who, lead: null, says: null, at: null, project: null, parent };
   }
   const names = [lead, ...listed.filter((agent) => agent !== lead)].map(({ name }) => name);
   const rest = holderCount - names.length;
@@ -76,6 +81,7 @@ function heldRow(
     says: lead.headline?.text ?? null,
     at: changedAt(lead),
     project: lead.project,
+    parent,
   };
 }
 
@@ -83,6 +89,24 @@ const cutOf = (read: number, count: number | null) =>
   count !== null && count > read ? { read, of: count } : null;
 
 const needs = (row: BoardRow) => row.lead?.lamp === "needs-you";
+
+const groupNeeds = ({ row, under }: RowGroup): boolean => needs(row) || under.some(groupNeeds);
+
+/**
+ * `rows` with each subtask under its parent, where that is among them, and by itself otherwise. The
+ * groups that need you, by any row in them, come first.
+ */
+export function groupsOf(rows: readonly BoardRow[]): readonly RowGroup[] {
+  const listed = new Set(rows.map(({ id }) => id));
+  const byParent = Map.groupBy(rows, ({ parent }) =>
+    parent !== undefined && listed.has(parent) ? parent : null,
+  );
+  const under = (parent: string | null): readonly RowGroup[] =>
+    (byParent.get(parent) ?? [])
+      .map((row) => ({ row, under: under(row.id) }))
+      .toSorted((a, b) => Number(groupNeeds(b)) - Number(groupNeeds(a)));
+  return under(null);
+}
 
 const section = (
   id: SectionId,
@@ -96,9 +120,8 @@ const section = (
 });
 
 /**
- * The board's sections, in the order they are drawn, of every project. The held tasks that need you,
- * by the lamp of an agent holding them, come first. `agents` is undefined while the fleet can't be
- * read.
+ * The board's sections, in the order they are drawn, of every project. `agents` is undefined while
+ * the fleet can't be read.
  */
 export function boardSections(
   tasks: TaskLists,
@@ -107,11 +130,7 @@ export function boardSections(
   const byId = new Map(agents?.map((agent) => [agent.id, agent]));
   const held = tasks.held.map((task) => heldRow(task, byId, agents !== undefined));
   return [
-    section(
-      "working",
-      held.toSorted((a, b) => Number(needs(b)) - Number(needs(a))),
-      cutOf(tasks.held.length, tasks.heldCount),
-    ),
+    section("working", held, cutOf(tasks.held.length, tasks.heldCount)),
     section(
       "free",
       tasks.available.map(({ id, title, ownerAgentId, createdAt }) => ({

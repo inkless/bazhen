@@ -762,7 +762,7 @@ export type HarnessModel = z.infer<typeof HarnessModel>;
 export const Headline = z.object({ at: Timestamp, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type Headline = z.infer<typeof Headline>;
 
-export const HeldTaskRow = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), holders: z.array(TaskHolder).max(3), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), title: z.string() });
+export const HeldTaskRow = z.object({ holderCount: z.number().int().min(0).max(9007199254740991), holders: z.array(TaskHolder).max(3), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: z.string() });
 export type HeldTaskRow = z.infer<typeof HeldTaskRow>;
 
 export const HolderError = z.object({ code: z.string().refine(checks.wellFormed, checks.wellFormed.message), message: z.string().refine(checks.wellFormed, checks.wellFormed.message), protocol: HolderVersions.optional(), request: z.string().refine(checks.wellFormed, checks.wellFormed.message) });

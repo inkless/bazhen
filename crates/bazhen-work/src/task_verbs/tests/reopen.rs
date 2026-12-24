@@ -111,10 +111,39 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
             Opened {
                 by: None,
                 note: Some("Use the new flag."),
+                said: Some("shipped"),
             },
         )]
     );
     assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn tells_the_agent_a_cancelled_task_goes_back_to_the_note_it_was_cancelled_with_unless_blank() {
+    let f = fixture();
+    let told =
+        [("1", &f.to, "Leave the tables alone."), ("2", &f.peer, "")].map(|(n, agent, note)| {
+            let task = made(&f, &format!("c{n}"), "It fails on Node 26.");
+            granted_id(&assign_as(
+                &f,
+                None,
+                &task,
+                &format!("a{n}"),
+                agent.as_str(),
+                "worker",
+            ));
+            let cancelled = finishing(&format!("x{n}"), "cancelled", Some(note), false);
+            assert_eq!(finish_as(&f, None, &task, &cancelled).0, 200);
+            let before = bodies(&f).len();
+            let answer = reopen_as(&f, None, &task, &format!("r{n}"), json!({}));
+            assert_eq!(answer.0, 200, "{}", answer.1);
+            let mail = bodies(&f)[before..].concat();
+            (
+                mail.contains("The note it was finished with"),
+                mail.contains("\n\n> Leave the tables alone.\n\n"),
+            )
+        });
+    assert_eq!(told, [(true, true), (false, false)]);
 }
 
 #[test]

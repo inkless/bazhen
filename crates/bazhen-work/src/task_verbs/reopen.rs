@@ -200,6 +200,11 @@ impl Opening<'_> {
         let role = self.role(tx, &agent, book)?;
         check_role(book, &role)?;
         let giver = self.giver(tx, &task, &agent, &role, book)?;
+        // An agent whose task was cancelled was told so without the note, so whoever gets it is.
+        let said = reads
+            .task_detail(self.task)?
+            .and_then(|task| task.note)
+            .filter(|note| !note.trim().is_empty());
         let opened = reopen_task(
             tx,
             self.task,
@@ -221,7 +226,10 @@ impl Opening<'_> {
                 (Some(parent), Some(by)) => Under::Delegated { parent, by },
                 _ => Under::Checked,
             },
-            reopening: Some(Reopening { note: self.note }),
+            reopening: Some(Reopening {
+                note: self.note,
+                said: said.as_deref(),
+            }),
         }
         .record(tx)?;
         let mut event_ids = vec![opened];
