@@ -149,7 +149,7 @@ function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProp
         />
       </dl>
       <p>{covered(now.text)}</p>
-      <p>It runs from a folder of its own, so it won&apos;t find files kept beside the original.</p>
+      <p>Bazhen runs its own copy, so the script won&apos;t find files kept beside the original.</p>
       {textChanged && (
         <SegmentedControl
           mode="radio"

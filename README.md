@@ -369,9 +369,9 @@ that, so:
 - What runs the script, such as `python3`, isn't part of what you confirm, nor are the startup files
   it reads or the commands the script finds through `PATH`. They can change without Bazhen asking
   you again.
-- It runs in a folder of its own, so it won't find files kept beside the original. Name them by
-  their full path; they aren't part of what you confirm either. What it writes into that folder is
-  removed before its next run.
+- The copy lies alone in a folder of Bazhen's, so the script won't find files kept beside the
+  original. Name them by their full path; they aren't part of what you confirm either. It starts in
+  `/`, and anything written beside the copy is removed before its next run.
 - It is given only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`, `TMPDIR`, and what starts
   with `LC_` or `XDG_`. A script behind a proxy must set the proxy itself.
 

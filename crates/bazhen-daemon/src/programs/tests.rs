@@ -278,6 +278,26 @@ fn a_copys_folder_can_be_removed_and_one_locked_before_is_opened_at_its_next_use
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_program_runs_in_the_root_folder_and_leaves_nothing_beside_its_copy() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new(
+        "program-where",
+        "#!/bin/sh\npwd\ntouch left\n",
+        10,
+        &[("PATH", "/usr/bin:/bin")],
+    );
+    w.confirm_what_is_shown();
+    let ran = w.try_now().unwrap();
+    let (copy, folder) = w.copy();
+    let beside: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!((ran.stdout.as_str(), beside), ("/\n", vec![copy]));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_stopped_program_doesnt_run_until_it_is_confirmed_again() {
     bazhen_test_signal::require_sandbox().unwrap();
     let w = Fixture::plain("program-stopped");

@@ -91,10 +91,9 @@ pub(crate) struct World {
     pub(crate) stop: CancellationToken,
 }
 
-/// A confirmed program's copy, alone in its folder, and whether it had to be written just now.
+/// A confirmed program's copy, and whether it had to be written just now.
 struct Copied {
     path: PathBuf,
-    folder: PathBuf,
     written: bool,
 }
 
@@ -451,10 +450,8 @@ impl Programs {
         let copy = self.ready(store, confirmed.clone()).await?;
         let start = || {
             let mut command = Command::new(&copy.path);
-            command
-                .env_clear()
-                .envs(&self.world.env)
-                .current_dir(&copy.folder);
+            // Not the copy's folder: what a run wrote there would go at the next one's start.
+            command.env_clear().envs(&self.world.env).current_dir("/");
             run_fed(command, input, OUTPUT_MAX, limit)
         };
         let mut ran = start().await;
@@ -514,7 +511,6 @@ impl Programs {
         if self.holds(&folder, &path, &confirmed.text) {
             return Ok(Copied {
                 path,
-                folder,
                 written: false,
             });
         }
@@ -529,7 +525,6 @@ impl Programs {
         }
         Ok(Copied {
             path,
-            folder,
             written: true,
         })
     }
