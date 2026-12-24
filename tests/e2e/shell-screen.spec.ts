@@ -179,32 +179,115 @@ test("the new app's keys work from a shell's terminal, and a chord the app doesn
   await expect.poll(() => program.received(since)).toBe(hex("\x1b[1;6D"));
 });
 
-test("looking at, clicking and focusing a shell another view drives leave it driving; the first key typed takes over", async ({
+/** Longer than a view waits, after focus or a click, before it takes a terminal over. */
+const STILL_MS = 1_000;
+
+test("looking at a shell another view drives leaves it driving; a click in it takes it over at this window's size, and neither view takes it back", async ({
+  page,
+}) => {
+  const asked = watchSent(page);
+  const program = await probe(page);
+  const watching = await page.context().newPage();
+  await watching.setViewportSize({ width: 1000, height: 560 });
+  const sent = watchSent(watching);
+  await watching.goto(appPage(`/shells/${program.id}`));
+  await expect.poll(() => screen(watching, program.id)).toContain("key-probe ready");
+  await expect(watching.locator(".terminal-head-driven")).toHaveText(DRIVEN);
+  const grid = await terminalGrid(page, program.id);
+  await watching.waitForTimeout(STILL_MS);
+  expect(sent().filter((type) => type !== "hello")).toEqual([]);
+
+  const since = program.mark();
+  const before = asked().length;
+  await well(watching).locator(".xterm-screen").click();
+  await expect(size(watching)).toContainText("this window");
+  await expect(page.locator(".terminal-head-driven")).toHaveText(DRIVEN);
+  await expect.poll(() => terminalGrid(page, program.id)).not.toBe(grid);
+  const taken = await terminalGrid(watching, program.id);
+  await watching.waitForTimeout(STILL_MS);
+  expect(await terminalGrid(page, program.id)).toBe(taken);
+  expect(asked().slice(before)).toEqual([]);
+  expect(sent().filter((type) => type === "engage")).toHaveLength(1);
+  // The program asked for focus reports, and is told of this view's once.
+  expect(program.received(since)).toBe(hex("\x1b[I"));
+  await watching.keyboard.press("y");
+  await expect.poll(() => program.received(since)).toBe(hex("\x1b[Iy"));
+});
+
+test("the first key typed in a shell another view drives takes it over at once, and once", async ({
   page,
 }) => {
   const program = await probe(page);
   const watching = await page.context().newPage();
   const sent = watchSent(watching);
   await watching.goto(appPage(`/shells/${program.id}`));
-  await expect.poll(() => screen(watching, program.id)).toContain("key-probe ready");
   await expect(watching.locator(".terminal-head-driven")).toHaveText(DRIVEN);
-  await well(watching).locator(".xterm-screen").click();
-  await expect(input(watching)).toBeFocused();
-  await watching.evaluate('window.dispatchEvent(new FocusEvent("focus"))');
-  // The program asked for focus reports, so one that took the terminal over would be here too.
-  expect(sent()).toContain("hello");
-  expect(sent().filter((type) => type !== "hello")).toEqual([]);
-  await expect(size(page)).toContainText("this window");
-
   const since = program.mark();
+  await input(watching).focus();
   await watching.keyboard.press("x");
   await expect(size(watching)).toContainText("this window");
-  await expect(page.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   await watching.keyboard.press("y");
-  await expect.poll(() => program.received(since)).toMatch(new RegExp(`${hex("y")}$`));
-  expect(program.received(since).split(hex("x"))).toHaveLength(2);
+  await watching.waitForTimeout(STILL_MS);
+  expect(program.received(since)).toBe(hex("\x1b[Ixy"));
   expect(sent().filter((type) => type === "engage")).toHaveLength(1);
 });
+
+/** Moves the mouse to the start of a cell of the terminal, `row` counted in its buffer. */
+async function toCell(page: Page, id: string, col: number, row: number) {
+  const box = await well(page).locator(".xterm-screen").boundingBox();
+  const [cols = 0, rowCount = 0] = String(await terminalGrid(page, id))
+    .split("x")
+    .map(Number);
+  const y = row - (await viewportTop(page, id));
+  await page.mouse.move(
+    (box?.x ?? 0) + (col * (box?.width ?? 0)) / cols + 1,
+    (box?.y ?? 0) + ((y + 0.5) * (box?.height ?? 0)) / rowCount,
+    { steps: 5 },
+  );
+}
+
+/** What a copy in the terminal gives: its selected text. */
+const selectedText = (page: Page) =>
+  page.evaluate(`(() => {
+    const clipboardData = new DataTransfer();
+    document.querySelector(".terminal .xterm-helper-textarea").dispatchEvent(
+      new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }),
+    );
+    return clipboardData.getData("text/plain");
+  })()`);
+
+test("text dragged over in a shell another view drives stays under the mouse and selected, and a click then takes the shell over", async ({
+  page,
+}) => {
+  const id = await shell(page);
+  await run(page, "echo two words");
+  await expect.poll(() => screen(page, id)).toContain("\ntwo words");
+  const watching = await secondView(page, id, "\ntwo words");
+  await watching.setViewportSize({ width: 1600, height: 1000 });
+  const grid = await terminalGrid(page, id);
+  const row = (await screen(watching, id)).split("\n").findIndex((l) => l.startsWith("two words"));
+  await toCell(watching, id, 0, row);
+  await watching.mouse.down();
+  await toCell(watching, id, 9, row);
+  await watching.waitForTimeout(STILL_MS);
+  expect(await terminalGrid(watching, id)).toBe(grid);
+  await watching.mouse.up();
+  await watching.waitForTimeout(STILL_MS);
+  expect([await selectedText(watching), await terminalGrid(watching, id)]).toEqual([
+    "two words",
+    grid,
+  ]);
+
+  await watching.mouse.click(...(await middle(watching)));
+  await expect(size(watching)).toContainText("this window");
+  await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
+});
+
+/** The middle of the terminal, as much of it as shows. */
+async function middle(page: Page): Promise<[number, number]> {
+  const box = await well(page).boundingBox();
+  return [(box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2];
+}
 
 /** Hides the page or shows it, as a switch of tabs does: headless, every tab says it is visible. */
 const background = (page: Page, hidden: boolean) =>
@@ -231,7 +314,7 @@ for (const { how, hide, show } of [
     show: (page: Page) => background(page, false),
   },
 ]) {
-  test(`a shell's terminal ${how} gives up the lease and leaves the size alone until it is shown and typed in`, async ({
+  test(`a shell's terminal ${how} gives up the lease and leaves the size alone until it is shown, when it takes its own with no key`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
@@ -245,19 +328,16 @@ for (const { how, hide, show } of [
     await expect(watching.locator(".terminal-head-driven")).toHaveCount(0);
     await expect.poll(() => program.received(driving)).toBe(hex("\x1b[O"));
     await page.setViewportSize({ width: 1280, height: 700 });
-    await show(page, program.id);
-    await expect(size(page)).toContainText(String(grid).replace("x", "×"));
-    // Longer than a new size has to hold before the page passes it on.
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(STILL_MS);
     expect(await terminalGrid(watching, program.id)).toBe(grid);
 
     const since = program.mark();
-    await input(page).focus();
-    await page.keyboard.press("y");
+    await show(page, program.id);
     await expect(size(page)).toContainText("this window");
     await expect(watching.locator(".terminal-head-driven")).toHaveText(DRIVEN);
-    await expect.poll(() => program.received(since)).toMatch(new RegExp(`${hex("\x1b[Iy")}$`));
     await expect.poll(() => terminalGrid(watching, program.id)).not.toBe(grid);
+    await page.keyboard.press("y");
+    await expect.poll(() => program.received(since)).toBe(hex("\x1b[Iy"));
   });
 }
 
@@ -349,7 +429,7 @@ async function swipeToEachCorner({
 
 const DESKTOP = { width: 1400, height: 1200 };
 
-test("a phone shows all of a shell a desktop drives, scaled and swiped over, and takes it to its own size only by typing", async ({
+test("a phone shows all of a shell a desktop drives, scaled and swiped over, and takes it to its own size with a tap", async ({
   page,
   browser,
 }) => {
@@ -362,18 +442,39 @@ test("a phone shows all of a shell a desktop drives, scaled and swiped over, and
   await expect(phone.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   await expect(size(phone)).toContainText("scaled");
   await swipeToEachCorner(view);
+  await phone.waitForTimeout(STILL_MS);
   expect(sent()).toEqual(["hello"]);
   expect(await terminalGrid(phone, program.id)).toBe(grid);
   expect(await terminalGrid(page, program.id)).toBe(grid);
 
-  await input(phone).focus();
-  await phone.keyboard.press("x");
+  await phone.touchscreen.tap(...(await middle(phone)));
   await expect(size(phone)).toContainText("this window");
   await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
   expect(await terminalGrid(phone, program.id)).not.toBe(grid);
   await expect
     .poll(() => terminalGrid(page, program.id))
     .toBe(await terminalGrid(phone, program.id));
+  await phone.context().close();
+});
+
+test("a shell last used on a phone is drawn at a desktop window's size once opened there, with no key", async ({
+  page,
+  browser,
+}) => {
+  const other = await shell(page);
+  const id = await shell(page);
+  await goInPage(page, `/shells/${other}`);
+  const { phone } = await phoneView(browser, id);
+  await expect.poll(() => screen(phone, id)).toMatch(PROMPT);
+  await input(phone).focus();
+  await expect(size(phone)).toContainText("this window");
+  await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
+  const grid = await terminalGrid(phone, id);
+
+  await goInPage(page, `/shells/${id}`);
+  await expect(size(page)).toContainText("this window");
+  await expect.poll(() => terminalGrid(page, id)).not.toBe(grid);
+  await expect(phone.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   await phone.context().close();
 });
 

@@ -374,14 +374,19 @@ for. A key pressed outside a terminal, or down as focus is asked for, never reac
 repeats included, until it is let go or pressed anew in one: Enter could answer an agent's question.
 
 **A terminal open in several views.** One view holds the lease: only its keys reach the program.
-Input takes it (a key, a paste, or a click the program asked for), never focus. The terminal takes
-the driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps the size
-it has: only typing changes it, and a view opening, or the driver's leaving, does not. The one
-exception is a terminal no view has sized yet, whose first open must get its size right: the first
-interactive view to open it sizes it, before its screen is drawn. That view goes on sizing it while
-it is open and shown, until any view drives: a page measures again as its font arrives. The holder
-remembers that a size was set (`sized`), so no later view does this, across the daemon's restarts
-too.
+Input takes it (a key, a paste, or a click the program asked for), and in the web app so does a
+person putting focus in the terminal or clicking in it, once they are still for a moment
+(`terminal/take-on-focus.ts`): never while a mouse button is down, nor with text selected, as the
+new size would move the text. A press in a program that asked for the mouse is input, so it takes
+the terminal at once, and a drag begun by it is resized under the mouse. Nothing else does, a page
+load and another view's take included, so two windows can't trade it back and forth. A connection
+lost gives up a take still to come, as another view may have taken the terminal since. The terminal
+takes the driver's size, so a phone driving gets a grid that fits it, and with no driver it keeps
+the size it has: a view opening, or the driver's leaving, does not change it. The one exception is a
+terminal no view has sized yet, whose first open must get its size right: the first interactive view
+to open it sizes it, before its screen is drawn. That view goes on sizing it while it is open and
+shown, until any view drives: a page measures again as its font arrives. The holder remembers that a
+size was set (`sized`), so no later view does this, across the daemon's restarts too.
 A shell or an agent the page starts gets the room the page last had for a terminal
 (`terminal/last-room.ts`), so its program first draws at about the size it will have. That is a
 guess and not a sizing: the first open still corrects it. With no terminal shown yet the page sends
@@ -389,10 +394,10 @@ none, and the daemon starts it at 120x40.
 The daemon also keeps the size each terminal last had, so restarting a lost shell or relaunching a
 lost agent starts the new terminal at it: a guess too, which the first open corrects.
 A view nobody can see says so (`shown`): it gives up the lease, leaves the size alone, and takes the
-lease again only by typing once shown. Each attachment starts out shown. In the web app that is a
-terminal kept once hidden, and every terminal of a page in the background. A program that asked for
-focus reports is told it has focus just before the key that takes the lease, as a view that doesn't
-drive can't report it.
+lease again only by input or focus once shown. Each attachment starts out shown. In the web app that
+is a terminal kept once hidden, and every terminal of a page in the background. A program that asked
+for focus reports is told it has focus as the lease is taken, before any key, as a view that
+doesn't drive can't report it.
 A view that doesn't drive scales the grid to a readable floor, then pans after the cursor. The
 lease is the terminal widget's own state; no store, subject or route carries it.
 

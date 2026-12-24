@@ -539,6 +539,20 @@ describe("the shell's layout", () => {
     expect(shown).toEqual([true, false]);
   });
 
+  it.each(["Needs you", "Fleet"])(
+    "shows a compact window's screen again when it is opened from the %s tab",
+    (tab) => {
+      resize(400, 800);
+      const { container } = openShell("/agents/a1", TERMINALS);
+      const terminals = () => container.querySelectorAll(".terminal-host").length;
+      const shown = [terminals()];
+      act(() => press(container, '[role="tab"]', tab));
+      shown.push(terminals());
+      act(() => navigate({ name: "agent", id: "a1" }));
+      expect([...shown, terminals()]).toEqual([1, 0, 1]);
+    },
+  );
+
   it("opens no sheet when a compact window showing Details grows", () => {
     resize(390, 844);
     const { container } = openShell("/agents/a", OPENS_DETAILS);

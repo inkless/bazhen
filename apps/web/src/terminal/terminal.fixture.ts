@@ -38,7 +38,7 @@ const asked = (path: string, frame: unknown) => {
  * what a view sent the program, and when it asked for the lease, from `storySent`, the size it last
  * asked for from `storyRoom`, and how many streams were opened and closed from `storyStreams`.
  * `storyPrints` has every program print, and `storyDrops` loses every socket, which a view opens
- * again.
+ * again. `storyTaken` has another view take the lease.
  */
 export function fakeStreams(scene: Scene): StreamEnv {
   const streams = { opened: 0, closed: 0 };
@@ -103,6 +103,11 @@ export function fakeStreams(scene: Scene): StreamEnv {
         drops.clear();
         for (const each of open) each();
       });
+      Reflect.set(globalThis, "storyTaken", () => {
+        driver = false;
+        epoch += 1;
+        say(lease());
+      });
       streams.opened += 1;
       // One that was lost is lost for good.
       if (scene.after !== "lost" || streams.opened === 1) queueMicrotask(() => events.open());
@@ -127,7 +132,9 @@ export function fakeStreams(scene: Scene): StreamEnv {
             sent.push("<engage>");
             driver = true;
             epoch += 1;
-            say(lease());
+            const granted = lease();
+            // A socket answers no sooner than its send returns.
+            queueMicrotask(() => say(granted));
           }
         },
         close() {

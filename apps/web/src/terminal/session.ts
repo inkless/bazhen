@@ -29,6 +29,7 @@ import { attachScrollInput } from "./scroll-input.ts";
 import type { TerminalSettings } from "./settings.ts";
 import { type Sight, attachSight } from "./sight.ts";
 import { scrollbackFor, startSnapshot } from "./snapshot.ts";
+import { takeOnFocus } from "./take-on-focus.ts";
 import { terminalTheme } from "./theme.ts";
 import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
 import { measureWidths } from "./widths.ts";
@@ -164,6 +165,7 @@ export function openSession(
   /** Until the daemon says what size the terminal is, the grid is the size of the view's room. */
   let mirrored = false;
   let grid: GridSize | null = null;
+  let attached = false;
   let driving = false;
   /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
   const setApart = () => {
@@ -195,9 +197,27 @@ export function openSession(
     () => term.modes.sendFocusMode,
     holdsFocus,
   );
+  /** Asks to drive, if this view doesn't. */
+  const takeOver = () => {
+    // Told first, so that the terminal is resized once.
+    const size = attached && !driving ? measure() : null;
+    if (size !== null) stream?.resize(size);
+    // Focus that came while the view didn't drive went unreported, so the program is told of it now.
+    if (stream?.take() === true && term.modes.sendFocusMode && holdsFocus()) {
+      presence.report(FOCUS_IN);
+    }
+  };
+  const taking = takeOnFocus(host, term.textarea ?? host, env, {
+    holdsFocus: () => document.hasFocus() && holdsFocus(),
+    hasSelection: () => term.hasSelection(),
+    inTurn,
+    take: takeOver,
+  });
   stream = openTerminalStream(env, terminalId, first, {
     status(status) {
-      room.attached(status.kind === "attached");
+      attached = status.kind === "attached";
+      room.attached(attached);
+      taking.attached(attached);
       if (status.kind === "attached") {
         driving = status.driving;
         watch();
@@ -233,11 +253,10 @@ export function openSession(
   /** Sends what the person did, which was what Ctrl was held for, unless it couldn't be sent. */
   const send = (bytes: Uint8Array<ArrayBuffer>) => {
     scroll.stopGlide();
-    // Focus that came while the view didn't drive went unreported, so the program is told of it now.
-    if (term.modes.sendFocusMode && holdsFocus() && stream.take()) {
-      presence.report(FOCUS_IN);
-    }
-    if (stream.type(bytes)) holdCtrl(false);
+    takeOver();
+    if (!stream.type(bytes)) return;
+    holdCtrl(false);
+    taking.drop();
   };
   /**
    * Sends a key the person pressed that xterm.js didn't encode, which scrolls to the bottom as
@@ -320,6 +339,7 @@ export function openSession(
     sight.detach();
     scroll.detach();
     room.stop();
+    taking.detach();
     releaseF6();
     releaseClose();
     host.removeEventListener("focusout", left);
@@ -358,6 +378,7 @@ export function openSession(
     holdCtrl,
     shown(now) {
       presence.shown(now);
+      if (!now) taking.drop();
       scroll.stopGlide();
       holdCtrl(false);
       dropRenderer();

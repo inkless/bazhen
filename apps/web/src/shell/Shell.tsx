@@ -43,7 +43,7 @@ import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { railStopIn } from "./rail-stop.ts";
-import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
+import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSideTabs, useSizeClass } from "./size.ts";
@@ -482,9 +482,10 @@ function Frame({
   const [sheetAsked, setSheetAsked] = useState(false);
   const [inDetails, setInDetails] = useState(false);
   const [picked, setPicked] = useState<Tab | null>(null);
-  const [at, setAt] = useState(path);
-  if (at !== path) {
-    setAt(path);
+  const move = useMove();
+  const [at, setAt] = useState(move);
+  if (at !== move) {
+    setAt(move);
     setRailAsked(false);
     setSheetAsked(false);
     setInDetails(false);

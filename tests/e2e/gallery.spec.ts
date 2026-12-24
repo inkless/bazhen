@@ -985,7 +985,7 @@ const terminalScreen = (page: Page) =>
 const sentInStory = (page: Page) =>
   read(page, "globalThis.storySent.join('').replaceAll('\\u001b[B', '↓')");
 
-test("a key typed in a terminal driven elsewhere takes it over; focusing and clicking it don't", async ({
+test("a click in a terminal driven elsewhere takes it over with no key, telling its program of focus once", async ({
   page,
 }) => {
   await drawn(page, "terminal--driven-elsewhere", "dark");
@@ -994,10 +994,9 @@ test("a key typed in a terminal driven elsewhere takes it over; focusing and cli
   await expect(driven).toBeVisible();
   await terminal.locator(".xterm-screen").click();
   await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
-  await expect(driven).toBeVisible();
-  await page.keyboard.press("q");
   await expect(terminal.getByText("api", { exact: true })).toBeVisible();
   await expect(terminal.getByText(/Driven from Phone/)).toHaveCount(0);
+  await page.keyboard.press("q");
   await expect.poll(() => terminalScreen(page)).toMatch(/\$ q\s*$/);
   // Its program asked for focus reports, and focus came while this view couldn't report it.
   expect(await sentInStory(page)).toBe("<engage>\u001b[Iq");
