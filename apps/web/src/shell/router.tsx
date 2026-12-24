@@ -13,6 +13,13 @@ const currentPath = () => window.location.pathname;
 /** The page's path, as the address bar shows it. */
 export const usePath = (): string => useSyncExternalStore(subscribe, currentPath);
 
+/** How many times `navigate` was asked for the page already open. */
+let reopened = 0;
+
+/** Another value after each move of the page, one to where it already is included. */
+export const useMove = (): string =>
+  useSyncExternalStore(subscribe, () => `${reopened} ${currentPath()}`);
+
 /** The route the page's path names, or `undefined` for a path no route takes. */
 export function useRoute(): Route | undefined {
   const path = usePath();
@@ -32,8 +39,9 @@ export function navigate(
   const to = pathOf(route);
   const isHere = window.location.pathname === to;
   if (replace) window.history.replaceState(null, "", to);
-  else if (!isHere) window.history.pushState(null, "", to);
-  if (replace || !isHere) window.dispatchEvent(new PopStateEvent("popstate"));
+  else if (isHere) reopened += 1;
+  else window.history.pushState(null, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
   if (!replace) focusOpened(route, since === undefined ? {} : { since });
 }
 
