@@ -2,7 +2,7 @@
 //! a task carries everything it needs to answer.
 
 use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
-use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AttentionId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
@@ -438,6 +438,19 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
         literal(&task.title),
         by(from)
     )
+}
+
+/// To the agent that asked the human `item`, when they dismiss it: no answer, and so no yes.
+pub(crate) fn dismissed_mail(item: &AttentionId) -> String {
+    format!(
+        "Your question {item} was closed without an answer. This is not a yes. Go on with what \
+         doesn't need it."
+    )
+}
+
+/// To the agent that asked the human `item`, when they open it again after dismissing it.
+pub(crate) fn reopened_mail(item: &AttentionId) -> String {
+    format!("Your question {item} is open again. The answer reaches you as a message.")
 }
 
 /// The escalation raised on the agent a subtask was delegated by, when it falls to the human.

@@ -633,8 +633,9 @@ failed: the one it was launched with (`--name`), or `<project>-<n>`, whose numbe
 twice. Claude Code shows it as its session's name, which keeps the old one after a rename until the
 agent next starts. Mail stays with the agent's id, which a rename doesn't change.
 
-An agent whose turn is over is woken by its mail: the answer to a question it escalated, another
-agent's message, or a note it sends itself. To go on at a later time, an agent leaves
+An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
+you dismissed that question or opened it again, another agent's message, or a note it sends itself.
+To go on at a later time, an agent leaves
 `sleep 7200; bazhen agents send <its id> "check the build"` running and ends its turn. Bazhen keeps
 no list of such times, so one is lost if the harness exits before it comes, if Codex was moved to
 another thread by then (`/new`), or if the daemon isn't running at that moment; a daemon restart in

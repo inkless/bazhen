@@ -1,9 +1,11 @@
 //! `POST /v1/escalations`, its cases ported from the TypeScript daemon's tests.
 
+use bazhen_daemon::layer::{AppendError, AttentionItem, AttentionTurn};
 use bazhen_protocol::ids::AttentionId;
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::{AttentionClosedReason, AttentionOpened};
 
+use super::routes::{router, send};
 use super::*;
 
 /// Asks, as `caller`, that `summary` be put in the human's inbox, about `task` when it names one.
@@ -536,5 +538,93 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
                 "the summary has nothing printable: say what the human should know".to_owned()
             )
         )
+    );
+}
+
+/// Has the human `what` item `id`, "dismiss" it or "reopen" it: the status.
+fn turned(f: &Fixture, id: &str, what: &str) -> u16 {
+    let path = match what {
+        "reopen" => format!("/v1/needs/{id}/reopen"),
+        _ => format!("/v1/attention/{id}/{what}"),
+    };
+    let key = json!({ "idempotencyKey": format!("{what}-{id}") });
+    send(f, &router(f, true), "POST", &path, Some(&key)).0
+}
+
+#[test]
+fn tells_the_agent_its_question_was_dismissed_and_that_it_is_open_again() {
+    let f = fixture();
+    let id = raised_id(&escalate_as(&f, Some(&f.to), "e", "Pin 24 or 26?", None));
+    let before = bodies(&f).len();
+    f.handed_to();
+    let answered = [turned(&f, &id, "dismiss"), turned(&f, &id, "reopen")];
+    assert_eq!(
+        (answered, &bodies(&f)[before..], f.handed_to()),
+        (
+            [200; 2],
+            &[
+                format!(
+                    "Your question {id} was closed without an answer. This is not a yes. Go on \
+                     with what doesn't need it."
+                ),
+                format!("Your question {id} is open again. The answer reaches you as a message."),
+            ][..],
+            vec![f.to.clone(); 2]
+        )
+    );
+}
+
+#[test]
+fn tells_no_agent_of_a_subtask_that_fell_to_the_human_or_a_finished_task_dismissed() {
+    let f = fixture();
+    let (task, lead, _) = leading_a_subtask(&f, &f.peer);
+    assert_eq!(unassign_as(&f, None, &task, "u", &lead).0, 200);
+    let (fell, ..) = escalations(&f).remove(0);
+    let peer = f.peer.clone();
+    let done = f
+        .runtime
+        .block_on(
+            crate::testing::system(&f)
+                .write(move |tx| tx.raise(crate::attention::TASK_DONE, &peer, "Done.")),
+        )
+        .unwrap()
+        .unwrap();
+    let before = bodies(&f).len();
+    let answered =
+        [&fell, done.as_str()].map(|id| [turned(&f, id, "dismiss"), turned(&f, id, "reopen")]);
+    assert_eq!((answered, bodies(&f).len()), ([[200; 2]; 2], before));
+}
+
+#[test]
+fn dismisses_the_question_of_an_agent_gone_by_then_telling_no_one_with_no_failure() {
+    let f = fixture();
+    let id = raised_id(&escalate_as(&f, Some(&f.to), "e", "Pin 24 or 26?", None));
+    f.set_state(&f.to.clone(), "closed");
+    let before = bodies(&f).len();
+    let answered = [turned(&f, &id, "dismiss"), turned(&f, &id, "reopen")];
+    // A hook that fails leaves the dismissal standing, so only the hook itself says it didn't.
+    let item = AttentionItem {
+        id: AttentionId::parse(&id).unwrap(),
+        agent: f.to.clone(),
+        kind: AttentionKind::Escalation,
+        open: false,
+        message_id: None,
+        agent_state: None,
+        task_id: None,
+    };
+    let told = f
+        .runtime
+        .block_on(crate::testing::system(&f).write(move |tx| {
+            let event = tx.reads().latest_event_id()?;
+            Ok::<_, AppendError>(
+                crate::attention::on_attention(tx, &item, AttentionTurn::Dismissed, event)
+                    .map_err(|err| err.to_string()),
+            )
+        }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (answered, told, bodies(&f).len()),
+        ([200; 2], Ok(Vec::new()), before)
     );
 }

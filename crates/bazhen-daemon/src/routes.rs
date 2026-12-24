@@ -120,6 +120,8 @@ pub(crate) struct Shared {
     pub(crate) told: crate::layer::Told,
     /// What words one agent's message to another, as the layer that gives it words it.
     pub(crate) mail: crate::layer::WordMail,
+    /// The layers' hooks on the items they raise.
+    pub(crate) on_items: crate::layer::OnItems,
     /// What agents are reminded of as their memory fills up and is shortened, and when.
     pub(crate) reminders: Arc<crate::reminders::Reminders>,
     /// The user's key bindings, once a config directory is given.
@@ -171,6 +173,7 @@ impl Shared {
             streams: None,
             told: crate::layer::Told::nothing(),
             mail: crate::mail::unworded(),
+            on_items: crate::layer::OnItems::default(),
             reminders: Arc::default(),
             keys: Arc::new(Keys::new(None)),
             programs: Arc::default(),
@@ -221,6 +224,12 @@ impl Shared {
     /// The same, wording one agent's message to another by `mail`.
     pub(crate) fn with_mail(mut self, mail: crate::layer::WordMail) -> Self {
         self.mail = mail;
+        self
+    }
+
+    /// The same, running the layers' hooks on their items, `on_items`.
+    pub(crate) fn with_on_items(mut self, on_items: crate::layer::OnItems) -> Self {
+        self.on_items = on_items;
         self
     }
 

@@ -38,8 +38,8 @@ pub use bazhen_protocol::views::JsonObject;
 use bazhen_protocol::views::ViewName;
 use bazhen_protocol::waits::{CORE_WAITS, is_wait_kind};
 pub use bazhen_store::{
-    AppendError, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent, OnceError,
-    Recorded, ViewError,
+    AppendError, AttentionItem, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent,
+    OnceError, Recorded, ViewError,
 };
 use bazhen_store::{Gated, LabelRefused, Migration, Owner, Segment};
 use serde::Serialize;
@@ -115,6 +115,11 @@ pub struct Layer {
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
     pub on_close: Option<CloseHook>,
+    /// Run in the write that records the human dismissed an item of a kind in `attention`, or
+    /// opened one again, its writes the system's; answers the ids of the events it appended, which
+    /// join the write's. Where it fails, what it wrote is undone and said in the daemon's log, and
+    /// what the human did stands. A daemon that runs no agents doesn't run it.
+    pub on_attention: Option<AttentionHook>,
     /// Run once as the daemon starts, in a write of its own, its writes the system's: after the
     /// agents it finds running are read and before `start`. Where it fails, nothing it wrote is
     /// kept, the daemon's log says so, and the start goes on.
@@ -137,6 +142,20 @@ pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 /// A layer's hook on an agent's close ([`Layer::on_close`]).
 /// It is given the agent closed and the id of the event that recorded it closed.
 pub type CloseHook = fn(&LayerTx<'_>, &AgentId, u64) -> Result<Vec<u64>, HookError>;
+
+/// What the human did to an item, as a layer's hook on it is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttentionTurn {
+    /// Closed it with no answer.
+    Dismissed,
+    /// Opened it again, after dismissing it.
+    Reopened,
+}
+
+/// A layer's hook on its own items ([`Layer::on_attention`]).
+/// It is given the item as that left it, what the human did to it and the id of the event that recorded that.
+pub type AttentionHook =
+    fn(&LayerTx<'_>, &AttentionItem, AttentionTurn, u64) -> Result<Vec<u64>, HookError>;
 
 /// A layer's hook on the daemon's start ([`Layer::at_start`]).
 pub type StartHook = fn(&StartTx<'_, '_>) -> Result<(), HookError>;
@@ -161,6 +180,7 @@ impl Layer {
             mail: None,
             reminds: None,
             on_close: None,
+            on_attention: None,
             at_start: None,
             views: &[],
             state: None,
@@ -1997,39 +2017,115 @@ impl OnCloses {
     ) -> rusqlite::Result<Vec<u64>> {
         let mut ids = Vec::new();
         for hook in self.0.iter() {
-            let mine = RefCell::new(Vec::new());
-            let ran = w.undoable(|w| {
-                (hook.run)(
-                    &LayerTx {
-                        gated: w.gated(hook.owner),
-                        writer: w,
-                        owner: hook.owner,
-                        layer: hook.layer,
-                        actor: LayerActor::System,
-                        launching: None,
-                        harnesses: Some(harnesses),
-                        queued: &mine,
-                    },
-                    agent,
-                    closed,
-                )
+            let ran = run_hook(w, harnesses, (hook.owner, hook.layer), queued, |tx| {
+                (hook.run)(tx, agent, closed)
             })?;
             match ran {
-                Ok(appended) => {
-                    ids.extend(appended);
-                    queued.extend(mine.into_inner());
-                }
-                Err(_) => hook_failed(hook.layer, Hooked::Close(agent)),
+                Some(appended) => ids.extend(appended),
+                None => hook_failed(hook.layer, Hooked::Close(agent)),
             }
         }
         Ok(ids)
     }
 }
 
+/// The layers' hooks on their own items, each with the owner its writes are checked as.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct OnItems(Arc<[OnItem]>);
+
+#[derive(Debug, Clone, Copy)]
+struct OnItem {
+    owner: Owner,
+    layer: &'static str,
+    kinds: &'static [AttentionKindSpec],
+    run: AttentionHook,
+}
+
+impl OnItems {
+    /// The hooks of `layers` that have one, in their order.
+    ///
+    /// # Errors
+    ///
+    /// A layer the store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        let hooks = owners(store, layers)?
+            .into_iter()
+            .filter_map(|(layer, owner)| {
+                layer.on_attention.map(|run| OnItem {
+                    owner,
+                    layer: layer.name,
+                    kinds: layer.attention,
+                    run,
+                })
+            })
+            .collect();
+        Ok(Self(hooks))
+    }
+
+    /// Runs the hook of the layer that raises `item`'s kind, if it has one, on `turn`, recorded by
+    /// `event`, in that event's write, adding the mail it queued to `queued`; answers the ids of
+    /// the events it appended. Where it fails, it alone is undone.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, in undoing the hook: the write can't be trusted then.
+    pub(crate) fn run(
+        &self,
+        w: &bazhen_store::Writer<'_>,
+        harnesses: &Harnesses,
+        item: &AttentionItem,
+        (turn, event): (AttentionTurn, u64),
+        queued: &mut Vec<Queued>,
+    ) -> rusqlite::Result<Vec<u64>> {
+        let kind = item.kind.as_str();
+        let raises = |hook: &&OnItem| hook.kinds.iter().any(|raised| raised.name == kind);
+        let Some(hook) = self.0.iter().find(raises) else {
+            return Ok(Vec::new());
+        };
+        let ran = run_hook(w, harnesses, (hook.owner, hook.layer), queued, |tx| {
+            (hook.run)(tx, item, turn, event)
+        })?;
+        if ran.is_none() {
+            hook_failed(hook.layer, Hooked::Item(&item.id));
+        }
+        Ok(ran.unwrap_or_default())
+    }
+}
+
+/// Runs `hook` for the layer `layer` in `w`'s write, as the system's, adding the mail it queued to
+/// `queued`; answers the ids of the events it appended, or none where it failed and was undone.
+///
+/// # Errors
+///
+/// `SQLite`'s, in undoing the hook.
+fn run_hook(
+    w: &bazhen_store::Writer<'_>,
+    harnesses: &Harnesses,
+    (owner, layer): (Owner, &'static str),
+    queued: &mut Vec<Queued>,
+    hook: impl FnOnce(&LayerTx<'_>) -> Result<Vec<u64>, HookError>,
+) -> rusqlite::Result<Option<Vec<u64>>> {
+    let mine = RefCell::new(Vec::new());
+    let ran = w.undoable(|w| {
+        hook(&LayerTx {
+            gated: w.gated(owner),
+            writer: w,
+            owner,
+            layer,
+            actor: LayerActor::System,
+            launching: None,
+            harnesses: Some(harnesses),
+            queued: &mine,
+        })
+    })?;
+    Ok(ran.ok().inspect(|_| queued.extend(mine.into_inner())))
+}
+
 /// What a layer's hook ran in.
 #[derive(Clone, Copy)]
 enum Hooked<'a> {
     Close(&'a AgentId),
+    Item(&'a AttentionId),
     Start,
 }
 
@@ -2040,6 +2136,10 @@ fn hook_failed(layer: &'static str, hooked: Hooked<'_>) {
         Hooked::Close(agent) => tracing::warn!(
             "bazhen: layer {layer} kept nothing of what it did as agent {agent} closed: its hook \
              failed"
+        ),
+        Hooked::Item(item) => tracing::warn!(
+            "bazhen: layer {layer} kept nothing of what it did as the human dismissed or reopened \
+             {item}: its hook failed"
         ),
         Hooked::Start => {
             tracing::warn!("bazhen: layer {layer} kept nothing of its start: its hook failed");
@@ -2110,9 +2210,9 @@ pub(crate) fn start(
 #[cfg(test)]
 mod tests {
     use axum::Extension;
-    use axum::body::Body;
+    use axum::body::{Body, Bytes, to_bytes};
     use axum::extract::{Request, State};
-    use axum::http::StatusCode;
+    use axum::http::{HeaderMap, StatusCode};
     use axum::routing::{get, post};
     use std::sync::OnceLock;
 
@@ -3635,6 +3735,184 @@ mod tests {
             return Err("started before".into());
         }
         Ok(())
+    }
+
+    /// `LAYER` with a hook on what the human does to its items.
+    const HEARING: Layer = Layer {
+        on_attention: Some(noting_item),
+        ..LAYER
+    };
+
+    /// Adds a note naming the item, what the human did to it and the event that recorded that, and
+    /// tells its agent, appending `note.kept`; then fails for an item about the daemon's `peer`.
+    fn noting_item(
+        tx: &LayerTx<'_>,
+        item: &AttentionItem,
+        turn: AttentionTurn,
+        event: u64,
+    ) -> Result<Vec<u64>, HookError> {
+        tx.execute(
+            "INSERT INTO notes (body) VALUES (?)",
+            [format!("{} {turn:?} {event}", item.id)],
+        )?;
+        tx.deliver(&item.agent, &format!("item:{event}"), "Seen to.")?;
+        let appended = tx.append(&kept())?.id;
+        if ITEM_FAILS.get() == Some(&item.agent) {
+            return Err("this agent's fails".into());
+        }
+        Ok(vec![appended])
+    }
+
+    /// The agent whose items `noting_item` fails on.
+    static ITEM_FAILS: OnceLock<AgentId> = OnceLock::new();
+
+    /// A daemon with `HEARING`, and an item its layer raised about each of its agents, `to`, then
+    /// `peer`.
+    fn hearing() -> (crate::testing::Daemon, [AttentionId; 2]) {
+        let limits = crate::config::LaunchLimits::default();
+        let d =
+            crate::testing::Daemon::try_layered(crate::testing::pull(), limits, 100, &[HEARING])
+                .unwrap();
+        let (to, peer) = (d.to.clone(), d.peer.clone());
+        let raising = d.try_system(LAYER.name).unwrap();
+        let raised = d
+            .runtime
+            .block_on(raising.write(move |tx| {
+                Ok::<_, AppendError>([
+                    tx.raise("note.stale", &to, "s")?,
+                    tx.raise("note.stale", &peer, "s")?,
+                ])
+            }))
+            .unwrap()
+            .unwrap();
+        (d, raised)
+    }
+
+    /// Has the human dismiss `item`, or open it again, under `key`: the status, and the events.
+    fn turned(
+        d: &crate::testing::Daemon,
+        item: &str,
+        turn: AttentionTurn,
+        key: &str,
+    ) -> (u16, Vec<u64>) {
+        let shared = State(d.shared.clone());
+        let id = PathId(item.to_owned());
+        let body = Bytes::from(serde_json::json!({ "idempotencyKey": key }).to_string());
+        d.runtime.block_on(async {
+            let answer = match turn {
+                AttentionTurn::Dismissed => crate::attention::dismiss(shared, id, body).await,
+                AttentionTurn::Reopened => {
+                    crate::needs::reopen(shared, id, None, HeaderMap::new(), body).await
+                }
+            };
+            let status = answer.status().as_u16();
+            let body = to_bytes(answer.into_body(), 1 << 20).await.unwrap();
+            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let ids = serde_json::from_value(body["eventIds"].clone()).unwrap_or_default();
+            (status, ids)
+        })
+    }
+
+    /// The notes `d`'s layer keeps, in order.
+    fn notes_kept(d: &crate::testing::Daemon) -> Vec<String> {
+        let owner = d.shared.store.owner(LAYER.name).unwrap();
+        let reader = d.shared.store.reader().unwrap();
+        reader
+            .gated(owner, |gated| {
+                gated.query_map("SELECT body FROM notes ORDER BY rowid", (), |row| {
+                    row.get::<_, String>(0)
+                })
+            })
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn tells_a_layer_once_of_each_dismissal_and_undo_of_its_item_and_answers_the_events_it_adds() {
+        let (d, [item, _]) = hearing();
+        let mut notes = Vec::new();
+        for (n, turn) in [
+            AttentionTurn::Dismissed,
+            AttentionTurn::Reopened,
+            AttentionTurn::Dismissed,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let first = turned(&d, item.as_str(), turn, &format!("k-{n}"));
+            let again = turned(&d, item.as_str(), turn, &format!("k-{n}"));
+            assert_eq!(again, first);
+            assert_eq!((first.0, first.1.len()), (200, 2), "{turn:?}: {first:?}");
+            notes.push(format!("{item} {turn:?} {}", first.1[0]));
+        }
+        assert_eq!(
+            (notes_kept(&d), d.handed_to()),
+            (notes, vec![d.to.clone(); 3])
+        );
+    }
+
+    #[test]
+    fn keeps_what_the_human_did_to_an_item_and_nothing_of_its_layer_s_hook_where_that_fails() {
+        let (d, [_, item]) = hearing();
+        ITEM_FAILS.set(d.peer.clone()).unwrap();
+        let said = crate::shells::tests::Said::default();
+        let hears = said.clone();
+        // The hook runs on the store's thread, whose log is its own.
+        let on_writer = d
+            .shared
+            .store
+            .run(move |_| std::mem::forget(hears.logging()));
+        d.runtime.block_on(on_writer).unwrap();
+        let open = || {
+            let reader = d.shared.store.reader().unwrap();
+            let read = reader.reads().attention_item(item.as_str()).unwrap();
+            read.unwrap().open
+        };
+        let dismissed = turned(&d, item.as_str(), AttentionTurn::Dismissed, "k-1");
+        let after_dismissal = open();
+        let reopened = turned(&d, item.as_str(), AttentionTurn::Reopened, "k-2");
+        assert_eq!(
+            (dismissed.0, after_dismissal, reopened.0, open()),
+            (200, false, 200, true)
+        );
+        assert_eq!(
+            (
+                dismissed.1.len(),
+                reopened.1.len(),
+                notes_kept(&d),
+                d.handed_to()
+            ),
+            (1, 1, vec![], vec![])
+        );
+        let log = "layer notes kept nothing of what it did as the human dismissed or reopened";
+        assert_eq!((said.times(log), said.times("this agent's fails")), (2, 0));
+    }
+
+    #[test]
+    fn tells_a_layer_nothing_of_a_core_item_or_where_the_daemon_runs_no_agents() {
+        let (mut d, [item, _]) = hearing();
+        let agent = d.to.clone();
+        let core = d
+            .runtime
+            .block_on(d.shared.store.run(move |store| {
+                store.write(|w| {
+                    w.turn_failed(&agent, Some("overloaded"))?;
+                    let open = w.reads().open_attention(agent.as_str())?;
+                    let failed = open.into_iter().find(|i| i.kind.as_str() == "failed");
+                    Ok::<_, AppendError>(failed.unwrap().id)
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let of_core = turned(&d, core.as_str(), AttentionTurn::Dismissed, "k-1");
+        d.shared.agents = None;
+        let unserved = turned(&d, item.as_str(), AttentionTurn::Dismissed, "k-2");
+        let undone = turned(&d, item.as_str(), AttentionTurn::Reopened, "k-3");
+        assert_eq!(
+            [of_core, unserved, undone].map(|(status, ids)| (status, ids.len())),
+            [(200, 1); 3]
+        );
+        assert_eq!(notes_kept(&d), [] as [String; 0]);
     }
 
     fn closing(key: &str) -> CloseAgentRequest {

@@ -1,5 +1,6 @@
 //! An agent that asks the human and ends its turn: the answer wakes it, once, whether the daemon
-//! ran on meanwhile or was started again.
+//! ran on meanwhile or was started again; and so does a dismissal, which answers nothing, and its
+//! undo.
 
 use std::time::Duration;
 
@@ -90,6 +91,74 @@ fn turns_on_each(
         .filter_map(|request| SENT.into_iter().rfind(|sent| request.contains(sent)))
         .collect();
     Ok([first, second].map(|answer| latest.iter().filter(|sent| **sent == answer).count()))
+}
+
+/// Which of these reach the model once the idle `agent` has asked: that the human dismissed the
+/// question, then that they opened it again.
+fn hears_of_a_dismissal_and_its_undo(
+    daemon: &Daemon,
+    agent: &str,
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<[bool; 2]> {
+    daemon.message_becomes(
+        &daemon.mail(agent, "hello", SENT[0])?,
+        MailboxState::Delivered,
+        TURN,
+    )?;
+    let item = asks(daemon, agent, "Pin 24 or 26?")?;
+    let mut heard = [false; 2];
+    for (heard, (path, words)) in heard.iter_mut().zip([
+        (
+            format!("/v1/attention/{item}/dismiss"),
+            "This is not a yes.",
+        ),
+        (format!("/v1/needs/{item}/reopen"), "is open again."),
+    ]) {
+        // Stopped to wait, so only mail that wakes it reaches the model.
+        daemon.doing_becomes(agent, ActivityValue::Idle, TURN)?;
+        let did = daemon.call("POST", &path, Some(&json!({ "idempotencyKey": path })))?;
+        // It answers the event that did it, then the one that queued the mail: with no mail there is
+        // nothing to wait for, and falsify would end a test that waited.
+        let recorded: serde_json::Value = did.json()?;
+        let mailed = recorded
+            .get("eventIds")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|ids| ids.len() > 1);
+        *heard = mailed
+            && wait_within(words, WAKES, || {
+                Ok(requests().iter().any(|request| request.contains(words)))
+            })
+            .is_ok();
+    }
+    Ok(heard)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_dismissal_wakes_the_idle_claude_code_agent_that_asked_and_so_does_its_undo() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || {
+        let agent = daemon.launch_up("asker")?.agent_id.to_string();
+        hears_of_a_dismissal_and_its_undo(&daemon, &agent, &|| model.requests())
+    };
+    let heard = run();
+    assert_eq!(daemon.explained(heard).unwrap(), [true; 2]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_dismissal_wakes_the_idle_codex_agent_that_asked_and_so_does_its_undo() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || {
+        let agent = daemon.launch_codex("asker", None)?.agent_id.to_string();
+        hears_of_a_dismissal_and_its_undo(&daemon, &agent, &|| model.requests())
+    };
+    let heard = run();
+    assert_eq!(daemon.explained(heard).unwrap(), [true; 2]);
 }
 
 #[test]

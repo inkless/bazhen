@@ -1,6 +1,7 @@
 //! Opening again a row of `needs_you` the human dismissed, an attention item or a notice. Only a
-//! dismissal is undone: it sent nothing, where every other close reached the agent or was the
-//! daemon's own finding that the request or the device is gone.
+//! dismissal is undone: it answered nothing, where every other close reached the agent or was the
+//! daemon's own finding that the request or the device is gone. Whoever was told of the dismissal
+//! can be told of the undo in its write.
 
 use bazhen_core::attention;
 use bazhen_protocol::events::NoticeReopened;
@@ -97,18 +98,24 @@ pub(crate) const DEVICE_REVOKED: &str = "EXISTS (SELECT 1 FROM devices d
 impl Store {
     /// Opens again the item or notice the request names, if the human dismissed it, or answers
     /// what its key was first answered. A notice is the owner's: a paired device opens none,
-    /// as it dismisses none.
+    /// as it dismisses none. `reopened` runs in the write that opens an item again, given the item
+    /// and the event that recorded it, and answers the ids of the events it appended; a notice or
+    /// a repeat of a request doesn't run it.
     ///
     /// # Errors
     ///
-    /// [`ReopenError`]; nothing is recorded then.
+    /// [`ReopenError`], `reopened`'s among them; nothing is recorded then.
     pub fn reopen_need(
         &mut self,
         reopening: &Reopening,
+        reopened: impl FnOnce(&Writer<'_>, &AttentionId, u64) -> rusqlite::Result<Vec<u64>>,
     ) -> Result<ReopenNeedResponse, ReopenError> {
         self.once(&reopening.key, &reopening.request_text()?, |w| {
             let event = if let Some(item) = AttentionId::parse(&reopening.need) {
-                reopen_item(w, &item)?
+                let event = reopen_item(w, &item)?;
+                let mut event_ids = vec![event];
+                event_ids.extend(reopened(w, &item, event)?);
+                return Ok(ReopenNeedResponse { event_ids });
             } else if let Some(notice) = NoticeId::parse(&reopening.need) {
                 reopen_notice(w, &notice, &reopening.by, reopening.from_device.as_ref())?
             } else {

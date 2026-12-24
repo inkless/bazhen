@@ -871,7 +871,9 @@ async fn listen(
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
-    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, words));
+    let on_items = layer::OnItems::of(&store, startup.layers).map_err(Refused::Said)?;
+    let mut shared =
+        shared(startup, &serving, &store, &stop, (open, waits, words)).with_on_items(on_items);
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);

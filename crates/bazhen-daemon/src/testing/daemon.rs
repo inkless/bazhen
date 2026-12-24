@@ -148,6 +148,7 @@ impl Daemon {
         let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
         let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
+        let on_items = crate::layer::OnItems::of(&store, layers).map_err(Failed::from)?;
         let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let home = dir.path().join("home");
         std::fs::create_dir_all(home.join("repo"))?;
@@ -212,6 +213,7 @@ impl Daemon {
         let mut shared = Shared::new(&"f".repeat(64), Stop::default(), store)
             .with_hooks(Arc::clone(agents.hooks()))
             .with_agents(agents)
+            .with_on_items(on_items)
             .with_layer_waits(waits);
         shared.told = super::told();
         shared.mail = super::shipped::mail();

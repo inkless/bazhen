@@ -1,7 +1,8 @@
 //! The items for the human: what the human can do about each open one, and the routes that do it.
 //! A reply reaches the agent as mail; a resend sends an undelivered message again; a dismissal
-//! closes the item. Each closes its item in the transaction that queues the mail, so no crash
-//! leaves a reply sent and its item open, or the item closed with nothing sent.
+//! closes the item, and the layer that raised it may tell the agent so. Each closes its item in the
+//! transaction that queues the mail, so no crash leaves a reply sent and its item open, or the item
+//! closed with nothing sent.
 //!
 //! An answer to an approval goes to the hook its harness holds, or to the request of its harness's
 //! server, once the item is claimed and the answer committed, in the one job on the store's writer
@@ -467,7 +468,8 @@ pub(crate) async fn resend(
     respond(resent.await)
 }
 
-/// `POST /v1/attention/:id/dismiss`: closes the item, with nothing sent.
+/// `POST /v1/attention/:id/dismiss`: closes the item with no answer, and runs the hook of the layer
+/// that raised it. The dismissal stands where the hook fails.
 pub(crate) async fn dismiss(
     State(shared): State<Shared>,
     PathId(id): PathId,
@@ -478,18 +480,33 @@ pub(crate) async fn dismiss(
             .map_err(|refused| Refusal::Invalid(refused.0))?;
         let approvals = Arc::clone(&shared.hooks.approvals);
         let kinds = shared.store.kinds();
+        let (agents, on_items) = (shared.agents.clone(), shared.on_items.clone());
         shared
             .store
             .run(move |store| {
+                let mut queued = Vec::new();
                 let kept = kept(&id, "dismiss", &true.into());
-                store.once(&req.idempotency_key, &kept, |w| {
+                let response = store.once(&req.idempotency_key, &kept, |w| {
                     let item = offering(w, &approvals, &kinds, &id, AttentionAction::Dismiss)?;
                     let closed =
                         w.close_attention(&item.id, AttentionClosedReason::Dismissed, "user")?;
-                    Ok::<_, Refusal>(DismissAttentionResponse {
-                        event_ids: vec![closed],
-                    })
-                })
+                    let mut event_ids = vec![closed];
+                    if let Some(agents) = &agents {
+                        let item = AttentionItem {
+                            open: false,
+                            ..item
+                        };
+                        let turn = (crate::layer::AttentionTurn::Dismissed, closed);
+                        let harnesses = agents.harnesses();
+                        event_ids.extend(on_items.run(w, harnesses, &item, turn, &mut queued)?);
+                    }
+                    Ok::<_, Refusal>(DismissAttentionResponse { event_ids })
+                })?;
+                // Committed: handed over here, as `reply` hands its mail over.
+                if let Some(agents) = agents {
+                    agents.hand(queued);
+                }
+                Ok::<_, Refusal>(response)
             })
             .await
             .map_err(|err| Refusal::Internal(err.to_string()))?
