@@ -1,6 +1,8 @@
 //! Mail to a Claude Code agent: how it is woken, folded into a running turn, asked about, offered
 //! again and given up on, and what the agent's activity and status line say meanwhile.
 
+use std::path::Path;
+use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
@@ -28,6 +30,14 @@ const TURN: Duration = Duration::from_secs(60);
 
 /// Past every offer of a message whose turns all fail.
 const GIVING_UP: Duration = Duration::from_secs(90);
+
+/// Past the minute Claude Code once gave a permission request's hook.
+const A_MINUTE_ON: Duration = Duration::from_secs(65);
+
+/// Past the client's check that something still reads it, once a second, with room for a loaded
+/// runner. falsify ends a test at four times its passing time, so a longer wait would end it
+/// before it fails.
+const CLIENT_GONE: Duration = Duration::from_secs(8);
 
 /// How long after a read that found nothing to type the second one comes.
 const AGAIN: Duration = Duration::from_millis(500);
@@ -305,6 +315,95 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
         ),
         "the message in the woken turn, the tool run once allowed and its item closed answered, \
          and a second answer refused"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn runs_a_tool_the_inbox_allows_more_than_a_minute_after_it_asked() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        daemon.mail(&agent, "tool", "[[fake:bash:touch allowed-late]]")?;
+        let item = opens(&daemon, "touch allowed-late")?;
+        thread::sleep(A_MINUTE_ON);
+        let waiting = item_now(&daemon, &item)?.map(|a| (a.state, a.actions));
+        let status = allow_status(&daemon, &item, "late")?;
+        let ran = daemon.in_work("allowed-late");
+        if status == 200 {
+            wait_within("the allowed tool to run", UP, || Ok(ran.exists()))?;
+        }
+        Ok((waiting, status))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            Some((
+                AttentionState::Open,
+                vec![AttentionAction::Allow, AttentionAction::Deny]
+            )),
+            200
+        ),
+        "a request still open to the inbox's answer, and the answer taken"
+    );
+}
+
+/// How many clients of `daemon`'s agents wait on a permission request's answer.
+fn asking_clients(daemon: &Daemon) -> Res<usize> {
+    let socket = daemon.socket();
+    let home = socket.ancestors().nth(2).and_then(Path::file_name);
+    // macOS names the same home under /tmp and /private/tmp.
+    let home = format!("/{}/", home.ok_or("no home")?.display());
+    let ps = Command::new("ps")
+        .args(["-A", "-ww", "-o", "args="])
+        .output()?;
+    if !ps.status.success() {
+        return Err(format!("ps ended with {}", ps.status).into());
+    }
+    let asking = String::from_utf8_lossy(&ps.stdout)
+        .lines()
+        .filter(|line| {
+            let mut args = line.split_whitespace();
+            args.next()
+                .is_some_and(|a| a.contains(&home) && a.ends_with("/bazhen-hook"))
+                && args.next() == Some("PermissionRequest")
+        })
+        .count();
+    Ok(asking)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn closes_the_request_and_leaves_no_client_waiting_once_claude_code_is_killed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        daemon.mail(&agent, "tool", "[[fake:bash:touch never-answered]]")?;
+        let item = opens(&daemon, "touch never-answered")?;
+        let before = asking_clients(&daemon)?;
+        daemon.signal_agent(&agent, Signal::Sigkill)?;
+        let mut now = (false, false);
+        let _ = wait_within(
+            "no client asking and the request closed",
+            CLIENT_GONE,
+            || {
+                now = (
+                    asking_clients(&daemon)? == 0,
+                    item_now(&daemon, &item)?.is_none_or(|a| a.state == AttentionState::Closed),
+                );
+                Ok(now == (true, true))
+            },
+        );
+        Ok((before, now.0, now.1))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (1, true, true),
+        "one client asking, then none, and the request closed"
     );
 }
 

@@ -14,6 +14,7 @@ libc = { workspace = true }
 rustix = { workspace = true }
 
 [dev-dependencies]
+bazhen-harness = { workspace = true }
 bazhen-test-signal = { workspace = true }
 proptest = { workspace = true }
 serde_json = { workspace = true }
