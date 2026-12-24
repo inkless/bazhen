@@ -305,6 +305,14 @@ impl Session for CodexSession {
         })
     }
 
+    fn release<'a>(
+        &'a mut self,
+        session: &'a SessionKey,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(async move { super::launch::unsubscribe(&session.0, channel).await })
+    }
+
     /// A connection ends only when its server exits, and a turn running then ends with it. What
     /// the server held for the connection, its requests and each thread's state, went with it.
     fn disconnected(&mut self) -> Vec<Keyed> {

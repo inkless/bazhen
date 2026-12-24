@@ -1343,7 +1343,7 @@ fn started(spec: Result<LaunchSpec, LaunchError>) -> Value {
             }
             json!({ "spec": out })
         }
-        Err(LaunchError::Unavailable(detail)) => {
+        Err(LaunchError::Unavailable(detail) | LaunchError::Unloading(detail)) => {
             let kind = if detail.contains("resumed") {
                 "ThreadMismatch"
             } else {
@@ -1898,6 +1898,69 @@ fn a_launch_or_resume_with_no_server_connected_asks_nothing_and_is_unavailable()
     assert!(codex.can_resume(&Evidence { transcript: None }));
 }
 
+/// An app-server that refuses every request with `why`.
+struct Refusing(&'static str);
+
+impl ChannelPort for Refusing {
+    fn request<'a>(
+        &'a self,
+        _method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        Box::pin(std::future::ready(Err(ChannelError {
+            kind: ChannelErrorKind::Refused,
+            message: self.0.to_owned(),
+        })))
+    }
+
+    fn request_within<'a>(
+        &'a self,
+        method: &'a str,
+        params: Value,
+        _within: Duration,
+    ) -> BoxFuture<'a, Result<Value, ChannelError>> {
+        self.request(method, params)
+    }
+
+    fn notify<'a>(
+        &'a self,
+        method: &'a str,
+        _params: Value,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        panic!("a resume sends no {method} notification")
+    }
+}
+
+#[test]
+fn a_resume_refused_while_its_thread_closes_says_to_try_again_shortly() {
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: THREAD.to_owned(),
+    };
+    let resumed = |why| {
+        let server = Refusing(why);
+        let request = launch_request(&json!({}));
+        ready(harness().resume(&request, &session, Some(&server)).unwrap())
+    };
+    let other = "thread/resume: no such thread (-32600)";
+    assert_eq!(
+        [
+            resumed(
+                "thread/resume: thread t is closing; retry thread/resume after the thread is \
+                 closed (-32600)"
+            ),
+            resumed(other),
+        ],
+        [
+            Err(LaunchError::Unloading(
+                "Codex is still closing its conversation; try again shortly".to_owned()
+            )),
+            Err(LaunchError::Refused(other.to_owned())),
+        ]
+    );
+}
+
 #[test]
 fn a_server_that_refuses_a_launchs_request_refuses_the_launch() {
     let codex = harness();
@@ -1907,6 +1970,9 @@ fn a_server_that_refuses_a_launchs_request_refuses_the_launch() {
         ready(codex.launch(&request, Some(&server))),
         Err(LaunchError::Refused("no thread/inject_items".to_owned()))
     );
+    let last = server.sent().as_array().unwrap().last().cloned();
+    let let_go = json!({ "method": "thread/unsubscribe", "params": { "threadId": THREAD } });
+    assert_eq!(last, Some(let_go), "the thread it started is let go");
 }
 
 /// `codex`, answering each run as `exits` says in turn, and recording what it was run with.

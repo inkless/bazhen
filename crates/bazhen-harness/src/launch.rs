@@ -120,6 +120,8 @@ pub enum LaunchError {
     Refused(String),
     /// The harness couldn't be reached, or it failed some other way.
     Unavailable(String),
+    /// Its server is unloading the session, and takes it again once it has.
+    Unloading(String),
 }
 
 impl From<ChannelError> for LaunchError {
@@ -134,7 +136,9 @@ impl From<ChannelError> for LaunchError {
 impl fmt::Display for LaunchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Refused(reason) | Self::Unavailable(reason) => f.write_str(reason),
+            Self::Refused(reason) | Self::Unavailable(reason) | Self::Unloading(reason) => {
+                f.write_str(reason)
+            }
         }
     }
 }

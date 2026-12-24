@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -9,7 +10,10 @@ use bazhen_harness::{
     BoxFuture, Gate, HarnessDeps, Harnesses, Key, Keyed, Observed, SessionKey, Settled, ToolKey,
     compiled,
 };
-use bazhen_protocol::agent_events::AgentExited;
+use bazhen_protocol::agent_events::{
+    AgentExited, AgentProcessAdopted, AgentRelaunchRejected, AgentRelaunchRequested,
+    AgentRespawnRejected, RelaunchRejectedReason, RespawnRejectedReason,
+};
 use bazhen_protocol::agents::{
     ActivityValue, ExitStatus, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
     RespawnAgentRequest, UsageLimit,
@@ -534,10 +538,12 @@ impl Fixture {
 
 /// The next request or notification the daemon sends `server`, once any read of Codex's config
 /// before it is answered, with one that has no shell environment policy: the read a launch or
-/// pickup makes before each thread it loads.
+/// pickup makes before each thread it loads. A thread let go of fails the test, as only a test that
+/// has an agent leave one expects it, and hears it with [`told`].
 async fn heard(server: &mut Server) -> Value {
     loop {
         let heard = crate::testing::heard(server).await;
+        assert_ne!(heard["method"], "thread/unsubscribe", "{heard}");
         if heard["method"] != "config/read" {
             return heard;
         }
@@ -2090,17 +2096,24 @@ async fn set_now(f: &Fixture, assignment: &str) {
         .unwrap();
 }
 
-/// Answers each request a follow asks, until dropped: a list of `threads` on one page, and a
-/// resume of the thread it names, idle.
+/// Answers each request a follow asks, until dropped: a list of `threads` on one page, a resume of
+/// the thread it names, idle, and the letting go of the one it left or was refused.
 async fn following_through(server: &mut Server, threads: &[&str]) {
     loop {
-        let asked = heard(server).await;
-        let result = if asked["method"] == "thread/list" {
-            let data: Vec<Value> = threads.iter().map(|id| json!({ "id": id })).collect();
-            json!({ "data": data, "nextCursor": null })
-        } else {
-            let thread = &asked["params"]["threadId"];
-            json!({ "thread": { "id": thread, "status": { "type": "idle" } } })
+        let asked = crate::testing::heard(server).await;
+        let thread = &asked["params"]["threadId"];
+        let result = match asked["method"].as_str() {
+            Some("config/read") => json!({ "config": {}, "origins": {} }),
+            Some("thread/list") => {
+                let data: Vec<Value> = threads.iter().map(|id| json!({ "id": id })).collect();
+                json!({ "data": data, "nextCursor": null })
+            }
+            Some("thread/unsubscribe") => {
+                let may = thread == THREAD || threads.iter().any(|listed| thread == listed);
+                assert!(may, "{asked}");
+                json!({ "status": "unsubscribed" })
+            }
+            _ => json!({ "thread": { "id": thread, "status": { "type": "idle" } } }),
         };
         say(server, json!({ "id": asked["id"], "result": result })).await;
     }
@@ -2311,10 +2324,15 @@ fn follows_a_title_changed_during_a_follow_once_more_reading_the_latest() {
         titled(&f, &terminal, generation, THIRD);
         let loaded = json!({ "thread": { "id": OTHER, "status": { "type": "idle" } } });
         say(&mut server, json!({ "id": resume["id"], "result": loaded })).await;
-        let asked = tokio::time::timeout(Duration::from_secs(1), heard(&mut server)).await;
-        asked.ok().map(|asked| asked["method"].clone())
+        // The thread it moved to first is left at once for the next, in either order.
+        let mut asked = Vec::new();
+        for _ in 0..2 {
+            let next = told(&mut server).await;
+            asked.push(next["method"].to_string());
+        }
+        asked.contains(&r#""thread/list""#.to_owned())
     });
-    assert_eq!(next, Some(json!("thread/list")));
+    assert!(next);
 }
 
 #[test]
@@ -2561,9 +2579,9 @@ fn holds_mail_while_its_title_cant_be_read_saying_so_and_lets_it_go_once_it_read
 }
 
 #[test]
-fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_terminal() {
+fn holds_no_mail_for_a_title_it_cant_read_once_nothing_runs_in_its_terminal() {
     let (f, queues) = quick(100, 600_000);
-    let pushed = runtime().block_on(async {
+    let (held, ended, back) = runtime().block_on(async {
         let (_server, terminal, generation) = up_on_thread(&f).await;
         refusing(&f, 1000);
         titled(&f, &terminal, generation, OTHER);
@@ -2574,10 +2592,22 @@ fn lets_the_mail_held_for_a_title_it_cant_read_go_once_nothing_runs_in_its_termi
         mailed(&f, &f.agent).await;
         set_now(&f, "state = 'exited'").await;
         f.shared.hooks.follows.left(&f.agent);
+        let follows = &f.shared.hooks.follows;
+        within_wait(Duration::from_secs(2), || !follows.held(&f.agent)).await;
+        let held = follows.held(&f.agent);
+        crate::mail::push_queued(&f.shared, &f.agent);
+        let pushers = &f.shared.hooks.pushers;
+        assert!(within_wait(Duration::from_secs(5), || pushers.idle()).await);
+        let ended = queues.threads();
+        set_now(&f, "state = 'running'").await;
+        crate::mail::push_queued(&f.shared, &f.agent);
         within_wait(Duration::from_secs(2), || !queues.threads().is_empty()).await;
-        queues.threads()
+        (held, ended, queues.threads())
     });
-    assert_eq!(pushed, vec![THREAD.to_owned()]);
+    assert_eq!(
+        (held, ended, back),
+        (false, vec![], vec![THREAD.to_owned()])
+    );
 }
 
 #[test]
@@ -3174,4 +3204,593 @@ fn start_phases(f: &Fixture) -> [Value; 2] {
             .cloned()
             .unwrap_or_default()
     })
+}
+
+/// How soon a session not let go yet is tried again in these tests.
+const LET_GO_AGAIN: Duration = Duration::from_millis(200);
+
+/// Long enough for a session wrongly let go to be, short of the test's own bound.
+const KEPT: Duration = Duration::from_millis(600);
+
+/// The agent on its thread over the channel, its thread picked up, with the clock that hears
+/// agents end running: a session not let go yet is tried again soon.
+fn releasing() -> Fixture {
+    let mut hooks = Hooks::default();
+    hooks.releases = Arc::new(super::release::Releases::timed(LET_GO_AGAIN));
+    fixture_with(hooks)
+}
+
+/// The server's side of [`releasing`]'s channel, once the fixture's threads are picked up.
+async fn releasing_up(f: &Fixture) -> Server {
+    let (mut server, _) = f.picked_up().await;
+    rest_picked_up(f, &mut server).await;
+    events_followed(f);
+    applied_so_far(f, &mut server).await;
+    server
+}
+
+/// Has the daemon hear what is recorded of its agents.
+fn events_followed(f: &Fixture) {
+    let source = crate::readiness::StoreSource::new(f.shared.store.clone());
+    f.tracker.spawn(crate::readiness::follow(
+        f.shared.clone(),
+        source,
+        NEVER,
+        f.stop.clone(),
+    ));
+}
+
+/// `agent`'s process exited, as the store records it.
+async fn exits(f: &Fixture, agent: &AgentId) {
+    let exited = AgentExited {
+        exit: ExitStatus::Unknown,
+    };
+    records(f, agent, AgentChange::Exited(exited)).await;
+}
+
+/// `change` recorded of `agent`.
+async fn records(f: &Fixture, agent: &AgentId, change: AgentChange) {
+    let event = NewEvent::Agent {
+        agent: agent.clone(),
+        actor: "system".to_owned(),
+        change,
+    };
+    f.shared
+        .store
+        .run(move |store| store.write(|w| w.append(&event)))
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+/// The next message the daemon sends the server, an unsubscribe too; null when none comes, for the
+/// test's own assertion to fail on.
+async fn told(server: &mut Server) -> Value {
+    tokio::time::timeout(SETTLES, crate::testing::heard(server))
+        .await
+        .unwrap_or_default()
+}
+
+/// Whether the daemon lets go of nothing, and asks nothing else, for as long as [`KEPT`].
+async fn quiet(server: &mut Server) -> bool {
+    tokio::time::timeout(KEPT, crate::testing::heard(server))
+        .await
+        .is_err()
+}
+
+/// Answers `asked`, an unsubscribe, as the server does.
+async fn unsubscribed(server: &mut Server, asked: &Value) {
+    let answer = json!({ "id": asked["id"], "result": { "status": "unsubscribed" } });
+    say(server, answer).await;
+}
+
+/// The method and thread of what the daemon asks next.
+fn asked_of(asked: &Value) -> (Value, Value) {
+    (asked["method"].clone(), asked["params"]["threadId"].clone())
+}
+
+fn let_go_of(thread: &str) -> (Value, Value) {
+    (json!("thread/unsubscribe"), json!(thread))
+}
+
+#[test]
+fn lets_go_of_a_thread_once_its_agent_exits() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        told(&mut server).await
+    });
+    assert_eq!(asked_of(&asked), let_go_of(STUB_SESSION));
+}
+
+#[test]
+fn keeps_a_thread_another_agent_runs_on_and_lets_it_go_once_that_one_ends_too() {
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    let (kept, asked) = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let kept = quiet(&mut server).await;
+        exits(&f, &bob).await;
+        (kept, told(&mut server).await)
+    });
+    assert_eq!((kept, asked_of(&asked)), (true, let_go_of(STUB_SESSION)));
+}
+
+#[test]
+fn keeps_the_thread_an_agent_moved_off_until_the_mail_its_server_holds_there_is_taken() {
+    let f = releasing();
+    // Being handed to the server as the agent moves, which takes it only then.
+    let message = f.queued(&f.agent, false);
+    let (kept, delivered, asked) = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        let handed = quiet(&mut server).await;
+        let accepting = message.clone();
+        let accepted = f.shared.store.run(move |store| {
+            store.write(|w| {
+                let accepted = MailAccepted { offline: false };
+                w.mail_step(&accepting, MailChange::Accepted(accepted))
+            })
+        });
+        accepted.await.unwrap().unwrap();
+        let kept = handed && quiet(&mut server).await;
+        let text = format!("{}\nhello", bazhen_core::mail::mail_label(message.as_str()));
+        let item = json!({ "type": "userMessage", "content": [{ "type": "text", "text": text }] });
+        let took = json!({ "threadId": THREAD, "item": item });
+        say(&mut server, notification("item/started", &took)).await;
+        let asked = told(&mut server).await;
+        (kept, f.state_of(&message), asked)
+    });
+    assert_eq!(
+        (kept, delivered, asked_of(&asked)),
+        (true, MailboxState::Delivered, let_go_of(THREAD))
+    );
+}
+
+#[test]
+fn lets_go_of_an_ended_agents_thread_though_its_server_holds_mail_there() {
+    let f = releasing();
+    f.queued(&f.agent, true);
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        told(&mut server).await
+    });
+    assert_eq!(asked_of(&asked), let_go_of(STUB_SESSION));
+}
+
+#[test]
+fn tries_again_to_let_go_of_a_thread_its_server_refused_to() {
+    let f = releasing();
+    let again = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let first = told(&mut server).await;
+        let error = json!({ "code": -32600, "message": "not now" });
+        say(&mut server, json!({ "id": first["id"], "error": error })).await;
+        let again = told(&mut server).await;
+        unsubscribed(&mut server, &again).await;
+        (asked_of(&again), quiet(&mut server).await)
+    });
+    assert_eq!(again, (let_go_of(STUB_SESSION), true));
+}
+
+/// The next request but a read of Codex's config, which is answered; null when none comes.
+async fn asked_next(server: &mut Server) -> Value {
+    loop {
+        let asked = told(server).await;
+        if asked["method"] != "config/read" {
+            return asked;
+        }
+        let policy = json!({ "config": {}, "origins": {} });
+        say(server, json!({ "id": asked["id"], "result": policy })).await;
+    }
+}
+
+/// Answers `asked`, a resume, with its thread idle.
+async fn loaded(server: &mut Server, asked: &Value) {
+    let thread = json!({ "id": asked["params"]["threadId"], "status": { "type": "idle" } });
+    say(
+        server,
+        json!({ "id": asked["id"], "result": { "thread": thread } }),
+    )
+    .await;
+}
+
+/// Where the agent's process runs, as its start recorded it, once started again there.
+async fn runs_at(f: &Fixture) -> AgentProcessAdopted {
+    let agent = f.agent.clone();
+    let running = f.shared.store.run(move |store| {
+        store.write(|w| {
+            Ok::<_, AppendError>(w.connection().query_row(
+                "SELECT payload FROM events WHERE type = 'agent.running' AND entity_id = ?",
+                [agent.as_str()],
+                |row| row.get::<_, String>(0),
+            )?)
+        })
+    });
+    let running: Value = serde_json::from_str(&running.await.unwrap().unwrap()).unwrap();
+    let mut at = running["runtimeRef"].clone();
+    at["locator"]["generation"] = json!("1");
+    serde_json::from_value(json!({ "runtimeRef": at })).unwrap()
+}
+
+#[test]
+fn picks_a_thread_up_again_once_its_exited_agents_process_is_found_running() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let off = told(&mut server).await;
+        unsubscribed(&mut server, &off).await;
+        // Until the daemon has seen that nobody is on it, which would find the agent back itself.
+        let let_go = quiet(&mut server).await;
+        let adopted = AgentChange::ProcessAdopted(runs_at(&f).await);
+        records(&f, &f.agent, adopted).await;
+        let back = asked_next(&mut server).await;
+        loaded(&mut server, &back).await;
+        (let_go, asked_of(&back), quiet(&mut server).await)
+    });
+    let back = (json!("thread/resume"), json!(STUB_SESSION));
+    assert_eq!(asked, (true, back, true));
+}
+
+/// Which session it is on unreadable just as its process is found.
+#[test]
+fn picks_an_adopted_agents_thread_up_again_once_the_store_says_which_it_is() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let off = told(&mut server).await;
+        unsubscribed(&mut server, &off).await;
+        let let_go = quiet(&mut server).await;
+        let event = NewEvent::Agent {
+            agent: f.agent.clone(),
+            actor: "system".to_owned(),
+            change: AgentChange::ProcessAdopted(runs_at(&f).await),
+        };
+        let adopted = f.shared.store.run(move |store| {
+            store.write(|w| {
+                w.append(&event)?;
+                let away = "ALTER TABLE agent_sessions RENAME TO away";
+                w.connection().execute_batch(away)?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        adopted.await.unwrap().unwrap();
+        let waited = quiet(&mut server).await;
+        let back = f.shared.store.run(|store| {
+            store.write(|w| {
+                let back = "ALTER TABLE away RENAME TO agent_sessions";
+                w.connection().execute_batch(back)?;
+                Ok::<_, AppendError>(())
+            })
+        });
+        back.await.unwrap().unwrap();
+        (let_go, waited, asked_of(&asked_next(&mut server).await))
+    });
+    let back = (json!("thread/resume"), json!(STUB_SESSION));
+    assert_eq!(asked, (true, true, back));
+}
+
+#[test]
+fn lets_go_of_the_thread_of_an_agent_that_ended_as_a_new_connection_picked_it_up() {
+    let f = releasing();
+    let (waited, asked) = runtime().block_on(async {
+        let listener = f.started();
+        events_followed(&f);
+        let mut server = f.handshaken(&listener).await;
+        let pickup = asked_next(&mut server).await;
+        exits(&f, &f.agent).await;
+        let waited = quiet(&mut server).await;
+        loaded(&mut server, &pickup).await;
+        (waited, told(&mut server).await)
+    });
+    assert_eq!((waited, asked_of(&asked)), (true, let_go_of(STUB_SESSION)));
+}
+
+/// What a daemon started again does for an exited agent's thread: a connection is told only of the
+/// threads it asks for.
+#[test]
+fn a_new_connection_picks_up_no_ended_agents_thread() {
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(
+        &bob,
+        "external_ref = json_set(external_ref, '$.id', 't-bob')",
+    );
+    f.set("state = 'exited'");
+    let asked = runtime().block_on(async {
+        let listener = f.started();
+        events_followed(&f);
+        let mut server = f.handshaken(&listener).await;
+        let pickup = asked_next(&mut server).await;
+        loaded(&mut server, &pickup).await;
+        (asked_of(&pickup), quiet(&mut server).await)
+    });
+    assert_eq!(asked, ((json!("thread/resume"), json!("t-bob")), true));
+}
+
+#[test]
+fn lets_go_of_the_thread_of_an_agent_lost_closing_or_not_started_again() {
+    const CASES: [&str; 4] = ["lost", "closing", "respawn", "relaunch"];
+    let respawn = || {
+        let rejected = AgentRespawnRejected {
+            reason: RespawnRejectedReason::Unavailable,
+            detail: None,
+        };
+        vec![
+            AgentChange::RespawnRequested,
+            AgentChange::RespawnRejected(rejected),
+        ]
+    };
+    let relaunch = || {
+        let requested = AgentRelaunchRequested {
+            terminal_id: TerminalId::mint(1, [7; 16]),
+            generation: 2,
+            fresh: false,
+            runtime: None,
+        };
+        let rejected = AgentRelaunchRejected {
+            reason: RelaunchRejectedReason::Unavailable,
+            detail: None,
+        };
+        vec![
+            AgentChange::RelaunchRequested(requested),
+            AgentChange::RelaunchRejected(rejected),
+        ]
+    };
+    let exited = AgentExited {
+        exit: ExitStatus::Unknown,
+    };
+    let asked = CASES.map(|case| {
+        let f = releasing();
+        // Its end, let go of, then a start again that was rejected.
+        let (ends, again) = match case {
+            "lost" => (AgentChange::Lost, vec![]),
+            "closing" => (AgentChange::Closing, vec![]),
+            "respawn" => (AgentChange::Exited(exited.clone()), respawn()),
+            _ => (AgentChange::Lost, relaunch()),
+        };
+        let asked = runtime().block_on(async {
+            let mut server = releasing_up(&f).await;
+            records(&f, &f.agent, ends).await;
+            let ended = told(&mut server).await;
+            if again.is_empty() {
+                return ended;
+            }
+            unsubscribed(&mut server, &ended).await;
+            for change in again {
+                records(&f, &f.agent, change).await;
+            }
+            // Picked up again first where the start was seen before the first letting go was done.
+            loop {
+                let asked = asked_next(&mut server).await;
+                if asked["method"] != "thread/resume" {
+                    return asked;
+                }
+                loaded(&mut server, &asked).await;
+            }
+        });
+        (case, asked_of(&asked))
+    });
+    assert_eq!(asked, CASES.map(|case| (case, let_go_of(STUB_SESSION))));
+}
+
+#[test]
+fn lets_go_of_the_thread_a_move_was_refused_onto() {
+    let f = releasing();
+    let bob = f.launched("k-2", "bob");
+    f.set_on(
+        &bob,
+        &format!("external_ref = json_set(external_ref, '$.id', '{OTHER}'), state = 'exited'"),
+    );
+    let asked = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        let asked = told(&mut server).await;
+        unsubscribed(&mut server, &asked).await;
+        (asked_of(&asked), quiet(&mut server).await)
+    });
+    assert_eq!(asked, (let_go_of(OTHER), true));
+}
+
+/// Answers what the daemon asks until it asks no more: of each thread it asked for or let go,
+/// whether it is told of it now.
+async fn told_of(server: &mut Server) -> BTreeMap<String, bool> {
+    let mut told_of = BTreeMap::new();
+    loop {
+        let asked = asked_next(server).await;
+        let thread = asked["params"]["threadId"].as_str().map(str::to_owned);
+        let Some(thread) = thread else {
+            return told_of;
+        };
+        let resumes = asked["method"] == "thread/resume";
+        if resumes {
+            loaded(server, &asked).await;
+        } else {
+            unsubscribed(server, &asked).await;
+        }
+        told_of.insert(thread, resumes);
+    }
+}
+
+/// The agent lost and relaunched fresh on the thread `t-new`, while its old thread's letting go
+/// is still unanswered: whether the relaunch went, and what the daemon is told of after.
+fn relaunched_fresh(f: &Fixture) -> (bool, BTreeMap<String, bool>) {
+    runtime().block_on(async {
+        let mut server = releasing_up(f).await;
+        let generation = {
+            let reader = f.shared.store.reader().unwrap();
+            let found = reader.reads().agent_terminal(f.agent.as_str()).unwrap();
+            found.unwrap().generation.unwrap()
+        };
+        records(f, &f.agent, AgentChange::Lost).await;
+        let off = told(&mut server).await;
+        assert_eq!(asked_of(&off), let_go_of(STUB_SESSION));
+        let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
+        let relaunch = RelaunchAgentRequest {
+            idempotency_key: "k-3".to_owned(),
+            generation,
+            theme: None,
+            fresh: Some(true),
+        };
+        let agent = f.agent.clone();
+        let relaunched = f.tracker.spawn(async move {
+            let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
+            agents.relaunch(agent.as_str(), &relaunch, replaced).await
+        });
+        let start = asked_next(&mut server).await;
+        // Let go while the agent starts, still bound to it.
+        unsubscribed(&mut server, &off).await;
+        let back = asked_next(&mut server).await;
+        assert_eq!(
+            asked_of(&back),
+            (json!("thread/resume"), json!(STUB_SESSION))
+        );
+        loaded(&mut server, &back).await;
+        let started = json!({ "thread": { "id": "t-new" } });
+        say(&mut server, json!({ "id": start["id"], "result": started })).await;
+        let injected = asked_next(&mut server).await;
+        say(&mut server, json!({ "id": injected["id"], "result": {} })).await;
+        let went = within(LIMIT, relaunched).await.unwrap().is_ok();
+        (went, told_of(&mut server).await)
+    })
+}
+
+#[test]
+fn lets_go_of_the_old_thread_of_an_agent_relaunched_fresh_though_it_was_picked_up_meanwhile() {
+    let f = releasing();
+    let told_of = relaunched_fresh(&f);
+    let off = BTreeMap::from([(STUB_SESSION.to_owned(), false)]);
+    assert_eq!(told_of, (true, off));
+}
+
+#[test]
+fn lets_go_of_both_threads_of_a_fresh_relaunch_its_runtime_refused() {
+    let f = releasing();
+    f.fake
+        .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    let told_of = relaunched_fresh(&f);
+    let off = [STUB_SESSION, "t-new"].map(|thread| (thread.to_owned(), false));
+    assert_eq!(told_of, (false, BTreeMap::from(off)));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_again_for_the_thread_of_a_respawn_its_server_was_still_unloading() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let f = releasing();
+    let (again, respawned) = runtime().block_on(async {
+        let listener = f.started();
+        let mut server = f.handshaken(&listener).await;
+        let pickup = asked_next(&mut server).await;
+        loaded(&mut server, &pickup).await;
+        let launched = f.launching("k-2");
+        started_thread(&mut server, "t-new").await;
+        let agent = within(LIMIT, launched).await.unwrap().unwrap().agent_id;
+        let generation = f.exited(&agent).await;
+        let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
+        let respawn = RespawnAgentRequest {
+            idempotency_key: "k-3".to_owned(),
+            generation,
+            theme: None,
+        };
+        let respawned = f.tracker.spawn(async move {
+            let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(async {}) };
+            agents.respawn(agent.as_str(), &respawn, replaced).await
+        });
+        let first = asked_next(&mut server).await;
+        let why = "thread t-new is closing; retry thread/resume after the thread is closed";
+        let closing = json!({ "code": -32600, "message": why });
+        say(&mut server, json!({ "id": first["id"], "error": closing })).await;
+        let again = asked_next(&mut server).await;
+        loaded(&mut server, &again).await;
+        let respawned = within(LIMIT, respawned).await.unwrap();
+        (asked_of(&again), respawned.is_ok())
+    });
+    assert_eq!(
+        (again, respawned),
+        ((json!("thread/resume"), json!("t-new")), true)
+    );
+}
+
+/// The store unreadable just as a thread was let go: an agent back on it by then isn't left with
+/// a daemon told of nothing it does.
+#[test]
+fn picks_a_thread_up_again_soon_when_who_is_on_it_couldnt_be_read_as_it_was_let_go() {
+    let f = releasing();
+    let renamed = |from: &'static str, to: &'static str| {
+        f.shared.store.run(move |store| {
+            store.write(|w| {
+                let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+                w.connection().execute_batch(&sql)?;
+                Ok::<_, AppendError>(())
+            })
+        })
+    };
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let off = told(&mut server).await;
+        set_now(&f, "state = 'starting'").await;
+        renamed("agent_sessions", "away").await.unwrap().unwrap();
+        unsubscribed(&mut server, &off).await;
+        let waited = quiet(&mut server).await;
+        renamed("away", "agent_sessions").await.unwrap().unwrap();
+        (waited, asked_of(&asked_next(&mut server).await))
+    });
+    let back = (json!("thread/resume"), json!(STUB_SESSION));
+    assert_eq!(asked, (true, back));
+}
+
+#[test]
+fn picks_a_thread_up_again_when_its_agent_starts_again_as_it_is_let_go() {
+    let f = releasing();
+    let resumed = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        exits(&f, &f.agent).await;
+        let asked = told(&mut server).await;
+        set_now(&f, "state = 'starting'").await;
+        unsubscribed(&mut server, &asked).await;
+        asked_of(&asked_next(&mut server).await)
+    });
+    assert_eq!(resumed, (json!("thread/resume"), json!(STUB_SESSION)));
+}
+
+#[test]
+fn lets_go_of_the_thread_an_agent_moved_off_and_of_no_other() {
+    let f = releasing();
+    let asked = runtime().block_on(async {
+        let (mut server, terminal, generation) = up_on_thread(&f).await;
+        titled(&f, &terminal, generation, OTHER);
+        listed(&mut server, &[OTHER]).await;
+        resumed_as(&mut server, OTHER, "idle").await;
+        let asked = told(&mut server).await;
+        unsubscribed(&mut server, &asked).await;
+        (asked_of(&asked), quiet(&mut server).await)
+    });
+    assert_eq!(asked, (let_go_of(THREAD), true));
+}
+
+#[test]
+fn lets_go_of_the_thread_started_for_a_launch_its_runtime_refused() {
+    let f = releasing();
+    f.fake
+        .set(|state| state.creates_refused = Some(crate::terminals::fake::refused()));
+    let asked = runtime().block_on(async {
+        let mut server = releasing_up(&f).await;
+        let launched = f.launching("k-2");
+        started_thread(&mut server, "t-new").await;
+        let failed = within(LIMIT, launched).await.unwrap().is_err();
+        (failed, asked_of(&told(&mut server).await))
+    });
+    assert_eq!(asked, (true, let_go_of("t-new")));
 }

@@ -55,6 +55,15 @@ const LEFT: [&str; 4] = [
     "agent.respawn_rejected",
 ];
 
+/// The events after which the agent is off the session it is bound to, unless it starts again.
+const OFF: [&str; 5] = [
+    "agent.exited",
+    "agent.lost",
+    "agent.closing",
+    "agent.respawn_rejected",
+    "agent.relaunch_rejected",
+];
+
 /// A sign of life the agent's own TUI gave, kept for its start.
 #[derive(Debug, Clone)]
 pub(crate) struct Sign {
@@ -339,6 +348,10 @@ impl<S: Source> Follower<S> {
         };
         let kind = event.kind.as_str();
         if STARTS.contains(&kind) {
+            // Started from outside the daemon, so nothing asked its server for its session.
+            if kind == "agent.process_adopted" {
+                self.shared.hooks.releases.back(&agent);
+            }
             self.arm(agent, event.id, &event.ts).await;
             return;
         }
@@ -365,6 +378,9 @@ impl<S: Source> Follower<S> {
         if UNKEPT.contains(&kind) {
             hooks.signs.forget_before(&agent, event.id);
             hooks.reports.forget_before(&agent, event.id);
+        }
+        if OFF.contains(&kind) {
+            hooks.releases.ended(&agent);
         }
         if kind == "agent.closed" {
             hooks.signs.forget(&agent);

@@ -208,8 +208,8 @@ impl Follows {
     }
 
     /// No TUI of `agent`'s runs in its terminal any longer, as its respawn was refused or it exited,
-    /// was lost or is closing: a follow that finds it so drops what it waited on and lets its mail
-    /// go, and the agent is followed no more.
+    /// was lost or is closing: a follow that finds it so drops what it waited on and holds its
+    /// mail no more, and the agent is followed no more. Its mail stays queued while it is ended.
     pub(crate) fn left(&self, agent: &AgentId) {
         let mut state = self.state();
         if state.booting.remove(agent) {
@@ -877,6 +877,8 @@ async fn moved(
                 Rebound::Bound => {
                     pickup.ended(Some(facts));
                     shared.hooks.titles.rebound(&watched.terminal);
+                    let releases = &shared.hooks.releases;
+                    releases.moved(watched.harness, from.id, agent.clone());
                     return Ok(Tried::Settled(None));
                 }
                 Rebound::Refused => {
@@ -891,6 +893,8 @@ async fn moved(
             };
             pickup.ended(None);
             session.settled(agent);
+            // Picked up for a move that isn't made.
+            shared.hooks.releases.unused(watched.harness, to.id);
             Ok(Tried::Settled(Some(refused)))
         }
         Followed::Pending => Ok(Tried::Pending(Waits::Session)),

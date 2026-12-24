@@ -298,6 +298,11 @@ impl Locked<'_> {
         self.on.as_ref().is_some_and(|up| up.same(on))
     }
 
+    /// The connection up when it was taken, if one was.
+    pub fn on(&self) -> Option<Rpc> {
+        self.on.clone()
+    }
+
     /// The session, and the connection it was up on, if one was.
     pub fn parts(&mut self) -> (&mut dyn Session, Option<&dyn ChannelPort>) {
         (
@@ -907,6 +912,14 @@ mod tests {
             _channel: &'a dyn ChannelPort,
         ) -> BoxFuture<'a, Reloaded> {
             Box::pin(async { Reloaded::NotYet })
+        }
+
+        fn release<'a>(
+            &'a mut self,
+            _session: &'a SessionKey,
+            _channel: &'a dyn ChannelPort,
+        ) -> BoxFuture<'a, Result<(), ChannelError>> {
+            Box::pin(async { Ok(()) })
         }
 
         fn disconnected(&mut self) -> Vec<Keyed> {

@@ -944,7 +944,7 @@ async fn listen(
 /// with `commands` where agents are served, does it hear each harness's server, so nothing it
 /// asks again is closed as abandoned, nor a message it says was taken queued again. Last, it
 /// pushes the mail the daemon before it left queued, that in flight it queued again among it, to
-/// each agent whose harness takes mail by push; an agent still starting keeps its mail queued.
+/// each agent whose harness takes mail by push; one starting, ended or closing keeps it queued.
 async fn let_go(
     shared: &Shared,
     tracker: &TaskTracker,

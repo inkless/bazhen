@@ -8,8 +8,9 @@ use std::time::Duration;
 use bazhen_harness::{
     BoxFuture, ChannelPort, HarnessDeps, Output, PushPort, RunError, RunPort, compiled,
 };
-use bazhen_protocol::agent_events::AgentExited;
+use bazhen_protocol::agent_events::{AgentExited, AgentProcessAdopted};
 use bazhen_protocol::agents::{ExitStatus, LaunchAgentRequest};
+use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_store::{AgentChange, AppendError, NewEvent};
 
 use super::*;
@@ -20,7 +21,7 @@ use crate::hooks::Hooks;
 use crate::mail::PushTo;
 use crate::readiness::{StoreSource, follow};
 use crate::routes::Stop;
-use crate::terminals::fake::Fake;
+use crate::terminals::fake::{Fake, recorded_at};
 use crate::testing::stub_harness::{StubHarness, pull};
 use crate::testing::{TempDir, runtime, within};
 use crate::tokens::AgentTokens;
@@ -239,6 +240,19 @@ impl Fixture {
         tracker.spawn(super::follow(self.shared.clone(), self.stop.clone()));
     }
 
+    fn record(&self, change: AgentChange) {
+        let event = NewEvent::Agent {
+            agent: self.agent.clone(),
+            actor: "system".to_owned(),
+            change,
+        };
+        let recorded = self
+            .shared
+            .store
+            .run(move |store| store.write(|w| w.append(&event)));
+        runtime().block_on(recorded).unwrap().unwrap();
+    }
+
     fn queue_mail(&self, body: &str) {
         let (agent, body) = (self.agent.clone(), body.to_owned());
         runtime()
@@ -338,6 +352,46 @@ fn records_no_codex_agent_up_on_a_title_another_process_in_its_terminal_set() {
         .block_on(read_one(&f.shared, &agents, &f.terminal, &watch))
         .unwrap();
     assert_eq!((f.reads(), f.state()), (1, "starting".to_owned()));
+}
+
+#[test]
+fn pushes_the_mail_held_for_an_exited_agent_once_its_process_is_found_and_says_it_is_up() {
+    let f = fixture();
+    let ran = || f.ran.0.lock().unwrap().len();
+    let runtime_on = {
+        let reader = f.shared.store.reader().unwrap();
+        let now = reader.reads().agent_terminal(f.agent.as_str()).unwrap();
+        now.unwrap().runtime.unwrap()
+    };
+    // Found as a respawn the daemon died in left it.
+    let again = recorded_at(f.terminal.as_str(), 1);
+    let runs_at = RuntimeRefPayload {
+        runtime: runtime_on,
+        locator: serde_json::from_str(&again.locator).unwrap(),
+    };
+    f.record(AgentChange::Exited(AgentExited {
+        exit: ExitStatus::Unknown,
+    }));
+    f.queue_mail("hello");
+    let held = runtime().block_on(async {
+        crate::mail::push_queued(&f.shared, &f.agent);
+        until("its pusher never ended", || f.shared.hooks.pushers.idle()).await;
+        ran()
+    });
+    f.record(AgentChange::ProcessAdopted(AgentProcessAdopted {
+        runtime_ref: runs_at,
+    }));
+    let found = f.state();
+    f.fake.start_unseen(f.terminal.as_str(), &f.agent, 1);
+    f.fake.title_unseen(f.terminal.as_str(), THREAD);
+    runtime().block_on(async {
+        f.follow();
+        until("its mail was never pushed", || ran() > 0).await;
+    });
+    assert_eq!(
+        (held, found, f.state(), ran()),
+        (0, "starting".to_owned(), "running".to_owned(), 1)
+    );
 }
 
 #[test]

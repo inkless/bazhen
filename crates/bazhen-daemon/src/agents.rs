@@ -469,6 +469,7 @@ struct Recording {
 
 /// What a recorded launch goes on to start with.
 struct Launching<'a> {
+    id: HarnessId,
     harness: &'a dyn Harness,
     /// The channel to its server, for a harness that has one.
     channel: Option<&'a Channel>,
@@ -951,6 +952,7 @@ impl Agents {
             }
         };
         let launching = Launching {
+            id: req.harness,
             harness,
             channel,
             agent,
@@ -1008,10 +1010,12 @@ impl Agents {
                 "the folder's past sessions can't be listed: {}",
                 failure_detail(&why)
             )),
-            LaunchError::Unavailable(why) => AgentError::Unavailable(format!(
-                "the folder's past sessions can't be listed: {}",
-                failure_detail(&why)
-            )),
+            LaunchError::Unavailable(why) | LaunchError::Unloading(why) => {
+                AgentError::Unavailable(format!(
+                    "the folder's past sessions can't be listed: {}",
+                    failure_detail(&why)
+                ))
+            }
         })
     }
 
@@ -1323,6 +1327,7 @@ impl Agents {
     /// the runtime refusing it would. The error is the failure's own text.
     async fn start(&self, launching: Launching<'_>) -> Result<Started, StartFailed> {
         let Launching {
+            id,
             harness,
             channel,
             agent,
@@ -1382,6 +1387,7 @@ impl Agents {
             Ok(tag) => tag,
             Err(err) => {
                 token.abandoned().await;
+                self.unused(id, external_ref);
                 return Err(StartFailed::Refused(err.to_string()));
             }
         };
@@ -1416,6 +1422,7 @@ impl Agents {
                     return Err(StartFailed::Unknown(err.to_string()));
                 }
                 token.abandoned().await;
+                self.unused(id, external_ref);
                 Err(StartFailed::Refused(err.to_string()))
             }
         }
@@ -1425,6 +1432,13 @@ impl Agents {
     /// and whether mail reaches an agent is read there.
     pub(crate) fn hooks(&self) -> &Arc<crate::hooks::Hooks> {
         &self.deps.hooks
+    }
+
+    /// Lets go of `session`, which `harness`'s server gave a start that failed.
+    fn unused(&self, harness: HarnessId, session: Option<ExternalRef>) {
+        if let Some(session) = session {
+            self.deps.hooks.releases.unused(harness, session.id);
+        }
     }
 
     /// Notes that the create of `terminal` returned refused, now.

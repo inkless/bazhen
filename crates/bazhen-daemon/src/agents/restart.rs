@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use bazhen_harness::{BoxFuture, ChannelPort, LaunchError, LaunchRequest, LaunchSpec};
 use bazhen_protocol::agent_events::{
@@ -54,7 +55,11 @@ enum Failed {
 impl Failed {
     fn detail(&self) -> String {
         failure_detail(&match self {
-            Self::Harness(LaunchError::Refused(why) | LaunchError::Unavailable(why))
+            Self::Harness(
+                LaunchError::Refused(why)
+                | LaunchError::Unavailable(why)
+                | LaunchError::Unloading(why),
+            )
             | Self::Token(why) => why.clone(),
             Self::Terminal(err) => err.to_string(),
             Self::Exists(terminal) => format!("terminal {terminal} isn't proved gone"),
@@ -75,7 +80,7 @@ impl Failed {
             Self::Terminal(
                 TerminalError::Stale(_) | TerminalError::Gone(_) | TerminalError::ProcessState(_),
             ) => RespawnRejectedReason::TerminalChanged,
-            Self::Harness(LaunchError::Unavailable(_))
+            Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
             | Self::Terminal(_)
             | Self::Token(_)
             | Self::Exists(_)
@@ -93,7 +98,7 @@ impl Failed {
         let reason = match self {
             Self::Harness(LaunchError::Refused(_)) => RelaunchRejectedReason::HarnessRefused,
             Self::Exists(_) | Self::Starting(_) => RelaunchRejectedReason::TerminalExists,
-            Self::Harness(LaunchError::Unavailable(_))
+            Self::Harness(LaunchError::Unavailable(_) | LaunchError::Unloading(_))
             | Self::Terminal(_)
             | Self::Token(_)
             | Self::Unlocated => RelaunchRejectedReason::Unavailable,
@@ -119,7 +124,8 @@ impl Failed {
                 "agent {id} already has a terminal: {terminal} may still be starting; try again \
                  shortly"
             )),
-            Self::Harness(LaunchError::Unavailable(why)) | Self::Token(why) => {
+            Self::Harness(LaunchError::Unavailable(why) | LaunchError::Unloading(why))
+            | Self::Token(why) => {
                 AgentError::Unavailable(format!("agent {id} could not be started again: {why}"))
             }
             Self::Unlocated => AgentError::Unavailable(format!(
@@ -139,6 +145,30 @@ struct Resumed {
 
 /// What a relaunch refused for want of a session to resume says it can do instead.
 const FRESH_INSTEAD: &str = "; relaunch it fresh to start it on a new session";
+
+/// How long a session its server is unloading is asked for again, every [`UNLOADED_RETRY`]. Codex
+/// 0.177.4 took 2 s with one MCP server on the thread, and sets itself no limit.
+const UNLOADED_WITHIN: Duration = Duration::from_secs(15);
+const UNLOADED_RETRY: Duration = Duration::from_millis(500);
+
+/// What `start` answers once its server isn't unloading the session, or still is after
+/// [`UNLOADED_WITHIN`].
+async fn once_unloaded<F>(
+    mut start: impl FnMut() -> Result<F, Failed>,
+) -> Result<LaunchSpec, Failed>
+where
+    F: Future<Output = Result<LaunchSpec, LaunchError>>,
+{
+    let since = tokio::time::Instant::now();
+    loop {
+        let started = start()?.await;
+        if !matches!(started, Err(LaunchError::Unloading(_))) || since.elapsed() >= UNLOADED_WITHIN
+        {
+            return started.map_err(Failed::Harness);
+        }
+        tokio::time::sleep(UNLOADED_RETRY).await;
+    }
+}
 
 /// What a start again is started with, beside the agent.
 struct Again<'a> {
@@ -396,8 +426,18 @@ impl Agents {
                 let finished = self.finish(&agent, key, &request, move |w| {
                     Ok(vec![requested, done.recorded(w)?])
                 });
-                self.keep_connected(channel, finished.await)
+                let finished = finished.await;
+                self.left(&launch, fresh);
+                self.keep_connected(channel, finished)
             }
+        }
+    }
+
+    /// Lets go of the session an agent relaunched `fresh` was on. It was bound to it while it
+    /// started, so the session may have been picked up again for it.
+    fn left(&self, launch: &AgentLaunch, fresh: bool) {
+        if fresh {
+            self.unused(launch.harness, launch.external_ref.clone());
         }
     }
 
@@ -538,12 +578,14 @@ impl Agents {
         again: Again<'_>,
     ) -> Result<Resumed, Failed> {
         self.refuse_unless_gone(agent, lost, &terminal).await?;
+        let harness = again.launch.harness;
         let (cwd, generation) = (again.launch.cwd.clone(), again.generation);
         let command = self.command_for(agent, again).await?;
         let harness_session = match command.session.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {
                 command.token.abandoned().await;
+                self.unused(harness, command.session);
                 return Err(Failed::Harness(LaunchError::Unavailable(err.to_string())));
             }
         };
@@ -575,6 +617,7 @@ impl Agents {
                 // A holder that may run started with the token's file, which it may still read.
                 if !matches!(err, TerminalError::Unknown(_)) {
                     command.token.abandoned().await;
+                    self.unused(harness, command.session);
                 }
                 Err(Failed::Terminal(err))
             }
@@ -649,36 +692,38 @@ impl Agents {
             agent: Some(agent.clone()),
         };
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
-        let starting = match again.session {
+        let start = || match again.session {
             Some(session) => harness.resume(&request, session, channel).ok_or_else(|| {
                 Failed::Harness(LaunchError::Refused(
                     "its harness starts no session again".to_owned(),
                 ))
-            })?,
-            None => harness.launch(&request, channel),
+            }),
+            None => Ok(harness.launch(&request, channel)),
         };
         let LaunchSpec {
             argv,
             env,
             theme,
             session,
-        } = starting.await.map_err(Failed::Harness)?;
-        let token = self
-            .deps
-            .tokens
-            .mint(agent)
-            .await
-            .map_err(|err| Failed::Token(err.to_string()))?;
+        } = once_unloaded(start).await?;
+        let session = session.map(|session| ExternalRef {
+            environment_id: again.environment,
+            kind: session.kind,
+            id: session.id,
+        });
+        let token = match self.deps.tokens.mint(agent).await {
+            Ok(token) => token,
+            Err(err) => {
+                self.unused(again.launch.harness, session);
+                return Err(Failed::Token(err.to_string()));
+            }
+        };
         let (argv, env) = self.process_of(agent, &token.file, argv, env);
         Ok(Command {
             argv,
             env,
             theme,
-            session: session.map(|session| ExternalRef {
-                environment_id: again.environment,
-                kind: session.kind,
-                id: session.id,
-            }),
+            session,
             token,
         })
     }
@@ -839,6 +884,65 @@ pub(crate) mod tests {
         f.fake()
             .set(|state| respawned = std::mem::take(&mut state.respawned));
         respawned
+    }
+
+    /// The spec a harness answers once it has the session again.
+    fn spec() -> LaunchSpec {
+        LaunchSpec {
+            argv: vec!["codex".to_owned()],
+            env: Vec::new(),
+            theme: None,
+            session: None,
+        }
+    }
+
+    /// How [`once_unloaded`] ends, and after how long, with its server unloading the session for
+    /// `unloads` and answering `then` after.
+    fn asked_while_unloading(
+        unloads: Duration,
+        then: &Result<LaunchSpec, LaunchError>,
+    ) -> (Result<LaunchSpec, LaunchError>, Duration) {
+        crate::testing::try_paused().unwrap().block_on(async {
+            let since = tokio::time::Instant::now();
+            let ended = once_unloaded(|| {
+                let answer = if since.elapsed() < unloads {
+                    Err(LaunchError::Unloading("still closing".to_owned()))
+                } else {
+                    then.clone()
+                };
+                Ok(std::future::ready(answer))
+            })
+            .await
+            .map_err(|failed| match failed {
+                Failed::Harness(err) => err,
+                other => LaunchError::Unavailable(other.detail()),
+            });
+            (ended, since.elapsed())
+        })
+    }
+
+    #[test]
+    fn asks_for_a_session_again_until_its_server_has_unloaded_it() {
+        let (ended, took) = asked_while_unloading(Duration::from_secs(12), &Ok(spec()));
+        assert_eq!((ended, took), (Ok(spec()), Duration::from_secs(12)));
+    }
+
+    #[test]
+    fn asks_for_a_session_no_more_once_refused_otherwise_or_unloading_too_long() {
+        let refused = Err(LaunchError::Refused("no such thread".to_owned()));
+        let still = Err(LaunchError::Unloading("still closing".to_owned()));
+        assert_eq!(
+            [
+                asked_while_unloading(Duration::ZERO, &refused),
+                asked_while_unloading(Duration::from_secs(2), &refused),
+                asked_while_unloading(Duration::from_secs(60), &Ok(spec())),
+            ],
+            [
+                (refused.clone(), Duration::ZERO),
+                (refused, Duration::from_secs(2)),
+                (still, UNLOADED_WITHIN),
+            ]
+        );
     }
 
     #[test]

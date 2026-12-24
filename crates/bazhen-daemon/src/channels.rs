@@ -90,9 +90,11 @@ fn start_retrying(
             installing_changed: Box::new(move || nudge.nudge()),
             first_retry,
         };
+        shared.hooks.releases.serve(harness);
         channels.push((harness, Channel::start(options, tracker, stop.clone())));
         let clocks = Arc::new(Clocks::new(harness, tracker.clone(), stop.clone()));
-        tracker.spawn(hear(shared.clone(), clocks, told));
+        tracker.spawn(hear(shared.clone(), Arc::clone(&clocks), told));
+        tracker.spawn(release::drive(shared.clone(), clocks, stop.clone()));
         tracker.spawn(follow::drive(shared.clone(), harness, stop.clone()));
     }
     agents.serve(Channels(channels));
@@ -350,6 +352,7 @@ async fn inbound(
 }
 
 pub(crate) mod follow;
+pub(crate) mod release;
 mod reload;
 
 #[cfg(test)]
