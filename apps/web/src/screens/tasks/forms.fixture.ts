@@ -1,24 +1,11 @@
 import { act } from "react";
-import { roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 
-/** The roles the daemon has. */
-export const ROLES = rolesAnswer([roleDefinition("lead"), roleDefinition("worker")]);
-
-/** What the daemon answers a task's action, or the read of the roles, that it takes. */
+/** What the daemon answers a task's action that it takes. */
 export function taken(path: string) {
-  if (path === "/v1/roles") return ROLES;
-  const assignmentId = path.endsWith("/assign") ? wireId("asgn", 9) : null;
-  return { eventIds: [], assignmentId, taskId: wireId("task", 4) };
+  const assignmentId = /\/(assign|reopen)$/.test(path) ? wireId("asgn", 9) : null;
+  return { eventIds: [], assignmentId, taskId: wireId("task", 4), role: "worker" };
 }
-
-const BUSY = Object.assign(new Error("too busy"), {
-  problem: { code: "unavailable", message: "Bazhen is too busy to answer right now." },
-});
-
-/** Answers as `taken` does, but the daemon is too busy for each read of the roles. */
-export const rolesBusy = (path: string) =>
-  path === "/v1/roles" ? Promise.reject(BUSY) : taken(path);
 
 type Refusal = readonly [code: string | null, message: string];
 
@@ -70,6 +57,10 @@ export function field(label: string): Field {
   if (found == null) throw new Error(`no field "${label}"`);
   return found;
 }
+
+/** What the select `label` names offers. */
+export const optionsOf = (label: string) =>
+  [...field(label).querySelectorAll("option")].map((option) => option.textContent);
 
 /** Gives the field `label` names `value`, as React hears it. */
 export function fill(label: string, value: string) {

@@ -20,38 +20,31 @@ type Heading = {
   hint: string | null;
   tone: Tone;
   empty: string;
-  /** Which end of its list is read when it is cut short, and the tasks the list is of. */
-  cut: readonly [end: string, tasks: string];
+  /** Which end of its list is read when it is cut short. */
+  end: "oldest" | "newest";
 };
 
 const HEADINGS: Readonly<Record<SectionId, Heading>> = {
-  needs: {
-    title: "Needs you",
-    hint: "A person decides next",
-    tone: "attention",
-    empty: "Nothing waits on you.",
-    cut: ["oldest", "held"],
-  },
-  progress: {
-    title: "In progress",
-    hint: "An agent holds it",
+  working: {
+    title: "Working",
+    hint: null,
     tone: "accent",
     empty: "No task is being worked on.",
-    cut: ["oldest", "held"],
+    end: "oldest",
   },
-  available: {
-    title: "Available",
-    hint: "Oldest first",
-    tone: "neutral",
-    empty: "Nothing is ready to claim.",
-    cut: ["oldest", "available"],
-  },
-  finished: {
-    title: "Finished, last 24 hours",
+  free: {
+    title: "No one on it",
     hint: null,
+    tone: "neutral",
+    empty: "Every open task has someone on it.",
+    end: "oldest",
+  },
+  done: {
+    title: "Done",
+    hint: "last 24 hours",
     tone: "positive",
     empty: "Nothing finished in the last 24 hours.",
-    cut: ["newest", "finished"],
+    end: "newest",
   },
 };
 
@@ -64,8 +57,6 @@ export type TaskBoardProps = {
   tasks?: TaskLists | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
-  /** The fleet can't be read now, so `agents` are missing or out of date. */
-  agentsFailed?: boolean;
   /** The clock the rows' ages are counted to. */
   now: number;
   /** Drawn at the end of the head, as the button that makes a task. */
@@ -78,19 +69,12 @@ export type TaskBoardProps = {
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
  * move among the tasks.
  */
-export function TaskBoard({
-  tasks,
-  agents,
-  agentsFailed = false,
-  now,
-  action,
-  children,
-}: TaskBoardProps) {
+export function TaskBoard({ tasks, agents, now, action, children }: TaskBoardProps) {
   const id = useId();
   const [picked, setPicked] = useState<string>(ALL);
   const sections = useMemo(
-    () => (tasks === undefined ? [] : boardSections(tasks, agents, agentsFailed)),
-    [tasks, agents, agentsFailed],
+    () => (tasks === undefined ? [] : boardSections(tasks, agents)),
+    [tasks, agents],
   );
   const projects = useMemo(() => projectsOf(sections), [sections]);
   const switched = projects.length > 1;
@@ -147,25 +131,17 @@ type SectionProps = {
 
 function Section({ section, now, scoped, withProject }: SectionProps) {
   const id = useId();
-  const { rows, cut, unplaced, unknown } = section;
-  const {
-    title,
-    hint,
-    tone,
-    empty,
-    cut: [end, tasks],
-  } = HEADINGS[section.id];
+  const { rows, cut, unplaced } = section;
+  const { title, hint, tone, empty, end } = HEADINGS[section.id];
   const among = scoped ? " in all projects" : "";
   const left = scoped ? unplaced : 0;
   return (
     <section className="task-section" aria-labelledby={id}>
       <header className="task-section-head">
         <h2 id={id}>{title}</h2>
-        {!unknown && (
-          <span className="task-section-count" data-tone={tone}>
-            {`${rows.length}${cut === null ? "" : "+"}`}
-          </span>
-        )}
+        <span className="task-section-count" data-tone={tone}>
+          {`${rows.length}${cut === null ? "" : "+"}`}
+        </span>
         {hint !== null && <span>{hint}</span>}
       </header>
       {rows.length > 0 && (
@@ -177,16 +153,11 @@ function Section({ section, now, scoped, withProject }: SectionProps) {
           ))}
         </ul>
       )}
-      {unknown && (
-        <p>{`Can't tell${rows.length > 0 ? " what else does" : ""} until the agents are read.`}</p>
-      )}
-      {rows.length === 0 && left === 0 && cut === null && !unknown && <p>{empty}</p>}
+      {rows.length === 0 && left === 0 && cut === null && <p>{empty}</p>}
       {left > 0 && (
         <p>{`${left} with no project ${left === 1 ? "is" : "are"} under All projects.`}</p>
       )}
-      {cut !== null && !unknown && (
-        <p>{`Only the ${end} ${cut.read} of ${cut.of} ${tasks} tasks${among} were read.`}</p>
-      )}
+      {cut !== null && <p>{`Only the ${end} ${cut.read} of ${cut.of}${among} were read.`}</p>}
     </section>
   );
 }

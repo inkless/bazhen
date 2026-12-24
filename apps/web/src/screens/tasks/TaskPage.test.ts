@@ -52,7 +52,7 @@ describe("TaskPage", () => {
   it("shows a brief as it was written, its markup as text", () => {
     const brief = "First.\n\n<b>Then</b> **this**.";
     const { section, element } = page(readTask({ card: { brief } }));
-    expect(section("Brief").says).toEqual([brief]);
+    expect(section("What you asked for").says).toEqual([brief]);
     expect(element.querySelector("b")).toBeNull();
   });
 
@@ -64,20 +64,18 @@ describe("TaskPage", () => {
       }),
     );
     expect(texts(".task-cut")).toEqual([
-      "Cut here: the brief is longer than this page can show.",
       "Cut here: the note is longer than this page can show.",
+      "Cut here: the brief is longer than this page can show.",
       "Cut here: the note is longer than this page can show.",
     ]);
   });
 
-  it("says whose it is, what it is part of, and when it was made and finished", () => {
+  it("says whose it is, what it is part of, and when it was made", () => {
     const { texts, element } = page(
       readTask({
         card: {
-          state: "done",
           ownerAgentId: LARK.id,
           parentTaskId: wireId("task", 9),
-          finishedAt: ago(0),
         },
       }),
     );
@@ -85,9 +83,50 @@ describe("TaskPage", () => {
       "Owned by lark-1",
       "Part of its parent task",
       "Made 2h ago",
-      "Finished just now",
     ]);
     expect(element.querySelector(`.task-facts a[href="${taskPath(9)}"]`)).not.toBeNull();
+  });
+
+  it("starts an ended task with who was on it to the end, when, its note and who left before", () => {
+    const { texts, element } = page(
+      readTask({
+        card: { state: "done", note: "Merged.", finishedAt: ago(120) },
+        past: [pastRow(1, "task_finished"), pastRow(2, "unassigned")],
+        pastCount: 4,
+      }),
+    );
+    expect([texts(".task-result p"), texts("h2")]).toEqual([
+      [
+        "Donelark-1, 2m ago",
+        "Merged.",
+        "Before: an agent that isn't listed (worker, taken off) and 2 more",
+      ],
+      ["What you asked for"],
+    ]);
+    expect(element.querySelector(`.task-result a[href="${agentPath(1)}"]`)).not.toBeNull();
+  });
+
+  it("names only who ended it last, where it was opened again before", () => {
+    const { texts } = page(
+      readTask({
+        card: { state: "done", finishedAt: ago(120) },
+        past: [pastRow(1, "task_finished"), { ...pastRow(1, "task_finished"), id: "earlier" }],
+      }),
+    );
+    expect(texts(".task-result p")).toEqual([
+      "Donelark-1, 2m ago",
+      "Before: lark-1 (worker, on it to the end)",
+    ]);
+  });
+
+  it("says only when a task ended that no one was on, and asks for by whom it was made", () => {
+    const { texts } = page(
+      readTask({ card: { state: "cancelled", finishedAt: ago(0), ownerAgentId: LARK.id } }),
+    );
+    expect([texts(".task-result p"), texts("h2")]).toEqual([
+      ["Cancelledjust now"],
+      ["What was asked for"],
+    ]);
   });
 
   it("links to each agent on it, by its name, role and state, and to one the fleet doesn't list", () => {
@@ -120,7 +159,13 @@ describe("TaskPage", () => {
       ["Task 3, cancelled", taskPath(3)],
     ]);
     unmount();
-    expect(page(readTask()).texts("h2")).toEqual(["Brief", "On it", "Notes"]);
+    const asked = [null, wireId("agent", 1)].map((ownerAgentId) =>
+      page(readTask({ card: { ownerAgentId } })).texts("h2"),
+    );
+    expect(asked).toEqual([
+      ["What you asked for", "On it", "Notes"],
+      ["What was asked for", "On it", "Notes"],
+    ]);
   });
 
   it("says who wrote each note, in what role, which hands it over, and how long ago", () => {

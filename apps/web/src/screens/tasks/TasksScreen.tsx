@@ -10,8 +10,8 @@ import { TaskBoard } from "./TaskBoard.tsx";
 const TICK_MS = 30_000;
 
 /**
- * The Tasks screen, live. It waits for both the tasks and the fleet, so no task jumps from In
- * progress to Needs you as the page opens. `now` pins the clock its ages are counted to.
+ * The Tasks screen, live. It waits for both the tasks and the fleet, so no task moves up
+ * as one that needs you as the page opens. `now` pins the clock its ages are counted to.
  */
 export function TasksScreen({ now }: { now?: number }) {
   const tasks = useTasks();
@@ -27,13 +27,7 @@ export function TasksScreen({ now }: { now?: number }) {
     );
   }
   return (
-    <TaskBoard
-      tasks={tasks.data}
-      agents={agents}
-      agentsFailed={fleet.status === "error"}
-      now={clock}
-      action={action}
-    >
+    <TaskBoard tasks={tasks.data} agents={agents} now={clock} action={action}>
       {tasks.status === "error" && (
         <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
       )}

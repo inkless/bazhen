@@ -16,7 +16,7 @@ import type {
 import { lampOf, since } from "../fleet/line.ts";
 import type { TaskCommands } from "./commands.ts";
 import type { TaskAgent } from "./sections.ts";
-import { AssignTask, FinishTask, WhyNotDone } from "./TaskActs.tsx";
+import { AssignTask, FinishTask, OpenAgain, WhyNotDone } from "./TaskActs.tsx";
 import "./tasks.css";
 
 const STATES: Readonly<Record<TaskState, { tone: Tone; label: string }>> = {
@@ -52,7 +52,7 @@ export type TaskPageProps = {
   children?: ReactNode;
 };
 
-/** One task: its brief, who is on it, its subtasks and its notes. */
+/** One task: how it ended, its brief, who is on it, its subtasks and its notes. */
 export function TaskPage({ task, agents, now, commands, children }: TaskPageProps) {
   const id = useId();
   const { card, holders, holderCount, past, pastCount } = task;
@@ -69,31 +69,27 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
           Tasks
         </RouteLink>
         <h1 id={id}>{card.title}</h1>
-        <StatusChip {...STATES[card.state]} />
+        {open && <StatusChip {...STATES[card.state]} />}
+        {!open && commands && <OpenAgain task={task} agents={agents} commands={commands} />}
         {acts && <FinishTask task={task} commands={acts} whyNotDone={whyNotDone} />}
       </header>
       <ScrollPane label="The task in full">
         <div className="task-board-body">
           {children}
+          {!open && <Result task={task} agents={byId} now={now} />}
           <Facts card={card} agents={byId} now={now} />
           {acts && <WhyNotDone id={whyNotDone} task={task} />}
-          <Section title="Brief">
+          <Section title={askedFor(card)}>
             <p className="task-text">{card.brief}</p>
             {card.briefCut && <Cut what="brief" />}
           </Section>
-          {card.note !== null && (
-            <Section title="Note it finished with">
-              <p className="task-text">{card.note}</p>
-              {card.noteCut && <Cut what="note" />}
-            </Section>
-          )}
-          {(open || holders.length > 0 || past.length > 0) && (
+          {open && (
             <Section title="On it">
               <Rows
                 rows={holders}
                 count={holderCount}
                 cut={["first", "agents on it"]}
-                empty={open ? "No one is on it." : "It has finished, so no one is on it."}
+                empty="No one is on it."
               >
                 {(row) => <Holder row={row} agents={byId} commands={acts} />}
               </Rows>
@@ -108,16 +104,13 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
               </Rows>
             </Section>
           )}
-          <Section title="Notes">
-            <Rows
-              rows={notes}
-              count={noteCount}
-              cut={["newest", "notes"]}
-              empty={open ? "No notes yet." : "No notes."}
-            >
-              {(row) => <Note row={row} agents={byId} now={now} />}
-            </Rows>
-          </Section>
+          {(open || notes.length > 0 || (noteCount ?? 0) > 0) && (
+            <Section title="Notes">
+              <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet.">
+                {(row) => <Note row={row} agents={byId} now={now} />}
+              </Rows>
+            </Section>
+          )}
         </div>
       </ScrollPane>
     </article>
@@ -149,9 +142,43 @@ function useFocusKept() {
   };
 }
 
-/** Whose it is, what it is part of, and when it was made and finished. */
+/** What a task's brief is called: the person's own words, or an agent's. */
+const askedFor = ({ ownerAgentId }: ReadTask["card"]) =>
+  ownerAgentId === null ? "What you asked for" : "What was asked for";
+
+/**
+ * How an ended task ended: who came off it last, if by its end, when, its note, and who was on it
+ * before. The rows don't say when each ended, so no more are told apart from an earlier end's.
+ */
+function Result({ task, agents, now }: { task: ReadTask; agents: Agents; now: number }) {
+  const { card, past, pastCount } = task;
+  const last = past[0]?.endReason === "task_finished" ? past[0] : undefined;
+  const before = last === undefined ? past : past.slice(1);
+  const count = pastCount === null || last === undefined ? pastCount : pastCount - 1;
+  return (
+    <section className="task-result" aria-label="How it ended">
+      <p className="task-result-head">
+        <StatusChip {...STATES[card.state]} />
+        <span>
+          {last !== undefined && (
+            <>
+              <AgentLink id={last.agentId} agents={agents} />
+              {", "}
+            </>
+          )}
+          {card.finishedAt !== null && ago(card.finishedAt, now)}
+        </span>
+      </p>
+      {card.note !== null && <p className="task-text">{card.note}</p>}
+      {card.noteCut && <Cut what="note" />}
+      {before.length > 0 && <Past past={before} count={count} agents={agents} />}
+    </section>
+  );
+}
+
+/** Whose it is, what it is part of, and when it was made. */
 function Facts({ card, agents, now }: { card: ReadTask["card"]; agents: Agents; now: number }) {
-  const { ownerAgentId, parentTaskId, createdAt, finishedAt } = card;
+  const { ownerAgentId, parentTaskId, createdAt } = card;
   return (
     <ul className="task-facts" aria-label="About it">
       <li>
@@ -172,7 +199,6 @@ function Facts({ card, agents, now }: { card: ReadTask["card"]; agents: Agents; 
         </li>
       )}
       <li>{`Made ${ago(createdAt, now)}`}</li>
-      {finishedAt !== null && <li>{`Finished ${ago(finishedAt, now)}`}</li>}
     </ul>
   );
 }

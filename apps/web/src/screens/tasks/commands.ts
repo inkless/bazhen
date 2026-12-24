@@ -2,13 +2,13 @@ import type { Grant, TaskOutcome } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "../../shell/toasts.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
-import { useTaskActions } from "../../subjects/task.ts";
+import { type ReopenAsked, useTaskActions } from "../../subjects/task.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
 
 /** What a page's one command under way is, and the row it is on, if it is on one. */
 export interface Pending {
-  readonly verb: "assign" | "unassign" | "done" | "cancel";
+  readonly verb: "assign" | "unassign" | "done" | "cancel" | "reopen";
   readonly on?: string;
 }
 
@@ -16,8 +16,8 @@ export interface Pending {
 export interface TaskCommands {
   /** Under way until the page shows what came of it; no other can start before then. */
   readonly pending: Pending | null;
-  /** Why the last assignment was refused, until another is asked for or `forgetRefusal`. */
-  readonly refused: string | null;
+  /** Why the last assignment or reopening was refused, until the next ask or `forgetRefusal`. */
+  readonly refused: { readonly verb: Pending["verb"]; readonly why: string } | null;
   readonly forgetRefusal: () => void;
   /** `landed` is called once the daemon has done it. */
   readonly onAssign: (to: Grant, landed: () => void) => void;
@@ -26,6 +26,8 @@ export interface TaskCommands {
   readonly onDone: () => void;
   /** `cascade` when the person was told that the open tasks under it go too. */
   readonly onCancel: (cascade: boolean) => void;
+  /** `landed` is called once the daemon has done it. */
+  readonly onReopen: (asked: ReopenAsked, landed: () => void) => void;
 }
 
 /**
@@ -66,12 +68,12 @@ interface Command extends Pending {
   readonly failed: (error: unknown, again: () => void) => void;
 }
 
-/** Commands one task, once at a time. An assignment's refusal is the form's to say; others toast. */
+/** Commands one task, once at a time. A refusal of what a form asked is the form's to say; others toast. */
 export function useTaskCommands(task: ReadTask): TaskCommands {
   const actions = useTaskActions();
   const { show, close } = useToast();
   const [sent, setSent] = useState<(Pending & { from: string; flying: boolean }) | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState<TaskCommands["refused"]>(null);
   const flying = useRef(false);
   const said = useRef<string | null>(null);
   const tries = useTryKey(() => actions.newKey());
@@ -119,6 +121,28 @@ export function useTaskCommands(task: ReadTask): TaskCommands {
       ...(mayBeDone(error) ? { action: { label: "Try again", onAction: again } } : {}),
     });
   };
+  /** Runs what a form asked, under one key for each thing asked of the task where it stands. */
+  const fromForm = (
+    verb: Pending["verb"],
+    asked: object,
+    run: (key: string) => Promise<void>,
+    landed: () => void,
+  ) => {
+    const key = tries.keyFor({ asked, place });
+    begin({
+      verb,
+      from: place,
+      run: () => run(key),
+      landed: () => {
+        tries.landed();
+        landed();
+      },
+      failed: (error) => {
+        tries.failed(error);
+        setRefused({ verb, why: failureOf(error) });
+      },
+    });
+  };
   const finish = (outcome: TaskOutcome, cascade: boolean) => {
     const key = actions.newKey();
     return () => actions.finish(id, outcome, cascade, key);
@@ -128,22 +152,9 @@ export function useTaskCommands(task: ReadTask): TaskCommands {
     pending,
     refused,
     forgetRefusal: () => setRefused(null),
-    onAssign: (to, landed) => {
-      const key = tries.keyFor(to);
-      begin({
-        verb: "assign",
-        from: place,
-        run: () => actions.assign(id, to, key),
-        landed: () => {
-          tries.landed();
-          landed();
-        },
-        failed: (error) => {
-          tries.failed(error);
-          setRefused(failureOf(error));
-        },
-      });
-    },
+    onAssign: (to, landed) => fromForm("assign", to, (key) => actions.assign(id, to, key), landed),
+    onReopen: (asked, landed) =>
+      fromForm("reopen", asked, (key) => actions.reopen(id, asked, key), landed),
     onUnassign: (assignmentId, name) => {
       const key = actions.newKey();
       begin({

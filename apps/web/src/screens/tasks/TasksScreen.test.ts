@@ -65,14 +65,7 @@ function screen() {
       ...[...section.querySelectorAll(".task-row-title")].map((e) => e.textContent),
     ]);
   const errors = () => [...element.querySelectorAll("[role=alert]")].map((e) => e.textContent);
-  const needsYou = () => {
-    const [section] = element.querySelectorAll(".task-section");
-    return {
-      count: section?.querySelector(".task-section-count")?.textContent,
-      says: [...(section?.querySelectorAll("p") ?? [])].map((e) => e.textContent),
-    };
-  };
-  return { fake, subOf, drawn, errors, needsYou };
+  return { fake, subOf, drawn, errors };
 }
 
 describe("TasksScreen", () => {
@@ -82,12 +75,7 @@ describe("TasksScreen", () => {
     expect(drawn()).toEqual([]);
     act(() => fake.view(subOf("agents"), FLEET));
     expect([drawn(), errors()]).toEqual([
-      [
-        ["Needs you", "Sync"],
-        ["In progress"],
-        ["Available", "Import"],
-        ["Finished, last 24 hours"],
-      ],
+      [["Working", "Sync"], ["No one on it", "Import"], ["Done"]],
       [],
     ]);
   });
@@ -96,12 +84,7 @@ describe("TasksScreen", () => {
     const { fake, subOf, drawn, errors } = screen();
     act(() => fake.view(subOf("work.tasks"), TASKS));
     act(() => fake.gone(subOf("agents"), "too_large"));
-    expect(drawn()).toEqual([
-      ["Needs you"],
-      ["In progress", "Sync"],
-      ["Available", "Import"],
-      ["Finished, last 24 hours"],
-    ]);
+    expect(drawn()).toEqual([["Working", "Sync"], ["No one on it", "Import"], ["Done"]]);
     expect(errors()).toEqual([FLEET_FAILED]);
   });
 
@@ -119,16 +102,11 @@ describe("TasksScreen", () => {
     expect(errors()).toEqual([`Can't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
   });
 
-  it("can't tell what else needs you once the fleet it had read fails", () => {
-    const { fake, subOf, drawn, needsYou } = screen();
+  it("keeps the tasks where it last put them once the fleet it had read fails, and says so", () => {
+    const { fake, subOf, drawn, errors } = screen();
     act(() => fake.view(subOf("work.tasks"), TASKS));
     act(() => fake.view(subOf("agents"), FLEET));
-    expect(needsYou()).toEqual({ count: "1", says: [] });
     act(() => fake.gone(subOf("agents"), "too_large"));
-    expect(drawn()[0]).toEqual(["Needs you", "Sync"]);
-    expect(needsYou()).toEqual({
-      count: undefined,
-      says: ["Can't tell what else does until the agents are read."],
-    });
+    expect([drawn()[0], errors()]).toEqual([["Working", "Sync"], [FLEET_FAILED]]);
   });
 });

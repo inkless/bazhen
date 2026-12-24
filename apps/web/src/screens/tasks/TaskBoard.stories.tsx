@@ -109,16 +109,9 @@ export const Loading = () => (
   </TaskBoard>
 );
 
-/** The tasks read, the fleet not: every held one in progress, under what went wrong. */
+/** The tasks read, the fleet not: none is known to need you, under what went wrong. */
 export const FleetFailed = () => (
-  <TaskBoard tasks={TASKS} agentsFailed now={NOW}>
-    <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
-  </TaskBoard>
-);
-
-/** The fleet read once and not since: the tasks where it last put them, and Needs you unsure. */
-export const FleetOutOfDate = () => (
-  <TaskBoard tasks={TASKS} agents={AGENTS} agentsFailed now={NOW}>
+  <TaskBoard tasks={TASKS} now={NOW}>
     <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />
   </TaskBoard>
 );

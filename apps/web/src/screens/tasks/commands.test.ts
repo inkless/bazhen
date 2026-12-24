@@ -8,6 +8,7 @@ import { type Acting, FREE, HELD, actingOn } from "./acts.fixture.ts";
 import { useTaskCommands } from "./commands.ts";
 import { button, field, fill, isOff, press, refusing, saidOf } from "./forms.fixture.ts";
 import { TaskPage } from "./TaskPage.tsx";
+import { pastRow } from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -21,6 +22,12 @@ const open = actingOn(mount, Page);
 
 const off = (...labels: string[]) => labels.map(isOff);
 const AGENT = wireId("agent", 2);
+const CHANGE = "What should change?";
+/** "Sync", which agent 1 left, and agent 2 was on to the end. */
+const ENDED = {
+  card: { title: "Sync", state: "done" as const },
+  past: [pastRow(2, "task_finished"), pastRow(1, "unassigned")],
+};
 const alerts = () => [...document.querySelectorAll(".task-problem")].map((e) => e.textContent);
 
 describe("useTaskCommands", () => {
@@ -66,9 +73,9 @@ describe("useTaskCommands", () => {
     show(FREE);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("The task in full");
     show(HELD);
-    act(() => field("Agent").focus());
+    act(() => field("Send to").focus());
     show(FREE);
-    expect(document.activeElement).toBe(field("Agent"));
+    expect(document.activeElement).toBe(field("Send to"));
   });
 
   it("moves focus to the pane once Mark done, confirmed, has taken its own button away", async () => {
@@ -86,19 +93,81 @@ describe("useTaskCommands", () => {
       FREE,
       refusing("/assign", ["conflict", "already on the task"], ["conflict", "already on the task"]),
     );
-    fill("Agent", AGENT);
-    fill("Role", "lead");
-    await press("Assign");
-    const said = saidOf(field("Agent"));
-    expect([alerts(), said, field("Agent").value, field("Role").value]).toEqual([
+    fill("Send to", AGENT);
+    await press("Send");
+    const said = saidOf(field("Send to"));
+    expect([alerts(), said, field("Send to").value]).toEqual([
       ["already on the task"],
       "already on the task",
       AGENT,
-      "lead",
     ]);
-    await press("Assign");
+    await press("Send");
     expect(posted().map(([, , key]) => key)).toEqual(["key-1", "key-2"]);
-    fill("Role", "worker");
+    fill("Send to", wireId("agent", 1));
     expect(alerts()).toEqual([]);
+  });
+
+  it("opens an ended task again with the agent last on it, saying what should change", async () => {
+    const { show, posted } = await open(ENDED);
+    await press("Open again");
+    expect(field("Send to").value).toBe(AGENT);
+    fill(CHANGE, " Rhyme it. ");
+    await press("Send");
+    expect(posted()).toEqual([["reopen", { agentId: AGENT, note: "Rhyme it." }, "key-1"]]);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    show(HELD);
+    expect([button("Open again"), off("Mark done\u2026")]).toEqual([undefined, [false]]);
+  });
+
+  it("asks anew once the task has run again, though the last try had no answer", async () => {
+    const { show, posted } = await open(ENDED, refusing("/reopen", [null, "no answer"]));
+    await press("Open again");
+    await press("Send");
+    show(HELD);
+    show({ ...ENDED, past: [pastRow(2, "task_finished"), ...ENDED.past] });
+    await press("Open again");
+    await press("Send");
+    expect(posted().map(([, , key]) => key)).toEqual(["key-1", "key-2"]);
+  });
+
+  it("keeps why a task couldn't be opened again out of the form that sends an open one", async () => {
+    const { show } = await open(ENDED, refusing("/reopen", [null, "no answer"]));
+    await press("Open again");
+    await press("Send");
+    const said = alerts();
+    show(HELD);
+    expect([said, alerts()]).toEqual([["no answer"], []]);
+  });
+
+  it("picks the last agent to finish its part, before one that was taken off", async () => {
+    await open({ ...ENDED, past: [pastRow(1, "unassigned"), pastRow(2, "completed")] });
+    await press("Open again");
+    expect([field("Send to").value, field(CHANGE).getAttribute("maxlength")]).toEqual([
+      AGENT,
+      "4000",
+    ]);
+  });
+
+  it("opens one again with nothing to change, and with no one picked where the last has gone", async () => {
+    const { fleet, posted } = await open({ ...ENDED, card: { ...ENDED.card, state: "cancelled" } });
+    fleet(1);
+    await press("Open again");
+    expect([field("Send to").value, off("Send")]).toEqual(["", [true]]);
+    fill("Send to", wireId("agent", 1));
+    await press("Send");
+    expect(posted()).toEqual([["reopen", { agentId: wireId("agent", 1) }, "key-1"]]);
+  });
+
+  it("says in the form why a task can't be opened again, and keeps what was typed", async () => {
+    await open(ENDED, refusing("/reopen", ["conflict", "its parent task has ended"]));
+    await press("Open again");
+    fill(CHANGE, "Rhyme it.");
+    await press("Send");
+    expect([alerts(), field(CHANGE).value, field("Send to").value, off("Send")]).toEqual([
+      ["its parent task has ended"],
+      "Rhyme it.",
+      AGENT,
+      [false],
+    ]);
   });
 });

@@ -33,7 +33,7 @@ import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
-import { IconLink, SettingsLink } from "./IconLink.tsx";
+import { SettingsLink } from "./IconLink.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { useEscaping } from "./keys/back-to-terminal.ts";
@@ -49,6 +49,7 @@ import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
+import { StartAgentContext } from "./start-agent.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -243,10 +244,14 @@ function DetailsRegion({ children }: { children: ReactNode }) {
   );
 }
 
-/** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
-type Tab = "needs-you" | "fleet" | "screen";
+/** A compact window's tabs: `screen` is of any page the others don't show, as an agent's. */
+type Tab = "needs-you" | "fleet" | "screen" | "tasks";
 
-const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" || id === "screen";
+/** The tab the page's own screen is under. */
+function tabOf(route: Route | undefined): Tab {
+  if (route?.name === "needs-you") return "needs-you";
+  return route?.name === "tasks" || route?.name === "task" ? "tasks" : "screen";
+}
 
 /**
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
@@ -451,7 +456,7 @@ function Frame({
   const [railAsked, setRailAsked] = useState(false);
   const [sheetAsked, setSheetAsked] = useState(false);
   const [inDetails, setInDetails] = useState(false);
-  const [picked, setPicked] = useState<Tab | null>(null);
+  const [picked, setPicked] = useState<"needs-you" | "fleet" | null>(null);
   const move = useMove();
   const [at, setAt] = useState(move);
   if (at !== move) {
@@ -461,6 +466,9 @@ function Frame({
     setInDetails(false);
     setPicked(null);
   }
+  /** The agent or shell opened last, which a compact window keeps a tab for. */
+  const [last, setLast] = useState<Route | undefined>();
+  if (last !== route && (route?.name === "agent" || route?.name === "shell")) setLast(route);
   // Hiding the rail or Details is a preference, not a place, so it lasts across moves.
   const [railHidden, setRailHidden] = useState(false);
   const [detailsHidden, setDetailsHidden] = useState(false);
@@ -469,8 +477,11 @@ function Frame({
   const [startOpen, setStartOpen] = useState(false);
   const { current } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
-  const openStart = (project: Project | undefined) => {
+  /** The page stays once the agent has started, as the screen that asked still needs it. */
+  const [startStays, setStartStays] = useState(false);
+  const openStart = (project: Project | undefined, stays = false) => {
     setStartIn(project);
+    setStartStays(stays);
     setStartOpen(true);
   };
   const railRef = useRef<HTMLElement>(null);
@@ -511,8 +522,8 @@ function Frame({
     flushSync(() => setInDetails(false));
     (detailsDoor.current ?? centreRef.current)?.focus();
   };
-  const onHome = route?.name === "needs-you";
-  const tab = picked ?? (onHome ? "needs-you" : "screen");
+  const ownTab = tabOf(route);
+  const tab = picked ?? ownTab;
   useEffect(() => {
     // `/`, a trailing slash or an id spelled another way: the address bar shows the route's own.
     if (route !== undefined && pathOf(route) !== path) navigate(route, { replace: true });
@@ -557,6 +568,10 @@ function Frame({
       (() => openByKey(() => openStart(undefined), compact ? centreRef : goToButton, back)),
   );
   const leaveStart = (go: () => void) => {
+    if (startStays) {
+      setStartOpen(false);
+      return;
+    }
     flushSync(() => {
       setStartOpen(false);
       go();
@@ -608,7 +623,9 @@ function Frame({
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      screens[route.name].centre(route, size)
+      <StartAgentContext value={StartAgent ? () => openStart(current, true) : null}>
+        {screens[route.name].centre(route, size)}
+      </StartAgentContext>
     );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
@@ -646,29 +663,23 @@ function Frame({
   );
 
   if (compact) {
+    const named = ({ name }: Route) => tabLabel(TAB_ICONS[name], TITLES[name]);
+    const kept = ownTab === "screen" ? route : last;
+    const lost = route === undefined && tabLabel("circle-alert", "Not found");
     const items = [
       { id: "needs-you", label: tabLabel(TAB_ICONS["needs-you"], "Needs you", <TabCount />) },
       { id: "fleet", label: tabLabel("menu", "Fleet") },
-      ...(onHome
-        ? []
-        : [
-            {
-              id: "screen",
-              label:
-                route === undefined
-                  ? tabLabel("circle-alert", "Not found")
-                  : tabLabel(TAB_ICONS[route.name], TITLES[route.name]),
-            },
-          ]),
+      ...(kept || lost ? [{ id: "screen", label: kept ? named(kept) : lost }] : []),
+      { id: "tasks", label: named({ name: "tasks" }) },
     ];
+    const openTab = (id: string) => {
+      if (id === "tasks" && (ownTab !== id || tab === id)) navigate({ name: "tasks" });
+      else if (id === "screen" && ownTab !== id && last !== undefined) navigate(last);
+      else setPicked(id === "needs-you" || id === "fleet" ? id : null);
+    };
     return (
       <div ref={frame} className="bz-shell" data-size={size}>
-        <Tabs
-          label="Regions"
-          items={items}
-          selected={tab}
-          onSelect={(id) => isTab(id) && setPicked(id)}
-        >
+        <Tabs label="Regions" items={items} selected={tab} onOpen={openTab}>
           {tab === "fleet" ? (
             <Landmark
               as="nav"
@@ -679,7 +690,6 @@ function Frame({
             >
               <div className="bz-shell-rail-ways">
                 <ProjectSwitcher opensAgent={false} />
-                <IconLink to={{ name: "tasks" }} name={TITLES.tasks} icon={TAB_ICONS.tasks} />
                 <SettingsLink />
               </div>
               <RailLists
@@ -688,7 +698,7 @@ function Frame({
                 {rail}
               </RailLists>
             </Landmark>
-          ) : tab === "screen" && hasDetails && inDetails ? (
+          ) : tab === ownTab && hasDetails && inDetails ? (
             <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
               <div className="bz-shell-details-head">
                 <h2 className="bz-shell-details-title">Details</h2>

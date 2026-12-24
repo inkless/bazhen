@@ -19,17 +19,18 @@ export type TaskAgent = Pick<
   | "headline"
   | "stateChangedAt"
   | "project"
+  | "labels"
 >;
 
-export type SectionId = "needs" | "progress" | "available" | "finished";
+export type SectionId = "working" | "free" | "done";
 
 export type BoardRow = {
   id: string;
   title: string;
   /** Who holds it, in words; null for a task nobody holds. */
   who: string | null;
-  /** The state of the agent the row leads with, and the agent the row opens; null with none listed. */
-  lead: { agentId: string; lamp: LampState; word: string } | null;
+  /** The state of the agent the row leads with; null with none listed. */
+  lead: { lamp: LampState; word: string } | null;
   /** The line under the title. */
   says: string | null;
   /** The time the row's age is counted from; null when it isn't known. */
@@ -45,8 +46,6 @@ export type BoardSection = {
   cut: { read: number; of: number } | null;
   /** How many of its tasks name no project, so a board of one project leaves them out. */
   unplaced: number;
-  /** Which tasks belong here can't be told, as the fleet isn't read. */
-  unknown: boolean;
 };
 
 /** What holds a task when no listed agent does. The fleet may be unread, or lack the agent. */
@@ -73,7 +72,7 @@ function heldRow(
     id,
     title,
     who: names.join(", ") + (rest > 0 ? ` and ${rest} more` : ""),
-    lead: { agentId: lead.id, ...lampOf(lead) },
+    lead: lampOf(lead),
     says: lead.headline?.text ?? null,
     at: changedAt(lead),
     project: lead.project,
@@ -94,35 +93,27 @@ const section = (
   rows,
   cut,
   unplaced: rows.filter((row) => row.project === null).length,
-  unknown: false,
 });
 
 /**
- * The board's sections, in the order they are drawn, of every project. A held task needs you when
- * the lamp of an agent holding it says so. `agents` is undefined while the fleet can't be read:
- * every held task is then in progress, and which of them need you is unknown. It is unknown too
- * once `agentsFailed`, where `agents` are only as they were last read.
+ * The board's sections, in the order they are drawn, of every project. The held tasks that need you,
+ * by the lamp of an agent holding them, come first. `agents` is undefined while the fleet can't be
+ * read.
  */
 export function boardSections(
   tasks: TaskLists,
   agents: readonly TaskAgent[] | undefined,
-  agentsFailed = false,
 ): readonly BoardSection[] {
   const byId = new Map(agents?.map((agent) => [agent.id, agent]));
   const held = tasks.held.map((task) => heldRow(task, byId, agents !== undefined));
-  const heldCut = cutOf(tasks.held.length, tasks.heldCount);
   return [
-    {
-      ...section("needs", held.filter(needs), heldCut),
-      unknown: (agents === undefined || agentsFailed) && held.length > 0,
-    },
     section(
-      "progress",
-      held.filter((row) => !needs(row)),
-      heldCut,
+      "working",
+      held.toSorted((a, b) => Number(needs(b)) - Number(needs(a))),
+      cutOf(tasks.held.length, tasks.heldCount),
     ),
     section(
-      "available",
+      "free",
       tasks.available.map(({ id, title, ownerAgentId, createdAt }) => ({
         id,
         title,
@@ -135,13 +126,13 @@ export function boardSections(
       cutOf(tasks.available.length, tasks.availableCount),
     ),
     section(
-      "finished",
+      "done",
       tasks.finished.map(({ id, title, outcome, finishedAt }) => ({
         id,
         title,
         who: null,
         lead: null,
-        says: outcome,
+        says: outcome === "cancelled" ? "cancelled" : null,
         at: finishedAt,
         project: null,
       })),
