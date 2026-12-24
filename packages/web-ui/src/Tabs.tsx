@@ -41,7 +41,7 @@ const show = (tab: HTMLElement | null) => {
  * jump, and the panel follows. Only the selected tab's panel is drawn, so a hidden terminal never
  * streams.
  *
- * A tab may hold no button, so its × is for a pointer alone: a key closes the tab with Delete, and
+ * A tab may hold no button, so its × is for a pointer alone: Delete closes the selected tab, and
  * a screen reader finds the selected tab's close as a button after the list.
  */
 export function Tabs({
@@ -86,11 +86,16 @@ export function Tabs({
     </TabList>
   );
   const current = items.find((item) => item.id === selected);
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Held down, it would close each tab focus moves on to.
     if (event.key !== "Delete" || event.repeat || !(event.target instanceof Element)) return;
     const id = event.target.closest("[role=tab]")?.getAttribute("data-key");
     const item = items.find((one) => one.id === id);
+    // Focus may be on another tab, as after a close: what goes is always the one shown.
+    if (item !== undefined && id !== selected) {
+      event.currentTarget.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus();
+      return;
+    }
     if (item !== undefined && canClose(item)) onClose?.(item.id, "key");
   };
   return (

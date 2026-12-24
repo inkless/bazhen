@@ -89,6 +89,15 @@ describe("Tabs that close", () => {
     expect(closed).toEqual(["a"]);
   });
 
+  it("closes no tab but the selected one on Delete, which goes to that one first", () => {
+    const { closed } = closable();
+    act(() => tab("tests")?.focus());
+    pressDelete();
+    const first = [[...closed], document.activeElement === tab("web")];
+    pressDelete();
+    expect([first, closed]).toEqual([[[], true], ["a"]]);
+  });
+
   it("says whether a press or a key closed it", () => {
     const { how } = closable();
     act(() => tab("web")?.focus());
@@ -101,7 +110,9 @@ describe("Tabs that close", () => {
     const { closed } = closable();
     act(() => tab("web")?.focus());
     pressDelete();
+    pressDelete(true);
     act(() => tab("tests")?.focus());
+    pressDelete(true);
     pressDelete(true);
     expect(closed).toEqual(["a"]);
   });

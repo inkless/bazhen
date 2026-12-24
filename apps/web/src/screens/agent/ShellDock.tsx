@@ -110,14 +110,11 @@ function CloseAsk({
 
 /**
  * Keeps focus in the dock's row when what held it there goes, as a closed tab does: it moves to the
- * selected tab, or to the row's first button once there is none. After `byKey`, a close by a key,
- * focus React Aria gives the closed tab's neighbour goes on to the selected tab too: the next
- * Delete would close a shell other than the one shown. The person's next key or press ends that.
+ * selected tab, or to the row's first button once there is none.
  */
 function useKeptFocus() {
   const row = useRef<HTMLDivElement>(null);
   const held = useRef<Element | null>(null);
-  const closing = useRef(false);
   const land = () => {
     const to = row.current?.querySelector<HTMLElement>(
       "[role=tab][aria-selected=true], .dock-new-slot button",
@@ -129,26 +126,13 @@ function useKeptFocus() {
     held.current = null;
     land();
   });
-  const onFocus = ({ target }: { target: Element }) => {
-    held.current = target;
-    if (closing.current && target.matches("[role=tab]:not([aria-selected=true])")) land();
-  };
-  const byKey = () => {
-    closing.current = true;
-  };
-  const onActed = () => {
-    closing.current = false;
+  const onFocus = (event: { target: Element }) => {
+    held.current = event.target;
   };
   const onBlur = (event: { relatedTarget: Element | null }) => {
     if (event.relatedTarget !== null) held.current = null;
   };
-  const handlers = {
-    onFocus,
-    onBlur,
-    onKeyDownCapture: onActed,
-    onPointerDownCapture: onActed,
-  };
-  return { row, land, byKey, handlers };
+  return { row, land, onFocus, onBlur };
 }
 
 /** An agent's shells as tabs, the picked one's terminal under them. */
@@ -175,7 +159,7 @@ export function ShellDock({
 }: ShellDockProps) {
   const [asked, setAsked] = useState<{ id: string; program: string } | null>(null);
   const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
-  const { row, land, byKey, handlers } = useKeptFocus();
+  const { row, land, onFocus, onBlur } = useKeptFocus();
   const names = tabNames(shells);
   const shown = shownShell(shells, picked);
   const send = (shell: DockedShell, confirmed: string | null) => {
@@ -193,7 +177,6 @@ export function ShellDock({
     if (shell === undefined) return;
     const how = tabClose(shell, standingOf(shell, now, closedAt.get(id)));
     const asks = how.by === "close" && how.program !== null;
-    if (by === "key") byKey();
     if (by === "press" && how.by !== "nothing" && !asks) onLeave(id);
     if (how.by === "offer") onOffer(id, how.offer);
     else if (how.by === "close" && how.program === null) send(shell, null);
@@ -212,7 +195,7 @@ export function ShellDock({
       className="dock"
       data-terminal={theme}
     >
-      <div ref={row} className="dock-tabs" {...handlers}>
+      <div ref={row} className="dock-tabs" onFocus={onFocus} onBlur={onBlur}>
         <Tabs
           label="Shells"
           items={shells.map((shell) => {
