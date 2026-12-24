@@ -181,6 +181,8 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
         )?;
         let subtask = printed_after(&delegated.out(), "delegated ")?;
         daemon.as_agent(&worker, &["tasks", "done", "--note", "Pinned."])?;
+        // The worker's done ends only its own part, so its lead finishes the task.
+        daemon.as_agent(&lead, &["tasks", "done", &subtask])?;
         let refused = daemon.as_agent(&worker, &["tasks", "reopen", &subtask])?;
         let before = mail_to(&daemon, &worker)?;
         let opened = daemon.as_agent(&lead, &["tasks", "reopen", &subtask, "--note", note])?;
@@ -197,7 +199,12 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
             .collect();
         let again = daemon.as_agent(&worker, &["tasks", "done", "--note", "Both pinned."])?;
         Ok((
-            refused.code,
+            (
+                refused.code,
+                refused
+                    .out()
+                    .contains("only its owner or the human can open the task again"),
+            ),
             (opened.code, opened.out().contains("is open again")),
             mail_to(&daemon, &worker)? - before,
             held,
@@ -209,7 +216,7 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
     assert_eq!(
         (refused, opened, mailed, held, again),
         (
-            Some(1),
+            (Some(1), true),
             (Some(0), true),
             1,
             vec![(true, Some(AssignmentEndReason::Completed)), (true, None),],
