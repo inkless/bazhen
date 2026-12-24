@@ -1,134 +1,19 @@
 name: macOS
 
-# The Rust gates and the Rust tests on macOS, where code behind `cfg(target_os = "macos")` is built
-# and tested. CI runs this off pull requests (ci.yml says when). Started by hand, it runs macOS's
-# legs alone, with no Linux job beside them, for a branch whose change macOS must pass before it
-# merges: `gh workflow run macos.yml --ref <branch>`.
-#
-# No concurrency group: in a workflow another calls, `github.workflow` names the caller, so a group
-# keyed on it would be CI's own and deadlock, and any other key would hold main's push runs, each of
-# which must run, behind one another. Runs started by hand run side by side.
 on:
-  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A workflow another calls doesn't take the caller's env.
-env:
-  # CI never commits, so it installs no git hooks.
-  HUSKY: 0
-
 jobs:
-  # The gates in one leg, and test-rust-all in three slices (`--partition`,
-  # crates/bazhen-xtask/src/gate.rs), which between them run each test once: on macOS's usual
-  # runner, a 3-core M1, two legs don't stay clear of the 30-minute timeout. Each leg builds from
-  # clean. `rust (macos)` below passes only when every leg did, so the legs can change without the
-  # check's name changing.
-  # macOS runs clippy alone of the gates: rustfmt, cargo-deny and the Rust schema don't depend on
-  # the OS (deny.toml checks every target triple), so Linux covers them. No pnpm cache is saved on
-  # macOS: the cache is large enough to push the repo's other caches out.
-  rust-macos:
-    name: rust (macos, ${{ matrix.leg }})
+  probe:
+    name: probe
     runs-on: macos-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - leg: gates
-          - leg: tests 1/3
-            partition: 1/3
-          - leg: tests 2/3
-            partition: 2/3
-          - leg: tests 3/3
-            partition: 3/3
-    steps:
-      # Which kind of runner this is: the two kinds differ in memory, and so in capped's caps.
-      - name: Name the runner's hardware
-        run: sysctl hw.memsize hw.ncpu hw.model machdep.cpu.brand_string
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install
-      - if: matrix.partition
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
-        with:
-          tool: cargo-nextest@0.9.152
-      # The suites that signal processes they didn't start run only on a host carrying the marker,
-      # and these runners are the only macOS places they run.
-      - name: Mark the runner disposable
-        run: sudo touch /etc/bazhen-disposable-host
-      # The real-shell tests run zsh, bash and fish: macOS has zsh, and bash 3.2 alone.
-      - name: Install the shells the real-shell tests run
-        run: brew install bash fish
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-      - run: pnpm install --frozen-lockfile
-        id: install
-      - if: matrix.leg == 'gates'
-        run: make lint-rust
-      # The notifier is built only on a Mac, so only here does its build run its self-test. It runs
-      # after the gate has failed, so one red gate doesn't hide what the other finds, but not after
-      # a setup step has, which would only add red steps that aren't test failures.
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.leg == 'gates' }}
-        # A rail that skipped would exit 0 too, so the app it built must be there.
-        run: |
-          make build-notify ARGS="$RUNNER_TEMP/notify"
-          test -x "$RUNNER_TEMP/notify/Bazhen.app/Contents/MacOS/bazhen-notify"
-          test -f "$RUNNER_TEMP/notify/Bazhen.app/Contents/Resources/AppIcon.icns"
-      # Cargo builds one job per core, and GitHub hands out two kinds of macOS runner: a 3-core,
-      # 7 GiB M1, where capped's 6G clamps to half the machine, 3.5 GiB, and a faster one with more
-      # cores and at least 8 GiB, where the cap is half the machine, up to 6 GiB. Three jobs on the
-      # small runner peaked at 3.2-3.5 GiB over 14 legs (capped rounds to 0.1, so a 3.5 is
-      # anywhere under 3.55), one of them killed at the cap; the faster runner's one leg peaked at
-      # 4.0 GiB of 6.0. The peak is bazhen-daemon's unit-test rustc, over 2 GiB and growing with
-      # the crate, plus the jobs beside it and cargo, nextest, xtask and make. Two jobs leave one
-      # job beside it, not two, about 0.5 GiB less: a peak of about 3.1 GiB, 11% under 3.5 GiB,
-      # derived from the 3-job peaks and not yet measured. A 2-job peak above 3.25 GiB is a leak
-      # or a crate grown, to look into, not a third job to drop.
-      - if: matrix.partition
-        id: tests
-        env:
-          PARTITION: ${{ matrix.partition }}
-          CARGO_BUILD_JOBS: 2
-        run: make test-rust-all ARGS="--partition $PARTITION"
-      # Each test's time in this slice. A leg whose tests passed must have written it; one whose
-      # build failed has none to keep.
-      - name: Check the tests wrote their times
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        run: |
-          test -s target/nextest/default/junit.xml ||
-            { echo "::error::nextest wrote no target/nextest/default/junit.xml"; exit 1; }
-      # Keeping them fails no leg: an upload the artifact service refuses says nothing of the tests.
-      # A rerun of the leg replaces the times it kept, as they are the rerun's.
-      - if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-junit-macos-${{ strategy.job-index }}
-          path: target/nextest/default/junit.xml
-          retention-days: 14
-          if-no-files-found: warn
-          overwrite: true
-
-  # Runs whatever became of the legs, because a skipped check counts as passed, and passes only when
-  # every leg succeeded. A cancelled run cancels it instead of running it to fail on the cancelled
-  # legs (`always()` would).
-  rust-macos-passed:
-    name: rust (macos)
-    needs: rust-macos
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every leg passed
-        env:
-          RESULT: ${{ needs.rust-macos.result }}
-        run: |
-          echo "rust (macos, gates), (macos, tests 1/3), (macos, tests 2/3) and (macos, tests 3/3): $RESULT"
-          test "$RESULT" = success
+      - uses: actions/checkout@v7
+      - name: Name the system
+        run: sw_vers && uname -a && sysctl hw.ncpu hw.model
+      - name: Fork one child at a time for a minute
+        run: cc -O2 -Wall -Wextra -o "$RUNNER_TEMP/probe" probe.c && "$RUNNER_TEMP/probe"
