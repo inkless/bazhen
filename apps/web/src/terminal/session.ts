@@ -18,9 +18,10 @@ import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
 import { holdPress } from "./hold-press.ts";
+import { holdToPaste } from "./hold-to-paste.ts";
 import { closeNotice, pageNow } from "./install.ts";
 import { type Follow, watchFollow } from "./follow.ts";
-import { keepInputAtCursor, watchSize } from "./input-at-cursor.ts";
+import { keepInputAtCursor, placeInputAtCursor, watchSize } from "./input-at-cursor.ts";
 import { type KeyMap, matchKey } from "./keymap.ts";
 import { keepLastRoom } from "./last-room.ts";
 import { FOCUS_IN, trackPresence } from "./presence.ts";
@@ -56,6 +57,8 @@ export interface SessionOptions {
   readonly lateFont: Promise<void> | null;
   /** Whether a close of the page asks first while Ctrl is down in it. */
   readonly guardsClose: boolean;
+  /** Whether the device has a long press, which then pastes on the cursor's line. */
+  readonly holdsToPaste: boolean;
 }
 
 export interface SessionEvents {
@@ -79,6 +82,8 @@ export interface Session {
   paint(theme: TuiTheme): void;
   /** Takes the device's settings as they are now, on the same stream. */
   use(settings: TerminalSettings): void;
+  /** Has a long press on the cursor's line paste, or not, as the device has one or lost it. */
+  holdToPaste(on: boolean): void;
   focus(): void;
   /** Types a key of the key bar. */
   press(key: BarKey): void;
@@ -102,7 +107,16 @@ export const GRID_ARRIVES_MS = 500;
 export function openSession(
   host: HTMLElement,
   env: StreamEnv,
-  { terminalId, kind, keyMap, theme, settings, lateFont, guardsClose }: SessionOptions,
+  {
+    terminalId,
+    kind,
+    keyMap,
+    theme,
+    settings,
+    lateFont,
+    guardsClose,
+    holdsToPaste,
+  }: SessionOptions,
   events: SessionEvents,
 ): Session {
   let fontFamily = terminalFontFamily(settings.fontFamily);
@@ -152,7 +166,16 @@ export function openSession(
     term.options.macOptionClickForcesSelection = taken;
     term.options.altClickMovesCursor = !taken;
   });
-  const unfollow = watchFollow(term, (now) => events.follow(now));
+  // Before anything else listens for the mouse on the host, which a long press is kept from.
+  const hold =
+    term.textarea === undefined
+      ? null
+      : holdToPaste(host, term.textarea, () => placeInputAtCursor(term, screen));
+  hold?.want(holdsToPaste);
+  const unfollow = watchFollow(term, (now) => {
+    hold?.following(now.following);
+    events.follow(now);
+  });
 
   const measure = (): GridSize | null => {
     const room = sight.room() ?? fit.proposeDimensions();
@@ -354,6 +377,7 @@ export function openSession(
     unwatch();
     unwatchPixels();
     unfollow();
+    hold?.detach();
     sight.detach();
     scroll.detach();
     room.stop();
@@ -389,6 +413,7 @@ export function openSession(
       isStale = true;
       refit();
     },
+    holdToPaste: (on) => hold?.want(on),
     focus: () => term.focus(),
     press: (key) =>
       press(

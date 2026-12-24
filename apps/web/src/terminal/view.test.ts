@@ -31,7 +31,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const LOOK: Look = { kind: "shell", theme: "dark", keyMap: DEFAULT_KEY_MAP, settings: BUILT_IN };
+const LOOK: Look = {
+  kind: "shell",
+  theme: "dark",
+  keyMap: DEFAULT_KEY_MAP,
+  settings: BUILT_IN,
+  holdsToPaste: false,
+};
 const boundTo = (text: string): Look => ({ ...LOOK, keyMap: new Map([["ctrl+j", text]]) });
 
 /** What the fake daemon leaves for a test under `name`. */
@@ -51,6 +57,31 @@ async function shown(look: Look) {
   await expect.poll(() => view.state().status.kind, ATTACHES).toBe("attached");
   return { view, parent };
 }
+
+const holdsPaste = (parent: Element) => parent.querySelector("[data-holds-paste]") !== null;
+
+it(
+  "lays the input over the cursor's line of a terminal opened on a device with a long press",
+  { timeout: LIMIT_MS },
+  async () => {
+    const { parent } = await shown({ ...LOOK, holdsToPaste: true });
+    expect(holdsPaste(parent)).toBe(true);
+  },
+);
+
+it(
+  "lays the input over the cursor's line of an open terminal while its device has a long press",
+  { timeout: LIMIT_MS },
+  async () => {
+    const { view, parent } = await shown(LOOK);
+    const seen = [holdsPaste(parent)];
+    for (const holdsToPaste of [true, false]) {
+      view.look({ ...LOOK, holdsToPaste });
+      seen.push(holdsPaste(parent));
+    }
+    expect(seen).toEqual([false, true, false]);
+  },
+);
 
 it("repaints for a new theme, and not for new keys alone", { timeout: LIMIT_MS }, async () => {
   const { view, parent } = await shown(LOOK);

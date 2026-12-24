@@ -121,8 +121,10 @@ const floated = (page: Page) =>
   page.evaluate<{ words: number[]; line: number[] }>(`(() => {
     const across = (box) => [Math.round(box.top), Math.round(box.bottom)];
     const words = document.querySelector(".terminal-size-driven").getBoundingClientRect();
-    const input = document.querySelector(".xterm-helper-textarea").getBoundingClientRect();
-    return { words: across(words), line: [Math.round(input.top), Math.round(input.top) + 16] };
+    const input = document.querySelector(".xterm-helper-textarea");
+    // On a touch screen it starts above the line, by its margin.
+    const top = input.getBoundingClientRect().top - parseFloat(getComputedStyle(input).marginTop);
+    return { words: across(words), line: [Math.round(top), Math.round(top) + 16] };
   })()`);
 
 test("a phone says over its agent's terminal that another window drives it, clear of the cursor's line", async ({

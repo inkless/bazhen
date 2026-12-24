@@ -1286,6 +1286,232 @@ test("a swipe sends a full-screen program with the mouse a wheel report for each
   await context.close();
 });
 
+/** Where a row of the story's grid is on the page, its first row 1, as a program counts them. */
+async function rowAt(page: Page, row: number): Promise<{ x: number; y: number }> {
+  const screen = await page.locator(".xterm-screen").boundingBox();
+  const grid = String(await read(page, "globalThis.bazhenViews.term_story.grid()"));
+  if (screen === null) throw new Error("no terminal on the page");
+  const height = screen.height / Number(grid.split("x")[1]);
+  // Clear of the cursor's own cell, where the input lies on every device.
+  return { x: screen.x + 150, y: screen.y + (row - 0.5) * height };
+}
+
+/** The element a finger `down` px under a row's middle would touch: `TEXTAREA` where it can paste. */
+async function touchedOn(page: Page, row: number, down = 0): Promise<string> {
+  const { x, y } = await rowAt(page, row);
+  return page.evaluate<string>(`document.elementFromPoint(${x}, ${y + down})?.tagName ?? ""`);
+}
+
+/** The row the cursor is on, its first row 1. */
+const cursorRow = async (page: Page) =>
+  Number(await read(page, "globalThis.bazhenViews.term_story.cursor()[1]")) + 1;
+
+/** Has a full-screen program ask for the mouse's every move, its cursor on `row`. */
+async function asksForEveryMove(page: Page, row: number): Promise<void> {
+  await takesTheMouse(page);
+  await read(page, `globalThis.storyPrints('\\x1b[?1003h\\x1b[${row};3H')`);
+  await expect.poll(() => cursorRow(page)).toBe(row);
+}
+
+/** The rows of the mouse reports a story's view sent the program, each press and release alone. */
+const clickedRows = async (page: Page) =>
+  [...String(await sentInStory(page)).matchAll(/\[<0;\d+;(\d+)[Mm]/g)].map((m) => Number(m[1]));
+
+/** The rows of every mouse report a story's view sent the program, each once. */
+const reportedRows = async (page: Page) => [
+  ...new Set(
+    [...String(await sentInStory(page)).matchAll(/\[<\d+;\d+;(\d+)[Mm]/g)].map((m) => Number(m[1])),
+  ),
+];
+
+test("the input lies over the cursor's line on a touch screen, and out of sight with a mouse", async ({
+  browser,
+  page: withMouse,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce", "terminal--driving");
+  await drawn(withMouse, "terminal--driving", "dark");
+  const input = withMouse.locator(".xterm-helper-textarea");
+  expect(await touchedOn(page, await cursorRow(page))).toBe("TEXTAREA");
+  expect(await touchedOn(withMouse, await cursorRow(withMouse))).not.toBe("TEXTAREA");
+  expect([await computed(input, "opacity"), await computed(input, "z-index")]).toEqual(["0", "-5"]);
+  await context.close();
+});
+
+test("a tap on the cursor's line, or on the row above or below it, clicks the row it was on", async ({
+  browser,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce", "terminal--driving");
+  await asksForEveryMove(page, 10);
+  const touched: string[] = [];
+  for (const row of [9, 10, 11]) {
+    touched.push(await touchedOn(page, row));
+    const { x, y } = await rowAt(page, row);
+    await page.touchscreen.tap(x, y);
+    await expect.poll(async () => (await clickedRows(page)).slice(-2)).toEqual([row, row]);
+  }
+  expect(await clickedRows(page)).toEqual([9, 9, 10, 10, 11, 11]);
+  expect(touched).toEqual(["TEXTAREA", "TEXTAREA", "TEXTAREA"]);
+  await context.close();
+});
+
+/** Taps row 3, and expects its click to be all the story's program ever heard of the mouse. */
+async function hearsOnlyATapOnRow3(page: Page): Promise<void> {
+  const { x, y } = await rowAt(page, 3);
+  await page.touchscreen.tap(x, y);
+  await expect.poll(() => clickedRows(page)).toEqual([3, 3]);
+  expect(await reportedRows(page)).toEqual([3]);
+}
+
+/** Holds a finger on a row until the browser opens its menu, and gives what it was opened on. */
+async function longPress(page: Page, cdp: CDPSession, row: number): Promise<unknown> {
+  await read(
+    page,
+    "(() => { globalThis.menus = []; addEventListener('contextmenu', (event) => menus.push(event), true); })()",
+  );
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", {
+    enabled: true,
+    configuration: "mobile",
+  });
+  const at = { ...(await rowAt(page, row)), button: "left", clickCount: 1 } as const;
+  // Chrome doesn't answer a press that opened its menu.
+  cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at }).catch(() => undefined);
+  await expect.poll(() => read(page, "menus.length")).toBe(1);
+  return read(page, "`${menus[0].target.tagName} ${menus[0].defaultPrevented}`");
+}
+
+test("a long press on the cursor's line opens the browser's menu on the input, and sends the program nothing of the mouse", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  await asksForEveryMove(page, 10);
+  expect(await longPress(page, cdp, 10)).toBe("TEXTAREA false");
+  // Chrome sends the mouse there just before the menu, and nothing as the finger lifts.
+  expect(await reportedRows(page)).toEqual([]);
+  await context.close();
+});
+
+test("a long press elsewhere in the terminal leaves the next one on the cursor's line to paste", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  await asksForEveryMove(page, 10);
+  expect(await longPress(page, cdp, 3)).not.toContain("TEXTAREA");
+  await expect.poll(() => touchedOn(page, 3)).not.toBe("TEXTAREA");
+  expect(await touchedOn(page, 10)).toBe("TEXTAREA");
+  await context.close();
+});
+
+test("a finger on the cursor's line is left to the phone until it has moved as far as a swipe", async ({
+  browser,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce");
+  const { x, y } = await rowAt(page, await cursorRow(page));
+  const prevented = await page.evaluate<boolean[]>(`(() => {
+    const target = document.elementFromPoint(${x}, ${y});
+    const send = (type, clientY) => {
+      const touches = [new Touch({ identifier: 1, target, clientX: ${x}, clientY })];
+      const event = new TouchEvent(type, { touches, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    send("touchstart", ${y});
+    return [3, -9, 9, 12, 5].map((moved) => send("touchmove", ${y} + moved));
+  })()`);
+  expect(prevented).toEqual([false, false, false, true, true]);
+  await context.close();
+});
+
+test("a finger lifted late from the cursor's line, with no menu, sends the program nothing of the mouse", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  await asksForEveryMove(page, 10);
+  const at = await rowAt(page, 10);
+  const start = Date.now() / 1000;
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [at],
+    timestamp: start,
+  });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: start + 0.9,
+  });
+  await hearsOnlyATapOnRow3(page);
+  await context.close();
+});
+
+test("text pasted where a long press is offered reaches the program once, as a paste, and typing goes on", async ({
+  browser,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce", "terminal--driving");
+  await read(page, "globalThis.storyPrints('\\x1b[?2004h')");
+  const row = await cursorRow(page);
+  const { x, y } = await rowAt(page, row);
+  await page.touchscreen.tap(x, y);
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+  const pasted = await page.evaluate<string>(`(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "two words");
+    const touched = document.elementFromPoint(${x}, ${y});
+    touched.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    return touched.tagName;
+  })()`);
+  await page.keyboard.type("ls");
+  await expect.poll(() => sentInStory(page)).toBe("\u001b[200~two words\u001b[201~ls");
+  expect(pasted).toBe("TEXTAREA");
+  await context.close();
+});
+
+test("a cursor on the last row gives a phone's terminal nothing to scroll to", async ({
+  browser,
+}) => {
+  const { context, page } = await touchStory(browser, "reduce", "terminal--driving");
+  // No room left under the grid, which would hide a scroll of a few pixels.
+  await read(
+    page,
+    `(() => {
+      const host = document.querySelector(".terminal-host");
+      const grid = document.querySelector(".xterm").getBoundingClientRect();
+      host.style.flex = "none";
+      host.style.height = Math.ceil(grid.height) + "px";
+    })()`,
+  );
+  await read(page, "globalThis.storyPrints('\\x1b[999;1H')");
+  const rows = Number(
+    String(await read(page, "globalThis.bazhenViews.term_story.grid()")).split("x")[1],
+  );
+  await expect.poll(() => cursorRow(page)).toBe(rows);
+  const { x, y } = await rowAt(page, rows);
+  const touched = await touchedOn(page, rows);
+  await page.touchscreen.tap(x, y);
+  await expect(page.locator(".xterm-helper-textarea")).toBeFocused();
+  const host = await page.evaluate<{ over: number; top: number }>(`(() => {
+    const { scrollHeight, clientHeight, scrollTop } = document.querySelector(".terminal-host");
+    return { over: scrollHeight - clientHeight, top: scrollTop };
+  })()`);
+  expect({ touched, ...host }).toEqual({ touched: "TEXTAREA", over: 0, top: 0 });
+  await context.close();
+});
+
+test("a swipe that starts on the cursor's line scrolls back, where no long press is offered until the newest output", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await touchStory(browser, "reduce");
+  const live = await terminalTop(page);
+  const row = await cursorRow(page);
+  const host = await page.locator(".terminal-host").boundingBox();
+  const { y } = await rowAt(page, row);
+  expect(await touchedOn(page, row)).toBe("TEXTAREA");
+  await flick(page, cdp, { from: y - (host?.y ?? 0), step: 8 });
+  await expect.poll(() => terminalTop(page)).toBeLessThan(live);
+  await expect.poll(() => touchedOn(page, row)).not.toBe("TEXTAREA");
+  await page.locator(".terminal-live").getByRole("button").tap();
+  await expect.poll(() => touchedOn(page, row)).toBe("TEXTAREA");
+  await context.close();
+});
+
 /** Takes over the page's animation frames, which then run only in `framesOf`. */
 const holdFrames = (page: Page) =>
   read(
@@ -1384,6 +1610,39 @@ test("on a Mac, Option-drag selects a full-screen program's text though it has t
   await drag([3, 0]);
   await page.keyboard.up("Alt");
   expect(await sentInStory(page)).toBe(sent);
+});
+
+test("on a tablet with a mouse, a click and a drag on the cursor's line are the program's, and Option-drag selects there", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    hasTouch: true,
+    viewport: { width: 1180, height: 820 },
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+  });
+  const page = await context.newPage();
+  await page.addInitScript("Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 })");
+  const { drag, copied } = await mouseStory(page);
+  await takesTheMouse(page);
+  await expect.poll(() => terminalScreen(page)).toMatch(/^two words/);
+  // To the foot of the line, though the main pointer is the mouse.
+  expect([await cursorRow(page), await touchedOn(page, 1), await touchedOn(page, 1, 7)]).toEqual([
+    1,
+    "TEXTAREA",
+    "TEXTAREA",
+  ]);
+  await drag([3, 0]);
+  await expect.poll(() => sentInStory(page)).toBe("\u001b[<0;4;1M\u001b[<0;4;1m");
+  await drag([0, 0], [9, 0]);
+  await expect.poll(() => sentInStory(page)).toMatch(/\[<32;\d+;1M.*\[<0;10;1m$/);
+  const sent = await sentInStory(page);
+  await page.keyboard.down("Alt");
+  await drag([0, 0], [9, 0]);
+  await page.keyboard.up("Alt");
+  expect(await copied()).toBe("two words");
+  expect(await sentInStory(page)).toBe(sent);
+  await context.close();
 });
 
 for (const { on, platform, key } of [

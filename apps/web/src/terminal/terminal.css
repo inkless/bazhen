@@ -83,6 +83,49 @@
   padding: var(--space-12) var(--space-14);
 }
 
+/* On a touch device, xterm.js's input lies over the cursor's line, unseen, so that a long press
+   there opens the phone's own menu with Paste in it (hold-to-paste.ts). A phone offers that only on
+   a text box it takes for a visible one, hence the opacity. xterm.js sets its place inline as the
+   cursor moves, of which the top is kept. */
+.terminal-host[data-holds-paste] .xterm-helpers {
+  inset: 0;
+  /* At the grid's foot it would otherwise give the host something to scroll to. */
+  overflow-y: clip;
+  pointer-events: none;
+}
+
+.terminal-host[data-holds-paste] .xterm-helper-textarea {
+  /* A finger's size whatever the main pointer: an iPad with a trackpad is still touched. */
+  --strip: 44px;
+  left: 0 !important;
+  z-index: 1 !important;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: var(--strip) !important;
+  /* Its line fills it: Chrome moves a tap on a text box to its text, and so to another row. */
+  line-height: var(--strip) !important;
+  /* So that what it lies over beside the cursor's line is as much above as below. */
+  margin-top: -14px;
+  outline: none;
+  opacity: 1;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  /* High contrast would draw it in a colour of its own. */
+  forced-color-adjust: none;
+  cursor: inherit;
+  /* Under 16px, iOS zooms the page to it. */
+  font-size: 16px;
+  pointer-events: auto;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.terminal-host[data-holds-paste] .xterm-helper-textarea::selection {
+  background: transparent;
+}
+
 /* Another view's grid sits in the middle of the room it leaves, apart from the ground. One of this
    view's own size sits where it will once this view drives, so taking it over doesn't move it. */
 .terminal-well[data-watching] > .terminal-host[data-apart] {
