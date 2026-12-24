@@ -67,7 +67,7 @@ pub enum Pending<'a> {
 pub enum Resolution<'a> {
     /// The agent's queued mail, oldest first, which the answer hands over as much of as fits.
     Mail(&'a [Mail<'a>]),
-    /// The human's answer to an approval, and why, if they said why with a denial.
+    /// The answer to an approval, and why, if a denial says why.
     Decision(ApprovalDecision, Option<&'a str>),
     /// The human's answer to a question.
     Text(&'a str),
@@ -88,6 +88,33 @@ impl std::fmt::Debug for Resolution<'_> {
             Self::Text(value) => f.debug_tuple("Text").field(&value.len()).finish(),
             Self::Nothing => f.write_str("Nothing"),
         }
+    }
+}
+
+/// Why a request is denied, by whose words they are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Why<'a> {
+    Human(&'a str),
+    /// The daemon's own, as nobody answered.
+    Daemon(&'a str),
+}
+
+impl<'a> Why<'a> {
+    pub fn text(self) -> &'a str {
+        match self {
+            Self::Human(text) | Self::Daemon(text) => text,
+        }
+    }
+}
+
+/// The human's words show only how long they are.
+impl std::fmt::Debug for Why<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self {
+            Self::Human(_) => "Human",
+            Self::Daemon(_) => "Daemon",
+        };
+        f.debug_tuple(name).field(&self.text().len()).finish()
     }
 }
 

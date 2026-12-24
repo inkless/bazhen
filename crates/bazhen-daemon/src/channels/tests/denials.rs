@@ -275,3 +275,55 @@ fn answers_a_request_asked_again_after_its_connection_ended_with_the_reason_on_i
         (409, decided(12, "decline"), (200, json!(true)))
     );
 }
+
+/// Moves the clock on by `time` while nothing else runs on it.
+async fn passed(time: Duration) {
+    tokio::time::pause();
+    tokio::time::advance(time).await;
+    tokio::time::resume();
+}
+
+const UNANSWERED: &str = "About your request to run \"ls\": Nobody answered this in 30 minutes, \
+    so it is refused for now.";
+
+#[test]
+fn refuses_a_request_nobody_answered_in_30_minutes_once_its_turn_is_told_by_nobodys_name() {
+    let f = fixture();
+    let (told, sent) = runtime().block_on(async {
+        let (mut server, _) = asked_in_turn(&f).await;
+        passed(Duration::from_mins(30)).await;
+        let told = frame(&mut server).await;
+        taken(&mut server, &told["id"]).await;
+        (told, frame(&mut server).await)
+    });
+    let text = told["params"]["input"][0]["text"].as_str().unwrap_or("");
+    assert!(text.starts_with(UNANSWERED), "{told}");
+    assert_eq!(
+        (sent, f.closed(), f.of("attention.answered")),
+        (decided(7, "decline"), vec![json!("timed_out")], vec![])
+    );
+}
+
+#[test]
+fn refuses_a_request_whose_time_ran_out_while_its_server_was_away_once_it_is_asked_again() {
+    let f = fixture();
+    let (away, sent) = runtime().block_on(async {
+        let listener = f.started();
+        let (mut server, _) = f.pickup(&listener, &[]).await;
+        say(&mut server, approval(7, "call-1")).await;
+        offering(&f, &[json!(["allow", "deny"])]).await;
+        drop(server);
+        offering(&f, &[json!([])]).await;
+        passed(Duration::from_mins(30)).await;
+        tokio::time::sleep(QUIET).await;
+        let away = f.items().len();
+        let (mut server, _) = f.pickup(&listener, &[approval(12, "call-1")]).await;
+        offering(&f, &[json!(["allow", "deny"])]).await;
+        passed(Duration::from_secs(5)).await;
+        (away, frame(&mut server).await)
+    });
+    assert_eq!(
+        (away, sent, f.closed()),
+        (1, decided(12, "decline"), vec![json!("timed_out")])
+    );
+}

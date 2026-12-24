@@ -3,11 +3,17 @@
 //! human is the only name there is. What the file holds that can't be carried out refuses it whole,
 //! by its key, so nobody counts on a line that does nothing.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_protocol::ids::AttentionId;
+use tokio::time::Instant;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use toml::de::{DeTable, DeValue};
 
+use crate::agents::Agents;
 use crate::keys::{shown, toml_table};
+use crate::routes::Shared;
 
 /// The file's name in the config directory, which a problem with all of it is under.
 pub const ANSWERS_FILE: &str = "answers.toml";
@@ -28,6 +34,81 @@ impl Default for Asks {
             no_after: Some(Duration::from_mins(30)),
         }
     }
+}
+
+/// How long after a no that couldn't be given it is tried again.
+const RETRY: Duration = Duration::from_secs(5);
+
+/// An open request's time until its answer is no, kept with its item, whose end ends it. It is
+/// counted on tokio's clock, which stops while the machine sleeps.
+#[derive(Debug)]
+pub(crate) struct Clock {
+    _ends: DropGuard,
+}
+
+/// What a [`Clock`] runs, which gives the no.
+#[derive(Debug)]
+pub(crate) struct Running {
+    time: Duration,
+    due: Instant,
+    ended: CancellationToken,
+}
+
+impl Clock {
+    pub(crate) fn start(time: Duration) -> (Self, Running) {
+        let ended = CancellationToken::new();
+        let running = Running {
+            time,
+            due: Instant::now() + time,
+            ended: ended.clone(),
+        };
+        let clock = Self {
+            _ends: ended.drop_guard(),
+        };
+        (clock, running)
+    }
+}
+
+impl Running {
+    /// Answers no for the item `id` once its time is up, unless it ends first. While the no can't
+    /// reach what asked, or another answer is under way, it is tried again.
+    pub(crate) async fn run(self, shared: Shared, agents: Arc<Agents>, id: AttentionId) {
+        let stop = shared.stop.token().clone();
+        let mut next = self.due;
+        loop {
+            tokio::select! {
+                biased;
+                () = self.ended.cancelled() => return,
+                () = stop.cancelled() => return,
+                () = tokio::time::sleep_until(next) => {}
+            }
+            if crate::attention::nobody_answered(&shared, &agents, &id, self.time).await {
+                return;
+            }
+            next = Instant::now() + RETRY;
+        }
+    }
+}
+
+/// What an agent is told as nobody answers its request within `time`.
+pub(crate) fn nobody_answered_in(time: Duration) -> String {
+    format!(
+        "Nobody answered this in {}, so it is refused for now. Don't look for another way to do \
+         it. Go on with work that doesn't need it, and ask again only when that is done.",
+        in_words(time)
+    )
+}
+
+/// `time` as whole hours where it is some, and minutes otherwise.
+fn in_words(time: Duration) -> String {
+    let minutes = time.as_secs() / 60;
+    let (count, unit) = if minutes > 0 && minutes.is_multiple_of(60) {
+        (minutes / 60, "hour")
+    } else {
+        (minutes, "minute")
+    };
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{s}")
 }
 
 /// Why the file can't be used, by the first key that can't.
@@ -217,6 +298,15 @@ mod tests {
                 Ok(minutes(30)),
                 Ok(minutes(30)),
             ]
+        );
+    }
+
+    #[test]
+    fn says_a_time_in_hours_only_where_it_is_whole_ones() {
+        let said = [1, 30, 60, 90, 120].map(|minutes| in_words(Duration::from_mins(minutes)));
+        assert_eq!(
+            said,
+            ["1 minute", "30 minutes", "1 hour", "90 minutes", "2 hours"]
         );
     }
 

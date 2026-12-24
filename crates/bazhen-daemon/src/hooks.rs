@@ -52,6 +52,7 @@ use self::lines::Lines;
 use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::{Arrived, Held as Place, Holdable};
+use crate::answers::Clock;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
 use crate::layer::MemoryMoment;
@@ -1282,6 +1283,10 @@ impl Hooks {
         asking: Asking<'_>,
     ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
         let use_id = self.approvals.take_use_id(agent, asking.key);
+        // Started here, as the writer's thread has no clock of tokio's.
+        let time = self.approvals.no_after();
+        let timed = time.filter(|_| asking.kind == AttentionKind::Approval);
+        let (clock, running) = timed.map(Clock::start).unzip();
         let mut entry = Entry {
             agent: agent.clone(),
             key: asking.key.clone(),
@@ -1292,6 +1297,7 @@ impl Hooks {
                 harness,
                 asked_since: true,
             }),
+            _clock: clock,
         };
         let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
         let detail = asking.detail.cloned();
@@ -1301,7 +1307,7 @@ impl Hooks {
         // In one job on the writer, so that no claim comes between finding an item asked before
         // and marking it, nor between opening one and registering it, and no reader sees an item
         // open before what answers it is held.
-        shared
+        let found = shared
             .store
             .run(move |store: &mut Store| {
                 if let Some(again) =
@@ -1327,7 +1333,12 @@ impl Hooks {
             })
             .await
             .map_err(|err| err.to_string())?
-            .map_err(|err: bazhen_store::AppendError| err.to_string())
+            .map_err(|err: bazhen_store::AppendError| err.to_string())?;
+        // One asked again keeps the clock it has: the new one went with its entry, so it ends here.
+        if let (Some((id, _)), Some(running), Some(agents)) = (&found, running, &shared.agents) {
+            agents.spawn(running.run(shared.clone(), Arc::clone(agents), id.clone()));
+        }
+        Ok(found)
     }
 
     /// Closes `agent`'s open items that `settles` picks, for `reason`.

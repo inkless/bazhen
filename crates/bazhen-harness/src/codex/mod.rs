@@ -23,7 +23,7 @@ use crate::{
     Delivery, Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
     IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen,
     MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
-    Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey, Settled, ToolKey,
+    Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey, Settled, ToolKey, Why,
 };
 use approvals::Asking;
 use bazhen_core::cost::Spent;
@@ -618,13 +618,13 @@ impl Harness for Codex {
         Answer::Rpc(result.to_string())
     }
 
-    fn tell_reason(&self, to: &Pending<'_>, reason: &str) -> Option<ServerCall> {
+    fn tell_reason(&self, to: &Pending<'_>, why: Why<'_>) -> Option<ServerCall> {
         let Pending::ServerRequest { key, .. } = to else {
             return None;
         };
         let t = self.threads();
         let (thread, asking) = t.asking.get(&key.key)?;
-        Some(asking.told(thread, reason))
+        Some(asking.told(thread, why))
     }
 
     fn session(&self) -> Option<Box<dyn Session>> {

@@ -3,9 +3,9 @@
 //! answer them.
 
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
-use crate::ServerCall;
 use crate::js::Js;
 use crate::text::whole;
+use crate::{ServerCall, Why};
 use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::ApprovalDetail;
 use bazhen_protocol::mail_events::ApprovalDecision;
@@ -61,14 +61,19 @@ impl Asking {
         Some(Self { turn_id, to })
     }
 
-    /// The request that puts the owner's `reason` into the turn on `thread`, which its next model
-    /// request reads. A comment on the request, not word of a denial, which comes after it and may
-    /// still fail.
-    pub(super) fn told(&self, thread: &str, reason: &str) -> ServerCall {
-        let text = format!(
-            "About your request to {}, the owner says: {reason}",
-            self.to
-        );
+    /// The request that puts `why` into the turn on `thread`, which its next model request reads,
+    /// as the owner's words only where they are. A comment on the request, not word of a denial,
+    /// which comes after it and may still fail.
+    pub(super) fn told(&self, thread: &str, why: Why<'_>) -> ServerCall {
+        let text = match why {
+            Why::Human(reason) => {
+                format!(
+                    "About your request to {}, the owner says: {reason}",
+                    self.to
+                )
+            }
+            Why::Daemon(reason) => format!("About your request to {}: {reason}", self.to),
+        };
         ServerCall {
             method: "turn/steer",
             params: json!({
