@@ -723,6 +723,7 @@ const REQUESTS: &[(&str, Check)] = &[
         is::<tasks::UnassignTaskRequest>,
     ),
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
+    ("POST /v1/tasks/*/reopen", is::<tasks::ReopenTaskRequest>),
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
     (
         "POST /v1/tasks/*/messages",

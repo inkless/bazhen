@@ -21,8 +21,8 @@ use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, TaskCommandResponse,
-    TaskDetail, TaskOutcome, UnassignTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, ReopenTaskRequest,
+    ReopenTaskResponse, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_protocol::text::task_note_text;
 
@@ -335,6 +335,11 @@ impl Verb<'_> {
             ("force", false, "agents close and shells close"),
             ("confirm-busy", false, "agents close and shells close"),
             ("fresh", false, "agents relaunch"),
+            (
+                "to",
+                name == "tasks" && sub == Some("reopen"),
+                "tasks reopen",
+            ),
         ] {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
@@ -804,6 +809,7 @@ impl Verb<'_> {
                     }
                 }
             }
+            Some("reopen") => self.reopen(),
             Some("note") => self.note(),
             Some("send") => self.task_send(out),
             _ => {
@@ -855,6 +861,32 @@ impl Verb<'_> {
             CALL,
         )?;
         Ok(format!("{task} {}", outcome.as_str()).into())
+    }
+
+    fn reopen(&self) -> Step<Answer> {
+        let task = need(self.word(2), "the task")?;
+        let agent_id = match self.value("to") {
+            None => None,
+            to => Some(agent_ref(to, "--to")?),
+        };
+        let note = match self.value("note") {
+            None => None,
+            Some(note) => Some(task_note_text(note).or_else(|e| usage(e.to_string()))?),
+        };
+        let r: ReopenTaskResponse = self.daemon.post(
+            &format!("/v1/tasks/{task}/reopen"),
+            &ReopenTaskRequest {
+                idempotency_key: key()?,
+                agent_id,
+                note,
+            },
+            CALL,
+        )?;
+        Ok(format!(
+            "{task} is open again, assigned as {} ({})",
+            r.assignment_id, r.role
+        )
+        .into())
     }
 
     /// The one task the asking agent is assigned, read from the state.
