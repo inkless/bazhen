@@ -27,6 +27,12 @@ export function taken(path: string) {
   return { eventIds: [], assignmentId, taskId: wireId("task", 4) };
 }
 
+/** Answers as `taken` does, but the daemon is too busy for each read of the roles. */
+export const rolesBusy = (path: string) =>
+  path === "/v1/roles"
+    ? Promise.reject(new Error("Bazhen is too busy to answer right now."))
+    : taken(path);
+
 type Refusal = readonly [code: string | null, message: string];
 
 /**
