@@ -403,7 +403,7 @@ paired browser and press **Read and confirm** under Who is asked. The sheet says
 list means. Bazhen notices a new or changed file within half a minute, without a restart.
 
 - What you confirmed holds for the requests that come after it, also once the file is edited, wrong
-  or deleted. **Stop**, in Settings, goes back to the 30 minutes. A request that is open already
+  or deleted. **Use the default**, in Settings, goes back to the 30 minutes. A request that is open already
   keeps the time it came with.
 - A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
   `"me"` and `"no"` are all it can list so far, for permission requests alone, and a project can't

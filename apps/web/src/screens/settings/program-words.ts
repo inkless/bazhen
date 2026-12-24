@@ -31,6 +31,30 @@ export interface Standing {
   readonly runs: boolean;
 }
 
+/** What taking a confirmation back is called: of a program, that it stops. */
+const STOP = {
+  button: "Stop",
+  latest: "Latest confirmations and stops",
+  refused: "It wasn't stopped",
+  unknown: "It isn't known whether it stopped",
+};
+
+/** The same of the list of who is asked: "stop" could be read as asking the person no more. */
+const USE_DEFAULT: typeof STOP = {
+  button: "Use the default",
+  latest: "Latest changes",
+  refused: "The default isn't used",
+  unknown: "It isn't known whether the default is used",
+};
+
+export const stopWords = (name: string) => (name === LIST ? USE_DEFAULT : STOP);
+
+/** A confirmation of `name`, or its end, as the latest changes say it. */
+export function changeOf(name: string, stopped: boolean): string {
+  if (!stopped) return `${name} confirmed`;
+  return name === LIST ? "Default used again" : `${name} stopped`;
+}
+
 /** Where the list of who is asked stands: what holds meanwhile is said beside it. */
 function listStanding({ state, problem, confirmation, altered }: ProgramRow): Standing {
   const holds = confirmation === null || altered ? "" : " What you confirmed still holds.";
@@ -47,7 +71,7 @@ function listStanding({ state, problem, confirmation, altered }: ProgramRow): St
       read: "Read and confirm",
     },
     stopped: {
-      said: "Stopped. It changes nothing until you confirm it again.",
+      said: "The default is used. The file changes nothing until you confirm it again.",
       read: "Read and confirm",
     },
     confirmed: {
@@ -62,7 +86,7 @@ function listStanding({ state, problem, confirmation, altered }: ProgramRow): St
     unnamed: {
       said: altered
         ? "The file is gone. What you confirmed was changed in Bazhen's database, so it doesn't hold."
-        : "The file is gone. What you confirmed still holds, until you stop it.",
+        : "The file is gone. What you confirmed still holds, until you use the default.",
       read: null,
     },
   };

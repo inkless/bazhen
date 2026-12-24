@@ -12,7 +12,7 @@ import {
 } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
-import { messageOf, standing, tried, when } from "./program-words.ts";
+import { changeOf, messageOf, standing, stopWords, tried, when } from "./program-words.ts";
 import "./programs.css";
 
 const NONE = {
@@ -126,7 +126,7 @@ function Confirmed({
           ))}
         </ul>
       )}
-      {changes.length > 0 && <Latest changes={changes} />}
+      {changes.length > 0 && <Latest changes={changes} words={stopWords(changes[0]?.name ?? "")} />}
     </section>
   );
 }
@@ -149,6 +149,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
   const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
+  const words = stopWords(name);
   const confirmedAt = program.confirmation?.at;
   // Once the row shows another confirmation, or none, what came of a Stop is of the past.
   const refused = stopping !== "pending" && stopping?.of === confirmedAt ? stopping : null;
@@ -162,7 +163,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
         setRun((last) => (last === "pending" ? last : null));
         heading.current?.focus();
       },
-      (error: unknown) => setStopping({ why: notStopped(error), of: confirmedAt }),
+      (error: unknown) => setStopping({ why: notStopped(name, error), of: confirmedAt }),
     );
   };
   const tryNow = () => {
@@ -177,7 +178,7 @@ function Program({ program, mayAct, heading }: ProgramProps) {
     <li className="program" data-waits={waits(program)}>
       <h3>{name}</h3>
       <p className="program-said">{said}</p>
-      {file !== null && (
+      {file !== null && name !== LIST && (
         <p>
           <code>{file}</code>
           {timeLimitSeconds !== null && `, ${timeLimitSeconds} s at most`}
@@ -204,8 +205,12 @@ function Program({ program, mayAct, heading }: ProgramProps) {
           </Button>
         )}
         {program.confirmation !== null && mayAct && (
-          <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
-            Stop
+          <Button
+            aria-label={`${words.button}, ${name}`}
+            isPending={stopping === "pending"}
+            onPress={stop}
+          >
+            {words.button}
           </Button>
         )}
       </div>
@@ -224,9 +229,9 @@ function Program({ program, mayAct, heading }: ProgramProps) {
 }
 
 /** Why a Stop didn't work, or that nobody knows: a lost answer has no code of the daemon's. */
-function notStopped(error: unknown): string {
-  const refused = typeof refusalOf(error).code === "string";
-  return `${refused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
+function notStopped(name: string, error: unknown): string {
+  const { refused, unknown } = stopWords(name);
+  return `${typeof refusalOf(error).code === "string" ? refused : unknown}: ${messageOf(error)}`;
 }
 
 /** Why a Try or a Stop didn't happen, if it was refused. */
@@ -250,12 +255,18 @@ function Output({ label, text }: { label: string; text: string }) {
 }
 
 /** Each opens to the id of its device, as `bazhen devices revoke` takes it whole. */
-function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
+function Latest({
+  changes,
+  words,
+}: {
+  changes: readonly ProgramChangeRow[];
+  words: ReturnType<typeof stopWords>;
+}) {
   return (
     <>
-      <h3>Latest confirmations and stops</h3>
+      <h3>{words.latest}</h3>
       <p>
-        If you didn&apos;t make one of these, press Stop, then run{" "}
+        If you didn&apos;t make one of these, press {words.button}, then run{" "}
         <code>bazhen devices revoke &lt;id&gt;</code>. Open its line for the id.
       </p>
       <ul className="programs-changes">
@@ -263,7 +274,7 @@ function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
           <li key={id}>
             <details>
               <summary>
-                {name} {stopped ? "stopped" : "confirmed"} on {deviceName}, {when(at)}
+                {changeOf(name, stopped)} on {deviceName}, {when(at)}
               </summary>
               <p>
                 Paired {when(devicePairedAt)}, <code>{deviceId}</code>

@@ -55,6 +55,7 @@ describe("standing", () => {
       list({ state: "unusable", problem: "permissions.ask: it asks nobody", ...held }),
       list({ state: "unusable", problem: "permissions.ask: it asks nobody" }),
       list({ state: "unnamed", ...held }),
+      list({ state: "stopped" }),
       list({ state: "confirmed", altered: true, ...held }),
     ]).toEqual([
       {
@@ -78,8 +79,13 @@ describe("standing", () => {
         runs: false,
       },
       {
-        said: "The file is gone. What you confirmed still holds, until you stop it.",
+        said: "The file is gone. What you confirmed still holds, until you use the default.",
         read: null,
+        runs: false,
+      },
+      {
+        said: "The default is used. The file changes nothing until you confirm it again.",
+        read: "Read and confirm",
         runs: false,
       },
       {

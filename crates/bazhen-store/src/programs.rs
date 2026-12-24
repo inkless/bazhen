@@ -192,10 +192,11 @@ fn record(
         Some(_) => (PROGRAM_CONFIRMED, "confirmed"),
         None => (PROGRAM_STOPPED, "stopped"),
     };
-    let (kind, what) = if is_program_name(&of.name) {
-        (kind, format!("The program {}", of.name))
-    } else {
-        (ASKED_CHANGED, of.name.clone())
+    // What `answers.toml` changes, the default takes back: "stopped" could read as asking no more.
+    let (kind, change) = match text {
+        _ if is_program_name(&of.name) => (kind, format!("The program {} was {done}", of.name)),
+        Some(_) => (ASKED_CHANGED, format!("{} was confirmed", of.name)),
+        None => (ASKED_CHANGED, "The default was set again".to_owned()),
     };
     // The device's name comes last: whoever paired it chose the words.
     let new = newly_paired(&paired_at, &now);
@@ -203,7 +204,7 @@ fn record(
         notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
         payload: NoticeOpened {
             kind: kind.to_owned(),
-            summary: format!("{what} was {done} on {new}: {device_name}"),
+            summary: format!("{change} on {new}: {device_name}"),
             device: None,
         },
     })?;
@@ -438,11 +439,11 @@ mod tests {
         };
         store.confirm_program(&list, &phone).unwrap();
         store.stop_program("answers.toml", &phone).unwrap();
-        let said = ["confirmed", "stopped"].map(|done| {
+        let said = ["answers.toml was confirmed", "The default was set again"].map(|change| {
             (
                 "asked_changed".to_owned(),
                 "open".to_owned(),
-                format!("answers.toml was {done} on a device paired less than a minute ago: Phone"),
+                format!("{change} on a device paired less than a minute ago: Phone"),
             )
         });
         assert_eq!(notices(&store), said);

@@ -103,11 +103,28 @@ describe("the programs in Settings", () => {
       [
         "Who is asked",
         true,
-        ["Read the change, answers.toml", "Stop, answers.toml"],
+        ["Read the change, answers.toml", "Use the default, answers.toml"],
         ["answers.toml"],
       ],
       ["Programs", false, ["Read, notify", "Try, notify", "Stop, notify"], ["notify"]],
     ]);
+  });
+
+  it("names the default, not a stop, wherever a confirmed list is taken back", async () => {
+    const list = listRow({ state: "confirmed", confirmation: CONFIRMATION });
+    const changes = [changeRow({ name: "answers.toml", stopped: true })];
+    await open(programsBody([list], changes, { asked: ASKED }), lost);
+    await press("Use the default, answers.toml");
+    expect(alerts()).toEqual([
+      "It isn't known whether the default is used: couldn't reach the daemon",
+    ]);
+    const said = String(document.querySelector("section")?.textContent);
+    expect([
+      said.includes("press Use the default, then run"),
+      said.includes("Default used again on Phone"),
+      /stop/i.test(said),
+      said.split("~/.config/bazhen/answers.toml").length - 1,
+    ]).toEqual([true, true, false, 1]);
   });
 
   it("says who is asked and which file changes that, where there is no such file yet", async () => {
