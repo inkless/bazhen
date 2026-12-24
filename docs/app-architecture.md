@@ -130,7 +130,8 @@ here.
   app's views. Nothing holds server state at module level.
 
 **Words half typed to an agent** are UI state that outlives its screen: `store/drafts.ts` keeps them
-by item for the page's life, in memory alone, so no storage and no log sees them. A card in Needs
+by item, in the page's memory alone, so no storage and no log sees them, until they are sent or
+discarded, the daemon refuses this browser, or ten minutes after the item is dismissed. A card in Needs
 you that closes under them stays until the person is done, as focus passing to the next card would
 let the letters still being typed answer it.
 

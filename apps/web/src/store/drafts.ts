@@ -47,12 +47,17 @@ export interface Drafts {
   readonly land: (row: NeedRow, text: string) => void;
   /** An answer was sent, and no word of it came back. */
   readonly doubt: (id: string) => void;
-  /** The person dismissed the item: its words are put away, and freed after `DISMISSED_MS`. */
+  /**
+   * The person dismissed the item: its words are put away, and freed after `DISMISSED_MS` unless
+   * it is open again by then.
+   */
   readonly dismiss: (id: string) => void;
   readonly putAway: (id: string) => void;
   /** The item's box shows, so its words are in hand again. */
   readonly takeUp: (id: string) => void;
   readonly discard: (id: string) => void;
+  /** The items open now by the latest word; `all` is false where more are open than `ids`. */
+  readonly seeOpen: (ids: readonly string[], all: boolean) => void;
   /** Calls `wake` on each change, until the returned stop. */
   readonly watch: (wake: () => void) => () => void;
 }
@@ -92,10 +97,15 @@ export function createDrafts(
     const was = drafts.get(id);
     if (was !== undefined) change(was.row, part);
   };
+  let open: { readonly ids: readonly string[]; readonly all: boolean } = { ids: [], all: true };
   const free = (id: string, dismissal: object) => {
     if (dismissals.get(id) !== dismissal) return;
+    if (open.ids.includes(id)) {
+      dismissals.delete(id);
+      return;
+    }
     const draft = drafts.get(id);
-    if (draft?.typing === true) {
+    if (draft?.typing === true || !open.all) {
       later(() => free(id, dismissal), DISMISSED_MS);
       return;
     }
@@ -139,6 +149,9 @@ export function createDrafts(
     },
     discard(id) {
       if (drafts.delete(id)) settle();
+    },
+    seeOpen(ids, all) {
+      open = { ids, all };
     },
     watch(wake) {
       wakes.add(wake);

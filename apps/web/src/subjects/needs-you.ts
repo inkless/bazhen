@@ -10,14 +10,14 @@ import {
   ResendAttentionResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Async } from "../store/async.ts";
 import { useStores, useView, useViewAt } from "../store/hooks.ts";
 import { type ViewRef, topics, viewRef } from "../store/views.ts";
 import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
-export type { Outcome } from "../store/drafts.ts";
+export { DISMISSED_MS, type Outcome } from "../store/drafts.ts";
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
  * there are of each. */
@@ -102,6 +102,16 @@ export function useDraft(id: string) {
   const { drafts } = useStores();
   const draft = useSyncExternalStore(drafts.watch, () => drafts.of(id));
   return { draft, drafts };
+}
+
+/** Tells the drafts what is open, so the words of a dismissal since undone are kept. */
+export function useDraftsSeeOpen(needs: NeedsYou | undefined): void {
+  const { drafts } = useStores();
+  useEffect(() => {
+    if (needs === undefined) return;
+    const ids = needs.open.map(({ id }) => id);
+    drafts.seeOpen(ids, needs.openCount <= ids.length);
+  }, [drafts, needs]);
 }
 
 /** The rows whose cards stay though they close, as someone's unsent words are in them. */

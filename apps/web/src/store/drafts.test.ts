@@ -147,6 +147,28 @@ describe("createDrafts", () => {
     expect([kept, drafts.of("a")]).toEqual(["main", undefined]);
   });
 
+  it("keeps a dismissed item's words where it is open again, though its box never showed", () => {
+    const { drafts, waits, pass } = made();
+    drafts.write(a, "main");
+    drafts.dismiss("a");
+    drafts.seeOpen(["b"], true);
+    drafts.seeOpen(["a", "b"], true);
+    pass();
+    expect([drafts.of("a")?.text, waits]).toEqual(["main", []]);
+  });
+
+  it("frees no dismissed item's words while more are open than are known", () => {
+    const { drafts, pass } = made();
+    drafts.write(a, "main");
+    drafts.dismiss("a");
+    drafts.seeOpen(["b"], false);
+    pass();
+    const kept = drafts.of("a")?.text;
+    drafts.seeOpen(["b"], true);
+    pass();
+    expect([kept, drafts.of("a")]).toEqual(["main", undefined]);
+  });
+
   it("frees a dismissed item's words only once nobody is in its box", () => {
     const { drafts, pass } = made();
     drafts.write(a, "main");

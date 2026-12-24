@@ -3,6 +3,7 @@ import { useHost } from "../../host/hooks.ts";
 import {
   type NeedRow,
   type NeedsYou,
+  useDraftsSeeOpen,
   useNeedsYou,
   useNeedsYouAt,
 } from "../../subjects/needs-you.ts";
@@ -33,7 +34,7 @@ export function freshIn(
  * each item opened while the page is out of sight. A lock screen shows a notification to anyone,
  * so it names the agent and the kind, never the summary, which can carry a command or a token.
  * More than three at once are one notification of how many, and so are those the view counts but
- * has no row for. Draws nothing, and clears the badge when it goes; the app mounts it once,
+ * has no row for. It also tells the words kept for dismissed items which are open again. Draws nothing, and clears the badge when it goes; the app mounts it once,
  * whatever screen is open.
  */
 export function NeedsYouSignals(): null {
@@ -43,6 +44,7 @@ export function NeedsYouSignals(): null {
   const seen = useRef<number | null>(null);
   const now = needs.status === "loading" ? undefined : needs.data;
   const count = now?.openCount;
+  useDraftsSeeOpen(now);
 
   useEffect(() => {
     if (count !== undefined) host.badge(count);

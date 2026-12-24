@@ -120,7 +120,12 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 /** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
-async function point(button: Element, pointerType = "mouse", whileDown = () => {}) {
+async function point(
+  button: Element,
+  pointerType = "mouse",
+  whileDown = () => {},
+  afterUp = () => {},
+) {
   const init = { bubbles: true, cancelable: true, button: 0, detail: 1, pointerType };
   const contact = { pointerId: 1, width: 1, height: 1 };
   await act(async () => {
@@ -132,6 +137,11 @@ async function point(button: Element, pointerType = "mouse", whileDown = () => {
   act(whileDown);
   await act(async () => {
     button.dispatchEvent(new PointerEvent("pointerup", { ...init, ...contact }));
+    // The rest of a tap comes in a task of its own.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  act(afterUp);
+  await act(async () => {
     button.dispatchEvent(new PointerEvent("click", init));
   });
 }
@@ -1067,7 +1077,9 @@ describe("a question's reply", () => {
     await press("Try again", document);
     expect([doubt, toast]).toEqual([
       "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
-      expect.stringContaining("It isn't known whether your answer reached api."),
+      expect.stringMatching(
+        /^It isn't known whether your answer reached api\..*Try again sends the words you sent/,
+      ),
     ]);
     expect(keysSent(fake.sent)).toEqual(["key-1", "key-1"]);
     act(() => row("a").focus());
@@ -1109,6 +1121,19 @@ describe("a question's reply", () => {
       expect(window.location.pathname + window.location.hash).toContain(id);
     },
   );
+
+  it("opens the terminal of a closed card with an empty box by a tap that takes focus once it lifts", async () => {
+    const id = wireId("agent", 1);
+    const { fake, sub, row, field } = typing([question("a", { agentId: id })], "");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(
+      buttonIn(row("a"), "Open terminal"),
+      "touch",
+      () => {},
+      () => field.blur(),
+    );
+    expect(window.location.pathname + window.location.hash).toContain(id);
+  });
 
   it("keeps a closed card with an empty box as Tab goes from its box to its button", () => {
     const { fake, sub, row } = typing([question("a"), approval("b")], "");

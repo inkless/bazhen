@@ -93,7 +93,7 @@ export const pairedFrom = (device: NoticeDevice): string =>
  */
 interface Attempt {
   readonly label: string;
-  /** What to say of a failure that isn't the daemon's no, where it may have been done. */
+  /** For words sent: what to say of a failure that isn't the daemon's no, as they may be there. */
   readonly doubt: string | undefined;
   readonly key: string;
   readonly run: (key: string) => Promise<void>;
@@ -145,9 +145,15 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
     if (refused === null) return undefined;
     const words = refused.failure;
     const said = refused.refused ? undefined : refused.doubt;
+    const detail = [
+      words === null || words === FAILED ? [] : words,
+      refused.doubt === undefined
+        ? []
+        : "Try again sends the words you sent, not any written since.",
+    ].flat();
     const key = show(said ?? `${refused.label} didn't go through for ${whose(refused.row)}.`, {
       failure: true,
-      detail: words === null || words === FAILED ? undefined : words,
+      detail: detail.length === 0 ? undefined : detail.join(" "),
       action: {
         label: "Try again",
         onAction: () => start({ ...refused, row: latest.current, flying: true, failure: null }),
@@ -284,7 +290,7 @@ export const NeedRowView = memo(function NeedRowView({
   const card = useRef<HTMLLIElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const holdsFocus = useRef(false);
-  const pressing = useRef(false);
+  const pressing = useRef<AbortController>(null);
   const offers = (action: Action) => !ended && row.actions.includes(action);
   const asks = ASKS.has(row.kind);
   const boxed = offers("reply") ? asks || replying : inHand;
@@ -390,22 +396,26 @@ export const NeedRowView = memo(function NeedRowView({
     // A closed card with an empty box goes as focus leaves it, but not under a press of a button
     // of its own, which would then do nothing.
     const toButton = next !== card.current && card.current?.contains(next) === true;
-    if (!over || !(toButton || pressing.current)) drafts.leave(row.id);
+    if (!over || !(toButton || pressing.current !== null)) drafts.leave(row.id);
   };
-  // Not every browser gives a pressed button focus, so a press is told by its own start and end.
+  // Not every browser gives a pressed button focus, and a touch takes it from the box only after
+  // the finger lifts, so a press lasts until its click. One that ends in none lasts to the next.
   const onPointerDown = () => {
-    pressing.current = true;
-    const ends = new AbortController();
+    const held = new AbortController();
+    pressing.current = held;
     const end = () => {
-      ends.abort();
-      // After the click this ends in.
+      held.abort();
+      // After the click has pressed its button.
       setTimeout(() => {
-        pressing.current = false;
+        if (pressing.current !== held) return;
+        pressing.current = null;
         if (card.current?.contains(document.activeElement) !== true) drafts.leave(row.id);
       });
     };
-    document.addEventListener("pointerup", end, { signal: ends.signal });
-    document.addEventListener("pointercancel", end, { signal: ends.signal });
+    const heard = { capture: true, signal: held.signal };
+    for (const last of ["click", "pointercancel", "pointerdown"]) {
+      document.addEventListener(last, end, heard);
+    }
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;
