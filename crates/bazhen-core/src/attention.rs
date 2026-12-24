@@ -1,6 +1,6 @@
 //! An attention item's lifecycle: every close but a dismissal is final, so an answer that arrives
 //! after any of them is refused rather than applied to a request that no longer exists. A
-//! dismissal sent nothing, so the human may undo it.
+//! dismissal answered nothing, so the human may undo it.
 
 use bazhen_protocol::mail::{AttentionCloseReason, AttentionState};
 

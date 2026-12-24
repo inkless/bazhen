@@ -3855,6 +3855,14 @@ mod tests {
     fn keeps_what_the_human_did_to_an_item_and_nothing_of_its_layer_s_hook_where_that_fails() {
         let (d, [_, item]) = hearing();
         ITEM_FAILS.set(d.peer.clone()).unwrap();
+        let said = crate::shells::tests::Said::default();
+        let hears = said.clone();
+        // The hook runs on the store's thread, whose log is its own.
+        let on_writer = d
+            .shared
+            .store
+            .run(move |_| std::mem::forget(hears.logging()));
+        d.runtime.block_on(on_writer).unwrap();
         let open = || {
             let reader = d.shared.store.reader().unwrap();
             let read = reader.reads().attention_item(item.as_str()).unwrap();
@@ -3876,6 +3884,8 @@ mod tests {
             ),
             (1, 1, vec![], vec![])
         );
+        let log = "layer notes kept nothing of what it did as the human dismissed or reopened";
+        assert_eq!((said.times(log), said.times("this agent's fails")), (2, 0));
     }
 
     #[test]
@@ -3897,9 +3907,10 @@ mod tests {
         let of_core = turned(&d, core.as_str(), AttentionTurn::Dismissed, "k-1");
         d.shared.agents = None;
         let unserved = turned(&d, item.as_str(), AttentionTurn::Dismissed, "k-2");
+        let undone = turned(&d, item.as_str(), AttentionTurn::Reopened, "k-3");
         assert_eq!(
-            [of_core, unserved].map(|(status, ids)| (status, ids.len())),
-            [(200, 1); 2]
+            [of_core, unserved, undone].map(|(status, ids)| (status, ids.len())),
+            [(200, 1); 3]
         );
         assert_eq!(notes_kept(&d), [] as [String; 0]);
     }
