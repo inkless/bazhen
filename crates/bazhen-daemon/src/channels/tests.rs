@@ -1242,6 +1242,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 model: None,
                 permission_mode: None,
                 agent: Some(f.agent.clone()),
+                launcher: None,
             }
         )]
     );

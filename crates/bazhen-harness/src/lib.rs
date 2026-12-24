@@ -25,7 +25,9 @@ pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
 };
-pub use launch::{Evidence, LaunchError, LaunchRequest, LaunchSpec, SessionRef};
+pub use launch::{
+    Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, SessionRef,
+};
 pub use models::{MODEL_DESCRIPTION_MAX, MODEL_NAME_MAX, MODELS_MAX, Model};
 pub use past::{ListDir, Listed, PAST_SESSIONS_MAX, PAST_TITLE_MAX, PastSession};
 pub use report::{
@@ -149,6 +151,11 @@ pub trait Harness: Send + Sync {
     /// What to tell the user when an agent's TUI never says it is up, for a harness whose sign
     /// of it can fail to come.
     fn not_ready_hint(&self) -> Option<&'static str>;
+    /// The files a start through a [`Launcher`] reads, which the daemon writes for it; none for a
+    /// harness that can't be started through one.
+    fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
+        None
+    }
     /// The longest a hook of `event` may wait for its agent's start to be recorded, short of when
     /// its client gives up on it: a hook its client dropped is never answered, and its refusal
     /// never logged. None when the client outlasts any start.

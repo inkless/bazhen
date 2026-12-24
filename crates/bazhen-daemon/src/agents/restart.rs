@@ -700,6 +700,7 @@ impl Agents {
             model: again.launch.model.clone(),
             permission_mode: again.launch.permission_mode,
             agent: Some(agent.clone()),
+            launcher: None,
         };
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let start = || match again.session {

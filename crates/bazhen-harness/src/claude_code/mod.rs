@@ -14,8 +14,8 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentRef, Answer, BoxFuture, Capabilities, ChannelPort, Delivery, Evidence,
     Harness, HarnessDeps, HarnessDoctor, IngestContext, Ingested, LaunchError, LaunchRequest,
-    LaunchSpec, Listen, MailRefusal, Model, Outgoing, PastSession, Pending, PushPort, Pushed,
-    ReadySource, Report, Resolution, RunPort, Session, SessionRef, Waiting,
+    LaunchSpec, LauncherFile, Listen, MailRefusal, Model, Outgoing, PastSession, Pending, PushPort,
+    Pushed, ReadySource, Report, Resolution, RunPort, Session, SessionRef, Waiting,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, PermissionMode};
 use bazhen_protocol::shells::TuiTheme;
@@ -220,16 +220,28 @@ impl ClaudeCode {
 
     /// The TUI with its hooks; Claude Code reads a theme in its settings ahead of the user's own,
     /// for this launch only.
-    fn spec(&self, session: [&str; 2], request: &LaunchRequest) -> LaunchSpec {
-        let [flag, id] = session;
-        let mut argv = vec!["claude".to_owned(), flag.to_owned(), id.to_owned()];
+    ///
+    /// Through a launcher the hooks come from a plugin folder: `--settings` may be the launcher's
+    /// own to give, and a plugin can set neither a theme nor a status line.
+    fn spec(&self, id: &str, session: &[&str], request: &LaunchRequest) -> LaunchSpec {
+        let launcher = request.launcher.as_ref();
+        let mut argv = launcher.map_or_else(|| vec!["claude".to_owned()], |l| l.command.clone());
+        argv.extend(session.iter().map(|&word| word.to_owned()));
         if let Some(name) = &request.name {
             argv.extend(["-n".to_owned(), name.clone()]);
         }
         if let Some(tokens) = request.compact_window_tokens {
             argv.extend(["--autocompact".to_owned(), tokens.to_string()]);
         }
-        argv.extend(["--settings".to_owned(), self.settings(request).stringify()]);
+        argv.extend(match launcher {
+            None => ["--settings".to_owned(), self.settings(request).stringify()].to_vec(),
+            Some(launcher) => vec![
+                "--plugin-dir".to_owned(),
+                launcher.files.clone(),
+                "--allowedTools".to_owned(),
+                allowed().join(","),
+            ],
+        });
         if let Some(model) = &request.model {
             argv.extend(["--model".to_owned(), model.as_str().to_owned()]);
         }
@@ -252,7 +264,7 @@ impl ClaudeCode {
         LaunchSpec {
             argv,
             env: Vec::new(),
-            theme: request.theme,
+            theme: request.theme.filter(|_| launcher.is_none()),
             session: Some(SessionRef {
                 kind: ExternalRefKind::ClaudeSession,
                 id: id.to_owned(),
@@ -269,12 +281,7 @@ impl ClaudeCode {
                 object([
                     (
                         "allow",
-                        Js::Array(
-                            AGENT_VERBS
-                                .iter()
-                                .map(|verb| string(&format!("Bash(bazhen {verb}:*)")))
-                                .collect(),
-                        ),
+                        Js::Array(allowed().iter().map(|rule| string(rule)).collect()),
                     ),
                     ("ask", Js::Array(vec![string(READS_A_FILE)])),
                 ]),
@@ -291,6 +298,14 @@ impl ClaudeCode {
         }
         Js::Object(settings)
     }
+}
+
+/// The permission rules for the verbs that run unasked.
+fn allowed() -> Vec<String> {
+    AGENT_VERBS
+        .iter()
+        .map(|verb| format!("Bash(bazhen {verb}:*)"))
+        .collect()
 }
 
 fn string(s: &str) -> Js {
@@ -412,6 +427,46 @@ fn hooks(hook: &str) -> Js {
     ])
 }
 
+/// The hooks a launcher's plugin installs: a launch's own, and one that asks about a verb that
+/// reads a file, since a plugin can set no permission.
+fn plugin_hooks(hook: &str) -> Js {
+    let ask = object([(
+        "hookSpecificOutput",
+        object([
+            ("hookEventName", string("PreToolUse")),
+            ("permissionDecision", string("ask")),
+            (
+                "permissionDecisionReason",
+                string("It reads a file into what it sends."),
+            ),
+        ]),
+    )]);
+    let asks = object([
+        ("matcher", string("Bash")),
+        (
+            "hooks",
+            Js::Array(vec![object([
+                ("type", string("command")),
+                ("if", string(READS_A_FILE)),
+                (
+                    "command",
+                    string(&format!("printf %s {}", shell_word(&ask.stringify()))),
+                ),
+                ("timeout", seconds(HOOK_TIMEOUT_S)),
+            ])]),
+        ),
+    ]);
+    let mut hooks = hooks(hook);
+    if let Js::Object(events) = &mut hooks {
+        for (event, groups) in events {
+            if let ("PreToolUse", Js::Array(groups)) = (event.as_str(), groups) {
+                groups.push(asks.clone());
+            }
+        }
+    }
+    hooks
+}
+
 /// Whether a line of a Claude Code transcript is one `--resume` can load the session from. A
 /// session where only a command such as `/model` ran holds `system` entries and no message, and
 /// resumes. Claude Code also writes metadata lines (`mode`, `permission-mode`, `atis-latch`,
@@ -448,7 +503,7 @@ impl Harness for ClaudeCode {
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
         let spec = request.fitting(HarnessId::ClaudeCode).map(|()| {
             let id = (self.deps.new_session_id)();
-            self.spec(["--session-id", &id], request)
+            self.spec(&id, &["--session-id", &id], request)
         });
         Box::pin(std::future::ready(spec))
     }
@@ -461,7 +516,7 @@ impl Harness for ClaudeCode {
     ) -> Option<BoxFuture<'a, Result<LaunchSpec, LaunchError>>> {
         let spec = request
             .fitting(HarnessId::ClaudeCode)
-            .map(|()| self.spec(["--resume", &session.id], request));
+            .map(|()| self.spec(&session.id, &["--resume", &session.id], request));
         Some(Box::pin(std::future::ready(spec)))
     }
 
@@ -490,12 +545,8 @@ impl Harness for ClaudeCode {
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>> {
         let spec = request.fitting(HarnessId::ClaudeCode).map(|()| {
             let id = (self.deps.new_session_id)();
-            let mut spec = self.spec(["--session-id", &id], request);
-            spec.argv.splice(
-                3..3,
-                ["--resume", session, "--fork-session"].map(str::to_owned),
-            );
-            spec
+            let into = ["--session-id", &id, "--resume", session, "--fork-session"];
+            self.spec(&id, &into, request)
         });
         Box::pin(std::future::ready(spec))
     }
@@ -554,6 +605,25 @@ impl Harness for ClaudeCode {
 
     fn not_ready_hint(&self) -> Option<&'static str> {
         None
+    }
+
+    fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
+        let about = object([
+            ("name", string("bazhen")),
+            ("description", string("Reports this agent to Bazhen")),
+            ("version", string("1.0.0")),
+        ]);
+        let hooks = object([("hooks", plugin_hooks(&self.deps.hook_command))]);
+        Some(vec![
+            LauncherFile {
+                path: ".claude-plugin/plugin.json",
+                text: about.stringify(),
+            },
+            LauncherFile {
+                path: "hooks/hooks.json",
+                text: hooks.stringify(),
+            },
+        ])
     }
 
     fn hook_start_wait(&self, event: &str) -> Option<Duration> {

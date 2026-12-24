@@ -1319,6 +1319,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         model: None,
         permission_mode: None,
         agent: None,
+        launcher: None,
     }
 }
 

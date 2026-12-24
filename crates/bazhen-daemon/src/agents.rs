@@ -16,7 +16,9 @@ use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use bazhen_harness::{ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec};
+use bazhen_harness::{
+    ChannelPort, Harness, Harnesses, LaunchError, LaunchRequest, LaunchSpec, SessionRef,
+};
 use bazhen_protocol::agent_events::{AgentFailed, AgentFailedReason, AgentLaunched, AgentRunning};
 use bazhen_protocol::agents::{
     DefaultAgentNameRequest, DefaultAgentNameResponse, ExternalRef, ExternalRefKind, HarnessId,
@@ -225,6 +227,15 @@ async fn spec_of(
     match past {
         Some(past) => harness.fork(request, past.as_str(), port).await,
         None => harness.launch(request, port).await,
+    }
+}
+
+/// The session a start gave, as `environment` keeps it.
+fn bound_in(environment: EnvironmentId, session: SessionRef) -> ExternalRef {
+    ExternalRef {
+        environment_id: environment,
+        kind: session.kind,
+        id: session.id,
     }
 }
 
@@ -1368,6 +1379,7 @@ impl Agents {
             model,
             permission_mode,
             agent: Some(agent.clone()),
+            launcher: None,
         };
         let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
@@ -1382,11 +1394,7 @@ impl Agents {
             theme,
             session,
         } = spec;
-        let external_ref = session.map(|session| ExternalRef {
-            environment_id: environment,
-            kind: session.kind,
-            id: session.id,
-        });
+        let external_ref = session.map(|session| bound_in(environment, session));
         let harness_session = match external_ref.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {

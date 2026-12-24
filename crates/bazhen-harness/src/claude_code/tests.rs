@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::{
-    Gate, HarnessActivity, Held, HookOutput, Key, Keyed, LimitStop, Listed, Mail, Observed, Origin,
-    PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
+    Gate, HarnessActivity, Held, HookOutput, Key, Keyed, Launcher, LimitStop, Listed, Mail,
+    Observed, Origin, PAST_SESSIONS_MAX, Reply, SentMessage, ToolKey,
 };
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
@@ -1407,6 +1407,115 @@ fn forks_a_past_session_into_one_it_chose_leaving_the_original_as_it_was() {
         ]
     );
     assert_eq!(spec.session.map(|s| s.id), Some("s-1".to_owned()));
+}
+
+/// A start through the owner's own two-word command.
+fn through_a_launcher() -> LaunchRequest {
+    LaunchRequest {
+        launcher: Some(Launcher {
+            command: vec!["wrapper".to_owned(), "claude".to_owned()],
+            files: "/state/claude-code".to_owned(),
+        }),
+        ..LaunchRequest::default()
+    }
+}
+
+/// What a start through a launcher ends with, in place of `--settings`.
+const LAUNCHER_ARGS: [&str; 4] = [
+    "--plugin-dir",
+    "/state/claude-code",
+    "--allowedTools",
+    "Bash(bazhen agents list:*),Bash(bazhen agents whoami:*),Bash(bazhen agents rename:*),\
+     Bash(bazhen agents send:*),Bash(bazhen agents wait:*),Bash(bazhen tasks:*),\
+     Bash(bazhen inbox escalate:*),Bash(bazhen roles:*)",
+];
+
+#[test]
+fn starts_through_a_launcher_with_its_command_first_and_no_settings() {
+    let harness = ClaudeCode::new(deps(&[USER_LINE], None));
+    let request = through_a_launcher();
+    let session = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::ClaudeSession,
+        id: "old".to_owned(),
+    };
+    let through = |session: &[&str]| -> Vec<String> {
+        [&["wrapper", "claude"], session, &LAUNCHER_ARGS]
+            .concat()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        argv_of(ready(harness.launch(&request, None))),
+        through(&["--session-id", "s-1"])
+    );
+    assert_eq!(
+        argv_of(ready(harness.resume(&request, &session, None).unwrap())),
+        through(&["--resume", "old"])
+    );
+    assert_eq!(
+        argv_of(ready(harness.fork(&request, "old", None))),
+        through(&["--session-id", "s-1", "--resume", "old", "--fork-session"])
+    );
+}
+
+#[test]
+fn a_start_through_a_launcher_keeps_its_choices_but_says_it_draws_for_no_theme() {
+    let harness = ClaudeCode::new(deps(&[USER_LINE], None));
+    let request = LaunchRequest {
+        theme: Some(TuiTheme::Dark),
+        name: Some("ann".to_owned()),
+        compact_window_tokens: Some(150_000),
+        model: ModelName::parse("some-model"),
+        permission_mode: Some(PermissionMode::Plan),
+        instructions_file: Some("/f".to_owned()),
+        ..through_a_launcher()
+    };
+    let spec = ready(harness.launch(&request, None)).unwrap();
+    let expected: Vec<&str> = [
+        &["wrapper", "claude", "--session-id", "s-1", "-n", "ann"][..],
+        &["--autocompact", "150000"],
+        &LAUNCHER_ARGS,
+        &["--model", "some-model", "--permission-mode", "plan"],
+        &["--append-system-prompt-file", "/f"],
+    ]
+    .concat();
+    assert_eq!(spec.argv, expected);
+    assert_eq!(spec.theme, None);
+}
+
+/// A launcher's plugin and `--settings` hold one set of hooks, but for the plugin's one that asks
+/// about a verb that reads a file, which the settings say as a permission.
+#[test]
+fn a_launchers_files_are_a_plugin_with_the_settings_hooks_and_one_that_asks() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let files = harness.launcher_files().unwrap_or_default();
+    assert_eq!(
+        files.iter().map(|f| f.path).collect::<Vec<_>>(),
+        [".claude-plugin/plugin.json", "hooks/hooks.json"]
+    );
+    let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    assert_eq!(json(&files[0].text)["name"], "bazhen");
+
+    let mut plugin = json(&files[1].text);
+    let asks = plugin["hooks"]["PreToolUse"].as_array_mut().unwrap().pop();
+    let argv = argv_of(ready(harness.launch(&LaunchRequest::default(), None)));
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    assert_eq!(plugin["hooks"], json(&argv[at + 1])["hooks"]);
+
+    let asks = asks.unwrap();
+    assert_eq!(asks["matcher"], "Bash");
+    let hook = &asks["hooks"][0];
+    assert_eq!(hook["if"], "Bash(bazhen *-file*)");
+    let command = hook["command"].as_str().unwrap();
+    let said = std::process::Command::new("sh")
+        .args(["-c", command])
+        .output()
+        .unwrap();
+    let said = json(&String::from_utf8(said.stdout).unwrap());
+    assert_eq!(said["hookSpecificOutput"]["hookEventName"], "PreToolUse");
+    assert_eq!(said["hookSpecificOutput"]["permissionDecision"], "ask");
 }
 
 /// A Codex agent's tools are the verbs a Claude Code agent runs unasked, no more and no fewer, so
