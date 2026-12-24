@@ -1634,6 +1634,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   boxes the HolderTold that told makes; reads no bytes"""
 "crates/bazhen-daemon/src/holder.rs::Holder::runtime" = """\
   hands out the HolderRuntime it keeps, for views to stream from; reads no bytes"""
+"crates/bazhen-daemon/src/peer.rs::Looked::at" = """\
+  runs the reader closure it is given on each candidate and sorts what it says; reads no bytes"""
 "crates/bazhen-daemon/src/peer.rs::Peers::read" = """\
   hands a connection's fd to bazhen_peer::of, which asks the kernel for the peer; reads no bytes"""
 "crates/bazhen-daemon/src/peer.rs::Peers::read_tcp" = """\
