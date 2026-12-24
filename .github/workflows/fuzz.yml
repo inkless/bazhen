@@ -189,7 +189,7 @@ jobs:
           # cargo-fuzz takes no --locked, so a stale lock is caught here: this fails when cargo
           # would change fuzz/Cargo.lock, instead of the build rewriting it unseen.
           cargo "+$NIGHTLY" metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml > /dev/null
-          ../../scripts/xtask.sh capped --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
+          ../../scripts/xtask.sh capped --memory 6G --time 15m -- cargo "+$NIGHTLY" fuzz build
       - if: steps.target.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -285,7 +285,7 @@ jobs:
               echo "::error::$crate: fuzz/Cargo.lock is out of date; run cargo metadata in crates/$crate/fuzz and commit it"
               return 1
             fi
-            ../../scripts/xtask.sh capped --memory 4G --time 15m -- cargo "+$NIGHTLY" fuzz build
+            ../../scripts/xtask.sh capped --memory 6G --time 15m -- cargo "+$NIGHTLY" fuzz build
             local built=$?
             echo "::endgroup::"
             if [ "$built" -ne 0 ]; then
