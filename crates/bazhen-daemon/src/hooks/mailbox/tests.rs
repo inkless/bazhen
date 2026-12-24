@@ -17,6 +17,7 @@ use super::super::{Connection, Hooks, acked, taken};
 use super::*;
 use crate::accept::Held as Place;
 use crate::agents::{Agents, AgentsDeps, prompts};
+use crate::answers::Asks;
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::callers::Caller;
@@ -861,6 +862,8 @@ fn offers_mail_held_back_by_an_approval_whose_client_went_before_it_read_the_ans
 #[test]
 fn offers_mail_once_an_approval_runs_out_unanswered_to_the_waiter_beside_it() {
     let f = fixture_on(long(), paused());
+    // With a limit, the jump below would pass both, and whichever came first would end the hold.
+    *f.shared.hooks.approvals.asks.lock().unwrap() = Asks { no_after: None };
     let id = f.send("hello");
     let (approval, _) = f.ask();
     let waiter = f.hold(&asking());

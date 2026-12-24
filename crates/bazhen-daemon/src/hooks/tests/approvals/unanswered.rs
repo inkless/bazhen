@@ -9,15 +9,35 @@ use crate::attention::Inbox;
 const TIME: Duration = Duration::from_mins(30);
 const JUST_SHORT: Duration = Duration::from_secs(30 * 60 - 1);
 
-/// Moves the paused clock on by `time`, then has it run while the store's writer does what that
-/// began: paused, it would jump to the next deadline each time only the writer has work.
+/// Moves the clock on by `time`, then has the store's writer do what that began. The clock is paused
+/// for the move alone: paused, it would jump to the next deadline each time only the writer has
+/// work.
 async fn passed(f: &Fixture, time: Duration) {
+    tokio::time::pause();
     tokio::time::advance(time).await;
     tokio::time::resume();
     for _ in 0..10 {
         flushed(f).await;
     }
+}
+
+/// The reply to a hook whose time has just run out, none once the writer has done far more than a
+/// no takes and none came. It waits on no clock: a wait of seconds would outlast falsify's limit
+/// on a test.
+async fn refused(f: &Fixture, held: JoinHandle<Response>) -> Option<(String, String)> {
+    tokio::time::resume();
+    for _ in 0..200 {
+        if held.is_finished() {
+            break;
+        }
+        flushed(f).await;
+    }
     tokio::time::pause();
+    if !held.is_finished() {
+        held.abort();
+        return None;
+    }
+    reply(held).await
 }
 
 /// What a denied hook's model is told.
@@ -36,7 +56,7 @@ fn refuses_a_request_nobody_answered_in_30_minutes_and_tells_its_agent_what_to_d
         tokio::time::sleep(JUST_SHORT).await;
         let early = (held.is_finished(), open_items(&f).len());
         tokio::time::sleep(Duration::from_secs(1)).await;
-        let told = message(reply(held).await);
+        let told = message(refused(&f, held).await);
         let late = answered(&f, id.as_str(), "k", "allow").await.0;
         (early, told, late)
     });
@@ -55,7 +75,7 @@ fn refuses_a_request_nobody_answered_in_30_minutes_and_tells_its_agent_what_to_d
 #[test]
 fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
     let f = fixture();
-    paused().block_on(async {
+    runtime().block_on(async {
         let started = event(call("ls", None), "PreToolUse", Some("toolu_1"));
         posted(&f, "PreToolUse", &started).await;
         let (_held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
@@ -69,7 +89,7 @@ fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
 #[test]
 fn asks_with_no_limit_where_told_to() {
     let f = fixture();
-    let open = paused().block_on(async {
+    let open = runtime().block_on(async {
         f.asks_with_no_limit();
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         passed(&f, TIME * 2).await;
