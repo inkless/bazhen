@@ -1,4 +1,5 @@
 import { NewTaskTitle, ProjectRow } from "@bazhen/protocol/web";
+import type { Ref } from "react";
 import type { Checked } from "../rename/Rename.tsx";
 import type { ProjectChoice } from "./ProjectField.tsx";
 
@@ -32,6 +33,7 @@ export function checkProjectName(
 }
 
 export interface ProjectNameFieldProps {
+  readonly ref: Ref<HTMLInputElement>;
   readonly value: string;
   readonly isDisabled: boolean;
   /** Whether what was typed is wrong, and the id of the words that say why. */
@@ -45,6 +47,7 @@ export interface ProjectNameFieldProps {
 
 /** Names a new project. It takes focus as it is drawn, which is when New project is picked. */
 export const ProjectNameField = ({
+  ref,
   value,
   isDisabled,
   wrong,
@@ -54,6 +57,7 @@ export const ProjectNameField = ({
   <label className="start-agent-field">
     <span className="start-agent-label">Project name</span>
     <input
+      ref={ref}
       autoFocus
       value={value}
       readOnly={isDisabled}

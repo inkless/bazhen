@@ -178,7 +178,11 @@ export function useStartPreview(
   settleMs = SETTLE_MS,
 ): StartPreview {
   const { client } = useStores();
-  const [answer, setAnswer] = useState<{ asked: string; preview: StartPreview } | null>(null);
+  const [answer, setAnswer] = useState<{
+    cwd: string;
+    asked: string;
+    preview: StartPreview;
+  } | null>(null);
   const asked = JSON.stringify([cwd, project]);
   useEffect(() => {
     if (cwd === "") return undefined;
@@ -193,12 +197,12 @@ export function useStartPreview(
         )
         .then(
           ({ name }) => {
-            if (current) setAnswer({ asked, preview: { name, refusal: null } });
+            if (current) setAnswer({ cwd, asked, preview: { name, refusal: null } });
           },
           (error: unknown) => {
             // Any other failure says nothing of the folder, and Start says it if it lasts.
             if (!current || refusalOf(error).code !== "invalid_request") return;
-            setAnswer({ asked, preview: { name: null, refusal: error } });
+            setAnswer({ cwd, asked, preview: { name: null, refusal: error } });
           },
         );
     }, settleMs);
@@ -207,5 +211,7 @@ export function useStartPreview(
       clearTimeout(timer);
     };
   }, [client, cwd, project, asked, settleMs]);
-  return answer?.asked === asked ? answer.preview : NO_PREVIEW;
+  if (answer?.asked === asked) return answer.preview;
+  // A folder refused stays so in another project, though the name is asked for again.
+  return answer?.cwd === cwd ? { name: null, refusal: answer.preview.refusal } : NO_PREVIEW;
 }

@@ -101,6 +101,19 @@ describe("useStartPreview", () => {
     ]);
   });
 
+  it("keeps why a folder is refused while the project given with it changes", async () => {
+    const page = mount((project: string) => useStartPreview("~/nowhere", project, 5), noFolder);
+    await page.draw("lark");
+    const before = page.seen.length;
+    await page.draw("larks");
+    const since = page.seen.slice(before).map(({ refusal }) => refusal === null);
+    expect([page.posted().length, since.length > 0, since.includes(true)]).toEqual([
+      2,
+      true,
+      false,
+    ]);
+  });
+
   it("says nothing of the folder when the daemon couldn't look", async () => {
     const page = mount((cwd: string) => useStartPreview(cwd, undefined, 5), noAnswer);
     await page.draw("~/lark");

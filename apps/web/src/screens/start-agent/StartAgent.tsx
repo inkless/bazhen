@@ -423,11 +423,27 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     "aria-describedby": why === null ? undefined : `${id}-${field}`,
   });
 
+  const newNameField = useRef<HTMLInputElement>(null);
+  const directoryField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (refused === null) return;
+    if (refused.about === "project") newNameField.current?.focus();
+    if (refused.about === "directory" || isOfFolder) directoryField.current?.focus();
+    if (refused.about === "name") nameField.current?.focus();
+  }, [refused, isOfFolder]);
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canStart) return;
-    if (checkedNew !== null && "problem" in checkedNew) {
-      setNewNameProblem(checkedNew.problem);
+    const checkedName = name.trim() === "" ? null : checkAgentName(name.trim());
+    const isNewWrong = checkedNew !== null && "problem" in checkedNew;
+    const isNameWrong = checkedName !== null && "problem" in checkedName;
+    if (isNewWrong || isNameWrong) {
+      setNewNameProblem(isNewWrong ? checkedNew.problem : null);
+      setNameProblem(isNameWrong ? checkedName.problem : null);
+      const directoryWrong = directoryProblem === null ? null : directoryField.current;
+      (isNewWrong ? newNameField.current : (directoryWrong ?? nameField.current))?.focus();
       return;
     }
     const toSave = checkedNew === null ? undefined : { name: checkedNew.name, folder: cwd };
@@ -439,14 +455,9 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
       ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
+      ...(checkedName === null ? {} : { name: checkedName.name }),
     };
-    if (name.trim() === "") {
-      start(asked, toSave);
-      return;
-    }
-    const checked = checkAgentName(name.trim());
-    if ("problem" in checked) setNameProblem(checked.problem);
-    else start({ ...asked, name: checked.name }, toSave);
+    start(asked, toSave);
   };
 
   const summary = [
@@ -520,6 +531,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
         {project.isNew && (
           <>
             <ProjectNameField
+              ref={newNameField}
               value={newName}
               isDisabled={pending}
               wrong={wrong("new", newNameWrong)}
@@ -540,6 +552,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             <label className="start-agent-field">
               <span className="start-agent-label">Directory</span>
               <input
+                ref={directoryField}
                 autoFocus={takesFocus}
                 className="start-agent-path"
                 value={directory}
@@ -602,6 +615,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
         <label className="start-agent-field start-agent-group">
           <span className="start-agent-label">Name</span>
           <input
+            ref={nameField}
             value={name}
             placeholder={defaultName ?? "Chosen for you"}
             readOnly={pending}

@@ -529,11 +529,17 @@ describe("StartAgent", () => {
     type("Directory", "~/src/lrk");
     type("Name", "wren");
     const seen = [];
+    const focused = [];
     for (let i = 0; i < 3; i++) {
       await press("Start");
       seen.push([wrong("Directory"), wrong("Name")]);
+      focused.push(
+        ["Directory", "Name"].filter((label) => field(label) === document.activeElement),
+      );
+      button("Start")?.focus();
     }
     const fine = ["false", null];
+    expect(focused).toEqual([["Directory"], ["Name"], []]);
     expect(seen).toEqual([
       [["true", "~/src/lrk does not exist"], fine],
       [fine, ["true", "another agent is named wren"]],
@@ -1208,6 +1214,27 @@ describe("StartAgent", () => {
     await press("Start");
     expect([wrong("Project name"), saves(fake), launches()]).toEqual([
       ["true", "Lark is already in the list."],
+      [],
+      [],
+    ]);
+  });
+
+  it("asks nothing when Start is pressed with fields wrong, and goes to the first of them", async () => {
+    const { fake, launches } = open(() => STARTED, wrongFolder);
+    saved(fake, "Lark");
+    await fillNew("lark", "/lark");
+    type("Name", "two words");
+    void leave("Directory");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    const labels = ["Project name", "Directory", "Name"];
+    const focused = () => labels.filter((label) => field(label) === document.activeElement);
+    await press("Start");
+    const first = [alerts().length, focused()];
+    type("Project name", "wren");
+    await press("Start");
+    expect([first, focused(), saves(fake), launches()]).toEqual([
+      [3, ["Project name"]],
+      ["Directory"],
       [],
       [],
     ]);
