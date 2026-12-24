@@ -95,6 +95,10 @@ const FOLD_CLIENT_DEADLINE: Duration = Duration::from_secs(2);
 /// so its answer, or its refusal and the log of it, comes in time.
 const START_WAIT_MARGIN: Duration = Duration::from_secs(1);
 
+/// What Claude Code waits on a waiter before it kills it: past the waiter's own `WAIT_DEADLINE`,
+/// and within the 2^31 - 1 ms a JavaScript timer can count, past which it fires at once.
+const WAITER_TIMEOUT_S: u32 = 24 * 24 * 60 * 60;
+
 /// What Claude Code waits on a permission request's hook before it kills it.
 const APPROVAL_TIMEOUT_S: u32 = 24 * 60 * 60;
 
@@ -332,7 +336,7 @@ fn wrapped_status_line(hook: &str, user: Option<&UserStatusLine>) -> Js {
 
 /// The hooks a launch installs. The waiter runs asynchronously after every turn, at start and
 /// beside each permission request, and wakes an idle session when mail arrives (`asyncRewake`);
-/// Claude Code kills it at its timeout, so that is a day and the waiter gives up first.
+/// Claude Code kills it at its [`WAITER_TIMEOUT_S`].
 fn hooks(hook: &str) -> Js {
     let run = |event: &str, timeout: u32| {
         vec![
@@ -351,7 +355,7 @@ fn hooks(hook: &str) -> Js {
             ("hooks", hook_list(hooks)),
         ])])
     };
-    let mut waiter = run("wait", 86_400);
+    let mut waiter = run("wait", WAITER_TIMEOUT_S);
     waiter.push(("asyncRewake".to_owned(), Js::Bool(true)));
     // Reports that change nothing in the session run beside it, so no tool call waits on them.
     let report = |event: &str| {

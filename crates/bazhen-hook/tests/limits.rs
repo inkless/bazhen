@@ -1,5 +1,6 @@
-//! How long a permission request waits for its answer: the binary beside the daemon and Claude
-//! Code, as the harness sets both, and the `sh` + `curl` script beside the binary.
+//! How long a permission request waits for its answer, and a waiter for mail: the binary beside
+//! the daemon and Claude Code, as the harness sets both, and the `sh` + `curl` script beside the
+//! binary.
 
 use std::fs;
 use std::io::Write as _;
@@ -69,8 +70,9 @@ fn held(claude: &dyn Harness) -> Option<Duration> {
     }
 }
 
-/// How long Claude Code waits on a permission request's hook, by the settings it is started with.
-fn killed(claude: &dyn Harness) -> Option<Duration> {
+/// How long Claude Code waits on what it runs at `event` as `bazhen-hook <client>`, by the
+/// settings it is started with.
+fn killed(claude: &dyn Harness, event: &str, client: &str) -> Option<Duration> {
     let request = LaunchRequest::default();
     let mut launch = claude.launch(&request, None);
     let Poll::Ready(Ok(spec)) = launch
@@ -86,11 +88,11 @@ fn killed(claude: &dyn Harness) -> Option<Duration> {
         .nth(1)?;
     let settings: Value = serde_json::from_str(settings).ok()?;
     settings
-        .pointer("/hooks/PermissionRequest/0/hooks")?
+        .pointer(&format!("/hooks/{event}/0/hooks"))?
         .as_array()?
         .iter()
         .find(|hook| {
-            hook.get("command").and_then(Value::as_str) == Some("bazhen-hook PermissionRequest")
+            hook.get("command").and_then(Value::as_str) == Some(&format!("bazhen-hook {client}"))
         })?
         .get("timeout")?
         .as_u64()
@@ -102,7 +104,8 @@ fn the_daemon_lets_a_permission_request_go_while_the_waiter_beside_it_and_its_cl
     let harnesses = production(nothing());
     let claude = harnesses.get(HarnessId::ClaudeCode).unwrap();
     let start = claude.hook_start_wait("PermissionRequest").unwrap();
-    let (held, killed) = (held(claude).unwrap(), killed(claude).unwrap());
+    let held = held(claude).unwrap();
+    let killed = killed(claude, "PermissionRequest", "PermissionRequest").unwrap();
     let (waiter, client) = (bazhen_hook::WAIT_DEADLINE, bazhen_hook::APPROVAL_DEADLINE);
     assert!(
         start + held + WAITER_STAYS < waiter && start + held < client && client < killed,
@@ -141,5 +144,19 @@ fn the_script_waits_on_a_permission_request_as_long_as_the_binary_does() {
     assert!(
         asked.contains(&format!("--max-time {limit} ")),
         "curl was given {asked:?}, not {limit} s"
+    );
+}
+
+#[test]
+fn an_idle_agents_waiter_takes_mail_for_weeks_and_ends_before_claude_code_kills_it() {
+    let harnesses = production(nothing());
+    let claude = harnesses.get(HarnessId::ClaudeCode).unwrap();
+    let killed = killed(claude, "Stop", "wait").unwrap();
+    let longest = Duration::from_millis(i32::MAX.unsigned_abs().into());
+    let waiter = bazhen_hook::WAIT_DEADLINE;
+    assert!(
+        Duration::from_hours(21 * 24) <= waiter && waiter < killed && killed <= longest,
+        "the waiter ends after {waiter:?} and Claude Code kills it after {killed:?}, where a \
+         JavaScript timer counts {longest:?} at most"
     );
 }

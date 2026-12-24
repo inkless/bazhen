@@ -42,8 +42,9 @@ const HOOK_DEADLINE: Duration = Duration::from_mins(10);
 /// `APPROVAL_TIMEOUT_S`.
 pub const APPROVAL_DEADLINE: Duration = Duration::from_mins(23 * 60 + 30);
 /// The waiter outlives a daemon restart by reconnecting, and gives up before its hook's timeout,
-/// or as soon as nothing can read its reply.
-pub const WAIT_DEADLINE: Duration = Duration::from_hours(23);
+/// or as soon as nothing can read its reply. An idle agent gets no other until its next turn, so
+/// mail that comes after it wakes nobody.
+pub const WAIT_DEADLINE: Duration = Duration::from_hours(23 * 24);
 const ACK_DEADLINE: Duration = Duration::from_secs(5);
 /// `PostToolUse` runs on every tool call, and a fold it misses waits for a wake, so a slow daemon
 /// costs a tool call at most this; with the ack after it, well inside the hook's 10 s timeout. The
