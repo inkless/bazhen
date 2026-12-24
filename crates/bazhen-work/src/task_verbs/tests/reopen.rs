@@ -217,13 +217,10 @@ fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above
         Some(&top),
         &delegating("d1", f.to.as_str(), "lead", None),
     ));
-    let sub = subtask(&delegate_as(
-        &f,
-        Some(&f.to),
-        &delegating("d2", f.peer.as_str(), "worker", None),
-    ));
     let mut seen = Vec::new();
     for (key, agent) in [("own", &f.to), ("above", &top), ("below", &f.peer)] {
+        let given = delegating(&format!("d-{key}"), f.peer.as_str(), "worker", None);
+        let sub = subtask(&delegate_as(&f, Some(&f.to), &given));
         done(&f, &sub);
         let gave = json!({ "agentId": agent.as_str() });
         let answer = reopen_as(&f, None, &sub, key, gave);
@@ -233,6 +230,7 @@ fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above
             .map(|(agent, _, under)| (agent, under.is_some()))
             .collect();
         seen.push((row(&f, &sub).1, now));
+        done(&f, &sub);
     }
     assert_eq!(
         (row(&f, &part).1, seen),
@@ -241,7 +239,7 @@ fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above
             vec![
                 (None, vec![(f.to.clone(), false)]),
                 (None, vec![(top.clone(), false)]),
-                (None, vec![(f.peer.clone(), false)]),
+                (Some(f.to.as_str().to_owned()), vec![(f.peer.clone(), true)]),
             ]
         )
     );
@@ -533,6 +531,38 @@ fn refuses_a_task_it_can_give_no_one_and_leaves_it_finished() {
     assert_eq!(
         (events(&f), f.detail(&task).state, f.detail(&task).notes),
         (before, TaskState::Done, Vec::new())
+    );
+}
+
+#[test]
+fn refuses_a_malformed_request_and_leaves_the_task_finished() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    done(&f, &task);
+    let before = events(&f);
+    let statuses: Vec<u16> = [
+        "{",
+        "{}",
+        r#"{"idempotencyKey":""}"#,
+        r#"{"idempotencyKey":"r","note":" "}"#,
+        r#"{"idempotencyKey":"r","agentId":7}"#,
+    ]
+    .into_iter()
+    .map(|body| {
+        let answer = f.answer(reopen(
+            State(f.core.clone()),
+            Extension(caller(None)),
+            PathId(task.clone()),
+            Bytes::from(body),
+        ));
+        refused(&answer).0
+    })
+    .collect();
+    assert_eq!(statuses, vec![400; 5]);
+    assert_eq!(
+        (events(&f), f.detail(&task).state),
+        (before, TaskState::Done)
     );
 }
 
