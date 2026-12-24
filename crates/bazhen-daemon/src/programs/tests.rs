@@ -344,9 +344,9 @@ fn slow(name: &str) -> (Fixture, TempDir) {
     (w, left)
 }
 
-/// Waits until `is`, for 10 seconds at most: whether it came to be.
+/// Waits until `is`, for 5 seconds at most: whether it came to be.
 async fn soon(is: impl Fn() -> bool) -> bool {
-    for _ in 0..1000 {
+    for _ in 0..500 {
         if is() {
             return true;
         }
