@@ -17,6 +17,7 @@ import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
 import { holdsTerminalFocus } from "./focus.ts";
+import { defaultFontSize, isTouch } from "./font-size.ts";
 import { holdPress } from "./hold-press.ts";
 import { holdToPaste } from "./hold-to-paste.ts";
 import { closeNotice, pageNow } from "./install.ts";
@@ -35,10 +36,6 @@ import { takeOnFocus } from "./take-on-focus.ts";
 import { terminalTheme } from "./theme.ts";
 import { type TerminalKind, onAlternateScreen, wheelAction } from "./wheel.ts";
 import { measureWidths } from "./widths.ts";
-
-const FONT_PX = 13;
-/** On a touch screen, where a phone has few columns to give. */
-const TOUCH_FONT_PX = 12;
 
 const MAX_COLS = 1000;
 /** The daemon refuses a view of fewer. */
@@ -120,11 +117,11 @@ export function openSession(
   events: SessionEvents,
 ): Session {
   let fontFamily = terminalFontFamily(settings.fontFamily);
-  const font = isTouch() ? TOUCH_FONT_PX : FONT_PX;
+  let fontSize = settings.fontSize ?? defaultFontSize();
   const term = new Xterm({
     theme: terminalTheme(theme),
     fontFamily,
-    fontSize: font,
+    fontSize,
     macOptionIsMeta: settings.optionIsMeta,
     // Bold is weight, not colour: bright white in light, or bright black in dark, is another
     // colour a program didn't ask for.
@@ -143,7 +140,7 @@ export function openSession(
   swallowAnswered(term.parser);
   const screen = host.querySelector<HTMLElement>(".xterm-screen") ?? host;
   const releaseInput = keepInputAtCursor(term, screen, watchSize);
-  const sight = attachSight(host, screen, term, font, (now) => events.sight(now));
+  const sight = attachSight(host, screen, term, fontSize, (now) => events.sight(now));
 
   const encoder = new TextEncoder();
   const scroll = attachScrollInput(
@@ -408,8 +405,11 @@ export function openSession(
     use(next) {
       term.options.macOptionIsMeta = next.optionIsMeta;
       const family = terminalFontFamily(next.fontFamily);
-      if (family === fontFamily) return;
+      const size = next.fontSize ?? defaultFontSize();
+      if (family === fontFamily && size === fontSize) return;
       fontFamily = family;
+      fontSize = size;
+      sight.ownFont(size);
       isStale = true;
       refit();
     },
@@ -460,8 +460,6 @@ function watchPixels(element: Element, changed: () => void): () => void {
   }
   return () => observer.disconnect();
 }
-
-const isTouch = () => matchMedia("(pointer: coarse)").matches;
 
 /**
  * WebGL where it draws correctly, xterm.js's DOM renderer otherwise. Under phone emulation WebGL

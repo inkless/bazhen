@@ -339,8 +339,8 @@ narrowed by it.
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.
 It checks a value as loading does and stores nothing it can't use, leaves a stored one it can't use
 as it is until the person replaces it, and follows the device's other tabs. An open terminal
-takes a new font, Option key or key map on the stream it has; one held off the page, where a font
-can't be measured, takes the font as it is shown again.
+takes a new font, text size, Option key or key map on the stream it has; one held off the page,
+where a font can't be measured, takes the font and the size as it is shown again.
 
 **Size classes.** Four, by the `size-class` tokens (`docs/standards/ui.md`): `compact` under 600 px
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,

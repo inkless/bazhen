@@ -10,11 +10,15 @@ export const SETTINGS_KEYS = {
   optionIsMeta: "bazhen.optionIsMeta",
   /** A CSS family list, `"Iosevka Term", Menlo`, drawn ahead of the bundled font. */
   fontFamily: "bazhen.fontFamily",
+  /** The size of a terminal's text in px, a whole number. */
+  fontSize: "bazhen.fontSize",
   /** `"dark"` or `"light"`: the terminal set new agents and shells start in, apart from the page's. */
   terminalTheme: "bazhen.terminalTheme",
 } as const;
 
 const FONT_FAMILY_MAX = 200;
+/** The sizes a device can choose for its terminals' text, in px. */
+export const FONT_SIZES = { smallest: 10, largest: 20 } as const;
 
 /** How a device's terminals are drawn, and what Option types in them. */
 export interface TerminalSettings {
@@ -25,11 +29,14 @@ export interface TerminalSettings {
   readonly optionIsMeta: boolean;
   /** The device's own font family, or null for the bundled font alone. */
   readonly fontFamily: string | null;
+  /** The size of its text in px, or null for the default on this device. */
+  readonly fontSize: number | null;
 }
 
 export const BUILT_IN: TerminalSettings = {
   optionIsMeta: false,
   fontFamily: null,
+  fontSize: null,
 };
 
 /** What a device stored. */
@@ -103,6 +110,15 @@ function readFontFamily(stored: string): Read<string> {
   return { value: names.join(", ") };
 }
 
+function readFontSize(stored: string): Read<number> {
+  const { smallest, largest } = FONT_SIZES;
+  const size = /^\d+$/u.test(stored) ? Number(stored) : NaN;
+  if (size >= smallest && size <= largest) return { value: size };
+  return {
+    why: `${JSON.stringify(brief(stored))} is not a whole number from ${smallest} to ${largest}`,
+  };
+}
+
 function readKeys(stored: string): Read<KeyChanges> {
   const json = parseJson(stored);
   if (json === undefined) return { why: `not JSON: ${misplaced(stored) ?? "it can't be read"}` };
@@ -117,7 +133,12 @@ function readStartTheme(stored: string): Read<TuiTheme> {
     : { why: `${JSON.stringify(brief(stored))} is not light or dark` };
 }
 
-const READERS = { keyMap: readKeys, fontFamily: readFontFamily, terminalTheme: readStartTheme };
+const READERS = {
+  keyMap: readKeys,
+  fontFamily: readFontFamily,
+  fontSize: readFontSize,
+  terminalTheme: readStartTheme,
+};
 
 /** Why `stored` can't be used for the setting `name`, or null where it can. */
 export function whyUnusable(name: keyof typeof READERS, stored: string): string | null {
@@ -141,6 +162,7 @@ export function loadSettings(storage: { read(key: string): string | null }): Dev
     terminal: {
       optionIsMeta: storage.read(SETTINGS_KEYS.optionIsMeta) === "true",
       fontFamily: read(SETTINGS_KEYS.fontFamily, readFontFamily, null),
+      fontSize: read(SETTINGS_KEYS.fontSize, readFontSize, null),
     },
     startTheme: read(SETTINGS_KEYS.terminalTheme, readStartTheme, null),
     problems,

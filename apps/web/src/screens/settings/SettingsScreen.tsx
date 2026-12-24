@@ -1,5 +1,5 @@
 import "./settings.css";
-import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { isApple } from "@bazhen/web-ui/keys.ts";
 import { SegmentedControl, type Segment } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { type ChangeEvent, type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
@@ -10,6 +10,8 @@ import {
   useDeviceState,
 } from "../../shell/device-settings.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { defaultFontSize } from "../../terminal/font-size.ts";
+import { FONT_SIZES } from "../../terminal/settings.ts";
 import { Programs } from "./Programs.tsx";
 
 /** The choice that stores nothing, and so leaves the default. */
@@ -75,6 +77,7 @@ export function SettingsScreen() {
             A font installed on this device, or a few with commas between them. The font Bazhen
             comes with draws whatever yours lacks, so leave out <code>monospace</code>.
           </TextField>
+          <TextSize device={device} />
           <TextField
             device={device}
             name="keyMap"
@@ -138,6 +141,75 @@ function Choice({ device, name, label, items, children }: ChoiceProps) {
 }
 
 const unusable = (why: string) => `What is stored can't be used, so the default applies: ${why}.`;
+
+/** The size of a terminal's text, a pixel more or less at each press. */
+function TextSize({ device }: { readonly device: DeviceStore }) {
+  const id = useId();
+  const { settings, stored } = useDeviceState(device);
+  const { why } = stored.fontSize;
+  const unset = defaultFontSize();
+  const size = settings.terminal.fontSize ?? unset;
+  const smaller = useRef<HTMLButtonElement>(null);
+  const larger = useRef<HTMLButtonElement>(null);
+  const choose = (next: number) => {
+    // A button that can't be pressed again, or goes, would drop the focus it has.
+    if (next === FONT_SIZES.smallest) larger.current?.focus();
+    if (next === FONT_SIZES.largest) smaller.current?.focus();
+    if (next === unset) device.forget("fontSize");
+    else device.save("fontSize", String(next));
+  };
+  const useDefault = () => {
+    const kept = size === FONT_SIZES.smallest ? larger : smaller;
+    kept.current?.focus();
+    choose(unset);
+  };
+  const label = "Terminal text size";
+  return (
+    <section className="settings-item">
+      <h2>{label}</h2>
+      <div
+        role="group"
+        aria-label={label}
+        aria-describedby={`${id}-help ${id}-why`}
+        className="settings-actions"
+      >
+        <IconButton
+          ref={smaller}
+          variant="secondary"
+          icon="minus"
+          aria-label="Smaller terminal text"
+          isDisabled={size === FONT_SIZES.smallest}
+          onPress={() => choose(size - 1)}
+        />
+        <IconButton
+          ref={larger}
+          variant="secondary"
+          icon="plus"
+          aria-label="Larger terminal text"
+          isDisabled={size === FONT_SIZES.largest}
+          onPress={() => choose(size + 1)}
+        />
+        <span role="status">
+          {size} px{size === unset && ", the default on this device"}
+        </span>
+        {(size !== unset || why !== null) && (
+          <Button variant="quiet" onPress={useDefault}>
+            Use the default size
+          </Button>
+        )}
+      </div>
+      <p id={`${id}-help`}>
+        Larger text leaves a program fewer columns. A terminal driven from another device may be
+        drawn smaller than this, to fit.
+      </p>
+      {why !== null && (
+        <p id={`${id}-why`} className="settings-problem">
+          {unusable(why)} Change the size or use the default to replace it.
+        </p>
+      )}
+    </section>
+  );
+}
 
 interface TextFieldProps {
   readonly device: DeviceStore;

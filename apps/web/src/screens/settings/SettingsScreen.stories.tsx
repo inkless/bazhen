@@ -21,12 +21,16 @@ function Over({ stored }: { stored?: Record<string, string> }) {
 
 export const Defaults = () => <Over />;
 
+/** A text size chosen, at the end of its range. */
+export const LargestText = () => <Over stored={{ "bazhen.fontSize": "20" }} />;
+
 /** Values stored by hand that can't be used. */
 export const Unusable = () => (
   <Over
     stored={{
       "bazhen.terminalTheme": "auto",
       "bazhen.fontFamily": "Iosevka,,Menlo",
+      "bazhen.fontSize": "huge",
       "bazhen.keyMap": '{\n  "ctrl+j": "one"\n  "ctrl+k": "two"\n}',
     }}
   />
