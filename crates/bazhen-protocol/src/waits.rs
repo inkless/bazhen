@@ -116,8 +116,7 @@ impl ShellCondition {
     }
 }
 
-/// What a task is waited on to be: `done` once it is finished done, or once no one is still on it
-/// and someone completed their part.
+/// What a task is waited on to be: `done` once it is finished done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]

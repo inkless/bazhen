@@ -3,7 +3,7 @@
 
 use bazhen_daemon::layer::{LayerJudged, LayerVerdict, WaitCall, WaitKindSpec, WaitRefused};
 use bazhen_protocol::ids::TaskId;
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
+use bazhen_protocol::tasks::{AssignmentState, TaskState};
 use serde_json::Value;
 
 use crate::store::task_reads::TaskReads;
@@ -14,9 +14,7 @@ pub(crate) const WAITS: &[WaitKindSpec] = &[WaitKindSpec {
     judge: task_done,
 }];
 
-/// The task waited on done: once it is, or once nobody is still on it and someone completed
-/// their part. A worker's own done ends only its assignment, and leaves the task for whoever gave
-/// it out.
+/// The task waited on done: once it is, which its last worker's own done makes it.
 ///
 /// # Errors
 ///
@@ -53,26 +51,18 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
         TaskState::Cancelled => return judged(LayerVerdict::Never, "is cancelled"),
         TaskState::Open => {}
     }
-    let on_it: Vec<(String, Option<String>)> = call
+    let on_it: bool = call
         .store
-        .query_map(
-            "SELECT state, end_reason FROM assignments WHERE task_id = ?",
-            [id.as_str()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments WHERE task_id = ? AND state = ?)",
+            [id.as_str(), AssignmentState::Active.as_str()],
+            |row| row.get(0),
         )
         .map_err(|_| WaitRefused::Failed("its task's assignments couldn't be read"))?;
-    let completed = Some(AssignmentEndReason::Completed.as_str());
-    if on_it
-        .iter()
-        .any(|(state, _)| state == AssignmentState::Active.as_str())
-    {
-        judged(LayerVerdict::Pending, "is open, with someone on it")
-    } else if on_it
-        .iter()
-        .any(|(_, reason)| reason.as_deref() == completed)
-    {
-        judged(LayerVerdict::Met, "is open, and the work on it is done")
+    let said = if on_it {
+        "is open, with someone on it"
     } else {
-        judged(LayerVerdict::Pending, "is open, with no one on it")
-    }
+        "is open, with no one on it"
+    };
+    judged(LayerVerdict::Pending, said)
 }

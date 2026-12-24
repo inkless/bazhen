@@ -70,7 +70,7 @@ fn codex_agents_launched_in_no_mode_message_each_other_hand_a_task_on_and_finish
         let ended = id.as_deref().map(detail).transpose()?.is_some_and(|t| {
             t.assignments
                 .iter()
-                .any(|a| a.end_reason == Some(AssignmentEndReason::Completed))
+                .any(|a| a.end_reason == Some(AssignmentEndReason::TaskFinished))
         });
         Ok([
             ("agents_send", arrived, sent),

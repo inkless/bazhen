@@ -202,8 +202,8 @@ export type UnassignTaskRequest = z.infer<typeof UnassignTaskRequest>;
 
 /**
  * `POST /v1/tasks/:id/finish`: marks it done or cancelled, ending its assignments; from a worker,
- * `done` completes only its own assignment. `cascade` cancels its open subtasks with it, which it
- * otherwise refuses to finish over.
+ * `done` completes only its own assignment while others are on the task. `cascade` cancels its open
+ * subtasks with it, which it otherwise refuses to finish over.
  */
 export const FinishTaskRequest = z.object({
   idempotencyKey: IdempotencyKey,

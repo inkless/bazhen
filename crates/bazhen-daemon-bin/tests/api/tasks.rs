@@ -148,7 +148,7 @@ fn delegates_to_a_worker_or_a_new_agent_tells_the_lead_once_done_and_refuses_a_w
         (listed, assignments, refused, launched),
         (
             (Some(0), Some(0), true, Some(0)),
-            vec![(worker, Some(AssignmentEndReason::Completed))],
+            vec![(worker, Some(AssignmentEndReason::TaskFinished))],
             (Some(1), true),
             (Some(0), true, 1),
         ),
@@ -181,8 +181,6 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
         )?;
         let subtask = printed_after(&delegated.out(), "delegated ")?;
         daemon.as_agent(&worker, &["tasks", "done", "--note", "Pinned."])?;
-        // The worker's done ends only its own part, so its lead finishes the task.
-        daemon.as_agent(&lead, &["tasks", "done", &subtask])?;
         let refused = daemon.as_agent(&worker, &["tasks", "reopen", &subtask])?;
         let before = mail_to(&daemon, &worker)?;
         let opened = daemon.as_agent(&lead, &["tasks", "reopen", &subtask, "--note", note])?;
@@ -219,7 +217,10 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
             (Some(1), true),
             (Some(0), true),
             1,
-            vec![(true, Some(AssignmentEndReason::Completed)), (true, None),],
+            vec![
+                (true, Some(AssignmentEndReason::TaskFinished)),
+                (true, None),
+            ],
             Some(0),
         ),
         "refused the worker, opened for the lead, mailed once, given to the same agent on a new \

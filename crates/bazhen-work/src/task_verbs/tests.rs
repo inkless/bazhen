@@ -1557,6 +1557,7 @@ fn tells_only_the_owner_of_a_done_task_how_to_open_it_again() {
 #[test]
 fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_what_it_strands() {
     let f = fixture();
+    let other = f.launched_in("launch-1", "worker");
     let (_, task) = create_as(
         &f,
         Some(&f.peer),
@@ -1572,6 +1573,14 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
         "worker",
     ));
     under_a_worker(&f, &task, &f.to, &worker, &f.peer);
+    let still = granted_id(&assign_as(
+        &f,
+        Some(&f.peer),
+        &task,
+        "o2",
+        other.as_str(),
+        "worker",
+    ));
     let before = bodies(&f).len();
     let answer = finish_as(
         &f,
@@ -1600,6 +1609,7 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
             vec![
                 ended(&worker, "completed"),
                 ended(UNDER_WORKER_ASGN, "parent_ended"),
+                (still, "active".to_owned(), None),
             ],
             (
                 UNDER_WORKER.to_owned(),
@@ -1616,201 +1626,315 @@ fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_wha
     );
 }
 
+/// A task of the human's, or of `owner`, with a worker on it.
+fn given_to(f: &Fixture, owner: Option<&AgentId>, worker: &AgentId) -> String {
+    let (_, made) = create_as(
+        f,
+        owner,
+        &json!({ "idempotencyKey": "o", "title": "Fix the build", "brief": "b" }),
+    );
+    let task = made["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(f, owner, &task, "w", worker.as_str(), "worker"));
+    task
+}
+
+/// Each note on `task`: its author, the role they wrote it in and its text.
+fn notes_on(f: &Fixture, task: &str) -> Vec<(Option<AgentId>, Option<String>, String)> {
+    f.detail(task)
+        .notes
+        .into_iter()
+        .map(|note| {
+            (
+                note.agent_id,
+                note.role.map(|role| role.as_str().to_owned()),
+                note.text,
+            )
+        })
+        .collect()
+}
+
 #[test]
-fn completes_a_workers_part_for_a_giver_gone_or_unreachable_raising_nothing_and_mailing_no_one() {
-    let complete = |giver: &'static str| {
-        let f = fixture();
-        let (_, task) = create_as(
+fn ends_the_task_with_its_note_when_its_only_worker_is_done_and_opens_no_item() {
+    let f = fixture();
+    let task = given_to(&f, None, &f.to);
+    let before = bodies(&f).len();
+    let answer = finish_as(
+        &f,
+        Some(&f.to),
+        &task,
+        &finishing("f", "done", Some("tests pass"), false),
+    );
+    let why: Vec<Option<String>> = assignments(&f).into_iter().map(|a| a.2).collect();
+    assert_eq!(
+        (
+            answer.0,
+            finished(&f),
+            why,
+            bodies(&f).len() - before,
+            items(&f)
+        ),
+        (
+            200,
+            vec![("done".to_owned(), Some("tests pass".to_owned()))],
+            vec![Some("task_finished".to_owned())],
+            0,
+            Vec::new()
+        )
+    );
+}
+
+#[test]
+fn tells_the_agent_that_gave_the_task_that_its_only_worker_finished_it_and_how_to_open_it_again() {
+    let f = fixture();
+    let task = given_to(&f, Some(&f.peer), &f.to);
+    let before = bodies(&f).len();
+    let answer = finish_as(
+        &f,
+        Some(&f.to),
+        &task,
+        &finishing("f", "done", Some("tests pass"), false),
+    );
+    let name = agent_named(&f, &f.to);
+    let by = Agent {
+        id: &f.to,
+        name: &name,
+    };
+    assert_eq!(
+        (answer.0, bodies(&f)[before..].to_vec()),
+        (
+            200,
+            vec![owner_told(
+                &named(&f, &task),
+                TaskOutcome::Done,
+                Some(by),
+                Some("tests pass")
+            )]
+        )
+    );
+}
+
+#[test]
+fn refuses_the_only_worker_s_done_over_open_subtasks_even_to_cancel_them_recording_nothing() {
+    let f = fixture();
+    let task = given_to(&f, None, &f.to);
+    let own = assignments(&f)[0].0.clone();
+    under_a_worker(&f, &task, &f.to, &own, &f.peer);
+    let before = events(&f);
+    let done = |key: &str, cascade| {
+        refused(&finish_as(
             &f,
-            Some(&f.peer),
-            &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-        );
-        let task = task["taskId"].as_str().unwrap().to_owned();
-        granted_id(&assign_as(
-            &f,
-            Some(&f.peer),
+            Some(&f.to),
             &task,
-            "w",
-            f.to.as_str(),
-            "worker",
-        ));
+            &finishing(key, "done", None, cascade),
+        ))
+    };
+    let said = (
+        409,
+        format!(
+            "the task has open subtasks ({UNDER_WORKER}): wait until they are finished, or ask \
+             whoever owns them to finish or cancel them"
+        ),
+    );
+    assert_eq!(
+        ([done("f1", false), done("f2", true)], events(&f)),
+        ([said.clone(), said], before)
+    );
+}
+
+#[test]
+fn tells_an_agent_given_its_part_under_the_last_worker_that_the_task_is_done() {
+    let f = fixture();
+    let task = given_to(&f, None, &f.to);
+    let own = assignments(&f)[0].0.clone();
+    let under = format!(
+        "INSERT INTO assignments (id, task_id, agent_session_id, role, parent_assignment_id,
+           state, created_event_id, updated_event_id)
+           SELECT '{UNDER_WORKER_ASGN}', '{task}', '{}', 'worker', '{own}', 'active', max(id),
+             max(id) FROM events;",
+        f.peer
+    );
+    sql(&f, move |db| db.execute_batch(&under));
+    let before = bodies(&f).len();
+    let answer = finish_as(&f, Some(&f.to), &task, &finishing("f", "done", None, false));
+    let name = agent_named(&f, &f.to);
+    let by = Agent {
+        id: &f.to,
+        name: &name,
+    };
+    assert_eq!(
+        (answer.0, finished(&f), bodies(&f)[before..].to_vec()),
+        (
+            200,
+            vec![("done".to_owned(), None)],
+            vec![finished_mail(
+                &named(&f, &task),
+                TaskOutcome::Done,
+                Some(by),
+                None
+            )]
+        )
+    );
+}
+
+#[test]
+fn ends_the_task_of_a_giver_gone_or_unreachable_mailing_no_one() {
+    let ended = |giver: &'static str| {
+        let f = fixture();
+        let task = given_to(&f, Some(&f.peer), &f.to);
         let peer = f.peer.as_str().to_owned();
         sql(&f, move |db| db.execute(giver, [&peer]));
         let before = bodies(&f).len();
         let answer = finish_as(&f, Some(&f.to), &task, &finishing("f", "done", None, false));
-        (answer.0, bodies(&f)[before..].to_vec(), items(&f))
+        (
+            answer.0,
+            finished(&f)[0].0.clone(),
+            bodies(&f)[before..].to_vec(),
+            items(&f),
+        )
     };
-    let told_no_one = (200, Vec::new(), Vec::new());
+    let told_no_one = (200, "done".to_owned(), Vec::new(), Vec::new());
     assert_eq!(
         [
-            complete("UPDATE agent_sessions SET state = 'closed' WHERE id = ?"),
-            complete("UPDATE agent_sessions SET harness = 'gone' WHERE id = ?"),
+            ended("UPDATE agent_sessions SET state = 'closed' WHERE id = ?"),
+            ended("UPDATE agent_sessions SET harness = 'gone' WHERE id = ?"),
         ],
         [told_no_one.clone(), told_no_one]
     );
 }
 
 #[test]
-fn refuses_a_finish_whose_mail_would_run_past_the_limit_for_a_task_or_a_workers_part() {
+fn keeps_the_note_of_each_part_done_on_the_task_and_ends_it_with_the_last_one_s() {
     let f = fixture();
-    // No one to tell, so only the finish's own check keeps its mail within the mailbox's limit.
+    let task = given_to(&f, None, &f.to);
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "r",
+        f.peer.as_str(),
+        "reviewer",
+    ));
+    let part = finish_as(
+        &f,
+        Some(&f.to),
+        &task,
+        &finishing("f1", "done", Some(" Pinned. "), false),
+    );
+    let after_part = (finished(&f), items(&f));
+    let last = finish_as(
+        &f,
+        Some(&f.peer),
+        &task,
+        &finishing("f2", "done", Some("Reads well."), false),
+    );
+    assert_eq!(
+        (
+            part.0,
+            after_part,
+            last.0,
+            finished(&f),
+            notes_on(&f, &task),
+            items(&f)
+        ),
+        (
+            200,
+            (vec![("open".to_owned(), None)], Vec::new()),
+            200,
+            vec![("done".to_owned(), Some("Reads well.".to_owned()))],
+            vec![(
+                Some(f.to.clone()),
+                Some("worker".to_owned()),
+                "Pinned.".to_owned()
+            )],
+            Vec::new()
+        )
+    );
+}
+
+#[test]
+fn takes_a_note_as_long_as_a_finish_s_for_the_whole_task_and_a_task_note_s_for_a_part() {
+    let f = fixture();
+    let task = given_to(&f, None, &f.to);
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "r",
+        f.peer.as_str(),
+        "reviewer",
+    ));
+    let before = events(&f);
+    let long = "é".repeat(2001);
+    let done = |by: &AgentId, key: &str, note: &str| {
+        refusal_of(&finish_as(
+            &f,
+            Some(by),
+            &task,
+            &finishing(key, "done", Some(note), false),
+        ))
+    };
+    let refused = done(&f.to, "f1", &long);
+    let recorded = events(&f) - before;
+    assert_eq!(
+        [
+            refused,
+            done(&f.to, "f2", &"é".repeat(2000)),
+            done(&f.peer, "f3", &long),
+        ],
+        [
+            (
+                400,
+                Some(
+                    "the note is 4002 bytes, and may be 4000 at most while others are still on \
+                     the task: shorten it and finish again. Nothing was recorded"
+                        .to_owned()
+                )
+            ),
+            (200, None),
+            (200, None)
+        ]
+    );
+    assert_eq!(recorded, 0);
+}
+
+#[test]
+fn refuses_a_finish_whose_mail_would_run_past_the_limit_though_no_one_is_to_be_told() {
+    let f = fixture();
     let lonely = made(&f, "c", "b");
     let lines = vec!["a"; 10_000].join("\n");
-    let whole = length(&finished_mail(
+    let mail = length(&finished_mail(
         &named(&f, &lonely),
         TaskOutcome::Done,
         None,
         Some(&lines),
     ));
-    let (_, task) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let task = task["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "w",
-        f.to.as_str(),
-        "worker",
-    ));
-    let name = agent_named(&f, &f.to);
-    let worker = Agent {
-        id: &f.to,
-        name: &name,
-    };
-    let named = named(&f, &task);
-    let mail_of = |note: &str| length(&completed_mail(&named, worker, Some(note)));
-    // A note one unit too long for the mail to the giver, though a task's finish would carry it.
-    let note = "n".repeat(MAIL_LIMIT + 2 - mail_of("n"));
-    let part = mail_of(&note);
-    let too_long = |mail: usize| {
-        (
-            400,
-            format!(
-                "the message to the agent would be {mail} characters, over the {MAIL_LIMIT} \
-                 a message may be: shorten what you wrote"
-            ),
-        )
-    };
     let before = events(&f);
     assert_eq!(
         (
-            length(&finished_mail(
-                &named,
-                TaskOutcome::Done,
-                Some(worker),
-                Some(&note)
-            )) <= MAIL_LIMIT,
             refused(&finish_as(
                 &f,
                 None,
                 &lonely,
                 &finishing("f1", "done", Some(&lines), false)
             )),
-            refused(&finish_as(
-                &f,
-                Some(&f.to),
-                &task,
-                &finishing("f2", "done", Some(&note), false)
-            )),
             events(&f),
         ),
-        (true, too_long(whole), too_long(part), before)
-    );
-}
-
-#[test]
-fn refuses_a_workers_finish_by_the_finish_mails_length_before_the_givers() {
-    let f = fixture();
-    let (_, task) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let task = task["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "w",
-        f.to.as_str(),
-        "worker",
-    ));
-    let name = agent_named(&f, &f.to);
-    let worker = Agent {
-        id: &f.to,
-        name: &name,
-    };
-    let named = named(&f, &task);
-    let finished_of = |note: &str| {
-        length(&finished_mail(
-            &named,
-            TaskOutcome::Done,
-            Some(worker),
-            Some(note),
-        ))
-    };
-    let note = "n".repeat(MAIL_LIMIT + 2 - finished_of("n"));
-    let finish = finish_as(
-        &f,
-        Some(&f.to),
-        &task,
-        &finishing("f", "done", Some(&note), false),
-    );
-    assert_eq!(
         (
-            length(&completed_mail(&named, worker, Some(&note))) > MAIL_LIMIT + 1,
-            refused(&finish).1
-        ),
-        (true, too_long())
-    );
-}
-
-#[test]
-fn tells_the_human_a_part_is_done_with_a_long_title_cut_inside_its_quotes_and_the_words_after() {
-    let f = fixture();
-    let (_, made) = create_as(
-        &f,
-        None,
-        &json!({ "idempotencyKey": "c", "title": "\\".repeat(200), "brief": "b" }),
-    );
-    let part = made["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(&f, None, &part, "a", f.to.as_str(), "worker"));
-    let done = finish_as(&f, Some(&f.to), &part, &finishing("f", "done", None, false));
-    assert_eq!(done.0, 200, "{}", done.1);
-    let summaries: Vec<String> = items(&f).into_iter().map(|item| item.2).collect();
-    assert_eq!(
-        summaries,
-        [format!(
-            "{} ({}) finished its part of task {part} (\"{}…\").",
-            agent_named(&f, &f.to),
-            f.to,
-            "\\\\".repeat(98)
-        )]
-    );
-}
-
-#[test]
-fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no_other_finish() {
-    let f = fixture();
-    // The human gave the worker its part: no agent to tell, so the human hears.
-    let part = made(&f, "c1", "b");
-    granted_id(&assign_as(&f, None, &part, "a1", f.to.as_str(), "worker"));
-    granted_id(&assign_as(&f, None, &part, "a2", f.peer.as_str(), "lead"));
-    assert_eq!(
-        finish_as(
-            &f,
-            Some(&f.to),
-            &part,
-            &finishing("f1", "done", None, false)
+            (
+                400,
+                format!(
+                    "the message to the agent would be {mail} characters, over the {MAIL_LIMIT} \
+                     a message may be: shorten what you wrote"
+                )
+            ),
+            before
         )
-        .0,
-        200
     );
-    // An agent finished the human's task.
+}
+
+#[test]
+fn opens_no_item_whoever_finishes_the_human_s_task() {
+    let f = fixture();
     let task = made(&f, "c2", "b");
     granted_id(&assign_as(&f, None, &task, "a3", f.peer.as_str(), "lead"));
     let done = finish_as(
@@ -1819,51 +1943,7 @@ fn raises_task_done_for_the_human_on_whoever_finished_its_task_or_part_and_on_no
         &task,
         &finishing("f2", "done", Some("all\nof it"), false),
     );
-    assert_eq!(done.0, 200, "{}", done.1);
-    // None for the human's own finish, or an agent's on its own task.
-    let own = made(&f, "c3", "b");
-    assert_eq!(
-        finish_as(&f, None, &own, &finishing("f3", "done", None, false)).0,
-        200
-    );
-    let (_, mine) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let mine = mine["taskId"].as_str().unwrap().to_owned();
-    assert_eq!(
-        finish_as(
-            &f,
-            Some(&f.peer),
-            &mine,
-            &finishing("f4", "done", None, false)
-        )
-        .0,
-        200
-    );
-    let name = agent_named(&f, &f.to);
-    let worker = Agent {
-        id: &f.to,
-        name: &name,
-    };
-    assert_eq!(
-        items(&f),
-        vec![
-            (
-                f.to.as_str().to_owned(),
-                "task_done".to_owned(),
-                completed_summary(&named(&f, &part), worker, None),
-                None
-            ),
-            (
-                f.peer.as_str().to_owned(),
-                "task_done".to_owned(),
-                done_summary(&named(&f, &task), Some("all\nof it")),
-                None
-            ),
-        ]
-    );
+    assert_eq!((done.0, items(&f)), (200, Vec::new()));
 }
 
 #[test]

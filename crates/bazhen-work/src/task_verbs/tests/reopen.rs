@@ -246,9 +246,9 @@ fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above
 }
 
 #[test]
-fn refuses_a_task_still_open_once_its_worker_reported_its_part_and_says_what_to_do() {
+fn opens_a_subtask_again_as_soon_as_its_worker_is_done_and_gives_it_back_to_it() {
     let f = fixture();
-    let (_, _) = led(&f, "p", &f.to);
+    let (_, leading) = led(&f, "p", &f.to);
     let sub = subtask(&delegate_as(
         &f,
         Some(&f.to),
@@ -261,21 +261,16 @@ fn refuses_a_task_still_open_once_its_worker_reported_its_part_and_says_what_to_
         &finishing("part", "done", Some("shipped"), false),
     );
     assert_eq!(reported.0, 200, "{}", reported.1);
-    let before = events(&f);
     let answer = reopen_as(&f, Some(&f.to), &sub, "r", json!({ "note": "use it" }));
     assert_eq!(
-        (refused(&answer), events(&f) - before, on(&f, &sub)),
+        (answer.0, on(&f, &sub)),
         (
-            (
-                409,
-                "the task is still open: assign it again, or mark it done first".to_owned()
-            ),
-            0,
-            Vec::new()
-        )
+            200,
+            vec![(f.peer.clone(), "worker".to_owned(), Some(leading))]
+        ),
+        "{}",
+        answer.1
     );
-    let again = assign_as(&f, Some(&f.to), &sub, "a", f.peer.as_str(), "worker");
-    assert_eq!(again.0, 200, "{}", again.1);
 }
 
 #[test]

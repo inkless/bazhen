@@ -42,7 +42,7 @@ fn stands(f: &Fixture, task: &str, task_state: &str, state: &str, reason: Option
 }
 
 #[test]
-fn waits_on_a_task_until_it_is_done_or_no_one_is_on_it_and_someone_completed_their_part() {
+fn waits_on_a_task_until_it_is_done_whoever_has_come_off_it() {
     let f = fixture();
     let worker = f.launched_in("launch-1", "worker");
     let task = made(&f, "made", "b");
@@ -67,7 +67,7 @@ fn waits_on_a_task_until_it_is_done_or_no_one_is_on_it_and_someone_completed_the
         [
             on("pending", "is open, with someone on it"),
             on("pending", "is open, with no one on it"),
-            on("met", "is open, and the work on it is done"),
+            on("pending", "is open, with no one on it"),
             on("met", "is done"),
             on("never", "is cancelled"),
         ]

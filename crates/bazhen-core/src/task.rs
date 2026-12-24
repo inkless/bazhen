@@ -294,18 +294,33 @@ pub enum Subtasks {
     CancelWithIt,
 }
 
-/// Finishing ends the task, or, for a worker, only the worker's own part in it.
+/// Finishing ends the task, or, for a worker while others are on it, only the worker's own part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finish<'v> {
     Task,
     Assignment(&'v ActiveAssignment),
 }
 
+/// Whether everyone else still on the task was given their part under `own`, however far down, and
+/// so leaves with it.
+fn is_last(view: &TaskView, own: &ActiveAssignment) -> bool {
+    let giver = |a: &&ActiveAssignment| {
+        let parent = a.parent_assignment_id.as_ref()?;
+        view.active.iter().find(|other| other.id == *parent)
+    };
+    view.active.iter().all(|a| {
+        std::iter::successors(Some(a), giver)
+            .take(view.active.len())
+            .any(|above| above.id == own.id)
+    })
+}
+
 /// What `caller` finishing the task does. The human, its owner or its lead
 /// finishes the task, except that only the human cancels a task the human owns; a worker's
-/// `done` completes only its own assignment, since others may still be working on the task. A
-/// task with open subtasks finishes only when told to cancel them with it
-/// ([`Subtasks::CancelWithIt`]), so no subtask outlives the work it was part of.
+/// `done` finishes it too once no one else is on it, and until then completes only its own
+/// assignment. A task with open subtasks finishes only when told to cancel them with it
+/// ([`Subtasks::CancelWithIt`]), which a worker can't, so no subtask outlives the work it was
+/// part of.
 ///
 /// # Errors
 ///
@@ -335,19 +350,34 @@ pub fn check_finish<'v>(
     let runs_it = caller.is_none()
         || owns(view, caller)
         || mine.iter().any(|a| !roles.rules(&a.role).grants.is_empty());
-    if !runs_it {
-        return match mine.first() {
-            Some(&own) if outcome == TaskOutcome::Done => Ok(Finish::Assignment(own)),
-            _ => Err(forbidden(format!(
-                "only its owner, lead or the human can mark the task {}",
-                outcome.as_str()
-            ))),
-        };
-    }
-    if !view.open_subtasks.is_empty() && subtasks == Subtasks::Refuse {
+    let (cancels, way_out) = if runs_it {
+        (
+            subtasks == Subtasks::CancelWithIt,
+            "finish them first, or cancel them with it",
+        )
+    } else {
+        match mine.first() {
+            Some(&own) if outcome == TaskOutcome::Done => {
+                if !is_last(view, own) {
+                    return Ok(Finish::Assignment(own));
+                }
+            }
+            _ => {
+                return Err(forbidden(format!(
+                    "only its owner, lead or the human can mark the task {}",
+                    outcome.as_str()
+                )));
+            }
+        }
+        (
+            false,
+            "wait until they are finished, or ask whoever owns them to finish or cancel them",
+        )
+    };
+    if !view.open_subtasks.is_empty() && !cancels {
         let open: Vec<&str> = view.open_subtasks.iter().map(TaskId::as_str).collect();
         return Err(conflict(format!(
-            "the task has open subtasks ({}): finish them first, or cancel them with it",
+            "the task has open subtasks ({}): {way_out}",
             open.join(", ")
         )));
     }
