@@ -1,13 +1,15 @@
 //! What the task verbs tell agents. An agent may know nothing of Bazhen, so the mail that gives it
 //! a task carries everything it needs to answer.
 
+use std::time::Duration;
+
 use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
 use bazhen_protocol::ids::{AgentId, AttentionId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
-use crate::questions::LEAD_TIME;
+use crate::questions::Asking;
 
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
@@ -442,26 +444,38 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
     )
 }
 
-/// To the agent asked question `id` by `from`: `text`, the asker's words, as the one line it is.
+/// To the agent asked question `id` by `from`, about `task`: `asking`'s text, the asker's words, as
+/// the one line it is; who passed it on, if it was asked of another agent first; and that the human
+/// is asked once `left` is over.
 pub(crate) fn asked_mail(
     id: &AttentionId,
     from: Agent<'_>,
     task: Option<&Task>,
-    name: Option<&str>,
-    text: &str,
+    asking: &Asking<'_>,
+    passed_by: Who<'_>,
+    left: Duration,
 ) -> String {
-    let named = name.map_or_else(String::new, |name| format!(", named {name}"));
+    let you = if passed_by.is_some() { "" } else { " you" };
+    let named = asking
+        .name
+        .map_or_else(String::new, |name| format!(", named {name}"));
     let about = task.map_or_else(String::new, |task| {
         format!(", about task {} ({})", task.id, literal(&task.title))
     });
+    let passed = passed_by.map_or_else(String::new, |by| {
+        format!(" {} passes it on to you.", agent_named(by))
+    });
+    let within = match left.as_secs() / 60 {
+        0 | 1 => "a minute".to_owned(),
+        minutes => format!("{minutes} minutes"),
+    };
     format!(
-        "{} asks you a question{named}{about}. In its words, quoted:\n{}\n\nAnswer it with bazhen \
-         inbox answer {id} \"<your answer>\": it reaches that agent as a message from you. If only \
-         the human can decide this, leave it: the human is asked too unless you answer within {} \
-         minutes.",
+        "{} asks{you} a question{named}{about}.{passed} In the asker's words, quoted:\n{}\n\n\
+         Answer it with bazhen inbox answer {id} \"<your answer>\": it reaches the asker as a \
+         message from you. If only the human can decide this, pass it on to them: bazhen inbox \
+         pass {id} me. The human is asked too unless you answer within {within}.",
         agent_named(from),
-        quote_note(&note_escaped(text)),
-        LEAD_TIME.as_secs() / 60
+        quote_note(&note_escaped(asking.text)),
     )
 }
 

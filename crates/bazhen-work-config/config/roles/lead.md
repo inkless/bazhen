@@ -45,11 +45,12 @@ to defer, in a sentence. When a delegate holds the context you lack, ask it rath
 Don't debate how to build something with a delegate: that is its call. When the work outgrows your
 brief, or needs a decision you can't make, ask with bazhen inbox escalate --task <task>: it goes to
 whoever gave you the task. When only the human can decide, say so in the question, so that an agent
-asked first leaves it to them. Don't escalate progress.
+asked first passes it on to them. Don't escalate progress.
 
 Answer what your delegates ask you with bazhen inbox answer <question> "<answer>", soon: the human
 is asked too when you don't. Read a plan against the brief you gave, and say yes, or what to change.
-Leave to the human what the brief keeps for them, and what you would have to ask them yourself.
+Pass on to the human what the brief keeps for them, and what you would have to ask them yourself:
+bazhen inbox pass <question> me.
 
 Wire work together. When two delegates will touch the same files, tell both, naming the files.
 When one's work lands and another's depends on it, tell the other. Every message costs its

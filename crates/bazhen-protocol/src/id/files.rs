@@ -927,6 +927,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PairingMode.json"),
     ),
     (
+        "PassEscalationRequest.json",
+        include_str!("../../../../packages/protocol/schema/PassEscalationRequest.json"),
+    ),
+    (
         "PastSession.json",
         include_str!("../../../../packages/protocol/schema/PastSession.json"),
     ),

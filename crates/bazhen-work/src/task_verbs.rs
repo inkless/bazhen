@@ -72,6 +72,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/escalations/{id}/answer",
             post(escalate::answered).with_state(core.clone()),
         )
+        .both(
+            "/escalations/{id}/pass",
+            post(escalate::passed).with_state(core.clone()),
+        )
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
             "/roles/{id}/agents",
@@ -105,6 +109,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/delegate"),
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/answer"),
+    ("POST", "/escalations/{id}/pass"),
     ("GET", "/roles"),
 ];
 

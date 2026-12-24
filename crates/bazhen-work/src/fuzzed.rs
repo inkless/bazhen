@@ -46,6 +46,15 @@ pub fn answering(body: &[u8]) -> Option<String> {
         .map(|req| req.body)
 }
 
+/// The agent `body` passes a question to, read as `POST /v1/escalations/{id}/pass` reads it: `None`
+/// for a body the route refuses, or one that passes it to the human.
+pub fn passing(body: &[u8]) -> Option<String> {
+    bazhen_protocol::edge::edge::<crate::PassEscalationRequest>(body)
+        .ok()?
+        .agent_id
+        .map(|agent| agent.as_str().to_owned())
+}
+
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

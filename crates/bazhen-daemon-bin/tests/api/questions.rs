@@ -1,5 +1,6 @@
 //! A question an agent asks of the lead that gave it its part: the lead's answer wakes it, with
-//! nothing in the human's inbox; and a question the lead leaves reaches the human.
+//! nothing in the human's inbox; a question the lead leaves reaches the human; and one it passes on
+//! reaches them at once, or the agent it names.
 
 use std::time::Duration;
 
@@ -90,6 +91,81 @@ fn a_codex_lead_answers_its_worker_s_question_and_the_human_gets_one_it_leaves()
         let (lead, worker) = (lead?.agent_id, worker?.agent_id);
         let agents = [lead.as_str(), worker.as_str()];
         asks_twice(&mut daemon, agents, &|| model.requests())
+    };
+    let went = run();
+    assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
+}
+
+/// Whether a question the lead passes to the human is in the inbox at once, whether one it passes to
+/// `other` reaches a model, and whether that agent's answer reaches the worker's, with
+/// nothing in the inbox.
+fn passes_two_on(
+    daemon: &Daemon,
+    [lead, worker, other]: [&str; 3],
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<[bool; 4]> {
+    let reaches = |words: &str| {
+        wait_within(words, SOON, || {
+            Ok(requests().iter().any(|request| request.contains(words)))
+        })
+        .is_ok()
+    };
+    let inbox = |args: [&str; 3], by: &str| -> Res<()> {
+        let ran = daemon.as_agent(by, &[&["inbox"], &args[..]].concat())?;
+        if ran.code == Some(0) {
+            Ok(())
+        } else {
+            Err(ran.out().into())
+        }
+    };
+    daemon.task("task", lead, "lead")?;
+    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
+    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
+    if delegated.code != Some(0) {
+        return Err(delegated.out().into());
+    }
+    let first = asks(daemon, worker, lead, "Buy a runner?")?;
+    inbox(["pass", &first, "me"], lead)?;
+    let raised = !daemon.open_naming("Buy a runner?")?.is_empty();
+    inbox(["answer", &first, "No."], lead)?;
+
+    let second = asks(daemon, worker, lead, "Pin 24 or 26?")?;
+    inbox(["pass", &second, other], lead)?;
+    let asked = reaches("passes it on to you");
+    let quiet = daemon.open_naming("Pin 24 or 26?")?.is_empty();
+    inbox(["answer", &second, "Pin 24."], other)?;
+    let answered = reaches(&format!("answered your question {second}"));
+    Ok([raised, asked, quiet, answered])
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_claude_code_lead_passes_a_question_to_the_human_and_another_to_an_agent_that_answers_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || {
+        let [lead, worker, other] = ["lead", "worker", "other"].map(|key| daemon.launch_up(key));
+        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
+        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        passes_two_on(&daemon, agents, &|| model.requests())
+    };
+    let went = run();
+    assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_lead_passes_a_question_to_the_human_and_another_to_an_agent_that_answers_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || {
+        let [lead, worker, other] =
+            ["lead", "worker", "other"].map(|key| daemon.launch_codex(key, None));
+        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
+        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        passes_two_on(&daemon, agents, &|| model.requests())
     };
     let went = run();
     assert_eq!(daemon.explained(went).unwrap(), [true; 4]);

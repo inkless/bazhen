@@ -781,6 +781,59 @@ fn answer_sends_the_words_to_the_question_named_and_refuses_an_option_among_them
 }
 
 #[test]
+fn pass_names_the_agent_to_ask_and_no_agent_for_me_whatever_its_case() -> Res<()> {
+    let s = Scene::new()?;
+    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let route = format!("POST /v1/escalations/{attn}/pass");
+    let mut said = Vec::new();
+    for to in ["dev-27", "me", "ME"] {
+        s.daemon
+            .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [7] }))?;
+        said.push(
+            s.bazhen_with(&["inbox", "pass", attn, to], AS_AGENT)?
+                .stdout,
+        );
+    }
+    let sent = [0, 1, 2].map(|n| s.daemon.body(&route, n).map(|body| masked(&body)));
+    let to_human = || json!({ "idempotencyKey": KEY });
+    assert_eq!(
+        said,
+        ["dev-27", "the human", "the human"].map(|to| format!("passed {attn} to {to}\n"))
+    );
+    assert_eq!(
+        sent.into_iter().collect::<Res<Vec<_>>>()?,
+        [
+            json!({ "idempotencyKey": KEY, "agentId": "dev-27" }),
+            to_human(),
+            to_human()
+        ]
+    );
+    for (args, why) in [
+        (&["inbox", "pass"][..], "missing the question to pass on"),
+        (
+            &["inbox", "pass", attn],
+            "missing whom to pass it to: an agent, or me for the human",
+        ),
+        (
+            &["inbox", "pass", attn, "not/a/name"],
+            "not an agent's name or id: not/a/name",
+        ),
+        (
+            &["inbox", "pass", attn, "dev-27", "please"],
+            "inbox pass takes no please",
+        ),
+        (
+            &["inbox", "pass", attn, "dev-27", "--note", "I think 24."],
+            "inbox pass takes no --note",
+        ),
+    ] {
+        let ran = s.bazhen_with(args, AS_AGENT)?;
+        assert!(ran.stderr.starts_with(why), "{args:?}: {}", ran.stderr);
+    }
+    Ok(())
+}
+
+#[test]
 fn rename_says_whether_the_name_changed() -> Res<()> {
     let s = Scene::new()?;
     let route = "POST /v1/agents/dev-27/rename";

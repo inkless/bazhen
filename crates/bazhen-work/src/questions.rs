@@ -1,7 +1,9 @@
 //! What agents ask, and who is asked: first whoever gave the asker its task, for [`LEAD_TIME`],
 //! then the human. The human's card is raised by [`ask_the_human`] alone, and when is decided
 //! here: as the question is asked, as the agent asked
-//! first closes or can't answer any more, or as its time runs out.
+//! first closes or can't answer any more, as it passes the question to them, or as its time runs
+//! out. Passed to another agent instead, the question is that agent's alone to answer, in the time
+//! that was left.
 //!
 //! An agent never has its question answered by itself, by one it started, or by one it ever gave
 //! work, however many agents lie between: its answer would be the asker's own yes.
@@ -54,8 +56,12 @@ pub(crate) enum First {
 /// A question an agent was asked, as a row holds it.
 struct Asked {
     agent: AgentId,
+    task: Option<TaskId>,
+    name: Option<String>,
     text: String,
+    /// Who may answer it, beside the human.
     lead: Option<AgentId>,
+    left: Duration,
     item: Option<AttentionId>,
     ended: bool,
 }
@@ -108,21 +114,34 @@ fn sent_to(
     id: &AttentionId,
     lead: &AgentId,
 ) -> Result<bool, Granting> {
-    let name = name_of(tx, Some(asking.agent))?;
-    let from = Agent {
-        id: asking.agent,
-        name: &name,
-    };
-    let task = match asking.task {
-        Some(task) => TaskReads(tx).task(task)?,
-        None => None,
-    };
-    let mail = asked_mail(id, from, task.as_ref(), asking.name, asking.text);
+    let mail = mail_asking(tx, asking, id, None, LEAD_TIME)?;
     match tx.send(lead, &format!("question:{id}"), asking.text, &mail) {
         Ok(_) => Ok(true),
         Err(refused) if refused.to_no_one() => Ok(false),
         Err(refused) => Err(refused.into()),
     }
+}
+
+/// The mail that asks an agent `asking`, passed on by `passed_by` if one was asked before it, with
+/// `left` to answer in.
+fn mail_asking(
+    tx: &LayerTx<'_>,
+    asking: &Asking<'_>,
+    id: &AttentionId,
+    passed_by: Option<&AgentId>,
+    left: Duration,
+) -> Result<String, TaskReadError> {
+    let task = match asking.task {
+        Some(task) => TaskReads(tx).task(task)?,
+        None => None,
+    };
+    let (from, by) = (name_of(tx, Some(asking.agent))?, name_of(tx, passed_by)?);
+    let from = Agent {
+        id: asking.agent,
+        name: &from,
+    };
+    let passed_by = passed_by.map(|id| Agent { id, name: &by });
+    Ok(asked_mail(id, from, task.as_ref(), asking, passed_by, left))
 }
 
 fn record(
@@ -284,29 +303,81 @@ pub(crate) fn known_as(gated: &Gated<'_>, item: &AttentionId) -> rusqlite::Resul
 fn asked(gated: &Gated<'_>, id: &str) -> rusqlite::Result<Option<Asked>> {
     let row = gated
         .query_row(
-            "SELECT agent_id, text, lead_id, attention_id, ended_at IS NOT NULL
+            "SELECT agent_id, task_id, name, text, lead_id, coalesce(left_ms, 0), attention_id,
+               ended_at IS NOT NULL
              FROM questions WHERE id = ?",
             [id],
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
-                    row.get(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get(4)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get(7)?,
                 ))
             },
         )
         .optional()?;
-    Ok(row.and_then(|(agent, text, lead, item, ended)| {
-        Some(Asked {
-            agent: AgentId::parse(&agent)?,
-            text,
-            lead: lead.as_deref().and_then(AgentId::parse),
-            item: item.as_deref().and_then(AttentionId::parse),
-            ended,
-        })
-    }))
+    Ok(
+        row.and_then(|(agent, task, name, text, lead, left, item, ended)| {
+            Some(Asked {
+                agent: AgentId::parse(&agent)?,
+                task: task.as_deref().and_then(TaskId::parse),
+                name,
+                text,
+                lead: lead.as_deref().and_then(AgentId::parse),
+                left: Duration::from_millis(u64::try_from(left).unwrap_or(0)),
+                item: item.as_deref().and_then(AttentionId::parse),
+                ended,
+            })
+        }),
+    )
+}
+
+/// The question `id`, still open and `by`'s to answer.
+fn held(tx: &LayerTx<'_>, id: &str, by: &AgentId) -> Result<(AttentionId, Asked), Granting> {
+    let no_question = || Granting::NoQuestion(id.to_owned());
+    let known = AttentionId::parse(id).ok_or_else(no_question)?;
+    let asked = asked(tx, id)?.ok_or_else(no_question)?;
+    if asked.lead.as_ref() != Some(by) {
+        let message = match &asked.lead {
+            Some(lead) => format!("{id} is {lead}'s to answer, not yours"),
+            None => format!("{id} wasn't asked of you"),
+        };
+        return Err(refused(Refusal::Forbidden, message));
+    }
+    if asked.ended {
+        return Err(refused(Refusal::Conflict, format!("{id} is closed")));
+    }
+    if let Some(item) = &asked.item {
+        let open = tx.reads().open_attention(asked.agent.as_str())?;
+        if !open.iter().any(|one| one.id == *item) {
+            return Err(refused(
+                Refusal::Conflict,
+                format!("{id} is closed: the human saw to it first"),
+            ));
+        }
+    }
+    Ok((known, asked))
+}
+
+/// Refuses `by` whatever decides `asked` once its asker started it or gave it work: asked of it
+/// once, but the asker may have given it work since.
+fn check_unbound(tx: &LayerTx<'_>, by: &AgentId, asked: &Asked) -> Result<(), Granting> {
+    if answers_to(tx, by, &asked.agent)? {
+        return Err(refused(
+            Refusal::Forbidden,
+            format!(
+                "{} started you or gave you work, so you can't answer it, nor say which agent \
+                 does: the human is asked instead",
+                asked.agent
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Has `by`, the agent asked, answer the question `id` in `words`, which reach its asker as mail
@@ -322,37 +393,8 @@ pub(crate) fn answer(
     by: &AgentId,
     words: &str,
 ) -> Result<Vec<u64>, Granting> {
-    let no_question = || Granting::NoQuestion(id.to_owned());
-    let known = AttentionId::parse(id).ok_or_else(no_question)?;
-    let asked = asked(tx, id)?.ok_or_else(no_question)?;
-    if asked.lead.as_ref() != Some(by) {
-        return Err(refused(
-            Refusal::Forbidden,
-            format!("{id} wasn't asked of you"),
-        ));
-    }
-    // Asked of it once, but it may have been given work by the asker since.
-    if answers_to(tx, by, &asked.agent)? {
-        return Err(refused(
-            Refusal::Forbidden,
-            format!(
-                "{} started you or gave you work, so you can't answer it: the human is asked instead",
-                asked.agent
-            ),
-        ));
-    }
-    if asked.ended {
-        return Err(refused(Refusal::Conflict, format!("{id} is closed")));
-    }
-    if let Some(item) = &asked.item {
-        let open = tx.reads().open_attention(asked.agent.as_str())?;
-        if !open.iter().any(|one| one.id == *item) {
-            return Err(refused(
-                Refusal::Conflict,
-                format!("{id} is closed: the human saw to it first"),
-            ));
-        }
-    }
+    let (known, asked) = held(tx, id, by)?;
+    check_unbound(tx, by, &asked)?;
     let name = name_of(tx, Some(by))?;
     let mail = answered_mail(
         &known,
@@ -373,6 +415,67 @@ pub(crate) fn answer(
         event_ids.push(tx.withdraw(item)?);
     }
     Ok(event_ids)
+}
+
+/// Has `by`, the agent asked, pass the question `id` on, under the verb's `key`. To the human, who is
+/// asked at once, and `by` may still answer. Or to the agent `to`, in the time `by` had left, which
+/// alone may answer it from then on: one that could itself have been asked, as nothing else
+/// keeps the asker from its own yes. Answers the events recorded.
+///
+/// # Errors
+///
+/// [`Granting`]; the question then stays where it is.
+pub(crate) fn pass_on(
+    tx: &LayerTx<'_>,
+    id: &str,
+    by: &AgentId,
+    to: Option<&AgentId>,
+    key: &str,
+) -> Result<Vec<u64>, Granting> {
+    let (known, asked) = held(tx, id, by)?;
+    if asked.item.is_some() {
+        return Err(refused(
+            Refusal::Conflict,
+            format!("the human is asked {id} already"),
+        ));
+    }
+    if !reachable(tx, &asked.agent)? {
+        return Err(refused(
+            Refusal::Conflict,
+            format!("{} is gone: nobody waits for {id}", asked.agent),
+        ));
+    }
+    let Some(to) = to else {
+        let task = asked.task.as_ref().map(TaskId::as_str);
+        turn(tx, id, &asked.agent, task, &asked.text)?;
+        return Ok(vec![tx.reads().latest_event_id()?]);
+    };
+    if to == by {
+        return Err(refused(Refusal::Conflict, format!("you have {id} already")));
+    }
+    check_unbound(tx, by, &asked)?;
+    if answers_to(tx, to, &asked.agent)? {
+        return Err(refused(
+            Refusal::Forbidden,
+            format!(
+                "{to} can't answer {id}: it is the agent that asks, or was started or given work \
+                 by it. Pass it to another agent, or to the human"
+            ),
+        ));
+    }
+    let asking = Asking {
+        agent: &asked.agent,
+        task: asked.task.as_ref(),
+        name: asked.name.as_deref(),
+        text: &asked.text,
+    };
+    let mail = mail_asking(tx, &asking, &known, Some(by), asked.left)?;
+    let sent = tx.deliver(to, &format!("{key}:passed"), &mail)?;
+    tx.execute(
+        "UPDATE questions SET lead_id = ? WHERE id = ?",
+        (to.as_str(), id),
+    )?;
+    Ok(sent.event_ids)
 }
 
 fn refused(refusal: Refusal, message: String) -> Granting {
@@ -410,11 +513,7 @@ fn turn_to_the_human(
     for (id, agent, task, text) in due {
         match AgentId::parse(&agent) {
             Some(agent) if reachable(tx, &agent)? => {
-                let item = ask_the_human(tx, &agent, task.as_deref(), &text)?;
-                tx.execute(
-                    "UPDATE questions SET attention_id = ? WHERE id = ?",
-                    (item.as_str(), &id),
-                )?;
+                turn(tx, &id, &agent, task.as_deref(), &text)?;
             }
             _ => {
                 tx.execute(
@@ -427,13 +526,29 @@ fn turn_to_the_human(
     Ok(())
 }
 
+/// Asks the human the question `id` that `agent` asked an agent first.
+fn turn(
+    tx: &LayerTx<'_>,
+    id: &str,
+    agent: &AgentId,
+    task: Option<&str>,
+    text: &str,
+) -> Result<(), AppendError> {
+    let item = ask_the_human(tx, agent, task, text)?;
+    tx.execute(
+        "UPDATE questions SET attention_id = ? WHERE id = ?",
+        (item.as_str(), id),
+    )?;
+    Ok(())
+}
+
 fn millis(time: Duration) -> i64 {
     i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// Takes `spent` off the time of every agent asked, all of it from one that can't answer any more:
 /// it failed, or the asker gave it work since. Then asks the human what has none left.
-pub(crate) fn pass(tx: &LayerTx<'_>, spent: Duration) -> Result<(), HookError> {
+pub(crate) fn spend(tx: &LayerTx<'_>, spent: Duration) -> Result<(), HookError> {
     tx.execute(
         "UPDATE questions SET left_ms = left_ms - ?
          WHERE attention_id IS NULL AND ended_at IS NULL",
@@ -462,14 +577,14 @@ pub(crate) fn start(core: WorkCore, stop: CancellationToken, tracker: &TaskTrack
     tracker.spawn(count_down(core, stop));
 }
 
-/// Runs a [`pass`] every [`TICK`], the first at once. It counts on tokio's clock, which stops while
-/// the machine sleeps, as the agent asked does. A pass that fails is made up for by the next.
+/// Runs [`spend`] every [`TICK`], the first at once. It counts on tokio's clock, which stops while
+/// the machine sleeps, as the agent asked does. One that fails is made up for by the next.
 async fn count_down(core: WorkCore, stop: CancellationToken) {
     let mut last = Instant::now();
     loop {
         let at = Instant::now();
         let spent = at.duration_since(last);
-        match core.write(move |tx| pass(tx, spent)).await {
+        match core.write(move |tx| spend(tx, spent)).await {
             Ok(Ok(())) => last = at,
             Ok(Err(err)) => tracing::warn!("bazhen: questions weren't passed to the human: {err}"),
             Err(err) => tracing::warn!("bazhen: questions weren't passed to the human: {err}"),

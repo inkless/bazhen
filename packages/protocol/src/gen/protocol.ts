@@ -393,6 +393,9 @@ export type PairResponse = z.infer<typeof PairResponse>;
 export const PairingMode = z.enum(["auto", "always"]);
 export type PairingMode = z.infer<typeof PairingMode>;
 
+export const PassEscalationRequest = z.object({ agentId: z.string().optional(), idempotencyKey: z.string().min(1).max(200) });
+export type PassEscalationRequest = z.infer<typeof PassEscalationRequest>;
+
 export const PastSessionId = z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"), { message: "a past session is named by its id, a UUID in lowercase hex with its dashes" });
 export type PastSessionId = z.infer<typeof PastSessionId>;
 

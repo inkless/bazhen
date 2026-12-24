@@ -15,8 +15,9 @@ use std::process::ExitCode;
 
 use bazhen_work::{
     AnswerEscalationRequest, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
-    CreateProjectRequest, ForgetProjectRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView,
-    ReopenTaskRequest, ReopenTaskResponse, TaskArgs, TaskPage, TasksArgs, TasksView,
+    CreateProjectRequest, ForgetProjectRequest, PassEscalationRequest, ProjectCommandResponse,
+    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, TaskArgs, TaskPage,
+    TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -88,6 +89,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "AnswerEscalationRequest",
         read: read::<AnswerEscalationRequest>,
+    },
+    Message {
+        name: "PassEscalationRequest",
+        read: read::<PassEscalationRequest>,
     },
 ];
 
