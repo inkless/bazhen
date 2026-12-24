@@ -148,10 +148,13 @@ fn said_of(table: &AskTable, turns: &[Turn]) -> String {
         } else {
             &turn.who
         };
-        let time = turn
-            .time
-            .map_or_else(|| "as long as it can answer".to_owned(), in_words);
-        format!("go to {who} for {time}, then ")
+        // The human confirms the list by this, so it says what no time costs them.
+        match turn.time.map(in_words) {
+            Some(time) => format!("go to {who} for {time}, then "),
+            None => format!(
+                "go to {who} with no time limit, and only once that agent stops or closes do they "
+            ),
+        }
     });
     agents.collect::<String>() + "come to you."
 }
@@ -354,8 +357,8 @@ fn turns(key: &str, items: &DeArray<'_>, asked: &AskTable) -> Result<Vec<Turn>, 
                 asked.name
             )));
         }
-        if human || turns.last().is_some_and(|last| last.time.is_none()) {
-            let why = "it is never reached: the one before it has no time";
+        if human {
+            let why = "it is never reached: \"me\" is asked until you answer";
             return Err(refused(why.to_owned()));
         }
         if who == "me" {
@@ -469,8 +472,7 @@ fn entry(value: &DeValue<'_>) -> Result<Entry, String> {
 
 /// The time `text` gives, in whole minutes or hours.
 fn minutes(text: &str) -> Result<Duration, String> {
-    let unreadable =
-        || "its time is in whole minutes or hours: \"me for 30m\", \"me for 2h\"".to_owned();
+    let unreadable = || "a time is in whole minutes or hours: \"for 30m\", \"for 2h\"".to_owned();
     let (count, unit) = match (text.strip_suffix('m'), text.strip_suffix('h')) {
         (Some(count), _) => (count, 1),
         (None, Some(count)) => (count, 60),
@@ -487,7 +489,7 @@ fn minutes(text: &str) -> Result<Duration, String> {
     match time {
         Some(Duration::ZERO) => Err(unreadable()),
         Some(time) if time <= LONGEST => Ok(time),
-        _ => Err("it is over 21 hours, the longest a request can be asked for".to_owned()),
+        _ => Err("it is over 21 hours, the longest one can be asked for".to_owned()),
     }
 }
 
@@ -671,7 +673,7 @@ mod tests {
         ] {
             let (at, why) = refused(asking(&format!(r#"["me for {time}", "no"]"#)));
             assert_eq!(at, "permissions.ask[0]", "{time}");
-            assert!(why.contains("\"me for 30m\""), "{time}: {why}");
+            assert!(why.contains("\"for 30m\""), "{time}: {why}");
         }
         for time in ["1261m", "22h", "99999999999999999999999m"] {
             let (at, why) = refused(asking(&format!(r#"["me for {time}", "no"]"#)));
@@ -727,6 +729,19 @@ mod tests {
     }
 
     #[test]
+    fn takes_entries_after_an_agent_with_no_time_which_may_stop() {
+        let turns = |list: &str| {
+            let read = questions(&format!("[questions]\nask = {list}\n")).unwrap();
+            read.turns(&QUESTIONS, None)
+        };
+        assert_eq!(turns(r#"["lead", "me"]"#), [turn("lead", None)]);
+        assert_eq!(
+            turns(r#"["lead", "ann for 1h", "me"]"#),
+            [turn("lead", None), turn("ann", Some(60))]
+        );
+    }
+
+    #[test]
     fn refuses_a_layers_list_it_cant_carry_out_by_its_key() {
         for (list, key, says) in [
             ("[]", "", "it asks nobody"),
@@ -735,7 +750,7 @@ mod tests {
             (r#"["me", "no"]"#, "[1]", "aren't yes or no"),
             (r#"["me for 5m"]"#, "[0]", "with no time"),
             (r#"["me", "lead"]"#, "[1]", "never reached"),
-            (r#"["lead", "me"]"#, "[1]", "never reached"),
+            (r#"["lead", "me", "ann"]"#, "[2]", "never reached"),
             (r#"["ann for 5m", "bob for 5m"]"#, "[1]", "say who is asked"),
             (r#"["ann for 5m", "Ann for 5m", "me"]"#, "[1]", "already"),
             (r#"["Lead"]"#, "[0]", "write it \"lead\""),
@@ -791,8 +806,8 @@ mod tests {
             format!(
                 "{permission} Questions go to whoever gave the task for 5 minutes, then go to \
                  codex-lead for 1 hour, then come to you. Questions named plan come to you. \
-                 Questions named review go to whoever gave the task for as long as it can answer, \
-                 then come to you."
+                 Questions named review go to whoever gave the task with no time limit, and only \
+                 once that agent stops or closes do they come to you."
             )
         );
     }
