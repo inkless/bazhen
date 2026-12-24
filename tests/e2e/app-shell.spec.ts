@@ -160,6 +160,30 @@ test("a phone's Fleet has Tasks and Settings one tap away beside the project, ov
   }
 });
 
+test("a phone's agent line has no gap under its title, and opens from a tap anywhere on it", async ({
+  browser,
+  page,
+}) => {
+  const agentId = await startAgent(page, uniqueName("snug"));
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const phone = await context.newPage();
+  await phone.goto(appPage("/needs-you"));
+  await phone.getByRole("tab", { name: "Fleet" }).tap();
+  const line = phone.locator(`[data-agent="${agentId}"]`);
+  const top = async (part: string) => (await line.locator(part).boundingBox())?.y ?? NaN;
+  await expect(line.locator(".agent-line-foot")).toBeVisible();
+  expect((await top(".agent-line-foot")) - (await top(".agent-line-title"))).toBeLessThan(30);
+  const height = (await line.boundingBox())?.height ?? 0;
+  expect(height).toBeGreaterThanOrEqual(44);
+  await line.tap({ position: { x: 40, y: height - 3 } });
+  await expect(phone).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await context.close();
+});
+
 test("a compact window's Details fills the screen's place over the tabs, and scrolls inside itself", async ({
   page,
 }) => {
