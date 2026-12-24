@@ -217,7 +217,7 @@ export function openSession(
     status(status) {
       attached = status.kind === "attached";
       room.attached(attached);
-      if (status.kind !== "connecting") taking.attached(attached);
+      taking.attached(attached);
       if (status.kind === "attached") {
         driving = status.driving;
         watch();

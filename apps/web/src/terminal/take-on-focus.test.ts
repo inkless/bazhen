@@ -148,6 +148,17 @@ describe("focus coming to a terminal", () => {
     ]);
   });
 
+  it("takes one still opening as it attaches, though its first tries to connect failed", () => {
+    const view = terminal({ attached: false });
+    view.focus();
+    view.taking.attached(false);
+    view.advance(LATER_MS);
+    view.taking.attached(false);
+    const before = view.is.taken;
+    view.taking.attached(true);
+    expect([before, view.is.taken]).toEqual([0, 1]);
+  });
+
   it("doesn't take one as it reattaches, for focus that came before the connection was lost", () => {
     const waiting = terminal();
     const due = terminal();

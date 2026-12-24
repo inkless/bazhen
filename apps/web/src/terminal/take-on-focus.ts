@@ -21,9 +21,9 @@ interface Taken {
 
 export interface Taking {
   /**
-   * The view attached, or lost its connection. A take that comes due before the view first attaches
-   * waits for that. One from before a loss, or during it, never comes: another view may have taken
-   * the terminal since.
+   * Whether the view is attached. A take that comes due before it first is waits for that, however
+   * many tries it needs. One from before a later loss, or during it, never comes: another view may
+   * have taken the terminal since.
    */
   attached(now: boolean): void;
   /** Gives up a take still to come: a key took it already, or the terminal left the page. */
@@ -103,6 +103,7 @@ export function takeOnFocus(
 
   return {
     attached(now) {
+      if (!now && link === "opening") return;
       link = now ? "attached" : "lost";
       if (now) takeIfDue();
       else drop();
