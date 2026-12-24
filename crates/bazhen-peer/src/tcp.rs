@@ -597,6 +597,13 @@ pub fn end_in(
     Ok(id)
 }
 
+/// The processes `scan` found that may hold a socket unseen, as `candidates` gives them, though
+/// another changed, or went, while the scan read it: not all there were.
+#[must_use]
+pub fn candidates_found(scan: &Scan) -> &[Candidate] {
+    &scan.candidates
+}
+
 /// The processes `scan` found that may hold a socket unseen, in the order it found them, each
 /// pinned by its start.
 ///

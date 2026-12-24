@@ -689,7 +689,8 @@ pub(crate) async fn http_guard(
 /// (foundation-design §9.1): a credential that doesn't hold refuses every route, an agent is
 /// refused every path but those of the shapes in `AGENT_OPEN` and those the layers open to agents,
 /// and held to those routes by `opened_routes_only`, and only the human may open a stream. Each
-/// route reads who called from its `Caller`. A caller not read in time is told to try again.
+/// route reads who called from its `Caller`. A caller not read in time, or that couldn't be told for
+/// sure as what was read of it changed, is told to try again.
 pub(crate) async fn guard(State(shared): State<Shared>, request: Request, next: Next) -> Response {
     let upgrade = upgrading(request.headers());
     closed_if_refusing(upgrade, decide(shared, request, next, upgrade).await)
