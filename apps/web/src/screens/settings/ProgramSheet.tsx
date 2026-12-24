@@ -3,7 +3,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { type ProgramOffer, useProgramActions } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { PairForm } from "../pairing/PairForm.tsx";
@@ -21,29 +21,33 @@ const VIEWS = [
 
 export interface ProgramSheetProps {
   readonly name: string;
+  /** Whether this browser may confirm it; one that may not is asked to pair. */
+  readonly mayAct: boolean;
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
 }
 
 /** A program's text, to read whole and then confirm. */
-export const ProgramSheet = ({ name, isOpen, onOpenChange }: ProgramSheetProps) => (
+export const ProgramSheet = ({ name, mayAct, isOpen, onOpenChange }: ProgramSheetProps) => (
   <Sheet side="end" title={name} isOpen={isOpen} onOpenChange={onOpenChange}>
-    <Reading name={name} onConfirmed={() => onOpenChange(false)} />
+    <Reading name={name} mayAct={mayAct} onConfirmed={() => onOpenChange(false)} />
   </Sheet>
 );
 
 interface ReadingProps {
   readonly name: string;
+  readonly mayAct: boolean;
   readonly onConfirmed: () => void;
 }
 
 /** The sheet's body, drawn afresh at each opening. */
-function Reading({ name, onConfirmed }: ReadingProps) {
+function Reading({ name, mayAct, onConfirmed }: ReadingProps) {
   const [asked, setAsked] = useState({ nth: 0, changed: false });
   return (
     <Asked
       key={asked.nth}
       name={name}
+      mayAct={mayAct}
       changed={asked.changed}
       onAgain={(changed) => setAsked({ nth: asked.nth + 1, changed })}
       onConfirmed={onConfirmed}
@@ -59,7 +63,7 @@ interface AskedProps extends ReadingProps {
 }
 
 /** The program as the daemon offers it now, asked for once. */
-function Asked({ name, changed, onAgain, onConfirmed }: AskedProps) {
+function Asked({ name, mayAct, changed, onAgain, onConfirmed }: AskedProps) {
   const { offer } = useProgramActions();
   const [read, setRead] = useState<ProgramOffer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -84,6 +88,7 @@ function Asked({ name, changed, onAgain, onConfirmed }: AskedProps) {
   return (
     <Offered
       offer={read}
+      mayAct={mayAct}
       changed={changed}
       onChanged={() => onAgain(true)}
       onConfirmed={onConfirmed}
@@ -93,12 +98,13 @@ function Asked({ name, changed, onAgain, onConfirmed }: AskedProps) {
 
 interface OfferedProps {
   readonly offer: ProgramOffer;
+  readonly mayAct: boolean;
   readonly changed: boolean;
   readonly onChanged: () => void;
   readonly onConfirmed: () => void;
 }
 
-function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
+function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProps) {
   const { confirm } = useProgramActions();
   const { name, digest, now, confirmed } = offer;
   const textChanged = confirmed !== null && confirmed.text !== now.text;
@@ -110,7 +116,6 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
   const [view, setView] = useState<"changes" | "whole">(textChanged ? "changes" : "whole");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [unpaired, setUnpaired] = useState(false);
   const foot = useRef<HTMLDivElement>(null);
   const { end, seen } = useSeen(foot);
 
@@ -119,9 +124,7 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
     setProblem(null);
     confirm(name, digest)
       .then(onConfirmed, (error: unknown) => {
-        const { code } = refusalOf(error);
-        if (code === "conflict") onChanged();
-        else if (code === "forbidden") setUnpaired(true);
+        if (refusalOf(error).code === "conflict") onChanged();
         else setProblem(messageOf(error));
       })
       .finally(() => setPending(false));
@@ -165,8 +168,8 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
         <pre className="program-text">{now.text}</pre>
       )}
       <div ref={end} />
-      {unpaired && <PairFirst onPaired={() => setUnpaired(false)} />}
-      {isNew && !unpaired && (
+      {isNew && !mayAct && <PairFirst foot={foot} />}
+      {isNew && mayAct && (
         <div ref={foot} className="program-foot">
           {said === null ? (
             <p>{seen ? "" : "Read to the end to confirm it."}</p>
@@ -250,10 +253,17 @@ function Part({ part }: { part: DiffLine | Skipped }) {
   );
 }
 
-/** Asks a browser that was let in without pairing to pair before it acts on a program. */
-export const PairFirst = ({ onPaired }: { onPaired: () => void }) => (
-  <>
-    <p role="alert">Only a paired browser can confirm, try or stop a program.</p>
-    <PairForm title="h3" onPaired={onPaired} />
-  </>
-);
+/**
+ * Tells a browser that was let in without pairing to pair before it acts on a program, and once it
+ * asks, takes the code. It goes once the programs say that it may. With `foot`, it is a sheet's.
+ */
+export function PairFirst({ foot }: { foot?: Ref<HTMLDivElement> }) {
+  const [isPairing, setPairing] = useState(false);
+  if (isPairing) return <PairForm title="h3" />;
+  return (
+    <div ref={foot} className={foot === undefined ? "program-pair" : "program-foot"}>
+      <p>Only a paired browser can confirm, try or stop a program.</p>
+      <Button onPress={() => setPairing(true)}>Pair this browser</Button>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx
 import type { ReactNode } from "react";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { Programs } from "./Programs.tsx";
-import { CONFIRMATION, changeRow, programRow, programsBody, refused } from "./programs.fixture.ts";
+import { CONFIRMATION, changeRow, programRow, programsBody } from "./programs.fixture.ts";
 
 export default { title: "Programs", component: Programs } satisfies StoryMeta;
 
@@ -34,7 +34,13 @@ export const EveryState = () => (
       [
         programRow({ id: "find-machine", file: "~/bin/find-machine", timeLimitSeconds: 30 }),
         CONFIRMED,
-        { ...CONFIRMED, id: "page-me", state: "changed", file: "/srv/tools/page-me" },
+        {
+          ...CONFIRMED,
+          id: "page-me",
+          state: "changed",
+          changed: ["text", "time_limit"],
+          file: "/srv/tools/page-me",
+        },
         {
           ...CONFIRMED,
           id: "backup",
@@ -50,7 +56,9 @@ export const EveryState = () => (
 );
 
 /** The table itself can't be read. */
-export const TableProblem = () => <Served body={programsBody([], [], "programs isn't a table")} />;
+export const TableProblem = () => (
+  <Served body={programsBody([], [], { problem: "programs isn't a table" })} />
+);
 
 /** A try that failed: how it ended, and what it printed. */
 export const Tried = () => (
@@ -69,16 +77,9 @@ export const Tried = () => (
   </Served>
 );
 
-/** A browser let in without pairing can't stop one: it is asked to pair. */
+/** A browser let in without pairing can only read them, and is asked to pair. */
 export const Unpaired = () => (
   <Served
-    body={programsBody([CONFIRMED])}
-    answer={() => {
-      throw refused("forbidden", "pair this browser first");
-    }}
-  >
-    <Pressed names={["Stop, notify"]} until=".pairing-form">
-      <Programs />
-    </Pressed>
-  </Served>
+    body={programsBody([programRow({ id: "find-machine" }), CONFIRMED], [], { mayAct: false })}
+  />
 );

@@ -19,6 +19,9 @@ export function covered(text: string): string {
   return `You confirm only this script. ${by}, which runs it,${found} can change without Bazhen asking you again.`;
 }
 
+const PARTS = { text: "text", path: "path", time_limit: "time limit" };
+const LIST = new Intl.ListFormat("en-GB");
+
 /** Where a program stands, and what the person can do about it. */
 export interface Standing {
   readonly said: string;
@@ -28,7 +31,7 @@ export interface Standing {
   readonly runs: boolean;
 }
 
-export function standing({ state, problem, confirmation }: ProgramRow): Standing {
+export function standing({ state, changed, problem, confirmation }: ProgramRow): Standing {
   const runs = confirmation !== null;
   const words: Record<ProgramRow["state"], Omit<Standing, "runs">> = {
     unconfirmed: {
@@ -46,7 +49,7 @@ export function standing({ state, problem, confirmation }: ProgramRow): Standing
       read: "Read",
     },
     changed: {
-      said: "Its text, path or time limit changed since you confirmed it. What you confirmed still runs.",
+      said: `Its ${LIST.format(changed.map((part) => PARTS[part]))} changed since you confirmed it. What you confirmed still runs.`,
       read: "Read the change",
     },
     unusable: {

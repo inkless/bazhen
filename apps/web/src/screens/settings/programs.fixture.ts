@@ -12,6 +12,7 @@ export const CONFIRMATION = { at: "2026-12-23T10:00:00.000Z", ...DEVICE };
 export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   id: "notify",
   state: "unconfirmed",
+  changed: [],
   problem: null,
   file: "~/bin/notify",
   timeLimitSeconds: 10,
@@ -46,9 +47,9 @@ export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => 
 export const programsBody = (
   programs: readonly ProgramRow[],
   changes: readonly ProgramChangeRow[] = [],
-  problem: string | null = null,
+  { problem = null, mayAct = true }: { problem?: string | null; mayAct?: boolean } = {},
 ) => ({
-  fields: { problem },
+  fields: { problem, mayAct },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
 

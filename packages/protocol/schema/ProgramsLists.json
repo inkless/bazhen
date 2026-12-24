@@ -51,6 +51,18 @@
     "programs": {
       "items": {
         "properties": {
+          "changed": {
+            "default": [],
+            "items": {
+              "enum": [
+                "text",
+                "path",
+                "time_limit"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "confirmation": {
             "anyOf": [
               {

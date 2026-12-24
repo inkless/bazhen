@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
-use bazhen_protocol::views::{ProgramConfirmation, ProgramRow, ProgramState, ProgramsView};
-use bazhen_store::{Confirmation, NewDevice, Store};
+use bazhen_protocol::views::{
+    ProgramConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsView,
+};
+use bazhen_store::{Confirmation, NewDevice, Store, ViewerClass};
 
 use super::view;
 use crate::config::{NamedProgram, NamedPrograms};
@@ -64,7 +66,7 @@ fn seen(
             ..World::default()
         },
     );
-    view(store.reads(), &programs).unwrap()
+    view(store.reads(), &programs, ViewerClass::Device).unwrap()
 }
 
 fn states(view: &ProgramsView) -> Vec<(&str, ProgramState, bool)> {
@@ -132,6 +134,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
             Some(ProgramRow {
                 id: "broken".to_owned(),
                 state: ProgramState::Unusable,
+                changed: Vec::new(),
                 problem: Some("why".to_owned()),
                 file: None,
                 time_limit_seconds: None,
@@ -140,6 +143,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
             Some(ProgramRow {
                 id: "lost".to_owned(),
                 state: ProgramState::Unusable,
+                changed: Vec::new(),
                 problem: Some("can't read it: ENOENT".to_owned()),
                 file: Some("~/gone".to_owned()),
                 time_limit_seconds: Some(10),
@@ -222,4 +226,59 @@ fn a_running_program_says_who_confirmed_it_though_later_changes_push_that_off_th
         })
         .collect();
     assert_eq!((listed, by), (false, vec![("old", Some("Phone"))]));
+}
+
+#[test]
+fn says_which_of_its_text_path_and_time_limit_changed_since_it_was_confirmed() {
+    let view = seen(
+        "programs-view-changed",
+        vec![
+            ("all", Ok(named("~/other", 11))),
+            ("limit", Ok(named("~/script", 11))),
+            ("path", Ok(named("~/./script", 10))),
+            ("same", Ok(named("~/script", 10))),
+            ("stopped", Ok(named("~/other", 11))),
+        ],
+        |store, phone| {
+            for name in ["all", "limit", "path", "same", "stopped"] {
+                store.confirm_program(&confirmation(name), phone).unwrap();
+            }
+            store.stop_program("stopped", phone).unwrap();
+        },
+    );
+    let changed: Vec<_> = view
+        .lists
+        .programs
+        .iter()
+        .map(|row| (row.id.as_str(), row.changed.as_slice()))
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            (
+                "all",
+                &[ProgramPart::Text, ProgramPart::Path, ProgramPart::TimeLimit][..]
+            ),
+            ("limit", &[ProgramPart::TimeLimit]),
+            ("path", &[ProgramPart::Path]),
+            ("same", &[]),
+            ("stopped", &[]),
+        ]
+    );
+}
+
+#[test]
+fn only_a_paired_device_is_told_that_it_may_act() {
+    let dir = TempDir::new("programs-view-may-act");
+    let store = Store::open(&dir.path().join("a.db")).unwrap();
+    let may_act = |viewer| {
+        view(store.reads(), &Programs::default(), viewer)
+            .unwrap()
+            .fields
+            .may_act
+    };
+    assert_eq!(
+        (may_act(ViewerClass::Device), may_act(ViewerClass::Owner)),
+        (true, false)
+    );
 }

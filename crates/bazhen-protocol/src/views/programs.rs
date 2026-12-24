@@ -27,11 +27,14 @@ pub struct ProgramsView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ProgramsFields")]
+#[serde(remote = "ProgramsFields", rename_all = "camelCase")]
 pub struct ProgramsFields {
     /// What is wrong with `[programs]` itself, rather than with one of its entries.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,
+    /// Whether the viewer may confirm, stop and try a program, as only a paired device may.
+    #[serde(default)]
+    pub may_act: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +63,16 @@ pub enum ProgramState {
     Stopped,
 }
 
+/// A part of what a person confirms of a program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ProgramPart {
+    Text,
+    Path,
+    TimeLimit,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "ProgramRow", rename_all = "camelCase")]
@@ -67,6 +80,9 @@ pub struct ProgramRow {
     /// The program's name.
     pub id: String,
     pub state: ProgramState,
+    /// What differs from what was confirmed, when its state is `changed`.
+    #[serde(default)]
+    pub changed: Vec<ProgramPart>,
     /// Why it can't be confirmed, when its state is `unusable`.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub problem: Option<String>,

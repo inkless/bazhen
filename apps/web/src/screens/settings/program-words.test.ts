@@ -12,6 +12,7 @@ const CONFIRMATION = {
 const row = (more: Partial<ProgramRow>): ProgramRow => ({
   id: "notify",
   state: "unconfirmed",
+  changed: [],
   problem: null,
   file: "~/alert.sh",
   timeLimitSeconds: 10,
@@ -39,6 +40,9 @@ describe("covered", () => {
   });
 });
 
+const change = (...changed: ProgramRow["changed"]) =>
+  standing(row({ state: "changed", changed, confirmation: CONFIRMATION }));
+
 describe("standing", () => {
   it("says a new or stopped program doesn't run, and offers to confirm it alone", () => {
     expect([standing(row({})), standing(row({ state: "stopped" }))]).toEqual([
@@ -55,12 +59,20 @@ describe("standing", () => {
     ]);
   });
 
-  it("says a changed program still runs as it was confirmed", () => {
-    expect(standing(row({ state: "changed", confirmation: CONFIRMATION }))).toEqual({
-      said: "Its text, path or time limit changed since you confirmed it. What you confirmed still runs.",
-      read: "Read the change",
-      runs: true,
-    });
+  it("says what changed of a program, and that it still runs as it was confirmed", () => {
+    expect([
+      change("text"),
+      change("path", "time_limit").said,
+      change("text", "path", "time_limit").said,
+    ]).toEqual([
+      {
+        said: "Its text changed since you confirmed it. What you confirmed still runs.",
+        read: "Read the change",
+        runs: true,
+      },
+      "Its path and time limit changed since you confirmed it. What you confirmed still runs.",
+      "Its text, path and time limit changed since you confirmed it. What you confirmed still runs.",
+    ]);
   });
 
   it("says why a program can't be confirmed, and whether an earlier one runs", () => {

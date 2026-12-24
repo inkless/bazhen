@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
@@ -31,6 +32,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -97,13 +103,15 @@
     },
     "parsed": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
           {
             "id": "a",
             "state": "unconfirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
@@ -112,6 +120,7 @@
           {
             "id": "b",
             "state": "confirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
@@ -125,6 +134,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -138,6 +152,7 @@
           {
             "id": "d",
             "state": "unnamed",
+            "changed": [],
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
@@ -151,6 +166,7 @@
           {
             "id": "e",
             "state": "unusable",
+            "changed": [],
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
@@ -159,6 +175,7 @@
           {
             "id": "f",
             "state": "stopped",
+            "changed": [],
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
@@ -203,7 +220,8 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "mayAct": false
       },
       "lists": {
         "programs": [],
@@ -216,6 +234,7 @@
     "wire": {
       "fields": {
         "problem": null,
+        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -263,6 +282,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -379,13 +403,15 @@
     },
     "parsed": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
           {
             "id": "a",
             "state": "unconfirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
@@ -394,6 +420,7 @@
           {
             "id": "b",
             "state": "confirmed",
+            "changed": [],
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
@@ -407,6 +434,11 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": [
+              "text",
+              "path",
+              "time_limit"
+            ],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -420,6 +452,7 @@
           {
             "id": "d",
             "state": "unnamed",
+            "changed": [],
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
@@ -433,6 +466,7 @@
           {
             "id": "e",
             "state": "unusable",
+            "changed": [],
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
@@ -441,6 +475,7 @@
           {
             "id": "f",
             "state": "stopped",
+            "changed": [],
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
@@ -500,7 +535,8 @@
     },
     "parsed": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "mayAct": false
       },
       "lists": {
         "programs": [],

@@ -15,6 +15,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const buttons = () =>
+  [...document.querySelectorAll("button")].map(
+    (b) => b.getAttribute("aria-label") ?? b.textContent,
+  );
+
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 /** The section over a daemon that serves `body`, and answers each action with `answer`. */
@@ -69,7 +74,7 @@ describe("the programs in Settings", () => {
   });
 
   it("says what is wrong with the whole table", async () => {
-    await open(programsBody([], [], "programs isn't a table"));
+    await open(programsBody([], [], { problem: "programs isn't a table" }));
     expect(alerts()).toEqual([
       "The programs in config.toml can't be used: programs isn't a table.",
     ]);
@@ -102,14 +107,23 @@ describe("the programs in Settings", () => {
     ]);
   });
 
-  it("asks an unpaired browser to pair when it may not stop a program", async () => {
-    await open(programsBody([confirmed]), () => {
-      throw refused("forbidden", "pair first");
-    });
-    await press("Stop, notify");
-    expect([alerts(), document.querySelector("form h3")?.textContent]).toEqual([
-      ["Only a paired browser can confirm, try or stop a program."],
+  it("lets a browser that may not act only read, and asks it to pair", async () => {
+    const body = programsBody([programRow(), { ...confirmed, id: "find" }], [], { mayAct: false });
+    await open(body);
+    const before = buttons();
+    act(() => document.querySelector<HTMLElement>(".program-pair button")?.click());
+    expect([before, document.querySelector("form h3")?.textContent]).toEqual([
+      ["Pair this browser", "Read, notify", "Read, find"],
       "Pair this browser",
+    ]);
+  });
+
+  it("keeps a device's id folded under its line", async () => {
+    await open(programsBody([], [changeRow()]));
+    const line = document.querySelector("details");
+    expect([line?.open, line?.querySelector("code")?.textContent]).toEqual([
+      false,
+      CONFIRMATION.deviceId,
     ]);
   });
 

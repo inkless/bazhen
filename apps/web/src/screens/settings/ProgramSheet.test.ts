@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProgramOffer } from "../../subjects/programs.ts";
-import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { ProgramSheet } from "./ProgramSheet.tsx";
 import { programOffer, programText, refused } from "./programs.fixture.ts";
 
@@ -56,20 +56,23 @@ const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => 
 type Answers = Readonly<Record<string, () => unknown>>;
 
 /** The sheet open over a daemon that answers as `answers` say, by the last word of the path. */
-async function open(answers: Answers = {}) {
+async function open(answers: Answers = {}, mayAct = true) {
   const all: Answers = { offer: () => programOffer(), ...answers };
   const fake = fakeSubjects((path) => all[path.split("/").at(-1) ?? ""]?.());
   const onOpenChange = vi.fn<(isOpen: boolean) => void>();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  const sheet = createElement(ProgramSheet, { name: "notify", isOpen: true, onOpenChange });
-  act(() => root.render(createElement(fake.Provide, null, sheet)));
+  const draw = (allowed: boolean) => {
+    const props = { name: "notify", mayAct: allowed, isOpen: true, onOpenChange };
+    act(() => root.render(createElement(fake.Provide, null, createElement(ProgramSheet, props))));
+  };
+  draw(mayAct);
   await settle();
   const confirmed = () =>
     fake.sent.flatMap((sent) =>
       sent.type === "act" && sent.path.endsWith("/confirm") ? [sent.body] : [],
     );
-  return { confirmed, onOpenChange };
+  return { draw, confirmed, onOpenChange };
 }
 
 const OLD = programText("#!/bin/sh\none\ntwo\n");
@@ -148,27 +151,30 @@ describe("the program sheet", () => {
     ]);
   });
 
-  it("asks an unpaired browser to pair in place of Confirm, then offers it again", async () => {
-    await open({
-      confirm: () => {
-        throw refused("forbidden", "pair first");
-      },
-      pairing: () => ({ deviceId: wireId("dev", 1), name: "Phone" }),
-    });
+  it("has a browser that may not act pair in place of Confirm, until it may", async () => {
+    const { draw } = await open({}, false);
     scrollTo(true);
-    await press("Confirm");
-    const asked = [document.querySelector("form h3")?.textContent, button("Confirm")];
-    act(() => {
-      document
-        .querySelector("form")
-        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
-    await settle();
-    expect([asked, document.querySelector("form"), canConfirm()]).toEqual([
-      ["Pair this browser", undefined],
+    const before = [button("Confirm"), document.querySelector("form")];
+    await press("Pair this browser");
+    const asked = document.querySelector("form h3")?.textContent;
+    draw(true);
+    expect([before, asked, document.querySelector("form"), canConfirm()]).toEqual([
+      [undefined, null],
+      "Pair this browser",
       null,
       true,
     ]);
+  });
+
+  it("says why a program wasn't confirmed, and stays open", async () => {
+    const { onOpenChange } = await open({
+      confirm: () => {
+        throw refused("forbidden", "pair this browser first");
+      },
+    });
+    scrollTo(true);
+    await press("Confirm");
+    expect([alerts(), onOpenChange.mock.calls]).toEqual([["pair this browser first"], []]);
   });
 
   it("says why a program couldn't be read, and reads it again on Retry", async () => {

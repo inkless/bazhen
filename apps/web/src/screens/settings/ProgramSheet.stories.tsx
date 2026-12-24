@@ -12,13 +12,13 @@ export default {
 } satisfies StoryMeta;
 
 /** Open as the story draws, over a daemon that offers `offer`. */
-function Open({ offer }: { offer: ProgramOffer }) {
+function Open({ offer, mayAct = true }: { offer: ProgramOffer; mayAct?: boolean }) {
   const [isOpen, setOpen] = useState(true);
   return (
     <FakeApp answer={() => offer}>
       <ShownOnce selector=".program-sheet">
         <Overlaid>
-          <ProgramSheet name={offer.name} isOpen={isOpen} onOpenChange={setOpen} />
+          <ProgramSheet name={offer.name} mayAct={mayAct} isOpen={isOpen} onOpenChange={setOpen} />
         </Overlaid>
       </ShownOnce>
     </FakeApp>
@@ -61,6 +61,11 @@ const FINDER = { ...programText(LONG), file: "~/bin/find-machine" };
 
 /** A new program that fits: its end is in sight at once, so it can be confirmed. */
 export const New = () => <Open offer={programOffer({ now: programText(SHORT) })} />;
+
+/** In a browser that isn't paired, which may read it but not confirm it. */
+export const Unpaired = () => (
+  <Open offer={programOffer({ now: programText(SHORT) })} mayAct={false} />
+);
 
 /** A long one: Confirm waits in the foot until the end was in sight. */
 export const Long = () => <Open offer={programOffer({ name: "find-machine", now: FINDER })} />;

@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problem": null
+        "problem": null,
+        "mayAct": true
       },
       "lists": {
         "programs": [
@@ -31,6 +32,7 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": ["text", "path", "time_limit"],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
@@ -113,6 +115,7 @@
     "wire": {
       "fields": {
         "problem": null,
+        "mayAct": true,
         "fieldFromANewerDaemon": {
           "any": [1]
         }
@@ -152,6 +155,7 @@
           {
             "id": "c",
             "state": "changed",
+            "changed": ["text", "path", "time_limit"],
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,

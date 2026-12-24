@@ -1,0 +1,10 @@
+{
+  "$id": "ProgramPart",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "text",
+    "path",
+    "time_limit"
+  ],
+  "type": "string"
+}

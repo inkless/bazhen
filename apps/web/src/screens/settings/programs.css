@@ -40,7 +40,7 @@
 }
 
 .programs .programs-changes {
-  gap: var(--space-8);
+  gap: 0;
 }
 
 .programs > .programs-list {
@@ -54,6 +54,29 @@
 :is(.programs, .program-sheet) code {
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.programs summary {
+  display: list-item;
+  align-content: center;
+  min-block-size: var(--size-hit-min);
+  border-radius: var(--radius-s);
+  color: var(--color-text);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.programs details > p {
+  padding-block-end: var(--space-8);
+}
+
+.program-pair {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-8);
 }
 
 .program-output {

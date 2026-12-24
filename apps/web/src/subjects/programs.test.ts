@@ -23,6 +23,7 @@ afterEach(() => {
 const row = (id: string, state: ProgramState): ProgramRow => ({
   id,
   state,
+  changed: [],
   problem: null,
   file: "~/alert.sh",
   timeLimitSeconds: 10,
@@ -41,7 +42,7 @@ const CHANGE = {
 };
 
 const BODY: ViewBody = {
-  fields: { problem: "programs isn't a table" },
+  fields: { problem: "programs isn't a table", mayAct: true },
   lists: { programs: [{ ...row("notify", "changed") }], changes: [CHANGE] },
 };
 
@@ -74,6 +75,7 @@ describe("usePrograms", () => {
         stale: false,
         data: {
           problem: "programs isn't a table",
+          mayAct: true,
           programs: [row("notify", "changed")],
           changes: [CHANGE],
         },
