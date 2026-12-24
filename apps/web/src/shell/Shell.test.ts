@@ -12,14 +12,7 @@ import { RAIL_STOP } from "./rail-stop.ts";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
-import {
-  type Opening,
-  type Screen,
-  type Screens,
-  Shell,
-  type ShellProps,
-  type Starting,
-} from "./Shell.tsx";
+import { type Screen, type Screens, Shell, type ShellProps, type Starting } from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
@@ -330,9 +323,9 @@ describe("the shell's top bar", () => {
   });
 });
 
-/** The dialog the shell is handed, as far as it matters here: whether it is open. */
-const StartDialog = ({ isOpen }: Opening) =>
-  isOpen && createElement("output", { className: "starting" }, "Start an agent");
+/** The dialog the shell is handed, as far as it matters here: whether it is open, and on what. */
+const StartDialog = ({ isOpen, project }: Starting) =>
+  isOpen && createElement("output", { className: "starting" }, project?.name ?? "Solo");
 /** A dialog that takes focus and gives it back, whose button says an agent started. */
 function RealDialog({ onStarted, ...opening }: Starting) {
   const go: ButtonProps = {
@@ -343,6 +336,8 @@ function RealDialog({ onStarted, ...opening }: Starting) {
   return createElement(Dialog, props);
 }
 const starting = () => document.querySelectorAll(".starting").length;
+/** The project the dialog is open on. */
+const startingIn = () => document.querySelector(".starting")?.textContent;
 
 describe("starting an agent from the shell", () => {
   it("has + Agent in the head of the rail's list at every size", () => {
@@ -374,6 +369,26 @@ describe("starting an agent from the shell", () => {
     chord("KeyK", "K");
     pick("Start an agent");
     expect(starting()).toBe(1);
+  });
+
+  it("opens the dialog on the current project from + Agent, and on none from its key", () => {
+    resize(1280, 800);
+    const headed = createElement(Headed);
+    const { container, fake } = openShell("/settings", SCREENS, headed, StartDialog);
+    const add = () => act(() => press(container, ".bz-shell-rail header button", "+ Agent"));
+    add();
+    const found = [startingIn()];
+    listOneAgent(fake);
+    add();
+    found.push(startingIn());
+    chord("KeyK", "K");
+    pick("Start an agent");
+    found.push(startingIn());
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    add();
+    found.push(startingIn());
+    expect(found).toEqual(["Solo", "lark", "Solo", "lark"]);
   });
 
   it("puts focus on the new agent's page once started, not back on + Agent", async () => {

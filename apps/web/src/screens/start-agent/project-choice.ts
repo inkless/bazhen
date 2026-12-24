@@ -1,5 +1,5 @@
 import type { NameOrNone } from "@bazhen/protocol/web";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Project } from "../../shell/project.tsx";
 import { useLaunchActions } from "../../subjects/launch.ts";
 import type { SavedProject } from "../../subjects/projects.ts";
@@ -79,26 +79,38 @@ interface Chosen {
 /** Solo is ready at once: a start in it asks for no project, or it would get its folder's name. */
 const IN_NONE: Chosen = { choice: SOLO, status: "ready", project: { none: true } };
 
-/** The project chosen, Solo at first: one saved says its name and folder, and another is read. */
-export function useProjectChoice() {
+/** What is known of `choice` as it is made: one saved says its name and folder, and another is read. */
+function chosenAs(choice: ProjectChoice): Chosen {
+  if (choice.saved !== undefined) {
+    const { name, folder } = choice.saved;
+    return { choice, status: "ready", project: name, folder };
+  }
+  if (choice.project !== undefined) return { choice, status: "reading" };
+  return choice.isNew === true ? { choice, status: "ready" } : IN_NONE;
+}
+
+/** The choice of `project` in `choices`, or Solo where it isn't one that can be made. */
+export const choiceOf = (choices: readonly ProjectChoice[], project: Project | undefined) =>
+  choices.find(
+    (one) =>
+      project !== undefined &&
+      one.isOff !== true &&
+      (one.project?.id ?? one.saved?.groupId) === project.id,
+  ) ?? SOLO;
+
+/** The project chosen, `first` until the person chooses. */
+export function useProjectChoice(first: ProjectChoice) {
   const actions = useLaunchActions();
-  const [chosen, setChosen] = useState<Chosen>(IN_NONE);
-  const choose = (choice: ProjectChoice) => {
-    if (choice.saved !== undefined) {
-      const { name, folder } = choice.saved;
-      setChosen({ choice, status: "ready", project: name, folder });
-      return;
-    }
-    if (choice.project === undefined) {
-      setChosen(choice.isNew === true ? { choice, status: "ready" } : IN_NONE);
-      return;
-    }
-    const reading: Chosen = { choice, status: "reading" };
-    setChosen(reading);
+  const [chosen, setChosen] = useState(() => chosenAs(first));
+  const agents = chosen.status === "reading" ? chosen.choice.project?.agents : undefined;
+  useEffect(() => {
+    if (agents === undefined) return undefined;
+    let current = true;
     /** Settles this choice's read, unless another choice has been made since. */
-    const land = (found: Omit<Chosen, "choice">) =>
-      setChosen((now) => (now === reading ? { choice, ...found } : now));
-    actions.projectOf(choice.project.agents.map(({ id }) => id)).then(
+    const land = (found: Omit<Chosen, "choice">) => {
+      if (current) setChosen(({ choice }) => ({ choice, ...found }));
+    };
+    actions.projectOf(agents.map(({ id }) => id)).then(
       ({ name, folder, folders }) =>
         land(
           name === null
@@ -108,14 +120,17 @@ export function useProjectChoice() {
       (error: unknown) =>
         land({ status: "failed", why: `Couldn't read its name: ${failureOf(error)}` }),
     );
-  };
+    return () => {
+      current = false;
+    };
+  }, [actions, agents]);
   /** Lets the person give another folder than the project's. */
   const forgetFolder = () => setChosen((now) => ({ ...now, folder: undefined }));
   return {
     ...chosen,
     isSolo: chosen.choice.id === SOLO.id,
     isNew: chosen.choice.isNew === true,
-    choose,
+    choose: (choice: ProjectChoice) => setChosen(chosenAs(choice)),
     forgetFolder,
   };
 }

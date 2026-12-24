@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import type { StartPhase } from "@bazhen/protocol/web";
-import { act, createElement, useState } from "react";
+import { act, createElement, Fragment, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { ProjectsProvider } from "../../shell/project.tsx";
+import { type Project, ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
@@ -25,20 +25,36 @@ const STARTED = { agentId: ID, terminalId: null, eventIds: [] };
 const refused = (code: string | null, message: string) =>
   Promise.reject(Object.assign(new Error(message), { problem: { code, message } }));
 
-/** The dialog, open, and a button that opens it again. */
-function Page() {
+/** The dialog, open, and two buttons that open it again: on no project, and on the current one. */
+function Opened() {
   const [isOpen, setOpen] = useState(true);
-  const again = createElement("button", { type: "button", onClick: () => setOpen(true) }, "Again");
+  const { current } = useProjects();
+  const [project, setProject] = useState<Project | undefined>();
+  const opener = (label: string, on: Project | undefined) => {
+    const onClick = () => {
+      setProject(on);
+      setOpen(true);
+    };
+    return createElement("button", { type: "button", onClick }, label);
+  };
   const dialog = createElement(StartAgent, {
     isOpen,
+    project,
     onOpenChange: setOpen,
     onStarted: (go) => {
       setOpen(false);
       go();
     },
   });
-  return createElement(ProjectsProvider, null, again, dialog);
+  return createElement(
+    Fragment,
+    null,
+    opener("Again", undefined),
+    opener("Beside", current),
+    dialog,
+  );
 }
+const Page = () => createElement(ProjectsProvider, null, createElement(Opened));
 
 const noAnswer = () => refused("unavailable", "");
 
@@ -1126,6 +1142,27 @@ describe("StartAgent", () => {
     await press("Start");
     expect(launches().map((l) => l.body)).toEqual([
       expect.objectContaining({ cwd: "/saved/lark", project: "lark" }),
+    ]);
+  });
+
+  it("opens on the project it is given, read as one chosen is, with Solo still to choose", async () => {
+    const { fake, launches } = open(
+      () => STARTED,
+      () => card("lark"),
+    );
+    fleet(fake, [["lark", [1]]]);
+    await press("Cancel");
+    await press("Beside");
+    const opened = button("Project: ")?.textContent;
+    await press("Start");
+    await press("Beside");
+    await choose("Solo");
+    expect([opened, launches().map((l) => l.body), button("Project: ")?.textContent]).toEqual([
+      "Project: lark",
+      [{ harness: "claude-code", cwd: "/src/lark", project: "lark" }].map((body) =>
+        expect.objectContaining(body),
+      ),
+      "Project: Solo · no project",
     ]);
   });
 

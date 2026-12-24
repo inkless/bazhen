@@ -3,7 +3,7 @@ import { AgentListRow } from "@bazhen/protocol/web";
 import { projectsBody } from "../../shell/projects.fixture.ts";
 import type { Project } from "../../shell/project.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
-import { choicesOf, currentIn } from "./project-choice.ts";
+import { choiceOf, choicesOf, currentIn } from "./project-choice.ts";
 
 /** A project whose group is `grp_<name>`, with the agents numbered in `agents` live. */
 const live = (name: string, agents: readonly number[]): Project => ({
@@ -47,5 +47,21 @@ describe("currentIn", () => {
     const before = choicesOf([live("lark", [1])], []);
     const now = choicesOf([live("lark", [1])], [saved(1, "lark")]);
     expect(before.slice(2).map((chosen) => currentIn(now, chosen))).toEqual([wireId("proj", 1)]);
+  });
+});
+
+describe("choiceOf", () => {
+  const nameless = { ...live("", [4]), name: "No project" };
+  const projects = [live("fern", []), live("lark", [1]), live("wren", []), nameless];
+  const choices = choicesOf(projects, [saved(1, "fern")]);
+
+  it("finds a live project, and a saved one with no agent in it", () => {
+    const found = projects.slice(0, 2).map((project) => choiceOf(choices, project).name);
+    expect(found).toEqual(["fern", "lark"]);
+  });
+
+  it("is Solo for no project, and for one that can't be started in", () => {
+    const found = [undefined, ...projects.slice(2)].map((one) => choiceOf(choices, one).name);
+    expect(found).toEqual(["Solo", "Solo", "Solo"]);
   });
 });

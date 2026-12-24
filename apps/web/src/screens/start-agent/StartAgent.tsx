@@ -32,7 +32,7 @@ import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
 import { checkProjectName, ProjectNameField } from "./NewProject.tsx";
-import { choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
+import { choiceOf, choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
 import { ProjectField } from "./ProjectField.tsx";
 import "./start-agent.css";
 
@@ -73,19 +73,12 @@ const droppedModel = (harness: HarnessId, picked: PickedModel | null, models: Mo
     : `${modelLabel(picked.model, models.of(picked.of))} is ${harnessName(picked.of)}'s, so the model is Default.`;
 
 /** The dialog that starts an agent. Each opening starts from an empty form. */
-export function StartAgent({ isOpen, onOpenChange, onStarted }: Starting) {
+export function StartAgent({ isOpen, ...starting }: Starting) {
   const [opening, setOpening] = useState({ isOpen, count: 0 });
   if (opening.isOpen !== isOpen) {
     setOpening({ isOpen, count: opening.count + (isOpen ? 1 : 0) });
   }
-  return (
-    <StartForm
-      key={opening.count}
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      onStarted={onStarted}
-    />
-  );
+  return <StartForm key={opening.count} isOpen={isOpen} {...starting} />;
 }
 
 /** The field a refusal is about; null for one about the start as a whole. */
@@ -349,7 +342,7 @@ interface PickedModel {
   readonly model: HarnessModel;
 }
 
-function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
+function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Starting) {
   const [directory, setDirectory] = useState("");
   const [harness, setHarness] = useState<HarnessId>("claude-code");
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
@@ -387,14 +380,17 @@ function StartForm({ isOpen, onOpenChange, onStarted }: Starting) {
   const { projects } = useProjects();
   const saved = useSavedProjects();
   const choices = choicesOf(projects, (saved.status === "loading" ? undefined : saved.data) ?? []);
-  const project = useProjectChoice();
+  const [first] = useState(() => choiceOf(choices, startsIn));
+  const project = useProjectChoice(first);
   const [newName, setNewName] = useState("");
   const [newNameProblem, setNewNameProblem] = useState<string | null>(null);
   const checkedNew = project.isNew ? checkProjectName(newName, choices) : null;
   const inProject = checkedNew !== null && "name" in checkedNew ? checkedNew.name : project.project;
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
-  const [takesFocus, setTakesFocus] = useState(true);
+  const [takesFocus, setTakesFocus] = useState(
+    first.project === undefined && first.saved === undefined,
+  );
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
   const isNamed = !project.isNew || newName.trim() !== "";

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { appPage, daemonHome, expect, post, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
@@ -26,6 +26,17 @@ test.afterEach(async ({ page }) => {
     await post(page, `/v1/shells/${id}/close`, { generation, confirmBusy: true });
   }
 });
+
+/** Chooses `name` in the project list of `dialog` by its filter, which leaves focus on the button. */
+async function chooseProject(page: Page, dialog: Locator, name: string): Promise<void> {
+  const chosen = dialog.getByRole("button", { name: /^Project:/ });
+  await chosen.click();
+  await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeFocused();
+  await page.keyboard.type(name);
+  await page.keyboard.press("Enter");
+  await expect(chosen).toBeFocused();
+  await expect(chosen).toContainText(name);
+}
 
 test("an agent is started from another's terminal, through Go to, and its page opens", async ({
   page,
@@ -84,20 +95,19 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  // The button is beside the project's agents, so the dialog opens on it.
+  const chosen = dialog.getByRole("button", { name: /^Project:/ });
+  await expect(chosen).toContainText(project);
+  await chooseProject(page, dialog, "Solo");
   await expect(dialog.getByRole("radio", { name: /^Plain/ })).toBeChecked();
   const lead = dialog.getByRole("radio", { name: /^Lead/ });
   await expect(lead).toBeDisabled();
 
-  const chosen = dialog.getByRole("button", { name: /^Project:/ });
   await chosen.click();
   await expect(dialog.getByRole("textbox", { name: "Filter projects" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(chosen).toBeFocused();
-  await chosen.click();
-  await page.keyboard.type(project);
-  await page.keyboard.press("Enter");
-  await expect(chosen).toBeFocused();
-  await expect(chosen).toContainText(project);
+  await chooseProject(page, dialog, project);
   await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeChecked();
   await expect(lead).toBeEnabled();
@@ -147,6 +157,7 @@ test("an agent goes on from its folder's last conversation, which the dialog nam
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  await chooseProject(page, dialog, "Solo");
   await dialog.getByRole("textbox", { name: "Directory" }).fill(folder);
   await dialog.getByRole("button", { name: /^More/ }).click();
   await expect(dialog.getByText(/^The last one: Fix the parser, /)).toBeVisible();
@@ -178,6 +189,7 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Start an agent" });
+  await chooseProject(page, dialog, "Solo");
   // Both arrive after the dialog opens, and each takes room.
   await expect(dialog.getByRole("group", { name: "Recent" })).toBeVisible();
   await expect(dialog.getByRole("radio", { name: /^Worker/ })).toBeAttached();

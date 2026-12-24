@@ -37,7 +37,7 @@ import { NOTHING_SERVED } from "./keys/bindings.ts";
 import { PageKeys } from "./keys/PageKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
-import { ProjectsProvider } from "./project.tsx";
+import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
 import { railStopIn } from "./rail-stop.ts";
@@ -69,6 +69,8 @@ export interface Opening {
 
 /** The dialog that starts an agent, as the shell opens it. */
 export interface Starting extends Opening {
+  /** The project it opens on, if the person asked from beside one. */
+  readonly project?: Project | undefined;
   /** Closes it for the agent started: does `go`, which opens its page, and puts focus there. */
   readonly onStarted: (go: () => void) => void;
 }
@@ -465,6 +467,12 @@ function Frame({
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  const { current } = useProjects();
+  const [startIn, setStartIn] = useState<Project | undefined>();
+  const openStart = (project: Project | undefined) => {
+    setStartIn(project);
+    setStartOpen(true);
+  };
   const railRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLElement>(null);
   const showRail = useRef<HTMLButtonElement>(null);
@@ -533,7 +541,7 @@ function Frame({
   useAppKey(
     "agent.start",
     StartAgent &&
-      (() => openByKey(() => setStartOpen(true), compact ? centreRef : goToButton, back)),
+      (() => openByKey(() => openStart(undefined), compact ? centreRef : goToButton, back)),
   );
   const leaveStart = (go: () => void) => {
     flushSync(() => {
@@ -616,7 +624,12 @@ function Frame({
         opensAgent={!compact}
       />
       {StartAgent && (
-        <StartAgent isOpen={startOpen} onOpenChange={setStartOpen} onStarted={leaveStart} />
+        <StartAgent
+          isOpen={startOpen}
+          onOpenChange={setStartOpen}
+          onStarted={leaveStart}
+          project={startIn}
+        />
       )}
     </>
   );
@@ -626,7 +639,7 @@ function Frame({
       size="sm"
       aria-label="Start an agent"
       {...hintFor("agent.start")}
-      onPress={() => setStartOpen(true)}
+      onPress={() => openStart(current)}
     >
       + Agent
     </Button>
