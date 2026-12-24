@@ -124,8 +124,8 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFil
         max_active_tasks: settings.max_active_tasks,
         needs: settings.needs,
         priority: settings.priority,
-        icon: settings.icon,
-        color: settings.color,
+        icon: settings.icon.map(|icon| icon.name().to_owned()),
+        color: settings.color.map(|color| color.name().to_owned()),
         prompt: prompt.to_owned(),
         source,
     };

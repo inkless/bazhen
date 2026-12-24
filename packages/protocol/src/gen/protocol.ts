@@ -855,7 +855,7 @@ export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
 export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;
 
-export const RoleDefinition = z.object({ color: AgentColor.nullable(), description: z.string(), grants: z.array(Role), icon: AgentIcon.nullable(), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), priority: z.number().int().min(-9007199254740991).max(9007199254740991), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
+export const RoleDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), grants: z.array(Role), icon: z.string().nullable().default(null), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
 export type RoleDefinition = z.infer<typeof RoleDefinition>;
 
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });

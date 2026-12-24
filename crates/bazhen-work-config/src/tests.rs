@@ -773,8 +773,7 @@ fn listed(now: &Snapshot) -> Vec<(&str, i64, Option<&str>, Option<&str>)> {
     let roles = now.book().roles().iter();
     roles
         .map(|r| {
-            let icon = r.icon.map(bazhen_protocol::roles::AgentIcon::name);
-            let color = r.color.map(bazhen_protocol::roles::AgentColor::name);
+            let (icon, color) = (r.icon.as_deref(), r.color.as_deref());
             (r.key.as_str(), r.priority, icon, color)
         })
         .collect()

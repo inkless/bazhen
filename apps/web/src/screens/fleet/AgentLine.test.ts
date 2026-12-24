@@ -99,6 +99,17 @@ describe("AgentLine", () => {
     );
   });
 
+  it("draws no icon it doesn't know, and one it knows in the text's color for a color it doesn't", () => {
+    const [unknown, uncolored] = ["rocket", "flag"].map((icon) => {
+      const role = roleDefinition("qa", { icon, color: "teal" });
+      return renderToStaticMarkup(
+        createElement(AgentLine, { line: fleetLine("a"), role, delta: "12s" }),
+      );
+    });
+    expect(unknown).not.toContain("<svg");
+    expect(uncolored).toContain('<span class="role-icon"><svg');
+  });
+
   it("draws an icon by the file and by no role's name, and none for a role that is gone", () => {
     const icons = ["lead", "worker", "reviewer", "coordinator"].flatMap((key) => {
       const line = fleetLine("a", { labels: { role: key } });

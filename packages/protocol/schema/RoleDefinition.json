@@ -3,18 +3,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "color": {
-      "anyOf": [
-        {
-          "enum": [
-            "purple",
-            "pink",
-            "cyan"
-          ],
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "default": null,
+      "type": [
+        "string",
+        "null"
       ]
     },
     "description": {
@@ -28,25 +20,10 @@
       "type": "array"
     },
     "icon": {
-      "anyOf": [
-        {
-          "enum": [
-            "flag",
-            "hammer",
-            "eye",
-            "compass",
-            "flask",
-            "bug",
-            "book",
-            "pen",
-            "shield",
-            "star"
-          ],
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "default": null,
+      "type": [
+        "string",
+        "null"
       ]
     },
     "key": {
@@ -69,6 +46,7 @@
       "type": "array"
     },
     "priority": {
+      "default": 0,
       "format": "int64",
       "maximum": 9007199254740991,
       "minimum": -9007199254740991,
@@ -99,9 +77,6 @@
     "singlePerTask",
     "maxActiveTasks",
     "needs",
-    "priority",
-    "icon",
-    "color",
     "prompt",
     "source"
   ],

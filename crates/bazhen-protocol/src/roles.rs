@@ -106,23 +106,19 @@ pub struct RoleDefinition {
     /// use. A client that doesn't know a word ignores it.
     pub needs: Vec<String>,
     /// Where a client lists the role's agents among the others: the higher, the nearer the top.
+    #[serde(default)]
     #[cfg_attr(
         feature = "schema",
         schemars(range(min = -9_007_199_254_740_991_i64, max = 9_007_199_254_740_991_i64))
     )]
     pub priority: i64,
-    /// Null for none.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AgentIcon>")
-    )]
-    pub icon: Option<AgentIcon>,
-    /// The icon's color; null for the text's own. It colors nothing without an icon.
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "crate::schema::Required<AgentColor>")
-    )]
-    pub color: Option<AgentColor>,
+    /// An [`AgentIcon`]'s name; null for none. A client that doesn't know the name draws none.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// An [`AgentColor`]'s name, for the icon; null for the text's own color, which a client that
+    /// doesn't know the name draws it in.
+    #[serde(default)]
+    pub color: Option<String>,
     pub prompt: String,
     pub source: RoleSource,
 }
@@ -184,6 +180,24 @@ mod tests {
         for color in AgentColor::ALL {
             assert_eq!(serde_json::to_value(color).unwrap(), color.name());
         }
+    }
+
+    #[test]
+    fn reads_a_role_whose_priority_icon_or_color_is_missing_or_from_another_version() {
+        let role = |listed: &str| {
+            let text = format!(
+                r#"{{"key": "lead", "title": "Lead", "description": "", "grants": [],
+                "singlePerTask": true, "maxActiveTasks": null, "needs": [], {listed}
+                "prompt": "Lead it.", "source": "user"}}"#
+            );
+            let role: RoleDefinition = serde_json::from_str(&text).unwrap();
+            (role.priority, role.icon, role.color)
+        };
+        assert_eq!(role(""), (0, None, None));
+        assert_eq!(
+            role(r#""priority": 5, "icon": "rocket", "color": "teal","#),
+            (5, Some("rocket".to_owned()), Some("teal".to_owned()))
+        );
     }
 
     #[test]

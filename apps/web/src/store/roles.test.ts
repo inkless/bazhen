@@ -38,6 +38,16 @@ describe("the page's roles", () => {
     expect(seen).toEqual(["lead"]);
   });
 
+  it("are read whole from a daemon that lists roles by less than this page, or by more", async () => {
+    const { priority: _priority, icon: _icon, color: _color, ...older } = WORKER;
+    const newer = { ...WORKER, priority: 5, icon: "rocket", color: "teal", badge: "new" };
+    const { roles } = open({ roles: [older, newer], problems: [], notices: [] });
+    roles.read();
+    await settle();
+    const { badge: _badge, ...known } = newer;
+    expect(roles.current()).toEqual({ status: "ready", roles: [WORKER, known] });
+  });
+
   it("wake nothing when read again unchanged, so no line is drawn again", async () => {
     const { roles, seen } = open(rolesAnswer([LEAD]), rolesAnswer([{ ...LEAD }]));
     roles.read();

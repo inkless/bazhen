@@ -31,7 +31,7 @@ use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
     PairingCodeResponse, RevokeDeviceResponse,
 };
-use crate::roles::RolesResponse;
+use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
     ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
@@ -234,6 +234,8 @@ fn names(schemas: &[Schema]) -> Result<Vec<String>, String> {
 /// Adds the definitions the protocol names that no message holds: what a client checks with, and
 /// what a program reads from the CLI.
 fn add_definitions(generator: &mut SchemaGenerator) {
+    generator.subschema_for::<AgentColor>();
+    generator.subschema_for::<AgentIcon>();
     generator.subschema_for::<CompactWindowTokens>();
     generator.subschema_for::<FleetAgents>();
     generator.subschema_for::<NoticeAction>();

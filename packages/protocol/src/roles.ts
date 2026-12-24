@@ -50,11 +50,11 @@ export const RoleDefinition = z.object({
   /** What an agent launched in it must be given, such as `project`; ignore a word not known. */
   needs: z.array(z.string()),
   /** Where a client lists the role's agents among the others: the higher, the nearer the top. */
-  priority: z.int(),
-  /** Null for none. */
-  icon: AgentIcon.nullable(),
-  /** The icon's color; null for the text's own. */
-  color: AgentColor.nullable(),
+  priority: z.int().default(0),
+  /** An `AgentIcon`; null for none. Draw none for a name not known. */
+  icon: z.string().nullable().default(null),
+  /** The icon's `AgentColor`; null for the text's own. Draw it in that for a name not known. */
+  color: z.string().nullable().default(null),
   prompt: z.string(),
   source: RoleSource,
 });

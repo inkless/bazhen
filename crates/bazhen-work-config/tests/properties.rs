@@ -47,6 +47,30 @@ proptest! {
     }
 
     #[test]
+    fn keeps_a_role_whatever_its_priority_icon_and_color_say_and_tells_of_each_it_goes_without(
+        [priority, icon, color] in prop::array::uniform3(prop_oneof![
+            "[a-zA-Z0-9.~]{0,8}",
+            "-?[0-9]{1,20}",
+            "\\[[a-z0-9]{0,4}\\]",
+            prop::sample::select(vec!["flag", "purple"]).prop_map(String::from),
+        ]),
+    ) {
+        let text = format!(
+            "---\ntitle: T\npriority: {priority}\nicon: {icon}\ncolor: {color}\n---\nWork."
+        );
+        let read = parse_role("tester", text.as_bytes(), RoleSource::User);
+        prop_assert!(read.is_ok(), "{read:?}");
+        if let Ok(RoleFile { role, notices }) = read {
+            for (key, written, taken) in [("icon", icon, role.icon), ("color", color, role.color)] {
+                let is_told = notices.iter().any(|notice| notice.contains(&format!(": {key} must be ")));
+                let is_null = ["", "~", "null", "Null", "NULL"].contains(&written.as_str());
+                prop_assert_eq!(taken.is_none(), is_told || is_null);
+                prop_assert!(taken.is_none_or(|name| name == written));
+            }
+        }
+    }
+
+    #[test]
     fn resolves_any_role_files_to_a_book_with_no_grant_undefined_and_no_way_back_but_a_built_in_s_own(
         grants in prop::collection::vec(prop::collection::vec(0..7_usize, 0..3), 0..6),
     ) {
