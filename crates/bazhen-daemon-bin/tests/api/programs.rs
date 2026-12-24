@@ -310,6 +310,10 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
         write(&daemon, "#!/bin/sh\ncat >> \"$HOME/alerted\"\n")?;
         let phone = daemon.pair_browser("Phone", &daemon.url())?;
         confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
+        let alerted = daemon.home.join("alerted");
+        tried(&daemon, &phone)?.map_err(|status| format!("the try was refused: {status}"))?;
+        let sample = fs::read_to_string(&alerted)?;
+        fs::remove_file(&alerted)?;
         let agent = daemon.launch_up("alerts")?.agent_id;
         daemon.agent_running(agent.as_str())?;
         daemon.mail(agent.as_str(), "tool", "[[fake:bash:touch s3cret]]")?;
@@ -319,16 +323,21 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
             Ok(item.is_some())
         })?;
         let item = item.ok_or("no request")?;
-        let given = || fs::read_to_string(daemon.home.join("alerted")).unwrap_or_default();
+        let given = || fs::read_to_string(&alerted).unwrap_or_default();
         wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 3))?;
         daemon.answer(&item, "allow", "allow")?;
         Ok((
+            sample,
             given(),
             daemon.shown_agent(agent.as_str())?.project,
             item.id,
         ))
     };
-    let (given, project, item) = daemon.explained(run()).unwrap();
+    let (sample, given, project, item) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        sample,
+        "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n"
+    );
     assert_eq!(
         given.lines().collect::<Vec<_>>(),
         [

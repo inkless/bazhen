@@ -28,14 +28,15 @@ impl Fixture {
         let rt = runtime();
         let phone = rt.block_on(paired(&store, "Phone"));
         let named = NamedPrograms {
-            named: [(
-                "notify".to_owned(),
-                Ok(NamedProgram {
-                    file: "~/bin/alert.sh".to_owned(),
-                    time_limit_seconds: seconds,
-                }),
-            )]
-            .into(),
+            named: ["notify", "other"]
+                .map(|name| {
+                    let program = NamedProgram {
+                        file: "~/bin/alert.sh".to_owned(),
+                        time_limit_seconds: seconds,
+                    };
+                    (name.to_owned(), Ok(program))
+                })
+                .into(),
             problem: None,
         };
         let programs = Programs::new(
@@ -48,6 +49,7 @@ impl Fixture {
                     .iter()
                     .map(|(name, value)| ((*name).into(), (*value).into()))
                     .collect(),
+                origin: Some("https://bazhen.example.com".to_owned()),
                 tracker: TaskTracker::new(),
                 stop: CancellationToken::new(),
             },
@@ -94,6 +96,23 @@ impl Fixture {
     fn try_now(&self) -> Result<TryProgramResponse, ProgramError> {
         self.rt
             .block_on(self.programs.try_now(&self.store, "notify".to_owned()))
+    }
+
+    fn confirm_and_try(&self, name: &str) -> TryProgramResponse {
+        let offer = self
+            .rt
+            .block_on(self.programs.offer(&self.store, name.to_owned()))
+            .unwrap();
+        let phone = self.phone.clone();
+        self.rt
+            .block_on(
+                self.programs
+                    .confirm(&self.store, name.to_owned(), offer.digest, phone),
+            )
+            .unwrap();
+        self.rt
+            .block_on(self.programs.try_now(&self.store, name.to_owned()))
+            .unwrap()
     }
 
     fn prints(&self) -> String {
@@ -363,15 +382,33 @@ fn a_program_is_given_a_few_of_the_users_variables_and_no_input() {
             ("API_KEY", "s3cret"),
         ],
     );
-    w.confirm_what_is_shown();
     assert_eq!(
-        w.try_now().unwrap(),
+        w.confirm_and_try("other"),
         TryProgramResponse {
             exit_code: Some(3),
             problem: None,
             stdout: "/home/u C /c unset\n".to_owned(),
             stderr: "err\n".to_owned(),
         }
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_try_gives_the_alert_a_sample_and_another_program_no_input() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new(
+        "program-sample",
+        "#!/bin/sh\ncat\n",
+        10,
+        &[("PATH", "/usr/bin:/bin")],
+    );
+    assert_eq!(
+        [w.confirm_and_try("notify"), w.confirm_and_try("other")].map(|ran| ran.stdout),
+        [
+            "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n".to_owned(),
+            String::new(),
+        ]
     );
 }
 

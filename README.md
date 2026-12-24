@@ -382,7 +382,8 @@ when something needs you, as "An alert on your phone" says.
    with `#!` and holds no character that doesn't show.
 2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
    pressed once the end of the text has been on screen.
-3. **Try** runs it once, and shows how it ended and what it printed.
+3. **Try** runs it once, and shows how it ended and what it printed. It gives `notify` a sample
+   alert that says it is a test, and any other program no input.
 
 What you confirm is the script's text, its path and its time limit. Bazhen keeps a copy and runs
 that, so:

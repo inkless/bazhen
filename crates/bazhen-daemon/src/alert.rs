@@ -168,29 +168,19 @@ impl Waiting {
 
     /// What the script is given for `told`, its link under `origin` if there is one.
     fn words(&self, told: &[u64], origin: Option<&str>) -> String {
-        let link = |fragment: &str| {
-            origin.map_or_else(String::new, |origin| {
-                format!("{origin}/needs-you{fragment}")
-            })
-        };
         let one = match told {
             [event] => self.waits.get(event),
             _ => None,
         };
-        let (who, what, link) = match one {
-            Some(Waits { request, .. }) => (
-                request.project.as_deref().map_or_else(String::new, shown),
-                says(Some(&request.kind)).to_owned(),
-                link(&format!("#{}", request.id.as_str())),
+        match one {
+            Some(Waits { request, .. }) => lines(
+                &request.project.as_deref().map_or_else(String::new, shown),
+                says(Some(&request.kind)),
+                origin,
+                &format!("#{}", request.id.as_str()),
             ),
-            None => (
-                String::new(),
-                format!("{} requests need you", told.len()),
-                link(""),
-            ),
-        };
-        let who = if who.is_empty() { "Bazhen" } else { &who };
-        format!("{who}\n{what}\n{link}\n")
+            None => lines("", &format!("{} requests need you", told.len()), origin, ""),
+        }
     }
 
     /// `told` waits no more: the human was told, or wants no alerts.
@@ -207,6 +197,26 @@ impl Waiting {
             waits.failed < RUNS_MAX
         });
         self.waits.len() < before
+    }
+}
+
+/// The three lines the script is given: `who`, or `Bazhen` for nobody; `what`; and the link to
+/// `fragment` of what needs the human under `origin`, empty without one.
+fn lines(who: &str, what: &str, origin: Option<&str>, fragment: &str) -> String {
+    let who = if who.is_empty() { "Bazhen" } else { who };
+    let link = origin.map_or_else(String::new, |origin| {
+        format!("{origin}/needs-you{fragment}")
+    });
+    format!("{who}\n{what}\n{link}\n")
+}
+
+/// What a Try of the program `name` is given: an alert that says it is a test, or nothing for a
+/// program that isn't the alert.
+pub(crate) fn sample(name: &str, origin: Option<&str>) -> String {
+    if name == PROGRAM {
+        lines("", "This is a test alert", origin, "")
+    } else {
+        String::new()
     }
 }
 
