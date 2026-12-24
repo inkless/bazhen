@@ -529,6 +529,7 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "TaskNoteText",
   "TaskOutcome",
   "TaskOwnerChanged",
+  "TaskReopened",
   "tasks",
   "TaskState",
   "TaskTitle",

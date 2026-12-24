@@ -156,6 +156,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "ReopenTaskRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "ReplyAttentionRequest",
         "/idempotencyKey",
         "loneSurrogate",

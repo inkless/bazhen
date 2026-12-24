@@ -41,8 +41,8 @@ use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
-    UnassignTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, ReopenTaskRequest, ReopenTaskResponse,
+    TaskCommandResponse, TaskDetail, UnassignTaskRequest,
 };
 use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
@@ -161,6 +161,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<PairingCodeResponse>(),
         generator.subschema_for::<RelaunchAgentRequest>(),
         generator.subschema_for::<RenameAgentRequest>(),
+        generator.subschema_for::<ReopenTaskRequest>(),
+        generator.subschema_for::<ReopenTaskResponse>(),
         generator.subschema_for::<ReplyAttentionRequest>(),
         generator.subschema_for::<ReplyAttentionResponse>(),
         generator.subschema_for::<ResendAttentionRequest>(),
@@ -703,6 +705,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "RelaunchAgentRequest" => given(edge::<RelaunchAgentRequest>(body)),
         "RenameAgentRequest" => given(edge::<RenameAgentRequest>(body)),
         "RenameShellRequest" => given(edge::<RenameShellRequest>(body)),
+        "ReopenTaskRequest" => given(edge::<ReopenTaskRequest>(body)),
         "ReplyAttentionRequest" => given(edge::<ReplyAttentionRequest>(body)),
         "ResendAttentionRequest" => given(edge::<ResendAttentionRequest>(body)),
         "RespawnAgentRequest" => given(edge::<RespawnAgentRequest>(body)),

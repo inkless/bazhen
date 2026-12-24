@@ -23,7 +23,7 @@ use crate::mail_events::{
     MailRequeued, MailSeen, MailUndeliverable, MessageObserved,
 };
 use crate::task_events::{
-    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged,
+    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged, TaskReopened,
 };
 
 /// A registered type's payload: its schema, and how this build reads one and writes it back.
@@ -135,6 +135,7 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("lease.granted", of::<super::LeaseGranted>()),
     ("task.created", of::<super::TaskCreated>()),
     ("task.finished", of::<TaskFinished>()),
+    ("task.reopened", of::<TaskReopened>()),
     ("task.owner_changed", of::<TaskOwnerChanged>()),
     ("task.noted", of::<TaskNoted>()),
     ("assignment.granted", of::<AssignmentGranted>()),

@@ -20,7 +20,8 @@ use bazhen_protocol::shells::{
 };
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
-    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
+    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, ReopenTaskRequest,
+    UnassignTaskRequest,
 };
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
@@ -128,6 +129,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<AssignTaskRequest>(body);
     settled::<UnassignTaskRequest>(body);
     settled::<FinishTaskRequest>(body);
+    settled::<ReopenTaskRequest>(body);
     settled::<AddTaskNoteRequest>(body);
     settled::<DelegateTaskRequest>(body);
     settled::<EscalateRequest>(body);

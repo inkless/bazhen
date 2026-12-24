@@ -32,7 +32,8 @@ use crate::shells::{
 use crate::stream::VIEW_SIDE;
 use crate::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
-    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
+    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, ReopenTaskRequest,
+    UnassignTaskRequest,
 };
 use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
@@ -335,6 +336,17 @@ impl EdgeCheck for FinishTaskRequest {
                 FINISH_NOTE_LENGTH_RULE,
             )?;
             holds(note_safe(note), NOTE_SAFE_RULE)?;
+        }
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ReopenTaskRequest {
+    fn checked(mut self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        if let Some(note) = &self.note {
+            let note = task_note_text(note).map_err(|refused| Refused(refused.to_string()))?;
+            self.note = Some(note);
         }
         Ok(self)
     }
@@ -1066,6 +1078,32 @@ mod tests {
             json!({ "idempotencyKey": "", "text": "t" }),
         ] {
             assert!(refused::<AddTaskNoteRequest>(&broken), "{broken}");
+        }
+    }
+
+    #[test]
+    fn opening_a_task_again_holds_what_to_change_to_a_task_note_s_rules_or_goes_without() {
+        let reopen =
+            |note: &str| json!({ "idempotencyKey": KEY, "agentId": "dev-27", "note": note });
+        assert_eq!(
+            [
+                verdict::<ReopenTaskRequest>(&json!({ "idempotencyKey": KEY })),
+                verdict::<ReopenTaskRequest>(&reopen(" use the new flag\n ")),
+                verdict::<ReopenTaskRequest>(&reopen(&"\u{1f600}".repeat(1000))),
+            ],
+            [
+                Ok(json!({ "idempotencyKey": KEY })),
+                Ok(reopen("use the new flag")),
+                Ok(reopen(&"\u{1f600}".repeat(1000))),
+            ]
+        );
+        for broken in [
+            reopen("  "),
+            reopen(&format!("{}a", "\u{1f600}".repeat(1000))),
+            reopen("a\u{202e}b"),
+            json!({ "idempotencyKey": "" }),
+        ] {
+            assert!(refused::<ReopenTaskRequest>(&broken), "{broken}");
         }
     }
 

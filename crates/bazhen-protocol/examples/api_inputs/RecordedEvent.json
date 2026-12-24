@@ -960,6 +960,28 @@
     }
   },
   {
+    "name": "a task opened again, an agent's",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag."
+      }
+    }
+  },
+  {
+    "name": "a task opened again, the human's",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": null,
+        "delegatedFrom": null,
+        "note": null
+      }
+    }
+  },
+  {
     "name": "example 87",
     "wire": {
       "type": "task.noted",
@@ -3796,6 +3818,40 @@
       "payload": {
         "ownerAgentId": null,
         "delegatedFrom": null,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a task opened again, an agent's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "note": "Use the new flag.",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a task opened again, the human's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.reopened",
+      "payload": {
+        "ownerAgentId": null,
+        "delegatedFrom": null,
+        "note": null,
         "fieldFromANewerDaemon": {
           "any": [1]
         }

@@ -12,3 +12,4 @@
 {"layer":"work","event":"project.folder_changed","entity":"project"}
 {"layer":"work","event":"project.forgotten","entity":"project"}
 {"layer":"work","migration":"2026-12-22-projects","sql":"-- The projects the human made: each a name agents are launched under, and the folder they start in.\n-- name_key is the name in lower case, so two names never differ by case alone.\nCREATE TABLE projects (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  name_key TEXT NOT NULL UNIQUE,\n  folder TEXT NOT NULL,\n  created_at TEXT NOT NULL\n) STRICT;\n"}
+{"layer":"work","event":"task.reopened","entity":"task"}
