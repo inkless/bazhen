@@ -397,18 +397,14 @@ it("keeps a press from a program only where taking its terminal changes the size
 });
 
 it.each([
-  ["the right button", { button: 2, buttons: 2 }, ["contextmenu"]],
-  ["the middle button", { button: 1, buttons: 4 }, []],
-  [
-    "the main button with Ctrl held, on a Mac",
-    { button: 0, buttons: 1, ctrlKey: true },
-    ["contextmenu"],
-  ],
-])("takes a terminal its program was kept from a press of, on %s", async (_, init, menu) => {
+  ["the right button", { button: 2, buttons: 2 }, ["contextmenu", "mouseup"]],
+  ["the right button on Windows", { button: 2, buttons: 2 }, ["mouseup", "contextmenu"]],
+  ["the middle button", { button: 1, buttons: 4 }, ["mouseup"]],
+  ["Ctrl-click on a Mac", { button: 0, buttons: 1, ctrlKey: true }, ["contextmenu", "mouseup"]],
+])("takes a terminal its program was kept from a press of, on %s", async (_, init, then) => {
   const { mouse, close } = await openHere(WITH_MOUSE);
   mouse("mousedown", init);
-  for (const type of menu) mouse(type, init);
-  mouse("mouseup", { ...init, buttons: 0 });
+  for (const type of then) mouse(type, { ...init, buttons: 0 });
   await pass(CLICK_SETTLES_MS - 1);
   const before = [...sent()];
   await pass(1);

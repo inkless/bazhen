@@ -367,15 +367,45 @@ describe("the mouse in a terminal", () => {
     expect([under, view.is.taken]).toEqual([0, 1]);
   });
 
-  it("takes it after a click its program was kept from, on any button and past its menu", () => {
+  it.each([
+    ["before the release, as on a Mac and Linux", ["menu", "release"]],
+    ["after it, as on Windows", ["release", "menu"]],
+  ] as const)(
+    "takes it after a click its program was kept from, though its menu opens %s",
+    (_, order) => {
+      const view = terminal();
+      const steps = {
+        menu: view.menu,
+        release: () => {
+          view.release(2);
+          view.taking.clicked();
+        },
+      };
+      view.press(undefined, 2);
+      for (const step of order) steps[step]();
+      view.advance(CLICK_SETTLES_MS - 1);
+      const before = view.is.taken;
+      view.advance(1);
+      const after = view.is.taken;
+      view.press();
+      view.menu();
+      view.release();
+      view.advance(LATER_MS);
+      expect([before, after, view.is.taken]).toEqual([0, 1, 1]);
+    },
+  );
+
+  it("doesn't take it as focus comes back while the button that opened its menu is down", () => {
     const view = terminal();
     view.press(undefined, 2);
     view.menu();
-    view.taking.clicked();
-    view.advance(CLICK_SETTLES_MS - 1);
-    const before = view.is.taken;
-    view.advance(1);
-    expect([before, view.is.taken]).toEqual([0, 1]);
+    view.blur();
+    view.focus();
+    view.advance(LATER_MS);
+    const down = view.is.taken;
+    view.release(2);
+    view.advance(FOCUS_SETTLES_MS);
+    expect([down, view.is.taken]).toEqual([0, 1]);
   });
 
   it("doesn't take it on a press of its scrollbar", () => {

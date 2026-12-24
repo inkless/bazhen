@@ -51,13 +51,15 @@ export function takeOnFocus(
   let wentAway = false;
   /** Whether the press is a click that takes, if it selects nothing. */
   let clicks = false;
+  /** Whether the take to come is of a click the program was kept from. */
+  let wasKept = false;
   let settling: number | null = null;
   let isDue = false;
 
   const drop = () => {
     if (settling !== null) env.clearTimeout(settling);
     settling = null;
-    isDue = clicks = false;
+    isDue = clicks = wasKept = false;
   };
   const takeIfDue = () =>
     inTurn(() => {
@@ -82,9 +84,9 @@ export function takeOnFocus(
     wentAway = pressed !== null;
     drop();
   };
+  /** A menu ends a click it opened from, before the release or, on Windows, after it. */
   const menu = () => {
-    pressed = null;
-    drop();
+    if (!wasKept) drop();
   };
   const down = ({ button, target }: MouseEvent) => {
     drop();
@@ -112,7 +114,6 @@ export function takeOnFocus(
   // What is composed is typed, and takes it, once it is committed.
   input.addEventListener("compositionstart", drop, how);
   host.addEventListener("mousedown", down, how);
-  // Its release may never come.
   host.addEventListener("contextmenu", menu, how);
   document.addEventListener("mouseup", up, how);
   document.addEventListener("mousemove", moved, how);
@@ -125,7 +126,10 @@ export function takeOnFocus(
       if (now) takeIfDue();
       else drop();
     },
-    clicked: () => settle(CLICK_SETTLES_MS),
+    clicked() {
+      settle(CLICK_SETTLES_MS);
+      wasKept = true;
+    },
     drop,
     detach() {
       listening.abort();
