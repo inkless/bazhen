@@ -120,6 +120,19 @@ export const Open = () => (
   </FakeApp>
 );
 
+/** The screen as an alert's link to row `id` opens it. The address is the gallery's own. */
+const Linked = ({ id }: { id: string }) => (
+  <FakeApp permission="denied" serve={serveOpen}>
+    <NeedsYouScreen now={NOW} link={id} />
+  </FakeApp>
+);
+
+/** Opened by an alert's link: the row it names has focus. */
+export const OpenedByLink = () => <Linked id="undelivered" />;
+
+/** Opened by an alert's link once the row it names has closed. */
+export const LinkedRowClosed = () => <Linked id="answered" />;
+
 /** More open than the view has rows for. */
 export const MoreOpen = () => (
   <FakeApp permission="denied" serve={() => ({ body: needsBody(OPEN, [], 0, OPEN.length + 12) })}>

@@ -13,6 +13,7 @@ import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
 import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
+import { useLinkedRow } from "./linked-row.ts";
 import "./needs-you.css";
 
 /** How many more closed rows each ask shows: the protocol's step for a list's size. */
@@ -48,9 +49,10 @@ function NotifyControl() {
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
  * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
  * One that closes under words the person hasn't sent stays among them until they are done with it.
- * `now` pins the clock its waits are counted from.
+ * The one an alert's link names has focus, or the screen says it isn't there.
+ * `now` pins the clock its waits are counted from, and `link` the row a link names.
  */
-export function NeedsYouScreen({ now }: { now?: number }) {
+export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
@@ -58,6 +60,7 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
   const kept = useKeptFocus(drawn, titles, ROW_KEYS);
+  const isMissing = useLinkedRow(drawn, link);
 
   return (
     <section
@@ -84,6 +87,13 @@ export function NeedsYouScreen({ now }: { now?: number }) {
             needs.status === "loading" && <Skeleton label="Loading what needs you" />
           ) : (
             <>
+              {isMissing && (
+                <p className="need-note" role="status">
+                  {shown.openCount > shown.open.length
+                    ? "The request from your alert isn't among those shown here."
+                    : "The request from your alert is already closed."}
+                </p>
+              )}
               {shown.openCount === 0 && drawn.length === 0 ? (
                 <EmptyState title="Nothing needs you." />
               ) : (
