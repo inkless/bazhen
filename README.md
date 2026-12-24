@@ -423,9 +423,9 @@ you can read: what you confirm is shown in Settings.
   paired gets the pairing form, and nothing else.
 - **What it says** is only the project's name and the kind of request, never an agent's words, since
   it passes through a service and shows on a locked phone.
-- **When it runs**: at once if no dashboard is in sight, else after the request has waited 5 minutes.
-  Runs start at least a minute apart. What comes meanwhile goes in one alert, which gives the number of
-  requests and links to the list. A request answered before then isn't in it.
+- **When it runs**: at once if no dashboard is in sight, else as soon as none is, or after the request
+  has waited 5 minutes. Runs start at least a minute apart. What comes meanwhile goes in one alert, which
+  gives the number of requests and links to the list. A request answered before then isn't in it.
 - **If it fails**, by an exit code other than 0 or by its time limit, the request goes with the next
   run. After three failed runs Bazhen gives that request up, and a notice in the inbox says how the
   last one ended.
