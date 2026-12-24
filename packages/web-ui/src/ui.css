@@ -418,9 +418,13 @@ pre {
   font-variant-numeric: tabular-nums;
 }
 
+/* Over the part of the window the user sees, as the app sets it, so a soft keyboard never covers a
+   dialog's buttons. */
 .modal-overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--app-top, 0px) 0 auto;
+  box-sizing: border-box;
+  block-size: var(--app-height, 100dvh);
   z-index: var(--z-modal);
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);

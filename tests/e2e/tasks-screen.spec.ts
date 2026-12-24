@@ -1,7 +1,7 @@
 import { appPage, expect, launch, test, uniqueName } from "./page.ts";
 import { actOf } from "./tasks.ts";
 
-test("the Tasks screen moves a task as an agent takes it and it is finished, and opens that agent", async ({
+test("the Tasks screen moves a task as an agent takes it and it is finished, and leads to that agent", async ({
   page,
 }) => {
   const name = uniqueName("tasker");
@@ -13,18 +13,24 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await page.goto(appPage());
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
-  const available = page.getByRole("region", { name: "Available" });
-  await expect(available).toContainText(title);
+  const free = page.getByRole("region", { name: "No one on it" });
+  await expect(free).toContainText(title);
 
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
   const held = page.getByRole("main").getByRole("link", { name: `${title}, ${name}, ` });
   await expect(held).toBeVisible();
-  await expect(available).not.toContainText(title);
+  await expect(free).not.toContainText(title);
   await held.click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: `${name}, worker, ` })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
 
   await page.goBack();
+  await page.goBack();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
-  await expect(page.getByRole("region", { name: "Finished, last 24 hours" })).toContainText(title);
+  await expect(page.getByRole("region", { name: "Done" })).toContainText(title);
   await expect(held).toHaveCount(0);
 });

@@ -18,7 +18,8 @@ export interface TabsProps {
   items: readonly TabItem[];
   /** The selected tab; one that is no tab's, as with none at all, selects nothing. */
   selected: string;
-  onSelect: (id: string) => void;
+  /** The tab an arrow or a press moves to. Without it an arrow only moves focus. */
+  onSelect?: ((id: string) => void) | undefined;
   /** A press of a tab, by a pointer or Enter, the selected one too: to go to what it shows. */
   onOpen?: ((id: string) => void) | undefined;
   /** Closes a tab. Without it, tabs don't close. */
@@ -90,7 +91,7 @@ export function Tabs({
     <AriaTabs
       className="tabs"
       selectedKey={selected}
-      onSelectionChange={(key: Key) => onSelect(String(key))}
+      onSelectionChange={(key: Key) => onSelect?.(String(key))}
     >
       {onClose === undefined && actions === undefined ? (
         list

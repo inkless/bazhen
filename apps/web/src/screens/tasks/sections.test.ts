@@ -8,19 +8,19 @@ const idsIn = (sections: readonly BoardSection[]) =>
   Object.fromEntries(sections.map(({ id, rows }) => [id, rows.map((row) => row.id)]));
 
 const heldRows = (sections: readonly BoardSection[]) =>
-  sections.filter(({ id }) => id === "needs" || id === "progress").flatMap(({ rows }) => rows);
+  sections.filter(({ id }) => id === "working").flatMap(({ rows }) => rows);
 
 const said = (sections: readonly BoardSection[]) =>
   heldRows(sections).map(({ who, lead }) => [who, lead]);
 
 describe("boardSections", () => {
-  it("puts a held task under Needs you when the lamp of any agent holding it says so", () => {
+  it("puts a held task first when the lamp of any agent holding it says it needs you", () => {
     const sections = boardSections(
       taskLists({
         held: [
-          heldTask("both", ["busy", "asks"]),
           heldTask("busy", ["busy"]),
           heldTask("over", ["over"]),
+          heldTask("both", ["busy", "asks"]),
         ],
         available: [availableTask("free")],
         finished: [finishedTask("shipped")],
@@ -32,11 +32,16 @@ describe("boardSections", () => {
       ],
     );
     expect(idsIn(sections)).toEqual({
-      needs: ["both"],
-      progress: ["busy", "over"],
-      available: ["free"],
-      finished: ["shipped"],
+      working: ["both", "busy", "over"],
+      free: ["free"],
+      done: ["shipped"],
     });
+  });
+
+  it("says of a finished task only that it was cancelled", () => {
+    const finished = [finishedTask("a"), finishedTask("b", { outcome: "cancelled" })];
+    const rows = boardSections(taskLists({ finished }), []).at(-1)?.rows;
+    expect(rows?.map(({ says }) => says)).toEqual([null, "cancelled"]);
   });
 
   it("leads a task with the agent that needs you, then names the others and counts the rest", () => {
@@ -54,7 +59,7 @@ describe("boardSections", () => {
       id: "t",
       title: "Task t",
       who: "asks, busy and 3 more",
-      lead: { agentId: "asks", lamp: "needs-you", word: "needs you" },
+      lead: { lamp: "needs-you", word: "needs you" },
       says: "May I push?",
       at: ago(40),
       project: "fern",
@@ -85,10 +90,9 @@ describe("boardSections", () => {
       [taskAgent("busy")],
     );
     expect(sections.map(({ id, cut }) => [id, cut])).toEqual([
-      ["needs", { read: 1, of: 140 }],
-      ["progress", { read: 1, of: 140 }],
-      ["available", null],
-      ["finished", null],
+      ["working", { read: 1, of: 140 }],
+      ["free", null],
+      ["done", null],
     ]);
   });
 });
@@ -106,14 +110,13 @@ describe("scopedTo", () => {
   it("keeps the tasks whose holder, or whose owner when nobody holds them, is in the project", () => {
     expect(projectsOf(sections)).toEqual(["fern", "lark"]);
     expect(idsIn(scopedTo(sections, "fern"))).toEqual({
-      needs: [],
-      progress: ["h-fern"],
-      available: ["a-fern"],
-      finished: [],
+      working: ["h-fern"],
+      free: ["a-fern"],
+      done: [],
     });
   });
 
   it("still counts the tasks no project is named for", () => {
-    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 0, 1, 1]);
+    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 1, 1]);
   });
 });

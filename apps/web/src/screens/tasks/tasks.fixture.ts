@@ -21,6 +21,7 @@ export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent 
   startPhase: null,
   stateChangedAt: ago(240),
   project: "lark",
+  labels: {},
   ...over,
 });
 

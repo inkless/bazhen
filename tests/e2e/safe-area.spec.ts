@@ -54,7 +54,7 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await tab.click();
     await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
     await look("the fleet");
-    if ((await page.getByRole("tab").count()) > 2) {
+    if ((await page.getByRole("tab").count()) > 3) {
       await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("edges"))}`));
       await page.getByRole("button", { name: "Details" }).click();
       await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
@@ -139,7 +139,7 @@ for (const { name, options, insets } of [
         }),
       );
     const tabs = await boxes('[aria-label="Regions"] [role="tab"]');
-    expect(tabs).toHaveLength(3);
+    expect(tabs).toHaveLength(4);
     for (const { x, y, right, bottom } of tabs) {
       expect(Math.min(right - x, bottom - y)).toBeGreaterThanOrEqual(44);
       expect(x).toBeGreaterThanOrEqual(insets.left);

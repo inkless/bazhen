@@ -350,9 +350,10 @@ A new button or switch that is filled when on goes in `FILLED` in `scripts/selec
 - `Tabs` for a list shown one panel at a time, such as an agent's shells in a tabbed dock: arrow
   keys move between tabs, and only the selected tab's panel is drawn, so a hidden terminal never
   streams. `onOpen` is a click on a tab or Enter on it, the selected one too, which goes to what it
-  shows. With `onClose` each tab has a × for a pointer, and a button after the list, drawn while it
-  has focus, closes the selected one for the keyboard and a screen reader, as a tab may hold no
-  button. `actions` are controls on the tabs' row.
+  shows. With `onOpen` and no `onSelect` an arrow only moves focus, for tabs that go to a page.
+  With `onClose` each tab has a × for a pointer, and a button after the list, drawn while it has
+  focus, closes the selected one for the keyboard and a screen reader, as a tab may hold no button.
+  `actions` are controls on the tabs' row.
 - `SegmentedControl` for two to five views of one thing, one chosen, each with an optional count.
   As `mode="tabs"` it switches panels and is a tab list, drawing only the selected panel; as
   `mode="radio"` it picks a value or filters a list and is a radio group.
@@ -628,9 +629,9 @@ below the fold. So:
   first 10px where anything scrolls either way, since a swipe can lean the wrong way at first.
   React Aria's modals and popovers prevent it themselves.
 - Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
-  app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, or the
-  screen opened from them, each a tab. The tabs are first in the page and drawn at its foot. An
-  agent's terminal and its shells are tabs too.
+  app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, the agent
+  or shell opened last, or the tasks, each a tab. The tabs are first in the page and drawn at its
+  foot. An agent's terminal and its shells are tabs too.
 - A phone is designed for and checked upright only. On its side it gets the layout of a window that
   size: everything can be reached, but the space isn't tuned for it.
 - There, a terminal is what the space is for. Over it sits one line 48px tall: the agent and its

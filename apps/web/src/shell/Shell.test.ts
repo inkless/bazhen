@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { Fragment, type ReactNode, act, createElement } from "react";
+import { Fragment, type ReactNode, act, createElement, use } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -14,6 +14,7 @@ import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
 import { type Screen, type Screens, Shell, type ShellProps, type Starting } from "./Shell.tsx";
+import { StartAgentContext } from "./start-agent.ts";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
@@ -28,6 +29,15 @@ const everywhere = (screen: Screen): Screens => ({
 });
 
 const SCREENS = everywhere({ centre: named, details: named });
+
+/** A button that starts an agent, off where nothing does. */
+const Asks = () => {
+  const start = use(StartAgentContext);
+  const props = { className: "asks", disabled: start === null, onClick: () => start?.() };
+  return createElement("button", props, "New one");
+};
+
+const ASKING = everywhere({ centre: () => createElement(Asks) });
 
 /** Screens that draw the way to their Details, as a terminal's line does. */
 const OPENS_DETAILS = everywhere({
@@ -312,11 +322,11 @@ describe("the shell's top bar", () => {
     expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
   });
 
-  it("has Tasks and Settings over a compact window's agents, and Needs you in its tab alone", () => {
+  it("has Settings over a compact window's agents, and Needs you and Tasks in their tabs alone", () => {
     resize(390, 844);
     const { container } = openShell("/settings");
     act(() => press(container, '[role="tab"]', "Fleet"));
-    expect(controls(".bz-shell-rail")).toEqual(["Tasks", "Settings"]);
+    expect(controls(".bz-shell-rail")).toEqual(["Settings"]);
   });
 
   it("marks Settings while a program waits, in the bar and over a compact window's agents", () => {
@@ -433,6 +443,32 @@ describe("starting an agent from the shell", () => {
   });
 });
 
+describe("starting an agent from a screen", () => {
+  it.each([1280, 390])("leaves the screen as it was once started, %i px wide", async (width) => {
+    resize(width, 844);
+    const { container } = openShell("/settings", ASKING, undefined, RealDialog);
+    const asks = container.querySelector<HTMLElement>(".asks");
+    act(() => {
+      asks?.focus();
+      asks?.click();
+    });
+    const before = document.querySelectorAll("[role=dialog]").length;
+    act(() => press(document.body, "[role=dialog] button", "Go"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([
+      before,
+      window.location.pathname,
+      document.querySelector("[role=dialog]"),
+      document.activeElement === asks,
+    ]).toEqual([1, "/settings", null, true]);
+  });
+
+  it("offers a screen no way to start one where the shell has none", () => {
+    const { container } = openShell("/settings", ASKING);
+    expect(container.querySelector<HTMLButtonElement>(".asks")?.disabled).toBe(true);
+  });
+});
+
 describe("the shell's layout", () => {
   it("sets the rail, the centre and Details side by side when large", () => {
     resize(1280, 800);
@@ -491,6 +527,59 @@ describe("the shell's layout", () => {
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
       ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:"],
+      expect.stringContaining('{"name":"tasks"}'),
+    ]);
+  });
+
+  it("keeps the last agent or shell in a compact window's tabs beside Tasks, to go back to", () => {
+    resize(390, 844);
+    const { container, centre } = openShell("/shells/s1");
+    const tabs = () => [...container.querySelectorAll('[role="tab"]')].map((e) => said(e));
+    act(() => navigate({ name: "agent", id: "a1" }));
+    act(() => press(container, '[role="tab"]', "Tasks"));
+    const shown = [[tabs(), centre()]];
+    act(() => press(container, '[role="tab"]', "Agent"));
+    shown.push([tabs(), centre()]);
+    const all = ["Needs you", "Fleet", "Agent", "Tasks"];
+    expect(shown).toEqual([
+      [all, expect.stringContaining('{"name":"tasks"}')],
+      [all, expect.stringContaining('{"name":"agent","id":"a1"}')],
+    ]);
+  });
+
+  it("only moves focus by an arrow in a compact window's tabs, and opens Tasks on Enter", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a1");
+    act(() => container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus());
+    typed("ArrowRight");
+    const byArrow = [document.activeElement?.textContent, window.location.pathname];
+    typed("Enter");
+    expect([byArrow, window.location.pathname]).toEqual([["Tasks", "/agents/a1"], "/tasks"]);
+  });
+
+  it("gives Settings the agent's place in a compact window's tabs while it is open", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a1");
+    act(() => navigate({ name: "settings" }));
+    expect([...container.querySelectorAll('[role="tab"]')].map((e) => said(e))).toEqual([
+      "Needs you",
+      "Fleet",
+      "Settings",
+      "Tasks",
+    ]);
+  });
+
+  it("goes from a task to the list by its own tab, and back to the task from another tab", () => {
+    resize(390, 844);
+    const { container, centre } = openShell("/tasks/t1");
+    const shown = [container.querySelector('[role="tab"][aria-selected="true"]')?.textContent];
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    act(() => press(container, '[role="tab"]', "Tasks"));
+    shown.push(centre());
+    act(() => press(container, '[role="tab"]', "Tasks"));
+    expect([...shown, centre()]).toEqual([
+      "Tasks",
+      expect.stringContaining('{"name":"task","id":"t1"}'),
       expect.stringContaining('{"name":"tasks"}'),
     ]);
   });
@@ -683,6 +772,16 @@ function pressKey(name: string, element: Element | null = document.activeElement
   const init = { key: name, code: "", bubbles: true, cancelable: true };
   act(() => void element?.dispatchEvent(new KeyboardEvent("keydown", init)));
 }
+
+/** Presses and lets go of a key where the focus is. */
+const typed = (key: string) => {
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true });
+    act(() => {
+      document.activeElement?.dispatchEvent(event);
+    });
+  }
+};
 
 /** A terminal, as far as focus goes. */
 const terminal = (route: Route) => {

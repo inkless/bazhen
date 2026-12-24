@@ -21,22 +21,31 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
   await expect(task.getByRole("link", { name: `${name}, worker, ` })).toBeVisible();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done", note: "It was the lockfile." });
-  await expect(task.getByText("Done", { exact: true })).toBeVisible();
-  await expect(task.getByText("It was the lockfile.")).toBeVisible();
+  const ended = task.getByRole("region", { name: "How it ended" });
+  await expect(ended).toContainText(name);
+  await expect(ended.getByText("It was the lockfile.")).toBeVisible();
 });
 
-test("opens a held task from its row's own link, beside the one to its agent", async ({ page }) => {
-  const name = uniqueName("holder");
-  const title = `Hold the build for ${name}`;
+test("opens an ended task again with the agent last on it, saying what should change", async ({
+  page,
+}) => {
+  const name = uniqueName("again");
+  const title = `Write a haiku for ${name}`;
   const agentId = await launch(page, name);
   const act = actOf(page);
-  const { taskId } = await act("/v1/tasks", { title, brief: "Hold it." });
+  const { taskId } = await act("/v1/tasks", { title, brief: "About rain." });
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
+  await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 
-  await page.goto(appPage("/tasks"));
-  await page.getByRole("link", { name: `Open task ${title}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.goto(appPage(`/tasks/${taskId}`));
+  const task = page.getByRole("article", { name: title });
+  await task.getByRole("button", { name: "Open again" }).click();
+  const form = page.getByRole("dialog", { name: "Open again" });
+  await expect(form.getByLabel("Send to")).toHaveValue(agentId);
+  await form.getByLabel("What should change?").fill("Make it rhyme.");
+  await form.getByRole("button", { name: "Send" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(task.getByRole("link", { name: `${name}, worker, ` })).toBeVisible();
   // Every spec shares the daemon, and one of them expects no open task.
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 });

@@ -37,7 +37,8 @@ function screen() {
 const TOO_LARGE = "this view is too large for the daemon to send";
 
 /** Whether each thing that can be done to the task is off; undefined for one not offered. */
-const acts = () => ["Mark done…", "Cancel task…", "Unassign lark-1", "Assign"].map(isOff);
+const acts = () =>
+  ["Mark done…", "Cancel task…", "Unassign lark-1", "Send", "Open again"].map(isOff);
 
 describe("TaskScreen", () => {
   it("draws nothing of the task until the agents on it can be named", () => {
@@ -75,16 +76,16 @@ describe("TaskScreen", () => {
     expect(drawn()).toEqual([["Sync"], ["lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
   });
 
-  it("offers what can be done to it only while it is open and can be read", () => {
+  it("offers what can be done to an open task or an ended one only while it can be read", () => {
     const { fake, task, fleet } = screen();
-    const none = [undefined, undefined, undefined, undefined];
+    const none = [undefined, undefined, undefined, undefined, undefined];
     act(() => fake.view(fleet, FLEET));
     act(() => fake.view(task, TASK));
-    expect(acts()).toEqual([false, false, false, true]);
+    expect(acts()).toEqual([false, false, false, true, undefined]);
     act(() => fake.gone(task, "too_large"));
     expect(acts()).toEqual(none);
     act(() => fake.view(task, taskBody(readTask({ card: { state: "done" } })), 2));
-    expect(acts()).toEqual(none);
+    expect(acts()).toEqual([undefined, undefined, undefined, undefined, false]);
   });
 
   it("says it can't read a task of a shape this build doesn't know", () => {

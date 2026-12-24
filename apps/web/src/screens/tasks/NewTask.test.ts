@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
+import type { RoleDefinition } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { StartAgentContext } from "../../shell/start-agent.ts";
+import { roleDefinition } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { ROLES, field, fill, isOff, press, refusing, saidOf, taken } from "./forms.fixture.ts";
+import { field, fill, isOff, optionsOf, press, refusing, saidOf, taken } from "./forms.fixture.ts";
 import { NewTask } from "./NewTask.tsx";
 import { taskAgent } from "./tasks.fixture.ts";
 
@@ -13,122 +16,133 @@ const { mount, unmount } = mounted();
 afterEach(unmount);
 
 const LARK = taskAgent(wireId("agent", 1), { name: "lark-1" });
+const LEAD = taskAgent(wireId("agent", 2), { name: "lark-lead", labels: { role: "lead" } });
+const WORDS = "What should be done?";
 
-/** The dialog, open on the Tasks screen; `answer` makes each reply. */
-async function open(answer: (path: string) => unknown = taken) {
+/** The dialog, open on the Tasks screen; `answer` makes each reply, `start` starts an agent. */
+async function open(
+  answer: (path: string) => unknown = taken,
+  start: (() => void) | null = null,
+  roles?: readonly RoleDefinition[],
+) {
   window.history.replaceState(null, "", "/tasks");
-  const { fake, render } = mount(answer, null);
-  render(createElement(NewTask, { agents: [LARK] }));
+  const { fake, render } = mount(answer, roles);
+  const draw = (agents = [LEAD, LARK]) =>
+    render(createElement(StartAgentContext, { value: start }, createElement(NewTask, { agents })));
+  draw();
   await press("New task");
-  return () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.body, s.key]] : []));
+  const posted = () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.body, s.key]] : []));
+  return { posted, draw };
 }
 
-const typed = { title: "Sync", brief: "One.\nTwo." };
+const asked = { title: "Sync", brief: "One.\nTwo." };
 function write() {
-  fill("Title", ` ${typed.title} `);
-  fill("Brief", typed.brief);
+  fill(WORDS, `${asked.title}\n${asked.brief}`);
+  fill("Send to", LARK.id);
 }
 const alerts = () => [...document.querySelectorAll(".task-problem")].map((e) => e.textContent);
 
-/** Answers as `taken` does, but the roles by `roles`. */
-const withRoles = (roles: unknown) => (path: string) =>
-  path === "/v1/roles" ? roles : taken(path);
-
 /** What describes each field, in turn. */
-const said = () => ["Title", "Brief", "Agent", "Role"].map((label) => saidOf(field(label)));
+const said = () => [WORDS, "Send to"].map((label) => saidOf(field(label)));
 
 describe("NewTask", () => {
-  it("makes a task for no one once it has a title and a brief, and opens its page", async () => {
-    const posted = await open();
-    fill("Title", "Sync");
-    expect(isOff("Create task")).toBe(true);
+  it("sends its words to the agent picked, as a worker, and opens the task's page", async () => {
+    const { posted } = await open();
     write();
-    await press("Create task");
+    await press("Send");
     expect([posted(), window.location.pathname]).toEqual([
-      [[typed, "key-1"]],
+      [[{ ...asked, assign: { agentId: LARK.id, role: "worker" } }, "key-1"]],
       `/tasks/${wireId("task", 4)}`,
     ]);
   });
 
-  it("gives it to the agent picked, in the role picked", async () => {
-    const posted = await open();
+  it("gives it to a lead in the role the lead was started in", async () => {
+    const { posted } = await open();
     write();
-    fill("Agent", LARK.id);
-    fill("Role", "lead");
-    await press("Create task");
-    expect(posted()).toEqual([[{ ...typed, assign: { agentId: LARK.id, role: "lead" } }, "key-1"]]);
+    fill("Send to", LEAD.id);
+    await press("Send");
+    expect(posted()).toEqual([[{ ...asked, assign: { agentId: LEAD.id, role: "lead" } }, "key-1"]]);
   });
 
-  it("makes none for no one while an agent is picked and the roles can't be read", async () => {
-    await open(refusing("/v1/roles", ["internal", "no roles"]));
+  it("gives it as a worker's to an agent whose role there is no more", async () => {
+    const { posted } = await open(taken, null, [roleDefinition("worker")]);
     write();
-    expect(isOff("Create task")).toBe(false);
-    fill("Agent", LARK.id);
-    expect([isOff("Create task"), alerts()]).toEqual([true, ["Couldn't read the roles: no roles"]]);
+    fill("Send to", LEAD.id);
+    await press("Send");
+    const assign = { agentId: LEAD.id, role: "worker" };
+    expect(posted()).toEqual([[{ ...asked, assign }, "key-1"]]);
   });
 
-  it("says it is reading the roles, and gives the task to the agent picked meanwhile", async () => {
-    const late = Promise.withResolvers<unknown>();
-    const posted = await open(withRoles(late.promise));
+  it("waits for words and for someone to send them to", async () => {
+    await open();
+    const seen = [isOff("Send")];
+    fill(WORDS, "Sync");
+    seen.push(isOff("Send"));
+    fill("Send to", LARK.id);
+    seen.push(isOff("Send"));
+    fill(WORDS, " \n ");
+    expect([...seen, isOff("Send")]).toEqual([true, true, false, true]);
+  });
+
+  it("sends to no one in place of an agent that ended once picked", async () => {
+    const { draw } = await open();
     write();
-    fill("Agent", LARK.id);
-    const before = [field("Role").textContent, isOff("Create task")];
-    await act(async () => late.resolve(ROLES));
-    await press("Create task");
-    expect([before, posted()]).toEqual([
-      ["Reading…", true],
-      [[{ ...typed, assign: { agentId: LARK.id, role: "worker" } }, "key-1"]],
+    draw([LEAD]);
+    expect([field("Send to").value, isOff("Send")]).toEqual(["", true]);
+  });
+
+  it("starts a new agent from Send to, keeping what was typed and who was picked", async () => {
+    let starts = 0;
+    await open(taken, () => (starts += 1));
+    write();
+    fill("Send to", "new");
+    expect([optionsOf("Send to"), starts, field(WORDS).value, field("Send to").value]).toEqual([
+      ["Choose an agent", "lark-1", "lark-lead", "A new agent"],
+      1,
+      "Sync\nOne.\nTwo.",
+      LARK.id,
     ]);
   });
 
-  it("reads the roles again once they couldn't be read, when asked to", async () => {
-    await open(refusing("/v1/roles", ["unavailable", "busy"]));
-    write();
-    fill("Agent", LARK.id);
-    const before = [alerts(), field("Role").textContent, isOff("Create task")];
-    await press("Read the roles again");
-    expect([
-      before,
-      alerts(),
-      field("Role").value,
-      isOff("Create task"),
-      isOff("Read the roles again"),
-      document.activeElement === field("Agent"),
-    ]).toEqual([
-      [["Couldn't read the roles: busy"], "Not read yet", true],
-      [],
-      "worker",
-      false,
-      undefined,
-      true,
-    ]);
+  it("offers no new agent where none can be started", async () => {
+    await open();
+    expect(optionsOf("Send to")).toEqual(["Choose an agent", "lark-1", "lark-lead"]);
   });
 
   it("describes each field by why the task was refused, until one changes", async () => {
-    const none = [undefined, undefined, undefined, undefined];
     await open(refusing("/v1/tasks", ["invalid", "too long"]));
     write();
-    expect(said()).toEqual(none);
-    await press("Create task");
-    expect(said()).toEqual(["too long", "too long", "too long", "too long"]);
-    fill("Title", "Sync again");
-    expect(said()).toEqual(none);
+    const usual = ["The first line is its title.", undefined];
+    expect(said()).toEqual(usual);
+    await press("Send");
+    expect(said()).toEqual(["too long", "too long"]);
+    fill(WORDS, "Sync again");
+    expect(said()).toEqual(usual);
   });
 
   it("keeps what was typed when refused, and gives its key again only where it had no answer", async () => {
-    const posted = await open(
+    const { posted } = await open(
       refusing("/v1/tasks", [null, "not now"], ["conflict", "not now"], [null, "not now"]),
     );
     write();
-    await press("Create task");
-    expect([
-      alerts(),
-      saidOf(field("Title")),
-      field("Brief").value,
-      window.location.pathname,
-    ]).toEqual([["not now"], "not now", typed.brief, "/tasks"]);
-    await press("Create task");
-    await press("Create task");
+    await press("Send");
+    expect([alerts(), field(WORDS).value, window.location.pathname]).toEqual([
+      ["not now"],
+      "Sync\nOne.\nTwo.",
+      "/tasks",
+    ]);
+    await press("Send");
+    await press("Send");
     expect(posted().map(([, key]) => key)).toEqual(["key-1", "key-1", "key-2"]);
+  });
+
+  it("opens empty again after it was cancelled", async () => {
+    await open(refusing("/v1/tasks", ["conflict", "not now"]));
+    write();
+    await press("Send");
+    await press("Cancel");
+    await act(async () => {});
+    await press("New task");
+    expect([field(WORDS).value, field("Send to").value, alerts()]).toEqual(["", "", []]);
   });
 });
