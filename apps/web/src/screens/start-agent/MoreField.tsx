@@ -71,7 +71,7 @@ function wordsOf(
   if (found.last === null && found.hasHeld) {
     return "An agent is on each of this directory's past conversations.";
   }
-  if (found.last === null) return "This directory has no past conversation to go on from.";
+  if (found.last === null) return "Nothing to continue in this directory yet.";
   const passed = since(found.last.updatedAt, found.readAt);
   const when = passed === "now" ? "just now" : `${passed} ago`;
   return `The last one: ${titleOf(found.last)}, ${when}.`;

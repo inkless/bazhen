@@ -494,10 +494,43 @@ impl Daemon {
         launched: &LaunchAgentResponse,
         tool: &str,
     ) -> Res<(String, bool)> {
+        let marker = format!("[[fake:mcp:{tool}]]");
+        self.calling(model, tool, &marker, || self.prompt(launched, &marker))
+    }
+
+    /// As `called`, with `arguments`, in a turn a message from the human starts: a prompt that
+    /// holds them wouldn't fit on the row `prompt` reads it back from.
+    pub(crate) fn called_with(
+        &self,
+        model: &FakeResponses,
+        launched: &LaunchAgentResponse,
+        tool: &str,
+        arguments: &Value,
+    ) -> Res<(String, bool)> {
+        let marker = format!("[[fake:mcp:{tool} ");
+        self.calling(model, tool, &marker, || {
+            let key = format!("{tool}-{}", model.requests().len());
+            self.mail(
+                launched.agent_id.as_str(),
+                &key,
+                &format!("{marker}{arguments}]]"),
+            )
+            .map(drop)
+        })
+    }
+
+    /// What came of the call of `tool` that `ask` has the model make in a turn carrying `marker`,
+    /// as `called` says it.
+    fn calling(
+        &self,
+        model: &FakeResponses,
+        tool: &str,
+        marker: &str,
+        ask: impl FnOnce() -> Res<()>,
+    ) -> Res<(String, bool)> {
         let before: BTreeSet<String> = tool_outputs(model).into_iter().collect();
         let sent = model.requests().len();
-        let marker = format!("[[fake:mcp:{tool}]]");
-        self.prompt(launched, &marker)?;
+        ask()?;
         let mut output = None;
         let mut asked = false;
         let waited = wait_within(&format!("the output of {tool}"), UP, || {
@@ -505,7 +538,7 @@ impl Daemon {
                 .into_iter()
                 .find(|o| !before.contains(o));
             if output.is_none()
-                && let Some(offered) = turn_tools(model, sent, &marker)
+                && let Some(offered) = turn_tools(model, sent, marker)
                 && !offered.iter().any(|name| name.ends_with(tool))
             {
                 output = Some(format!(

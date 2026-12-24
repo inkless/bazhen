@@ -168,7 +168,7 @@ describe("MoreField", () => {
 
   it("offers no conversation of a folder that has none, and says so", async () => {
     expect(await conversationIn("~/lark", () => ({ sessions: [] }))).toEqual({
-      says: "This directory has no past conversation to go on from.",
+      says: "Nothing to continue in this directory yet.",
       offers: [true, false],
     });
   });

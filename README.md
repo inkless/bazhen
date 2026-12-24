@@ -529,10 +529,12 @@ MCP server Bazhen gives each of its threads: a command in Codex's `workspace-wri
 reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool takes no path:
 none names a file, a directory or another daemon (`--file`, `--brief-file`, `--dir`, `--home`,
 `--port`), and a text that reads like a path is sent as text. Each answers with what its verb
-prints. The agent's permission mode picks the tools, which Codex runs without asking: `ask` and
-`auto` get all of them; `readOnly`, and a launch that names no mode, get those that only read,
-and `inbox_escalate`, so a thread that may only read can still reach you. That split is
-`tools_for` in `crates/bazhen-protocol/src/tools.rs`. A thread's tools are its launch mode's:
+prints. The agent's permission mode picks the tools, which Codex runs without asking: `ask`,
+`auto` and a launch that names no mode get all of them, whatever your own Codex config lets the
+thread do; `readOnly` gets those that only read, and `inbox_escalate`, so a thread that may only
+read can still reach you. That split is `tools_for` in `crates/bazhen-protocol/src/tools.rs`. An
+agent keeps the tools its thread was loaded with when the daemon restarts, on a newer build too; a
+respawn gives it that build's. A thread's tools are its launch mode's:
 Codex's `/permissions` presets change its sandbox, not its tools. Bazhen's `ask` is the TUI's
 read-only preset, whose tools run unasked as `ask`'s do, and no preset of the Codex Bazhen pins
 gives `readOnly`'s settings, so a preset can't leave a thread offered more than its mode; to change
