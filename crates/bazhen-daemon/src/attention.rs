@@ -34,6 +34,7 @@ use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
 };
+use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
@@ -54,6 +55,11 @@ pub(crate) struct Inbox(pub(crate) Arc<Approvals>, pub(crate) Arc<Kinds>);
 impl AttentionView for Inbox {
     fn attention_actions(&self, item: &OpenAttention<'_>) -> Vec<AttentionAction> {
         actions(item.kind, item.agent_state, self.0.held(item.id), &self.1)
+    }
+
+    fn refuses_at(&self, id: &AttentionId) -> Option<String> {
+        let at = self.0.refuses_at(id, Timestamp::now())?;
+        Some(crate::paired::iso(at.as_millisecond()))
     }
 }
 

@@ -1297,7 +1297,7 @@ impl Hooks {
                 harness,
                 asked_since: true,
             }),
-            _clock: clock,
+            clock,
         };
         let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
         let detail = asking.detail.cloned();

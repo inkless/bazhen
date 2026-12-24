@@ -6,3 +6,13 @@ export function waited(openedAt: string, now: number): string {
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
+
+const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+
+/** When an answer nobody gives becomes no, for a person at `now`: it is always within a day. */
+export function becomesNo(refusesAt: string, now: number): string {
+  const at = new Date(refusesAt);
+  const time = new Intl.DateTimeFormat(undefined, CLOCK).format(at);
+  const today = at.toDateString() === new Date(now).toDateString();
+  return `Becomes no at ${time}${today ? "" : " tomorrow"}`;
+}

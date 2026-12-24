@@ -32,7 +32,7 @@ import {
 import { refusalOf } from "../../subjects/refusal.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
-import { waited } from "./waited.ts";
+import { becomesNo, waited } from "./waited.ts";
 
 /** A reply goes as a message, so it is held to a message's length. */
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
@@ -507,6 +507,9 @@ export const NeedRowView = memo(function NeedRowView({
       <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
       <Note row={row} />
+      {row.refusesAt !== null && !ended && (
+        <p className="need-note">{becomesNo(row.refusesAt, now)}</p>
+      )}
       <CutShort row={row} />
       {boxed && (
         <TextArea

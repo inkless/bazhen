@@ -29,6 +29,7 @@ const ALLOW_OR_DENY = needRow("allow-or-deny", {
   actions: ["allow", "deny"],
   summary: "Run the migration against staging",
   detail: bash("pnpm db:migrate --env staging"),
+  refusesAt: "2026-12-20T10:30:00Z",
 });
 
 const QUESTION = needRow("question", {
@@ -333,6 +334,11 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Edit README.md",
           closeText: "answered in the terminal",
+        }),
+        needRow("unanswered", {
+          tone: "neutral",
+          summary: "Run the migration against staging",
+          closeText: "nobody answered: refused",
         }),
         needRow("dismissed", {
           ...agentOf("lead"),

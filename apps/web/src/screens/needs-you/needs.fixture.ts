@@ -53,6 +53,7 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     label: "Approval",
     openedAt: "2026-12-20T10:00:00Z",
     openedEvent: 1,
+    refusesAt: null,
     reopenable: false,
     source: "attention",
     summary: `Allow ${id}`,

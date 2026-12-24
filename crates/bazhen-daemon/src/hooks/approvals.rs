@@ -24,6 +24,7 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::HookReply;
 use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::Store;
+use jiff::Timestamp;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -130,7 +131,7 @@ pub(crate) struct Entry {
     /// The server that asked it, none for a hook's.
     pub(crate) served: Option<Served>,
     /// Its time until the answer is no; none for one that waits until it is answered.
-    pub(crate) _clock: Option<Clock>,
+    pub(crate) clock: Option<Clock>,
 }
 
 #[derive(Debug, Default)]
@@ -254,6 +255,12 @@ impl Approvals {
             .get(id)
             .and_then(|entry| entry.responder.as_ref())
             .is_some_and(Responder::reachable)
+    }
+
+    /// When the answer to the open item `id` becomes no, where it is `now`.
+    pub(crate) fn refuses_at(&self, id: &AttentionId, now: Timestamp) -> Option<Timestamp> {
+        let registry = self.registry();
+        registry.open.get(id)?.clock.as_ref()?.runs_out(now)
     }
 
     /// Whether `agent`'s own session waits on the inbox's answer to a hook. A subagent's request
@@ -613,7 +620,7 @@ mod tests {
                 harness: HarnessId::Codex,
                 asked_since: true,
             }),
-            _clock: None,
+            clock: None,
         }
     }
 

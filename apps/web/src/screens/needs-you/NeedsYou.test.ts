@@ -6,6 +6,7 @@ import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
 import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { becomesNo } from "./waited.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -715,6 +716,14 @@ describe("NeedsYouScreen", () => {
     const { fake, sub, text } = screen();
     act(() => fake.view(sub(1), needsBody([needRow("a", { answersInTerminal: true })])));
     expect(text("[data-need] .need-note")).toEqual(["Answer it in the agent's terminal."]);
+  });
+
+  it("says when a request nobody answers becomes no, and nothing of a time where it has none", () => {
+    const { fake, sub, text } = screen();
+    const refusesAt = "2026-12-20T10:30:00Z";
+    act(() => fake.view(sub(1), needsBody([needRow("a", { refusesAt }), needRow("b")])));
+    const now = Date.parse("2026-12-20T10:05:00Z");
+    expect(text("[data-need] .need-note")).toEqual([becomesNo(refusesAt, now)]);
   });
 
   it("draws no row of actions where a row has none to offer", () => {

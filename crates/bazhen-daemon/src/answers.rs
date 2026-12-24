@@ -3,10 +3,11 @@
 //! human is the only name there is. What the file holds that can't be carried out refuses it whole,
 //! by its key, so nobody counts on a line that does nothing.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
 use bazhen_protocol::ids::AttentionId;
+use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use toml::de::{DeTable, DeValue};
@@ -43,6 +44,9 @@ const RETRY: Duration = Duration::from_secs(5);
 /// counted on tokio's clock, which stops while the machine sleeps.
 #[derive(Debug)]
 pub(crate) struct Clock {
+    due: Instant,
+    /// When it was last said to run out.
+    said: StdMutex<Option<Timestamp>>,
     _ends: DropGuard,
 }
 
@@ -57,15 +61,35 @@ pub(crate) struct Running {
 impl Clock {
     pub(crate) fn start(time: Duration) -> (Self, Running) {
         let ended = CancellationToken::new();
+        let due = Instant::now() + time;
         let running = Running {
             time,
-            due: Instant::now() + time,
+            due,
             ended: ended.clone(),
         };
         let clock = Self {
+            due,
+            said: StdMutex::default(),
             _ends: ended.drop_guard(),
         };
         (clock, running)
+    }
+
+    /// When it runs out, where it is `now`: later by as long as the machine slept. The time said
+    /// before is said again while it is right to a second, so a view built again is the same.
+    pub(crate) fn runs_out(&self, now: Timestamp) -> Option<Timestamp> {
+        let left = self.due.checked_duration_since(Instant::now())?;
+        if left.is_zero() {
+            return None;
+        }
+        let at = now.checked_add(left).ok()?;
+        let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+        match *said {
+            Some(before) if at.duration_since(before).abs() < SignedDuration::from_secs(1) => {
+                Some(before)
+            }
+            _ => Some(*said.insert(at)),
+        }
     }
 }
 
@@ -299,6 +323,27 @@ mod tests {
                 Ok(minutes(30)),
             ]
         );
+    }
+
+    #[test]
+    fn a_clock_runs_out_later_by_as_long_as_the_machine_slept_and_says_one_time_till_then() {
+        crate::testing::paused().block_on(async {
+            let (clock, _running) = Clock::start(Duration::from_mins(30));
+            let opened = Timestamp::UNIX_EPOCH;
+            let after = |ms| opened + SignedDuration::from_millis(ms);
+            let hour = 3_600_000;
+            let said = [0, 400, 8 * hour].map(|ms| clock.runs_out(after(ms)));
+            assert_eq!(
+                said,
+                [
+                    Some(after(hour / 2)),
+                    Some(after(hour / 2)),
+                    Some(after(8 * hour + hour / 2))
+                ]
+            );
+            tokio::time::advance(Duration::from_mins(30)).await;
+            assert_eq!(clock.runs_out(after(9 * hour)), None);
+        });
     }
 
     #[test]

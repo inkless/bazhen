@@ -654,6 +654,13 @@ pub struct NeedRow {
     pub reopenable: bool,
     /// An approval or a question the viewer can answer only in the agent's terminal.
     pub answers_in_terminal: bool,
+    /// When the answer to an open approval becomes no, if nobody gives one; later once the machine
+    /// has slept, as its time stops meanwhile.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
+    )]
+    pub refuses_at: Option<String>,
     /// What an open approval asks to do, each field cut as [`DETAIL_COMMAND_MAX_BYTES`] and its
     /// like say, and named in `cut` where it was; none once closed.
     #[cfg_attr(

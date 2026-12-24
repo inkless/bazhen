@@ -45,6 +45,7 @@ const row = (id: string, summary: string) => ({
   agentLabel: null,
   agentShortLabel: null,
   answersInTerminal: false,
+  refusesAt: null,
   closeText: null,
   closedAt: null,
   detail: null,

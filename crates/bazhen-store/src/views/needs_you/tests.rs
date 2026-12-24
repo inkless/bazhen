@@ -31,6 +31,10 @@ impl AttentionView for Offers {
             _ => vec![AttentionAction::Dismiss],
         }
     }
+
+    fn refuses_at(&self, id: &AttentionId) -> Option<String> {
+        id.as_str().ends_with("0001").then(|| at(90))
+    }
 }
 
 /// Tells no one that an item opened again.
@@ -435,6 +439,30 @@ fn labels_each_item_s_agent_by_name_with_its_short_id_once_ended_and_one_the_sto
             "tester (000003)",
             "p (000004)",
             "agent 000009"
+        ]
+    );
+}
+
+#[test]
+fn says_when_an_open_items_answer_becomes_no_and_that_it_did_once_closed() {
+    let f = Fixture::new("refuses");
+    let agent = f.agent(1, Some("lead"), "running");
+    let timed = f.item(1, &agent, "approval", 1);
+    let untimed = f.item(2, &agent, "approval", 2);
+    let open = f.owner(0).lists.open;
+    f.close_item(&timed, Some("timed_out"), 10);
+    let closed = f.owner(20).lists.closed;
+    let said = |row: &NeedRow| (row.refuses_at.clone(), row.close_text.clone());
+    assert_eq!(
+        [
+            said(row(&open, &timed)),
+            said(row(&open, &untimed)),
+            said(row(&closed, &timed))
+        ],
+        [
+            (Some(at(90)), None),
+            (None, None),
+            (None, Some("nobody answered: refused".to_owned()))
         ]
     );
 }

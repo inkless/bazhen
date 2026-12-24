@@ -152,6 +152,7 @@
               "deny"
             ],
             "answersInTerminal": false,
+            "refusesAt": "2026-12-14T10:30:00.000Z",
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -340,6 +341,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": "2026-12-14T10:30:00.000Z",
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -464,6 +466,7 @@
             "closeText": null,
             "actions": [],
             "answersInTerminal": true,
+            "refusesAt": null,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -593,6 +596,7 @@
             "actions": [],
             "reopenable": false,
             "answersInTerminal": true,
+            "refusesAt": null,
             "detail": {
               "tool": "Bash",
               "command": null,
@@ -715,6 +719,7 @@
               "dismiss"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -832,6 +837,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -935,6 +941,7 @@
               "resend"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -1045,6 +1052,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -1146,6 +1154,7 @@
             "closeText": null,
             "actions": [],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -1257,6 +1266,7 @@
             "actions": [],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -1372,6 +1382,7 @@
               "dismiss"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -1498,6 +1509,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
@@ -1616,6 +1628,7 @@
             "closeText": "dismissed on this machine",
             "actions": [],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": true,
             "detail": null,
             "device": {
@@ -1740,6 +1753,7 @@
             "actions": [],
             "reopenable": true,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000007",
@@ -8360,6 +8374,7 @@
               "deny"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -8573,6 +8588,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -8722,6 +8738,7 @@
             "closeText": null,
             "actions": [],
             "answersInTerminal": true,
+            "refusesAt": null,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -8876,6 +8893,7 @@
             "actions": [],
             "reopenable": false,
             "answersInTerminal": true,
+            "refusesAt": null,
             "detail": {
               "tool": "Bash",
               "command": null,
@@ -9034,6 +9052,7 @@
               "dismiss"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null,
@@ -9166,6 +9185,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -9294,6 +9314,7 @@
               "resend"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null,
@@ -9419,6 +9440,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -9550,6 +9572,7 @@
             "closeText": null,
             "actions": [],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": null,
@@ -9676,6 +9699,7 @@
             "actions": [],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": null
           }
@@ -9826,6 +9850,7 @@
               "dismiss"
             ],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -9972,6 +9997,7 @@
             ],
             "reopenable": false,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
@@ -10125,6 +10151,7 @@
             "closeText": "dismissed on this machine",
             "actions": [],
             "answersInTerminal": false,
+            "refusesAt": null,
             "reopenable": true,
             "detail": null,
             "device": {
@@ -10269,6 +10296,7 @@
             "actions": [],
             "reopenable": true,
             "answersInTerminal": false,
+            "refusesAt": null,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000007",
