@@ -76,8 +76,9 @@
   padding: var(--space-12) var(--space-14);
 }
 
-/* Another view's grid sits in the middle of the room it leaves, apart from the ground. */
-.terminal-well[data-watching] > .terminal-host {
+/* Another view's grid sits in the middle of the room it leaves, apart from the ground. One of this
+   view's own size sits where it will once this view drives, so taking it over doesn't move it. */
+.terminal-well[data-watching] > .terminal-host[data-apart] {
   display: grid;
   place-content: safe center;
   background: repeating-linear-gradient(
@@ -87,13 +88,13 @@
   );
 }
 
-.terminal-well[data-watching] > .terminal-host > .xterm {
+.terminal-well[data-watching] > .terminal-host[data-apart] > .xterm {
   min-width: 0;
   background: var(--color-terminal-bg);
 }
 
 /* The strip for the scrollbar, which the fit keeps in a grid of the view's own. */
-.terminal-well[data-watching] .xterm-screen {
+.terminal-well[data-watching] > .terminal-host[data-apart] .xterm-screen {
   margin-right: 14px;
 }
 

@@ -106,6 +106,11 @@ export const DrivenElsewhere = () => (
   />
 );
 
+/** A grid of the view's own size that nobody drives, whose program takes clicks: one takes it over. */
+export const WatchingOwnSize = () => (
+  <Shown scene={{ screen: `${ESC}[?1000h${ESC}[?1006h${SCREEN}`, drivenFrom: null }} />
+);
+
 const WIDE = Array.from({ length: 30 }, (_, n) => `${n + 1} `.padEnd(119, "·")).join("\r\n");
 
 /** A grid too large at any size for a phone, so panned; shrunk to fit, or centred, on a desktop. */
