@@ -71,7 +71,7 @@ fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
              \n  bazhen tasks delegate <agent> --task {TASK} --title \"<title>\" --brief \"<instructions>\" [--role worker|auditor|reviewer]\
              \n  <agent> is a name or id; `bazhen agents list` lists them, and whoever you delegate to tells you when they finish.\
              \n  To start a new agent for it instead, put --launch claude-code or --launch codex in place of the agent, and --name <name> to name it.\
-             \n\nIf you are stuck, or need the human to decide: bazhen inbox escalate \"<question>\" --task {TASK}\
+             \n\nIf you are stuck, or need a decision: bazhen inbox escalate \"<question>\" --task {TASK}\
              \n\nTo read the task again: bazhen tasks show {TASK}"
         )
     );
@@ -575,7 +575,12 @@ fn cuts_a_brief_too_long_to_carry_to_the_most_that_fits_under_a_line_saying_wher
     let astral = mail(&"\u{1f600}".repeat(MAIL_LIMIT / 2), None);
     assert_eq!(
         [&humans, &agents, &astral].map(|mail| (mail.contains(&cut), length(mail))),
-        [(true, MAIL_LIMIT), (true, MAIL_LIMIT), (true, MAIL_LIMIT)],
+        // An emoji counts as two and is never split: here one is left that no other fits in.
+        [
+            (true, MAIL_LIMIT),
+            (true, MAIL_LIMIT),
+            (true, MAIL_LIMIT - 1)
+        ],
     );
     assert!(agents.contains("each line quoted:\n> xxx"), "{agents}");
 }

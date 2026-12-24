@@ -33,6 +33,8 @@ pub(crate) const OWNS: &[&str] = &[
     "escalations",
     "agent_notes_to_file",
     "projects",
+    "questions",
+    "questions_waiting",
     "tasks_open",
     "tasks_finished",
     "work_under",

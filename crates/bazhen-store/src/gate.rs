@@ -24,7 +24,7 @@ use rusqlite::{Connection, Params, Row, Statement};
 
 use bazhen_protocol::agents::{AgentState, HarnessId, PermissionMode};
 use bazhen_protocol::events::EventKind;
-use bazhen_protocol::ids::EnvironmentId;
+use bazhen_protocol::ids::{AgentId, EnvironmentId};
 use bazhen_protocol::names::LabelWord;
 use bazhen_protocol::shells::TerminalState;
 
@@ -348,6 +348,15 @@ impl CoreReads<'_> {
     /// `SQLite`'s.
     pub fn agent_state(self, agent_id: &str) -> rusqlite::Result<Option<String>> {
         self.0.agent_state(agent_id)
+    }
+
+    /// As [`Reads::launched_by`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn launched_by(self, agent: &AgentId) -> rusqlite::Result<Option<AgentId>> {
+        self.0.launched_by(agent)
     }
 
     /// Whether agent `agent_id`'s launch is still on its way: starting, its terminal still being

@@ -39,6 +39,7 @@ mod notes;
 mod pairing;
 mod programs;
 mod prompt;
+mod questions;
 mod quiet;
 mod readiness;
 mod readiness_codex;

@@ -50,7 +50,7 @@ use tokio_util::task::TaskTracker;
 
 pub use crate::agent_routes::names_role;
 use crate::agents::{AgentError, Agents, Given, Refusal};
-pub use crate::attention::printable;
+pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};

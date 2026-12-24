@@ -716,7 +716,7 @@ fn respond<T: serde::Serialize>(answer: Result<T, Refusal>) -> Response {
 }
 
 /// The most UTF-16 units an item for the human sums its news in.
-const SUMMARY_MAX: usize = 500;
+pub const SUMMARY_MAX: usize = 500;
 
 /// `text` as one line the inbox can show: each run of control and format characters, and of the
 /// line and paragraph separators, a space, trimmed, and cut short with an ellipsis past

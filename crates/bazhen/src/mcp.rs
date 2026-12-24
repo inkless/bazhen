@@ -193,7 +193,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -377,10 +377,31 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
     ),
     (
         "inbox_escalate",
-        "Ask the human a question; they answer in the inbox.",
+        "Ask a question of whoever gave you the task: the human, or an agent, and then the human \
+             unless that agent answers in time.",
         &[
-            word("question", Text, true, "what to ask"),
+            word(
+                "question",
+                Text,
+                true,
+                "what to ask, in at most 500 characters",
+            ),
+            option("name", Text, false, "a word for what you ask, as plan"),
             option("task", Text, false, "the task it is about"),
+        ],
+        &[],
+    ),
+    (
+        "inbox_answer",
+        "Answer a question another agent asked you.",
+        &[
+            word(
+                "question",
+                Text,
+                true,
+                "the question's id, as its message gives it",
+            ),
+            word("text", Text, true, "your answer"),
         ],
         &[],
     ),
@@ -399,8 +420,8 @@ fn spec(name: &str) -> Option<Spec> {
         })
 }
 
-/// The one tool of the read row that changes something: it puts a question in the human's inbox,
-/// so a thread that may only read can still reach its human.
+/// The one tool of the read row that changes something: it asks a question, so a thread
+/// that may only read can still ask.
 const READ_ROW_WRITER: &str = "inbox_escalate";
 
 /// `tool` as `tools/list` gives it.

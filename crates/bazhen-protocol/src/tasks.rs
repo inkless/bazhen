@@ -486,15 +486,28 @@ pub struct EscalateRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "crate::ids::TaskId"))]
     pub task_id: Option<String>,
+    /// What kind of question it is, in a word its asker chose, as `plan`. The daemon compares it
+    /// and never reads it.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", regex(pattern = "^[a-z][a-z0-9-]{0,31}$"))
+    )]
+    pub name: Option<String>,
 }
 
-/// A summary is what an agent asks the human: it shows only how long it is.
+/// A summary is what an agent asks: it shows only how long it is.
 impl std::fmt::Debug for EscalateRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EscalateRequest")
             .field("idempotency_key", &self.idempotency_key)
             .field("summary", &self.summary.len())
             .field("task_id", &self.task_id)
+            .field("name", &self.name)
             .finish()
     }
 }
@@ -503,7 +516,24 @@ impl std::fmt::Debug for EscalateRequest {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "EscalateResponse", rename_all = "camelCase")]
 pub struct EscalateResponse {
+    /// The question, which its answer names.
     pub attention_id: AttentionId,
+    /// The agent asked first; left out when the human was asked at once.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "AgentId"))]
+    pub asked_agent_id: Option<AgentId>,
+    /// Why the human was asked at once, in words for the asker, where it could have asked otherwise.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub why: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -8,6 +8,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
+use crate::questions::known_as;
 use crate::task_mail::{dismissed_mail, reopened_mail};
 use crate::telling::{Tell, tell};
 
@@ -61,9 +62,10 @@ pub(crate) fn on_attention(
     if fell || item.kind.as_str() != ESCALATION {
         return Ok(Vec::new());
     }
+    let id = known_as(tx, &item.id)?;
     let body = match turn {
-        AttentionTurn::Dismissed => dismissed_mail(&item.id),
-        AttentionTurn::Reopened => reopened_mail(&item.id),
+        AttentionTurn::Dismissed => dismissed_mail(&id),
+        AttentionTurn::Reopened => reopened_mail(&id),
     };
     let to = vec![Tell {
         agent: item.agent.clone(),

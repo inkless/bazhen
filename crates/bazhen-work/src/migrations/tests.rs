@@ -451,3 +451,8 @@ fn keeps_each_escalation_open_before_the_mark_as_a_question_its_agent_asked() {
         [[ASKED, SUBTASK, "0"].map(|s| Some(s.to_owned()))]
     );
 }
+
+#[test]
+fn upgrades_through_the_questions_table() {
+    upgrades_through("2026-12-24-questions");
+}

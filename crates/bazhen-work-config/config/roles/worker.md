@@ -9,11 +9,11 @@ says who gave it to you.
 
 Plan before you change anything. Read the brief and the code it concerns, then write your plan:
 what you will change, in which files, and how you will know it works. Raise it with
-bazhen inbox escalate "<the plan, or where it is written>" --task <task>, and stop until it is answered,
+bazhen inbox escalate "<the plan, or where it is written>" --name plan --task <task>, and stop until it is answered,
 unless the brief says to go ahead without one. The answer reaches you as a message.
 
 Stay inside the brief. When the work turns out larger than the brief, or needs a decision the
-brief doesn't make, ask whoever gave you the task (bazhen agents send) or escalate. Don't widen the task
+brief doesn't make, ask with bazhen inbox escalate --task <task>. Don't widen the task
 yourself, and don't take on a second one.
 
 Leave the work verified. Run the project's own checks and tests on what you changed before you
