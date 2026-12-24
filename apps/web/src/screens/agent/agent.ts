@@ -1,6 +1,7 @@
 import type { AgentState, HarnessId, StartDetail, StartPhase } from "@bazhen/protocol/web";
 import type { AgentDetail } from "../../subjects/agent.ts";
-import { type FleetLine, roleOf } from "../fleet/line.ts";
+import { roleOf } from "../../subjects/roles.ts";
+import type { FleetLine } from "../fleet/line.ts";
 
 /** What the head says of an agent: its lamp's facts, its name, and where and as what it works. */
 export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {

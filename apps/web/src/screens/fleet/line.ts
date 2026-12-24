@@ -1,5 +1,12 @@
-import type { ActivityValue, AgentListRow, AgentState, StartPhase } from "@bazhen/protocol/web";
+import type {
+  ActivityValue,
+  AgentListRow,
+  AgentState,
+  RoleDefinition,
+  StartPhase,
+} from "@bazhen/protocol/web";
 import type { LampState, Tone } from "@bazhen/web-ui/tone.ts";
+import { roleOf } from "../../subjects/roles.ts";
 
 /** One agent as its fleet line shows it: the part of the fleet view's row it reads. */
 export type FleetLine = Pick<
@@ -116,12 +123,15 @@ export function contextTone(percent: number): Tone {
   return percent >= 80 ? "caution" : "neutral";
 }
 
-/** The key of the role an agent was started in, which the daemon labels it with; null for none. */
-export const roleOf = ({ labels }: Pick<AgentListRow, "labels">): string | null =>
-  labels["role"] ?? null;
-
-/** The role named on the line: a worker, or an agent with no role, has none. */
-export function roleMark(role: string | null): string | null {
-  if (role === null || role === "worker") return null;
-  return role.charAt(0).toUpperCase() + role.slice(1);
+/**
+ * What an agent's role is called: its title, or its key for one there is no more or that isn't read
+ * yet; null for an agent with no role.
+ */
+export function roleNameOf(
+  line: Pick<FleetLine, "labels">,
+  role: Pick<RoleDefinition, "title"> | undefined,
+): string | null {
+  if (role !== undefined) return role.title;
+  const key = roleOf(line);
+  return key === null ? null : key.charAt(0).toUpperCase() + key.slice(1);
 }

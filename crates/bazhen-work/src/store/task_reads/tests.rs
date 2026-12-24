@@ -441,6 +441,9 @@ fn granting() -> RoleBook {
         single_per_task: false,
         max_active_tasks: None,
         needs: Vec::new(),
+        priority: 0,
+        icon: None,
+        color: None,
         prompt: key.to_owned(),
         source: RoleSource::Builtin,
     };

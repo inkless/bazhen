@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
 import { type EndedAgents, FleetList, type FleetListProps } from "./FleetList.tsx";
@@ -40,7 +40,7 @@ function draw(
   const show = (over: Partial<FleetListProps> = {}) => {
     const { agents } = { ...props, ...over };
     const all = { project: "lark", agents, read: agents.length, liveCount: agents.length };
-    const line = { titles: TITLES, now: NOW, current: undefined, onOpen };
+    const line = { titles: TITLES, roles: new Map(), now: NOW, current: undefined, onOpen };
     act(() =>
       root.render(
         createElement(
@@ -70,6 +70,26 @@ const watched = (line: FleetRow, drawn: string[]): FleetRow => ({
     return line.label;
   },
 });
+
+/** The line that is the list's tab stop. */
+const marked = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('.agent-line-open[tabindex="0"]') ?? container;
+
+/** Presses `button` as a mouse or the keyboard does. */
+const press = (button: HTMLElement | null, by: string) =>
+  act(() => {
+    if (by === "keyboard") {
+      const key = { key: "Enter", bubbles: true, cancelable: true };
+      button?.focus();
+      button?.dispatchEvent(new KeyboardEvent("keydown", key));
+      button?.dispatchEvent(new KeyboardEvent("keyup", key));
+      return;
+    }
+    const pointer = { bubbles: true, pointerId: 1, pointerType: by, width: 1, height: 1 };
+    button?.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, button: 0 }));
+    button?.dispatchEvent(new PointerEvent("pointerup", { ...pointer, button: 0 }));
+    button?.dispatchEvent(new PointerEvent("click", { ...pointer, detail: 1 }));
+  });
 
 describe("FleetList", () => {
   it("heads its project's agents with its name and how many there are, in the daemon's order", () => {
@@ -101,7 +121,7 @@ describe("FleetList", () => {
     expect([texts("h3"), names, texts(".agent-line-sub")]).toEqual([
       ["2 ended in all projects"],
       ["a, working", "b, wren, closed", "c, No project, closed"],
-      ["wren", "No project"],
+      ["Worker", "wren · Worker", "No project · Worker"],
     ]);
   });
 
@@ -199,6 +219,100 @@ describe("FleetList", () => {
       "agent-line-open",
       ["b", "a"],
       [],
+    ]);
+  });
+
+  it("holds its order while the keyboard is in the list, but not for a line pressed", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    const isKeyed = vi.spyOn(line, "matches").mockReturnValue(false);
+    act(() => line.focus());
+    show({ agents: [b, a] });
+    const seen = [texts(".agent-line-title")];
+    act(() => line.blur());
+    isKeyed.mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [a, b] });
+    seen.push(texts(".agent-line-title"), texts(".fleet-list-head button"));
+    expect(seen).toEqual([["b", "a"], ["b", "a"], ["1 update held while you look · Re-sort"]]);
+  });
+
+  it("says at once that an agent held in its place under the keyboard needs the person", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [fleetLine("b", { needsYou: true }), a] });
+    expect([texts(".agent-line-title"), texts(".agent-line-word")]).toEqual([
+      ["a", "b"],
+      ["working", "needs you"],
+    ]);
+  });
+
+  it("holds nothing more once Re-sort takes away the line the keyboard was on", () => {
+    const [a, b, c] = [fleetLine("a"), fleetLine("b"), fleetLine("c")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [b] });
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.click());
+    const seen = [texts(".agent-line-title"), document.activeElement === marked(container)];
+    act(() => marked(container).blur());
+    show({ agents: [c, b] });
+    expect([...seen, texts(".agent-line-title")]).toEqual([["b"], true, ["c", "b"]]);
+  });
+
+  it("holds nothing more once the keyboard's line goes and leaves none to focus", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [] });
+    const seen = [texts(".agent-line-title")];
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.click());
+    const isOnList = document.activeElement === container.querySelector(".fleet-list");
+    show({ agents: [b] });
+    expect([...seen, isOnList, texts(".agent-line-title")]).toEqual([["a"], true, ["b"]]);
+  });
+
+  it("gives focus to a line, and goes on holding, once Re-sort goes from under the keyboard", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [b, a] });
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.focus());
+    show({ agents: [a, b] });
+    const seen = [texts(".fleet-list-head button"), document.activeElement === line];
+    show({ agents: [b, a] });
+    expect([...seen, texts(".agent-line-title")]).toEqual([[], true, ["a", "b"]]);
+  });
+
+  it("holds the next order after a Re-sort by the keyboard, and follows it after one by mouse", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const next = ["keyboard", "mouse"].map((by) => {
+      const { container, show, texts, point } = draw({ agents: [a, b] });
+      for (const line of container.querySelectorAll(".agent-line-open")) {
+        vi.spyOn(line, "matches").mockReturnValue(true);
+      }
+      point("pointerover");
+      show({ agents: [b, a] });
+      press(container.querySelector<HTMLElement>(".fleet-list-head button"), by);
+      point("pointerout");
+      show({ agents: [a, b] });
+      return texts(".agent-line-title");
+    });
+    expect(next).toEqual([
+      ["b", "a"],
+      ["a", "b"],
     ]);
   });
 

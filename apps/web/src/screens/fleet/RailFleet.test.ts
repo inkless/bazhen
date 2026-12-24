@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+import type { RoleDefinition } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { RailLists } from "../../shell/RailLists.tsx";
+import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { NOW, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
@@ -13,6 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { mount, unmount } = mounted();
 afterEach(() => {
   unmount();
+  vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
 
@@ -31,8 +34,8 @@ const PickFern = () => {
   return createElement("button", { onClick: () => pick("group_fern") }, "Pick fern");
 };
 
-function rail(answer?: (path: string) => unknown) {
-  const page = mount(answer);
+function rail(answer?: (path: string) => unknown, roles?: readonly RoleDefinition[] | null) {
+  const page = mount(answer, roles);
   const lists = createElement(RailLists, null, createElement(RailFleet, { now: NOW }));
   page.render(createElement(ProjectsProvider, null, lists, createElement(PickFern)));
   /** The subscriptions opened of `view`, each with its args. */
@@ -202,7 +205,7 @@ describe("RailFleet", () => {
     const renamed = { agentId: wireId("agent", 1), eventIds: [] };
     const taken = { problem: { code: "conflict", message: "wren is another agent's name." } };
     const replies = [Promise.reject(Object.assign(new Error("no"), taken)), renamed];
-    const { fake, sub, press, element, acts } = rail(() => replies.shift());
+    const { fake, sub, press, element, acts } = rail(answering(() => replies.shift()));
     act(() => fake.view(sub("agents"), fleetBody([wireAgent(1)])));
     const line = () => element.querySelector<HTMLElement>(".agent-line-open");
     act(() => line()?.focus());
@@ -223,6 +226,92 @@ describe("RailFleet", () => {
         [path, { name: "wren-2" }],
       ],
       true,
+    ]);
+  });
+});
+
+/** Answers every read but the roles', which are none, with `answer`'s. */
+const answering = (answer: () => unknown) => (path: string) =>
+  path === "/v1/roles" ? rolesAnswer([]) : answer();
+
+/** A lead that moved before a worker did, so the fleet lists the worker first. */
+const LED = [wireAgent(1), wireAgent(2, { label: "lark-lead", labels: { role: "lead" } })];
+const WORKER = roleDefinition("worker");
+const BY_FLEET = ["lark-1", "lark-lead"];
+const LEAD_FIRST = ["lark-lead", "lark-1"];
+
+const later = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+describe("RailFleet and the roles", () => {
+  it("lists nothing until the roles are read, and then the lead first", async () => {
+    const read = Promise.withResolvers<unknown>();
+    const { fake, sub, titles, element } = rail(() => read.promise, null);
+    act(() => fake.view(sub("agents"), fleetBody(LED)));
+    const before = element.querySelector(".fleet-list");
+    await act(async () => read.resolve(rolesAnswer([LEAD, WORKER])));
+    expect([before, titles()]).toEqual([null, LEAD_FIRST]);
+  });
+
+  it("lists the agents once the roles can't be read, in the fleet's order", async () => {
+    const { fake, sub, titles } = rail(() => Promise.reject(new Error("no")), null);
+    act(() => fake.view(sub("agents"), fleetBody(LED)));
+    await act(async () => undefined);
+    expect(titles()).toEqual(BY_FLEET);
+  });
+
+  it("waits a second for the roles, and moves no line under a pointer as they come late", async () => {
+    vi.useFakeTimers();
+    const read = Promise.withResolvers<unknown>();
+    const { fake, sub, titles, buttons, point, press, element } = rail(() => read.promise, null);
+    act(() => fake.view(sub("agents"), fleetBody(LED)));
+    await later(999);
+    const seen = [titles()];
+    await later(1);
+    seen.push(titles());
+    point();
+    read.resolve(rolesAnswer([LEAD, WORKER]));
+    await later();
+    seen.push(titles(), buttons());
+    const icons = element.querySelectorAll(".role-icon").length;
+    await press("1 update");
+    expect([...seen, icons, titles()]).toEqual([
+      [],
+      BY_FLEET,
+      BY_FLEET,
+      ["1 update held while you look · Re-sort"],
+      1,
+      LEAD_FIRST,
+    ]);
+  });
+
+  it("follows a role file changed since, as the page is shown again or the daemon is back", async () => {
+    const answers = [
+      rolesAnswer([LEAD, WORKER]),
+      rolesAnswer([
+        { ...LEAD, priority: 0 },
+        { ...WORKER, icon: "hammer" },
+      ]),
+      rolesAnswer([{ ...LEAD, priority: 7, icon: null, title: "Captain" }, WORKER]),
+    ];
+    const { fake, host, sub, titles, element } = rail(() => answers.shift(), null);
+    const marks = () => [
+      titles(),
+      [...element.querySelectorAll(".agent-line")].map(
+        (line) => line.querySelectorAll(".role-icon").length,
+      ),
+      [...element.querySelectorAll(".agent-line-sub")].map((sub_) => sub_.textContent),
+    ];
+    act(() => fake.view(sub("agents"), fleetBody(LED)));
+    await act(async () => undefined);
+    const seen = [marks()];
+    await act(async () => host.show());
+    seen.push(marks());
+    await act(async () => fake.up());
+    seen.push(marks());
+    expect(seen).toEqual([
+      [LEAD_FIRST, [1, 0], ["Lead", "Worker"]],
+      [BY_FLEET, [1, 1], ["Worker", "Lead"]],
+      [LEAD_FIRST, [0, 0], ["Captain", "Worker"]],
     ]);
   });
 });

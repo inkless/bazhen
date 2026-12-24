@@ -348,32 +348,45 @@ fn answers_the_roles_in_force_with_a_role_the_config_folder_adds() {
     let f = fixture();
     f.role_file(
         "tester",
-        "---\ntitle: Tester\nneeds: [project]\n---\nTest it.\n",
+        "---\ntitle: Tester\nneeds: [project]\npriority: -2\nicon: bug\ncolor: red\n---\nTest it.\n",
     );
     let (status, body) = send(&f, &router(&f, true), "GET", "/v1/roles", None);
     let roles: Vec<Value> = body["roles"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|role| json!([role["key"], role["needs"]]))
+        .map(|role| {
+            json!([
+                role["key"],
+                role["needs"],
+                role["priority"],
+                role["icon"],
+                role["color"]
+            ])
+        })
         .collect();
     assert_eq!(
         (
             status,
             serde_json::from_value::<bazhen_protocol::roles::RolesResponse>(body.clone()).is_ok(),
             roles,
-            body["problems"].clone()
+            body["problems"].clone(),
+            body["notices"].clone()
         ),
         (
             200,
             true,
             vec![
-                json!(["lead", ["project"]]),
-                json!(["worker", []]),
-                json!(["reviewer", []]),
-                json!(["tester", ["project"]])
+                json!(["lead", ["project"], 100, "flag", "purple"]),
+                json!(["worker", [], 0, null, null]),
+                json!(["reviewer", [], 0, null, null]),
+                json!(["tester", ["project"], -2, "bug", null])
             ],
-            json!([])
+            json!([]),
+            json!([{
+                "file": "roles/tester.md",
+                "problem": "line 6: color must be one of purple, pink, cyan; the role is used without it"
+            }])
         )
     );
 }

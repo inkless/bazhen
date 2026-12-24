@@ -1,4 +1,7 @@
+import { AgentColor, AgentIcon } from "@bazhen/protocol/web";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
+import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
 import { AgentLine } from "./AgentLine.tsx";
 import { NOW, TASK, ago, fleetLine } from "./fleet.fixture.ts";
 import { type FleetLine, changedAt, since } from "./line.ts";
@@ -8,8 +11,21 @@ export default { title: "Agent line", component: AgentLine } satisfies StoryMeta
 
 type Shown = FleetLine & { taskTitle?: string | undefined };
 
+/** The roles the lines are drawn with: the lead's icon is the one that ships. */
+const ROLES = new Map(
+  [LEAD, roleDefinition("worker"), roleDefinition("reviewer")].map((role) => [role.key, role]),
+);
+
 /** Lines as the rail lists them, at the rail's width, on its surface. */
-function Rail({ lines, current }: { lines: Shown[]; current?: string }) {
+function Rail({
+  lines,
+  current,
+  roles = ROLES,
+}: {
+  lines: Shown[];
+  current?: string;
+  roles?: RoleBook;
+}) {
   return (
     <ul
       style={{
@@ -24,6 +40,7 @@ function Rail({ lines, current }: { lines: Shown[]; current?: string }) {
         <li key={line.id}>
           <AgentLine
             line={line}
+            role={definitionOf(line, roles)}
             taskTitle={"taskTitle" in line ? line.taskTitle : TASK}
             delta={since(changedAt(line), NOW)}
             current={line.id === current}
@@ -83,7 +100,7 @@ export const Context = () => (
   />
 );
 
-/** A lead and a reviewer marked; a one-off with no task, titled by its name; long text cut. */
+/** A lead marked, a reviewer and workers named; a one-off with no task, titled by its name; long text cut. */
 export const Roles = () => (
   <Rail
     lines={[
@@ -121,5 +138,19 @@ export const Current = () => (
       fleetLine("lark-6", { contextUsedPercent: 85 }),
       fleetLine("lark-7", { activity: "done", contextUsedPercent: 97 }),
     ]}
+  />
+);
+
+const ICONS = AgentIcon.options.map((icon, i) =>
+  roleDefinition(icon, { icon, color: [...AgentColor.options, null][i % 4] ?? null }),
+);
+
+/** Every icon a role's file can name, in each color and in none. */
+export const RoleIcons = () => (
+  <Rail
+    roles={new Map(ICONS.map((role) => [role.key, role]))}
+    lines={ICONS.map(({ key }) =>
+      fleetLine(`lark-${key}`, { labels: { role: key }, headline: null }),
+    )}
   />
 );

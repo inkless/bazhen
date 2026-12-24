@@ -1,0 +1,16 @@
+.role-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.role-icon[data-color="purple"] {
+  color: var(--color-role-purple);
+}
+
+.role-icon[data-color="pink"] {
+  color: var(--color-role-pink);
+}
+
+.role-icon[data-color="cyan"] {
+  color: var(--color-role-cyan);
+}

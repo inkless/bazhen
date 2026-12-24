@@ -1,13 +1,17 @@
+import type { RoleDefinition } from "@bazhen/protocol/web";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
-import { type FleetLine, contextTone, ended, lampOf, roleMark, roleOf } from "./line.ts";
+import { type FleetLine, contextTone, ended, lampOf, roleNameOf } from "./line.ts";
+import { RoleIcon } from "./RoleIcon.tsx";
 
 export type AgentLineProps = {
   line: FleetLine;
   /** The title of the task it works on, when it has one to show. */
   taskTitle?: string | undefined;
+  /** The role it was started in, if the daemon still has it. */
+  role?: RoleDefinition | undefined;
   /** Its project, where the list holds more than one's. */
   project?: string | undefined;
   /** How long since it last said something new, as `since` writes it. */
@@ -21,16 +25,17 @@ export type AgentLineProps = {
 };
 
 /**
- * One agent in the fleet, at a glance: its lamp, what it works on, how long since it last said
- * something new, its headline, and how full its context is. Its button's label is the title it
- * shows, then the agent, its project and its state in words, so what a speech user reads off the
- * line names it; the button stretches over the whole line, and the headline and context are its
- * description. The context in words is hidden, as the meter is named on its own; a description
- * still reads it.
+ * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, what it works on,
+ * how long since it last said something new, its headline, its role, and how full its context is.
+ * Its button's label is the title it shows, then the agent, its project and its state in words, so
+ * what a speech user reads off the line names it; the button stretches over the whole line, and the
+ * role, the headline and the context are its description. The context in words is hidden, as the
+ * meter is named on its own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
   taskTitle: task,
+  role,
   project,
   delta,
   current = false,
@@ -39,15 +44,13 @@ export const AgentLine = memo(function AgentLine({
 }: AgentLineProps) {
   const id = useId();
   const { lamp, word } = lampOf(line);
-  const role = roleMark(roleOf(line));
+  const roleName = roleNameOf(line, role);
   const context = line.contextUsedPercent;
-  const sub = [task === undefined ? null : line.label, project ?? null, role].filter(
-    (part) => part !== null,
-  );
-  const said = [task === undefined ? null : line.label, project ?? null, word].filter(
+  const place = [task === undefined ? null : line.label, project ?? null].filter(
     (part) => part !== null,
   );
   const described = [
+    roleName === null ? null : `${id}-role`,
     line.headline === null ? null : `${id}-headline`,
     context === null ? null : `${id}-context`,
   ].filter((part) => part !== null);
@@ -61,12 +64,13 @@ export const AgentLine = memo(function AgentLine({
     >
       <span className="agent-line-head">
         <Lamp state={lamp} />
+        {role !== undefined && <RoleIcon role={role} />}
         <button
           type="button"
           className="agent-line-open"
           tabIndex={tabStop ? 0 : -1}
           aria-current={current ? "page" : undefined}
-          aria-label={[task ?? line.label, ...said].join(", ")}
+          aria-label={[task ?? line.label, ...place, word].join(", ")}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
           onClick={() => onOpen?.(line.id)}
         >
@@ -83,7 +87,13 @@ export const AgentLine = memo(function AgentLine({
         <span className="agent-line-word" data-tone={LAMP_TONES[lamp]}>
           {word}
         </span>
-        {sub.length > 0 && <span className="agent-line-sub">{sub.join(" · ")}</span>}
+        {(place.length > 0 || roleName !== null) && (
+          <span className="agent-line-sub">
+            {place.join(" · ")}
+            {place.length > 0 && roleName !== null && " · "}
+            {roleName !== null && <span id={`${id}-role`}>{roleName}</span>}
+          </span>
+        )}
         {context !== null && (
           <span className="agent-line-context">
             <span hidden id={`${id}-context`}>

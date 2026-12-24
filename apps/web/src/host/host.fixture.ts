@@ -18,6 +18,12 @@ export function fakeHost(permission: NotifyPermission = "granted") {
   const copied: string[] = [];
   const stored = new Map<string, string>();
   const page = { shown: true, permission, asked: 0 };
+  const onShown = new Set<() => void>();
+  /** The page comes in sight again. */
+  const show = () => {
+    page.shown = true;
+    for (const listener of onShown) listener();
+  };
   const host: Host = {
     platform: { host: "browser", os: "linux" },
     capabilities: new Set(["notify", "badge", "copy"]),
@@ -34,6 +40,12 @@ export function fakeHost(permission: NotifyPermission = "granted") {
       return Promise.resolve(page.permission);
     },
     shown: () => page.shown,
+    onShown: (listener) => {
+      onShown.add(listener);
+      return () => {
+        onShown.delete(listener);
+      };
+    },
     notify: (title, body, route) => {
       if (page.permission === "granted") notified.push({ title, body, route });
     },
@@ -47,5 +59,5 @@ export function fakeHost(permission: NotifyPermission = "granted") {
     },
     download: () => undefined,
   };
-  return { host, notified, badges, copied, stored, page };
+  return { host, notified, badges, copied, stored, page, show };
 }

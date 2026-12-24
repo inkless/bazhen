@@ -8,6 +8,7 @@ import { type Project, ProjectsProvider, useProjects } from "../../shell/project
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
+import { roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { fakeStreams } from "../../terminal/terminal.fixture.ts";
 import { StartAgent } from "./StartAgent.tsx";
 
@@ -58,22 +59,9 @@ const Page = () => createElement(ProjectsProvider, null, createElement(Opened));
 
 const noAnswer = () => refused("unavailable", "");
 
-const roleOf = (key: string, title: string, needs: string[] = []) => ({
-  key,
-  title,
-  description: `What a ${key} does.`,
-  grants: [],
-  singlePerTask: false,
-  maxActiveTasks: null,
-  needs,
-  prompt: "",
-  source: "builtin",
-});
-const ROLES = {
-  roles: [roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker")],
-  problems: [],
-  notices: [],
-};
+const roleOf = (key: string, title: string, needs: string[] = []) =>
+  roleDefinition(key, { title, needs });
+const ROLES = rolesAnswer([roleOf("lead", "Lead", ["project"]), roleOf("worker", "Worker")]);
 
 const LAUNCH = /^\/v1\/(?:roles\/[^/]+\/)?agents$/;
 
@@ -91,7 +79,7 @@ function open(
     if (LAUNCH.test(path)) return reply();
     return path === "/v1/roles" ? roles() : others(path);
   };
-  const page = mount(answer);
+  const page = mount(answer, null);
   const streams = fakeStreams({ screen: "" });
   page.render(createElement(StreamsContext, { value: streams }, createElement(Page)));
   const launches = () =>
@@ -723,6 +711,25 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("draws the icon and color a role's file gives it, whichever role that is, and none for Plain", async () => {
+    const marked = { icon: "flask", color: "cyan" } as const;
+    open(
+      () => STARTED,
+      noAnswer,
+      () => rolesAnswer([roleDefinition("lead"), roleDefinition("worker", marked)]),
+    );
+    await press("Solo");
+    const icons = roles().map((input) => {
+      const icon = input.parentElement?.querySelector<HTMLElement>(".role-icon");
+      return [input.value, icon?.dataset["color"]];
+    });
+    expect(icons).toEqual([
+      ["lead", undefined],
+      ["worker", "cyan"],
+      ["", undefined],
+    ]);
+  });
+
   it("goes back to a project's own role, or Solo's, until the person picks one", async () => {
     const { fake } = open(
       () => STARTED,
@@ -1078,16 +1085,15 @@ describe("StartAgent", () => {
 
   it("reads the roles again once they couldn't be read, when asked to", async () => {
     const late = Promise.withResolvers<unknown>();
-    const answers = [
-      refused("unavailable", "Bazhen is too busy to answer right now."),
-      late.promise,
-    ];
+    const first = refused("unavailable", "Bazhen is too busy to answer right now.");
+    let answer: Promise<unknown> = first;
     open(
       () => STARTED,
       noAnswer,
-      () => answers.shift(),
+      () => answer,
     );
     await press("Solo");
+    answer = late.promise;
     const failed = [alerts(), rolesWait()];
     await press("Read the roles again");
     const again = [alerts(), rolesWait(), button("Read the roles again")];
@@ -1102,7 +1108,7 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("stops each read as it closes, and an agent's project as another is chosen", async () => {
+  it("stops each read but the page's of the roles as it closes, and an agent's project as another is chosen", async () => {
     const { fake } = open(() => STARTED, never, never);
     await press("More");
     fleet(fake, [
@@ -1114,7 +1120,7 @@ describe("StartAgent", () => {
     const before = stopped(fake);
     await press("Cancel");
     expect([before, stopped(fake)]).toEqual([
-      [cardPath(1)],
+      ["/v1/roles", cardPath(1)],
       ["/v1/roles", "/v1/harnesses/claude-code/models", cardPath(1), cardPath(2)],
     ]);
   });

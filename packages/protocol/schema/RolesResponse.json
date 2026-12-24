@@ -41,6 +41,13 @@
     "roles": {
       "items": {
         "properties": {
+          "color": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -50,6 +57,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "icon": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "key": {
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
@@ -69,6 +83,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "priority": {
+            "default": 0,
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           },
           "prompt": {
             "type": "string"

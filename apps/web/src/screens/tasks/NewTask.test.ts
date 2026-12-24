@@ -17,7 +17,7 @@ const LARK = taskAgent(wireId("agent", 1), { name: "lark-1" });
 /** The dialog, open on the Tasks screen; `answer` makes each reply. */
 async function open(answer: (path: string) => unknown = taken) {
   window.history.replaceState(null, "", "/tasks");
-  const { fake, render } = mount(answer);
+  const { fake, render } = mount(answer, null);
   render(createElement(NewTask, { agents: [LARK] }));
   await press("New task");
   return () => fake.sent.flatMap((s) => (s.type === "act" ? [[s.body, s.key]] : []));

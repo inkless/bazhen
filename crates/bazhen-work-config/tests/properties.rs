@@ -6,7 +6,7 @@ use bazhen_core::roles::RoleBook;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::{RoleDefinition, RoleSource};
 use bazhen_protocol::text::trim;
-use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, parse_role};
+use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleFile, parse_role};
 use bazhen_work_config::roles::{UserRole, resolve_roles};
 use proptest::prelude::*;
 
@@ -27,7 +27,7 @@ proptest! {
     fn reads_any_bytes_without_panicking_and_keeps_only_what_a_role_may_be(
         bytes in prop_oneof![prop::collection::vec(any::<u8>(), 0..2048), role_text()],
     ) {
-        if let Ok(role) = parse_role("tester", &bytes, RoleSource::User) {
+        if let Ok(RoleFile { role, .. }) = parse_role("tester", &bytes, RoleSource::User) {
             prop_assert!(role.title.chars().count() <= 80);
             prop_assert!(role.prompt.encode_utf16().count() <= PROMPT_MAX);
             prop_assert!(!role.prompt.is_empty());
@@ -41,8 +41,32 @@ proptest! {
     ) {
         let text = format!("---\n{front}\n---\n{body}");
         prop_assert!(text.len() < FILE_MAX);
-        if let Ok(role) = parse_role("tester", text.as_bytes(), RoleSource::User) {
+        if let Ok(RoleFile { role, .. }) = parse_role("tester", text.as_bytes(), RoleSource::User) {
             prop_assert!(!trim(&role.title).is_empty());
+        }
+    }
+
+    #[test]
+    fn keeps_a_role_whatever_its_priority_icon_and_color_say_and_tells_of_each_it_goes_without(
+        [priority, icon, color] in prop::array::uniform3(prop_oneof![
+            "[a-zA-Z0-9.~]{0,8}",
+            "-?[0-9]{1,20}",
+            "\\[[a-z0-9]{0,4}\\]",
+            prop::sample::select(vec!["flag", "purple"]).prop_map(String::from),
+        ]),
+    ) {
+        let text = format!(
+            "---\ntitle: T\npriority: {priority}\nicon: {icon}\ncolor: {color}\n---\nWork."
+        );
+        let read = parse_role("tester", text.as_bytes(), RoleSource::User);
+        prop_assert!(read.is_ok(), "{read:?}");
+        if let Ok(RoleFile { role, notices }) = read {
+            for (key, written, taken) in [("icon", icon, role.icon), ("color", color, role.color)] {
+                let is_told = notices.iter().any(|notice| notice.contains(&format!(": {key} must be ")));
+                let is_null = ["", "~", "null", "Null", "NULL"].contains(&written.as_str());
+                prop_assert_eq!(taken.is_none(), is_told || is_null);
+                prop_assert!(taken.is_none_or(|name| name == written));
+            }
         }
     }
 
@@ -81,6 +105,9 @@ fn role(key: &str, grants: Vec<Role>) -> RoleDefinition {
         single_per_task: false,
         max_active_tasks: None,
         needs: Vec::new(),
+        priority: 0,
+        icon: None,
+        color: None,
         prompt: format!("Be a {key}."),
         source: RoleSource::User,
     }

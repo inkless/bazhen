@@ -1,6 +1,6 @@
 import { ActivityValue, AgentState } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { changedAt, contextTone, ended, lampOf, paceOf, roleMark, roleOf, since } from "./line.ts";
+import { changedAt, contextTone, ended, lampOf, paceOf, roleNameOf, since } from "./line.ts";
 
 const AT = "2026-12-20T10:00:00Z";
 const later = (seconds: number) => Date.parse(AT) + seconds * 1000;
@@ -158,24 +158,14 @@ describe("contextTone", () => {
   });
 });
 
-describe("roleOf", () => {
-  it("is the agent's role label, whatever else it is labelled with, and null without one", () => {
-    expect(
-      [{ role: "lead", task: "t-1" }, { task: "t-1" }].map((labels) => roleOf({ labels })),
-    ).toEqual(["lead", null]);
-  });
-});
-
-describe("roleMark", () => {
-  it("names every role but a worker's, and none for an agent with no role", () => {
-    expect(["lead", "reviewer", "coordinator", "qa", "worker", null].map(roleMark)).toEqual([
-      "Lead",
-      "Reviewer",
-      "Coordinator",
-      "Qa",
-      null,
-      null,
-    ]);
+describe("roleNameOf", () => {
+  it("is the role's title, or its key where there is no such role, and null for no role", () => {
+    expect([
+      roleNameOf({ labels: { role: "qa" } }, { title: "QA tester" }),
+      roleNameOf({ labels: { role: "worker" } }, { title: "Worker" }),
+      roleNameOf({ labels: { role: "coordinator" } }, undefined),
+      roleNameOf({ labels: {} }, undefined),
+    ]).toEqual(["QA tester", "Worker", "Coordinator", null]);
   });
 });
 

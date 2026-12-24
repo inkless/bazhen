@@ -3,8 +3,8 @@
 //! each problem named as zod names the first it finds.
 
 use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleDefinition;
 pub use bazhen_protocol::roles::RoleSource;
+use bazhen_protocol::roles::{AgentColor, AgentIcon, RoleDefinition};
 pub use bazhen_protocol::text::trim;
 
 use crate::yaml::{self, Refused, Value};
@@ -54,13 +54,21 @@ impl Problem {
     }
 }
 
+/// A role file read: the role it defines, and each line of it the role goes without, in words that
+/// name the line and never quote the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleFile {
+    pub role: RoleDefinition,
+    pub notices: Vec<String>,
+}
+
 /// The role a file named `<key>.md` holding `bytes` defines, or the problem with it. Bytes that
 /// aren't UTF-8 read as U+FFFD, as Node decodes them.
 ///
 /// # Errors
 ///
 /// The problem with the key, the front matter or the prompt.
-pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDefinition, Problem> {
+pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleFile, Problem> {
     let Some(role) = Role::parse(key) else {
         return Err(Problem::fixed(
             "a role file is named <role>.md, the role lowercase letters, digits or -",
@@ -92,7 +100,11 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDef
         None | Some(Value::Null) => Value::Object(Vec::new()),
         Some(value) => value,
     };
-    let settings = front_matter(value).map_err(|issue| issue.problem(&key_lines))?;
+    let mut settings = front_matter(value).map_err(|issue| issue.problem(&key_lines))?;
+    let notices = std::mem::take(&mut settings.unused)
+        .into_iter()
+        .map(|unused| unused.notice(&key_lines))
+        .collect();
     let prompt = trim(body);
     if prompt.is_empty() {
         return Err(Problem::fixed("it has no prompt after its front matter"));
@@ -103,7 +115,7 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDef
             "its prompt is {length} characters, over the {PROMPT_MAX} a role's may be"
         )));
     }
-    Ok(RoleDefinition {
+    let role = RoleDefinition {
         key: role,
         title: settings.title,
         description: settings.description,
@@ -111,9 +123,13 @@ pub fn parse_role(key: &str, bytes: &[u8], source: RoleSource) -> Result<RoleDef
         single_per_task: settings.single_per_task,
         max_active_tasks: settings.max_active_tasks,
         needs: settings.needs,
+        priority: settings.priority,
+        icon: settings.icon.map(|icon| icon.name().to_owned()),
+        color: settings.color.map(|color| color.name().to_owned()),
         prompt: prompt.to_owned(),
         source,
-    })
+    };
+    Ok(RoleFile { role, notices })
 }
 
 /// The front matter and the body of a file that opens with a `---` block, as
@@ -167,9 +183,7 @@ impl Issue {
             .unknown
             .as_deref()
             .or_else(|| self.path.split('.').next().filter(|key| !key.is_empty()));
-        let line = key
-            .and_then(|key| key_lines.iter().find(|(k, _)| k == key))
-            .map_or_else(String::new, |(_, line)| format!("line {}: ", line + 1));
+        let line = key.map_or_else(String::new, |key| line_of(key, key_lines));
         let served = if self.unknown.is_some() {
             let taken = KEYS.split_last().map_or_else(String::new, |(last, most)| {
                 format!("{} and {last}", most.join(", "))
@@ -189,6 +203,28 @@ impl Issue {
                 received(got)
             ),
         )
+    }
+}
+
+/// `line N: ` for the line of the file `key` is on, or nothing for a key it doesn't have.
+fn line_of(key: &str, key_lines: &[(String, usize)]) -> String {
+    key_lines
+        .iter()
+        .find(|(k, _)| k == key)
+        .map_or_else(String::new, |(_, line)| format!("line {}: ", line + 1))
+}
+
+/// A setting of how a role is listed that the role goes without, as its value isn't one it takes.
+struct Unused {
+    key: &'static str,
+    takes: String,
+}
+
+impl Unused {
+    fn notice(&self, key_lines: &[(String, usize)]) -> String {
+        let Self { key, takes } = self;
+        let line = line_of(key, key_lines);
+        format!("{line}{key} must be {takes}; the role is used without it")
     }
 }
 
@@ -215,6 +251,10 @@ struct Settings {
     single_per_task: bool,
     max_active_tasks: Option<u64>,
     needs: Vec<String>,
+    priority: i64,
+    icon: Option<AgentIcon>,
+    color: Option<AgentColor>,
+    unused: Vec<Unused>,
 }
 
 /// The need of a role whose agents must be in a project.
@@ -223,13 +263,20 @@ pub const PROJECT: &str = "project";
 /// What a role can need.
 const NEEDS: [&str; 1] = [PROJECT];
 
-const KEYS: [&str; 6] = [
+const PRIORITY: &str = "priority";
+const ICON: &str = "icon";
+const COLOR: &str = "color";
+
+const KEYS: [&str; 9] = [
     "title",
     "description",
     "grants",
     "singlePerTask",
     "maxActiveTasks",
     "needs",
+    PRIORITY,
+    ICON,
+    COLOR,
 ];
 
 /// The front matter's settings, or the first issue zod's strict schema finds: each key's in the
@@ -281,6 +328,33 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
             ..Issue::at("", message)
         });
     }
+    let mut unused = Vec::new();
+    let mut without = |why| unused.push(why);
+    let priority = listed(get(PRIORITY), whole, PRIORITY, "a whole number".to_owned())
+        .unwrap_or_else(|why| {
+            without(why);
+            None
+        });
+    let icon = listed(
+        get(ICON),
+        |value| named(value, &AgentIcon::ALL, AgentIcon::name),
+        ICON,
+        one_of(&AgentIcon::ALL, AgentIcon::name),
+    )
+    .unwrap_or_else(|why| {
+        without(why);
+        None
+    });
+    let color = listed(
+        get(COLOR),
+        |value| named(value, &AgentColor::ALL, AgentColor::name),
+        COLOR,
+        one_of(&AgentColor::ALL, AgentColor::name),
+    )
+    .unwrap_or_else(|why| {
+        without(why);
+        None
+    });
     Ok(Settings {
         title,
         description,
@@ -288,7 +362,50 @@ fn front_matter(value: Value) -> Result<Settings, Issue> {
         single_per_task,
         max_active_tasks,
         needs,
+        priority: priority.unwrap_or_default(),
+        icon,
+        color,
+        unused,
     })
+}
+
+/// A setting of how the role is listed: None where the file leaves it out or null.
+///
+/// # Errors
+///
+/// The setting `convert` makes nothing of, which is no reason to skip a role.
+fn listed<T>(
+    value: Option<&Value>,
+    convert: impl Fn(&Value) -> Option<T>,
+    key: &'static str,
+    takes: String,
+) -> Result<Option<T>, Unused> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => convert(value).map(Some).ok_or(Unused { key, takes }),
+    }
+}
+
+/// The one of `all` that `value` names.
+fn named<T: Copy>(value: &Value, all: &[T], name: impl Fn(T) -> &'static str) -> Option<T> {
+    let Value::String(given) = value else {
+        return None;
+    };
+    all.iter().copied().find(|one| name(*one) == given.as_str())
+}
+
+fn one_of<T: Copy>(all: &[T], name: impl Fn(T) -> &'static str) -> String {
+    let names: Vec<&str> = all.iter().map(|one| name(*one)).collect();
+    format!("one of {}", names.join(", "))
+}
+
+/// A whole number within JavaScript's safe integers.
+fn whole(value: &Value) -> Option<i64> {
+    let Value::Number(n) = value else { return None };
+    // Whole and safe, so Rust writes it in digits alone, as i64 reads them.
+    (n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER)
+        .then(|| n.to_string().parse().ok())
+        .flatten()
 }
 
 /// A string, trimmed, of `min` to `max` code points, as zod measures one.

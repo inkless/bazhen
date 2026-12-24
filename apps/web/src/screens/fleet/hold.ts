@@ -68,16 +68,18 @@ export function arrange(now: Fleet, held: Fleet | null): Arranged {
 const orderOf = ({ agents, ended }: Fleet) => JSON.stringify([idsOf(agents), idsOf(ended)]);
 
 /**
- * `now` arranged, its order held while a pointer is over the rail, and a way to take the new one.
- * The pointer leaving moves nothing: an order that waits then is taken at the next change of it.
+ * `now` arranged, its order held while a pointer is over the rail or `isKeyed`, the keyboard in the
+ * list, and a way to take the new one. Their leaving moves nothing: an order that waits then is
+ * taken at the next change of it.
  */
-export function useHeldOrder(now: Fleet): Arranged & { resort: () => void } {
-  const pointed = useRailPointed();
+export function useHeldOrder(now: Fleet, isKeyed = false): Arranged & { resort: () => void } {
+  const isPointed = useRailPointed();
+  const isUsed = isPointed || isKeyed;
   const [held, setHeld] = useState<Fleet | null>(null);
-  /** The order there was as the pointer left. */
+  /** The order there was as they left. */
   const [left, setLeft] = useState<string | null>(null);
   const arranged = arrange(now, held);
-  if (pointed) {
+  if (isUsed) {
     if (held === null) setHeld(now);
     if (left !== null) setLeft(null);
   } else if (held !== null) {
@@ -87,7 +89,7 @@ export function useHeldOrder(now: Fleet): Arranged & { resort: () => void } {
     } else if (left === null) setLeft(orderOf(now));
   }
   // The ended agents are held from when they are first shown, and let go once they are hidden.
-  if (pointed && held !== null && (held.ended.length === 0) !== (now.ended.length === 0)) {
+  if (isUsed && held !== null && (held.ended.length === 0) !== (now.ended.length === 0)) {
     setHeld({ ...held, ended: now.ended });
   }
   return { ...arranged, resort: () => setHeld(now) };

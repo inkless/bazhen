@@ -17,6 +17,9 @@ describe("role schemas", () => {
       singlePerTask: false,
       maxActiveTasks: 0,
       needs: [],
+      priority: -1,
+      icon: null,
+      color: null,
       prompt: "p",
       source: "builtin",
     };

@@ -1,7 +1,9 @@
+import { AgentColor } from "@bazhen/protocol/web";
 import { Overlaid, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { projectsBody } from "../../shell/projects.fixture.ts";
+import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { StartAgent } from "./StartAgent.tsx";
 
@@ -11,33 +13,20 @@ export default {
   overlay: true,
 } satisfies StoryMeta;
 
-const role = (key: string, title: string, description: string, needs: string[] = []) => ({
-  key,
-  title,
-  description,
-  grants: [],
-  singlePerTask: false,
-  maxActiveTasks: null,
-  needs,
-  prompt: "",
-  source: "builtin",
-});
-
-const ROLES = {
-  roles: [
-    role("lead", "Lead", "Runs a body of work through other agents and delivers it whole.", [
-      "project",
-    ]),
-    role("worker", "Worker", "Does one task within its brief, plan first, and reports when done."),
-    role(
-      "reviewer",
-      "Reviewer",
+const ROLES = rolesAnswer([
+  {
+    ...LEAD,
+    description: "Runs a body of work through other agents and delivers it whole.",
+    needs: ["project"],
+  },
+  roleDefinition("worker", {
+    description: "Does one task within its brief, plan first, and reports when done.",
+  }),
+  roleDefinition("reviewer", {
+    description:
       "Reviews a change against its brief and the project's standards, and changes nothing.",
-    ),
-  ],
-  problems: [],
-  notices: [],
-};
+  }),
+]);
 
 const MODELS = {
   models: [
@@ -99,7 +88,7 @@ function Pressed({ selectors, children }: { selectors: string; children: ReactNo
 }
 
 const Opened = ({ serve, answer: answered = answer }: Pick<FakeAppProps, "serve" | "answer">) => (
-  <FakeApp answer={answered} {...(serve === undefined ? {} : { serve })}>
+  <FakeApp answer={answered} roles={null} {...(serve === undefined ? {} : { serve })}>
     <ProjectsProvider>
       <Overlaid>
         <StartAgent isOpen onOpenChange={() => undefined} onStarted={() => undefined} />
@@ -118,6 +107,20 @@ const serveFolders: NonNullable<FakeAppProps["serve"]> = ({ view }) => {
 
 /** With folders used lately, which it offers under Directory. */
 export const Recent = () => <Opened serve={serveFolders} />;
+
+const TESTER = roleDefinition("tester", {
+  description: "Tries a change as a person would, and says what broke.",
+  icon: "flask",
+  color: AgentColor.enum.cyan,
+  source: "user",
+});
+
+/** With a role of the person's own, whose file gives it an icon and a color. */
+export const OwnRole = () => (
+  <Opened
+    answer={(path) => (path === "/v1/roles" ? rolesAnswer([...ROLES.roles, TESTER]) : answer(path))}
+  />
+);
 
 /** While the roles are read: Plain can be started meanwhile. */
 export const RolesReading = () => (

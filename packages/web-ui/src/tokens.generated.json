@@ -320,6 +320,24 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-role-purple": {
+        "l": 0.45,
+        "c": 0.24,
+        "h": 297.8,
+        "hex": "#6b06c5"
+      },
+      "color-role-pink": {
+        "l": 0.451,
+        "c": 0.18,
+        "h": 339.9,
+        "hex": "#901674"
+      },
+      "color-role-cyan": {
+        "l": 0.401,
+        "c": 0.069,
+        "h": 208.9,
+        "hex": "#00525c"
+      },
       "elevation-0-surface": {
         "l": 0.991,
         "c": 0.003,
@@ -682,6 +700,24 @@
         "c": 0.181,
         "h": 32.8,
         "hex": "#bf3318"
+      },
+      "color-role-purple": {
+        "l": 0.85,
+        "c": 0.1,
+        "h": 310.1,
+        "hex": "#e2bcff"
+      },
+      "color-role-pink": {
+        "l": 0.751,
+        "c": 0.18,
+        "h": 344,
+        "hex": "#fa7aca"
+      },
+      "color-role-cyan": {
+        "l": 0.9,
+        "c": 0.08,
+        "h": 197.8,
+        "hex": "#9deff1"
       },
       "elevation-0-surface": {
         "l": 0.185,
@@ -1046,6 +1082,24 @@
         "h": 35,
         "hex": "#ff7452"
       },
+      "color-role-purple": {
+        "l": 0.443,
+        "c": 0.236,
+        "h": 297.9,
+        "hex": "#6906c0"
+      },
+      "color-role-pink": {
+        "l": 0.434,
+        "c": 0.173,
+        "h": 340,
+        "hex": "#89156e"
+      },
+      "color-role-cyan": {
+        "l": 0.401,
+        "c": 0.069,
+        "h": 208.9,
+        "hex": "#00525c"
+      },
       "elevation-0-surface": {
         "l": 0.991,
         "c": 0.003,
@@ -1408,6 +1462,24 @@
         "c": 0.181,
         "h": 32.8,
         "hex": "#bf3318"
+      },
+      "color-role-purple": {
+        "l": 0.85,
+        "c": 0.1,
+        "h": 310.1,
+        "hex": "#e2bcff"
+      },
+      "color-role-pink": {
+        "l": 0.82,
+        "c": 0.125,
+        "h": 342.5,
+        "hex": "#fca3da"
+      },
+      "color-role-cyan": {
+        "l": 0.9,
+        "c": 0.08,
+        "h": 197.8,
+        "hex": "#9deff1"
       },
       "elevation-0-surface": {
         "l": 0.185,

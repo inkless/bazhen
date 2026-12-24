@@ -15,6 +15,9 @@ export type AgentArgs = z.infer<typeof AgentArgs>;
 export const AgentCli = z.object({ expected: z.string().nullable(), onPath: z.string().nullable() });
 export type AgentCli = z.infer<typeof AgentCli>;
 
+export const AgentColor = z.enum(["purple", "pink", "cyan"]);
+export type AgentColor = z.infer<typeof AgentColor>;
+
 export const AgentCommand = z.enum(["close", "respawn", "signal", "relaunch"]);
 export type AgentCommand = z.infer<typeof AgentCommand>;
 
@@ -23,6 +26,9 @@ export type AgentCondition = z.infer<typeof AgentCondition>;
 
 export const AgentFailedReason = z.enum(["launch_rejected", "daemon_restart"]);
 export type AgentFailedReason = z.infer<typeof AgentFailedReason>;
+
+export const AgentIcon = z.enum(["flag", "hammer", "eye", "compass", "flask", "bug", "book", "pen", "shield", "star"]);
+export type AgentIcon = z.infer<typeof AgentIcon>;
 
 export const AgentListArgs = z.object({ ended: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(0), live: z.number().int().min(0).max(200).refine(checks.listStep, checks.listStep.message).default(100) });
 export type AgentListArgs = z.infer<typeof AgentListArgs>;
@@ -849,7 +855,7 @@ export type RespawnAgentRequest = z.infer<typeof RespawnAgentRequest>;
 export const RestartShellRequest = z.object({ generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, retype: z.literal(true).optional(), theme: TuiTheme.optional() });
 export type RestartShellRequest = z.infer<typeof RestartShellRequest>;
 
-export const RoleDefinition = z.object({ description: z.string(), grants: z.array(Role), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
+export const RoleDefinition = z.object({ color: z.string().nullable().default(null), description: z.string(), grants: z.array(Role), icon: z.string().nullable().default(null), key: Role, maxActiveTasks: z.number().int().min(1).max(9007199254740991).nullable(), needs: z.array(z.string()), priority: z.number().int().min(-9007199254740991).max(9007199254740991).default(0), prompt: z.string(), singlePerTask: z.boolean(), source: RoleSource, title: z.string() });
 export type RoleDefinition = z.infer<typeof RoleDefinition>;
 
 export const RunningHolder = z.object({ build: z.string().nullable(), contained: z.boolean().nullable().optional(), holderPid: z.number().int().min(1).max(9007199254740991).nullable().optional(), protocol: z.array(z.string()), socket: z.string().optional(), stats: DaemonHolderStats.nullable().optional(), terminalId: z.string() });

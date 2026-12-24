@@ -25,6 +25,8 @@ export interface Host {
   notifyPermission(): NotifyPermission;
   /** Whether the page is in sight now: a notification of what it shows would only repeat it. */
   shown(): boolean;
+  /** Calls `listener` each time the page comes in sight; answers a function that stops it. */
+  readonly onShown: (listener: () => void) => () => void;
   /**
    * Asks the person to let the page notify, answering what they chose. Call it from a click or a
    * key press: a browser refuses, or ignores, an ask that no gesture of the person's started.
@@ -71,6 +73,7 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
   if (clipboard !== undefined) capabilities.add("copy");
 
   const permission = (): NotifyPermission => notifications?.permission ?? "unsupported";
+  const shown = () => win.document.visibilityState === "visible";
   const go = (route: string) => {
     win.history.pushState(null, "", route);
     win.dispatchEvent(new win.PopStateEvent("popstate"));
@@ -81,7 +84,14 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
     capabilities,
     storage: deviceStorageOf(win),
     notifyPermission: permission,
-    shown: () => win.document.visibilityState === "visible",
+    shown,
+    onShown(listener) {
+      const hear = () => {
+        if (shown()) listener();
+      };
+      win.document.addEventListener("visibilitychange", hear);
+      return () => win.document.removeEventListener("visibilitychange", hear);
+    },
     askToNotify: async () =>
       notifications === undefined ? "unsupported" : notifications.requestPermission(),
     notify(heading, body, route) {
@@ -92,9 +102,9 @@ export function browserHost(win: Window & typeof globalThis = window): Host {
         throw new Error(`a notification routes only to a path of this page, not ${route}`);
       }
       if (notifications === undefined || permission() !== "granted") return;
-      const shown = new notifications(heading, { body });
-      shown.addEventListener("click", () => {
-        shown.close();
+      const notified = new notifications(heading, { body });
+      notified.addEventListener("click", () => {
+        notified.close();
         win.focus();
         go(route);
       });

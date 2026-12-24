@@ -36,12 +36,21 @@ fn rows<'a>(value: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
         .ok_or_else(|| format!("no {key} array"))
 }
 
-/// The definitions in a frozen fixture, from before a role said what it needs: each needs nothing.
+/// The definitions in a frozen fixture, from before a role said what it needs or how it is listed:
+/// each needs nothing, and is listed as a role that says nothing of it is.
 fn frozen(value: &Value) -> Result<RoleDefinition> {
     let mut role = value.clone();
-    role.as_object_mut()
-        .ok_or_else(|| format!("{value}: not a role"))?
-        .insert("needs".to_owned(), json!([]));
+    let fields = role
+        .as_object_mut()
+        .ok_or_else(|| format!("{value}: not a role"))?;
+    for (key, unsaid) in [
+        ("needs", json!([])),
+        ("priority", json!(0)),
+        ("icon", Value::Null),
+        ("color", Value::Null),
+    ] {
+        fields.insert(key.to_owned(), unsaid);
+    }
     decode(&role)
 }
 
@@ -106,7 +115,10 @@ fn reads_each_role_file_case_to_the_definition_or_the_problem_it_records() -> Re
         )
         .map_err(|problem| problem.words);
         let same = match (&got, case["problem"].as_str(), case["syntax"].as_bool()) {
-            (Ok(role), None, None) => json!(role) == case["role"],
+            (Ok(file), None, None) => {
+                json!(file.role) == case["role"]
+                    && json!(file.notices) == *case.get("notices").unwrap_or(&json!([]))
+            }
             (Err(problem), Some(_), Some(true)) => problem.starts_with(SYNTAX),
             (Err(problem), Some(want), None) => problem == want,
             _ => false,
@@ -131,6 +143,7 @@ fn reads_the_built_in_role_files_to_the_definitions_builtins_json_records() -> R
         let bytes = fs::read(roles.join(format!("{key}.md"))).map_err(|e| format!("{key}: {e}"))?;
         assert_eq!(
             parse_role(key, &bytes, RoleSource::Builtin)
+                .map(|file| file.role)
                 .map_err(|problem| problem.words)
                 .as_ref(),
             Ok(role),

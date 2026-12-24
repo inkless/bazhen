@@ -124,6 +124,10 @@ here.
   `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
   marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
   apply or the id map.
+- The roles have no view, so one store reads them for the whole page (`store/roles.ts`): as the
+  daemon is reached, each time the page comes in sight, and as a form that offers them opens. A
+  read that fails keeps those read before. The fleet's order is the daemon's, sorted by the
+  priority of each agent's role, and nothing goes by a role's name.
 - The entry builds the client and the host, and `createApp(client, host)` (`src/app.tsx`) builds
   the stores over the client and hands them and the host down from one `Root`, so a test, a story
   or a second window gets its own, fed from fixtures, with no daemon; its `dispose()` closes the
@@ -319,8 +323,9 @@ A screen moves the page with `navigate(route)` or a `RouteLink`, a real link tha
 follows in place; `app.tsx` hands the shell each route's screen, as what fills the centre and, if it
 has any, what fills Details: a route without shows no Details, no button for it, and its key does
 nothing. It hands it the rail's lists the same way (`rail`), drawn in the rail, its drawer and a
-compact window's Fleet tab. While a pointer is over those lists (`useRailPointed()`), they hold
-their order, so no line moves under a press; the agents' new one waits behind a button. A path no route takes shows a not-found state in the centre.
+compact window's Fleet tab. While a pointer is over those lists (`useRailPointed()`), or the
+keyboard is in the agents', they hold their order, so no line moves under a press; the agents' new
+one waits behind a button. A path no route takes shows a not-found state in the centre.
 
 **The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so

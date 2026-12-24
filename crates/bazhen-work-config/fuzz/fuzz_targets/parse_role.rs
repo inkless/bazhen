@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleSource, parse_role, trim};
+use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleFile, RoleSource, parse_role, trim};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a user's role file could hold them: parse_role never panics, and a role it
@@ -15,7 +15,7 @@ fuzz_target!(|bytes: &[u8]| {
     let mut framed = b"---\n".to_vec();
     framed.extend_from_slice(bytes);
     for text in [bytes, framed.as_slice()] {
-        if let Ok(role) = parse_role("tester", text, RoleSource::User) {
+        if let Ok(RoleFile { role, .. }) = parse_role("tester", text, RoleSource::User) {
             let title = role.title.chars().count();
             assert!((1..=80).contains(&title));
             assert_eq!(trim(&role.title), role.title);

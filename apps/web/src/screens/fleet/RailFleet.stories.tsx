@@ -2,15 +2,22 @@ import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx
 import type { ReactNode } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
+import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
 import { RailFleet } from "./RailFleet.tsx";
 
 export default { title: "Rail fleet", component: RailFleet } satisfies StoryMeta;
 
+const ROLES = [LEAD, roleDefinition("worker")];
+
 /** The rail's agents at its width, over a daemon that answers as `serve` says. */
 const Rail = ({ serve }: { serve?: Serve }) => (
-  <FakeApp {...(serve === undefined ? {} : { serve })}>
+  <FakeApp
+    roles={ROLES}
+    answer={() => rolesAnswer(ROLES)}
+    {...(serve === undefined ? {} : { serve })}
+  >
     <Surface>
       <ProjectsProvider>
         <RailFleet now={NOW} />
@@ -28,8 +35,8 @@ const Surface = ({ children }: { children: ReactNode }) => (
 );
 
 const AGENTS = [
-  wireAgent(1, { label: "lark-lead", labels: { role: "lead" } }),
   wireAgent(2, { needsYou: true, activity: "needs_approval" }),
+  wireAgent(1, { label: "lark-lead", labels: { role: "lead" } }),
   wireAgent(3, { activity: "idle", headline: null, stateChangedAt: ago(7200) }),
   wireAgent(4, { label: "fern-1", project: "fernhill", state: "starting", headline: null }),
   wireAgent(5, {
@@ -53,7 +60,7 @@ const serving =
   (body: ReturnType<typeof fleetBody>): Serve =>
   ({ view }) => ({ body: view === "agents" ? body : TASKS });
 
-/** The first of two projects: a lead by its name, workers by their tasks, one waiting on the person. */
+/** The first of two projects: a lead by its name, above a worker that moved later, workers by their tasks, one waiting on the person. */
 export const Listed = () => <Rail serve={serving(fleetBody(AGENTS, ENDED))} />;
 
 /** The ended agents, shown on request under the live ones. */

@@ -209,6 +209,18 @@
           "$value": "{color.red-dark.9}"
         }
       }
+    },
+    "role": {
+      "$description": "The colours a role file can give its icon. Each is told from the others and from the state tones under every kind of colour blindness (token-sheet.test.ts).",
+      "purple": {
+        "$value": { "colorSpace": "oklch", "components": [0.45, 0.24, 297.8], "hex": "#6b06c5" }
+      },
+      "pink": {
+        "$value": { "colorSpace": "oklch", "components": [0.451, 0.18, 339.9], "hex": "#901674" }
+      },
+      "cyan": {
+        "$value": { "colorSpace": "oklch", "components": [0.401, 0.069, 208.9], "hex": "#00525c" }
+      }
     }
   },
   "space": {

@@ -23,7 +23,7 @@ const Shown = ({
   fleet?: ReturnType<Serve>;
   answer?: typeof taken | typeof rolesBusy;
 }) => (
-  <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
+  <FakeApp answer={answer} roles={null} serve={({ view }) => (view === "agents" ? fleet : task)}>
     <TaskScreen id={wireId("task", 1)} now={NOW} />
   </FakeApp>
 );

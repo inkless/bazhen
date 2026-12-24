@@ -123,6 +123,9 @@ mod tests {
             single_per_task: true,
             max_active_tasks: Some(3),
             needs: Vec::new(),
+            priority: 0,
+            icon: None,
+            color: None,
             prompt: name.to_owned(),
             source: RoleSource::Builtin,
         }

@@ -1,4 +1,4 @@
-import type { NeedRow, ViewBody } from "@bazhen/protocol/web";
+import type { NeedRow, RoleDefinition, ViewBody } from "@bazhen/protocol/web";
 import { type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { fakeHost } from "../../host/host.fixture.ts";
@@ -77,13 +77,16 @@ export function needsBody(
 }
 
 /**
- * A page of its own with stores over a fake client, `answer` making each action's reply, a fake
- * host, and the shell's toasts. `unmount` ends every page `mount` made; a test file calls it after each test.
+ * A page of its own with stores over a fake client, `answer` making each action's reply and
+ * `roles` those read already (null for none read yet), a fake host, and the shell's toasts. `unmount` ends every page `mount` made; a test file calls it after each test.
  */
 export function mounted() {
   const roots: Root[] = [];
-  const mount = (answer: (path: string) => unknown = answered) => {
-    const fake = fakeSubjects(answer);
+  const mount = (
+    answer: (path: string) => unknown = answered,
+    roles?: readonly RoleDefinition[] | null,
+  ) => {
+    const fake = fakeSubjects(answer, undefined, true, roles);
     const host = fakeHost();
     const element = document.createElement("div");
     document.body.append(element);
