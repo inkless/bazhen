@@ -685,13 +685,33 @@ pub struct SendMessageResponse {
 
 /// `POST /v1/attention/:id/answer`: the decision on an approval, whoever makes it. It names no
 /// harness, so anything outside a session can answer as the human does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "reasonOnDenial")))]
 #[serde(remote = "AnswerAttentionRequest", rename_all = "camelCase")]
 pub struct AnswerAttentionRequest {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
     pub idempotency_key: String,
     pub decision: ApprovalDecision,
+    /// Why the human said no, in words for the agent. Only a denial takes one.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable::optional"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::DenialReason"))]
+    pub reason: Option<String>,
+}
+
+/// A denial's reason is the human's own words: it shows only how long it is.
+impl std::fmt::Debug for AnswerAttentionRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnswerAttentionRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("decision", &self.decision)
+            .field("reason", &self.reason.as_ref().map(String::len))
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -700,6 +720,10 @@ pub struct AnswerAttentionRequest {
 pub struct AnswerAttentionResponse {
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
+    /// Whether the agent was given the denial's reason; absent when the answer had none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub reason_given: Option<bool>,
 }
 
 /// `POST /v1/attention/:id/reply`, to an item that offers `reply`: the answer to its question, or
@@ -878,6 +902,15 @@ mod tests {
             serde_json::from_str(r#"{"idempotencyKey": "k1", "body": "export TOKEN=s3cret"}"#)
                 .unwrap();
         hides_the_secret(&value, &["body: 19", "idempotency_key"]);
+    }
+
+    #[test]
+    fn an_answer_shows_how_long_its_reason_is_but_never_the_reason() {
+        let value: AnswerAttentionRequest = serde_json::from_str(
+            r#"{"idempotencyKey": "k1", "decision": "deny", "reason": "export TOKEN=s3cret"}"#,
+        )
+        .unwrap();
+        hides_the_secret(&value, &["reason: Some(19)", "decision", "idempotency_key"]);
     }
 
     #[test]

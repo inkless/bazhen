@@ -15,11 +15,18 @@
       "pattern": "^(?!layer:)",
       "type": "string",
       "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
+    },
+    "reason": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string",
+      "x-bazhen-check": "denialReason"
     }
   },
   "required": [
     "idempotencyKey",
     "decision"
   ],
-  "type": "object"
+  "type": "object",
+  "x-bazhen-check": "reasonOnDenial"
 }

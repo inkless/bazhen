@@ -424,6 +424,15 @@ fn check_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> {
             ("tag", r#""a\udb40\udc41b""#, false),
             ("loneSurrogate", r#""a\ud800b""#, false),
         ]),
+        "denialReason" => text(&[
+            ("plain", r#""line\nnext\ttab""#, true),
+            ("blank", r#"" \n\t""#, false),
+            ("control", r#""a\u0007b""#, false),
+            ("return", r#""a\rb""#, false),
+            ("bidi", r#""a\u202eb""#, false),
+            ("zeroWidth", r#""a\u200bb""#, false),
+            ("loneSurrogate", r#""a\ud800b""#, false),
+        ]),
         "wellFormed" => text(&[
             ("plain", r#""row""#, true),
             ("pair", r#""a\ud83d\ude00b""#, true),
@@ -505,6 +514,23 @@ fn command_line_cases(check: &str) -> Option<Vec<(&'static str, String, bool)>> 
     })
 }
 
+/// An answer's decision and its reason, each there or left out.
+fn reason_on_denial() -> Vec<ObjectCase> {
+    let case = |name, decision: Option<&str>, reason: Option<&str>, taken| {
+        let fields = vec![
+            ("decision", decision.map(|decision| json!(decision))),
+            ("reason", reason.map(|reason| json!(reason))),
+        ];
+        (name, fields, taken)
+    };
+    vec![
+        case("allowed", Some("allow"), Some("Go on."), false),
+        case("noReason", Some("allow"), None, true),
+        case("reasonOnly", None, Some("Not on main."), false),
+        case("neither", None, None, false),
+    ]
+}
+
 /// Each object-level check, with the cases it is broken by.
 fn object_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
     const AGENT: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
@@ -530,6 +556,7 @@ fn object_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
                 ("neither", vec![("agentId", None), ("launch", None)], false),
             ]
         }),
+        ("reasonOnDenial", reason_on_denial()),
         (
             "permissionModeFitsHarness",
             vec![
@@ -667,6 +694,10 @@ fn tie_takes(check: &str, object: &Map<String, Value>) -> Option<bool> {
                 _ => true,
             })
         }
+        "reasonOnDenial" => {
+            let denied = object.get("decision").and_then(Value::as_str) == Some("deny");
+            Some(denied || !object.contains_key("reason"))
+        }
         "viewBodyRows" => Some(object.get("lists").and_then(Value::as_object).is_none_or(
             |lists| {
                 lists.values().filter_map(Value::as_array).all(|rows| {
@@ -699,6 +730,7 @@ const ASTRAL_SAFE_CHECKS: &[&str] = &[
     "noControl",
     "messageText",
     "briefText",
+    "denialReason",
 ];
 
 /// Where the schemas of a field are, on each side.

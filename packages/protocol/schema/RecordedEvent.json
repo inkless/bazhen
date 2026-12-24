@@ -1977,6 +1977,9 @@
                 "deny"
               ],
               "type": "string"
+            },
+            "reasonGiven": {
+              "type": "boolean"
             }
           },
           "required": [

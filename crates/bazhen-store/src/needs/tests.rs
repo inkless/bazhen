@@ -142,7 +142,7 @@ fn refuses_to_open_again_an_item_open_or_closed_any_way_but_dismissed() {
     let open_now = open(&mut store, AttentionKind::Escalation);
     let answered = open(&mut store, AttentionKind::Approval);
     store
-        .write(|w| w.answer_attention(&answered, ApprovalDecision::Allow, "user"))
+        .write(|w| w.answer_attention(&answered, ApprovalDecision::Allow, None, "user"))
         .unwrap();
     let mut items = vec![open_now, answered];
     for reason in [
@@ -330,7 +330,7 @@ fn its_projections_refuse_an_item_answered_and_a_notice_open_or_revoked_appended
     let mut store = store(&dir);
     let answered = open(&mut store, AttentionKind::Approval);
     store
-        .write(|w| w.answer_attention(&answered, ApprovalDecision::Allow, "user"))
+        .write(|w| w.answer_attention(&answered, ApprovalDecision::Allow, None, "user"))
         .unwrap();
     let (device, revoked) = paired(&mut store);
     store.revoke_device(device.as_str()).unwrap();

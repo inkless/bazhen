@@ -9,6 +9,9 @@
         "type": "integer"
       },
       "type": "array"
+    },
+    "reasonGiven": {
+      "type": "boolean"
     }
   },
   "required": [

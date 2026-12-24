@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { Id, IdempotencyKey } from "./ids.ts";
-import { MESSAGE_TEXT_RULE, noteSafe } from "./text.ts";
+import {
+  DENIAL_REASON_RULE,
+  MESSAGE_TEXT_RULE,
+  REASON_ON_DENIAL_RULE,
+  noteSafe,
+  saysWhy,
+  whyOnlyWithDenial,
+} from "./text.ts";
 import { ProtocolVersion } from "./version.ts";
 
 /** foundation-design §4.7. */
@@ -166,14 +173,20 @@ export type WaitMessagesRequest = z.infer<typeof WaitMessagesRequest>;
 export const WaitMessagesResponse = z.object({ messages: z.array(Message) });
 export type WaitMessagesResponse = z.infer<typeof WaitMessagesResponse>;
 
-export const AnswerAttentionRequest = z.object({
-  idempotencyKey: IdempotencyKey,
-  decision: ApprovalDecision,
-});
+export const AnswerAttentionRequest = z
+  .object({
+    idempotencyKey: IdempotencyKey,
+    decision: ApprovalDecision,
+    /** Why the human said no, in words for the agent. Only a denial takes one. */
+    reason: z.string().min(1).max(2_000).refine(saysWhy, DENIAL_REASON_RULE).optional(),
+  })
+  .refine(whyOnlyWithDenial, REASON_ON_DENIAL_RULE);
 export type AnswerAttentionRequest = z.infer<typeof AnswerAttentionRequest>;
 
 export const AnswerAttentionResponse = z.object({
   eventIds: z.array(z.number().int().positive()),
+  /** Whether the agent was given the denial's reason; absent when the answer had none. */
+  reasonGiven: z.boolean().optional(),
 });
 export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 
@@ -194,7 +207,7 @@ export type ReplyAttentionResponse = z.infer<typeof ReplyAttentionResponse>;
 export const DismissAttentionRequest = z.object({ idempotencyKey: IdempotencyKey });
 export type DismissAttentionRequest = z.infer<typeof DismissAttentionRequest>;
 
-export const DismissAttentionResponse = AnswerAttentionResponse;
+export const DismissAttentionResponse = AnswerAttentionResponse.pick({ eventIds: true });
 export type DismissAttentionResponse = z.infer<typeof DismissAttentionResponse>;
 
 /**

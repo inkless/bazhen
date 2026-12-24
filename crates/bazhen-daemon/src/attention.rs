@@ -211,6 +211,7 @@ async fn answered(
         &serde_json::to_value(req.decision).unwrap_or_default(),
     );
     let decision = req.decision;
+    let reason_given = req.reason.as_ref().map(|_| false);
     shared
         .store
         .run(move |store| {
@@ -226,10 +227,11 @@ async fn answered(
                 let event = match &entry.responder {
                     // Only a hook whose reply was built before the claim is answered.
                     Some(Responder::Hook(_)) if reply.is_some() => {
-                        w.answer_attention(&attention, decision, actor)?
+                        w.answer_attention(&attention, decision, reason_given, actor)?
                     }
                     Some(Responder::Server(hold)) if hold.on.open() => {
-                        let event = w.answer_attention(&attention, decision, actor)?;
+                        let event =
+                            w.answer_attention(&attention, decision, reason_given, actor)?;
                         // Last, as the harness forgets the request once it answers it.
                         let with = Resolution::Decision(decision);
                         let answered = server_result(&agents, entry, hold, with);
@@ -240,6 +242,7 @@ async fn answered(
                 };
                 Ok::<_, Refusal>(AnswerAttentionResponse {
                     event_ids: vec![event],
+                    reason_given,
                 })
             });
             match (claimed, &outcome) {

@@ -331,6 +331,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/DelegateTaskRequest.json"),
     ),
     (
+        "DenialReason.json",
+        include_str!("../../../../packages/protocol/schema/DenialReason.json"),
+    ),
+    (
         "Device.json",
         include_str!("../../../../packages/protocol/schema/Device.json"),
     ),
