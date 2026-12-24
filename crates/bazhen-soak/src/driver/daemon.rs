@@ -64,6 +64,9 @@ fn claude_home(dir: &Path, trusted: &str, model: &str) -> Result<Vec<(String, St
         ("ANTHROPIC_API_KEY", DUMMY_KEY.to_owned()),
         ("ANTHROPIC_BASE_URL", model.to_owned()),
         ("DISABLE_AUTOUPDATER", "1".to_owned()),
+        // Without this, Claude Code fetches feature flags where it has a network, and what it does
+        // can change from one day to the next at the same version.
+        ("DISABLE_GROWTHBOOK", "1".to_owned()),
         // Without it, a fresh config makes Claude Code fetch the official plugin marketplace in a
         // `git` child that can outlive the agent.
         (
