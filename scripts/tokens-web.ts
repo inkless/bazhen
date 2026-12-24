@@ -105,9 +105,14 @@ const families = (names: readonly string[]) =>
 
 const rem = (px: number) => `${num(px / 16)}rem`;
 
+// A length, not the source's ratio: Lightning CSS keeps five decimals of a number, and 14 px by
+// 1.42857 is short of a 20 px line. Rounded, as size by ratio need not come out whole in floats.
+const lineHeight = (t: Typography) =>
+  rem(Math.round(t.fontSize.value * t.lineHeight * 1000) / 1000);
+
 /** A typography as the `font` shorthand, which has no place for its letter spacing. */
 const font = (t: Typography) =>
-  `${num(t.fontWeight)} ${rem(t.fontSize.value)}/${num(t.lineHeight)} ${families(t.fontFamily)}`;
+  `${num(t.fontWeight)} ${rem(t.fontSize.value)}/${lineHeight(t)} ${families(t.fontFamily)}`;
 
 /** One resolved value as CSS; a typography's letter spacing is left to `cssProperties`. */
 export function cssValue(path: string, v: Value): string {

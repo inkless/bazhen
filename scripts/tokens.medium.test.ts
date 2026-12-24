@@ -7,6 +7,7 @@ import { covers, load } from "./token-source.ts";
 import { RUST_OUT } from "./tokens-rust.ts";
 import { WEB_PUBLIC } from "./web-public.ts";
 import {
+  CSS_OUT,
   fontFolders,
   type FontFolder,
   hexFills,
@@ -30,6 +31,20 @@ describe("the committed token source", () => {
   it("makes exactly the committed outputs", () => {
     for (const [path, text] of Object.entries(outputs(sourceOf(read, list), fontFolders(root)))) {
       expect({ path, text }).toEqual({ path, text: read(path) });
+    }
+  });
+
+  it("gives every type role a line of whole pixels, as a length no minifier can round", () => {
+    const declared = /--typography-(?![a-z-]*letter-spacing)[a-z-]+: .*/g;
+    const roles = [...read(CSS_OUT).matchAll(declared)].map(([role]) => role);
+    expect(roles.length).toBeGreaterThan(0);
+    for (const role of roles) {
+      expect(role).toMatch(/rem\/[\d.]+rem /);
+      const [, afterSize] = role.split("/");
+      expect({ role, part: (Number.parseFloat(String(afterSize)) * 16) % 1 }).toEqual({
+        role,
+        part: 0,
+      });
     }
   });
 

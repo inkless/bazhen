@@ -72,7 +72,9 @@ A height query has no class.
   (`typography.tag`, `kbd`, `caption`, `caption-bold`, `label-sm`, `label`, `body-sm`, `code`,
   `code-block`, `body`, `body-prose`, `body-strong`, `body-bold`, `field`, `title`, `heading`,
   `display`, `display-compact`) is a DTCG `typography` that aliases a family, a size and a weight, so a
-  family changes in one place. Its line height is a whole number of px, held as the exact ratio to its size. On the web it is two
+  family changes in one place. Its line height is a whole number of px, held as the exact ratio to its size; the web's stylesheet
+  writes it as a length, as Lightning CSS keeps too few decimals of the ratio, so a component that
+  changes a role's size sets its line height too. On the web it is two
   properties, because the `font` shorthand has no letter spacing: set both,
   `font: var(--typography-label)` and `letter-spacing: var(--typography-label-letter-spacing)`. A
   role's letter spacing is px, the mockup's em times the role's size, and its `$description` names

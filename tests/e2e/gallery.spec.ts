@@ -252,6 +252,15 @@ test(
 test("the gallery lists exactly the stories the story files export", async ({ page }) => {
   expect(STORIES).not.toEqual([]);
   expect((await storyIds(page)).toSorted()).toEqual(STORIES);
+  // The page has gathered every story file by now, so what one of them loads for the whole page shows.
+  const body = await page.evaluate<unknown>(`(() => {
+    const { body } = document;
+    return { overflow: getComputedStyle(body).overflow, height: String(body.computedStyleMap().get("height")) };
+  })()`);
+  expect(body, "a story brought in a page-wide stylesheet, which clips every story").toEqual({
+    overflow: "visible",
+    height: "auto",
+  });
 });
 
 test("a screenshot test refuses to run where the renderer's marker is missing", () => {

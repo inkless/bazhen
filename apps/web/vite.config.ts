@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => ({
     protocolIdentity(),
     ...(mode === "gallery" ? [galleryHome()] : []),
   ],
+  // The dev server lowers styles as the build does. Left to the browser, a colour with a value per
+  // theme takes the theme where it is used, not where it is declared, so tests would see colours the
+  // app never shows.
+  css: { transformer: "lightningcss" },
   server: {
     host: "127.0.0.1",
     port,
