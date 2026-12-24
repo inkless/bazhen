@@ -226,6 +226,13 @@
   min-inline-size: 0;
 }
 
+/* What a role does takes two lines here. */
+@media (width < 600px) {
+  .start-agent > .start-agent-roles {
+    min-block-size: 11.375rem;
+  }
+}
+
 .start-agent-roles > legend {
   padding: 0 0 var(--space-8);
 }
