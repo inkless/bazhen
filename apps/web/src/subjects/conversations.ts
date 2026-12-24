@@ -42,7 +42,7 @@ export function useLastConversation(
       if (!signal.aborted) setAnswer({ asked, found });
     };
     const timer = setTimeout(() => {
-      client.get(asked, PastSessionsResponse, signal).then(
+      client.get(asked, PastSessionsResponse, { signal }).then(
         // The daemon gives the newest first.
         ({ sessions }) =>
           land({

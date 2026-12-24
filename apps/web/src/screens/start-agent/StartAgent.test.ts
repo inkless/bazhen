@@ -208,8 +208,10 @@ function codexStarts(
 const never = () => new Promise(() => undefined);
 
 /** The paths of the reads it has stopped. */
-const stopped = ({ sent, signals }: ReturnType<typeof open>["fake"]) =>
-  sent.flatMap((s) => (s.type === "get" ? [s.path] : [])).filter((_, i) => signals[i]?.aborted);
+const stopped = ({ sent, reads }: ReturnType<typeof open>["fake"]) =>
+  sent
+    .flatMap((s) => (s.type === "get" ? [s.path] : []))
+    .filter((_, i) => reads[i]?.signal?.aborted);
 
 const cardPath = (n: number) => `/v1/views/agent?id=${encodeURIComponent(wireId("agent", n))}`;
 
@@ -1100,16 +1102,21 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("stops reading the roles as it closes, and an agent's project as another is chosen", async () => {
+  it("stops each read as it closes, and an agent's project as another is chosen", async () => {
     const { fake } = open(() => STARTED, never, never);
+    await press("More");
     fleet(fake, [
       ["lark", [1]],
       ["wren", [2]],
     ]);
     await choose("lark");
     await choose("wren");
+    const before = stopped(fake);
     await press("Cancel");
-    expect(stopped(fake)).toEqual(["/v1/roles", cardPath(1)]);
+    expect([before, stopped(fake)]).toEqual([
+      [cardPath(1)],
+      ["/v1/roles", "/v1/harnesses/claude-code/models", cardPath(1), cardPath(2)],
+    ]);
   });
 
   it("keeps the role picked while the roles were being read, once they are", async () => {

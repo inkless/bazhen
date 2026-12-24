@@ -66,7 +66,7 @@ export interface LaunchActions {
   newKey(): string;
   /** Starts an agent, and gives its id. */
   launch(asked: AgentLaunch, key: string): Promise<string>;
-  /** The name of the agent of `id`, as the daemon has it. */
+  /** The name of the agent of `id`, as the daemon has it, asked for once: a toast waits on it. */
   nameOf(id: string): Promise<string>;
   /**
    * What the live agents of `ids`, all of one project, tell of it. It rejects when none can be
@@ -78,8 +78,8 @@ export interface LaunchActions {
 export function useLaunchActions(): LaunchActions {
   const { client, startTheme } = useStores();
   return useMemo(() => {
-    const card = (id: string, signal?: AbortSignal) =>
-      client.get(`/v1/views/agent?id=${encodeURIComponent(id)}`, cardRead, signal);
+    const card = (id: string, options: { signal?: AbortSignal | undefined; once?: boolean }) =>
+      client.get(`/v1/views/agent?id=${encodeURIComponent(id)}`, cardRead, options);
     return {
       newKey: () => client.newKey(),
       launch: async ({ role, ...asked }, key) => {
@@ -92,11 +92,11 @@ export function useLaunchActions(): LaunchActions {
         );
         return done.agentId;
       },
-      nameOf: async (id) => (await card(id)).name,
+      nameOf: async (id) => (await card(id, { once: true })).name,
       projectOf: async (ids, signal) => {
         // An id begins with when its agent was made, so these are the newest.
         const newest = ids.toSorted((a, b) => b.localeCompare(a)).slice(0, MOST_READ);
-        const reads = await Promise.allSettled(newest.map((id) => card(id, signal)));
+        const reads = await Promise.allSettled(newest.map((id) => card(id, { signal })));
         signal?.throwIfAborted();
         const cards = reads.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
         const [first] = cards;
@@ -149,7 +149,7 @@ export function useRoles(isWanted: boolean): { read: Roles; readAgain: () => voi
     const land = (found: Roles) => {
       if (!asking.signal.aborted) setRead(found);
     };
-    client.get("/v1/roles", RolesResponse, asking.signal).then(
+    client.get("/v1/roles", RolesResponse, { signal: asking.signal }).then(
       ({ roles }) => land({ status: "ready", roles }),
       (error: unknown) => land({ status: "failed", error }),
     );

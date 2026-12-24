@@ -397,7 +397,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
-  const models = useModelLists();
+  const models = useModelLists(isOpen);
   const [pickedModel, setPickedModel] = useState<PickedModel | null>(null);
   /** Each harness has models of its own, so one picked holds for its own alone. */
   const model = pickedModel?.of === harness ? pickedModel.model : null;
@@ -427,7 +427,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const savedProjects = (saved.status === "loading" ? undefined : saved.data) ?? [];
   const choices = choicesOf(projects, savedProjects);
   const [first] = useState(() => choiceOf(choices, startsIn));
-  const project = useProjectChoice(first);
+  const project = useProjectChoice(first, isOpen);
   const [newName, setNewName] = useState("");
   const [newNameProblem, setNewNameProblem] = useState<string | null>(null);
   const standOn = (one: SavedProject) =>

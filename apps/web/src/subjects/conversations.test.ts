@@ -74,7 +74,7 @@ describe("useLastConversation", () => {
     const { draw, fake } = mount(() => new Promise(() => undefined));
     await draw("~/lark");
     await draw("~/wren");
-    expect(fake.signals.map((signal) => signal?.aborted)).toEqual([true, false]);
+    expect(fake.reads.map((read) => read?.signal?.aborted)).toEqual([true, false]);
   });
 
   it("asks for the folder typed last alone, once it has stood", async () => {

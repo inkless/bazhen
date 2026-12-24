@@ -51,8 +51,8 @@ const inTurn = (answers: (Response | Promise<Response>)[]) => async () => {
 /** Moves `fake`'s clock on by `ms`, letting what each timer asks be answered before the next. */
 async function pass(fake: ReturnType<typeof fakePage>, ms: number) {
   await settle();
-  for (let passed = 0; passed < ms; passed += 500) {
-    fake.advance(500);
+  for (let passed = 0; passed < ms; passed += 250) {
+    fake.advance(250);
     await settle();
   }
 }
@@ -71,12 +71,30 @@ function reader(...answers: ((fake: ReturnType<typeof fakePage>) => Response)[])
   return { fake, client: createClient(fake.env), askedAt };
 }
 
-describe("a read the daemon says to try again", () => {
-  it("is tried again after a growing pause, and gives the answer it then gets", async () => {
+/** What a read rejects with while nothing answers, and when each try started, with `random` as the chance. */
+const triedAt = async (random: number) => {
+  const fake = fakePage();
+  fake.page.random = random;
+  const start = fake.env.now();
+  const tried: number[] = [];
+  const client = createClient({
+    ...fake.env,
+    fetch: () => {
+      tried.push(fake.env.now() - start);
+      return Promise.reject(new TypeError("fetch failed"));
+    },
+  });
+  const problem = problemOf(client.get("/v1/a", HealthStatus));
+  await pass(fake, 10_000);
+  return [await problem, tried];
+};
+
+describe("a read", () => {
+  it("is tried again no sooner than it says, and gives the answer it then gets", async () => {
     const { fake, client, askedAt } = reader(tooLate, tooLate, () => Response.json("ok"));
     const read = client.get("/v1/a", HealthStatus);
     await pass(fake, 10_000);
-    expect([await read, askedAt]).toEqual(["ok", [0, 500, 1500]]);
+    expect([await read, askedAt]).toEqual(["ok", [0, 1_000, 2_000]]);
   });
 
   it("fails in words for a person once its last try is refused too", async () => {
@@ -85,7 +103,7 @@ describe("a read the daemon says to try again", () => {
     await pass(fake, 30_000);
     expect([await problem, askedAt]).toEqual([
       { code: "unavailable", message: TOO_BUSY, retryable: true },
-      [0, 500, 1500, 3500, 7500],
+      [0, 1_000, 2_000, 4_000, 8_000],
     ]);
   });
 
@@ -98,7 +116,33 @@ describe("a read the daemon says to try again", () => {
     await pass(fake, 30_000);
     expect([await problem, askedAt]).toEqual([
       expect.objectContaining({ message: TOO_BUSY }),
-      [0, 2_500, 5_500],
+      [0, 3_000, 6_000],
+    ]);
+  });
+
+  it("is asked once of a daemon that doesn't say to try later, and keeps its words", async () => {
+    const { fake, client, askedAt } = reader(() =>
+      Response.json({ error: "unavailable", message: "it exited with 1" }, { status: 503 }),
+    );
+    const problem = problemOf(client.get("/v1/a", HealthStatus));
+    await pass(fake, 10_000);
+    expect([await problem, askedAt]).toEqual([
+      expect.objectContaining({ message: "it exited with 1" }),
+      [0],
+    ]);
+  });
+
+  it("is asked once if it is asked to be, though told to try again", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    const problem = problemOf(client.get("/v1/a", HealthStatus, { once: true }));
+    await pass(fake, 10_000);
+    expect([await problem, askedAt]).toEqual([expect.objectContaining({ message: TOO_BUSY }), [0]]);
+  });
+
+  it("is tried again after growing pauses, each longer by chance, while nothing answers", async () => {
+    expect([await triedAt(0), await triedAt(1)]).toEqual([
+      [UNREACHABLE, [0, 500, 1_500, 3_500, 7_500]],
+      [UNREACHABLE, [0, 750, 2_000, 4_250]],
     ]);
   });
 
@@ -114,7 +158,7 @@ describe("a read the daemon says to try again", () => {
   it("is asked no more once its signal aborts between tries, and rejects with its reason", async () => {
     const { fake, client, askedAt } = reader(tooLate);
     const leaving = new AbortController();
-    const problem = problemOf(client.get("/v1/a", HealthStatus, leaving.signal));
+    const problem = problemOf(client.get("/v1/a", HealthStatus, { signal: leaving.signal }));
     await settle();
     const waiting = fake.timers();
     leaving.abort("left");
@@ -141,7 +185,7 @@ describe("a read the daemon says to try again", () => {
         ...fake.env,
         fetch: inTurn(answers),
       });
-      const problem = problemOf(client.get("/v1/a", HealthStatus, leaving.signal));
+      const problem = problemOf(client.get("/v1/a", HealthStatus, { signal: leaving.signal }));
       await pass(fake, 8_000);
       const left = answers.length;
       leaving.abort("left");

@@ -98,13 +98,13 @@ export const choiceOf = (choices: readonly ProjectChoice[], project: Project | u
       (one.project?.id ?? one.saved?.groupId) === project.id,
   ) ?? SOLO;
 
-/** The project chosen, `first` until the person chooses. */
-export function useProjectChoice(first: ProjectChoice) {
+/** The project chosen, `first` until the person chooses, read only while `isWanted`. */
+export function useProjectChoice(first: ProjectChoice, isWanted: boolean) {
   const actions = useLaunchActions();
   const [chosen, setChosen] = useState(() => chosenAs(first));
   const agents = chosen.status === "reading" ? chosen.choice.project?.agents : undefined;
   useEffect(() => {
-    if (agents === undefined) return undefined;
+    if (agents === undefined || !isWanted) return undefined;
     const reading = new AbortController();
     const { signal } = reading;
     /** Settles this choice's read, unless another choice has been made since. */
@@ -127,7 +127,7 @@ export function useProjectChoice(first: ProjectChoice) {
           land({ status: "failed", why: `Couldn't read its name: ${failureOf(error)}` }),
       );
     return () => reading.abort();
-  }, [actions, agents]);
+  }, [actions, agents, isWanted]);
   /** Lets the person give another folder than the project's. */
   const forgetFolder = () => setChosen((now) => ({ ...now, folder: undefined }));
   return {

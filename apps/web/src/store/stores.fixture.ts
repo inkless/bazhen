@@ -1,5 +1,5 @@
 import { type GoneReason, PairResponse, type ViewBody, type ViewOp } from "@bazhen/protocol/web";
-import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
+import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
@@ -48,8 +48,8 @@ export function fakeStores(
   startsUp = true,
 ) {
   const sent: Sent[] = [];
-  /** The signal each read was given, in order, for a test to see it abort. */
-  const signals: (AbortSignal | undefined)[] = [];
+  /** What each read was asked with, in order, for a test to see it abort. */
+  const reads: (ReadOptions | undefined)[] = [];
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
@@ -58,9 +58,9 @@ export function fakeStores(
   const builds = new Set<(another: boolean) => void>();
   let keys = 0;
   const client: Client = {
-    get: (path, schema, signal) => {
+    get: (path, schema, options) => {
       sent.push({ type: "get", path });
-      signals.push(signal);
+      reads.push(options);
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));
@@ -138,7 +138,7 @@ export function fakeStores(
     client,
     stores,
     sent,
-    signals,
+    reads,
     logged,
     details,
     opened,
