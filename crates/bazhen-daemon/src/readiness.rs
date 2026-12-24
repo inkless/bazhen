@@ -18,7 +18,7 @@ use bazhen_core::cost::Spent;
 use bazhen_harness::SessionRef;
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::ReadySign;
-use bazhen_protocol::agents::{HarnessId, Usage};
+use bazhen_protocol::agents::Usage;
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::{REQUESTS, STARTS, StoredEvent, Waiting};
 use tokio::time::Instant;
@@ -574,16 +574,14 @@ async fn watch_title(shared: &Shared, agent: &AgentId) {
     if !crate::titles::reads_titles(&agents, &binding.harness) {
         return;
     }
-    let (Some(terminal), Some(generation), Some(harness)) = (
-        found.terminal_id,
-        found.generation,
-        HarnessId::parse(&binding.harness),
-    ) else {
+    let (Some(terminal), Some(generation), Some(server)) =
+        (found.terminal_id, found.generation, binding.server())
+    else {
         return;
     };
     let watch = crate::titles::Watch {
         agent: agent.clone(),
-        harness,
+        server,
         generation,
         running: false,
     };

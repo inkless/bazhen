@@ -8,7 +8,7 @@ use axum::extract::State;
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_harness::{
     BoxFuture, Gate, HarnessDeps, Harnesses, Key, Keyed, Observed, SessionKey, Settled, ToolKey,
-    compiled,
+    codex_on, compiled,
 };
 use bazhen_protocol::agent_events::{
     AgentExited, AgentProcessAdopted, AgentRelaunchRejected, AgentRelaunchRequested,
@@ -43,6 +43,7 @@ use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
 mod denials;
+mod servers;
 
 /// Long enough for any step here, which comes at once or never.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -59,11 +60,13 @@ struct Fixture {
     /// The terminals the Codex agents start in.
     fake: Arc<Fake>,
     codex_home: PathBuf,
+    /// The Codex home of the server the agents started through `gateway` are on.
+    gateway_home: PathBuf,
     home: String,
     tracker: TaskTracker,
     stop: CancellationToken,
     dir: TempDir,
-    _codex: TempDir,
+    _codex: [TempDir; 2],
     thread: Option<Thread>,
 }
 
@@ -112,6 +115,33 @@ fn agents_over(
     })
 }
 
+/// What Codex takes of the world on the Codex home `codex_home`.
+fn deps(codex_home: &std::path::Path, home: &std::path::Path) -> HarnessDeps {
+    let codex_text = codex_home.to_string_lossy().into_owned();
+    HarnessDeps {
+        new_session_id: Box::new(|| "session-1".to_owned()),
+        hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
+        daemon_env: Box::new(|_| None),
+        user_env: Box::new(move |name| (name == "CODEX_HOME").then(|| codex_text.clone())),
+        home: home.to_string_lossy().into_owned(),
+        read_file: Box::new(|_| None),
+        scan_transcript: Box::new(|_, _| false),
+        list_dir: Box::new(|_| Vec::new()),
+        now_ms: Box::new(|| 0),
+        daemon_socket: "/run/b.sock".to_owned(),
+        real_path: Arc::new(|path| Some(path.to_owned())),
+        agent_cli: None,
+    }
+}
+
+/// The server of the agents started through the launcher `gateway`.
+fn gateway() -> ServerId {
+    ServerId::of(
+        HarnessId::Codex,
+        bazhen_protocol::names::LauncherName::parse("gateway"),
+    )
+}
+
 fn fixture() -> Fixture {
     fixture_with(Hooks::default())
 }
@@ -127,15 +157,27 @@ fn fixture_launched(
     model: Option<&str>,
     mode: Option<bazhen_protocol::agents::PermissionMode>,
 ) -> Fixture {
+    fixture_serving(hooks, model, mode, false)
+}
+
+/// The same, with a second Codex server for the agents of [`gateway`] when `through_gateway`.
+fn fixture_serving(
+    hooks: Hooks,
+    model: Option<&str>,
+    mode: Option<bazhen_protocol::agents::PermissionMode>,
+    through_gateway: bool,
+) -> Fixture {
     let dir = TempDir::new("channels");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
         crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(home.join("repo")).unwrap();
-    let codex = TempDir::short("cx");
-    let codex_home = codex.path().to_path_buf();
-    std::fs::create_dir_all(codex_home.join("app-server-control")).unwrap();
+    let codex = [TempDir::short("cx"), TempDir::short("gw")];
+    let [codex_home, gateway_home] = codex.each_ref().map(|home| home.path().to_path_buf());
+    for home in [&codex_home, &gateway_home] {
+        std::fs::create_dir_all(home.join("app-server-control")).unwrap();
+    }
     let hooks = Arc::new(hooks);
     // Launched by a harness of the test's under Codex's id, as Codex launches only over its server.
     let launcher = agents_over(
@@ -165,21 +207,12 @@ fn fixture_launched(
         }))
         .unwrap()
         .agent_id;
-    let codex_text = codex_home.to_string_lossy().into_owned();
-    let served = compiled(HarnessDeps {
-        new_session_id: Box::new(|| "session-1".to_owned()),
-        hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
-        daemon_env: Box::new(|_| None),
-        user_env: Box::new(move |name| (name == "CODEX_HOME").then(|| codex_text.clone())),
-        home: home.to_string_lossy().into_owned(),
-        read_file: Box::new(|_| None),
-        scan_transcript: Box::new(|_, _| false),
-        list_dir: Box::new(|_| Vec::new()),
-        now_ms: Box::new(|| 0),
-        daemon_socket: "/run/b.sock".to_owned(),
-        real_path: Arc::new(|path| Some(path.to_owned())),
-        agent_cli: None,
-    });
+    let served = compiled(deps(&codex_home, &home));
+    let served = if through_gateway {
+        served.and(gateway(), codex_on(&deps(&gateway_home, &home)))
+    } else {
+        served
+    };
     let fake = Arc::new(Fake::default());
     let agents = Arc::new(agents_over(&store, &dir, served, &hooks, Arc::clone(&fake)));
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
@@ -190,6 +223,7 @@ fn fixture_launched(
         agent,
         fake,
         codex_home,
+        gateway_home,
         home: home.to_string_lossy().into_owned(),
         tracker: TaskTracker::new(),
         stop: CancellationToken::new(),
@@ -205,7 +239,7 @@ impl Fixture {
     /// Reload clocks for Codex's sessions, on the fixture's tracker until its stop.
     fn clocks(&self) -> Arc<super::Clocks> {
         Arc::new(super::Clocks::new(
-            HarnessId::Codex,
+            ServerId::own(HarnessId::Codex),
             self.tracker.clone(),
             self.stop.clone(),
         ))
@@ -320,11 +354,13 @@ impl Fixture {
         routed: Option<(&SessionKey, Option<&AgentId>)>,
     ) -> Result<(), String> {
         runtime()
-            .block_on(
-                self.shared
-                    .hooks
-                    .channel(&self.shared, HarnessId::Codex, told, routed, None),
-            )
+            .block_on(self.shared.hooks.channel(
+                &self.shared,
+                &ServerId::own(HarnessId::Codex),
+                told,
+                routed,
+                None,
+            ))
             .map(drop)
     }
 
@@ -354,7 +390,11 @@ impl Fixture {
     /// Whether the channel to Codex's server has no connection up.
     fn unconnected(&self) -> bool {
         let agents = self.shared.agents.as_ref().unwrap();
-        !agents.channel(HarnessId::Codex).unwrap().unwrap().up()
+        !agents
+            .channel(&ServerId::own(HarnessId::Codex))
+            .unwrap()
+            .unwrap()
+            .up()
     }
 
     /// `agent`'s process exited, as its terminal and the store show it; its generation.
@@ -508,10 +548,15 @@ impl Fixture {
 
     /// The server's side of the next connection, once its handshake is answered.
     async fn handshaken(&self, listener: &UnixListener) -> Server {
+        self.handshaken_on(listener, &self.codex_home).await
+    }
+
+    /// The same, of the server on the Codex home `codex_home`.
+    async fn handshaken_on(&self, listener: &UnixListener, codex_home: &std::path::Path) -> Server {
         let mut server = accepted(listener).await;
         let init = heard(&mut server).await;
         assert_eq!(init["method"], "initialize", "{init}");
-        let codex_home = self.codex_home.to_string_lossy();
+        let codex_home = codex_home.to_string_lossy();
         let answer = json!({ "codexHome": codex_home, "userAgent": "codex_cli_rs/1.2.3 (Linux)" });
         say(&mut server, json!({ "id": init["id"], "result": answer })).await;
         let initialized = heard(&mut server).await;
@@ -1193,7 +1238,13 @@ fn closes_an_approval_its_server_settled_for_the_reason_it_gives() {
             let told = vec![on_session(asked), on_session(settled)];
             f.shared
                 .hooks
-                .channel(&f.shared, HarnessId::Codex, told, None, None)
+                .channel(
+                    &f.shared,
+                    &ServerId::own(HarnessId::Codex),
+                    told,
+                    None,
+                    None,
+                )
                 .await
                 .unwrap();
         }
@@ -1230,7 +1281,7 @@ async fn actions(f: &Fixture) -> Vec<Value> {
 #[test]
 fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
     let f = fixture();
-    let bound = read_bound(&f.shared.store, HarnessId::Codex).unwrap();
+    let bound = read_bound(&f.shared.store, &ServerId::own(HarnessId::Codex)).unwrap();
     let picked: Vec<_> = bound
         .into_iter()
         .map(|b| (b.agent, b.session.id, b.launch))
@@ -1256,7 +1307,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
         )]
     );
     assert_eq!(
-        read_bound(&f.shared.store, HarnessId::ClaudeCode).unwrap(),
+        read_bound(&f.shared.store, &ServerId::own(HarnessId::ClaudeCode)).unwrap(),
         []
     );
 }
@@ -1266,7 +1317,7 @@ fn picks_up_the_other_served_agents_when_one_has_a_launch_that_cant_be_read() {
     let f = fixture();
     let other = f.launched("k-2", "other");
     f.set_on(&other, "permission_mode = 'plan'");
-    let picked: Vec<_> = read_bound(&f.shared.store, HarnessId::Codex)
+    let picked: Vec<_> = read_bound(&f.shared.store, &ServerId::own(HarnessId::Codex))
         .unwrap()
         .into_iter()
         .map(|b| b.agent)
@@ -1278,7 +1329,7 @@ fn picks_up_the_other_served_agents_when_one_has_a_launch_that_cant_be_read() {
 fn picks_up_an_agent_stored_with_an_empty_name_as_one_with_none() {
     let f = fixture();
     f.set("name = ''");
-    let bound = read_bound(&f.shared.store, HarnessId::Codex).unwrap();
+    let bound = read_bound(&f.shared.store, &ServerId::own(HarnessId::Codex)).unwrap();
     let names: Vec<_> = bound.into_iter().map(|b| b.launch.name).collect();
     assert_eq!(names, [None]);
 }
@@ -1948,7 +1999,7 @@ fn queueing_timed(follows: super::follow::Follows) -> (Fixture, Arc<Queues>) {
 /// Answers the pickup's resume of each agent bound but the one [`Fixture::pickup`] answered, its
 /// thread idle: the pickup resumes every bound thread, one after another.
 async fn rest_picked_up(f: &Fixture, server: &mut Server) {
-    for _ in 1..super::bound(&f.shared.store, HarnessId::Codex).len() {
+    for _ in 1..super::bound(&f.shared.store, &ServerId::own(HarnessId::Codex)).len() {
         let resume = frame(server).await;
         assert_eq!(resume["method"], "thread/resume", "{resume}");
         let thread = json!({ "id": resume["params"]["threadId"], "status": { "type": "idle" } });
@@ -2035,7 +2086,12 @@ async fn up_on_thread_retrying(
 fn titled(f: &Fixture, terminal: &TerminalId, generation: u64, title: &str) {
     f.fake.title_unseen(terminal.as_str(), title);
     let follows = &f.shared.hooks.follows;
-    follows.changed(HarnessId::Codex, &f.agent, terminal.clone(), generation);
+    follows.changed(
+        &ServerId::own(HarnessId::Codex),
+        &f.agent,
+        terminal.clone(),
+        generation,
+    );
 }
 
 /// Answers the next request, which must be `method`, with `result`; its params.
@@ -3048,7 +3104,10 @@ fn applies_what_its_server_says_after_an_announcement_while_the_sessions_lock_is
     let working = runtime().block_on(async {
         let (mut server, _terminal, _generation) = up_on_thread(&f).await;
         let agents = f.shared.agents.as_ref().unwrap();
-        let channel = agents.channel(HarnessId::Codex).unwrap().unwrap();
+        let channel = agents
+            .channel(&ServerId::own(HarnessId::Codex))
+            .unwrap()
+            .unwrap();
         let locked = channel.locked().await;
         let started = json!({ "thread": { "id": OTHER } });
         say(&mut server, notification("thread/started", &started)).await;
@@ -3278,7 +3337,7 @@ fn waits_with_a_move_told_before_the_channels_start_holding_its_mail_and_moves_o
         // start.
         f.tracker.spawn(super::follow::drive(
             f.shared.clone(),
-            HarnessId::Codex,
+            ServerId::own(HarnessId::Codex),
             f.stop.clone(),
         ));
         titled(&f, &terminal, generation, OTHER);

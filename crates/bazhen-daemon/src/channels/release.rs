@@ -6,12 +6,10 @@
 //!
 //! [`Session::release`]: bazhen_harness::Session::release
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{Reloaded, SessionKey};
-use bazhen_protocol::agents::HarnessId;
+use bazhen_harness::{Reloaded, ServerId, SessionKey};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::mail::MailboxState;
 use tokio::sync::Notify;
@@ -39,10 +37,10 @@ struct Left {
     untold: bool,
 }
 
-/// What is asked of a harness's sessions.
+/// What is asked of a server's sessions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
-    /// The session the agent is bound to, of whichever harness, once that is read.
+    /// The session the agent is bound to, on whichever server, once that is read.
     Of { agent: AgentId, untold: bool },
     /// This one.
     Session(Left),
@@ -65,10 +63,10 @@ fn keep(waiting: &mut Vec<Waiting>, new: Waiting) {
     }
 }
 
-/// The sessions agents are off, not yet let go, of each harness whose sessions [`drive`] lets go.
+/// The sessions agents are off, not yet let go, of each server whose sessions [`drive`] lets go.
 #[derive(Debug)]
 pub(crate) struct Releases {
-    asked: StdMutex<HashMap<&'static str, Vec<Asked>>>,
+    asked: StdMutex<Vec<(ServerId, Vec<Asked>)>>,
     due: Notify,
     again: Duration,
 }
@@ -105,24 +103,27 @@ impl Releases {
         }
     }
 
-    fn asked(&self) -> MutexGuard<'_, HashMap<&'static str, Vec<Asked>>> {
+    fn asked(&self) -> MutexGuard<'_, Vec<(ServerId, Vec<Asked>)>> {
         self.asked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Keeps what is asked of `harness` from now on, for its [`drive`]. What is asked of any other
+    /// Keeps what is asked of `server` from now on, for its [`drive`]. What is asked of any other
     /// is dropped: nothing is told of its sessions.
-    pub(super) fn serve(&self, harness: HarnessId) {
-        self.asked().entry(harness.as_str()).or_default();
+    pub(super) fn serve(&self, server: ServerId) {
+        let mut asked = self.asked();
+        if !asked.iter().any(|(served, _)| *served == server) {
+            asked.push((server, Vec::new()));
+        }
     }
 
-    /// `agent`, of `harness`, moved off `session` to another.
-    pub(crate) fn moved(&self, harness: HarnessId, session: String, agent: AgentId) {
-        self.ask(harness, session, Some(agent));
+    /// `agent`, on `server`, moved off `session` to another.
+    pub(crate) fn moved(&self, server: &ServerId, session: String, agent: AgentId) {
+        self.ask(server, session, Some(agent));
     }
 
-    /// An agent of `harness` never came to be on `session`, or is off it for another.
-    pub(crate) fn unused(&self, harness: HarnessId, session: String) {
-        self.ask(harness, session, None);
+    /// An agent on `server` never came to be on `session`, or is off it for another.
+    pub(crate) fn unused(&self, server: &ServerId, session: String) {
+        self.ask(server, session, None);
     }
 
     /// `agent` ended on the session it is bound to.
@@ -136,8 +137,9 @@ impl Releases {
         self.ask_of(agent, true);
     }
 
-    fn ask(&self, harness: HarnessId, session: String, moved: Option<AgentId>) {
-        if let Some(asked) = self.asked().get_mut(harness.as_str()) {
+    fn ask(&self, server: &ServerId, session: String, moved: Option<AgentId>) {
+        let mut asked = self.asked();
+        if let Some((_, asked)) = asked.iter_mut().find(|(served, _)| served == server) {
             asked.push(Asked::Session(Left {
                 session: SessionKey(session),
                 moved,
@@ -148,7 +150,7 @@ impl Releases {
     }
 
     fn ask_of(&self, agent: &AgentId, untold: bool) {
-        for asked in self.asked().values_mut() {
+        for (_, asked) in self.asked().iter_mut() {
             asked.push(Asked::Of {
                 agent: agent.clone(),
                 untold,
@@ -157,13 +159,17 @@ impl Releases {
         self.due.notify_waiters();
     }
 
-    /// What was asked of `harness`, once anything was.
-    async fn next(&self, harness: HarnessId) -> Vec<Asked> {
+    /// What was asked of `server`, once anything was.
+    async fn next(&self, server: &ServerId) -> Vec<Asked> {
         loop {
             // Enabled before the sessions are read, so one asked after the read wakes it.
             let mut notified = std::pin::pin!(self.due.notified());
             notified.as_mut().enable();
-            let left = self.asked().get_mut(harness.as_str()).map(std::mem::take);
+            let left = self
+                .asked()
+                .iter_mut()
+                .find(|(served, _)| served == server)
+                .map(|(_, asked)| std::mem::take(asked));
             if let Some(left) = left.filter(|left| !left.is_empty()) {
                 return left;
             }
@@ -172,7 +178,7 @@ impl Releases {
     }
 }
 
-/// Lets go of each session of the harness of `clocks` its agents are off, one at a time, until
+/// Lets go of each session of the server of `clocks` its agents are off, one at a time, until
 /// `stop`.
 pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: CancellationToken) {
     let releases = Arc::clone(&shared.hooks.releases);
@@ -187,7 +193,7 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
         };
         let due: Vec<(u32, Asked)> = tokio::select! {
             () = stop.cancelled() => return,
-            asked = releases.next(clocks.harness()) => {
+            asked = releases.next(clocks.server()) => {
                 asked.into_iter().map(|asked| (0, asked)).collect()
             }
             () = slept => {
@@ -207,10 +213,10 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
             };
             let (at, failed) = match &later.why {
                 Some(why) => {
-                    let harness = clocks.harness().as_str();
+                    let server = clocks.server();
                     let of = match &asked {
-                        Asked::Of { agent, .. } => format!("agent {agent}'s {harness} session"),
-                        Asked::Session(left) => format!("{harness}'s session {}", left.session.0),
+                        Asked::Of { agent, .. } => format!("agent {agent}'s {server} session"),
+                        Asked::Session(left) => format!("{server}'s session {}", left.session.0),
                     };
                     tracing::warn!("bazhen: whether {of} is let go isn't settled yet: {why}");
                     (
@@ -228,7 +234,7 @@ pub(super) async fn drive(shared: Shared, clocks: Arc<Clocks>, stop: Cancellatio
 /// One try at what is `asked`, which names its session from the first read of it on.
 async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Result<(), Later> {
     if let Asked::Of { agent, untold } = asked {
-        let bound = bound_to(shared, clocks.harness(), agent).await;
+        let bound = bound_to(shared, clocks.server(), agent).await;
         let bound = bound.map_err(|why| Later {
             wait: SOON,
             why: Some(why),
@@ -248,10 +254,10 @@ async fn settle(shared: &Shared, clocks: &Arc<Clocks>, asked: &mut Asked) -> Res
     }
 }
 
-/// The session of `harness` that `agent` is bound to, if it is to one.
+/// The session of `server`'s that `agent` is bound to, if it is to one.
 async fn bound_to(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     agent: &AgentId,
 ) -> Result<Option<SessionKey>, String> {
     let id = agent.as_str().to_owned();
@@ -262,7 +268,7 @@ async fn bound_to(
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
     Ok(binding
-        .filter(|binding| binding.harness == harness.as_str())
+        .filter(|binding| binding.server().as_ref() == Some(server))
         .and_then(|binding| Some(SessionKey(binding.session?.id))))
 }
 
@@ -275,7 +281,7 @@ async fn bound_to(
 /// doesn't wait for the lock: so who is on it is read again after, and one that is has the session
 /// picked up again.
 async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Result<(), Later> {
-    let harness = clocks.harness();
+    let server = clocks.server();
     let again = shared.hooks.releases.again;
     let failed = |wait| {
         move |why: String| Later {
@@ -286,7 +292,7 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     let Some(channel) = shared
         .agents
         .as_ref()
-        .and_then(|agents| agents.channel(harness).ok().flatten())
+        .and_then(|agents| agents.channel(server).ok().flatten())
     else {
         return Ok(());
     };
@@ -298,7 +304,7 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     };
     // Read under the lock, so a move onto it can't come between.
     let wait = if left.untold { SOON } else { again };
-    if let Some(agent) = on_it(shared, harness, &left.session)
+    if let Some(agent) = on_it(shared, server, &left.session)
         .await
         .map_err(failed(wait))?
     {
@@ -322,7 +328,7 @@ async fn let_go(shared: &Shared, clocks: &Arc<Clocks>, left: &mut Left) -> Resul
     left.untold = true;
     let released = session.release(&left.session, &pickup).await;
     pickup.ended(None);
-    match on_it(shared, harness, &left.session)
+    match on_it(shared, server, &left.session)
         .await
         .map_err(failed(SOON))?
     {
@@ -359,20 +365,20 @@ async fn pick_up(
     Ok(())
 }
 
-/// An agent of `harness` starting or running on `session`, the first where several are.
+/// An agent `server` serves, starting or running on `session`, the first where several are.
 async fn on_it(
     shared: &Shared,
-    harness: HarnessId,
+    server: &ServerId,
     session: &SessionKey,
 ) -> Result<Option<AgentId>, String> {
-    let session = session.0.clone();
-    let served = shared
+    let (server, session) = (server.clone(), session.0.clone());
+    let ids = shared
         .store
-        .run(move |store| store.reads().served_by(harness, &session))
+        .run(move |store| store.reads().served_there(&server, &session))
         .await
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
-    Ok(served.iter().find_map(|id| AgentId::parse(id)))
+    Ok(ids.iter().find_map(|id| AgentId::parse(id)))
 }
 
 /// Whether `agent` is up, with mail no turn has taken: some its server holds, or is
@@ -399,21 +405,33 @@ async fn holds_mail(shared: &Shared, agent: &AgentId) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_harness::HarnessId;
+    use bazhen_protocol::names::LauncherName;
+
     use super::*;
 
     #[test]
-    fn keeps_what_is_asked_only_of_a_harness_whose_sessions_are_let_go() {
+    fn keeps_what_is_asked_only_of_a_server_whose_sessions_are_let_go() {
+        let codex = ServerId::own(HarnessId::Codex);
+        let through = |name| ServerId::of(HarnessId::Codex, LauncherName::parse(name));
         let releases = Releases::default();
-        releases.serve(HarnessId::Codex);
-        for harness in [HarnessId::ClaudeCode, HarnessId::Codex] {
-            releases.unused(harness, "s-1".to_owned());
+        releases.serve(codex.clone());
+        releases.serve(through("mine"));
+        for server in [
+            ServerId::own(HarnessId::ClaudeCode),
+            codex.clone(),
+            through("mine"),
+            through("mine"),
+            through("other"),
+        ] {
+            releases.unused(&server, "s-1".to_owned());
         }
         let kept: Vec<_> = releases
             .asked()
             .iter()
-            .map(|(harness, left)| (*harness, left.len()))
+            .map(|(server, left)| (server.clone(), left.len()))
             .collect();
-        assert_eq!(kept, [(HarnessId::Codex.as_str(), 1)]);
+        assert_eq!(kept, [(codex, 1), (through("mine"), 2)]);
     }
 
     fn waiting(at: Instant, session: &str) -> Waiting {

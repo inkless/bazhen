@@ -30,7 +30,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::cost::Spent;
 use bazhen_harness::{
     Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
-    Report, SessionRef, Settled, ToolKey,
+    Report, ServerId, SessionRef, Settled, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
@@ -691,7 +691,7 @@ struct Asking<'a> {
     kind: AttentionKind,
     session: Option<&'a str>,
     /// The server that asks it, none for a hook.
-    served: Option<HarnessId>,
+    served: Option<&'a ServerId>,
     /// What it holds for the human's answer, made as it opens.
     hold: Option<Hold>,
 }
@@ -699,12 +699,12 @@ struct Asking<'a> {
 /// Where a report came from: the hook whose process is `pid`, a `waiter`'s or not, as its
 /// harness reads its reply, or the harness's own server.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Source {
+pub(crate) enum Source<'a> {
     Hook { pid: i64, waiter: bool },
-    Server(HarnessId),
+    Server(&'a ServerId),
 }
 
-impl Source {
+impl<'a> Source<'a> {
     fn hook_pid(self) -> Option<i64> {
         match self {
             Self::Hook { pid, .. } => Some(pid),
@@ -716,10 +716,10 @@ impl Source {
         matches!(self, Self::Hook { waiter: true, .. })
     }
 
-    fn server(self) -> Option<HarnessId> {
+    fn server(self) -> Option<&'a ServerId> {
         match self {
             Self::Hook { .. } => None,
-            Self::Server(harness) => Some(harness),
+            Self::Server(server) => Some(server),
         }
     }
 }
@@ -897,8 +897,7 @@ impl Hooks {
             .as_ref()
             .map(|agents| agents.harnesses())
             .ok_or(NO_AGENTS)?;
-        let harness = HarnessId::parse(&binding.harness)
-            .and_then(|id| harnesses.get(id))
+        let harness = crate::mail::harness_of(harnesses, &binding)
             .ok_or_else(|| format!("its harness {} isn't served", quoted(&binding.harness)))?;
         let session = binding.session.as_ref().map(|session| SessionRef {
             kind: session.kind,
@@ -1027,7 +1026,7 @@ impl Hooks {
         &self,
         shared: &Shared,
         agent: &AgentId,
-        source: Source,
+        source: Source<'_>,
         origin: &Origin,
         (passes, peer): (Passes, Option<&Peer>),
         (observed, held): (&[bazhen_harness::Keyed], &mut Option<Hold>),
@@ -1183,7 +1182,7 @@ impl Hooks {
         &self,
         shared: &Shared,
         agent: &AgentId,
-        (fact, session, served): (&Observed, Option<&str>, Option<HarnessId>),
+        (fact, session, served): (&Observed, Option<&str>, Option<&ServerId>),
         held: &mut Option<Hold>,
     ) -> Result<Option<Option<Holding>>, String> {
         let answered = AttentionClosedReason::AnsweredInTui;
@@ -1293,16 +1292,19 @@ impl Hooks {
             session: asking.session.map(str::to_owned),
             use_id: use_id.clone(),
             responder: None,
-            served: asking.served.map(|harness| approvals::Served {
-                harness,
+            served: asking.served.map(|server| approvals::Served {
+                server: server.clone(),
                 asked_since: true,
             }),
             clock,
         };
         let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
         let detail = asking.detail.cloned();
-        let (approvals, served, mut hold) =
-            (Arc::clone(&self.approvals), asking.served, asking.hold);
+        let (approvals, served, mut hold) = (
+            Arc::clone(&self.approvals),
+            asking.served.cloned(),
+            asking.hold,
+        );
         let main_agent = entry.key.main_agent();
         // In one job on the writer, so that no claim comes between finding an item asked before
         // and marking it, nor between opening one and registering it, and no reader sees an item
@@ -1311,7 +1313,7 @@ impl Hooks {
             .store
             .run(move |store: &mut Store| {
                 if let Some(again) =
-                    served.and_then(|harness| approvals.asked_again(harness, &entry.key, &mut hold))
+                    served.and_then(|server| approvals.asked_again(&server, &entry.key, &mut hold))
                 {
                     return Ok(Some(again));
                 }

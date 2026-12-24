@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{IngestContext, Observed, ReadySource, Report, SessionRef};
+use bazhen_harness::{IngestContext, Observed, ReadySource, Report, ServerId, SessionRef};
 use bazhen_protocol::agent_events::ReadySign;
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::ids::{AgentId, TerminalId};
@@ -34,13 +34,13 @@ const RETRIES: u32 = 3;
 /// The wait before a title is read again, doubled each time after.
 const RETRY_AFTER: Duration = Duration::from_millis(250);
 
-/// The start a watched terminal's title is read for: its agent's process at `generation`, of
-/// `harness`; `running` once the agent is up, when each change is told to its follow clock rather
+/// The start a watched terminal's title is read for: its agent's process at `generation`, on
+/// `server`; `running` once the agent is up, when each change is told to its follow clock rather
 /// than read here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Watch {
     pub(crate) agent: AgentId,
-    pub(crate) harness: HarnessId,
+    pub(crate) server: ServerId,
     pub(crate) generation: u64,
     pub(crate) running: bool,
 }
@@ -176,7 +176,7 @@ pub(crate) async fn follow(shared: Shared, stop: CancellationToken) {
         for (terminal, watch) in due {
             if watch.running {
                 let follows = &shared.hooks.follows;
-                follows.changed(watch.harness, &watch.agent, terminal, watch.generation);
+                follows.changed(&watch.server, &watch.agent, terminal, watch.generation);
                 continue;
             }
             let shared = shared.clone();
@@ -274,7 +274,7 @@ async fn read_one(
         locator,
     };
     let (generation, title) = agents.terminals().title(&recorded).await?;
-    let Some(harness) = crate::mail::harness_of(agents.harnesses(), &binding.harness) else {
+    let Some(harness) = crate::mail::harness_of(agents.harnesses(), &binding) else {
         return Ok(());
     };
     let session = binding.session.map(|s| SessionRef {
@@ -299,7 +299,7 @@ async fn read_one(
             .any(|keyed| matches!(keyed.fact, Observed::TitleNames { .. }));
         if moved && generation == watch.generation {
             let follows = &shared.hooks.follows;
-            follows.changed(watch.harness, &watch.agent, terminal.clone(), generation);
+            follows.changed(&watch.server, &watch.agent, terminal.clone(), generation);
         }
         return Ok(());
     };

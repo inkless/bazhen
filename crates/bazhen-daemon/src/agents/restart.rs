@@ -273,7 +273,7 @@ impl Agents {
         };
         // Known before anything happens, so it is refused with nothing recorded.
         let session = self.resumable(id, &launch, "")?;
-        let channel = self.channel(launch.harness)?;
+        let channel = self.channel(&launch.server())?;
         let shown = req.launcher_digest.as_deref();
         let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
         let (prompt, prompt_file) = self.prompt_for(&agent, &launch).await?;
@@ -356,7 +356,7 @@ impl Agents {
         };
         let fresh = req.fresh == Some(true);
         // Known before anything happens, so it is refused with nothing recorded.
-        let channel = self.channel(launch.harness)?;
+        let channel = self.channel(&launch.server())?;
         let shown = req.launcher_digest.as_deref();
         let (launcher, launcher_digest) = self.launched_through(id, &launch, shown).await?;
         let session = if fresh {
@@ -444,7 +444,7 @@ impl Agents {
     /// started, so the session may have been picked up again for it.
     fn left(&self, launch: &AgentLaunch, fresh: bool) {
         if fresh {
-            self.unused(launch.harness, launch.external_ref.clone());
+            self.unused(&launch.server(), launch.external_ref.clone());
         }
     }
 
@@ -616,14 +616,14 @@ impl Agents {
         again: Again<'_>,
     ) -> Result<Resumed, Failed> {
         self.refuse_unless_gone(agent, lost, &terminal).await?;
-        let harness = again.launch.harness;
+        let server = again.launch.server();
         let (cwd, generation) = (again.launch.cwd.clone(), again.generation);
         let command = self.command_for(agent, again).await?;
         let harness_session = match command.session.as_ref().map(session_tag).transpose() {
             Ok(tag) => tag,
             Err(err) => {
                 command.token.abandoned().await;
-                self.unused(harness, command.session);
+                self.unused(&server, command.session);
                 return Err(Failed::Harness(LaunchError::Unavailable(err.to_string())));
             }
         };
@@ -655,7 +655,7 @@ impl Agents {
                 // A holder that may run started with the token's file, which it may still read.
                 if !matches!(err, TerminalError::Unknown(_)) {
                     command.token.abandoned().await;
-                    self.unused(harness, command.session);
+                    self.unused(&server, command.session);
                 }
                 Err(Failed::Terminal(err))
             }
@@ -704,16 +704,12 @@ impl Agents {
     /// The harness's command to start the agent on its session, or on a fresh one, and the new
     /// token it starts with.
     async fn command_for(&self, agent: &AgentId, again: Again<'_>) -> Result<Command, Failed> {
-        let harness = self
-            .deps
-            .harnesses
-            .get(again.launch.harness)
-            .ok_or_else(|| {
-                Failed::Harness(LaunchError::Unavailable(format!(
-                    "this environment cannot run {}",
-                    again.launch.harness.as_str()
-                )))
-            })?;
+        let server = again.launch.server();
+        let harness = self.deps.harnesses.at(&server).ok_or_else(|| {
+            Failed::Harness(LaunchError::Unavailable(format!(
+                "this environment cannot run {server}"
+            )))
+        })?;
         let instructions_changed =
             again.launch.prompt_hash.as_deref() != Some(again.prompt.hash.as_str());
         let (instructions, instructions_file) = again.prompt.handed(again.prompt_file);
@@ -753,7 +749,7 @@ impl Agents {
         let token = match self.deps.tokens.mint(agent).await {
             Ok(token) => token,
             Err(err) => {
-                self.unused(again.launch.harness, session);
+                self.unused(&again.launch.server(), session);
                 return Err(Failed::Token(err.to_string()));
             }
         };

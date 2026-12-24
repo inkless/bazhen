@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, HashMap};
 
 use bazhen_core::agent::offered_commands;
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{
     Activity, ActivityValue, Agent, AgentState, ExitStatus, ExternalRef, HarnessId, Headline,
     StartDetail, Usage,
 };
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{Attention, AttentionAction, AttentionKind, AttentionState};
-use bazhen_protocol::names::LabelWord;
+use bazhen_protocol::names::{LabelWord, LauncherName};
 use bazhen_protocol::shells::{TerminalState, TuiTheme};
 use serde::de::DeserializeOwned;
 use unicode_segmentation::UnicodeSegmentation as _;
@@ -33,8 +34,8 @@ pub trait AgentView {
     fn themes(&self, harness: HarnessId) -> Vec<TuiTheme>;
     /// Whether mail sent to a running agent reaches it now with nothing else happening.
     fn listening(&self, agent: &Listener<'_>) -> bool;
-    /// What a start on `harness` not yet answered is doing now, if it has anything to say.
-    fn starting(&self, harness: HarnessId) -> Option<StartDetail>;
+    /// What a start on `server` not yet answered is doing now, if it has anything to say.
+    fn starting(&self, server: &ServerId) -> Option<StartDetail>;
 }
 
 /// What the snapshot of the items for the human needs of the daemon: what the human can do about
@@ -246,6 +247,7 @@ fn agent(
 ) -> Result<(Agent, Option<TerminalState>), SnapshotError> {
     let state: AgentState = word(row.state)?;
     let harness: HarnessId = word(row.harness)?;
+    let launcher: Option<LauncherName> = row.launcher.map(word).transpose()?;
     let terminal_state: Option<TerminalState> = row.terminal_state.map(word).transpose()?;
     let generation = row.generation;
     let external_ref: Option<ExternalRef> = json(row.external_ref.as_deref())?;
@@ -322,12 +324,12 @@ fn agent(
         needs_restart: restart,
         model: row.model.map(word).transpose()?,
         permission_mode: row.permission_mode.map(word).transpose()?,
-        launcher: row.launcher.map(word).transpose()?,
+        launcher: launcher.clone(),
         labels,
         // A restart files again the prompt the agent was launched with, so none differs.
         prompt_changed: false,
         starting: start_unsettled(state, terminal_state)
-            .then(|| agents.starting(harness))
+            .then(|| agents.starting(&ServerId::of(harness, launcher)))
             .flatten(),
         start_requested_at,
         last_started_at: row.last_started_at,

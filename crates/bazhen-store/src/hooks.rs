@@ -2,11 +2,12 @@
 //! the session the agent is bound to, which a new one its TUI started moves, and where that
 //! session keeps its conversation.
 
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agent_events::{
     AgentCompacted, AgentExternalRefUpdated, AgentReady, AgentTranscriptRecorded, CompactedHook,
     CompactedSign, ReadySign,
 };
-use bazhen_protocol::agents::{Activity, ExternalRef, ExternalRefKind, Usage};
+use bazhen_protocol::agents::{Activity, ExternalRef, ExternalRefKind, HarnessId, Usage};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
 
 use crate::agent_events::AgentChange;
@@ -25,6 +26,8 @@ pub struct AgentBinding {
     pub state: String,
     /// The harness it runs, by its id.
     pub harness: String,
+    /// The launcher it was started through, by its name; none for the harness's own command.
+    pub launcher: Option<String>,
     pub environment: Option<String>,
     /// The session the agent is bound to, as its stored external ref names it.
     pub session: Option<ExternalRef>,
@@ -33,6 +36,16 @@ pub struct AgentBinding {
     pub terminal_state: Option<String>,
     /// Where the terminal's runtime keeps it, as the JSON text the runtime recorded.
     pub locator: Option<String>,
+}
+
+impl AgentBinding {
+    /// The server the agent is on; none for a harness this build doesn't know, or a launcher no
+    /// config could name.
+    #[must_use]
+    pub fn server(&self) -> Option<ServerId> {
+        let harness = HarnessId::parse(&self.harness)?;
+        ServerId::named(harness, self.launcher.as_deref())
+    }
 }
 
 impl Reads<'_> {
@@ -45,7 +58,8 @@ impl Reads<'_> {
     /// `SQLite`'s.
     pub fn agent_binding(self, agent_id: &str) -> rusqlite::Result<Option<AgentBinding>> {
         let mut rows = self.0.prepare(
-            "SELECT a.state, a.harness, a.environment_id, a.external_ref, a.transcript, t.state, t.locator
+            "SELECT a.state, a.harness, a.environment_id, a.external_ref, a.transcript, t.state, t.locator,
+                    a.launcher
              FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
              WHERE a.id = ?",
         )?;
@@ -57,6 +71,7 @@ impl Reads<'_> {
         Ok(Some(AgentBinding {
             state: row.get(0)?,
             harness: row.get(1)?,
+            launcher: row.get(7)?,
             environment: row.get(2)?,
             session: external_ref.and_then(|text| serde_json::from_str(&text).ok()),
             transcript: row.get(4)?,
@@ -326,11 +341,13 @@ fn system(agent: &AgentId, change: AgentChange) -> NewEvent {
 
 #[cfg(test)]
 mod tests {
+    use bazhen_core::server::ServerId;
     use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
     use bazhen_protocol::agents::{
-        Activity, ActivitySource, ActivityValue, ExternalRef, ExternalRefKind, Usage,
+        Activity, ActivitySource, ActivityValue, ExternalRef, ExternalRefKind, HarnessId, Usage,
     };
     use bazhen_protocol::ids::{AgentId, EnvironmentId};
+    use bazhen_protocol::names::LauncherName;
 
     use super::{AgentBinding, MAX_TRANSCRIPT_PATH};
     use crate::Store;
@@ -410,6 +427,7 @@ mod tests {
                 Some(AgentBinding {
                     state: "running".to_owned(),
                     harness: "claude-code".to_owned(),
+                    launcher: None,
                     environment: Some(ENV.to_owned()),
                     session: Some(session("s-1")),
                     transcript: None,
@@ -419,6 +437,7 @@ mod tests {
                 Some(AgentBinding {
                     state: "running".to_owned(),
                     harness: "claude-code".to_owned(),
+                    launcher: None,
                     environment: Some(ENV.to_owned()),
                     session: None,
                     transcript: None,
@@ -427,6 +446,24 @@ mod tests {
                 }),
                 None,
             ]
+        );
+    }
+
+    #[test]
+    fn reads_the_server_an_agent_is_on_by_its_launcher_and_none_for_one_no_config_could_name() {
+        let dir = TempDir::new("binding-launcher");
+        let store = store(&dir, Some(BOUND));
+        let server = |launcher: Option<&str>| {
+            store
+                .db
+                .execute("UPDATE agent_sessions SET launcher = ?", [launcher])
+                .unwrap();
+            binding(&store).unwrap().server()
+        };
+        let through = |launcher| Some(ServerId::of(HarnessId::ClaudeCode, launcher));
+        assert_eq!(
+            [server(None), server(Some("gateway")), server(Some("-x"))],
+            [through(None), through(LauncherName::parse("gateway")), None]
         );
     }
 

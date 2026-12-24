@@ -18,7 +18,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use bazhen_harness::{Answer, HarnessId, Harnesses, Pending, Resolution, Why};
+use bazhen_harness::{Answer, Harnesses, Pending, Resolution, Why};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
@@ -473,7 +473,7 @@ async fn told(
     };
     let call = agents
         .harnesses()
-        .get(asked.harness)?
+        .at(&asked.server)?
         .tell_reason(&to, why)?;
     match asked
         .on
@@ -519,7 +519,7 @@ fn server_result(
     hold: &ServerHold,
     with: Resolution<'_>,
 ) -> Option<serde_json::Value> {
-    let harness = agents.harnesses().get(entry.served?.harness)?;
+    let harness = agents.harnesses().at(&entry.served.as_ref()?.server)?;
     let to = Pending::ServerRequest {
         method: &hold.method,
         key: &entry.key,
@@ -555,8 +555,8 @@ async fn built(
         .await
         .map_err(|err| Refusal::Internal(err.to_string()))??;
     let harness = binding
-        .and_then(|binding| HarnessId::parse(&binding.harness))
-        .and_then(|harness| agents.harnesses().get(harness));
+        .as_ref()
+        .and_then(|binding| crate::mail::harness_of(agents.harnesses(), binding));
     let Some(harness) = harness else {
         return Ok(None);
     };

@@ -348,7 +348,7 @@ fn records_no_codex_agent_up_on_a_title_another_process_in_its_terminal_set() {
     let agents = Arc::clone(f.shared.agents.as_ref().unwrap());
     let watch = Watch {
         agent: f.agent.clone(),
-        harness: HarnessId::Codex,
+        server: ServerId::own(HarnessId::Codex),
         generation: 0,
         running: false,
     };
@@ -425,7 +425,7 @@ fn watches_no_terminal_of_a_start_once_its_agent_has_exited() {
     let other = TerminalId::parse("term_0190a1b2c3d47abc8def0123456789ff").unwrap();
     let watch = Watch {
         agent: AgentId::parse("agent_0190a1b2c3d47abc8def0123456789ff").unwrap(),
-        harness: HarnessId::Codex,
+        server: ServerId::own(HarnessId::Codex),
         generation: 0,
         running: false,
     };
@@ -510,7 +510,7 @@ fn keeps_the_terminal_of_an_agent_up_watched_for_its_follow_clock() {
     });
     let watch = Watch {
         agent: f.agent.clone(),
-        harness: HarnessId::Codex,
+        server: ServerId::own(HarnessId::Codex),
         generation: 0,
         running: true,
     };
@@ -523,7 +523,7 @@ fn reads_no_title_of_a_running_agents_terminal_and_hands_its_change_to_the_follo
     let titles = Arc::clone(&f.shared.hooks.titles);
     let watch = Watch {
         agent: f.agent.clone(),
-        harness: HarnessId::Codex,
+        server: ServerId::own(HarnessId::Codex),
         generation: 0,
         running: true,
     };
@@ -545,7 +545,7 @@ fn reads_again_once_its_agent_is_rebound_the_title_of_a_start_and_not_of_an_agen
         let titles = Titles::default();
         let watch = Watch {
             agent: f.agent.clone(),
-            harness: HarnessId::Codex,
+            server: ServerId::own(HarnessId::Codex),
             generation: 0,
             running,
         };
@@ -560,7 +560,7 @@ fn reads_again_once_its_agent_is_rebound_the_title_of_a_start_and_not_of_an_agen
     };
     let starting = Watch {
         agent: f.agent.clone(),
-        harness: HarnessId::Codex,
+        server: ServerId::own(HarnessId::Codex),
         generation: 0,
         running: false,
     };

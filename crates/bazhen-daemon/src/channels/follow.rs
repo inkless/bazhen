@@ -17,11 +17,9 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bazhen_harness::{
-    Followed, IngestContext, Observed, Report, SessionKey, SessionRef, UNTRACKED,
+    Followed, IngestContext, Observed, Report, ServerId, SessionKey, SessionRef, UNTRACKED,
 };
-use bazhen_protocol::agents::{
-    Activity, ActivitySource, ActivityValue, AgentState, ExternalRef, HarnessId,
-};
+use bazhen_protocol::agents::{Activity, ActivitySource, ActivityValue, AgentState, ExternalRef};
 use bazhen_protocol::ids::{AgentId, TerminalId};
 use bazhen_protocol::shells::TerminalState;
 use bazhen_store::{AgentTerminal, AppendError};
@@ -53,7 +51,7 @@ pub(crate) const MAIL_HELD: &str = "its title can't be read, so its mail is held
 /// A running agent's terminal, as its follow reads it: its process at `generation`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Watched {
-    harness: HarnessId,
+    server: ServerId,
     terminal: TerminalId,
     generation: u64,
 }
@@ -89,11 +87,11 @@ struct State {
     /// The agents running as the daemon started, whose mail is held until a follow first reads
     /// their title.
     booting: HashSet<AgentId>,
-    /// The sessions each harness's server announced, for its clock to follow waiting moves to.
-    announced: Vec<(HarnessId, SessionKey)>,
+    /// The sessions each server announced, for its clock to follow waiting moves to.
+    announced: Vec<(ServerId, SessionKey)>,
 }
 
-/// What a harness's clock is due: follows, and the sessions its server announced.
+/// What a server's clock is due: follows, and the sessions it announced.
 #[derive(Debug, Default)]
 struct Due {
     agents: Vec<AgentId>,
@@ -152,16 +150,16 @@ impl Follows {
     }
 
     /// The title of `agent`'s terminal, `terminal`, may have changed, its process at `generation`
-    /// and of `harness`: it is followed, once more if a follow runs.
+    /// and on `server`: it is followed, once more if a follow runs.
     pub(crate) fn changed(
         &self,
-        harness: HarnessId,
+        server: &ServerId,
         agent: &AgentId,
         terminal: TerminalId,
         generation: u64,
     ) {
         let watched = Watched {
-            harness,
+            server: server.clone(),
             terminal,
             generation,
         };
@@ -223,10 +221,10 @@ impl Follows {
         self.follow(agent);
     }
 
-    /// `harness`'s server announced `session`: a move waiting, or given up, that may find it there
-    /// is followed again, by the harness's clock.
-    pub(crate) fn announced(&self, harness: HarnessId, session: SessionKey) {
-        self.state().announced.push((harness, session));
+    /// `server` announced `session`: a move waiting, or given up, that may find it there is
+    /// followed again, by the server's clock.
+    pub(crate) fn announced(&self, server: &ServerId, session: SessionKey) {
+        self.state().announced.push((server.clone(), session));
         self.due.notify_waiters();
     }
 
@@ -239,17 +237,17 @@ impl Follows {
             || state.follows.get(agent).is_some_and(|follow| follow.moving)
     }
 
-    /// `harness`'s server is connected again: each follow waiting to try again tries now.
-    pub(crate) fn connected(&self, harness: HarnessId) {
+    /// `server` is connected again: each follow waiting to try again tries now.
+    pub(crate) fn connected(&self, server: &ServerId) {
         for follow in self.state().follows.values() {
-            if follow.running && follow.watched.harness == harness {
+            if follow.running && follow.watched.server == *server {
                 follow.wake.notify_one();
             }
         }
     }
 
-    /// What `harness`'s clock is due, each agent marked as followed, once it is due anything.
-    async fn next(&self, harness: HarnessId) -> Due {
+    /// What `server`'s clock is due, each agent marked as followed, once it is due anything.
+    async fn next(&self, server: &ServerId) -> Due {
         loop {
             // Enabled before the state is read, so a change told after the read wakes it.
             let mut notified = std::pin::pin!(self.due.notified());
@@ -263,7 +261,7 @@ impl Follows {
                         state
                             .follows
                             .get(*agent)
-                            .is_some_and(|follow| follow.watched.harness == harness)
+                            .is_some_and(|follow| follow.watched.server == *server)
                     })
                     .cloned()
                     .collect();
@@ -276,7 +274,7 @@ impl Follows {
                 }
                 let (announced, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.announced)
                     .into_iter()
-                    .partition(|(of, _)| *of == harness);
+                    .partition(|(of, _)| of == server);
                 state.announced = kept;
                 let announced: Vec<SessionKey> = announced.into_iter().map(|(_, s)| s).collect();
                 if !due.is_empty() || !announced.is_empty() {
@@ -349,13 +347,14 @@ impl Follows {
         }
     }
 
-    /// The candidates of `harness`'s moves that wait, or were given up, each with its agent.
-    fn candidates(&self, harness: HarnessId) -> Vec<(AgentId, String)> {
+    /// The candidates of the moves of `server`'s agents that wait, or were given up, each with its
+    /// agent.
+    fn candidates(&self, server: &ServerId) -> Vec<(AgentId, String)> {
         let state = self.state();
         state
             .follows
             .iter()
-            .filter(|(_, follow)| follow.watched.harness == harness)
+            .filter(|(_, follow)| follow.watched.server == *server)
             .filter_map(|(agent, follow)| {
                 let waits = follow.candidate.clone().filter(|_| follow.moving);
                 waits
@@ -434,7 +433,7 @@ pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Re
                     continue;
                 }
                 if let Some(binding) = reads.agent_binding(found.agent_id.as_str())? {
-                    running.push((found, binding.harness));
+                    running.push((found, binding));
                 }
             }
             Ok::<_, rusqlite::Error>(running)
@@ -442,25 +441,22 @@ pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Re
         .await
         .map_err(|err| err.to_string())?
         .map_err(|err| err.to_string())?;
-    for (found, harness) in running {
-        // Only a harness whose server the clock follows its agents on: none would let it go.
-        let followed = HarnessId::parse(&harness)
-            .and_then(|id| agents.harnesses().get(id))
+    for (found, binding) in running {
+        // Only one on a server the clock follows its agents on: none would let it go.
+        let followed = crate::mail::harness_of(agents.harnesses(), &binding)
             .is_some_and(|served| served.session().is_some());
-        if !crate::titles::reads_titles(agents, &harness) || !followed {
+        if !crate::titles::reads_titles(agents, &binding.harness) || !followed {
             continue;
         }
-        let (Some(terminal), Some(generation), Some(harness)) = (
-            found.terminal_id,
-            found.generation,
-            HarnessId::parse(&harness),
-        ) else {
+        let (Some(terminal), Some(generation), Some(server)) =
+            (found.terminal_id, found.generation, binding.server())
+        else {
             continue;
         };
         hooks.follows.boot(&found.agent_id);
         let watch = crate::titles::Watch {
             agent: found.agent_id,
-            harness,
+            server,
             generation,
             running: true,
         };
@@ -469,14 +465,14 @@ pub(crate) async fn booted(store: &Writer, agents: &Agents, hooks: &Hooks) -> Re
     Ok(())
 }
 
-/// Follows each agent of `harness` as its title comes due, until `stop`, each on the agents'
+/// Follows each agent on `server` as its title comes due, until `stop`, each on the agents'
 /// tracker.
-pub(super) async fn drive(shared: Shared, harness: HarnessId, stop: CancellationToken) {
+pub(super) async fn drive(shared: Shared, server: ServerId, stop: CancellationToken) {
     let Some(agents) = shared.agents.clone() else {
         return;
     };
     let follows = Arc::clone(&shared.hooks.follows);
-    while let Some(due) = stop.run_until_cancelled(follows.next(harness)).await {
+    while let Some(due) = stop.run_until_cancelled(follows.next(&server)).await {
         for agent in due.agents {
             let (shared, stop) = (shared.clone(), stop.clone());
             agents.spawn(async move {
@@ -485,27 +481,27 @@ pub(super) async fn drive(shared: Shared, harness: HarnessId, stop: Cancellation
         }
         if !due.announced.is_empty() {
             // Off the clock's own task, which a lock a follow holds would otherwise stall.
-            let shared = shared.clone();
+            let (shared, server) = (shared.clone(), server.clone());
             agents.spawn(async move {
-                announced(&shared, harness, &due.announced).await;
+                announced(&shared, &server, &due.announced).await;
             });
         }
     }
 }
 
-/// `harness`'s server announced `sessions`: each move waiting, or given up, that may find one of
+/// `server` announced `sessions`: each move waiting, or given up, that may find one of
 /// them is followed again. The harness is asked under the channel's lock, on the clock's own task,
 /// so the task telling what the server sends never waits on that lock.
-async fn announced(shared: &Shared, harness: HarnessId, sessions: &[SessionKey]) {
+async fn announced(shared: &Shared, server: &ServerId, sessions: &[SessionKey]) {
     let follows = &shared.hooks.follows;
-    let candidates = follows.candidates(harness);
+    let candidates = follows.candidates(server);
     if candidates.is_empty() {
         return;
     }
     let Some(channel) = shared
         .agents
         .as_ref()
-        .and_then(|agents| agents.channel(harness).ok().flatten())
+        .and_then(|agents| agents.channel(server).ok().flatten())
     else {
         return;
     };
@@ -800,7 +796,7 @@ async fn tried(shared: &Shared, agent: &AgentId, watched: &Watched) -> Result<Tr
             return Ok(Tried::Unread);
         }
     };
-    let Some(harness) = agents.harnesses().get(watched.harness) else {
+    let Some(harness) = agents.harnesses().at(&watched.server) else {
         return Ok(Tried::Settled(None));
     };
     let session = binding.session.as_ref().map(|s| SessionRef {
@@ -851,7 +847,7 @@ async fn moved(
     let channel = match shared
         .agents
         .as_ref()
-        .map(|agents| agents.channel(watched.harness))
+        .map(|agents| agents.channel(&watched.server))
     {
         Some(Ok(Some(channel))) => channel,
         // Not started yet, as a follow due at the daemon's start can run before it is.
@@ -888,10 +884,10 @@ async fn moved(
                     drop(locked);
                     // Before its held mail goes, whose turn would run without them.
                     if let Some(on) = on.filter(|_| !instructed) {
-                        super::instruct::give(shared, watched.harness, agent, &to.id, &on).await;
+                        super::instruct::give(shared, &watched.server, agent, &to.id, &on).await;
                     }
                     let releases = &shared.hooks.releases;
-                    releases.moved(watched.harness, from.id, agent.clone());
+                    releases.moved(&watched.server, from.id, agent.clone());
                     return Ok(Tried::Settled(None));
                 }
                 Rebound::Refused => {
@@ -907,7 +903,7 @@ async fn moved(
             pickup.ended(None);
             session.settled(agent);
             // Picked up for a move that isn't made.
-            shared.hooks.releases.unused(watched.harness, to.id);
+            shared.hooks.releases.unused(&watched.server, to.id);
             Ok(Tried::Settled(Some(refused)))
         }
         Followed::Pending => Ok(Tried::Pending(Waits::Session)),
@@ -998,7 +994,7 @@ async fn forget(shared: &Shared, agent: &AgentId, watched: &Watched) {
     let channel = shared
         .agents
         .as_ref()
-        .and_then(|agents| agents.channel(watched.harness).ok().flatten());
+        .and_then(|agents| agents.channel(&watched.server).ok().flatten());
     if let Some(channel) = channel {
         let mut locked = channel.locked().await;
         locked.parts().0.settled(agent);

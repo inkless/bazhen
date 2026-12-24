@@ -19,7 +19,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bazhen_harness::{HarnessId, ToolKey};
+use bazhen_harness::{ServerId, ToolKey};
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::HookReply;
 use bazhen_protocol::mail_events::AttentionClosedReason;
@@ -78,7 +78,7 @@ pub(crate) struct ServerHold {
 /// What an open item's server asked, for what is said to it before the item is claimed.
 #[derive(Debug)]
 pub(crate) struct Asked {
-    pub(crate) harness: HarnessId,
+    pub(crate) server: ServerId,
     pub(crate) key: ToolKey,
     pub(crate) method: String,
     pub(crate) on: Rpc,
@@ -110,9 +110,9 @@ impl Drop for Answering {
 }
 
 /// What an item a harness's server asked keeps of that.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Served {
-    pub(crate) harness: HarnessId,
+    pub(crate) server: ServerId,
     /// Asked since the server's last connection ended, so held by the one it's on now.
     pub(crate) asked_since: bool,
 }
@@ -294,19 +294,19 @@ impl Approvals {
             return None;
         };
         Some(Asked {
-            harness: entry.served?.harness,
+            server: entry.served.as_ref()?.server.clone(),
             key: entry.key.clone(),
             method: hold.method.clone(),
             on: hold.on.clone(),
         })
     }
 
-    /// The open item `harness`'s server asked under `key`, marked asked again and holding what
+    /// The open item `server` asked under `key`, marked asked again and holding what
     /// `hold`, taken, makes, in place of what it held, which the server may no longer wait on; and
     /// the hook's holding where `hold` is one. None when there is none, and the request is new.
     pub(crate) fn asked_again(
         self: &Arc<Self>,
-        harness: HarnessId,
+        server: &ServerId,
         key: &ToolKey,
         hold: &mut Option<Hold>,
     ) -> Option<(AttentionId, Option<Holding>)> {
@@ -314,9 +314,9 @@ impl Approvals {
         let (id, entry) = registry
             .open
             .iter_mut()
-            .find(|(_, entry)| served_by(entry, harness) && &entry.key == key)?;
+            .find(|(_, entry)| served_by(entry, server) && &entry.key == key)?;
         entry.served = Some(Served {
-            harness,
+            server: server.clone(),
             asked_since: true,
         });
         let (responder, holding) = hold.take().map(|hold| self.holder(id, hold)).unzip();
@@ -325,12 +325,12 @@ impl Approvals {
         Some((id.clone(), holding.flatten()))
     }
 
-    /// Drops the requests held for the open items `harness`'s server asked under `key`, which it
+    /// Drops the requests held for the open items `server` asked under `key`, which it
     /// has asked again where no one agent is found to hold the new one for: the one held may be
     /// one the server no longer waits on.
-    pub(crate) fn unhold(&self, harness: HarnessId, key: &ToolKey) {
+    pub(crate) fn unhold(&self, server: &ServerId, key: &ToolKey) {
         for entry in self.registry().open.values_mut() {
-            if served_by(entry, harness) && &entry.key == key {
+            if served_by(entry, server) && &entry.key == key {
                 entry.responder = None;
             }
         }
@@ -349,20 +349,20 @@ impl Approvals {
         unheld
     }
 
-    /// The open items `harness`'s server asked under `key`, whichever agent each is of.
-    pub(crate) fn served_matching(&self, harness: HarnessId, key: &ToolKey) -> Vec<AttentionId> {
+    /// The open items `server` asked under `key`, whichever agent each is of.
+    pub(crate) fn served_matching(&self, server: &ServerId, key: &ToolKey) -> Vec<AttentionId> {
         self.registry()
             .open
             .iter()
-            .filter(|(_, entry)| served_by(entry, harness) && &entry.key == key)
+            .filter(|(_, entry)| served_by(entry, server) && &entry.key == key)
             .map(|(id, _)| id.clone())
             .collect()
     }
 
-    /// Marks each open item `harness`'s server asked as not asked since its connection ended.
-    pub(crate) fn disconnected(&self, harness: HarnessId) {
+    /// Marks each open item `server` asked as not asked since its connection ended.
+    pub(crate) fn disconnected(&self, server: &ServerId) {
         for entry in self.registry().open.values_mut() {
-            if let Some(served) = entry.served.as_mut().filter(|s| s.harness == harness) {
+            if let Some(served) = entry.served.as_mut().filter(|s| s.server == *server) {
                 served.asked_since = false;
             }
         }
@@ -370,17 +370,16 @@ impl Approvals {
         self.nudge.nudge();
     }
 
-    /// The open items `harness`'s server asked and hasn't asked again since its last connection
-    /// ended: the server that held their requests is gone.
-    pub(crate) fn not_asked_again(&self, harness: HarnessId) -> Vec<AttentionId> {
-        let stale = Served {
-            harness,
-            asked_since: false,
-        };
+    /// The open items `server` asked and hasn't asked again since its last connection ended: what
+    /// held their requests is gone.
+    pub(crate) fn not_asked_again(&self, server: &ServerId) -> Vec<AttentionId> {
         self.registry()
             .open
             .iter()
-            .filter(|(_, entry)| entry.served == Some(stale))
+            .filter(|(_, entry)| {
+                let by = entry.served.as_ref();
+                by.is_some_and(|by| by.server == *server && !by.asked_since)
+            })
             .map(|(id, _)| id.clone())
             .collect()
     }
@@ -507,8 +506,9 @@ impl Approvals {
     }
 }
 
-fn served_by(entry: &Entry, harness: HarnessId) -> bool {
-    entry.served.is_some_and(|served| served.harness == harness)
+fn served_by(entry: &Entry, server: &ServerId) -> bool {
+    let by = entry.served.as_ref();
+    by.is_some_and(|by| by.server == *server)
 }
 
 /// An approval's hook, held for the human's answer.
@@ -598,7 +598,7 @@ mod tests {
     use std::pin::pin;
     use std::task::{Context, Waker};
 
-    use bazhen_harness::{HarnessId, ToolKey};
+    use bazhen_harness::{HarnessId, ServerId, ToolKey};
     use bazhen_protocol::ids::{AgentId, AttentionId};
 
     use super::{Approvals, Entry, Served};
@@ -620,7 +620,7 @@ mod tests {
             use_id: None,
             responder: None,
             served: Some(Served {
-                harness: HarnessId::Codex,
+                server: ServerId::own(HarnessId::Codex),
                 asked_since: true,
             }),
             clock: None,
@@ -640,9 +640,9 @@ mod tests {
         approvals.opened(id.clone(), entry(&key));
         let opened = nudged(&approvals);
         let once = nudged(&approvals);
-        approvals.unhold(HarnessId::Codex, &key);
+        approvals.unhold(&ServerId::own(HarnessId::Codex), &key);
         let unheld = nudged(&approvals);
-        approvals.disconnected(HarnessId::Codex);
+        approvals.disconnected(&ServerId::own(HarnessId::Codex));
         let disconnected = nudged(&approvals);
         let claimed = approvals.claim(&id);
         let claim = nudged(&approvals);

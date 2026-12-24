@@ -22,6 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
+use bazhen_core::server::ServerId;
 use bazhen_protocol::agents::{ActivityValue, HarnessId, StartDetail};
 use bazhen_protocol::mail::{AttentionAction, AttentionKind};
 use bazhen_protocol::shells::TuiTheme;
@@ -128,7 +129,7 @@ impl AgentView for FixtureView {
         agent.activity == Some(ActivityValue::Idle)
     }
 
-    fn starting(&self, _: HarnessId) -> Option<StartDetail> {
+    fn starting(&self, _: &ServerId) -> Option<StartDetail> {
         None
     }
 }
@@ -565,8 +566,8 @@ impl AgentView for Asked {
         FixtureView.listening(agent)
     }
 
-    fn starting(&self, harness: HarnessId) -> Option<StartDetail> {
-        FixtureView.starting(harness)
+    fn starting(&self, server: &ServerId) -> Option<StartDetail> {
+        FixtureView.starting(server)
     }
 }
 
