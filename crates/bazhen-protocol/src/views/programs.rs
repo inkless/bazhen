@@ -76,8 +76,26 @@ pub struct ProgramRow {
     pub file: Option<String>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<u32>"))]
     pub time_limit_seconds: Option<u32>,
-    /// Whether a confirmed copy runs under this name.
-    pub runs: bool,
+    /// The confirmation in force, whose copy runs under this name; none when nothing does.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<ProgramConfirmation>")
+    )]
+    pub confirmation: Option<ProgramConfirmation>,
+}
+
+/// When a program was confirmed, and on which device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ProgramConfirmation", rename_all = "camelCase")]
+pub struct ProgramConfirmation {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub at: String,
+    pub device_id: DeviceId,
+    /// The device's name then.
+    pub device_name: String,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub device_paired_at: String,
 }
 
 /// A confirmation, or a stop.
@@ -104,5 +122,6 @@ crate::object::objects!(
     ProgramsFields,
     ProgramsLists,
     ProgramRow,
+    ProgramConfirmation,
     ProgramChangeRow,
 );

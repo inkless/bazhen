@@ -101,13 +101,8 @@ impl Store {
         device: &DeviceId,
     ) -> Result<(), ProgramError> {
         self.write_durable(|w| {
-            let newest = Reads(w.connection()).newest_program_change(&confirmed.name)?;
-            if newest.is_some_and(|newest| {
-                !newest.stopped
-                    && newest.file == confirmed.file
-                    && newest.time_limit_seconds == confirmed.time_limit_seconds
-                    && newest.sha256 == confirmed.sha256
-            }) {
+            let in_force = Reads(w.connection()).program_in_force(&confirmed.name)?;
+            if in_force.as_ref() == Some(confirmed) {
                 return Ok(());
             }
             record(w, confirmed, Some(&confirmed.text), device)
@@ -221,16 +216,6 @@ impl Reads<'_> {
             .prepare(&format!("{CHANGE} ORDER BY id DESC LIMIT ?"))?
             .query_map([limit], change)?
             .collect()
-    }
-
-    fn newest_program_change(self, name: &str) -> rusqlite::Result<Option<ProgramChange>> {
-        self.0
-            .query_row(
-                &format!("{CHANGE} WHERE name = ? ORDER BY id DESC LIMIT 1"),
-                [name],
-                change,
-            )
-            .optional()
     }
 
     /// What runs as `name`: its newest confirmation, unless it was stopped since.

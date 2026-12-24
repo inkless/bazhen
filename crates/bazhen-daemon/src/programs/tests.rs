@@ -217,7 +217,7 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
     let w = Fixture::plain("program-copy");
     w.confirm_what_is_shown();
     let (copy, folder) = w.copy();
-    let spoils: [(&str, &dyn Fn()); 6] = [
+    let spoils: [(&str, &dyn Fn()); 7] = [
         ("edited", &|| {
             writable(&copy);
             std::fs::write(&copy, "#!/bin/sh\necho planted\n").unwrap();
@@ -240,6 +240,15 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
             writable(&folder);
             std::fs::write(folder.join("json.py"), "planted").unwrap();
             std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
+        }),
+        ("a folder that can't be written in it", &|| {
+            writable(&folder);
+            let planted = folder.join("planted");
+            std::fs::create_dir(&planted).unwrap();
+            std::fs::write(planted.join("x"), "").unwrap();
+            for path in [&planted, &folder] {
+                std::fs::set_permissions(path, Permissions::from_mode(0o500)).unwrap();
+            }
         }),
     ];
     for (how, spoil) in spoils {
@@ -319,24 +328,158 @@ fn a_program_whose_interpreter_is_missing_says_it_couldnt_start() {
     );
 }
 
+/// Says it started, by its pid, then waits for `go` before it says it ended.
+const SLOW: &str = "#!/bin/sh\necho $$ >\"$TMPDIR/pid\"\nmv \"$TMPDIR/pid\" \"$TMPDIR/started\"\n\
+    while [ ! -e \"$TMPDIR/go\" ]; do sleep 0.02; done\n: >\"$TMPDIR/ended\"\necho done\n";
+
+/// A fixture whose program is [`SLOW`], confirmed, and the folder it leaves its files in.
+fn slow(name: &str) -> (Fixture, TempDir) {
+    let left = TempDir::new(&format!("{name}-left"));
+    let env = [
+        ("PATH", "/usr/bin:/bin"),
+        ("TMPDIR", left.path().to_str().unwrap()),
+    ];
+    let w = Fixture::new(name, SLOW, 20, &env);
+    w.confirm_what_is_shown();
+    (w, left)
+}
+
+/// Waits until `is`, for 10 seconds at most: whether it came to be.
+async fn soon(is: impl Fn() -> bool) -> bool {
+    for _ in 0..1000 {
+        if is() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    false
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn refuses_to_try_a_program_that_is_running() {
     bazhen_test_signal::require_sandbox().unwrap();
-    let w = Fixture::plain("program-busy");
-    w.confirm_what_is_shown();
-    let turn = Arc::clone(
-        w.programs
-            .turns
-            .lock()
-            .unwrap()
-            .entry("notify".to_owned())
-            .or_default(),
+    let (w, left) = slow("program-busy");
+    let (started, go) = (left.path().join("started"), left.path().join("go"));
+    let try_it = || w.programs.try_now(&w.store, "notify".to_owned());
+    let (first, second) = w.rt.block_on(async {
+        tokio::join!(try_it(), async {
+            assert!(soon(|| started.exists()).await);
+            let second = try_it().await;
+            std::fs::write(&go, "").unwrap();
+            second
+        })
+    });
+    assert!(
+        matches!(second, Err(ProgramError::Running(_))),
+        "{second:?}"
     );
-    let running = turn.try_lock_owned().unwrap();
-    assert!(matches!(w.try_now(), Err(ProgramError::Running(_))));
-    drop(running);
-    assert_eq!(w.prints(), "one\n");
+    assert_eq!(first.unwrap().stdout, "done\n");
+    assert_eq!(w.prints(), "done\n");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_run_goes_on_when_whoever_tried_it_goes_away() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (w, left) = slow("program-left");
+    let at = |name: &str| left.path().join(name);
+    let ended = w.rt.block_on(async {
+        tokio::select! {
+            ran = w.programs.try_now(&w.store, "notify".to_owned()) => panic!("{ran:?}"),
+            started = soon(|| at("started").exists()) => assert!(started),
+        }
+        std::fs::write(at("go"), "").unwrap();
+        soon(|| at("ended").exists()).await
+    });
+    assert!(ended);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_daemons_stop_ends_a_run_under_way() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (w, left) = slow("program-daemon-stop");
+    let started = left.path().join("started");
+    let (ran, gone) = w.rt.block_on(async {
+        let (ran, ()) = tokio::join!(w.programs.try_now(&w.store, "notify".to_owned()), async {
+            assert!(soon(|| started.exists()).await);
+            w.programs.world.stop.cancel();
+        });
+        let pid = std::fs::read_to_string(&started).unwrap();
+        let process = PathBuf::from("/proc").join(pid.trim());
+        (ran, soon(|| !process.exists()).await)
+    });
+    assert!(matches!(ran, Err(ProgramError::Stopping)), "{ran:?}");
+    assert!(gone);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_copy_open_to_write_is_tried_again_once_it_is_closed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-open");
+    w.confirm_what_is_shown();
+    let (copy, _) = w.copy();
+    writable(&copy);
+    let open = std::fs::OpenOptions::new().write(true).open(&copy).unwrap();
+    std::fs::set_permissions(&copy, Permissions::from_mode(0o500)).unwrap();
+    let ran = w.rt.block_on(async {
+        let (ran, ()) = tokio::join!(w.programs.try_now(&w.store, "notify".to_owned()), async {
+            tokio::time::sleep(BUSY / 2).await;
+            drop(open);
+        });
+        ran.unwrap()
+    });
+    assert_eq!((ran.problem, ran.stdout.as_str()), (None, "one\n"));
+}
+
+#[test]
+fn a_stop_that_comes_while_the_copy_is_made_ready_holds() {
+    let w = Fixture::plain("program-stop-late");
+    w.confirm_what_is_shown();
+    let name = || "notify".to_owned();
+    let ready = w.rt.block_on(async {
+        let read = w
+            .programs
+            .in_force(&w.store, name())
+            .await
+            .unwrap()
+            .unwrap();
+        let before = w.programs.ready(&w.store, read.clone()).await.is_ok();
+        w.programs
+            .stop(&w.store, name(), w.phone.clone())
+            .await
+            .unwrap();
+        (before, w.programs.ready(&w.store, read).await)
+    });
+    assert!(
+        matches!(ready, (true, Err(ProgramError::NotConfirmed(_)))),
+        "{:?}",
+        ready.1.err()
+    );
+}
+
+#[test]
+fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
+    let w = Fixture::plain("program-altered");
+    w.confirm_what_is_shown();
+    w.rt.block_on(w.store.run(|store| {
+        store.write(|w| {
+            w.connection()
+                .execute_batch("UPDATE program_confirmations SET text = '#!/bin/planted'")
+        })
+    }))
+    .unwrap()
+    .unwrap();
+    let ran = w.try_now();
+    assert!(matches!(ran, Err(ProgramError::Altered(_))), "{ran:?}");
+    w.confirm_what_is_shown();
+    let read =
+        w.rt.block_on(w.programs.in_force(&w.store, "notify".to_owned()))
+            .unwrap()
+            .unwrap();
+    assert_eq!(read.text, SCRIPT);
 }
 
 #[test]
@@ -370,18 +513,34 @@ fn only_a_script_a_person_can_read_whole_can_be_confirmed() {
         ("echo one\n", "it doesn't start with #! and what runs it"),
         (
             "#!/bin/sh\r\n",
-            "it holds a character that doesn't show: U+000D",
+            "line 1 holds a character that doesn't show: U+000D",
         ),
         (
-            "#!/bin/sh\n# \u{202e}\n",
-            "it holds a character that doesn't show: U+202E",
-        ),
-        (
-            "#!/bin/sh\necho \u{1b}[8m\n",
-            "it holds a character that doesn't show: U+001B",
+            "#!/bin/sh\n\n# \u{202e}\n",
+            "line 3 holds a character that doesn't show: U+202E",
         ),
     ] {
         w.write(text);
+        assert_eq!(why(), says);
+    }
+    for c in [
+        '\u{1b}',
+        '\u{a0}',
+        '\u{34f}',
+        '\u{1160}',
+        '\u{2003}',
+        '\u{2800}',
+        '\u{3000}',
+        '\u{3164}',
+        '\u{fe0f}',
+        '\u{ffa0}',
+        '\u{e0100}',
+    ] {
+        w.write(&format!("#!/bin/sh\necho {c}\n"));
+        let says = format!(
+            "line 2 holds a character that doesn't show: U+{:04X}",
+            u32::from(c)
+        );
         assert_eq!(why(), says);
     }
     std::fs::write(w.file(), b"#!/bin/sh\n\xff").unwrap();

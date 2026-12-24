@@ -201,7 +201,7 @@ fn puts_back_a_copy_edited_or_deleted_before_it_runs() -> Res<()> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn only_a_paired_device_confirms_stops_or_tries_a_program() -> Res<()> {
+fn only_a_paired_device_confirms_stops_or_tries_a_program_and_no_agent_reads_one() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let (daemon, phone) = named(CONFIG)?;
     let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
@@ -211,7 +211,12 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program() -> Res<()> {
     };
     let url = daemon.url();
     let mut refused = Vec::new();
-    for verb in ["confirm", "stop", "try"] {
+    for (method, verb) in [
+        ("GET", "offer"),
+        ("POST", "confirm"),
+        ("POST", "stop"),
+        ("POST", "try"),
+    ] {
         let path = format!("/v1/programs/notify/{verb}");
         let as_agent = [
             ("Origin", url.as_str()),
@@ -220,18 +225,19 @@ fn only_a_paired_device_confirms_stops_or_tries_a_program() -> Res<()> {
         ];
         refused.push((
             verb,
-            daemon.call("POST", &path, Some(&body))?.status,
+            daemon.call(method, &path, Some(&body))?.status,
             daemon
-                .browser("POST", &path, &[("Origin", &url)], Some(&body))?
+                .browser(method, &path, &[("Origin", &url)], Some(&body))?
                 .status,
             daemon
-                .browser("POST", &path, &as_agent, Some(&body))?
+                .browser(method, &path, &as_agent, Some(&body))?
                 .status,
         ));
     }
     assert_eq!(
         refused,
         [
+            ("offer", 404, 200, 403),
             ("confirm", 404, 403, 403),
             ("stop", 404, 403, 403),
             ("try", 404, 403, 403)

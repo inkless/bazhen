@@ -21,6 +21,7 @@ fn refusal(err: &ProgramError) -> Response {
         ProgramError::Unusable { .. }
         | ProgramError::Changed(_)
         | ProgramError::NotConfirmed(_)
+        | ProgramError::Altered(_)
         | ProgramError::Running(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
         ProgramError::NotPaired => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         ProgramError::Stopping => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),

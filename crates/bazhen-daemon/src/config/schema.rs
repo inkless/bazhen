@@ -381,18 +381,19 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
         .map(|(name, entry)| (name.get_ref().to_string(), program(entry.get_ref())))
         .collect();
     let misnamed = entries.len() - named.len();
-    let problem = if misnamed > 0 {
-        Some(format!(
+    let problems: Vec<String> = [
+        (misnamed > 0).then(|| format!(
             "{misnamed} of its names can't be used: a name is 1 to {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
-        ))
-    } else if named.len() > PROGRAMS_MAX {
-        Some(format!(
+        )),
+        (named.len() > PROGRAMS_MAX).then(|| format!(
             "it names {} programs, and only the first {PROGRAMS_MAX} by name are read",
             named.len()
-        ))
-    } else {
-        None
-    };
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let problem = (!problems.is_empty()).then(|| problems.join("; "));
     while named.len() > PROGRAMS_MAX {
         named.pop_last();
     }

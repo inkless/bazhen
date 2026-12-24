@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::{
     DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
 };
@@ -37,6 +37,10 @@ const KEPT: [&str; 8] = [
 ];
 const KEPT_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
 
+/// How long a copy that can't start for being open to write is left before it is tried again: a
+/// process the daemon starts holds what the daemon has open until it runs its own program.
+const BUSY: Duration = Duration::from_millis(200);
+
 /// Why a program wasn't offered, confirmed, stopped or run.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProgramError {
@@ -48,6 +52,8 @@ pub(crate) enum ProgramError {
     Changed(String),
     #[error("no program {0} is confirmed")]
     NotConfirmed(String),
+    #[error("what was confirmed of {0} was changed in the daemon's database: confirm it again")]
+    Altered(String),
     #[error("only a paired device can do this: pair this browser first")]
     NotPaired,
     #[error("{0} is running already")]
@@ -133,6 +139,19 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
     }
 }
 
+/// Whether `c` would show nothing, or an odd space, to the person who reads a program: a script may
+/// hold it as a name or a word.
+fn hidden(c: char) -> bool {
+    (unprintable(c) && !matches!(c, '\n' | '\t'))
+        || (c.is_whitespace() && !c.is_ascii())
+        // A blank braille cell, then `\p{Default_Ignorable_Code_Point}`, as of Unicode 16.
+        || matches!(c as u32,
+            0x2800 | 0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f
+            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
+            | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
+            | 0xe0000..=0xe0fff)
+}
+
 /// The text of the program at `path`, or why it can't be confirmed: a person must be able to read
 /// all of what runs.
 fn read_program(path: &Path) -> Result<String, String> {
@@ -145,13 +164,13 @@ fn read_program(path: &Path) -> Result<String, String> {
     if !text.starts_with("#!") {
         return Err("it doesn't start with #! and what runs it".to_owned());
     }
-    match text
-        .chars()
-        .find(|&c| unprintable(c) && !matches!(c, '\n' | '\t'))
-    {
-        Some(hidden) => Err(format!(
-            "it holds a character that doesn't show: U+{:04X}",
-            u32::from(hidden)
+    let found = (1..)
+        .zip(text.split('\n'))
+        .find_map(|(at, line): (u32, _)| Some((at, line.chars().find(|&c| hidden(c))?)));
+    match found {
+        Some((at, c)) => Err(format!(
+            "line {at} holds a character that doesn't show: U+{:04X}",
+            u32::from(c)
         )),
         None => Ok(text),
     }
@@ -173,14 +192,17 @@ fn signature(path: &Path) -> String {
     }
 }
 
-/// Removes what is at `path`, a copy's folder that can't be written among it.
+/// Removes what is at `path`, with the folders in it that can't be written.
 fn clear(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
         Err(err) => Err(err),
         Ok(meta) if meta.is_dir() => {
             std::fs::set_permissions(path, Permissions::from_mode(0o700))?;
-            std::fs::remove_dir_all(path)
+            for entry in std::fs::read_dir(path)? {
+                clear(&entry?.path())?;
+            }
+            std::fs::remove_dir(path)
         }
         Ok(_) => std::fs::remove_file(path),
     }
@@ -419,6 +441,36 @@ impl Programs {
             .await?
             .ok_or(ProgramError::NotConfirmed(name))?;
         let limit = Duration::from_secs(confirmed.time_limit_seconds.into());
+        let copy = self.ready(store, confirmed).await?;
+        let start = || {
+            let mut command = Command::new(&copy.path);
+            command
+                .env_clear()
+                .envs(&self.world.env)
+                .current_dir(&copy.folder);
+            run_fed(command, input, OUTPUT_MAX, limit)
+        };
+        let mut ran = start().await;
+        if matches!(&ran, Ok(Ran { ended: Ended::Unstarted(err), .. })
+            if err.kind() == ErrorKind::ExecutableFileBusy)
+        {
+            tokio::time::sleep(BUSY).await;
+            ran = start().await;
+        }
+        Ok(answer(limit, ran))
+    }
+
+    /// The copy of what was `confirmed`, if that is whole and still in force once the copy is
+    /// ready: a stop that came meanwhile holds.
+    async fn ready(
+        self: &Arc<Self>,
+        store: &Writer,
+        confirmed: Confirmation,
+    ) -> Result<Copied, ProgramError> {
+        if sha256_hex(&confirmed.text) != confirmed.sha256 {
+            return Err(ProgramError::Altered(confirmed.name));
+        }
+        let (name, meant) = (confirmed.name.clone(), confirmed.clone());
         let copy = self
             .blocking(move |programs| {
                 let copy = programs.copy(&confirmed)?;
@@ -432,15 +484,11 @@ impl Programs {
                 Ok(copy)
             })
             .await?;
-        let mut command = Command::new(copy.path);
-        command
-            .env_clear()
-            .envs(&self.world.env)
-            .current_dir(copy.folder);
-        Ok(answer(
-            limit,
-            run_fed(command, input, OUTPUT_MAX, limit).await,
-        ))
+        match self.in_force(store, name.clone()).await? {
+            Some(now) if now == meant => Ok(copy),
+            Some(_) => Err(ProgramError::Changed(name)),
+            None => Err(ProgramError::NotConfirmed(name)),
+        }
     }
 
     /// The copy of what was `confirmed`, written unless it is there and holds the confirmed text.

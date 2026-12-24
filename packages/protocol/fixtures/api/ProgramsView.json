@@ -13,7 +13,7 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "b",
@@ -21,7 +21,12 @@
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "c",
@@ -29,7 +34,12 @@
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "d",
@@ -37,7 +47,12 @@
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "e",
@@ -45,7 +60,7 @@
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "f",
@@ -53,7 +68,7 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           }
         ],
         "changes": [
@@ -92,7 +107,7 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "b",
@@ -100,7 +115,12 @@
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "c",
@@ -108,7 +128,12 @@
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "d",
@@ -116,7 +141,12 @@
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "e",
@@ -124,7 +154,7 @@
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "f",
@@ -132,7 +162,7 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           }
         ],
         "changes": [
@@ -200,7 +230,7 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "runs": false,
+            "confirmation": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -213,7 +243,17 @@
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
-            "runs": true,
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -226,7 +266,17 @@
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
-            "runs": true,
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -239,7 +289,17 @@
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
-            "runs": true,
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z",
+              "fieldFromANewerDaemon": {
+                "any": [
+                  1
+                ]
+              }
+            },
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -252,7 +312,7 @@
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "runs": false,
+            "confirmation": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -265,7 +325,7 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "runs": false,
+            "confirmation": null,
             "fieldFromANewerDaemon": {
               "any": [
                 1
@@ -329,7 +389,7 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "b",
@@ -337,7 +397,12 @@
             "problem": null,
             "file": "~/bin/b",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "c",
@@ -345,7 +410,12 @@
             "problem": null,
             "file": "/srv/c",
             "timeLimitSeconds": 120,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "d",
@@ -353,7 +423,12 @@
             "problem": null,
             "file": "/srv/d",
             "timeLimitSeconds": 10,
-            "runs": true
+            "confirmation": {
+              "at": "2026-12-24T11:59:00.000Z",
+              "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+              "deviceName": "Phone",
+              "devicePairedAt": "2026-12-24T11:58:00.000Z"
+            }
           },
           {
             "id": "e",
@@ -361,7 +436,7 @@
             "problem": "its file is a path that starts with / or ~/",
             "file": null,
             "timeLimitSeconds": null,
-            "runs": false
+            "confirmation": null
           },
           {
             "id": "f",
@@ -369,7 +444,7 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
-            "runs": false
+            "confirmation": null
           }
         ],
         "changes": [

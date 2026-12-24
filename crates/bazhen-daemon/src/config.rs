@@ -823,6 +823,14 @@ mod tests {
                 16,
                 Some("it names 17 programs, and only the first 16 by name are read"),
             ),
+            (
+                format!("{}Bad = {{ file = \"/p\" }}\n", named(17)),
+                16,
+                Some(
+                    "1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -; it names \
+                     17 programs, and only the first 16 by name are read",
+                ),
+            ),
         ] {
             let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
             assert_eq!(

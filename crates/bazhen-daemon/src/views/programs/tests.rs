@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bazhen_protocol::views::{ProgramRow, ProgramState, ProgramsView};
+use bazhen_protocol::views::{ProgramConfirmation, ProgramRow, ProgramState, ProgramsView};
 use bazhen_store::{Confirmation, NewDevice, Store};
 
 use super::view;
@@ -71,7 +71,7 @@ fn states(view: &ProgramsView) -> Vec<(&str, ProgramState, bool)> {
     view.lists
         .programs
         .iter()
-        .map(|row| (row.id.as_str(), row.state, row.runs))
+        .map(|row| (row.id.as_str(), row.state, row.confirmation.is_some()))
         .collect()
 }
 
@@ -112,6 +112,19 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
         ]
     );
     assert_eq!(view.fields.problem.as_deref(), Some("of the table"));
+    let confirmed = |name: &str| {
+        let change = view
+            .lists
+            .changes
+            .iter()
+            .find(|change| change.name == name)?;
+        Some(ProgramConfirmation {
+            at: change.at.clone(),
+            device_id: change.device_id.clone(),
+            device_name: "Phone".to_owned(),
+            device_paired_at: change.device_paired_at.clone(),
+        })
+    };
     let row = |id: &str| view.lists.programs.iter().find(|row| row.id == id).cloned();
     assert_eq!(
         [row("broken"), row("lost")],
@@ -122,7 +135,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 problem: Some("why".to_owned()),
                 file: None,
                 time_limit_seconds: None,
-                runs: false,
+                confirmation: None,
             }),
             Some(ProgramRow {
                 id: "lost".to_owned(),
@@ -130,7 +143,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 problem: Some("can't read it: ENOENT".to_owned()),
                 file: Some("~/gone".to_owned()),
                 time_limit_seconds: Some(10),
-                runs: true,
+                confirmation: confirmed("lost"),
             }),
         ]
     );
@@ -178,4 +191,35 @@ fn lists_the_latest_twenty_changes_newest_first_with_the_device_that_made_each()
         (changes[0], changes[19]),
         (("22", true, "Phone"), ("3", false, "Phone"))
     );
+}
+
+#[test]
+fn a_running_program_says_who_confirmed_it_though_later_changes_push_that_off_the_list() {
+    let view = seen(
+        "programs-view-who",
+        vec![("old", Ok(named("~/script", 10)))],
+        |store, phone| {
+            store.confirm_program(&confirmation("old"), phone).unwrap();
+            for _ in 0..10 {
+                store
+                    .confirm_program(&confirmation("notify"), phone)
+                    .unwrap();
+                store.stop_program("notify", phone).unwrap();
+            }
+        },
+    );
+    let listed = view.lists.changes.iter().any(|change| change.name == "old");
+    let by: Vec<_> = view
+        .lists
+        .programs
+        .iter()
+        .map(|row| {
+            let confirmed = row.confirmation.as_ref();
+            (
+                row.id.as_str(),
+                confirmed.map(|confirmed| confirmed.device_name.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!((listed, by), (false, vec![("old", Some("Phone"))]));
 }

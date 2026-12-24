@@ -3,8 +3,8 @@
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::views::{
-    JsonObject, PROGRAM_CHANGES_SHOWN, ProgramChangeRow, ProgramRow, ProgramState, ProgramsFields,
-    ProgramsLists, ProgramsView, ViewBody,
+    JsonObject, PROGRAM_CHANGES_SHOWN, ProgramChangeRow, ProgramConfirmation, ProgramRow,
+    ProgramState, ProgramsFields, ProgramsLists, ProgramsView, ViewBody,
 };
 use bazhen_store::{ProgramChange, Reads, ViewerClass};
 
@@ -28,19 +28,23 @@ fn view(reads: Reads<'_>, programs: &Programs) -> Result<ProgramsView, BuildErro
         .named()
         .named
         .iter()
-        .map(|(name, entry)| named_row(programs, name, entry, of(name)));
+        .map(|(name, entry)| named_row(programs, name, entry, of(name)))
+        .collect::<Result<Vec<_>, _>>()?;
     let unnamed = newest
         .iter()
         .filter(|change| !change.stopped && !programs.named().named.contains_key(&change.name))
-        .map(|change| ProgramRow {
-            id: change.name.clone(),
-            state: ProgramState::Unnamed,
-            problem: None,
-            file: Some(change.file.clone()),
-            time_limit_seconds: Some(change.time_limit_seconds),
-            runs: true,
-        });
-    let mut rows: Vec<ProgramRow> = named.chain(unnamed).collect();
+        .map(|change| {
+            Ok(ProgramRow {
+                id: change.name.clone(),
+                state: ProgramState::Unnamed,
+                problem: None,
+                file: Some(change.file.clone()),
+                time_limit_seconds: Some(change.time_limit_seconds),
+                confirmation: in_force(Some(change))?,
+            })
+        })
+        .collect::<Result<Vec<_>, BuildError>>()?;
+    let mut rows = [named, unnamed].concat();
     rows.sort_by(|a, b| a.id.cmp(&b.id));
     let changes = reads
         .latest_program_changes(PROGRAM_CHANGES_SHOWN)?
@@ -64,7 +68,7 @@ fn named_row(
     name: &str,
     entry: &Result<NamedProgram, String>,
     newest: Option<&ProgramChange>,
-) -> ProgramRow {
+) -> Result<ProgramRow, BuildError> {
     let now = entry
         .as_ref()
         .map_err(Clone::clone)
@@ -83,14 +87,29 @@ fn named_row(
         (Ok(_), Some(_)) => ProgramState::Changed,
     };
     let entry = entry.as_ref().ok();
-    ProgramRow {
+    Ok(ProgramRow {
         id: name.to_owned(),
         state,
         problem: now.err(),
         file: entry.map(|program| program.file.clone()),
         time_limit_seconds: entry.map(|program| program.time_limit_seconds),
-        runs: newest.is_some_and(|newest| !newest.stopped),
-    }
+        confirmation: in_force(newest)?,
+    })
+}
+
+/// The confirmation `newest` is, unless it is a stop.
+fn in_force(newest: Option<&ProgramChange>) -> Result<Option<ProgramConfirmation>, BuildError> {
+    newest
+        .filter(|newest| !newest.stopped)
+        .map(|confirmed| {
+            Ok(ProgramConfirmation {
+                at: confirmed.at.clone(),
+                device_id: DeviceId::parse(&confirmed.device_id).ok_or(BuildError::Shape)?,
+                device_name: confirmed.device_name.clone(),
+                device_paired_at: confirmed.device_paired_at.clone(),
+            })
+        })
+        .transpose()
 }
 
 fn change_row(change: ProgramChange) -> Result<ProgramChangeRow, BuildError> {
