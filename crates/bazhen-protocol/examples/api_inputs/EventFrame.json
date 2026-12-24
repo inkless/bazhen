@@ -1936,6 +1936,48 @@
     }
   },
   {
+    "name": "event, a task opened again, an agent's",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 5802,
+        "ts": "2026-12-24T12:00:00.000Z",
+        "type": "task.reopened",
+        "entityType": "task",
+        "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "note": "Use the new flag."
+        }
+      }
+    }
+  },
+  {
+    "name": "event, a task opened again, the human's",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 5803,
+        "ts": "2026-12-24T12:00:00.000Z",
+        "type": "task.reopened",
+        "entityType": "task",
+        "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "ownerAgentId": null,
+          "delegatedFrom": null,
+          "note": null
+        }
+      }
+    }
+  },
+  {
     "name": "event, example 86",
     "wire": {
       "type": "event",
@@ -6752,6 +6794,60 @@
         "payload": {
           "ownerAgentId": null,
           "delegatedFrom": null,
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      }
+    }
+  },
+  {
+    "name": "event, a task opened again, an agent's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 5802,
+        "ts": "2026-12-24T12:00:00.000Z",
+        "type": "task.reopened",
+        "entityType": "task",
+        "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "user",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "delegatedFrom": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "note": "Use the new flag.",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      }
+    }
+  },
+  {
+    "name": "event, a task opened again, the human's, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "event",
+      "event": {
+        "id": 5803,
+        "ts": "2026-12-24T12:00:00.000Z",
+        "type": "task.reopened",
+        "entityType": "task",
+        "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "causationId": null,
+        "correlationId": null,
+        "payload": {
+          "ownerAgentId": null,
+          "delegatedFrom": null,
+          "note": null,
           "fieldFromANewerDaemon": {
             "any": [1]
           }

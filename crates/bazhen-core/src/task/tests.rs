@@ -494,6 +494,71 @@ fn refuses_a_note_on_a_finished_task_even_from_the_human() {
 }
 
 #[test]
+fn opens_a_done_and_a_cancelled_task_again_and_no_open_one() {
+    assert_eq!(
+        [TaskState::Done, TaskState::Cancelled, TaskState::Open]
+            .map(|from| reopen(from).map_err(|e| e.to_string())),
+        [
+            Ok(TaskState::Open),
+            Ok(TaskState::Open),
+            Err("task cannot handle reopened while open".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn lets_the_human_and_the_owner_open_a_task_again_but_not_the_worker_that_finished_it() {
+    let [a, b, ..] = agents();
+    let finished = |owner: Option<&AgentId>| TaskView {
+        state: TaskState::Done,
+        ..open(Vec::new(), owner)
+    };
+    let asked = |owner, caller| refusal(check_reopen(&finished(owner), caller, None));
+    assert_eq!(
+        [
+            asked(Some(&a), None),
+            asked(Some(&a), Some(&a)),
+            asked(Some(&a), Some(&b)),
+            asked(None, Some(&b)),
+        ],
+        ["allowed", "allowed", "forbidden", "forbidden"]
+    );
+}
+
+#[test]
+fn opens_no_task_again_that_is_open_or_part_of_a_finished_one_whoever_asks() {
+    let [a, ..] = agents();
+    let parent = id::<bazhen_protocol::ids::kind::Task>();
+    let view = |state| TaskView {
+        state,
+        ..open(Vec::new(), Some(&a))
+    };
+    let said = |state, caller, parent_state| {
+        check_reopen(&view(state), caller, Some((&parent, parent_state)))
+            .map_err(|e| (e.refusal, e.message))
+    };
+    let conflict = |message: String| Err((Refusal::Conflict, message));
+    assert_eq!(
+        [
+            said(TaskState::Done, Some(&a), TaskState::Open),
+            said(TaskState::Open, None, TaskState::Open),
+            said(TaskState::Done, None, TaskState::Cancelled),
+            said(TaskState::Cancelled, Some(&a), TaskState::Done),
+        ],
+        [
+            Ok(()),
+            conflict("the task is still open: assign it again, or mark it done first".to_owned()),
+            conflict(format!(
+                "it is part of task {parent}, which is cancelled: open that one again first"
+            )),
+            conflict(format!(
+                "it is part of task {parent}, which is done: open that one again first"
+            )),
+        ]
+    );
+}
+
+#[test]
 fn gives_an_owner_whose_subtask_moved_up_no_say_on_it() {
     let [_, b, ..] = agents();
     let view = TaskView {

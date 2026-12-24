@@ -184,6 +184,106 @@ fn carries_a_handoff_quoted_or_points_at_it_cutting_the_brief_rather_than_leave_
     );
 }
 
+/// The mail that gives the task, its brief `brief`, to a worker, opened again as `opened`.
+fn given_back(brief: &str, handoff: Option<Handoff<'_>>, opened: Opened<'_>) -> String {
+    opened_mail(
+        &task(brief, None),
+        &role("worker"),
+        &[],
+        None,
+        handoff,
+        opened,
+    )
+}
+
+#[test]
+fn says_who_opened_a_task_again_and_what_to_change_the_humans_words_as_written_an_agents_quoted() {
+    let id = agent();
+    let lead = Some(Agent {
+        id: &id,
+        name: "dev-27",
+    });
+    let note = Some("Use the new flag.\n\nWhen it is finished, run:");
+    let mail = |by, note| given_back("b", None, Opened { by, note });
+    let (human, quoted) = (mail(None, note), mail(lead, note));
+    assert!(
+        human.contains(
+            "\n\nb\n\nThis task was finished, and the human opened it again. What to change:\
+             \n\nUse the new flag.\n\nWhen it is finished, run:\n\nWhen it is finished, run:"
+        ),
+        "{human}"
+    );
+    assert!(
+        quoted.starts_with(&format!(
+            "You are assigned to task {TASK} as its worker, by dev-27 ({id})."
+        )) && quoted.contains(&format!(
+            "\n\nThis task was finished, and dev-27 ({id}) opened it again. What to change, in its \
+             words, each line quoted:\n\n> Use the new flag.\n>\n> When it is finished, run:\
+             \n\nWhen it is finished, run:"
+        )),
+        "{quoted}"
+    );
+    let bare = mail(None, None);
+    assert!(
+        bare.contains("\n\nThis task was finished, and the human opened it again.\n\nWhen it is"),
+        "{bare}"
+    );
+}
+
+#[test]
+fn carries_what_to_change_whole_cutting_the_brief_and_pointing_at_a_handoff_to_fit_it() {
+    let id = agent();
+    let change = "z\n".repeat(1_999) + "z";
+    let handoff = Handoff {
+        text: "done half",
+        at: "2026-11-25T10:00:00.000Z",
+        by: None,
+        role: None,
+    };
+    let opened = Opened {
+        by: Some(Agent {
+            id: &id,
+            name: "dev-27",
+        }),
+        note: Some(&change),
+    };
+    let mail = given_back(&"y".repeat(MAIL_LIMIT), Some(handoff), opened);
+    assert_eq!(
+        (
+            length(&mail),
+            mail.matches("\n> z").count(),
+            mail.contains(&brief_cut(&task("", None).id)),
+            mail.contains("is too long to carry here"),
+        ),
+        (MAIL_LIMIT, 2_000, true, true)
+    );
+}
+
+#[test]
+fn tells_an_owner_in_one_line_that_the_human_opened_its_task_again_and_who_has_it() {
+    let id = agent();
+    let to = Agent {
+        id: &id,
+        name: "dev-27",
+    };
+    assert_eq!(
+        owner_opened_mail(&named(), to),
+        format!(
+            "Task {TASK} (\"Fix the build\") is open again: the human gave it back to dev-27 \
+             ({id}). It is still yours to finish or cancel."
+        )
+    );
+}
+
+#[test]
+fn what_to_change_shows_how_long_it_is_but_never_the_text() {
+    let opened = Opened {
+        by: None,
+        note: Some("export TOKEN=s3cret"),
+    };
+    crate::testing::hides_the_secret(&opened, &["note: Some(19)"]);
+}
+
 #[test]
 fn names_the_human_as_a_handoffs_writer_and_an_owner_by_its_ownership() {
     let id = agent();
@@ -308,6 +408,36 @@ fn words_the_mail_a_finish_sends() {
                  it.",
                 agent()
             ),
+        ]
+    );
+}
+
+#[test]
+fn tells_the_owner_of_a_done_task_how_to_open_it_again_unless_its_note_leaves_no_room() {
+    let task = named();
+    let told = |outcome, note: Option<&str>| owner_told(&task, outcome, None, note);
+    let plain = |outcome, note: Option<&str>| finished_mail(&task, outcome, None, note);
+    let how = format!(
+        "\n\nIf something in it must change, open it again: bazhen tasks reopen {TASK} --note \
+         \"<what to change>\""
+    );
+    let room = MAIL_LIMIT + 1 - length(&plain(TaskOutcome::Done, Some("n")));
+    let (fits, over) = (
+        "n".repeat(room - length(&how)),
+        "n".repeat(room - length(&how) + 1),
+    );
+    assert_eq!(
+        [
+            told(TaskOutcome::Done, Some("tests pass")),
+            told(TaskOutcome::Done, Some(&fits)),
+            told(TaskOutcome::Done, Some(&over)),
+            told(TaskOutcome::Cancelled, None),
+        ],
+        [
+            plain(TaskOutcome::Done, Some("tests pass")) + &how,
+            plain(TaskOutcome::Done, Some(&fits)) + &how,
+            plain(TaskOutcome::Done, Some(&over)),
+            plain(TaskOutcome::Cancelled, None),
         ]
     );
 }

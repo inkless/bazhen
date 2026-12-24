@@ -2341,6 +2341,49 @@
                 "null"
               ]
             },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ownerAgentId": {
+              "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "ownerAgentId",
+            "delegatedFrom",
+            "note"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "task.reopened",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
+            "delegatedFrom": {
+              "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "ownerAgentId": {
               "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": [

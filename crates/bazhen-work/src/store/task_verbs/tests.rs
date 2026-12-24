@@ -353,6 +353,128 @@ fn finishes_a_task_with_its_note_ending_those_on_it_and_under_them_and_refuses_i
     );
 }
 
+/// Task 1's state, note, whether it has a time it finished, owner and the assignment it was
+/// delegated from.
+type Standing = (String, Option<String>, bool, Option<String>, Option<String>);
+
+fn standing(held: &Held) -> Standing {
+    held.read(|reads| {
+        reads
+            .0
+            .query_row(
+                "SELECT state, note, finished_at IS NOT NULL, owner_agent_id, delegated_from
+                 FROM tasks WHERE id = ?",
+                [task(1).as_str()],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap()
+    })
+}
+
+fn reopened(owner: Option<u8>, from: Option<u8>, note: Option<&str>) -> OpenedAgain {
+    OpenedAgain {
+        owner_agent_id: owner.map(agent),
+        delegated_from: from.map(asgn),
+        note: note.map(str::to_owned),
+    }
+}
+
+#[test]
+fn opens_a_done_and_a_cancelled_task_again_with_its_giver_and_no_end_and_refuses_an_open_one() {
+    let store = holding(&[
+        Row::Task(1, "open", Some(1), None, None, 1),
+        Row::Asgn(1, 1, 2, "worker", None, None, 2),
+    ]);
+    let mut seen = Vec::new();
+    for (outcome, to) in [
+        (TaskOutcome::Done, reopened(Some(2), Some(1), None)),
+        (TaskOutcome::Cancelled, reopened(None, None, Some("again"))),
+    ] {
+        store
+            .writing(None, move |tx| {
+                finish_task(tx, &task(1), outcome, Some("shipped"))
+            })
+            .unwrap();
+        seen.push(standing(&store));
+        store
+            .writing(None, move |tx| reopen_task(tx, &task(1), None, to))
+            .unwrap();
+        seen.push(standing(&store));
+    }
+    let row = |state: &str, note: Option<&str>, owner: Option<u8>, from: Option<u8>| {
+        (
+            state.to_owned(),
+            note.map(str::to_owned),
+            note.is_some(),
+            owner.map(|n| agent(n).to_string()),
+            from.map(|n| asgn(n).to_string()),
+        )
+    };
+    assert_eq!(
+        seen,
+        [
+            row("done", Some("shipped"), Some(1), None),
+            row("open", None, Some(2), Some(1)),
+            row("cancelled", Some("shipped"), Some(2), Some(1)),
+            row("open", None, None, None),
+        ]
+    );
+    let again = store.writing(None, |tx| {
+        reopen_task(tx, &task(1), None, reopened(Some(1), None, None))
+    });
+    assert!(
+        matches!(again, Err(AppendError::Refused { .. })),
+        "{again:?}"
+    );
+    assert_eq!(standing(&store), row("open", None, None, None));
+}
+
+#[test]
+fn keeps_what_to_change_as_a_note_of_whoever_opened_the_task_and_no_agent_s_headline() {
+    let store = holding(&[Row::Task(1, "done", Some(1), None, None, 1)]);
+    let event = store
+        .writing(Some(1), |tx| {
+            reopen_task(
+                tx,
+                &task(1),
+                Some(&agent(1)),
+                reopened(Some(1), None, Some("use the new flag")),
+            )
+        })
+        .unwrap();
+    let notes = store.reads().task_detail(&task(1)).unwrap().unwrap().notes;
+    assert_eq!(
+        notes
+            .iter()
+            .map(|n| (
+                n.event_id,
+                n.agent_id.clone(),
+                n.role.clone(),
+                n.text.as_str(),
+                n.handoff
+            ))
+            .collect::<Vec<_>>(),
+        [(event, Some(agent(1)), None, "use the new flag", false)]
+    );
+    let headlines: i64 = on_store(&store.daemon, |store| {
+        store
+            .write(|w| {
+                w.connection()
+                    .query_row("SELECT count(*) FROM agent_notes", (), |row| row.get(0))
+            })
+            .unwrap()
+    });
+    assert_eq!(headlines, 0);
+}
+
 #[test]
 fn moves_a_task_to_another_owner_as_the_doing_of_whoever_writes() {
     let store = holding(&tasks());

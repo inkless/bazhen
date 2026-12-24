@@ -42,8 +42,9 @@ use crate::store::task_verbs::{
 use crate::store::tasks::{Assigning, CreateTaskError, NewTask, create_task, open};
 use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
-    Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
-    completed_summary, done_summary, finished_mail, line_ended_mail, unassigned_mail,
+    Agent, CANCELLED_WITH_PARENT, Handoff, Opened, Who, assigned_mail, cancelled_mail,
+    completed_mail, completed_summary, done_summary, finished_mail, line_ended_mail, opened_mail,
+    owner_told, unassigned_mail,
 };
 use crate::telling::{Tell, reachable, tell};
 
@@ -66,6 +67,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             post(unassign).with_state(core.clone()),
         )
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
+        .both("/tasks/{id}/reopen", post(reopen).with_state(core.clone()))
         .both("/tasks/delegate", post(delegate).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
@@ -97,6 +99,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/messages"),
     ("POST", "/tasks/{id}/unassign"),
     ("POST", "/tasks/{id}/finish"),
+    ("POST", "/tasks/{id}/reopen"),
     ("POST", "/tasks/delegate"),
     ("POST", "/escalations"),
     ("GET", "/roles"),
@@ -449,6 +452,7 @@ async fn assigned(
                     roles: &roles,
                     key: &req.idempotency_key,
                     under: Under::Checked,
+                    reopening: None,
                 }
                 .record(tx)
             })
@@ -651,6 +655,7 @@ pub(crate) async fn create(
                         (Some(parent), Some(by)) => Under::Delegated { parent, by },
                         _ => Under::Checked,
                     },
+                    reopening: None,
                 }
                 .record(tx)?;
                 let mut event_ids = vec![made.event];
@@ -1008,8 +1013,12 @@ impl Finishing<'_> {
         let mut to: Vec<Tell> = givers
             .into_iter()
             .map(|agent| Tell {
+                body: if view.owner_agent_id.as_ref() == Some(&agent) {
+                    owner_told(&task, ended.outcome, from, ended.note)
+                } else {
+                    told.clone()
+                },
                 agent,
-                body: told.clone(),
             })
             .collect();
         to.extend(workers.into_iter().map(|agent| Tell {
@@ -1058,6 +1067,15 @@ pub(crate) struct Grant<'a> {
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
     pub(crate) under: Under<'a>,
+    /// Set when the task was finished and is given back.
+    pub(crate) reopening: Option<Reopening<'a>>,
+}
+
+/// What an agent given a finished task back is told of it, besides who opened it again.
+#[derive(Clone, Copy)]
+pub(crate) struct Reopening<'a> {
+    /// What to change, if the one who opened it said.
+    pub(crate) note: Option<&'a str>,
 }
 
 /// Refuses a role nothing defines.
@@ -1093,7 +1111,8 @@ impl Grant<'_> {
         let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
         let detail = reads.task_detail(self.task)?.ok_or_else(no_task)?;
         let author = reads.brief_author(self.task)?;
-        let body = brief_of(tx, &detail, self.role, book, self.caller, author.as_ref())?;
+        let by = (self.caller, author.as_ref());
+        let body = brief_of(tx, &detail, self.role, book, by, self.reopening)?;
         // Read before the grant is recorded, which would count as having held the role.
         let new_role = new_role(tx, &agent, self.role, book)?;
         let held = reads
@@ -1138,15 +1157,16 @@ impl Grant<'_> {
 }
 
 /// The mail that gives `detail` to an agent in the role, from `caller`, its brief written by
-/// `author` (`TaskReads::brief_author`), with the task's pending handoff note; refused past the
-/// limit, so nothing is granted that couldn't be told.
+/// `author` (`TaskReads::brief_author`), with what `reopening` says of a finished task given back
+/// and the task's pending handoff note; refused past the limit, so nothing is granted that couldn't
+/// be told.
 fn brief_of(
     gated: &Gated<'_>,
     detail: &TaskDetail,
     role: &Role,
     book: &RoleBook,
-    caller: Option<&AgentId>,
-    author: Option<&AgentId>,
+    (caller, author): (Option<&AgentId>, Option<&AgentId>),
+    reopening: Option<Reopening<'_>>,
 ) -> Result<String, Granting> {
     let grants = book.rules(role).grants;
     let caller_name = name_of(gated, caller)?;
@@ -1170,7 +1190,13 @@ fn brief_of(
         id,
         name: &author_name,
     });
-    let body = assigned_mail(detail, role, grants, from, brief_by, handoff);
+    let body = match reopening {
+        Some(Reopening { note }) => {
+            let opened = Opened { by: from, note };
+            opened_mail(detail, role, grants, brief_by, handoff, opened)
+        }
+        None => assigned_mail(detail, role, grants, from, brief_by, handoff),
+    };
     Undelivered::within_limit(&body)?;
     Ok(body)
 }
@@ -1208,9 +1234,11 @@ fn new_role<'b>(
 
 mod delegate;
 mod escalate;
+pub(crate) mod reopen;
 
 use delegate::delegate;
 use escalate::escalate;
+use reopen::reopen;
 
 #[cfg(test)]
 mod tests;

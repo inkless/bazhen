@@ -69,7 +69,7 @@ fn waits_on_a_task_until_it_is_done_or_no_one_is_on_it_and_someone_completed_the
             on("pending", "is open, with no one on it"),
             on("met", "is open, and the work on it is done"),
             on("met", "is done"),
-            on("never", "is cancelled, and can't be done now"),
+            on("never", "is cancelled"),
         ]
     );
 }
@@ -97,7 +97,7 @@ fn names_a_task_by_its_title_as_one_quoted_value_and_answers_with_its_verdict_an
             200,
             "never".to_owned(),
             format!(
-                "{} ({task}) is cancelled, and can't be done now",
+                "{} ({task}) is cancelled",
                 bazhen_protocol::text::literal(&forged)
             ),
             vec!["said", "verdict"],

@@ -264,6 +264,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
         &["title", "ownerAgentId", "parentTaskId", "delegatedFrom"],
     ),
     of_work("task.finished", "task", &["outcome"]),
+    of_work("task.reopened", "task", &["ownerAgentId", "delegatedFrom"]),
     of_work(
         "task.owner_changed",
         "task",

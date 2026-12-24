@@ -1,11 +1,11 @@
 #![no_main]
 
-use bazhen_work::fuzzed::asked;
+use bazhen_work::fuzzed::{asked, note_reopening};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a body POST /v1/tasks could be sent: reading them never panics, and a task
 // taken holds to the rules, its title trimmed, and is kept as JSON that names the human as its
-// caller.
+// caller. As one that opens a task again, a note taken is trimmed and says something.
 fuzz_target!(|bytes: &[u8]| {
     if let Some(task) = asked(bytes).unwrap() {
         assert!((1..=200).contains(&task.key.chars().count()));
@@ -13,5 +13,9 @@ fuzz_target!(|bytes: &[u8]| {
         assert_eq!(task.title.trim(), task.title);
         let kept = bazhen_json::from_slice(task.kept.as_bytes()).unwrap();
         assert_eq!(kept["caller"], serde_json::Value::Null);
+    }
+    if let Some(note) = note_reopening(bytes) {
+        assert!(!note.is_empty());
+        assert_eq!(note.trim(), note);
     }
 });

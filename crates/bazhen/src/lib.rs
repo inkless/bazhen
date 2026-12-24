@@ -123,17 +123,19 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks unassign <task> <assignment>
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
+  bazhen tasks reopen <task> [--to <agent>] [--note <text>]
   bazhen tasks note [<task>] <text> [--handoff]
   bazhen tasks send <task> (<text> | --file <path>) [--wait [--timeout <seconds>]]
   bazhen tasks delegate (<agent> | --launch claude-code|codex [--dir <dir>] [--name <name>]) --title <title> (--brief <text> | --brief-file <path>) [--task <task>] [--role <role>]
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
-<agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. send sends to
-everyone else on the task, and exits 4 if it skipped anyone; with --wait, as agents send --wait.
-wait exits 0 once the task is done, or no one is still on it and someone completed their part, 1
-if it is cancelled, and 5 if the timeout runs out, as agents wait. delegate --launch starts the
-agent in --dir, which must lie in the delegating agent's own directory or under it; without --dir,
-in that directory. It waits for the agent's harness to start, as agents launch, and exits 5 if the
-delegation is under way still.";
+<agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. reopen opens a
+done or cancelled task again and gives it to <agent>, or to the last agent on it, with the note as
+what to change; only the human or the task's owner may. send sends to everyone else on the task,
+and exits 4 if it skipped anyone; with --wait, as agents send --wait. wait exits 0 once the task is
+done, or no one is still on it and someone completed their part, 1 if it is cancelled, and 5 if the
+timeout runs out, as agents wait. delegate --launch starts the agent in --dir, which must lie in the
+delegating agent's own directory or under it; without --dir, in that directory. It waits for the
+agent's harness to start, as agents launch, and exits 5 if the delegation is under way still.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--task <task>]";
@@ -259,8 +261,8 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
             "tasks",
             None
             | Some(
-                "list" | "show" | "create" | "assign" | "unassign" | "done" | "cancel" | "note"
-                | "send",
+                "list" | "show" | "create" | "assign" | "unassign" | "done" | "cancel" | "reopen"
+                | "note" | "send",
             ),
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("delegate")) => (Fleet(TASKS_USAGE), 1),

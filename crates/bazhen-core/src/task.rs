@@ -1,7 +1,7 @@
 //! A task's and an assignment's lifecycles, and who may do what to a task: a task is open until
-//! done or cancelled, and an assignment active until it ends, for whichever reason. Each end is
-//! final. The checks read a [`TaskView`] the store gives, and either refuse the command or say
-//! what it acts from.
+//! done or cancelled, and may be opened again; an assignment is active until it ends, for
+//! whichever reason, and that end is final. The checks read a [`TaskView`] the store gives, and
+//! either refuse the command or say what it acts from.
 
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
@@ -23,6 +23,22 @@ pub fn next(from: TaskState, outcome: TaskOutcome) -> Result<TaskState, InvalidT
             machine: "task",
             from: from.as_str(),
             event: outcome.as_str(),
+        }),
+    }
+}
+
+/// The state opening a task in `from` again leads to.
+///
+/// # Errors
+///
+/// [`InvalidTransition`] when the task is open.
+pub fn reopen(from: TaskState) -> Result<TaskState, InvalidTransition> {
+    match from {
+        TaskState::Done | TaskState::Cancelled => Ok(TaskState::Open),
+        TaskState::Open => Err(InvalidTransition {
+            machine: "task",
+            from: from.as_str(),
+            event: "reopened",
         }),
     }
 }
@@ -354,6 +370,36 @@ pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused
     Err(forbidden(
         "only an agent on the task, its owner or the human notes it",
     ))
+}
+
+/// Checks that `caller` may open the finished task again: the human, or the agent that owns it.
+/// `parent` is the task it is part of, which must be open to hold it.
+///
+/// # Errors
+///
+/// Conflict when the task is open or its parent isn't; forbidden when the caller is neither.
+pub fn check_reopen(
+    view: &TaskView,
+    caller: Caller<'_>,
+    parent: Option<(&TaskId, TaskState)>,
+) -> Result<(), TaskRefused> {
+    if view.state == TaskState::Open {
+        return Err(conflict(
+            "the task is still open: assign it again, or mark it done first",
+        ));
+    }
+    if caller.is_some() && !owns(view, caller) {
+        return Err(forbidden(
+            "only its owner or the human can open the task again",
+        ));
+    }
+    match parent {
+        Some((id, state)) if state != TaskState::Open => Err(conflict(format!(
+            "it is part of task {id}, which is {}: open that one again first",
+            state.as_str()
+        ))),
+        _ => Ok(()),
+    }
 }
 
 fn caller_name(caller: Caller<'_>) -> String {

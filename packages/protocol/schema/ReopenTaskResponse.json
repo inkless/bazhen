@@ -1,0 +1,28 @@
+{
+  "$id": "ReopenTaskResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "assignmentId": {
+      "pattern": "^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "eventIds": {
+      "items": {
+        "format": "uint64",
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "array"
+    },
+    "role": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "assignmentId",
+    "role",
+    "eventIds"
+  ],
+  "type": "object"
+}

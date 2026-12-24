@@ -92,6 +92,7 @@ const PAST_THE_GOLDEN: &[&str] = &[
     "terminal.cwd_changed",
     "attention.reopened",
     "notice.reopened",
+    "task.reopened",
     "project.created",
     "project.folder_changed",
     "project.forgotten",

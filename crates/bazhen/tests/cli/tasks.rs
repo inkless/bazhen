@@ -164,6 +164,37 @@ fn cancel_finishes_the_task_named_with_its_note_and_subtasks() -> Res<()> {
     Ok(())
 }
 
+#[test]
+fn reopen_gives_the_task_named_to_an_agent_with_what_to_change_or_leaves_both_to_the_daemon()
+-> Res<()> {
+    let s = Scene::new()?;
+    let route = format!("POST /v1/tasks/{TASK}/reopen");
+    s.daemon.answer::<Value>(
+        &route,
+        json!({ "assignmentId": ASGN, "role": "reviewer", "eventIds": [3] }),
+    )?;
+    let named = s.bazhen(&[
+        "tasks", "reopen", TASK, "--to", "dev-27", "--note", " use it ",
+    ])?;
+    let bare = s.bazhen(&["tasks", "reopen", TASK])?;
+    let said = format!("{TASK} is open again, assigned as {ASGN} (reviewer)\n");
+    assert_eq!(
+        [(named.code, named.stdout), (bare.code, bare.stdout)],
+        [(0, said.clone()), (0, said)]
+    );
+    assert_eq!(
+        [
+            masked(&s.daemon.body(&route, 0)?),
+            masked(&s.daemon.body(&route, 1)?)
+        ],
+        [
+            json!({ "idempotencyKey": KEY, "agentId": "dev-27", "note": "use it" }),
+            json!({ "idempotencyKey": KEY }),
+        ]
+    );
+    Ok(())
+}
+
 /// Whose task `done` and `note` take is the daemon's to say: an agent's environment can be
 /// inherited by another agent's command, or name no agent at all.
 #[test]
@@ -747,6 +778,19 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
         (
             vec!["agents", "send", OTHER, "hi", "--handoff"],
             "--handoff is for tasks note",
+        ),
+        (vec!["tasks", "reopen"], "missing the task"),
+        (
+            vec!["tasks", "reopen", TASK, "--note", "\u{1b}[31mred"],
+            "control characters",
+        ),
+        (
+            vec!["tasks", "reopen", TASK, "--to", "no one"],
+            "not an agent's name or id: no one",
+        ),
+        (
+            vec!["tasks", "assign", TASK, "--to", "dev-27"],
+            "--to is for tasks reopen",
         ),
         (vec!["agents", "rename", "dev-27", OTHER], "isn't an id"),
         (

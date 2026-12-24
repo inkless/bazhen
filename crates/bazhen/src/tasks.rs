@@ -11,7 +11,7 @@ use bazhen_client::Regular;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{MessageId, is_id};
+use bazhen_protocol::ids::{AssignmentId, MessageId, is_id};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
@@ -25,6 +25,7 @@ use bazhen_protocol::tasks::{
     TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_protocol::text::task_note_text;
+use serde::{Deserialize, Serialize};
 
 use crate::Exit;
 use crate::args::Parsed;
@@ -101,6 +102,25 @@ fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
+
+/// A finished task to open again. The message and its answer are the work layer's, which this
+/// client can't build, so each is written here as it goes on the wire.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Reopen {
+    idempotency_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_id: Option<AgentRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Reopened {
+    assignment_id: AssignmentId,
+    role: Role,
+}
 
 /// Runs the verb the command line names, and says how it went, with `usage_text` under a usage
 /// mistake.
@@ -335,6 +355,11 @@ impl Verb<'_> {
             ("force", false, "agents close and shells close"),
             ("confirm-busy", false, "agents close and shells close"),
             ("fresh", false, "agents relaunch"),
+            (
+                "to",
+                name == "tasks" && sub == Some("reopen"),
+                "tasks reopen",
+            ),
         ] {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
@@ -804,6 +829,7 @@ impl Verb<'_> {
                     }
                 }
             }
+            Some("reopen") => self.reopen(),
             Some("note") => self.note(),
             Some("send") => self.task_send(out),
             _ => {
@@ -855,6 +881,32 @@ impl Verb<'_> {
             CALL,
         )?;
         Ok(format!("{task} {}", outcome.as_str()).into())
+    }
+
+    fn reopen(&self) -> Step<Answer> {
+        let task = need(self.word(2), "the task")?;
+        let agent_id = match self.value("to") {
+            None => None,
+            to => Some(agent_ref(to, "--to")?),
+        };
+        let note = match self.value("note") {
+            None => None,
+            Some(note) => Some(task_note_text(note).or_else(|e| usage(e.to_string()))?),
+        };
+        let r: Reopened = self.daemon.post(
+            &format!("/v1/tasks/{task}/reopen"),
+            &Reopen {
+                idempotency_key: key()?,
+                agent_id,
+                note,
+            },
+            CALL,
+        )?;
+        Ok(format!(
+            "{task} is open again, assigned as {} ({})",
+            r.assignment_id, r.role
+        )
+        .into())
     }
 
     /// The one task the asking agent is assigned, read from the state.

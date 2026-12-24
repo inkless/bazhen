@@ -30,8 +30,8 @@ use Kind::{Assignment, Flag, Seconds, Task, Text};
 pub(crate) const MCP_USAGE: &str = "usage:
   bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
 mcp serves a Codex thread's agent verbs as MCP tools on stdin and stdout, the tools its
-permission mode offers: ask, auto and acceptEdits offer every agent verb; plan, readOnly and no
-mode only those that change nothing. Bazhen starts it for each Codex thread, with BAZHEN_SOCKET
+permission mode offers: ask, auto, acceptEdits and no mode offer every agent verb; plan and
+readOnly only those that change nothing. Bazhen starts it for each Codex thread, with BAZHEN_SOCKET
 and BAZHEN_AGENT_ID set.";
 
 /// The most bytes one message may take, its newline left out. A message holds what a tool is
@@ -193,7 +193,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 18] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -295,6 +295,21 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 18] = [
             word("task", Task, true, "the task's id"),
             option("note", Text, false, "a note on why"),
             option("cascade", Flag, false, "cancel its subtasks too"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_reopen",
+        "Open a done or cancelled task again and give it back.",
+        &[
+            word("task", Task, true, "the task's id"),
+            option(
+                "to",
+                Text,
+                false,
+                "the agent to give it to; the last on it unless given",
+            ),
+            option("note", Text, false, "what to change"),
         ],
         &[],
     ),
@@ -969,6 +984,28 @@ mod tests {
         assert_eq!(waited.value("timeout"), Some("30"));
     }
 
+    #[test]
+    fn opening_a_task_again_names_the_task_and_lands_whom_and_why_as_the_cli_takes_them() {
+        let parsed = line(
+            "tasks_reopen",
+            &json!({ "task": TASK, "to": "dev-27", "note": "use it" }),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                parsed.words_from(0),
+                parsed.value("to"),
+                parsed.value("note")
+            ),
+            (
+                vec!["tasks", "reopen", TASK],
+                Some("dev-27"),
+                Some("use it")
+            )
+        );
+        assert!(line("tasks_reopen", &json!({ "note": "use it" })).is_err());
+    }
+
     /// Codex ends a tool call it has waited `AGENT_TOOL_TIMEOUT_S` on: the longest wait, with
     /// the call that asks for it and the margin the CLI waits past it, ends before then.
     #[test]
@@ -1141,6 +1178,25 @@ mod tests {
             .map_or_else(BTreeSet::new, |(modes, _)| modes.split('|').collect());
         let taken: BTreeSet<&str> = PermissionMode::ALL.iter().map(|m| m.as_str()).collect();
         assert_eq!(named, taken);
+    }
+
+    #[test]
+    fn the_usage_says_which_modes_offer_every_verb_and_which_only_those_that_change_nothing() {
+        let usage = MCP_USAGE.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (every, reading) = usage
+            .split_once("mode offers: ")
+            .and_then(|(_, after)| after.split_once("; "))
+            .unwrap();
+        let reading = reading.split_once(". ").unwrap().0;
+        let modes = PermissionMode::ALL.iter().map(|m| (Some(*m), m.as_str()));
+        for (mode, name) in modes.chain([(None, "no mode")]) {
+            let offers_every = tools_for(mode).count() == AGENT_TOOLS.len();
+            assert_eq!(
+                (every.contains(name), reading.contains(name)),
+                (offers_every, !offers_every),
+                "{name}"
+            );
+        }
     }
 
     #[test]

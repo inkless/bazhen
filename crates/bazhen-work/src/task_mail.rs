@@ -46,6 +46,23 @@ impl std::fmt::Debug for Handoff<'_> {
     }
 }
 
+/// A finished task opened again: by whom, and what they said to change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Opened<'a> {
+    pub(crate) by: Who<'a>,
+    pub(crate) note: Option<&'a str>,
+}
+
+/// The note may be text an agent wrote: it shows only how long it is.
+impl std::fmt::Debug for Opened<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opened")
+            .field("by", &self.by)
+            .field("note", &self.note.map(str::len))
+            .finish()
+    }
+}
+
 fn agent_named(agent: Agent<'_>) -> String {
     named(agent.id.as_str(), agent.name)
 }
@@ -76,12 +93,44 @@ pub(crate) fn assigned_mail(
     brief_by: Who<'_>,
     handoff: Option<Handoff<'_>>,
 ) -> String {
+    brief_mail(task, role, grants, (from, brief_by), handoff, None)
+}
+
+/// What an agent is told when it is given a finished task opened again: as [`assigned_mail`], with
+/// who opened it and what to change after the brief, always whole.
+pub(crate) fn opened_mail(
+    task: &TaskDetail,
+    role: &Role,
+    grants: &[Role],
+    brief_by: Who<'_>,
+    handoff: Option<Handoff<'_>>,
+    opened: Opened<'_>,
+) -> String {
+    brief_mail(
+        task,
+        role,
+        grants,
+        (opened.by, brief_by),
+        handoff,
+        Some(opened),
+    )
+}
+
+fn brief_mail(
+    task: &TaskDetail,
+    role: &Role,
+    grants: &[Role],
+    (from, brief_by): (Who<'_>, Who<'_>),
+    handoff: Option<Handoff<'_>>,
+    opened: Option<Opened<'_>>,
+) -> String {
     let mail = |note: &[String], kept: Option<usize>| {
         assigned(task, role, grants, from, brief_by, note, kept)
     };
-    let mut pointer = Vec::new();
+    let mut pointer = opened.map_or_else(Vec::new, opened_lines);
     if let Some(handoff) = handoff {
-        let full = mail(&handoff_lines(handoff), None);
+        let carried = [pointer.as_slice(), &handoff_lines(handoff)].concat();
+        let full = mail(&carried, None);
         if length(&full) <= MAIL_LIMIT {
             return full;
         }
@@ -143,6 +192,23 @@ fn handoff_lines(handoff: Handoff<'_>) -> [String; 3] {
         quote_note(handoff.text),
         "End of the handoff note.".to_owned(),
     ]
+}
+
+/// Who opened a finished task again, then what they said to change: the human's words as they
+/// wrote them, the instructions they are; an agent's quoted under a line naming it.
+fn opened_lines(opened: Opened<'_>) -> Vec<String> {
+    let head = format!(
+        "This task was finished, and {} opened it again.",
+        by(opened.by)
+    );
+    match (opened.note, opened.by) {
+        (None, _) => vec![head],
+        (Some(note), None) => vec![format!("{head} What to change:"), note_escaped(note)],
+        (Some(note), Some(_)) => vec![
+            format!("{head} What to change, in its words, each line quoted:"),
+            quote_note(note),
+        ],
+    }
 }
 
 /// The brief as the human wrote it, the instructions the task stands for; an agent's quoted under
@@ -245,6 +311,17 @@ fn or_list(items: &[String]) -> String {
     }
 }
 
+/// To the agent that owns a task, when the human opens it again and gives it to `to`.
+pub(crate) fn owner_opened_mail(task: &Task, to: Agent<'_>) -> String {
+    format!(
+        "Task {} ({}) is open again: the human gave it back to {}. It is still yours to finish or \
+         cancel.",
+        task.id,
+        literal(&task.title),
+        agent_named(to)
+    )
+}
+
 /// To an agent taken off a task.
 pub(crate) fn unassigned_mail(task: &Task, from: Who<'_>) -> String {
     format!(
@@ -298,6 +375,27 @@ pub(crate) fn finished_mail(
         by(from)
     );
     with_note(head, note)
+}
+
+/// To the agent that owns a task, when it finishes: as [`finished_mail`] says it, and of a done one
+/// how to open it again, where that fits beside the note.
+pub(crate) fn owner_told(
+    task: &Task,
+    outcome: TaskOutcome,
+    from: Who<'_>,
+    note: Option<&str>,
+) -> String {
+    let told = finished_mail(task, outcome, from, note);
+    let how = format!(
+        "\n\nIf something in it must change, open it again: bazhen tasks reopen {} --note \
+         \"<what to change>\"",
+        task.id
+    );
+    if outcome == TaskOutcome::Done && length(&told) + length(&how) <= MAIL_LIMIT {
+        told + &how
+    } else {
+        told
+    }
 }
 
 /// To whoever gave a worker its part, when the worker reports it done.
