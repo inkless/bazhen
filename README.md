@@ -540,11 +540,11 @@ a task mails it the brief and the commands to answer with:
 | `bazhen tasks create --title … --brief …\|--brief-file …`      | A new task, optionally `--assign <agent> --role <role>`, or `--parent <task>`             |
 | `bazhen tasks assign <task> <agent> [--role …]`                | Give the task to another agent                                                            |
 | `bazhen tasks unassign <task> <assignment>`                    | Take it back, with everything that agent handed on                                        |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`            | Finish it; a worker finishes only its own part. `--cascade` cancels subtasks              |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`            | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks   |
 | `bazhen tasks cancel <task> [--note …] [--cascade]`            | Cancel it                                                                                 |
 | `bazhen tasks reopen <task> [--to <agent>] [--note …]`         | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
 | `bazhen tasks send <task> <text>\|--file …`                    | Message everyone else on the task                                                         |
-| `bazhen tasks wait <task> done`                                | Wait until the task is done, or no one is still on it and someone completed their part    |
+| `bazhen tasks wait <task> done`                                | Wait until the task is done                                                               |
 | `bazhen agents list [--json]`                                  | The agents running, by name and id, to delegate to                                        |
 | `bazhen agents whoami`                                         | Inside an agent: its name, id, tasks, and whom it reports to on each                      |
 | `bazhen roles`                                                 | The roles defined, what each hands on, and any role file skipped                          |
@@ -720,10 +720,11 @@ an earlier name for lead: an agent that holds it has a lead's say, and no one is
 unless a role file of yours defines it. A `coordinator.md` of yours is used as written, but it no
 longer limits an agent that owns a task, which grants what lead grants: to limit that, write
 `lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
-whose role grants nothing finishes only its own part, so a role file that drops a role's grants
-also takes away its say over the task. Ending an assignment ends everything granted under it. Every agent
-Bazhen launches is told these commands as it starts, beside its harness's own instructions. When an agent finishes a task you own, or a subtask falls to
-you, it shows in your inbox.
+whose role grants nothing finishes it only when no one else is on it, and until then only its own
+part, with its note kept on the task, so a role file that drops a role's grants also takes away its
+say over the task. Ending an assignment ends everything granted under it. Every agent
+Bazhen launches is told these commands as it starts, beside its harness's own instructions. When a
+subtask falls to you, it shows in your inbox; a finished task shows in the list of tasks.
 
 **Who is asking.** Inside an agent, the CLI says which agent it is, by `BAZHEN_AGENT_ID` and the
 token in `BAZHEN_AGENT_AUTH_FILE`, over the daemon's 0600 Unix socket, the one in `BAZHEN_SOCKET`:

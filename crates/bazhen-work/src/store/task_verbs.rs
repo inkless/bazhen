@@ -115,16 +115,12 @@ pub(crate) async fn note_task(
             let role = caller
                 .and_then(|agent| view.active.iter().find(|a| a.agent_id == *agent))
                 .map(|a| a.role.clone());
-            let noted = change_task(
-                tx,
-                note.task.as_str(),
-                caller,
-                &TaskChange::Noted(TaskNoted {
-                    text: note.text.clone(),
-                    handoff: note.handoff,
-                    role,
-                }),
-            )?;
+            let noted = TaskNoted {
+                text: note.text.clone(),
+                handoff: note.handoff,
+                role,
+            };
+            let noted = add_note(tx, &note.task, caller, noted)?;
             Ok(TaskCommandResponse {
                 event_ids: vec![noted],
             })
@@ -135,6 +131,20 @@ pub(crate) async fn note_task(
             TaskVerbError::Once(OnceError::Conflict(_)) => OnceError::Conflict(key).into(),
             err => err,
         })
+}
+
+/// Adds the note to `task` in `tx`, by `by`, the human as `None`.
+///
+/// # Errors
+///
+/// [`AppendError`]; nothing is recorded then.
+pub(crate) fn add_note(
+    tx: &LayerTx<'_>,
+    task: &TaskId,
+    by: Option<&AgentId>,
+    note: TaskNoted,
+) -> Result<u64, AppendError> {
+    change_task(tx, task.as_str(), by, &TaskChange::Noted(note))
 }
 
 /// A role on a task that a verb gives an agent, its checks already passed.

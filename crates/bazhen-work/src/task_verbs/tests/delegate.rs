@@ -230,7 +230,7 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
         bodies(&f)
             .last()
             .unwrap()
-            .contains(&format!("finished its part of task {sub} (\"Pin Node\")"))
+            .contains(&format!("Task {sub} (\"Pin Node\") was marked done by"))
     );
 }
 

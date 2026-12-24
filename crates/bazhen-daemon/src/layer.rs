@@ -1239,8 +1239,8 @@ impl LayerTx<'_> {
     /// are, and offers the kind's actions.
     ///
     /// The human and agents reading items see `summary`, so it is in Bazhen's own words: never
-    /// words a person typed, nor a caller's. A title it names is quoted as `summary_title` quotes
-    /// one.
+    /// words a person typed, nor a caller's. A title it names is quoted as
+    /// [`bazhen_protocol::text::literal`] writes one.
     ///
     /// # Errors
     ///
@@ -1345,7 +1345,7 @@ impl LayerTx<'_> {
     /// none goes.
     ///
     /// `text` is in Bazhen's own words: never words a person typed, nor a caller's. A title it
-    /// names is quoted as `summary_title` quotes one.
+    /// names is quoted as [`bazhen_protocol::text::literal`] writes one.
     ///
     /// # Errors
     ///

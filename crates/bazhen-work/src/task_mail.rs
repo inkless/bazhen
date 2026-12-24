@@ -1,16 +1,11 @@
 //! What the task verbs tell agents. An agent may know nothing of Bazhen, so the mail that gives it
 //! a task carries everything it needs to answer.
 
-use bazhen_daemon::layer::{MAIL_LIMIT, length, printable, whole};
+use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
-
-/// The most UTF-16 units a task's title takes in such an item, its quotes included. [`literal`]
-/// writes a title up to twice as long as it is, escaping each `"` and `\`, and [`printable`]
-/// cutting the item inside the title would leave its quotes open and lose the words after it.
-const SUMMARY_TITLE_MAX: usize = 200;
 
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
@@ -398,21 +393,13 @@ pub(crate) fn owner_told(
     }
 }
 
-/// To whoever gave a worker its part, when the worker reports it done.
+/// To whoever gave a worker its part, when the worker is done while others are on the task.
 pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
-    completed(worker, task, &literal(&task.title), note)
-}
-
-/// What the human's inbox says when a worker the human gave its part reports it done.
-pub(crate) fn completed_summary(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
-    printable(&completed(worker, task, &summary_title(&task.title), note))
-}
-
-fn completed(worker: Agent<'_>, task: &Task, title: &str, note: Option<&str>) -> String {
     let head = format!(
-        "{} finished its part of task {} ({title}).",
+        "{} finished its part of task {} ({}).",
         agent_named(worker),
-        task.id
+        task.id,
+        literal(&task.title)
     );
     with_note(head, note)
 }
@@ -425,35 +412,6 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
         literal(&task.title),
         by(from)
     )
-}
-
-/// What the human's inbox says of a task an agent finished.
-pub(crate) fn done_summary(task: &Task, note: Option<&str>) -> String {
-    let title = summary_title(&task.title);
-    printable(&match note {
-        None => format!("Task {} ({title}) is done.", task.id),
-        Some(note) => format!("Task {} ({title}) is done: {note}", task.id),
-    })
-}
-
-/// `title` as [`literal`] writes it, cut short past [`SUMMARY_TITLE_MAX`] with an ellipsis inside
-/// its quotes, so an inbox item keeps them closed and keeps the words after them.
-pub(crate) fn summary_title(title: &str) -> String {
-    let whole = literal(title);
-    if length(&whole) <= SUMMARY_TITLE_MAX {
-        return whole;
-    }
-    let mut kept = String::new();
-    for c in title.chars() {
-        kept.push(c);
-        if length(&literal(&kept)) + '…'.len_utf16() > SUMMARY_TITLE_MAX {
-            kept.pop();
-            break;
-        }
-    }
-    let quoted = literal(&kept);
-    let open = quoted.strip_suffix('"').unwrap_or(&quoted);
-    format!("{open}…\"")
 }
 
 /// The escalation raised on the agent a subtask was delegated by, when it falls to the human.

@@ -21,30 +21,28 @@ use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
-use bazhen_protocol::task_events::AssignmentEndedReason;
+use bazhen_protocol::task_events::{AssignmentEndedReason, TaskNoted};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskResponse, FinishTaskRequest, Grant as TaskGrant, SentTo,
     Skipped, Task, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
-use bazhen_protocol::text::literal;
+use bazhen_protocol::text::{TASK_NOTE_MAX_BYTES, literal, trim};
 use bazhen_store::Gated;
 use bazhen_work_config::{AgentMail, Snapshot};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::attention::TASK_DONE;
 use crate::roles::{NeedUnmet, check_needs, role_of, undefined};
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
-    NewGrant, NewNote, TaskVerbError, end_assignment, finish_task, grant, note_task,
+    NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
 };
 use crate::store::tasks::{Assigning, CreateTaskError, NewTask, create_task, open};
 use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Opened, Who, assigned_mail, cancelled_mail,
-    completed_mail, completed_summary, done_summary, finished_mail, line_ended_mail, opened_mail,
-    owner_told, unassigned_mail,
+    completed_mail, finished_mail, line_ended_mail, opened_mail, owner_told, unassigned_mail,
 };
 use crate::telling::{Tell, reachable, tell};
 
@@ -796,8 +794,9 @@ struct KeptFinish<'a> {
 }
 
 /// `POST /v1/tasks/:id/finish`: ends the task, and with it every assignment on it, or for a
-/// worker only its own part. Who gave the work out and who was still on it are told; with
-/// `cascade`, its open subtasks are cancelled with it. What that leaves stranded moves up.
+/// worker, while others are on it, only its own part. Who gave the work out and who was still on
+/// it are told; with `cascade`, its open subtasks are cancelled with it. What that leaves stranded
+/// moves up.
 pub(crate) async fn finish(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -873,21 +872,24 @@ impl Finishing<'_> {
             id,
             name: &caller_name,
         });
-        Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
         let mut event_ids = match finish {
             Finish::Assignment(own) => {
                 let giver = reads.granters(&own.id)?.into_iter().next();
                 let giver = giver.or_else(|| view.owner_agent_id.clone());
                 self.complete(tx, &task, own, giver)?
             }
-            Finish::Task => self.end_with_subtasks(tx, from)?,
+            Finish::Task => {
+                Undelivered::within_limit(&finished_mail(&task, self.outcome, from, self.note))?;
+                self.end_with_subtasks(tx, from)?
+            }
         };
         event_ids.extend(lifted(tx)?);
         Ok(TaskCommandResponse { event_ids })
     }
 
-    /// A worker's part done: its assignment ends, and with it those granted under it, who are
-    /// told their line has ended. Whoever gave the part out hears; the human, through the inbox.
+    /// A worker's part done while others are on the task: its note is kept on the task, and its
+    /// assignment ends, and with it those granted under it, who are told their line has ended. The
+    /// agent that gave the part out hears.
     fn complete(
         &self,
         tx: &LayerTx<'_>,
@@ -901,19 +903,27 @@ impl Finishing<'_> {
             id: &own.agent_id,
             name: &worker_name,
         };
-        let body = completed_mail(task, worker, self.note);
-        Undelivered::within_limit(&body)?;
+        let note = self.note.map(trim).filter(|note| !note.is_empty());
+        let mut event_ids = Vec::new();
+        if let Some(text) = note {
+            part_note_fits(text)?;
+            let noted = TaskNoted {
+                text: text.to_owned(),
+                handoff: false,
+                role: Some(own.role.clone()),
+            };
+            event_ids.push(add_note(tx, self.task, Some(&own.agent_id), noted)?);
+        }
         let under = reads.active_under(std::slice::from_ref(&own.id))?;
         let ended = end_assignment(tx, &own.id, AssignmentEndedReason::Completed)?;
-        let mut to = Vec::new();
-        match giver {
-            Some(agent) => to.push(Tell { agent, body }),
-            None => task_done(
-                tx,
-                &own.agent_id,
-                &completed_summary(task, worker, self.note),
-            )?,
-        }
+        event_ids.push(ended);
+        let mut to: Vec<Tell> = giver
+            .into_iter()
+            .map(|agent| Tell {
+                body: completed_mail(task, worker, note),
+                agent,
+            })
+            .collect();
         for a in under {
             let on = reads.task(&a.task_id)?.ok_or_else(|| no_such(&a.task_id))?;
             to.push(Tell {
@@ -921,7 +931,6 @@ impl Finishing<'_> {
                 agent: a.agent_id,
             });
         }
-        let mut event_ids = vec![ended];
         event_ids.extend(tell(tx, ended, to, self.caller)?);
         Ok(event_ids)
     }
@@ -998,13 +1007,6 @@ impl Finishing<'_> {
             .filter(|agent| !givers.contains(agent))
             .collect();
         let finished = finish_task(tx, ended.task, ended.outcome, ended.note)?;
-        // The human's task, done by an agent: the human hears through the inbox, not mail.
-        if let Some(caller) = self.caller
-            && ended.outcome == TaskOutcome::Done
-            && view.owner_agent_id.is_none()
-        {
-            task_done(tx, caller, &done_summary(&task, ended.note))?;
-        }
         let told = finished_mail(&task, ended.outcome, from, ended.note);
         let stop = match ended.outcome {
             TaskOutcome::Cancelled => cancelled_mail(&task, from),
@@ -1031,10 +1033,17 @@ impl Finishing<'_> {
     }
 }
 
-/// Tells the human, through an item raised on `agent`, that the work on a task is done.
-fn task_done(tx: &LayerTx<'_>, agent: &AgentId, summary: &str) -> Result<(), Granting> {
-    tx.raise(TASK_DONE, agent, summary)?;
-    Ok(())
+/// Refuses what a worker says of its part when it is longer than a note on the task may be: a
+/// finish's own note may be longer, so the worker is told the limit it met and what to do.
+fn part_note_fits(note: &str) -> Result<(), Undelivered> {
+    if note.len() <= TASK_NOTE_MAX_BYTES {
+        return Ok(());
+    }
+    Err(Undelivered::invalid(format!(
+        "the note is {} bytes, and may be {TASK_NOTE_MAX_BYTES} at most while others are still on \
+         the task: shorten it and finish again. Nothing was recorded",
+        note.len()
+    )))
 }
 
 /// A task a finish ends: the one asked for, or a subtask cancelled with it.

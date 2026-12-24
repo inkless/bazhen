@@ -7,11 +7,11 @@ use bazhen_protocol::views::Tone;
 /// An agent asks the human for help, or a subtask fell to the human.
 pub(crate) const ESCALATION: &str = "escalation";
 
-/// A task the human gave finished.
+/// A task the human gave finished: raised by earlier builds, and kept for the items they left.
 pub(crate) const TASK_DONE: &str = "task_done";
 
-/// Each kind the layer raises: it tells the human something whether or not its agent is still
-/// there, so it stays open until the human dismisses it.
+/// Each kind the layer raises or has raised: it tells the human something whether or not its agent
+/// is still there, so it stays open until the human dismisses it.
 pub(crate) const KINDS: &[AttentionKindSpec] = &[
     AttentionKindSpec {
         name: ESCALATION,

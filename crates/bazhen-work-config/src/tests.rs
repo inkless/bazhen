@@ -529,23 +529,23 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
     let recorded = [
         (
             "launch",
-            "263c927c5941bfe0572e9dabcca6aaa6e5365d5f393055c501b477455c01fd06",
+            "b6e17332fbf7519635ebc464a3c9fa1894e4c3931d66e4aa9db799dd4dcf9d15",
         ),
         (
             "launch lead",
-            "9ade11a9bc585641396a630b61fc23135eebceda7b7ac10cd1918961f6628cbd",
+            "0e852a7da284df6a66ad55579f0c678dbcd4907ac9429df5a01e4f519bf09946",
         ),
         (
             "launch worker",
-            "7ffb260212f3ff52ad92d2833b409868f3f52c9c06cabd23789bfba370f15a54",
+            "fb3cccbe1af7c5ed60dee4447e1e114734d19ce5757ba6f60401e68287feb861",
         ),
         (
             "launch reviewer",
-            "ce2a1e5dd9d94f17c31db6b8e305f8fd7bb381637fa69aed9d3a685a77b8687b",
+            "c7f8464ccc77836da36bbacd9aac74ad7ccc052009560ae4011d245ee4e19569",
         ),
         (
             "mail lead",
-            "73f68d1d2355f5e6ae10b0e84778f5c1b912ed9b32200ed474f4e41aaf1a2ae7",
+            "b87531d43e3436cd6d5d1f74667d651da65ebadbeaf86481706cc3557ccccce1",
         ),
         (
             "mail worker",

@@ -256,10 +256,10 @@ fn lets_nobody_grant_a_role_no_definition_has_the_human_included() {
 }
 
 #[test]
-fn leaves_an_assignment_whose_role_is_no_longer_defined_able_to_finish_only_its_own_part() {
-    let [a, b, ..] = agents();
+fn lets_an_assignment_whose_role_is_no_longer_defined_finish_only_its_part_while_others_are_on() {
+    let [a, b, c, _] = agents();
     let orphan = asgn(&a, "auditor", None);
-    let view = open(vec![orphan.clone()], None);
+    let view = open(vec![orphan.clone(), asgn(&c, "worker", None)], None);
     assert_eq!(grant(&view, Some(&a), &b, "worker", 0), "forbidden");
     assert_eq!(
         check_finish(
@@ -369,6 +369,89 @@ fn lets_a_lead_finish_the_task_but_makes_a_workers_done_complete_only_its_own_pa
             ),
         ],
         [Ok(Finish::Task), Ok(Finish::Assignment(&worker))]
+    );
+}
+
+/// What `agent` saying `view`'s task is done does.
+fn done_by<'v>(
+    view: &'v TaskView,
+    agent: &AgentId,
+    subtasks: Subtasks,
+) -> Result<Finish<'v>, TaskRefused> {
+    check_finish(view, Some(agent), TaskOutcome::Done, subtasks, &roles())
+}
+
+#[test]
+fn ends_the_task_when_the_only_agent_still_on_it_is_done_whoever_owns_it() {
+    let [a, b, c, _] = agents();
+    let worker = asgn(&a, "worker", None);
+    let pair = open(vec![worker.clone(), asgn(&b, "reviewer", None)], None);
+    let alone = |owner| open(vec![worker.clone()], owner);
+    assert_eq!(
+        [
+            done_by(&pair, &a, Subtasks::Refuse),
+            done_by(&alone(None), &a, Subtasks::Refuse),
+            done_by(&alone(Some(&c)), &a, Subtasks::Refuse),
+        ],
+        [
+            Ok(Finish::Assignment(&worker)),
+            Ok(Finish::Task),
+            Ok(Finish::Task)
+        ]
+    );
+}
+
+#[test]
+fn counts_no_agent_given_its_part_under_the_one_that_is_done_however_far_down() {
+    let [a, b, c, d] = agents();
+    let own = asgn(&a, "worker", None);
+    let under = asgn(&b, "worker", Some(&own.id));
+    let deeper = asgn(&c, "worker", Some(&under.id));
+    let line = vec![deeper.clone(), under.clone(), own.clone()];
+    let mut joined = line.clone();
+    joined.push(asgn(&d, "worker", None));
+    let (line, joined) = (open(line, None), open(joined, None));
+    assert_eq!(
+        [
+            done_by(&line, &a, Subtasks::Refuse),
+            done_by(&line, &b, Subtasks::Refuse),
+            done_by(&joined, &a, Subtasks::Refuse),
+        ],
+        [
+            Ok(Finish::Task),
+            Ok(Finish::Assignment(&under)),
+            Ok(Finish::Assignment(&own))
+        ]
+    );
+}
+
+#[test]
+fn refuses_the_last_worker_s_done_over_open_subtasks_which_it_cant_cancel_and_says_what_it_can_do()
+{
+    let [a, b, ..] = agents();
+    let worker = asgn(&a, "worker", None);
+    let (first, second) = (id(), id());
+    let said = format!(
+        "the task has open subtasks ({first}, {second}): wait until they are finished, or ask \
+         whoever owns them to finish or cancel them"
+    );
+    let over = |active| TaskView {
+        open_subtasks: vec![first.clone(), second.clone()],
+        ..open(active, None)
+    };
+    let alone = over(vec![worker.clone()]);
+    let pair = over(vec![worker.clone(), asgn(&b, "worker", None)]);
+    assert_eq!(
+        [
+            done_by(&alone, &a, Subtasks::Refuse),
+            done_by(&alone, &a, Subtasks::CancelWithIt),
+            done_by(&pair, &a, Subtasks::Refuse),
+        ],
+        [
+            Err(conflict(said.clone())),
+            Err(conflict(said)),
+            Ok(Finish::Assignment(&worker))
+        ]
     );
 }
 

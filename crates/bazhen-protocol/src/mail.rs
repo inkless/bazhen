@@ -492,8 +492,8 @@ impl AttentionKind {
         Self::StuckStarting,
     ];
 
-    /// The kinds the core raises: every known kind but `escalation` and `task_done`, which the
-    /// work layer raises, and which leave the wire with the POC.
+    /// The kinds the core raises: every known kind but `escalation`, which the work layer raises,
+    /// and `task_done`, which it raised in earlier builds. Both leave the wire with the POC.
     pub const CORE: [Self; 5] = [
         Self::Approval,
         Self::Question,
