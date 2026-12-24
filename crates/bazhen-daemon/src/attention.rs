@@ -272,7 +272,7 @@ async fn decided(
         .run(move |store| {
             let (mut claimed, mut result) = (None, None);
             let outcome = store.once(&req.idempotency_key, &kept, |w| {
-                offering(w, &approvals, &kinds, &id, action)?;
+                let item = offering(w, &approvals, &kinds, &id, action)?;
                 let refused = || Refusal::Refused {
                     id: id.clone(),
                     action,
@@ -280,8 +280,11 @@ async fn decided(
                 let entry = approvals.claim(&attention).ok_or_else(refused)?;
                 let entry = claimed.insert(entry);
                 let (event, reason_given) = match &entry.responder {
-                    // Only a hook whose reply was built before the claim is answered.
-                    Some(Responder::Hook(_)) if reply.is_some() => {
+                    // Only a hook whose reply was built before the claim is answered, and only
+                    // while its agent runs to read it.
+                    Some(Responder::Hook(hook))
+                        if reply.is_some() && !hook.is_closed() && !ended(item.agent_state) =>
+                    {
                         let given = given(true);
                         (
                             w.answer_attention(&attention, decision, given, actor)?,
@@ -359,6 +362,15 @@ async fn told(
             );
             None
         }
+    }
+}
+
+/// Whether an agent in `state` has ended, so nothing reads what its hook is answered.
+fn ended(state: Option<AgentState>) -> bool {
+    use AgentState::{Closed, Closing, Exited, Failed, Lost, Running, Starting, Unknown};
+    match state {
+        None | Some(Exited | Lost | Closing | Closed | Failed) => true,
+        Some(Starting | Running | Unknown) => false,
     }
 }
 

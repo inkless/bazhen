@@ -11,6 +11,10 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 const CHECK_EVERY: Duration = Duration::from_secs(1);
 
+/// How long a permission request stays once its harness has gone, so the daemon hears that the harness exited
+/// before it sees the request abort, which it otherwise takes for an answer in the harness's TUI.
+pub(crate) const EXIT_HEARD: Duration = Duration::from_millis(500);
+
 /// Whether nothing can read `fd` any more: a pipe whose read end has closed reports POLLERR, and
 /// a socket whose peer has closed reports POLLHUP. A poll that fails says neither.
 pub(crate) fn reader_gone(fd: impl AsFd) -> bool {
@@ -23,14 +27,15 @@ pub(crate) fn reader_gone(fd: impl AsFd) -> bool {
         && fds[0].revents().intersects(PollFlags::ERR | PollFlags::HUP)
 }
 
-/// Ends the process, as the hook ends on any failure, once its stdout or stderr has no reader:
+/// Ends the process, as the hook ends on any failure, `after` its stdout or stderr has no reader:
 /// the harness that ran it, and holds their other ends, has gone. A daemon holding its request
 /// sees it abort.
-pub(crate) fn exit_when_unread() {
+pub(crate) fn exit_when_unread(after: Duration) {
     // A hook that can't start the thread waits as it would without it.
-    let _ = thread::Builder::new().spawn(|| {
+    let _ = thread::Builder::new().spawn(move || {
         loop {
             if reader_gone(io::stdout()) || reader_gone(io::stderr()) {
+                thread::sleep(after);
                 process::exit(0);
             }
             thread::sleep(CHECK_EVERY);

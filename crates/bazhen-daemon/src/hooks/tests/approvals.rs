@@ -483,23 +483,77 @@ fn closes_the_requests_of_a_process_a_respawn_or_relaunch_replaced_as_superseded
 }
 
 #[test]
-fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_by_its_agent_closing() {
+fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_as_its_agents_end_left_it() {
     let in_tui = dropped(&fixture(), async |_, _| {});
     let after_answer = dropped(&fixture(), async |f, id| {
         answered(f, id.as_str(), "k", "allow").await;
     });
     let closing = dropped(&fixture(), async |f, _| f.set_state_now("closing").await);
+    let exited = dropped(&fixture(), async |f, _| f.set_state_now("exited").await);
+    let lost = dropped(&fixture(), async |f, _| f.set_state_now("lost").await);
     let stopping = dropped(&fixture(), async |f, _| {
         f.shared.stop.now(Reason::Requested);
     });
     assert_eq!(
-        [in_tui, after_answer, closing, stopping],
+        [in_tui, after_answer, closing, exited, lost, stopping],
         [
             vec!["answered_in_tui".to_owned()],
             vec!["answered".to_owned()],
             vec!["agent_closed".to_owned()],
+            vec!["stale".to_owned()],
+            vec!["stale".to_owned()],
             vec![],
         ]
+    );
+}
+
+/// A killed agent's hook outlives it for a moment, and would take an answer nobody reads.
+#[test]
+fn refuses_an_answer_once_the_agent_has_exited_though_its_hook_still_waits() {
+    let mut refused = 0;
+    let after = dropped(&fixture(), async |f, id| {
+        f.set_state_now("exited").await;
+        let denial = json!({ "idempotencyKey": "k", "decision": "deny", "reason": "Not now." });
+        refused = answered_with(f, id.as_str(), &denial, None).await.0;
+    });
+    assert_eq!((refused, after), (409, vec!["stale".to_owned()]));
+}
+
+#[test]
+fn refuses_an_answer_whose_hook_went_before_the_answer_was_recorded() {
+    let f = fixture();
+    let refused = runtime().block_on(async {
+        let settle = async || {
+            for _ in 0..20 {
+                tokio::task::yield_now().await;
+            }
+        };
+        let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let mut route = Box::pin(answered(&f, id.as_str(), "k", "allow"));
+        // The writer is held at each step: the answer's read is queued behind the first hold, and
+        // its claim behind the second, ahead of what the hook's going queues.
+        let (_, first) = writer_held(&f);
+        assert!(
+            route
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        settle().await;
+        let (read, second) = writer_held(&f);
+        drop(first);
+        read.await.unwrap();
+        settle().await;
+        held.abort();
+        let _ = held.await;
+        drop(second);
+        let refused = route.await.0;
+        flushed(&f).await;
+        refused
+    });
+    assert_eq!(
+        (refused, reasons(&f)),
+        (409, vec!["answered_in_tui".to_owned()])
     );
 }
 

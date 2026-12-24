@@ -99,8 +99,10 @@ fn run() -> Option<i32> {
     let mut payload = Vec::new();
     io::stdin().read_to_end(&mut payload).ok()?;
     let request = hook_request(&payload, &agent, &event, id(), parent_id());
-    if matches!(event.as_str(), "wait" | "PermissionRequest") {
-        orphan::exit_when_unread();
+    match event.as_str() {
+        "wait" => orphan::exit_when_unread(Duration::ZERO),
+        "PermissionRequest" => orphan::exit_when_unread(orphan::EXIT_HEARD),
+        _ => {}
     }
     let deadline = match event.as_str() {
         "wait" => WAIT_DEADLINE,

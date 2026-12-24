@@ -386,24 +386,24 @@ fn closes_the_request_and_leaves_no_client_waiting_once_claude_code_is_killed() 
         let item = opens(&daemon, "touch never-answered")?;
         let before = asking_clients(&daemon)?;
         daemon.signal_agent(&agent, Signal::Sigkill)?;
-        let mut now = (false, false);
+        let mut now = (false, None);
         let _ = wait_within(
             "no client asking and the request closed",
             CLIENT_GONE,
             || {
                 now = (
                     asking_clients(&daemon)? == 0,
-                    item_now(&daemon, &item)?.is_none_or(|a| a.state == AttentionState::Closed),
+                    item_now(&daemon, &item)?.and_then(|a| a.close_reason),
                 );
-                Ok(now == (true, true))
+                Ok(now.0 && now.1.is_some())
             },
         );
         Ok((before, now.0, now.1))
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (1, true, true),
-        "one client asking, then none, and the request closed"
+        (1, true, Some(AttentionCloseReason::Stale)),
+        "one client asking, then none, and the request closed as nobody answered it"
     );
 }
 

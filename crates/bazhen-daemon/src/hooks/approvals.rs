@@ -554,19 +554,14 @@ impl Drop for Guard {
             let Some(entry) = approvals.claim(&id) else {
                 return;
             };
-            let gone = |entry: &Entry| match store.reads().agent_binding(entry.agent.as_str()) {
-                Ok(binding) => binding
-                    .is_none_or(|binding| ["closing", "closed"].contains(&binding.state.as_str())),
-                Err(_) => false,
+            let binding = store.reads().agent_binding(entry.agent.as_str());
+            let state = binding.map(|found| found.map(|binding| binding.state));
+            let reason = match state.as_ref().map(Option::as_deref) {
+                Ok(None | Some("closing" | "closed")) => AttentionClosedReason::AgentClosed,
+                Ok(Some("exited" | "lost")) => AttentionClosedReason::Stale,
+                Ok(Some(_)) | Err(_) => AttentionClosedReason::AnsweredInTui,
             };
-            let closing = gone(&entry);
-            let closed = approvals.close(store, vec![(id, entry)], |_| {
-                if closing {
-                    AttentionClosedReason::AgentClosed
-                } else {
-                    AttentionClosedReason::AnsweredInTui
-                }
-            });
+            let closed = approvals.close(store, vec![(id, entry)], |_| reason);
             if let Err(err) = closed {
                 tracing::warn!("bazhen: an approval whose hook went stays open: {err}");
             }
