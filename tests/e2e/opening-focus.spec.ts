@@ -103,6 +103,33 @@ test("Go to, a click and the keys for the next and the last agent focus the agen
   expect(opened.received(before)).not.toContain("0d");
 });
 
+test("Enter held on an action of Go to never reaches the agent focus goes back to", async ({
+  page,
+}) => {
+  const program = await launchProbe(page);
+  await typing(own(page)).focus();
+  const before = program.mark();
+  const { promise: held, resolve: answer } = Promise.withResolvers<void>();
+  await page.route("**/v1/shells", async (route) => {
+    await held;
+    await route.continue();
+  });
+  // By its key, so that closing it puts focus back in the terminal.
+  await page.keyboard.press("Control+Shift+KeyK");
+  const goTo = page.getByRole("dialog", { name: "Go to" });
+  await goTo.getByRole("textbox", { name: "Go to" }).pressSequentially("new shell in this agent");
+  await expect(goTo.locator('[data-key="action:shell.new"][data-focused]')).toBeVisible();
+  // The shell isn't open yet, so the repeats come with focus back in the agent's terminal.
+  await hold(page, "Enter", () => expect(typing(own(page))).toBeFocused());
+  await page.keyboard.press("z");
+  await expect.poll(() => program.received(before)).toMatch(/7a$/);
+  expect(program.received(before)).not.toContain("0d");
+  answer();
+  const made = dock(page).getByRole("tab");
+  await expect(made).toHaveCount(1, { timeout: 15_000 });
+  closeLater((await made.getAttribute("data-key")) ?? "");
+});
+
 test("an agent's line keeps focus while the arrows, J and K move along the list", async ({
   page,
 }) => {

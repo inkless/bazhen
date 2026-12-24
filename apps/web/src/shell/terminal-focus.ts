@@ -10,9 +10,9 @@ const DRAWN_WITHIN_MS = 10_000;
 let count = 0;
 /** Whether the last press was a finger's. */
 let touched = false;
-/** The key down now, and the one kept from terminals, by code. */
-let held: string | null = null;
-let kept: string | null = null;
+/** The keys down now, and those kept from terminals, by code. */
+const down = new Set<string>();
+const kept = new Set<string>();
 let giveUp = () => {};
 
 /** A point in the person's presses, for `focusTerminal` to be asked from once an answer comes. */
@@ -33,16 +33,17 @@ function press() {
 }
 
 function keyDown({ code, repeat }: KeyboardEvent) {
+  down.add(code);
   if (repeat) return;
   press();
   touched = false;
-  held = code;
-  if (kept === code) kept = null;
+  if (inTerminal(document.activeElement)) kept.delete(code);
+  else kept.add(code);
 }
 
 function keyUp({ code }: KeyboardEvent) {
-  if (held === code) held = null;
-  if (kept === code) kept = null;
+  down.delete(code);
+  kept.delete(code);
 }
 
 function pointerDown({ pointerType }: PointerEvent) {
@@ -51,7 +52,7 @@ function pointerDown({ pointerType }: PointerEvent) {
 }
 
 function keep(event: KeyboardEvent) {
-  if (event.code !== kept || !inTerminal(document.activeElement)) return;
+  if (!kept.has(event.code) || !inTerminal(document.activeElement)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 }
@@ -60,9 +61,9 @@ function keep(event: KeyboardEvent) {
  * Follows the page's presses, until the returned stop. It is called before anything else listens,
  * so that a press gives up the focus asked for before it, and not what the press itself asks for.
  *
- * The key down as focus is asked for never reaches a terminal: neither its keypress nor its
- * repeats, which would answer an agent's question. That lasts until it is pressed anew, as a Mac
- * says no keyup of a key let go while Cmd is down.
+ * A key pressed outside a terminal, or down as focus is asked for, never reaches one: neither its
+ * keypress nor its repeats, which would answer an agent's question. That lasts until it is let go,
+ * or pressed anew in a terminal, as a Mac says no keyup of a key let go while Cmd is down.
  */
 export function followPresses(): () => void {
   const following = new AbortController();
@@ -76,6 +77,8 @@ export function followPresses(): () => void {
   return () => {
     giveUp();
     following.abort();
+    down.clear();
+    kept.clear();
   };
 }
 
@@ -96,7 +99,7 @@ export function focusTerminal(
 ): void {
   if (since !== count || !(onTouch || opensFocused())) return;
   giveUp();
-  kept = held;
+  for (const code of down) kept.add(code);
   const path = window.location.pathname;
   const giving = new AbortController();
   const stop = () => giving.abort();
@@ -138,6 +141,11 @@ function inputAt(route: Route): HTMLElement | null {
   const room = document.querySelector(`.agent-room[data-agent="${CSS.escape(route.id)}"]`);
   const pane = room?.querySelector(".docked-room-main, .agent-tabs");
   return pane ? terminalInput(pane) : null;
+}
+
+/** Puts focus in the terminal of `route`, the page's own, or in its first where that has none. */
+export function focusHere(route: Route, ask?: FocusAsk): void {
+  focusTerminal(() => inputAt(route) ?? terminalInput(document), ask);
 }
 
 /** Puts focus in the terminal of the agent or shell `route` opens; another route has none. */

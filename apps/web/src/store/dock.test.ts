@@ -66,11 +66,11 @@ describe("createDock", () => {
 
   it("awaits a shell it picks until it is settled", () => {
     const dock = createDock(memory());
-    dock.await("agent_1", "a");
+    dock.await({ agentId: "agent_1", shellId: "a", since: 3 });
     const { awaited, picks } = dock.current();
     dock.settle();
     expect([awaited, picks.get("agent_1"), dock.current().awaited]).toEqual([
-      { agentId: "agent_1", shellId: "a" },
+      { agentId: "agent_1", shellId: "a", since: 3 },
       ["a"],
       null,
     ]);

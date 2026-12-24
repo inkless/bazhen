@@ -4,7 +4,7 @@ import { SHELLS_SHOWN, useShells } from "../../subjects/shells.ts";
 import { useAwaitShell } from "../../subjects/dock.ts";
 import { useProjects, useSwitchProject } from "../project.tsx";
 import { navigate } from "../router.tsx";
-import { focusTerminal, inputOf } from "../terminal-focus.ts";
+import { focusTerminal, inputOf, pressesNow } from "../terminal-focus.ts";
 import { GoTo, type GoToProps } from "./GoTo.tsx";
 import type { GoToAgent, GoToShell } from "./sources.ts";
 
@@ -48,7 +48,7 @@ function Read({ opensAgent, ...props }: LiveGoToProps) {
         if (picked !== undefined) switchTo(picked);
       }}
       onShell={(agentId, id) => {
-        awaitShell(agentId, id);
+        awaitShell({ agentId, shellId: id, since: pressesNow() });
         navigate({ name: "agent", id: agentId });
         focusTerminal(() => inputOf(id));
       }}

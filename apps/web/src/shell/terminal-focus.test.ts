@@ -137,6 +137,53 @@ describe("followPresses", () => {
   });
 });
 
+/** The keys `input` is told are down, as they come. */
+function keysTold(input: HTMLElement) {
+  const sent: string[] = [];
+  input.addEventListener("keydown", ({ code }) => sent.push(code));
+  return sent;
+}
+
+describe("followPresses, of a key held where no focus is asked for", () => {
+  const ENTER = "Enter";
+
+  it("keeps a key pressed outside from a terminal focus goes back to, until it is let go", () => {
+    const input = draw("one");
+    const sent = keysTold(input);
+    document.body.dispatchEvent(key("keydown", ENTER));
+    input.focus();
+    input.dispatchEvent(key("keydown", ENTER, { repeat: true }));
+    const whileHeld = [...sent];
+    input.dispatchEvent(key("keyup", ENTER));
+    input.dispatchEvent(key("keydown", ENTER));
+    input.dispatchEvent(key("keydown", ENTER, { repeat: true }));
+    expect([whileHeld, sent]).toEqual([[], [ENTER, ENTER]]);
+  });
+
+  it("lets a key held in a terminal go on in it", () => {
+    const input = draw("one");
+    const sent = keysTold(input);
+    input.focus();
+    input.dispatchEvent(key("keydown", "KeyA"));
+    input.dispatchEvent(key("keydown", "KeyA", { repeat: true }));
+    expect(sent).toEqual(["KeyA", "KeyA"]);
+  });
+
+  it("keeps every key down as focus is asked for, not only the last pressed", () => {
+    const one = draw("one");
+    const two = draw("two");
+    const sent = keysTold(two);
+    one.focus();
+    one.dispatchEvent(key("keydown", "ArrowDown"));
+    one.dispatchEvent(key("keydown", "ShiftLeft"));
+    one.dispatchEvent(key("keydown", "ArrowDown", { repeat: true }));
+    focusTerminal(() => two);
+    two.dispatchEvent(key("keyup", "ShiftLeft"));
+    two.dispatchEvent(key("keydown", "ArrowDown", { repeat: true }));
+    expect([isIn(two), sent]).toEqual([true, []]);
+  });
+});
+
 describe("navigate", () => {
   const agent = { name: "agent", id: "a" } as const;
 

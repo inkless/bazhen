@@ -10,8 +10,15 @@ export interface DockState {
   readonly layout: DockLayout;
   /** The shells last picked beside each agent, by its id, the latest first. */
   readonly picks: ReadonlyMap<string, readonly string[]>;
-  /** A shell just picked to be shown, until its agent's room has listed it. */
-  readonly awaited: { readonly agentId: string; readonly shellId: string } | null;
+  readonly awaited: AwaitedShell | null;
+}
+
+/** A shell just picked to be shown, until its agent's room has listed it. */
+export interface AwaitedShell {
+  readonly agentId: string;
+  readonly shellId: string;
+  /** The person's presses as they asked for it: any since means they have gone on. */
+  readonly since: number;
 }
 
 /** The dock's layout, kept on this device, and each agent's picks, kept for the page's life. */
@@ -21,7 +28,7 @@ export interface DockStore {
   /** Picks a shell of an agent's, or none of them for null. */
   readonly pick: (agentId: string, shellId: string | null) => void;
   /** Picks a shell that may not be listed yet, or sit in a hidden dock: its room sees it shown. */
-  readonly await: (agentId: string, shellId: string) => void;
+  readonly await: (shell: AwaitedShell) => void;
   /** Says the awaited shell is shown, or has been seen to. */
   readonly settle: () => void;
   /** Calls `wake` on each change, until the returned stop. */
@@ -81,9 +88,9 @@ export function createDock(storage: LayoutStorage): DockStore {
       change({ layout });
     },
     pick,
-    await(agentId, shellId) {
-      pick(agentId, shellId);
-      change({ awaited: { agentId, shellId } });
+    await(awaited) {
+      pick(awaited.agentId, awaited.shellId);
+      change({ awaited });
     },
     settle: () => change({ awaited: null }),
     watch(wake) {

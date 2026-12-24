@@ -18,7 +18,7 @@ export function useDock(agentId: string) {
     arrange: dock.arrange,
     picks: picks.get(agentId) ?? NONE,
     pick,
-    awaited: awaited?.agentId === agentId ? awaited.shellId : null,
+    awaited: awaited?.agentId === agentId ? awaited : null,
     settle: dock.settle,
   };
 }

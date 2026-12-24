@@ -74,10 +74,21 @@ function drawBack() {
     });
     return [went, window.location.pathname];
   };
-  return { view, fromTasks };
+  return { view, fromTasks, back: () => way.back() };
 }
 
 describe("useBackToTerminal", () => {
+  it("focuses the shell beside an agent that has no terminal of its own", () => {
+    const { back } = drawBack();
+    act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
+    const host = document.body.appendChild(document.createElement("div"));
+    host.className = "terminal-host";
+    const input = host.appendChild(document.createElement("textarea"));
+    input.className = "xterm-helper-textarea";
+    act(() => void back());
+    expect(document.activeElement).toBe(input);
+  });
+
   it("goes to the agent last shown while it is live, and stays put once it has ended", () => {
     const { view, fromTasks } = drawBack();
     const agent = wireId("agent", 1);

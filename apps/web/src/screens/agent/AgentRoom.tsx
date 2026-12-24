@@ -39,7 +39,7 @@ function usePicked({ card, shells }: ReadAgent) {
   const opens: Opening = useCallback(() => {
     const since = pressesNow();
     return (id) => {
-      awaitShell(card.id, id);
+      awaitShell({ agentId: card.id, shellId: id, since });
       focusTerminal(() => inputOf(id), { since });
     };
   }, [awaitShell, card.id]);
@@ -55,11 +55,11 @@ function useAwaited({ card, shells }: ReadAgent, unlisted: number, reveal: (() =
   const { awaited, settle } = useDock(card.id);
   useEffect(() => {
     if (awaited === null || reveal === null) return;
-    const isListed = shells.some(({ id }) => id === awaited);
+    const isListed = shells.some(({ id }) => id === awaited.shellId);
     if (!isListed && unlisted === 0) return;
     settle();
     if (isListed) reveal();
-    else navigate({ name: "shell", id: awaited });
+    else navigate({ name: "shell", id: awaited.shellId }, { since: awaited.since });
   });
 }
 
