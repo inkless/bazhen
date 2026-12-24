@@ -5,6 +5,17 @@ use super::*;
 const TIME: Duration = Duration::from_mins(30);
 const JUST_SHORT: Duration = Duration::from_secs(30 * 60 - 1);
 
+/// Moves the paused clock on by `time`, then has it run while the store's writer does what that
+/// began: paused, it would jump to the next deadline each time only the writer has work.
+async fn passed(f: &Fixture, time: Duration) {
+    tokio::time::advance(time).await;
+    tokio::time::resume();
+    for _ in 0..10 {
+        flushed(f).await;
+    }
+    tokio::time::pause();
+}
+
 /// What a denied hook's model is told.
 fn message(reply: Option<(String, String)>) -> Option<String> {
     let said: Value = serde_json::from_str(&reply?.1).ok()?;
@@ -46,8 +57,7 @@ fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
         let (_held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         let ran = event(call("ls", None), "PostToolUse", Some("toolu_1"));
         posted(&f, "PostToolUse", &ran).await;
-        tokio::time::sleep(TIME * 2).await;
-        flushed(&f).await;
+        passed(&f, TIME * 2).await;
     });
     assert_eq!(reasons(&f), ["answered_in_tui"]);
 }
@@ -64,8 +74,7 @@ fn never_answers_a_question_and_asks_with_no_limit_where_told_to() {
         .await;
         f.asks_with_no_limit();
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        tokio::time::sleep(TIME * 2).await;
-        flushed(&f).await;
+        passed(&f, TIME * 2).await;
         let open = (open_items(&f).len(), held.is_finished());
         held.abort();
         open
