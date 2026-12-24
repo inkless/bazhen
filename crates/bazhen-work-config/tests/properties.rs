@@ -6,7 +6,7 @@ use bazhen_core::roles::RoleBook;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::{RoleDefinition, RoleSource};
 use bazhen_protocol::text::trim;
-use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, parse_role};
+use bazhen_work_config::role_file::{FILE_MAX, PROMPT_MAX, RoleFile, parse_role};
 use bazhen_work_config::roles::{UserRole, resolve_roles};
 use proptest::prelude::*;
 
@@ -27,7 +27,7 @@ proptest! {
     fn reads_any_bytes_without_panicking_and_keeps_only_what_a_role_may_be(
         bytes in prop_oneof![prop::collection::vec(any::<u8>(), 0..2048), role_text()],
     ) {
-        if let Ok(role) = parse_role("tester", &bytes, RoleSource::User) {
+        if let Ok(RoleFile { role, .. }) = parse_role("tester", &bytes, RoleSource::User) {
             prop_assert!(role.title.chars().count() <= 80);
             prop_assert!(role.prompt.encode_utf16().count() <= PROMPT_MAX);
             prop_assert!(!role.prompt.is_empty());
@@ -41,7 +41,7 @@ proptest! {
     ) {
         let text = format!("---\n{front}\n---\n{body}");
         prop_assert!(text.len() < FILE_MAX);
-        if let Ok(role) = parse_role("tester", text.as_bytes(), RoleSource::User) {
+        if let Ok(RoleFile { role, .. }) = parse_role("tester", text.as_bytes(), RoleSource::User) {
             prop_assert!(!trim(&role.title).is_empty());
         }
     }
@@ -81,6 +81,9 @@ fn role(key: &str, grants: Vec<Role>) -> RoleDefinition {
         single_per_task: false,
         max_active_tasks: None,
         needs: Vec::new(),
+        priority: 0,
+        icon: None,
+        color: None,
         prompt: format!("Be a {key}."),
         source: RoleSource::User,
     }

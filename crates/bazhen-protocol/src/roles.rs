@@ -16,6 +16,77 @@ pub enum RoleSource {
     User,
 }
 
+/// The picture a client may draw beside an agent started in a role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum AgentIcon {
+    Flag,
+    Hammer,
+    Eye,
+    Compass,
+    Flask,
+    Bug,
+    Book,
+    Pen,
+    Shield,
+    Star,
+}
+
+impl AgentIcon {
+    pub const ALL: [Self; 10] = [
+        Self::Flag,
+        Self::Hammer,
+        Self::Eye,
+        Self::Compass,
+        Self::Flask,
+        Self::Bug,
+        Self::Book,
+        Self::Pen,
+        Self::Shield,
+        Self::Star,
+    ];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Hammer => "hammer",
+            Self::Eye => "eye",
+            Self::Compass => "compass",
+            Self::Flask => "flask",
+            Self::Bug => "bug",
+            Self::Book => "book",
+            Self::Pen => "pen",
+            Self::Shield => "shield",
+            Self::Star => "star",
+        }
+    }
+}
+
+/// The color of an [`AgentIcon`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum AgentColor {
+    Purple,
+    Pink,
+    Cyan,
+}
+
+impl AgentColor {
+    pub const ALL: [Self; 3] = [Self::Purple, Self::Pink, Self::Cyan];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Purple => "purple",
+            Self::Pink => "pink",
+            Self::Cyan => "cyan",
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "RoleDefinition", rename_all = "camelCase")]
@@ -34,6 +105,24 @@ pub struct RoleDefinition {
     /// What an agent launched in it must be given, such as `project`, in words the role's file may
     /// use. A client that doesn't know a word ignores it.
     pub needs: Vec<String>,
+    /// Where a client lists the role's agents among the others: the higher, the nearer the top.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(range(min = -9_007_199_254_740_991_i64, max = 9_007_199_254_740_991_i64))
+    )]
+    pub priority: i64,
+    /// Null for none.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentIcon>")
+    )]
+    pub icon: Option<AgentIcon>,
+    /// The icon's color; null for the text's own. It colors nothing without an icon.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::schema::Required<AgentColor>")
+    )]
+    pub color: Option<AgentColor>,
     pub prompt: String,
     pub source: RoleSource,
 }
@@ -49,6 +138,9 @@ impl std::fmt::Debug for RoleDefinition {
             .field("single_per_task", &self.single_per_task)
             .field("max_active_tasks", &self.max_active_tasks)
             .field("needs", &self.needs)
+            .field("priority", &self.priority)
+            .field("icon", &self.icon)
+            .field("color", &self.color)
             .field("prompt", &self.prompt.len())
             .field("source", &self.source)
             .finish()
@@ -85,6 +177,16 @@ mod tests {
     use crate::redaction::hides_the_secret;
 
     #[test]
+    fn an_icon_and_a_color_are_named_as_they_are_on_the_wire() {
+        for icon in AgentIcon::ALL {
+            assert_eq!(serde_json::to_value(icon).unwrap(), icon.name());
+        }
+        for color in AgentColor::ALL {
+            assert_eq!(serde_json::to_value(color).unwrap(), color.name());
+        }
+    }
+
+    #[test]
     fn a_role_shows_how_long_its_prompt_is_but_never_the_prompt() {
         let value: RoleDefinition = serde_json::from_str(
             r#"{
@@ -95,6 +197,9 @@ mod tests {
                 "singlePerTask": true,
                 "maxActiveTasks": null,
                 "needs": [],
+                "priority": 0,
+                "icon": null,
+                "color": null,
                 "prompt": "export TOKEN=s3cret",
                 "source": "user"
             }"#,

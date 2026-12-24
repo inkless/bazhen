@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bazhen_protocol::roles::{BUILTIN_ROLES, RoleDefinition, RoleSource};
-use bazhen_work_config::role_file::{PROMPT_MAX, SYNTAX, parse_role};
+use bazhen_work_config::role_file::{PROMPT_MAX, RoleFile, SYNTAX, parse_role};
 use serde::Serialize;
 
 /// A role file of front matter and a body, as one is written.
@@ -61,7 +61,7 @@ const KEYS_AND_SCALARS: &[(&str, &str, Class)] = &[
     ("a title alone", "title: Tester", Role),
     (
         "every key",
-        "title: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]",
+        "title: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\npriority: 10\nicon: compass\ncolor: cyan",
         Role,
     ),
     (
@@ -262,6 +262,54 @@ const NEEDS: &[(&str, &str, Class)] = &[
     ),
 ];
 
+/// How the role is listed, where a value that isn't one is a notice, and the role is still one.
+const LISTED: &[(&str, &str, Class)] = &[
+    ("a priority below 0", "title: T\npriority: -5", Role),
+    ("a priority of 1.0", "title: T\npriority: 1.0", Role),
+    ("a priority of -0", "title: T\npriority: -0.0", Role),
+    (
+        "the highest priority",
+        "title: T\npriority: 9007199254740991",
+        Role,
+    ),
+    (
+        "a priority past the highest",
+        "title: T\npriority: 9007199254740992",
+        Role,
+    ),
+    ("a priority of 1.5", "title: T\npriority: 1.5", Role),
+    ("a quoted priority", "title: T\npriority: '1'", Role),
+    ("a priority of .nan", "title: T\npriority: .nan", Role),
+    ("a priority of .inf", "title: T\npriority: .inf", Role),
+    (
+        "null for how it is listed",
+        "title: T\npriority: ~\nicon: null\ncolor:",
+        Role,
+    ),
+    (
+        "an icon it doesn't take",
+        "title: T\nicon: Flag\ncolor: pink",
+        Role,
+    ),
+    ("an icon list", "title: T\nicon: [flag]", Role),
+    (
+        "a color it doesn't take",
+        "title: T\nicon: flag\ncolor: red",
+        Role,
+    ),
+    ("a color alone", "title: T\ncolor: pink", Role),
+    (
+        "nothing it is listed by taken",
+        "color: 1\nicon: 2\ntitle: T\npriority: high",
+        Role,
+    ),
+    (
+        "a bad priority and a bad title",
+        "title: 3\npriority: high",
+        Problem,
+    ),
+];
+
 fn grant_lengths() -> impl Iterator<Item = Case> {
     [("a grant of 33", 32, Problem), ("a grant of 32", 31, Role)]
         .into_iter()
@@ -328,6 +376,7 @@ fn front() -> impl Iterator<Item = Case> {
         .chain(fronts(GRANTS))
         .chain(grant_lengths())
         .chain(fronts(NEEDS))
+        .chain(fronts(LISTED))
         .chain(fronts(KEYS_AND_SYNTAX))
 }
 
@@ -458,6 +507,8 @@ struct Fixture {
     text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     role: Option<RoleDefinition>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notices: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     problem: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -466,17 +517,17 @@ struct Fixture {
 
 /// The fixture of `case`, which `parse_role` read as `read`, or why `read` isn't of the case's
 /// class.
-fn fixture(case: Case, read: Result<RoleDefinition, String>) -> Result<Fixture, String> {
+fn fixture(case: Case, read: Result<RoleFile, String>) -> Result<Fixture, String> {
     let Case {
         name,
         key,
         text,
         class,
     } = case;
-    let (role, problem, got) = match read {
-        Ok(role) => (Some(role), None, Role),
-        Err(problem) if problem.starts_with(SYNTAX) => (None, Some(problem), Syntax),
-        Err(problem) => (None, Some(problem), Problem),
+    let (role, notices, problem, got) = match read {
+        Ok(file) => (Some(file.role), file.notices, None, Role),
+        Err(problem) if problem.starts_with(SYNTAX) => (None, Vec::new(), Some(problem), Syntax),
+        Err(problem) => (None, Vec::new(), Some(problem), Problem),
     };
     if got != class {
         let words = problem.map(|problem| format!(": {problem}"));
@@ -490,6 +541,7 @@ fn fixture(case: Case, read: Result<RoleDefinition, String>) -> Result<Fixture, 
         key,
         text,
         role,
+        notices,
         problem,
         syntax: (class == Syntax).then_some(true),
     })
@@ -519,7 +571,9 @@ fn builtins() -> Result<Vec<RoleDefinition>, String> {
         .map(|key| {
             let bytes = std::fs::read(roles.join(format!("{key}.md")))
                 .map_err(|e| format!("{key}: {e}"))?;
-            parse_role(key, &bytes, RoleSource::Builtin).map_err(|e| format!("{key}: {}", e.words))
+            parse_role(key, &bytes, RoleSource::Builtin)
+                .map(|file| file.role)
+                .map_err(|e| format!("{key}: {}", e.words))
         })
         .collect()
 }

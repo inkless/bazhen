@@ -17,6 +17,23 @@ export const BUILTIN_ROLES = ["lead", "worker", "reviewer"] as const;
 export const RoleSource = z.enum(["builtin", "user"]);
 export type RoleSource = z.infer<typeof RoleSource>;
 
+export const AgentIcon = z.enum([
+  "flag",
+  "hammer",
+  "eye",
+  "compass",
+  "flask",
+  "bug",
+  "book",
+  "pen",
+  "shield",
+  "star",
+]);
+export type AgentIcon = z.infer<typeof AgentIcon>;
+
+export const AgentColor = z.enum(["purple", "pink", "cyan"]);
+export type AgentColor = z.infer<typeof AgentColor>;
+
 /**
  * A role as its file defines it (foundation-design §11.4): what an assignment in it may hand on,
  * whether a task has at most one holder of it, how many tasks an agent may hold in it at once,
@@ -32,6 +49,12 @@ export const RoleDefinition = z.object({
   maxActiveTasks: z.int().positive().nullable(),
   /** What an agent launched in it must be given, such as `project`; ignore a word not known. */
   needs: z.array(z.string()),
+  /** Where a client lists the role's agents among the others: the higher, the nearer the top. */
+  priority: z.int(),
+  /** Null for none. */
+  icon: AgentIcon.nullable(),
+  /** The icon's color; null for the text's own. */
+  color: AgentColor.nullable(),
   prompt: z.string(),
   source: RoleSource,
 });

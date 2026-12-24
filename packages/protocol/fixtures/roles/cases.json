@@ -11,6 +11,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -18,7 +21,7 @@
   {
     "name": "every key",
     "key": "tester",
-    "text": "---\ntitle: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\n---\nDo the work.\n",
+    "text": "---\ntitle: Tester\ndescription: Tests it.\ngrants: [worker, lead]\nsinglePerTask: true\nmaxActiveTasks: 2\nneeds: [project]\npriority: 10\nicon: compass\ncolor: cyan\n---\nDo the work.\n",
     "role": {
       "key": "tester",
       "title": "Tester",
@@ -32,6 +35,9 @@
       "needs": [
         "project"
       ],
+      "priority": 10,
+      "icon": "compass",
+      "color": "cyan",
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -51,6 +57,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -67,6 +76,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -83,6 +95,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -99,6 +114,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -115,6 +133,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -131,6 +152,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -147,6 +171,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -163,6 +190,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -212,6 +242,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -240,6 +273,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -262,6 +298,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -284,6 +323,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -306,6 +348,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -328,6 +373,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -344,6 +392,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -360,6 +411,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -376,6 +430,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -440,6 +497,9 @@
       "singlePerTask": true,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -456,6 +516,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -496,6 +559,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 1,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -512,6 +578,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 3,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -528,6 +597,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 7,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -544,6 +616,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 1,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -560,6 +635,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 2,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -576,6 +654,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 10,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -592,6 +673,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 15,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -608,6 +692,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 16,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -624,6 +711,9 @@
       "singlePerTask": false,
       "maxActiveTasks": 7,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -682,6 +772,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -698,6 +791,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -714,6 +810,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -730,6 +829,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -838,6 +940,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -856,6 +961,9 @@
       "needs": [
         "project"
       ],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -874,6 +982,9 @@
       "needs": [
         "project"
       ],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -890,6 +1001,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -923,6 +1037,326 @@
     "key": "tester",
     "text": "---\ntitle: T\nneeds: [project, 'a b']\n---\nDo the work.\n",
     "problem": "front matter needs.1: a role can need only project"
+  },
+  {
+    "name": "a priority below 0",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: -5\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": -5,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "a priority of 1.0",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 1.0\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 1,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "a priority of -0",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: -0.0\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "the highest priority",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 9007199254740991\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 9007199254740991,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "a priority past the highest",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 9007199254740992\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "a priority of 1.5",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: 1.5\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "a quoted priority",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: '1'\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "a priority of .nan",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: .nan\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "a priority of .inf",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: .inf\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: priority must be a whole number; the role is used without it"
+    ]
+  },
+  {
+    "name": "null for how it is listed",
+    "key": "tester",
+    "text": "---\ntitle: T\npriority: ~\nicon: null\ncolor:\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "an icon it doesn't take",
+    "key": "tester",
+    "text": "---\ntitle: T\nicon: Flag\ncolor: pink\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": "pink",
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: icon must be one of flag, hammer, eye, compass, flask, bug, book, pen, shield, star; the role is used without it"
+    ]
+  },
+  {
+    "name": "an icon list",
+    "key": "tester",
+    "text": "---\ntitle: T\nicon: [flag]\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 3: icon must be one of flag, hammer, eye, compass, flask, bug, book, pen, shield, star; the role is used without it"
+    ]
+  },
+  {
+    "name": "a color it doesn't take",
+    "key": "tester",
+    "text": "---\ntitle: T\nicon: flag\ncolor: red\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": "flag",
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 4: color must be one of purple, pink, cyan; the role is used without it"
+    ]
+  },
+  {
+    "name": "a color alone",
+    "key": "tester",
+    "text": "---\ntitle: T\ncolor: pink\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": "pink",
+      "prompt": "Do the work.",
+      "source": "user"
+    }
+  },
+  {
+    "name": "nothing it is listed by taken",
+    "key": "tester",
+    "text": "---\ncolor: 1\nicon: 2\ntitle: T\npriority: high\n---\nDo the work.\n",
+    "role": {
+      "key": "tester",
+      "title": "T",
+      "description": "",
+      "grants": [],
+      "singlePerTask": false,
+      "maxActiveTasks": null,
+      "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
+      "prompt": "Do the work.",
+      "source": "user"
+    },
+    "notices": [
+      "line 5: priority must be a whole number; the role is used without it",
+      "line 3: icon must be one of flag, hammer, eye, compass, flask, bug, book, pen, shield, star; the role is used without it",
+      "line 2: color must be one of purple, pink, cyan; the role is used without it"
+    ]
+  },
+  {
+    "name": "a bad priority and a bad title",
+    "key": "tester",
+    "text": "---\ntitle: 3\npriority: high\n---\nDo the work.\n",
+    "problem": "front matter title: Invalid input: expected string, received number"
   },
   {
     "name": "an unknown key",
@@ -978,6 +1412,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1000,6 +1437,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1016,6 +1456,9 @@
       "singlePerTask": true,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1075,6 +1518,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1156,6 +1602,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1172,6 +1621,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1208,6 +1660,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "One.\n---\nTwo.",
       "source": "user"
     }
@@ -1254,6 +1709,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "x",
       "source": "user"
     }
@@ -1270,6 +1728,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Test it.",
       "source": "user"
     }
@@ -1286,6 +1747,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
       "source": "user"
     }
@@ -1308,6 +1772,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
       "source": "user"
     }
@@ -1330,6 +1797,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
       "source": "user"
     }
@@ -1346,6 +1816,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "x�",
       "source": "user"
     }
@@ -1410,6 +1883,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }
@@ -1426,6 +1902,9 @@
       "singlePerTask": false,
       "maxActiveTasks": null,
       "needs": [],
+      "priority": 0,
+      "icon": null,
+      "color": null,
       "prompt": "Do the work.",
       "source": "user"
     }

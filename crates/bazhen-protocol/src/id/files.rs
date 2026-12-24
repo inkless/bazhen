@@ -35,6 +35,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentCli.json"),
     ),
     (
+        "AgentColor.json",
+        include_str!("../../../../packages/protocol/schema/AgentColor.json"),
+    ),
+    (
         "AgentCommand.json",
         include_str!("../../../../packages/protocol/schema/AgentCommand.json"),
     ),
@@ -49,6 +53,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "AgentFailedReason.json",
         include_str!("../../../../packages/protocol/schema/AgentFailedReason.json"),
+    ),
+    (
+        "AgentIcon.json",
+        include_str!("../../../../packages/protocol/schema/AgentIcon.json"),
     ),
     (
         "AgentListArgs.json",

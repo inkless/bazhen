@@ -4,6 +4,9 @@ description: Runs a body of work through other agents and delivers it whole.
 grants: [lead, worker, reviewer]
 singlePerTask: true
 needs: [project]
+priority: 100
+icon: flag
+color: purple
 ---
 
 You lead. You own the outcome of the task you were given: you plan it, the agents you delegate to

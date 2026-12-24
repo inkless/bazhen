@@ -26,6 +26,9 @@ fn definition(key: &str, grants: &[&str], single: bool, most: Option<u64>) -> Ro
         single_per_task: single,
         max_active_tasks: most,
         needs: Vec::new(),
+        priority: 0,
+        icon: None,
+        color: None,
         prompt: key.to_owned(),
         source: RoleSource::Builtin,
     }

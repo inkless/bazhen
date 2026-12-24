@@ -40,6 +40,7 @@ pub(crate) fn roles() -> Vec<RoleDefinition> {
             parse_role(key, text.as_bytes(), RoleSource::Builtin)
                 .map_err(|_| tracing::error!(role = key, "bazhen: a built-in role is broken"))
                 .ok()
+                .map(|file| file.role)
         })
         .collect()
 }
@@ -73,6 +74,14 @@ mod tests {
     fn ships_every_built_in_role_parsed_in_the_protocol_s_order() {
         let keys: Vec<String> = roles().iter().map(|r| r.key.as_str().to_owned()).collect();
         assert_eq!(keys, bazhen_protocol::roles::BUILTIN_ROLES);
+    }
+
+    #[test]
+    fn ships_no_role_file_with_a_line_the_role_goes_without() {
+        for (key, text) in ROLES {
+            let file = parse_role(key, text.as_bytes(), RoleSource::Builtin).unwrap();
+            assert_eq!(file.notices, Vec::<String>::new(), "{key}");
+        }
     }
 
     #[test]

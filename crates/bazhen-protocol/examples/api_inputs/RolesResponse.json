@@ -11,6 +11,9 @@
           "singlePerTask": true,
           "maxActiveTasks": 2,
           "needs": ["project"],
+          "priority": 100,
+          "icon": "flag",
+          "color": "purple",
           "prompt": "You lead.",
           "source": "user"
         },
@@ -22,6 +25,9 @@
           "singlePerTask": true,
           "maxActiveTasks": null,
           "needs": [],
+          "priority": 0,
+          "icon": null,
+          "color": null,
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -52,6 +58,9 @@
           "singlePerTask": true,
           "maxActiveTasks": 2,
           "needs": ["project"],
+          "priority": 100,
+          "icon": "flag",
+          "color": "purple",
           "prompt": "You lead.",
           "source": "builtin"
         },
@@ -63,6 +72,9 @@
           "singlePerTask": true,
           "maxActiveTasks": null,
           "needs": [],
+          "priority": 0,
+          "icon": null,
+          "color": null,
           "prompt": "You lead.",
           "source": "builtin"
         }
@@ -88,6 +100,9 @@
           "singlePerTask": true,
           "maxActiveTasks": 2,
           "needs": ["project"],
+          "priority": 100,
+          "icon": "flag",
+          "color": "purple",
           "prompt": "You lead.",
           "source": "user"
         },
@@ -99,6 +114,9 @@
           "singlePerTask": true,
           "maxActiveTasks": null,
           "needs": [],
+          "priority": 0,
+          "icon": null,
+          "color": null,
           "prompt": "You lead.",
           "source": "user"
         }
@@ -124,6 +142,9 @@
           "singlePerTask": true,
           "maxActiveTasks": 2,
           "needs": ["project"],
+          "priority": 100,
+          "icon": "flag",
+          "color": "purple",
           "prompt": "You lead.",
           "source": "user",
           "fieldFromANewerDaemon": {
@@ -138,6 +159,9 @@
           "singlePerTask": true,
           "maxActiveTasks": null,
           "needs": [],
+          "priority": 0,
+          "icon": null,
+          "color": null,
           "prompt": "You lead.",
           "source": "builtin",
           "fieldFromANewerDaemon": {
@@ -166,6 +190,141 @@
       "fieldFromANewerDaemon": {
         "any": [1]
       }
+    }
+  },
+  {
+    "name": "each other icon and color",
+    "wire": {
+      "roles": [
+        {
+          "key": "hammers",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "hammer",
+          "color": "pink",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "eyes",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "eye",
+          "color": "cyan",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "compasss",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "compass",
+          "color": "purple",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "flasks",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "flask",
+          "color": "pink",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "bugs",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "bug",
+          "color": "cyan",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "books",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "book",
+          "color": "purple",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "pens",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "pen",
+          "color": "pink",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "shields",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "shield",
+          "color": "cyan",
+          "prompt": "You are one.",
+          "source": "user"
+        },
+        {
+          "key": "stars",
+          "title": "Role",
+          "description": "",
+          "grants": [],
+          "singlePerTask": false,
+          "maxActiveTasks": null,
+          "needs": [],
+          "priority": -1,
+          "icon": "star",
+          "color": "purple",
+          "prompt": "You are one.",
+          "source": "user"
+        }
+      ],
+      "problems": [],
+      "notices": []
     }
   }
 ]

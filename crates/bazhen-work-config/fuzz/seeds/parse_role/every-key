@@ -4,6 +4,9 @@ grants: [worker, lead]
 singlePerTask: true
 maxActiveTasks: 0x10
 needs: [project]
+priority: -5
+icon: hammer
+color: cyan
 description: >
   folded
 ---

@@ -34,7 +34,7 @@ pub(crate) enum Refused {
 /// deeper would take more stack to drop than a blocking thread has.
 pub(crate) const DEPTH_MAX: usize = 32;
 
-/// The most keys one map holds. A role file has five; each key is checked against the map's others,
+/// The most keys one map holds. A role file has nine; each key is checked against the map's others,
 /// so a cap keeps that work small.
 pub(crate) const KEYS_MAX: usize = 256;
 

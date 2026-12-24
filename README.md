@@ -576,7 +576,8 @@ once. `bazhen shells wait <shell> <state>|ended` waits on a shell the same way.
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
 only one (`singlePerTask`), how many tasks an agent may hold in it at once
-(`maxActiveTasks`) and what an agent in it needs (`needs`), and whose body is the role's prompt.
+(`maxActiveTasks`), what an agent in it needs (`needs`) and how it is listed (`priority`, `icon`
+and `color`), and whose body is the role's prompt.
 `needs: [project]`, the one need there is, keeps the role from an agent in no project: the daemon
 refuses to launch one in it or to give it one. The built-in lead has it. A file
 `~/.config/bazhen/roles/<role>.md` replaces the built-in of its name whole, or adds a role, and
@@ -584,6 +585,13 @@ takes effect at its next use. Nothing of the built-in carries over, so a `lead.m
 `needs` needs no project. A role can't grant itself, directly or through a role it grants, but
 a file that replaces the built-in lead may grant lead, as the built-in does. A file that doesn't parse is reported and skipped, and the copy read
 before it changed, or the built-in, stands; `bazhen roles` lists both.
+
+A project's agents are listed by their role's `priority`, a whole number, the highest first; it is
+0 for a role that gives none and for an agent with no role, and may be below 0. `icon` draws one of
+`flag`, `hammer`, `eye`, `compass`, `flask`, `bug`, `book`, `pen`, `shield` or `star` beside the
+agent, and `color` gives that icon one of `purple`, `pink` or `cyan`. The built-in lead has priority
+100 and a purple flag, and the other two have none of these. A value that isn't one of these is
+noted by `bazhen roles`, and the role is used without it.
 
 What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
 agent Bazhen launches is told; `role.md`, what one launched in a role starts with, from `{{fleet}}`,

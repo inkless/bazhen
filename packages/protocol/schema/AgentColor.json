@@ -1,0 +1,10 @@
+{
+  "$id": "AgentColor",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "enum": [
+    "purple",
+    "pink",
+    "cyan"
+  ],
+  "type": "string"
+}
