@@ -88,11 +88,12 @@ fn binding(instructions: Option<&str>, served: bool) -> Value {
     developer(&text)
 }
 
-/// What a thread given the agent's verbs as tools is told of them: its sandbox may refuse the
-/// command the daemon's socket, and the tools reach it.
-const SERVED: &str = " Its bazhen commands are the tools of the bazhen MCP server here: call \
-    the tool for one rather than run the command, which this thread's sandbox may keep from the \
-    daemon.";
+/// What an agent whose launch gives its thread the agent's verbs as tools is told of them: the
+/// sandbox may refuse the command the daemon's socket, and the tools reach it. A thread its TUI
+/// started since has none, so it is said as a condition.
+const SERVED: &str = " If this thread has the tools of the bazhen MCP server, they are its \
+    bazhen commands: call the tool for one rather than run the command, which this thread's \
+    sandbox may keep from the daemon.";
 
 fn developer(text: &str) -> Value {
     json!({
@@ -288,19 +289,14 @@ pub(super) async fn unsubscribe(
     Ok(())
 }
 
-/// Puts `items` on `thread`, just started for a launch. One that can't be fails the launch, and no
-/// agent will be on the thread, so it is let go.
-async fn instruct(
+/// Puts `items` on `thread`, after what it holds and with no model call.
+async fn inject(
     thread: &str,
     items: &[Value],
     channel: &dyn ChannelPort,
-) -> Result<(), LaunchError> {
+) -> Result<(), ChannelError> {
     let params = json!({ "threadId": thread, "items": items });
-    if let Err(err) = channel.request("thread/inject_items", params).await {
-        // The launch fails with its own error, whether or not this works.
-        let _ = unsubscribe(thread, channel).await;
-        return Err(err.into());
-    }
+    channel.request("thread/inject_items", params).await?;
     Ok(())
 }
 
@@ -334,12 +330,9 @@ impl Starts {
             .request("thread/start", Value::Object(params))
             .await?;
         let thread = thread_of(&started)?;
-        // The thread keeps the item, so the instructions outlive a resume, as a flag would not.
-        let items = [binding(
-            request.instructions.as_deref(),
-            self.serves(request),
-        )];
-        instruct(&thread, &items, channel).await?;
+        // The thread keeps the item, so the instructions outlive a resume, as a flag would not. A
+        // compaction drops it, and the daemon then has it put back.
+        self.bind(request, &thread, channel).await?;
         Ok(self.tui(&thread, request, &config))
     }
 
@@ -367,12 +360,38 @@ impl Starts {
                 "asked to fork thread {session}, the app-server answered with it unforked"
             )));
         }
+        self.bind(request, &thread, channel).await?;
+        Ok(self.tui(&thread, request, &config))
+    }
+
+    /// Puts the item that binds `thread`, just started, to its agent on it. One that can't be fails
+    /// the launch, and no agent will be on the thread, so it is let go.
+    async fn bind(
+        &self,
+        request: &LaunchRequest,
+        thread: &str,
+        channel: &dyn ChannelPort,
+    ) -> Result<(), LaunchError> {
+        if let Err(err) = self.instruct(request, thread, channel).await {
+            // The launch fails with its own error, whether or not this works.
+            let _ = unsubscribe(thread, channel).await;
+            return Err(err.into());
+        }
+        Ok(())
+    }
+
+    /// Puts the item that binds `thread` to its agent on it, after what it holds.
+    pub(super) async fn instruct(
+        &self,
+        request: &LaunchRequest,
+        thread: &str,
+        channel: &dyn ChannelPort,
+    ) -> Result<(), ChannelError> {
         let items = [binding(
             request.instructions.as_deref(),
             self.serves(request),
         )];
-        instruct(&thread, &items, channel).await?;
-        Ok(self.tui(&thread, request, &config))
+        inject(thread, &items, channel).await
     }
 
     /// The folder's past threads, newest first.
@@ -423,12 +442,7 @@ impl Starts {
         }
         if request.instructions_changed {
             let items = [superseding(request.instructions.as_deref())];
-            channel
-                .request(
-                    "thread/inject_items",
-                    json!({ "threadId": thread, "items": items }),
-                )
-                .await?;
+            inject(&thread, &items, channel).await?;
         }
         Ok(self.tui(&thread, request, &config))
     }

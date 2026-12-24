@@ -871,12 +871,22 @@ async fn moved(
         return Ok(Tried::Pending(Waits::Connection));
     };
     match session.follow(&bound, candidate, &pickup).await {
-        Followed::Bound(to, facts) => {
+        Followed::Bound {
+            session: to,
+            forked_from,
+            facts,
+        } => {
             let from = bound.session.clone();
-            let refused = match rebound(shared, agent, watched, &from, &to).await? {
-                Rebound::Bound => {
+            let refused = match rebound(shared, agent, watched, &from, &to, forked_from).await? {
+                Rebound::Bound { instructed } => {
                     pickup.ended(Some(facts));
                     shared.hooks.titles.rebound(&watched.terminal);
+                    let on = locked.on();
+                    drop(locked);
+                    // Before its held mail goes, whose turn would run without them.
+                    if let Some(on) = on.filter(|_| !instructed) {
+                        super::instruct::give(shared, watched.harness, agent, &to.id, &on).await;
+                    }
                     let releases = &shared.hooks.releases;
                     releases.moved(watched.harness, from.id, agent.clone());
                     return Ok(Tried::Settled(None));
@@ -909,8 +919,9 @@ async fn moved(
 /// Whether a follow's agent was bound to the session it moved to.
 #[derive(Debug)]
 enum Rebound {
-    /// It is bound to it now.
-    Bound,
+    /// It is bound to it now, and whether the session holds its instructions already: one it was
+    /// on before, or a copy of one.
+    Bound { instructed: bool },
     /// It isn't up where it was told of, or isn't on the session it left.
     Refused,
     /// Other agents hold that session, each as [`holder`] names it.
@@ -918,13 +929,14 @@ enum Rebound {
 }
 
 /// Binds `agent` to `to`, if it is still up in the terminal and process it was told of, still on
-/// `from`, and `to` is held by no other agent.
+/// `from`, and `to`, a copy of the session `forked_from` if of any, is held by no other agent.
 async fn rebound(
     shared: &Shared,
     agent: &AgentId,
     watched: &Watched,
     from: &ExternalRef,
     to: &ExternalRef,
+    forked_from: Option<String>,
 ) -> Result<Rebound, String> {
     let (agent, watched, from, to) = (agent.clone(), watched.clone(), from.clone(), to.clone());
     shared
@@ -959,9 +971,13 @@ async fn rebound(
                 }
                 // Bound now, or already on it, as a title back on its own session finds it.
                 let same = to.kind == from.kind && to.id == from.id;
+                let mut instructed = same;
+                for id in [Some(&to.id), forked_from.as_ref()].into_iter().flatten() {
+                    instructed = instructed || *id == from.id || reads.had_session(&agent, id)?;
+                }
                 Ok(
                     if w.bind_session(&agent, to.kind, &to.id)?.is_some() || same {
-                        Rebound::Bound
+                        Rebound::Bound { instructed }
                     } else {
                         Rebound::Refused
                     },

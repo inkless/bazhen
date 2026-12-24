@@ -97,6 +97,21 @@ pub trait Harness: Send + Sync {
         session: &'a str,
         channel: Option<&'a dyn ChannelPort>,
     ) -> BoxFuture<'a, Result<LaunchSpec, LaunchError>>;
+    /// Gives the agent's instructions, as `request` holds them, to `session`, which its server has
+    /// loaded and which holds them no more, or never did. A harness that starts its TUI with them,
+    /// so that no compaction drops them, does nothing.
+    ///
+    /// # Errors
+    ///
+    /// The request's.
+    fn instruct<'a>(
+        &'a self,
+        _request: &'a LaunchRequest,
+        _session: &'a str,
+        _channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
     /// Whether [`Harness::resume`] would find the session, by what its reports said of it. A
     /// harness whose `resume` gives none answers `false`: this is all a client is told of whether
     /// starting the agent again resumes it.
@@ -448,11 +463,16 @@ pub const UNTRACKED: &str = "thread switches are not being tracked";
 /// What one try at following a title did.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Followed {
-    /// The agent is on that session now, and what holds of it as its pickup found it: none for
-    /// the session it was already on. The daemon refuses a session another agent is on as
+    /// The agent is on that session now. The daemon refuses a session another agent is on as
     /// [`Followed::Untracked`], as one session holds one agent; the harness doesn't know who is on
     /// which.
-    Bound(ExternalRef, Vec<Keyed>),
+    Bound {
+        session: ExternalRef,
+        /// The session it was copied from, whose instructions it then holds.
+        forked_from: Option<String>,
+        /// What holds of it as its pickup found it: none for the session the agent was already on.
+        facts: Vec<Keyed>,
+    },
     /// The session can't be found yet: try again.
     Pending,
     /// It won't be: the agent stays where it was.
