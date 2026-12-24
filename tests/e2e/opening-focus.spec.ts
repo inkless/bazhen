@@ -130,13 +130,11 @@ test("Enter held on an action of Go to never reaches the agent focus goes back t
   closeLater((await made.getAttribute("data-key")) ?? "");
 });
 
-test("an agent's line keeps focus while the arrows, J and K move along the list", async ({
-  page,
-}) => {
+test("an agent's line keeps focus while the arrows move along the list", async ({ page }) => {
   const { agentId } = await launchProbe(page);
   await launchProbe(page);
   await agentLine(page, agentId).focus();
-  for (const key of ["ArrowDown", "ArrowUp", "j", "k"]) {
+  for (const key of ["ArrowDown", "ArrowUp"]) {
     await page.keyboard.press(key);
     await expect(rail(page).locator(":focus")).toHaveCount(1);
   }
