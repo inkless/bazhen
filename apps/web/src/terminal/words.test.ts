@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StreamStatus } from "../client/terminal-stream.ts";
 import { WHOLE } from "./sight.ts";
-import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
+import { drivenWords, followWords, gridWords, liveWords, takenWords, wellWords } from "./words.ts";
 
 const attached = (over: object = {}): StreamStatus => ({
   kind: "attached",
@@ -110,6 +110,32 @@ describe("the grid's size in the status row", () => {
       "46×31 · follows the cursor",
       "46×31 · scaled, follows the cursor",
       "46×31 · scaled",
+    ]);
+  });
+});
+
+describe("what the sheet says of a terminal's text", () => {
+  const whole = { text: "one", fullScreen: false, isCut: false };
+
+  it("says nothing of a text that is all there", () => {
+    expect(takenWords(whole)).toBeNull();
+  });
+
+  it("says a terminal has no text, a full-screen program's too", () => {
+    const empty = { ...whole, text: "" };
+    expect([takenWords(empty), takenWords({ ...empty, fullScreen: true })]).toEqual([
+      "This terminal has no text yet.",
+      "This terminal has no text yet.",
+    ]);
+  });
+
+  it("says what was left out, and that a full-screen program has the rest", () => {
+    expect([
+      takenWords({ ...whole, isCut: true }),
+      takenWords({ ...whole, fullScreen: true }),
+    ]).toEqual([
+      "Only the latest lines. Older ones are left out.",
+      "Only what is on the screen. To copy something earlier, close this and scroll to it first.",
     ]);
   });
 });

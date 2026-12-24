@@ -18,6 +18,9 @@ export const DeviceKeysContext = createContext(NO_CHANGES);
 /** What a terminal's keys send now, which keys.toml can change while terminals are open. */
 export const KeyMapContext = createContext<KeyMap>(DEFAULT_KEY_MAP);
 
+/** Copies a text to the device's clipboard; null where the page has none. */
+export const CopyContext = createContext<((text: string) => Promise<void>) | null>(null);
+
 export function useStreams(): StreamEnv {
   const env = use(StreamsContext);
   if (env === null) throw new Error("a terminal was used outside a StreamsContext");

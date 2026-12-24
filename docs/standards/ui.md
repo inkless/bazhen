@@ -227,6 +227,11 @@ nothing of the place, as the program may have scrolled back itself.
 While a program has the mouse, a drag is the program's. Shift-drag selects text in the page instead,
 or Option-drag on a Mac, where xterm.js ignores Shift; Option-click then sends no arrow keys.
 
+On a touch screen nothing can be selected in the terminal itself. Copy text, in the key bar while the
+soft keyboard is down, opens its text as it was at the press in a sheet, as the page's own text
+(`apps/web/src/terminal/buffer-text.ts`): rows the terminal wrapped are one line again, and a
+full-screen program's is only what is on its screen.
+
 A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
 to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);
 the wheel or a swipe pans it by hand, which stops that until "Follow the cursor". One smaller than

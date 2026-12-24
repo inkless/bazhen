@@ -251,7 +251,7 @@
   font-variant-ligatures: none;
 }
 
-[data-terminal] .key-bar [aria-label="Close keyboard"] {
+[data-terminal] .key-bar :is([aria-label="Close keyboard"], [aria-label="Copy text"]) {
   flex: none;
   min-width: var(--size-hit-min);
   margin: var(--space-6) var(--space-6) var(--space-6) 0;
@@ -262,6 +262,41 @@
   color: var(--color-terminal-bg);
 }
 
-:root:not([data-keyboard]) .key-bar [aria-label="Close keyboard"] {
+:root:not([data-keyboard]) .key-bar [aria-label="Close keyboard"],
+:root[data-keyboard] .key-bar [aria-label="Copy text"] {
   display: none;
+}
+
+.terminal-text {
+  margin: 0;
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Reaches the sheet's edges through its body's padding, and stays at its foot over the text. */
+.terminal-text-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-16));
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: var(--space-16) calc(-1 * var(--space-16)) calc(-1 * var(--space-16));
+  padding: var(--space-8) var(--space-16);
+  border-top: var(--stroke-hairline) solid var(--color-border);
+  background: var(--elevation-0-surface);
+}
+
+.terminal-text-foot > p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.terminal-text-foot > .button {
+  flex: none;
+  margin-inline-start: auto;
 }

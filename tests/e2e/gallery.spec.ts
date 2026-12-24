@@ -1671,6 +1671,68 @@ test("the key bar types what a phone's keyboard lacks, and takes over as a typed
   await context.close();
 });
 
+/** Opens the text of a story's terminal on a phone, with a clipboard or without one. */
+async function textOnPhone(browser: Browser, story: string, { clipboard = true } = {}) {
+  const context = await browser.newContext(PHONE);
+  if (clipboard) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  else await context.addInitScript("delete Navigator.prototype.clipboard");
+  const page = await context.newPage();
+  await drawn(page, story, "dark");
+  await page.locator(".xterm-helper-textarea").focus();
+  const sent = await sentBy(page, () => barKey(page, "Copy text").tap());
+  const sheet = page.getByRole("dialog", { name: "Terminal text" });
+  await expect(sheet.locator(".terminal-text-foot")).toBeInViewport({ ratio: 1 });
+  return { context, page, sheet, text: sheet.locator("pre"), sent };
+}
+
+test("a terminal's text on a phone opens at its end, holds still as output comes in, and is copied whole", async ({
+  browser,
+}) => {
+  const { context, page, sheet, text, sent } = await textOnPhone(browser, "terminal--long-history");
+  const lines = Array.from({ length: 200 }, (_, n) => `line ${n + 1}`).join("\n");
+  await expect(text).toHaveText(lines, { useInnerText: true });
+  const end = await text.evaluate((el) => {
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    const last = [...range.getClientRects()].at(-1);
+    return { x: (last?.x ?? 0) + 3, y: (last?.y ?? 0) + (last?.height ?? 0) / 2 };
+  });
+  expect(end.y, "where the last line is").toBeLessThan(PHONE.viewport.height);
+  await page.mouse.dblclick(end.x, end.y);
+  const held = () =>
+    read(
+      page,
+      "[getSelection().toString().trim(), document.querySelector('.sheet-body').scrollTop]",
+    );
+  const before = await held();
+  expect(before).toEqual(["line", expect.any(Number)]);
+  await read(page, "globalThis.storyPrints('\\r\\nlater')");
+  await expect.poll(() => terminalScreen(page)).toContain("later");
+  expect(await held()).toEqual(before);
+  await expect(text).toHaveText(lines, { useInnerText: true });
+  await sheet.getByRole("button", { name: "Copy all" }).tap();
+  await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await read(page, "navigator.clipboard.readText()")).toBe(lines);
+  await sheet.getByRole("button", { name: "Close" }).tap();
+  await expect(sheet).toHaveCount(0);
+  await expect(barKey(page, "Copy text")).toBeInViewport({ ratio: 1 });
+  await expect(barKey(page, "Copy text")).toBeFocused();
+  expect(await sent()).toBe(JSON.stringify(""));
+  await context.close();
+});
+
+test("a full-screen program's text is its screen, and says so, with no copy of all where the page has no clipboard", async ({
+  browser,
+}) => {
+  const { context, sheet, text } = await textOnPhone(browser, "terminal--agent-full-screen", {
+    clipboard: false,
+  });
+  await expect(text).toHaveText(`line 1${"\n".repeat(11)}:`, { useInnerText: true });
+  await expect(sheet.getByText("Only what is on the screen.")).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("button")).toHaveText(["Close"]);
+  await context.close();
+});
+
 /** Changes what the story's terminals' keys send, as an edit to keys.toml does. */
 const bindInStory = (page: Page, keys: Record<string, string>) =>
   read(page, `globalThis.storyKeys(${JSON.stringify(keys)})`);

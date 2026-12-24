@@ -12,6 +12,7 @@ import {
   openTerminalStream,
 } from "../client/terminal-stream.ts";
 import { type BarKey, barBytes, withCtrl } from "./bar-keys.ts";
+import { type BufferText, bufferText } from "./buffer-text.ts";
 import { guardClose } from "./close-guard.ts";
 import { isDeliberate } from "./deliberate.ts";
 import { keepF6, xtermPlatform } from "./f6.ts";
@@ -70,6 +71,8 @@ export interface Session {
   toLive(): void;
   /** Pans after the cursor again. */
   followCursor(): void;
+  /** Its text as it is now. */
+  text(): BufferText;
   /** Draws in another terminal set, on the same stream. */
   paint(theme: TuiTheme): void;
   /** Takes the device's settings as they are now, on the same stream. */
@@ -320,6 +323,7 @@ export function openSession(
       term.scrollToBottom();
     },
     followCursor: () => sight.followCursor(),
+    text: () => bufferText(term.buffer.active),
     paint(next) {
       term.options.theme = terminalTheme(next);
     },
