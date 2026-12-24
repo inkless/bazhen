@@ -212,6 +212,7 @@ pub const EVENT_KINDS: &[EventKind] = &[
     registered("terminal.restart_cleared", "terminal", &[]),
     registered("terminal.unlinked", "terminal", &[]),
     registered("terminal.renamed", "terminal", &["name"]),
+    registered("terminal.theme_changed", "terminal", &["theme"]),
     registered("attachment.started", "attachment", &["terminalId", "mode"]),
     registered("attachment.ended", "attachment", &["reason"]),
     registered("mailbox.queued", "message", &["agentId", "from"]),
@@ -661,6 +662,14 @@ pub struct TerminalRenamed {
     pub name: Option<String>,
 }
 
+/// The payload of `terminal.theme_changed`: the theme a running terminal is drawn in from now on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "TerminalThemeChanged")]
+pub struct TerminalThemeChanged {
+    pub theme: TuiTheme,
+}
+
 /// The payload of `terminal.lost`, `terminal.closing`, `terminal.restart_cleared` and
 /// `terminal.unlinked`, which is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -758,6 +767,7 @@ crate::object::objects!(
     TerminalCwdChanged,
     TerminalNeedsRestart,
     TerminalRenamed,
+    TerminalThemeChanged,
     TerminalNoted,
     Noted,
     FolderNamed,

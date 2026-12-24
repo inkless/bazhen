@@ -1,0 +1,32 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "kept": []
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "kept": ["term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "kept": [],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2, with a field no version defines in each of its objects",
+    "wire": {
+      "kept": ["term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"],
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

@@ -15,6 +15,7 @@ pub(crate) mod reconcile;
 pub(crate) mod reports;
 pub(crate) mod retype;
 pub(crate) mod strays;
+mod theme;
 pub(crate) mod with_agent;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

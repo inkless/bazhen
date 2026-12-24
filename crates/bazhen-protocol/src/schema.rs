@@ -35,7 +35,8 @@ use crate::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
 use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
+    ShellsThemeResponse, UnlinkShellRequest,
 };
 use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
@@ -187,6 +188,8 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TaskDetail>(),
         generator.subschema_for::<UnassignTaskRequest>(),
         generator.subschema_for::<UnlinkShellRequest>(),
+        generator.subschema_for::<ShellsThemeRequest>(),
+        generator.subschema_for::<ShellsThemeResponse>(),
         generator.subschema_for::<WaitMessagesRequest>(),
         generator.subschema_for::<WaitMessagesResponse>(),
         generator.subschema_for::<WaitRequest>(),
@@ -734,6 +737,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ShellReport" => given(edge::<ShellReport>(body)),
         "SignalAgentRequest" => given(edge::<SignalAgentRequest>(body)),
         "UnassignTaskRequest" => given(edge::<UnassignTaskRequest>(body)),
+        "ShellsThemeRequest" => given(edge::<ShellsThemeRequest>(body)),
         "UnlinkShellRequest" => given(edge::<UnlinkShellRequest>(body)),
         "WaitMessagesRequest" => given(edge::<WaitMessagesRequest>(body)),
         "WaitRequest" => given(edge::<WaitRequest>(body)),

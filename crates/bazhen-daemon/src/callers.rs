@@ -466,6 +466,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/agents/:id/relaunch", "relaunch an agent"),
     ("/v1/agents/:id/signal", "signal an agent"),
     ("/v1/shells", "open a shell"),
+    ("/v1/shells/theme", "change the shells' theme"),
     ("/v1/shells/:id/close", "close a shell"),
     ("/v1/shells/:id/restart", "restart a shell"),
     ("/v1/shells/:id/rename", "rename a shell"),

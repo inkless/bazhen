@@ -7629,5 +7629,60 @@
         "reasonGiven": false
       }
     }
+  },
+  {
+    "name": "a shell's theme changed",
+    "wire": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "light"
+      }
+    },
+    "parsed": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "light"
+      }
+    }
+  },
+  {
+    "name": "a shell's theme changed, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "light",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "light"
+      }
+    }
+  },
+  {
+    "name": "a shell's theme changed back",
+    "wire": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "dark"
+      }
+    },
+    "parsed": {
+      "type": "terminal.theme_changed",
+      "payload": {
+        "theme": "dark"
+      }
+    }
   }
 ]

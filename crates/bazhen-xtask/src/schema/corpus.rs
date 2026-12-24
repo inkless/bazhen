@@ -354,6 +354,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
+        "ShellsThemeRequest",
+        "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
         "UnassignTaskRequest",
         "/idempotencyKey",
         "loneSurrogate",

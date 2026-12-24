@@ -157,4 +157,21 @@ describe("useShellActions", () => {
       { type: "act", path: path("rename"), body: { name: null }, key: "k3" },
     ]);
   });
+
+  it("draws the running shells in a theme, and gives how many kept their old one", async () => {
+    const fake = fakeSubjects(() => ({ kept: [wireId("term", 1)] }));
+    const seen: ShellActions[] = [];
+    const Probe = () => {
+      seen.push(useShellActions());
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    roots.push(root);
+    act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
+    const count = await seen[0]?.drawIn("light", "k1");
+    expect([count, fake.sent.filter((s) => s.type === "act")]).toEqual([
+      1,
+      [{ type: "act", path: "/v1/shells/theme", body: { theme: "light" }, key: "k1" }],
+    ]);
+  });
 });

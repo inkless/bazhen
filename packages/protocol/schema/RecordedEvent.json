@@ -1537,6 +1537,34 @@
       "properties": {
         "payload": {
           "properties": {
+            "theme": {
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "theme"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "terminal.theme_changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
             "mode": {
               "enum": [
                 "observe",

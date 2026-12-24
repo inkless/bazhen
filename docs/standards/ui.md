@@ -260,6 +260,12 @@ An agent's TUI picks its colours once, as it starts, so its terminal is drawn in
 was started for, whatever the page's: a TUI drawn for dark is unreadable on a light terminal. A
 device can choose one in Settings (`bazhen.terminalTheme`), which it sends as it starts an agent or a
 standalone shell, or respawns or relaunches an agent; a shell beside an agent opens in the agent's.
+Choosing Light or Dark there also changes every running shell, an agent's among them, on every device
+that shows it (`POST /v1/shells/theme`): a terminal has one theme, and the last choice wins. A shell
+whose holder doesn't take it keeps its old one, and Settings says how many did. Picking the theme
+already picked does nothing, so "Apply to running shells" is there for those, and for a theme another
+device has chosen since. A shell's prompt and programs in the terminal's own colours follow at once;
+one that draws colours of its own, as nvim does, keeps them until it asks again.
 The daemon passes an agent's to its harness:
 
 - Claude Code gets `theme` in the settings it is started with, over the user's own.
@@ -268,7 +274,7 @@ The daemon passes an agent's to its harness:
   `tui.theme`), over the user's own.
 
 A program that asks for the terminal's text or background (OSC 10/11) is told the colours of the
-theme its process started for, from its first query, before any view has attached: its holder
+theme its terminal is in, from its first query, before any view has attached: its holder
 answers, in the colours `Theme::colours` in `crates/bazhen-holder-proto` gives that theme. The
 web reads them as the generated `TERMINAL_COLOURS` in `@bazhen/protocol/web`, which a test holds to
 `terminalTheme()`. Each agent says

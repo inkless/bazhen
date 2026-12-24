@@ -54,7 +54,8 @@ use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramR
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
+    ShellsThemeResponse, UnlinkShellRequest,
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
@@ -202,6 +203,8 @@ const MESSAGES: &[Message] = &[
     message("TaskDetail", read::<TaskDetail>),
     message("TerminalScreen", read::<TerminalScreen>),
     message("UnassignTaskRequest", read::<UnassignTaskRequest>),
+    message("ShellsThemeRequest", at_edge::<ShellsThemeRequest>),
+    message("ShellsThemeResponse", read::<ShellsThemeResponse>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),
     message("AgentArgs", read::<AgentArgs>),
     message("AgentPage", read::<AgentPage>),

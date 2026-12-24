@@ -28,7 +28,8 @@ use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_M
 use crate::programs::{ConfirmProgramRequest, is_digest};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
+    SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
+    UnlinkShellRequest,
 };
 use crate::stream::VIEW_SIDE;
 use crate::tasks::{
@@ -646,6 +647,13 @@ impl EdgeCheck for UnlinkShellRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         generation(self.generation)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for ShellsThemeRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
         Ok(self)
     }
 }

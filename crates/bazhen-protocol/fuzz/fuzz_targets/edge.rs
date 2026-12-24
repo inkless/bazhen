@@ -16,7 +16,7 @@ use bazhen_protocol::notices::{DismissNoticeRequest, PairRequest};
 use bazhen_protocol::programs::ConfirmProgramRequest;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest, ShellDecline,
-    ShellPrompt, ShellReport, UnlinkShellRequest,
+    ShellPrompt, ShellReport, ShellsThemeRequest, UnlinkShellRequest,
 };
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
@@ -99,6 +99,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<CloseShellRequest>(body);
     settled::<RestartShellRequest>(body);
     settled::<RenameShellRequest>(body);
+    settled::<ShellsThemeRequest>(body);
     settled::<UnlinkShellRequest>(body);
     settled::<CloseAgentRequest>(body);
     settled::<SignalAgentRequest>(body);
