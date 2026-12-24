@@ -1,6 +1,6 @@
 import type { ShellRow } from "../../subjects/agent.ts";
 import type { OpenShell } from "../shells/notice.ts";
-import type { Standing } from "../shells/standing.ts";
+import type { ShellOffer, Standing } from "../shells/standing.ts";
 
 /** A shell opened beside an agent, as the dock draws it. */
 export type DockedShell = OpenShell & Pick<ShellRow, "foreground">;
@@ -31,6 +31,9 @@ export type TabClose =
   /** Closed at once, with nothing running, or asked about first for `program`. */
   | { readonly by: "close"; readonly program: string | null }
   | { readonly by: "nothing" };
+
+/** Whether an offer on a shell's notice closes it, rather than opening one in its place. */
+export const closes = (offer: ShellOffer) => offer === "force-close" || offer === "dismiss";
 
 /** How a tab's close ends `shell`, by how it stands: the offer that ends it, or a close. */
 export function tabClose(

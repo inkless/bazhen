@@ -62,6 +62,8 @@ function Room({
       unlisted={unlisted}
       picked={picked}
       onPick={setPicked}
+      onOpen={nothing}
+      onLeave={nothing}
       now={NOW}
       closedAt={new Map()}
       pending={new Set()}
@@ -188,6 +190,7 @@ function Phone({ theme = "dark", shells = PAIR, picked: first }: PhoneProps) {
           unlisted={0}
           picked={picked}
           onPick={setPicked}
+          onOpen={nothing}
           now={NOW}
           closedAt={new Map()}
           pending={new Set()}

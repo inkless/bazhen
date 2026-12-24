@@ -134,7 +134,7 @@ describe("targetOf", () => {
     ]).toEqual([
       { kind: "route", route: { name: "agent", id: "agent_lark-lead" } },
       { kind: "route", route: { name: "shell", id: "term_notes" } },
-      { kind: "route", route: { name: "agent", id: "agent_lark-worker" } },
+      { kind: "shell", id: "term_tests", agentId: "agent_lark-worker" },
     ]);
   });
 

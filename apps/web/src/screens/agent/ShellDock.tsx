@@ -6,7 +6,7 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ShellNotice } from "../shells/ShellNotice.tsx";
 import { ShellPane, type ShellPaneProps, standingOf } from "../shells/ShellPane.tsx";
-import { type DockedShell, shownShell, tabClose, tabNames } from "./dock-shells.ts";
+import { type DockedShell, closes, shownShell, tabClose, tabNames } from "./dock-shells.ts";
 import "./dock.css";
 
 export type DockPosition = "bottom" | "right";
@@ -19,6 +19,8 @@ export type AgentShellsProps = Pick<ShellPaneProps, "now" | "onOffer"> & {
   /** The shell to show, or the first where that is none of them. */
   picked: string | null;
   onPick: (id: string) => void;
+  /** A click on a shell's tab, or Enter on it. */
+  onOpen: (id: string) => void;
   /** When this page sent each shell's Force close, and the shells an action is pending on. */
   closedAt: ReadonlyMap<string, number>;
   pending: ReadonlySet<string>;
@@ -35,6 +37,8 @@ export type ShellDockProps = AgentShellsProps & {
    * the program found running that wasn't confirmed; the caller says any other failure itself.
    */
   onClose: (shell: DockedShell, confirmed: string | null) => Promise<string | null>;
+  /** A shell is being closed, by anything but a key on its tab, which leaves focus on the tabs. */
+  onLeave: (id: string) => void;
   position: DockPosition;
   /** Moves it to its other place; absent where it fits in no other. */
   onMove: (() => void) | undefined;
@@ -137,6 +141,7 @@ export function ShellDock({
   unlisted,
   picked,
   onPick,
+  onOpen,
   now,
   closedAt,
   pending,
@@ -145,6 +150,7 @@ export function ShellDock({
   opening,
   theme,
   onClose,
+  onLeave,
   position,
   onMove,
   expanded,
@@ -166,10 +172,12 @@ export function ShellDock({
       )
       .finally(() => setClosing((all) => new Set([...all].filter((id) => id !== shell.id))));
   };
-  const close = (id: string) => {
+  const close = (id: string, by: "press" | "key") => {
     const shell = shells.find((one) => one.id === id);
     if (shell === undefined) return;
     const how = tabClose(shell, standingOf(shell, now, closedAt.get(id)));
+    const asks = how.by === "close" && how.program !== null;
+    if (by === "press" && how.by !== "nothing" && !asks) onLeave(id);
     if (how.by === "offer") onOffer(id, how.offer);
     else if (how.by === "close" && how.program === null) send(shell, null);
     else if (how.by === "close" && how.program !== null) {
@@ -205,6 +213,7 @@ export function ShellDock({
             setAsked(null);
             onPick(id);
           }}
+          onOpen={onOpen}
           onClose={close}
           actions={
             <>
@@ -241,7 +250,10 @@ export function ShellDock({
               now={now}
               closedAt={closedAt.get(shown.id)}
               pending={pending.has(shown.id)}
-              onOffer={onOffer}
+              onOffer={(id, offer) => {
+                if (closes(offer)) onLeave(id);
+                onOffer(id, offer);
+              }}
             >
               {asking !== null && (
                 <CloseAsk
@@ -253,6 +265,7 @@ export function ShellDock({
                     send(shown, asking);
                     // Its button is disabled while the close is on its way, which drops focus.
                     land();
+                    onLeave(shown.id);
                   }}
                   onNo={() => {
                     setAsked(null);

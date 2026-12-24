@@ -4,6 +4,7 @@ import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppKeysProvider } from "../../shell/keys/AppKeys.tsx";
+import { followPresses } from "../../shell/terminal-focus.ts";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
@@ -168,6 +169,29 @@ describe("AgentRoom", () => {
     const before = window.location.pathname;
     list([shell(1)], 2);
     expect([before, window.location.pathname]).toEqual(["/", `/shells/${wireId("term", 19)}`]);
+  });
+
+  it.each([
+    ["focuses its terminal", [], true],
+    ["leaves focus with someone who has pressed a key since", ["KeyA"], false],
+  ])("on the page of a new shell that isn't listed, %s", async (_, pressed, focused) => {
+    const stop = followPresses();
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    const { list } = room([shell(1)], { count: 101, answer: () => promise });
+    await press("+ Shell here");
+    for (const code of pressed) window.dispatchEvent(new KeyboardEvent("keydown", { code }));
+    await act(async () => resolve(opened()));
+    list([shell(1)], 102);
+    const input = terminalIn("body");
+    input.parentElement?.setAttribute("data-terminal-id", opened().terminalId);
+    await act(() => new Promise<void>((done) => void setTimeout(done)));
+    const isFocused = document.activeElement === input;
+    stop();
+    input.parentElement?.remove();
+    expect([window.location.pathname, isFocused]).toEqual([
+      `/shells/${opened().terminalId}`,
+      focused,
+    ]);
   });
 
   it("asks again just as it did for a shell whose answer was lost, and afresh next", async () => {

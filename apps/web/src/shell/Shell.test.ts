@@ -592,12 +592,22 @@ function pressKey(name: string, element: Element | null = document.activeElement
 }
 
 /** A terminal, as far as focus goes. */
-const terminal = () =>
-  createElement(
+const terminal = (route: Route) => {
+  const id = "id" in route ? route.id : "";
+  return createElement(
     "div",
-    { className: "terminal-host" },
-    createElement("textarea", { className: "xterm-helper-textarea" }),
+    { className: "agent-room", "data-agent": id },
+    createElement(
+      "div",
+      { className: "docked-room-main" },
+      createElement(
+        "div",
+        { className: "terminal-host", "data-terminal-id": id },
+        createElement("textarea", { className: "xterm-helper-textarea" }),
+      ),
+    ),
   );
+};
 
 /** How many dialogs are open, leaving out one going as it closes. */
 const dialogs = () => document.querySelectorAll("[role=dialog]:not([data-exiting] *)").length;
