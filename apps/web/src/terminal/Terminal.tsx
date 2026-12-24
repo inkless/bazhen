@@ -24,7 +24,10 @@ export interface TerminalProps {
   readonly head?: (driven: ReactNode) => ReactNode;
 }
 
-/** A terminal's live screen, which fills its parent. Typing in it takes it over; looking doesn't. */
+/**
+ * A terminal's live screen, which fills its parent. Focus put in it, a click or a key takes it over;
+ * looking doesn't.
+ */
 export const Terminal = (props: TerminalProps) => (
   <Shown key={`${props.terminalId}:${props.generation}`} {...props} />
 );

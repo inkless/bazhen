@@ -1,0 +1,109 @@
+import type { StreamEnv } from "../client/terminal-stream.ts";
+
+/**
+ * How long focus must stay in a terminal before it is taken over. A click that brings a window back
+ * gives focus before its press, which may start a drag; and going through agents with the keys
+ * passes each on the way.
+ */
+export const FOCUS_SETTLES_MS = 250;
+/** How long after a click another makes it a double click, on most systems. */
+export const CLICK_SETTLES_MS = 500;
+
+/** What is asked of the terminal, and done to it. */
+interface Taken {
+  /** Whether the keys typed now go to it. */
+  readonly holdsFocus: () => boolean;
+  readonly hasSelection: () => boolean;
+  /** Runs `step` once the output that has come is drawn. */
+  readonly inTurn: (step: () => void) => void;
+  readonly take: () => void;
+}
+
+export interface Taking {
+  /** Whether the view is attached: a take that comes due before then waits for it. */
+  attached(now: boolean): void;
+  /** Gives up a take still to come: a key took it already, or the terminal left the page. */
+  drop(): void;
+  detach(): void;
+}
+
+/**
+ * Takes a terminal over once a person has put focus in it, or clicked in it, and is still: its size
+ * changes with it, which would move the text under a drag and clear a selection. Nothing else does,
+ * so of two windows each keeps what it took until a person turns to the other.
+ */
+export function takeOnFocus(
+  host: HTMLElement,
+  input: HTMLElement,
+  env: Pick<StreamEnv, "setTimeout" | "clearTimeout" | "visible" | "onVisibility">,
+  { holdsFocus, hasSelection, inTurn, take }: Taken,
+): Taking {
+  let isAttached = false;
+  /** The button that is down since a press in the terminal. */
+  let pressed: number | null = null;
+  /** Whether the press is a click that takes, if it selects nothing. */
+  let clicks = false;
+  let settling: number | null = null;
+  let isDue = false;
+
+  const drop = () => {
+    if (settling !== null) env.clearTimeout(settling);
+    settling = null;
+    isDue = clicks = false;
+  };
+  const takeIfDue = () =>
+    inTurn(() => {
+      if (!isDue || !isAttached) return;
+      isDue = false;
+      if (env.visible() && holdsFocus() && !hasSelection()) take();
+    });
+  const settle = (ms: number) => {
+    drop();
+    settling = env.setTimeout(() => {
+      settling = null;
+      isDue = true;
+      takeIfDue();
+    }, ms);
+  };
+
+  const focused = () => {
+    if (pressed === null) settle(FOCUS_SETTLES_MS);
+  };
+  const left = () => {
+    pressed = null;
+    drop();
+  };
+  const down = ({ button, target }: MouseEvent) => {
+    drop();
+    pressed = button;
+    clicks = button === 0 && !(target instanceof Element && target.closest(".scrollbar"));
+  };
+  const up = ({ button }: MouseEvent) => {
+    if (button !== pressed) return;
+    pressed = null;
+    if (clicks) settle(CLICK_SETTLES_MS);
+  };
+
+  const listening = new AbortController();
+  const how = { capture: true, signal: listening.signal };
+  input.addEventListener("focus", focused, how);
+  input.addEventListener("blur", left, how);
+  host.addEventListener("mousedown", down, how);
+  // Its release may never come.
+  host.addEventListener("contextmenu", left, how);
+  document.addEventListener("mouseup", up, how);
+  const unwatch = env.onVisibility(focused);
+
+  return {
+    attached(now) {
+      isAttached = now;
+      takeIfDue();
+    },
+    drop,
+    detach() {
+      listening.abort();
+      unwatch();
+      drop();
+    },
+  };
+}
