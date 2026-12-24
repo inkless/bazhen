@@ -24,6 +24,10 @@ use crate::config::js;
 /// How long one reading may take: the peer is waiting on its own reply meanwhile.
 pub(crate) const READ: Duration = Duration::from_secs(2);
 
+/// The pause before a TCP caller is read again, doubled after each up to `LAST_AGAIN`.
+const FIRST_AGAIN: Duration = Duration::from_millis(10);
+const LAST_AGAIN: Duration = Duration::from_millis(160);
+
 /// The most readings at once; more wait their turn.
 pub(crate) const MAX_READING: usize = 8;
 
@@ -245,6 +249,26 @@ pub(crate) enum Found {
     Unheld(Vec<Peer>),
 }
 
+/// Why a TCP caller wasn't read, and whether it may be read again for the same request: only where
+/// no process holding its socket could be read, and those that may hold it unseen changed.
+struct Missed {
+    why: Refused,
+    again: bool,
+}
+
+impl From<Refused> for Missed {
+    fn from(why: Refused) -> Self {
+        Self { why, again: false }
+    }
+}
+
+impl Missed {
+    fn unseen(why: Refused) -> Self {
+        let again = why.is_race();
+        Self { why, again }
+    }
+}
+
 type ReadFn = dyn Fn(BorrowedFd<'_>, Accepted) -> Result<Peer, Refused> + Send + Sync;
 type HolderFn = dyn Fn(Pid, u64) -> Result<Peer, Refused> + Send + Sync;
 type CandidateFn = dyn Fn(Candidate) -> Result<Peer, Refused> + Send + Sync;
@@ -298,17 +322,23 @@ impl Tcp {
     /// unseen, once the socket and those processes are found the same after they were read. Where
     /// the view lists no tables, the pass finds the caller's end by its pair, beside `daemon`, the
     /// daemon's own end of it. Each read of the processes holds `turn` until it ends, even once
-    /// this is given up on.
+    /// this is given up on. `end` keeps the socket the tables first named across the readings of one
+    /// request: another there later is another connection's.
     async fn read(
         self: Arc<Self>,
         client: SocketAddr,
         server: SocketAddr,
         daemon: Option<u64>,
         accepted: u64,
+        end: &mut Option<u64>,
         turn: Arc<OwnedSemaphorePermit>,
-    ) -> Result<Found, Refused> {
+    ) -> Result<Found, Missed> {
         let (view, uid) = (Arc::clone(&self.view), self.uid);
         let tabled = blocking(&turn, move || tcp::end(&*view, client, server, uid)).await?;
+        if end.is_some() && *end != tabled {
+            return Err(another_socket().into());
+        }
+        *end = tabled;
         let scanned = self.scanned(Want::of(tabled, client, server)).await;
         let (view, read) = (Arc::clone(&self.view), Arc::clone(&self.read));
         let candidate = self.candidate.clone();
@@ -318,21 +348,22 @@ impl Tcp {
                 (Some(inode), _) => inode,
                 (None, Some(daemon)) => tcp::end_in(scan, client, server, daemon)?,
                 (None, None) => {
-                    return Err(Refused::Unreadable(io::Error::other(
+                    return Err(Missed::from(Refused::Unreadable(io::Error::other(
                         "the daemon's end of the connection wasn't read as it was accepted",
-                    )));
+                    ))));
                 }
             };
             match tcp::holders(scan, inode) {
                 Err(Refused::NoReadableHolder { unreadable }) if unreadable > 0 => {
                     let Some(candidate) = candidate else {
-                        return Err(Refused::NoReadableHolder { unreadable });
+                        return Err(Refused::NoReadableHolder { unreadable }.into());
                     };
-                    let candidates = tcp::candidates(scan)?.to_vec();
+                    let candidates = tcp::candidates(scan).map_err(Missed::unseen)?.to_vec();
                     let peers = candidates
                         .iter()
                         .map(|c| candidate(*c))
-                        .collect::<Result<_, _>>()?;
+                        .collect::<Result<_, _>>()
+                        .map_err(Missed::unseen)?;
                     Ok((inode, Err((candidates, peers))))
                 }
                 holders => Ok((
@@ -356,7 +387,7 @@ impl Tcp {
     /// Whether, once the processes that may hold `inode` unseen were read, the caller's socket is
     /// still `inode`, before a second pass and after it, and that pass finds no process holding it
     /// that can be read, and those processes still `candidates`, each by its start: else one
-    /// changed while they were read, which a request made again may read for sure.
+    /// changed while they were read, which another reading may read for sure.
     async fn unchanged(
         self: &Arc<Self>,
         client: SocketAddr,
@@ -364,7 +395,7 @@ impl Tcp {
         inode: u64,
         mut candidates: Vec<Candidate>,
         turn: &Arc<OwnedSemaphorePermit>,
-    ) -> Result<(), Refused> {
+    ) -> Result<(), Missed> {
         self.still(client, server, inode, turn).await?;
         let rescanned = self.scanned(Want::Inode(inode)).await;
         blocking(turn, move || {
@@ -374,19 +405,23 @@ impl Tcp {
                 Err(Refused::NoReadableHolder { .. })
             );
             let key = |c: &Candidate| (c.pid.as_raw_pid(), c.started);
-            let mut now = tcp::candidates(scan)?.to_vec();
+            let changed = Refused::Changed(
+                "the processes that may hold the caller's socket changed while they were read",
+            );
+            if !unheld {
+                return Err(changed.into());
+            }
+            let mut now = tcp::candidates(scan).map_err(Missed::unseen)?.to_vec();
             now.sort_by_key(key);
             candidates.sort_by_key(key);
-            if unheld && now == candidates {
+            if now == candidates {
                 Ok(())
             } else {
-                Err(Refused::Changed(
-                    "the processes that may hold the caller's socket changed while they were read",
-                ))
+                Err(Missed::unseen(changed))
             }
         })
         .await?;
-        self.still(client, server, inode, turn).await
+        Ok(self.still(client, server, inode, turn).await?)
     }
 
     /// Whether the caller's end of the connection from `client` to `server` is still `inode`.
@@ -402,9 +437,7 @@ impl Tcp {
         if again == Some(inode) {
             Ok(())
         } else {
-            Err(Refused::Changed(
-                "the caller's socket changed while it was read",
-            ))
+            Err(another_socket())
         }
     }
 
@@ -480,6 +513,11 @@ impl Want {
     }
 }
 
+/// Why a caller isn't read by a socket that took its end of the connection.
+fn another_socket() -> Refused {
+    Refused::Changed("the caller's socket changed while it was read")
+}
+
 /// What a pass found, or why it found nothing.
 fn scan_of(scanned: &Result<Scan, String>) -> Result<&Scan, Refused> {
     scanned
@@ -488,23 +526,31 @@ fn scan_of(scanned: &Result<Scan, String>) -> Result<&Scan, Refused> {
 }
 
 /// `read` on a blocking thread, which holds `turn` until it ends.
-async fn blocking<T: Send + 'static>(
+async fn blocking<T: Send + 'static, E: From<Refused> + Send + 'static>(
     turn: &Arc<OwnedSemaphorePermit>,
-    read: impl FnOnce() -> Result<T, Refused> + Send + 'static,
-) -> Result<T, Refused> {
+    read: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> Result<T, E> {
     let turn = Arc::clone(turn);
     tokio::task::spawn_blocking(move || {
         let _turn = turn;
         read()
     })
     .await
-    .unwrap_or_else(|_| Err(Refused::Unreadable(io::Error::other("the reader panicked"))))
+    .unwrap_or_else(|_| Err(Refused::Unreadable(io::Error::other("the reader panicked")).into()))
 }
 
 /// What one reading reads.
 enum Job {
     Unix(Arc<OwnedFd>, Option<Connector>),
-    Tcp(Arc<Tcp>, SocketAddr, SocketAddr, Option<u64>),
+    Tcp(TcpEnds),
+}
+
+/// A TCP connection as `End::Tcp` names it.
+#[derive(Clone, Copy)]
+struct TcpEnds {
+    client: SocketAddr,
+    server: SocketAddr,
+    daemon: Option<u64>,
 }
 
 /// Reads peers, at most `MAX_READING` at once, each on a blocking thread that holds its turn until
@@ -630,6 +676,12 @@ impl Peers {
         Self { probes, ..self }
     }
 
+    /// These, each reading given up on after `deadline`.
+    #[cfg(test)]
+    pub(crate) fn within(self, deadline: Duration) -> Self {
+        Self { deadline, ..self }
+    }
+
     /// These, reading TCP callers with `tcp`.
     #[cfg(test)]
     pub(crate) fn with_tcp(self, tcp: Arc<Tcp>) -> Self {
@@ -640,18 +692,19 @@ impl Peers {
     /// caller holds through its pass too.
     pub(crate) async fn read(&self, socket: &PeerSocket) -> PeerRead {
         let accepted = socket.accepted;
-        let job = match (&socket.end, &self.tcp) {
-            (End::Unreadable(why), _) => return PeerRead::Unread(why.clone()),
-            (End::Retry(why), _) => return PeerRead::Retry(why.clone()),
-            (End::Unix(fd, connector), _) => Job::Unix(Arc::clone(fd), *connector),
-            (
-                End::Tcp {
-                    client,
-                    server,
-                    daemon,
-                },
-                tcp,
-            ) => Job::Tcp(Arc::clone(tcp), *client, *server, *daemon),
+        let job = match &socket.end {
+            End::Unreadable(why) => return PeerRead::Unread(why.clone()),
+            End::Retry(why) => return PeerRead::Retry(why.clone()),
+            End::Unix(fd, connector) => Job::Unix(Arc::clone(fd), *connector),
+            End::Tcp {
+                client,
+                server,
+                daemon,
+            } => Job::Tcp(TcpEnds {
+                client: *client,
+                server: *server,
+                daemon: *daemon,
+            }),
         };
         let turns = Arc::clone(match job {
             Job::Unix(..) => &self.turns,
@@ -661,17 +714,7 @@ impl Peers {
             return PeerRead::Late;
         };
         let read = match job {
-            Job::Tcp(tcp, client, server, daemon) => {
-                let reading = tcp.read(client, server, daemon, accepted, Arc::new(turn));
-                tokio::time::timeout(self.deadline, reading)
-                    .await
-                    .map(|read| {
-                        Some(read.map(|found| match found {
-                            Found::Held(peers) => PeerRead::Held(peers),
-                            Found::Unheld(peers) => PeerRead::Unheld(peers),
-                        }))
-                    })
-            }
+            Job::Tcp(ends) => return self.read_tcp(ends, accepted, turn).await,
             Job::Unix(fd, connector) => {
                 let read = Arc::clone(&self.read);
                 let accepted = Accepted {
@@ -690,10 +733,61 @@ impl Peers {
         match read {
             Err(_) => PeerRead::Late,
             Ok(None) => PeerRead::Unread("the reader panicked".to_owned()),
-            Ok(Some(Err(refused))) if refused.is_race() => PeerRead::Retry(refused.to_string()),
-            Ok(Some(Err(refused))) => PeerRead::Unread(refused.to_string()),
+            Ok(Some(Err(refused))) => unread(&refused),
             Ok(Some(Ok(read))) => read,
         }
+    }
+
+    /// Who holds the caller's end of `ends`, read again, whole, until the deadline each time the
+    /// processes that may hold it unseen changed while they were read, as they do whenever some
+    /// exit: such a change says nothing of the caller. Nothing one reading found is used by the
+    /// next, which waits a pause and then a turn of its own, so callers read again leave turns for
+    /// others.
+    async fn read_tcp(
+        &self,
+        ends: TcpEnds,
+        accepted: u64,
+        mut turn: OwnedSemaphorePermit,
+    ) -> PeerRead {
+        let mut raced = None;
+        let reading = async {
+            let mut end = None;
+            let mut pause = FIRST_AGAIN;
+            loop {
+                let tcp = Arc::clone(&self.tcp);
+                let TcpEnds {
+                    client,
+                    server,
+                    daemon,
+                } = ends;
+                let read = tcp
+                    .read(client, server, daemon, accepted, &mut end, Arc::new(turn))
+                    .await;
+                match read {
+                    Ok(Found::Held(peers)) => return PeerRead::Held(peers),
+                    Ok(Found::Unheld(peers)) => return PeerRead::Unheld(peers),
+                    Err(Missed { why, again: false }) => return unread(&why),
+                    Err(Missed { why, again: true }) => raced = Some(unread(&why)),
+                }
+                tokio::time::sleep(pause).await;
+                pause = pause.saturating_mul(2).min(LAST_AGAIN);
+                turn = match Arc::clone(&self.tcp_turns).acquire_owned().await {
+                    Ok(turn) => turn,
+                    Err(_) => return PeerRead::Late,
+                };
+            }
+        };
+        let read = tokio::time::timeout(self.deadline, reading).await;
+        read.unwrap_or_else(|_| raced.unwrap_or(PeerRead::Late))
+    }
+}
+
+/// What a caller refused for `why` reads as.
+fn unread(why: &Refused) -> PeerRead {
+    if why.is_race() {
+        PeerRead::Retry(why.to_string())
+    } else {
+        PeerRead::Unread(why.to_string())
     }
 }
 
@@ -789,8 +883,9 @@ pub(crate) enum Via {
 /// with its environment unread, so only the thread the call presents can say it is Codex's.
 /// `Unheld` is a TCP caller whose socket no readable process holds, though each process that may
 /// hold it unseen reads as the human's: only a credential the request carries can say it is.
-/// `Respawning` is under the holder of the agent's terminal, which is being respawned, in no
-/// process the store records yet: it names whom to wait for, never who the caller is.
+/// `Late` wasn't read by its deadline; `Raced` couldn't be told for sure, as what was read changed
+/// meanwhile. `Respawning` is under the holder of the agent's terminal, which is being respawned,
+/// in no process the store records yet: it names whom to wait for, never who the caller is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Reading {
     Agent(AgentId, How),
@@ -800,6 +895,7 @@ pub(crate) enum Reading {
     Unheld,
     Refused(String),
     Late,
+    Raced,
     Respawning(AgentId),
 }
 
@@ -1169,7 +1265,8 @@ impl Warned {
 }
 
 /// The reading the guard takes: a peer that can't be read for sure is refused, never the human's,
-/// and one not read in time is late. Each is logged with why, since the caller may not say.
+/// one not read in time is late, and one that changed meanwhile raced. Each is logged with why,
+/// since the caller may not say.
 ///
 /// # Errors
 ///
@@ -1196,9 +1293,9 @@ pub(crate) fn reading<E>(
         PeerRead::Retry(why) => {
             warned.warn(
                 Kind::Retry,
-                &format!("a caller changed while it was read; it was told to try again: {why}"),
+                &format!("a caller couldn't be told for sure; it was told to try again: {why}"),
             );
-            Reading::Late
+            Reading::Raced
         }
         PeerRead::Read(peer) => warned.placed(reading_of(&peer, &terminals()?, probes)),
         PeerRead::Held(peers) => held(&peers, warned, &terminals()?, probes),
@@ -1232,10 +1329,12 @@ fn unheld(
                 "no process holding the caller's socket can be read, and pid {pid}, which may \
                  hold it, can't be read for sure: {why}"
             )),
-            Reading::Unheld | Reading::Late | Reading::Respawning(_) => Some(format!(
-                "no process holding the caller's socket can be read, and pid {pid}, which may \
-                 hold it, wasn't read"
-            )),
+            Reading::Unheld | Reading::Late | Reading::Raced | Reading::Respawning(_) => {
+                Some(format!(
+                    "no process holding the caller's socket can be read, and pid {pid}, which \
+                     may hold it, wasn't read"
+                ))
+            }
         }
     });
     match pending {
@@ -2071,7 +2170,7 @@ mod tests {
         for line in [
             "a caller's process wasn't read in time; it was told to try again",
             "refused a caller: the caller's process can't be read for sure: why",
-            "a caller changed while it was read; it was told to try again: it moved",
+            "a caller couldn't be told for sure; it was told to try again: it moved",
             "refused a caller: no process holds the caller's socket",
             "refused a caller: the processes holding the caller's socket read as different callers",
             "refused a caller: no process holding the caller's socket can be read, and pid 150, \
@@ -2254,8 +2353,13 @@ mod tests {
         /// From which read of the tables on the first caller's socket is another, inode 99.
         renumbered: Option<usize>,
         tables_read: AtomicUsize,
-        /// A process that holds the first caller's socket from the second pass on, readably.
+        /// A process that holds the first caller's socket in the second pass alone, readably.
         late: Option<i32>,
+        /// Whether `holders` are gone by the second pass.
+        fleeting: bool,
+        /// Whether each pass finds a process of its own, pid 5000 and up, whose descriptors can't
+        /// be read.
+        churning: bool,
         /// A process that started again, at another start, by the second pass.
         restarted: Option<i32>,
         /// What a holder's descriptor reads once its line has been read, if not its socket.
@@ -2287,6 +2391,8 @@ mod tests {
                 renumbered: None,
                 tables_read: AtomicUsize::new(0),
                 late: None,
+                fleeting: false,
+                churning: false,
                 restarted: None,
                 moved: None,
                 passes: AtomicUsize::new(0),
@@ -2349,10 +2455,12 @@ mod tests {
             Ok(self
                 .holders
                 .iter()
+                .filter(|_| pass == 0 || !self.fleeting)
                 .map(|(p, _)| *p)
                 .chain(hidden.iter().copied())
                 .chain(self.rings.iter().copied())
-                .chain(self.late.filter(|_| pass > 0))
+                .chain(self.late.filter(|_| pass == 1))
+                .chain(self.churning.then(|| 5000 + i32::try_from(pass).unwrap()))
                 .map(pid)
                 .collect())
         }
@@ -2402,8 +2510,12 @@ mod tests {
     /// unseen so too when it is pid 950, as changed while read when it is 951, and as one with a
     /// process on its line that can't be read when it is 952.
     pub(super) fn tcp_readers(view: View) -> (Peers, Arc<Tcp>) {
+        tcp_readers_of(Arc::new(view))
+    }
+
+    fn tcp_readers_of(view: Arc<View>) -> (Peers, Arc<Tcp>) {
         readers(
-            Arc::new(view),
+            view,
             Some(Arc::new(|candidate: Candidate| {
                 match candidate.pid.as_raw_pid() {
                     950 => Ok(chain(950, 950, &[100, 10, 1])),
@@ -2679,7 +2791,7 @@ mod tests {
                     PeerRead::Retry(Refused::Changed("it moved").to_string()),
                     PeerRead::Retry(Refused::HolderChanged.to_string()),
                 ],
-                [Ok(Reading::Late), Ok(Reading::Late)]
+                [Ok(Reading::Raced), Ok(Reading::Raced)]
             )
         );
     }
@@ -2765,78 +2877,173 @@ mod tests {
         );
     }
 
-    /// One that may hold the socket changing while it is read, or another showing up or one
-    /// going by the second pass, may mean another holds it now: the caller is told to try again.
-    #[test]
-    fn tells_the_caller_to_try_again_when_the_processes_that_may_hold_its_socket_change() {
-        let reads = runtime().block_on(async {
-            let mut reads = Vec::new();
-            for view in [
-                View::of(1).unheld(vec![vec![951]], vec![]),
-                View::of(1).unheld(vec![vec![960], vec![960, 962]], vec![]),
-                View::of(1).unheld(vec![vec![960, 962], vec![960]], vec![]),
-            ] {
-                reads.push(tcp_readers(view).0.read(&from_port(1000)).await);
+    /// What each caller from port 1000 on, as many as `callers`, is read as through `view`, all at
+    /// once on a paused clock, and how many passes that took.
+    fn reads_through(view: View, callers: u16) -> (Vec<PeerRead>, usize) {
+        let view = Arc::new(view);
+        let (peers, _) = tcp_readers_of(Arc::clone(&view));
+        let mut reads: Vec<(u16, PeerRead)> = paused().block_on(async {
+            let mut reads = tokio::task::JoinSet::new();
+            for port in (1000..).take(callers.into()) {
+                let peers = peers.clone();
+                reads.spawn(async move { (port, peers.read(&from_port(port)).await) });
             }
-            reads
+            reads.join_all().await
         });
-        let changed = PeerRead::Retry(
+        reads.sort_by_key(|(port, _)| *port);
+        (
+            reads.into_iter().map(|(_, read)| read).collect(),
+            view.passes.load(Ordering::SeqCst),
+        )
+    }
+
+    fn holders_changed() -> PeerRead {
+        PeerRead::Retry(
             Refused::Changed(
                 "the processes that may hold the caller's socket changed while they were read",
             )
             .to_string(),
-        );
+        )
+    }
+
+    /// Processes come and go beside a caller that no readable process holds, as a build's do: one
+    /// more by the second pass, one gone by it, one started again under its pid, and one that went
+    /// while it was read. None is a reason to refuse the caller, who is read again.
+    #[test]
+    fn reads_a_caller_again_when_the_processes_that_may_hold_its_socket_change() {
+        let outside = |at: i32| chain(at, at, &[1]);
         assert_eq!(
-            reads,
             [
-                PeerRead::Retry(Refused::Changed("it went").to_string()),
-                changed.clone(),
-                changed,
+                View::of(1).unheld(vec![vec![960], vec![960, 962]], vec![]),
+                View::of(1).unheld(vec![vec![960, 962], vec![960]], vec![]),
+                View {
+                    restarted: Some(960),
+                    ..View::of(1).unheld(vec![vec![960]], vec![])
+                },
+                View::of(1).unheld(vec![vec![960, 951], vec![960]], vec![]),
+            ]
+            .map(|view| reads_through(view, 1)),
+            [
+                (vec![PeerRead::Unheld(vec![outside(960), outside(962)])], 4),
+                (vec![PeerRead::Unheld(vec![outside(960)])], 4),
+                (vec![PeerRead::Unheld(vec![outside(960)])], 4),
+                (vec![PeerRead::Unheld(vec![outside(960)])], 3),
             ]
         );
     }
 
-    /// The second pass is bracketed by the caller's socket: another socket by then, whether
-    /// before that pass or after it, or a holder that can be read showing up in it, or one that
-    /// may hold it unseen started again under its pid, may each mean another holds it now: the
-    /// caller is told to try again.
+    /// Each reading made again judges every process it finds from the start: an agent's that shows
+    /// up by then refuses the caller, as it would have in the first.
     #[test]
-    fn tells_the_caller_to_try_again_when_its_socket_or_who_holds_it_changes_by_the_second_pass() {
-        let unheld = || View::of(1).unheld(vec![vec![960]], Vec::new());
-        let reads = runtime().block_on(async {
-            let mut reads = Vec::new();
-            for view in [
+    fn refuses_a_caller_read_again_where_one_that_may_hold_its_socket_by_then_is_an_agents() {
+        let (mut reads, _) = reads_through(
+            View::of(1).unheld(vec![vec![960], vec![960, 950]], vec![]),
+            1,
+        );
+        let judged = reading(reads.remove(0), &Warned::default(), UNPROBED, || {
+            Ok::<_, ()>(terminals())
+        });
+        assert_eq!(
+            judged,
+            Ok(Reading::Refused(format!(
+                "no process holding the caller's socket can be read, and pid 950, which may hold \
+                 it, is agent {AGENT}'s: {}",
+                How {
+                    pid: 950,
+                    by: By::Ancestry
+                }
+                .of(&id(AGENT))
+            )))
+        );
+    }
+
+    /// The processes that may hold a caller's socket changing in every pass until the deadline:
+    /// the caller is told to try again, with why, having cost no more than 16 readings.
+    #[test]
+    fn tells_the_caller_to_try_again_when_the_processes_that_may_hold_its_socket_never_settle() {
+        let view = View {
+            churning: true,
+            ..View::of(1).unheld(vec![vec![960]], vec![])
+        };
+        assert_eq!(reads_through(view, 1), (vec![holders_changed()], 32));
+    }
+
+    /// Eight callers read again and again give their turns up between readings, so a ninth is
+    /// read while they wait rather than once they are given up on.
+    #[test]
+    fn reads_another_caller_while_as_many_as_have_turns_are_read_again() {
+        let mut view = View::of(MAX_READING + 1);
+        view.holders.drain(..MAX_READING);
+        view.churning = true;
+        let (peers, _) = tcp_readers(view);
+        let (ninth, soon, reads) = paused().block_on(async {
+            let mut reads = tokio::task::JoinSet::new();
+            for port in (1000..).take(MAX_READING) {
+                let peers = peers.clone();
+                reads.spawn(async move { peers.read(&from_port(port)).await });
+            }
+            until(|| peers.tcp_turns.available_permits() == 0).await;
+            let asked = tokio::time::Instant::now();
+            let ninth = peers.read(&from_port(1008)).await;
+            (ninth, asked.elapsed() < LAST_AGAIN, reads.join_all().await)
+        });
+        assert_eq!(
+            (ninth, soon, reads),
+            (
+                PeerRead::Held(vec![chain(908, 908, &[1])]),
+                true,
+                vec![holders_changed(); MAX_READING]
+            )
+        );
+    }
+
+    /// A caller once found held by a process that can be read, whether in the first pass or the
+    /// second, is never read again as one that none can be read for: that process may have sent
+    /// the request, and gone since.
+    #[test]
+    fn never_reads_a_caller_again_once_a_process_that_can_be_read_was_found_holding_its_socket() {
+        assert_eq!(
+            [
                 View {
-                    renumbered: Some(1),
-                    ..unheld()
-                },
-                View {
-                    renumbered: Some(2),
-                    ..unheld()
+                    moved: Some(900),
+                    fleeting: true,
+                    hidden: vec![vec![960]],
+                    ..View::of(1)
                 },
                 View {
                     late: Some(961),
-                    ..unheld()
+                    ..View::of(1).unheld(vec![vec![960]], vec![])
                 },
-                View {
-                    restarted: Some(960),
-                    ..unheld()
-                },
-            ] {
-                reads.push(tcp_readers(view).0.read(&from_port(1000)).await);
-            }
-            reads
-        });
-        let socket = PeerRead::Retry(
+            ]
+            .map(|view| reads_through(view, 1)),
+            [
+                (vec![PeerRead::Retry(Refused::HolderChanged.to_string())], 1),
+                (vec![holders_changed()], 2),
+            ]
+        );
+    }
+
+    /// Another socket at the caller's end is another connection's: found before the second pass,
+    /// after it, or by a reading made again, it says nothing of the caller, who is told to try
+    /// again and isn't read by it.
+    #[test]
+    fn never_reads_a_caller_by_another_socket_that_took_its_end() {
+        let from = |renumbered, hidden| View {
+            renumbered: Some(renumbered),
+            ..View::of(1).unheld(hidden, vec![])
+        };
+        let socket = vec![PeerRead::Retry(
             Refused::Changed("the caller's socket changed while it was read").to_string(),
+        )];
+        assert_eq!(
+            [
+                from(1, vec![vec![960]]),
+                from(2, vec![vec![960]]),
+                from(2, vec![vec![960], vec![960, 962]]),
+            ]
+            .map(|view| reads_through(view, 1)),
+            [(socket.clone(), 1), (socket.clone(), 2), (socket, 2)]
         );
-        let holders = PeerRead::Retry(
-            Refused::Changed(
-                "the processes that may hold the caller's socket changed while they were read",
-            )
-            .to_string(),
-        );
-        assert_eq!(reads, [socket.clone(), socket, holders.clone(), holders]);
     }
 
     /// One that may hold the socket unseen with a process on its line that can't be read, as

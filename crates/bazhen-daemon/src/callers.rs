@@ -49,6 +49,10 @@ pub(crate) enum Identity {
 /// Why a caller whose process wasn't read in time is refused.
 pub(crate) const LATE_REASON: &str = "the caller's process wasn't read in time; try again";
 
+/// Why a caller is refused where what was read of it changed meanwhile.
+pub(crate) const RACED_REASON: &str =
+    "the caller's process couldn't be told for sure just now; try again";
+
 fn refused(reason: impl Into<String>) -> Identity {
     Identity::Refused {
         reason: reason.into(),
@@ -280,6 +284,12 @@ fn identify_by(
         Some(Reading::Late) => {
             return Ok(Identity::Refused {
                 reason: LATE_REASON.to_owned(),
+                retry: true,
+            });
+        }
+        Some(Reading::Raced) => {
+            return Ok(Identity::Refused {
+                reason: RACED_REASON.to_owned(),
                 retry: true,
             });
         }
@@ -1087,17 +1097,18 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_caller_whose_process_wasnt_read_in_time_whatever_it_presents_as_one_to_retry() {
-        let late = Identity::Refused {
-            reason: LATE_REASON.to_owned(),
+    fn refuses_a_caller_read_late_or_as_it_changed_whatever_it_presents_as_one_to_retry() {
+        let [late, raced] = [LATE_REASON, RACED_REASON].map(|reason| Identity::Refused {
+            reason: reason.to_owned(),
             retry: true,
-        };
+        });
         for presented in [
             presents(None, None, None),
             presents(Some(TOKEN), None, None),
             presents(None, Some(other().as_str()), None),
         ] {
             assert_eq!(id(&presented, Some(&Reading::Late)), late);
+            assert_eq!(id(&presented, Some(&Reading::Raced)), raced);
         }
     }
 
@@ -3214,6 +3225,7 @@ mod tests {
             let unread = "the caller's process can't be read for sure: \
                           the caller's ancestors go past 256 processes";
             let late_reason = "the caller's process wasn't read in time; try again";
+            let raced_reason = "the caller's process couldn't be told for sure just now; try again";
             let raced = || Peers::with(READ, |_, _| Err(Refused::HolderChanged));
             let at = |port| Ok(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
             let unpinned = PeerSocket::tcp(at(40000), at(7900), Ok(None));
@@ -3263,7 +3275,7 @@ mod tests {
                          line can't be read: the daemon's end of the connection wasn't read as \
                          it was accepted"
                     ),
-                    refused("unavailable", late_reason),
+                    refused("unavailable", raced_reason),
                     refused("unavailable", late_reason),
                 ]
             );

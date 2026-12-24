@@ -1,7 +1,8 @@
 #![no_main]
 
 use bazhen_pid::stat::{
-    has_ended, has_exited, own_pid, parent_field, session_field, start_ticks, stat_field,
+    has_ended, has_exited, is_exiting, own_pid, parent_field, session_field, start_ticks,
+    stat_field,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -21,17 +22,18 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     let (parent, session) = (parent_field(data), session_field(data));
-    let (exited, ended) = (has_exited(data), has_ended(data));
+    let (exiting, exited, ended) = (is_exiting(data), has_exited(data), has_ended(data));
     assert!(!ended || exited);
     if data.contains(&b')') {
         assert_eq!(
             (
                 parent_field(&named),
                 session_field(&named),
+                is_exiting(&named),
                 has_exited(&named),
                 has_ended(&named)
             ),
-            (parent, session, exited, ended)
+            (parent, session, exiting, exited, ended)
         );
     }
     assert_eq!(own_pid(&[b"7 ".as_slice(), data].concat()), Some(7));

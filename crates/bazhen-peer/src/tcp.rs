@@ -1392,6 +1392,40 @@ mod tests {
             );
         }
 
+        /// A candidate that is exiting, from the first read of it or from one after, is a race: it
+        /// is on its way out, whoever's it is, and never one that can't be read for sure.
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn calls_a_candidate_that_is_exiting_a_race() {
+            let me = rustix::process::getpid();
+            let started = start_time::start_ticks(&Proc.stat(me).unwrap()).unwrap();
+            let exiting_from = |read: usize| {
+                let reads = std::cell::Cell::new(0);
+                crate::candidate_by(Candidate { pid: me, started }, |at| {
+                    reads.set(reads.get() + 1);
+                    if at == me && reads.get() >= read {
+                        Ok(format!(
+                            "{} (p) R 1 1 1 0 -1 4 0 0 0 0 0 0 0 0 20 0 1 0 {started}",
+                            me.as_raw_pid()
+                        )
+                        .into_bytes())
+                    } else {
+                        crate::stat_of(at)
+                    }
+                })
+                .map(|peer| peer.pid)
+                .map_err(|refused| refused.to_string())
+            };
+            let went = Err(Refused::Changed(
+                "a process that may hold the caller's socket went while it was read",
+            )
+            .to_string());
+            assert_eq!(
+                [exiting_from(1), exiting_from(2), exiting_from(usize::MAX)],
+                [went.clone(), went, Ok(me)]
+            );
+        }
+
         #[test]
         fn finds_each_holder_of_each_socket_asked_in_one_pass() {
             let view = Fake {
