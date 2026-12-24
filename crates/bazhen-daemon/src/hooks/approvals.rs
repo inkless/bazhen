@@ -257,10 +257,13 @@ impl Approvals {
             .is_some_and(Responder::reachable)
     }
 
-    /// When the answer to the open item `id` becomes no, where it is `now`.
+    /// When the answer to the open item `id` becomes no, where it is `now`; none while a no can't
+    /// reach what asked.
     pub(crate) fn refuses_at(&self, id: &AttentionId, now: Timestamp) -> Option<Timestamp> {
         let registry = self.registry();
-        registry.open.get(id)?.clock.as_ref()?.runs_out(now)
+        let entry = registry.open.get(id)?;
+        let reachable = entry.responder.as_ref().is_some_and(Responder::reachable);
+        entry.clock.as_ref().filter(|_| reachable)?.runs_out(now)
     }
 
     /// Whether `agent`'s own session waits on the inbox's answer to a hook. A subagent's request

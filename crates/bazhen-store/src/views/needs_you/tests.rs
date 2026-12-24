@@ -33,7 +33,7 @@ impl AttentionView for Offers {
     }
 
     fn refuses_at(&self, id: &AttentionId) -> Option<String> {
-        id.as_str().ends_with("0001").then(|| at(90))
+        (!id.as_str().ends_with("0002")).then(|| at(90))
     }
 }
 

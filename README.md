@@ -365,7 +365,8 @@ done about it now:
   with a reason** tells the agent why, in up to 2,000 characters. Claude Code gets it as the
   refusal's own message. Codex has no place for one, so it goes into the agent's turn just before
   the refusal, and shows in its terminal as if typed there. If the agent may not have got it, the
-  request is denied all the same, and the item says so and keeps your words.
+  request is denied all the same, and the item says so and keeps your words. That nobody answered
+  reaches Codex the same way, but the item doesn't say if the agent may not have got it.
 - **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to
   it. A Codex question (`request_user_input`) can be answered from the inbox when it is a single
   question and not a secret. Codex 0.166 lets an agent ask one only in **Plan mode** (switched

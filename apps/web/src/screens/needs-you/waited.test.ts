@@ -24,4 +24,12 @@ describe("becomesNo", () => {
       becomesNo(late.toISOString(), at(20, 23, 40).getTime()),
     ]).toEqual([`Becomes “no” at ${time(soon)}`, `Becomes “no” at ${time(late)} tomorrow`]);
   });
+
+  it("says nothing once the time is past, as on a screen that lost its daemon", () => {
+    const past = at(20, 23, 50);
+    expect([
+      becomesNo(past.toISOString(), past.getTime()),
+      becomesNo(past.toISOString(), at(21, 8, 0).getTime()),
+    ]).toEqual([null, null]);
+  });
 });

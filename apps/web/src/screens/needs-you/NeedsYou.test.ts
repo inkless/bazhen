@@ -514,6 +514,25 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("describes a row by when its answer becomes no too, where one does", () => {
+    const { fake, sub, row, element } = screen();
+    const refusesAt = "2026-12-20T10:30:00Z";
+    act(() =>
+      fake.view(
+        sub(1),
+        needsBody([needRow("a", { refusesAt }), needRow("b", { ...NOTICE, refusesAt })]),
+      ),
+    );
+    const described = ["a", "b"].map((id) =>
+      row(id)
+        .getAttribute("aria-describedby")
+        ?.split(" ")
+        .map((of) => element.querySelector(`[id="${of}"]`)?.textContent),
+    );
+    const no = becomesNo(refusesAt, Date.parse("2026-12-20T10:05:00Z"));
+    expect(described).toEqual([["web \u00b7 api", no], [no]]);
+  });
+
   it("names no task on a row of no agent, or of an agent that holds none or several", () => {
     const { fake, sub, tasks, text } = screen();
     const rows = [

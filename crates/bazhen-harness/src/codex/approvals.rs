@@ -62,8 +62,8 @@ impl Asking {
     }
 
     /// The request that puts `why` into the turn on `thread`, which its next model request reads,
-    /// as the owner's words only where they are. A comment on the request, not word of a denial,
-    /// which comes after it and may still fail.
+    /// as the owner's words only where they are. It goes before the denial, which may still fail, as
+    /// when the terminal answers first.
     pub(super) fn told(&self, thread: &str, why: Why<'_>) -> ServerCall {
         let text = match why {
             Why::Human(reason) => {

@@ -352,11 +352,16 @@ export const NeedRowView = memo(function NeedRowView({
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const whereId = useId();
+  const noId = useId();
+  const no = row.refusesAt === null || ended ? null : becomesNo(row.refusesAt, now);
   const where = dotted(
     row.project,
     row.agentShortLabel,
     row.device === null ? null : pairedFrom(row.device),
   );
+  const described = [where === "" ? null : whereId, no === null ? null : noId]
+    .filter((id) => id !== null)
+    .join(" ");
 
   const decide = (decision: ApprovalDecision) => (key: string) =>
     actions.answer(row.id, decision, key);
@@ -480,7 +485,7 @@ export const NeedRowView = memo(function NeedRowView({
       className="need"
       data-need={row.id}
       aria-label={`${row.label}: ${subject}`}
-      aria-describedby={where === "" ? undefined : whereId}
+      aria-describedby={described === "" ? undefined : described}
       tabIndex={-1}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -505,8 +510,10 @@ export const NeedRowView = memo(function NeedRowView({
       <h2 className="need-summary">{subject}</h2>
       <Detail row={row} />
       <Note row={row} />
-      {row.refusesAt !== null && !ended && (
-        <p className="need-note">{becomesNo(row.refusesAt, now)}</p>
+      {no !== null && (
+        <p className="need-note" id={noId}>
+          {no}
+        </p>
       )}
       <CutShort row={row} />
       {boxed && (

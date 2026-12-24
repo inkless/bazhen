@@ -1,6 +1,10 @@
 //! A request nobody answers in its time: the daemon answers no, unless something ends it first.
 
+use bazhen_store::AttentionView;
+use jiff::Timestamp;
+
 use super::*;
+use crate::attention::Inbox;
 
 const TIME: Duration = Duration::from_mins(30);
 const JUST_SHORT: Duration = Duration::from_secs(30 * 60 - 1);
@@ -63,15 +67,9 @@ fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
 }
 
 #[test]
-fn never_answers_a_question_and_asks_with_no_limit_where_told_to() {
+fn asks_with_no_limit_where_told_to() {
     let f = fixture();
     let open = paused().block_on(async {
-        posted(
-            &f,
-            "PermissionRequest",
-            &event(question("Which?"), "PermissionRequest", None),
-        )
-        .await;
         f.asks_with_no_limit();
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         passed(&f, TIME * 2).await;
@@ -79,5 +77,32 @@ fn never_answers_a_question_and_asks_with_no_limit_where_told_to() {
         held.abort();
         open
     });
-    assert_eq!(open, (2, false));
+    assert_eq!(open, (1, false));
+}
+
+#[test]
+fn says_when_an_answer_becomes_no_only_while_a_no_can_reach_what_asked() {
+    let f = fixture();
+    let (hooks, agent) = (&f.shared.hooks, &f.agent);
+    let inbox = Inbox(Arc::clone(&hooks.approvals), f.shared.store.kinds());
+    let minutes: Vec<Option<i64>> = runtime().block_on(async {
+        let left = event(call("pwd", None), "PermissionRequest", None);
+        let turn = hooks.turn(agent).await;
+        let mut going = Box::pin(posted(&f, "PermissionRequest", &left));
+        until_at_turn(hooks, agent, 2, &mut going).await;
+        drop(going);
+        drop(turn);
+        until_turns_done(&f).await;
+        let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let now = Timestamp::now();
+        let left = open_items(&f)
+            .iter()
+            .map(|id| inbox.refuses_at(id))
+            .map(|at| at.map(|at| at.parse::<Timestamp>().unwrap().duration_since(now)))
+            .map(|left| left.map(|left| (left.as_secs() + 30) / 60))
+            .collect();
+        held.abort();
+        left
+    });
+    assert_eq!(minutes, [None, Some(30)]);
 }

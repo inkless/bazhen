@@ -1,7 +1,10 @@
 //! A denial with a reason, on a Codex server: its answer has no place for one, so the reason goes
 //! into the turn that asked just before it, and the denial goes whatever became of the reason.
 
+use bazhen_store::AttentionView;
+
 use super::*;
+use crate::attention::Inbox;
 use crate::shells::tests::Said;
 
 const REASON: &str = "s3cret plan first";
@@ -326,4 +329,23 @@ fn refuses_a_request_whose_time_ran_out_while_its_server_was_away_once_it_is_ask
         (away, sent, f.closed()),
         (1, decided(12, "decline"), vec![json!("timed_out")])
     );
+}
+
+#[test]
+fn says_when_the_answer_becomes_no_for_a_request_its_server_holds_and_never_for_a_question() {
+    let f = fixture();
+    let timed: Vec<bool> = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        say(&mut server, user_input(11)).await;
+        offering(&f, &[json!(["reply"])]).await;
+        say(&mut server, asking(12, "call-1")).await;
+        offering(&f, &[json!(["reply"]), json!(["allow", "deny"])]).await;
+        let approvals = Arc::clone(&f.shared.hooks.approvals);
+        let inbox = Inbox(approvals, f.shared.store.kinds());
+        f.items()
+            .iter()
+            .map(|id| inbox.refuses_at(&AttentionId::parse(id).unwrap()).is_some())
+            .collect()
+    });
+    assert_eq!(timed, [false, true]);
 }
