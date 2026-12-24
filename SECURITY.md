@@ -36,7 +36,8 @@ Out of scope:
   ([What Bazhen knows about who is calling](README.md#what-bazhen-knows-about-who-is-calling)).
   That user is the trust boundary.
 - A change to what a confirmed program uses but the confirmation doesn't cover: what runs the script,
-  that program's startup files, and what it finds through `PATH`.
+  that program's startup files and the modules it loads, what the script finds through `PATH`, and
+  the files it names by their full path.
 - A setup the docs refuse or warn against, such as a forwarder pointed at the web dev server, or
   plain HTTP to another host allowed with `web.allow_insecure_origins`.
 - A bug in a dependency, or in the Rust toolchain, that Bazhen's use of it doesn't expose.

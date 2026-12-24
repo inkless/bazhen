@@ -366,17 +366,18 @@ that, so:
 - **Removing the entry from `config.toml` doesn't stop a confirmed program.** Only **Stop**, in
   Settings, takes a confirmation back. Then the program doesn't start again until you confirm it
   again; a run under way ends within its time limit.
-- What runs the script, such as `python3`, isn't part of what you confirm, nor are the startup files
-  it reads or the commands the script finds through `PATH`. They can change without Bazhen asking
+- What runs the script, such as `python3`, isn't part of what you confirm, nor are its startup files
+  and modules, or the commands the script finds through `PATH`. They can change without Bazhen asking
   you again.
 - The copy lies alone in a folder of Bazhen's, so the script won't find files kept beside the
   original. Name them by their full path; they aren't part of what you confirm either. It starts in
-  `/`, and anything written beside the copy is removed before its next run.
+  `/`, and anything written beside the copy is removed when the program is next run or confirmed.
 - It is given only `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `TZ`, `TMPDIR`, and what starts
   with `LC_` or `XDG_`. A script behind a proxy must set the proxy itself.
 
-A run past its time limit is ended, and stopping the daemon ends the runs under way. If the daemon
-crashes, nothing ends a run at its limit any more.
+At a run's time limit, or when the daemon stops, Bazhen ends the script and the processes in its
+process group. One that has left the group, as `setsid` makes it do, goes on. If the daemon crashes,
+nothing ends a run at its limit any more.
 
 Each confirmation and each stop shows in the inbox with the device it came from, and Settings lists
 the latest; open a line there for the device's id. If you didn't make one, stop the program, then
