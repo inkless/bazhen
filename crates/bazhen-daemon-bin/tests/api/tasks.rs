@@ -159,6 +159,69 @@ fn delegates_to_a_worker_or_a_new_agent_tells_the_lead_once_done_and_refuses_a_w
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_change() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let note = "Pin the runner image too.";
+    let run = || -> Res<_> {
+        let (lead, worker) = fleet(&daemon)?;
+        daemon.task("task", &lead, "lead")?;
+        let delegated = daemon.as_agent(
+            &lead,
+            &[
+                "tasks",
+                "delegate",
+                &worker,
+                "--title",
+                "Pin Node",
+                "--brief",
+                "Pin Node 24 in CI.",
+            ],
+        )?;
+        let subtask = printed_after(&delegated.out(), "delegated ")?;
+        daemon.as_agent(&worker, &["tasks", "done", "--note", "Pinned."])?;
+        let refused = daemon.as_agent(&worker, &["tasks", "reopen", &subtask])?;
+        let before = mail_to(&daemon, &worker)?;
+        let opened = daemon.as_agent(&lead, &["tasks", "reopen", &subtask, "--note", note])?;
+        wait_within("what to change in the worker's prompt", UP, || {
+            Ok(model.requests().iter().any(|r| r.contains(note)))
+        })?;
+        let detail: TaskDetail = daemon
+            .call("GET", &format!("/v1/tasks/{subtask}"), None::<&()>)?
+            .json()?;
+        let held: Vec<_> = detail
+            .assignments
+            .into_iter()
+            .map(|a| (a.agent_id.as_str() == worker, a.end_reason))
+            .collect();
+        let again = daemon.as_agent(&worker, &["tasks", "done", "--note", "Both pinned."])?;
+        Ok((
+            refused.code,
+            (opened.code, opened.out().contains("is open again")),
+            mail_to(&daemon, &worker)? - before,
+            held,
+            again.code,
+        ))
+    };
+    let (refused, opened, mailed, mut held, again) = daemon.explained(run()).unwrap();
+    held.sort_by_key(|(_, ended)| ended.is_none());
+    assert_eq!(
+        (refused, opened, mailed, held, again),
+        (
+            Some(1),
+            (Some(0), true),
+            1,
+            vec![(true, Some(AssignmentEndReason::Completed)), (true, None),],
+            Some(0),
+        ),
+        "refused the worker, opened for the lead, mailed once, given to the same agent on a new \
+         assignment, and done by it again"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_prompt() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
