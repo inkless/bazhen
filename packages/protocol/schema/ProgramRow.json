@@ -1,0 +1,53 @@
+{
+  "$id": "ProgramRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "file": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "runs": {
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "unconfirmed",
+        "confirmed",
+        "changed",
+        "unnamed",
+        "unusable",
+        "stopped"
+      ],
+      "type": "string"
+    },
+    "timeLimitSeconds": {
+      "format": "uint32",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "state",
+    "problem",
+    "file",
+    "timeLimitSeconds",
+    "runs"
+  ],
+  "type": "object"
+}

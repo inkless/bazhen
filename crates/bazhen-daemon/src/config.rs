@@ -800,10 +800,11 @@ mod tests {
 
     #[test]
     fn a_programs_table_that_cant_all_be_used_says_so_and_refuses_nothing() {
-        let named = |count: usize| -> String {
-            (0..count)
-                .map(|n| format!("[programs.p{n:02}]\nfile = \"/p\"\n"))
-                .collect()
+        let named = |count: usize| {
+            let names: Vec<_> = (0..count)
+                .map(|n| format!("p{n:02} = {{ file = \"/p\" }}"))
+                .collect();
+            format!("[programs]\n{}\n", names.join("\n"))
         };
         for (text, kept, problem) in [
             (

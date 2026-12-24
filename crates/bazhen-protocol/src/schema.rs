@@ -31,6 +31,7 @@ use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
     PairingCodeResponse, RevokeDeviceResponse,
 };
+use crate::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
 use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -47,9 +48,9 @@ use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse,
-    ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use crate::waits::{WaitRequest, WaitResponse};
 
@@ -124,6 +125,9 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DismissAttentionResponse>(),
         generator.subschema_for::<DevicesResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
+        generator.subschema_for::<ConfirmProgramRequest>(),
+        generator.subschema_for::<ProgramOffer>(),
+        generator.subschema_for::<TryProgramResponse>(),
         generator.subschema_for::<DismissNoticeResponse>(),
         generator.subschema_for::<ReopenNeedRequest>(),
         generator.subschema_for::<ReopenNeedResponse>(),
@@ -193,7 +197,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 17] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 19] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -201,6 +205,8 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 17] {
         generator.subschema_for::<AgentListView>(),
         generator.subschema_for::<KeysArgs>(),
         generator.subschema_for::<KeysView>(),
+        generator.subschema_for::<ProgramsArgs>(),
+        generator.subschema_for::<ProgramsView>(),
         generator.subschema_for::<RecentFoldersArgs>(),
         generator.subschema_for::<RecentFoldersView>(),
         generator.subschema_for::<ShellArgs>(),
@@ -687,6 +693,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
         "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
+        "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),
         "EscalateRequest" => given(edge::<EscalateRequest>(body)),

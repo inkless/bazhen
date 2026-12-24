@@ -24,6 +24,7 @@ use bazhen_protocol::daemon::{
     ErrorCode, ErrorResponse, HealthResponse, HealthStatus, StopResponse, StoreHealth,
 };
 use bazhen_protocol::events::EVENT_FRAME_MAX_BYTES;
+use bazhen_protocol::notices::device_dismisses;
 use bazhen_store::{LayerReads, Reader, SnapshotError, SnapshotView};
 use tokio_util::sync::CancellationToken;
 
@@ -37,6 +38,8 @@ use crate::keys::Keys;
 use crate::layer::Routes;
 use crate::paired::{self, Gated, Pairing, Viewer};
 use crate::peer::Peers;
+use crate::program_routes;
+use crate::programs::Programs;
 use crate::shell_routes;
 use crate::shells::Shells;
 use crate::terminal_routes;
@@ -119,6 +122,8 @@ pub(crate) struct Shared {
     pub(crate) mail: crate::layer::WordMail,
     /// The user's key bindings, once a config directory is given.
     pub(crate) keys: Arc<Keys>,
+    /// The programs the human named and confirmed.
+    pub(crate) programs: Arc<Programs>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
@@ -165,6 +170,7 @@ impl Shared {
             told: crate::layer::Told::nothing(),
             mail: crate::mail::unworded(),
             keys: Arc::new(Keys::new(None)),
+            programs: Arc::default(),
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
             waits: crate::waits::Waits::new(
@@ -218,6 +224,12 @@ impl Shared {
     /// The same, reading the user's key bindings from `file`.
     pub(crate) fn with_keys(mut self, file: std::path::PathBuf) -> Self {
         self.keys = Arc::new(Keys::new(Some(file)));
+        self
+    }
+
+    /// The same, running the human's `programs`.
+    pub(crate) fn with_programs(mut self, programs: Programs) -> Self {
+        self.programs = Arc::new(programs);
         self
     }
 
@@ -436,10 +448,12 @@ pub(crate) async fn state(
     .await;
     match read {
         Ok(Ok(mut snapshot)) => {
-            // A device can only look: what to do about a notice is the owner's.
+            // What to do about a notice is the owner's, but for the kinds a device may dismiss.
             if let Some(Extension(Viewer::Device { .. })) = viewer {
                 for notice in &mut snapshot.notices {
-                    notice.actions.clear();
+                    if !device_dismisses(&notice.kind) {
+                        notice.actions.clear();
+                    }
                 }
             }
             for shell in &mut snapshot.shells {
@@ -678,6 +692,11 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/devices/{id}/revoke", post(paired::revoke))
         // How a browser pairs. A caller on the socket is the owner already.
         .http_only("/pairing", post(paired::pair))
+        // A program is confirmed on the paired device that showed its text, which only HTTP has.
+        .http_only("/programs/{name}/offer", get(program_routes::offer))
+        .http_only("/programs/{name}/confirm", post(program_routes::confirm))
+        .http_only("/programs/{name}/stop", post(program_routes::stop))
+        .http_only("/programs/{name}/try", post(program_routes::try_now))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
         .both("/agents/default-name", post(agent_routes::default_name))
@@ -1678,7 +1697,16 @@ mod tests {
                 "/daemon/stop",
             ]
         );
-        assert_eq!(reaching(Reach::HttpOnly), ["/pairing"]);
+        assert_eq!(
+            reaching(Reach::HttpOnly),
+            [
+                "/pairing",
+                "/programs/{name}/offer",
+                "/programs/{name}/confirm",
+                "/programs/{name}/stop",
+                "/programs/{name}/try",
+            ]
+        );
     }
 
     /// The socket serves the API nested at `/v1`, as HTTP does: its own routes and the shared

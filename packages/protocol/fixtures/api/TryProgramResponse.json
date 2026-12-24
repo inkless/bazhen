@@ -1,0 +1,72 @@
+[
+  {
+    "name": "exited",
+    "wire": {
+      "exitCode": 0,
+      "problem": null,
+      "stdout": "sent\n",
+      "stderr": ""
+    },
+    "parsed": {
+      "exitCode": 0,
+      "problem": null,
+      "stdout": "sent\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "didn't end",
+    "wire": {
+      "exitCode": null,
+      "problem": "it didn't end within 10 seconds",
+      "stdout": "",
+      "stderr": ""
+    },
+    "parsed": {
+      "exitCode": null,
+      "problem": "it didn't end within 10 seconds",
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "exited, with a field no version defines in each of its objects",
+    "wire": {
+      "exitCode": 0,
+      "problem": null,
+      "stdout": "sent\n",
+      "stderr": "",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "exitCode": 0,
+      "problem": null,
+      "stdout": "sent\n",
+      "stderr": ""
+    }
+  },
+  {
+    "name": "didn't end, with a field no version defines in each of its objects",
+    "wire": {
+      "exitCode": null,
+      "problem": "it didn't end within 10 seconds",
+      "stdout": "",
+      "stderr": "",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "exitCode": null,
+      "problem": "it didn't end within 10 seconds",
+      "stdout": "",
+      "stderr": ""
+    }
+  }
+]

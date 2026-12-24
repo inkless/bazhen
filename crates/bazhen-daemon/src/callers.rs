@@ -445,6 +445,10 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
     ("/v1/attention/:id/dismiss", "dismiss an attention item"),
     ("/v1/attention/:id/resend", "resend an attention item"),
     ("/v1/notices/:id/dismiss", "dismiss a notice"),
+    ("/v1/programs/:name/offer", "read the human's programs"),
+    ("/v1/programs/:name/confirm", "confirm a program"),
+    ("/v1/programs/:name/stop", "stop a program"),
+    ("/v1/programs/:name/try", "run a program"),
     (
         "/v1/needs/:id/reopen",
         "open again what the human dismissed",

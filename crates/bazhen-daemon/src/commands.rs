@@ -32,6 +32,10 @@ impl Commands {
         Self { env }
     }
 
+    pub(crate) const fn env(&self) -> &Env {
+        &self.env
+    }
+
     /// `argv`'s program, and the command it is in this environment.
     fn command<'a>(&self, argv: &'a [String]) -> Result<(&'a str, Command), RunError> {
         let Some((program, rest)) = argv.split_first() else {

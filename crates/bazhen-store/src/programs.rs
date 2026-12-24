@@ -50,6 +50,7 @@ pub struct ProgramChange {
     /// Whether it stopped the program.
     pub stopped: bool,
     pub at: String,
+    pub device_id: String,
     pub device_name: String,
     pub device_paired_at: String,
 }
@@ -70,7 +71,7 @@ pub enum ProgramError {
 }
 
 const CHANGE: &str = "SELECT id, name, file, time_limit_seconds, sha256, text IS NULL, at,
-    device_name, device_paired_at FROM program_confirmations";
+    device_id, device_name, device_paired_at FROM program_confirmations";
 
 fn change(row: &Row<'_>) -> rusqlite::Result<ProgramChange> {
     Ok(ProgramChange {
@@ -81,8 +82,9 @@ fn change(row: &Row<'_>) -> rusqlite::Result<ProgramChange> {
         sha256: row.get(4)?,
         stopped: row.get(5)?,
         at: row.get(6)?,
-        device_name: row.get(7)?,
-        device_paired_at: row.get(8)?,
+        device_id: row.get(7)?,
+        device_name: row.get(8)?,
+        device_paired_at: row.get(9)?,
     })
 }
 

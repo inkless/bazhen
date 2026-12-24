@@ -23,6 +23,7 @@ use crate::notices::NoticeDevice;
 
 mod agent;
 mod agent_list;
+mod programs;
 mod recent_folders;
 mod shell;
 mod shell_list;
@@ -41,6 +42,10 @@ mod keys;
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,
     KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,
+};
+pub use programs::{
+    PROGRAM_CHANGES_SHOWN, PROGRAMS, ProgramChangeRow, ProgramRow, ProgramState, ProgramsArgs,
+    ProgramsFields, ProgramsLists, ProgramsView,
 };
 pub use recent_folders::{
     FOLDERS_LISTED, RECENT_FOLDER_MAX_BYTES, RECENT_FOLDERS, RecentFolder, RecentFoldersArgs,

@@ -10,6 +10,7 @@
 mod hub;
 mod keys;
 mod pass;
+mod programs;
 pub(crate) mod route;
 
 use std::collections::BTreeMap;
@@ -19,8 +20,8 @@ use std::time::Duration;
 
 use bazhen_protocol::views::{
     AGENT, AGENT_LIST, AgentArgs, AgentListArgs, BodyError, JsonObject, KEYS, KeysArgs, NEEDS_YOU,
-    NeedsYouArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST, ShellArgs, ShellListArgs,
-    ViewBody,
+    NeedsYouArgs, PROGRAMS, ProgramsArgs, RECENT_FOLDERS, RecentFoldersArgs, SHELL, SHELL_LIST,
+    ShellArgs, ShellListArgs, ViewBody,
 };
 use bazhen_store::{AgentSources, AgentView, Kinds, Owner, Reader, Reads, ViewError, ViewerClass};
 use serde::Serialize;
@@ -116,6 +117,11 @@ const CORE: &[Spec] = &[
         build: Build::Core(keys::build),
     },
     Spec {
+        name: PROGRAMS,
+        args: canonical::<ProgramsArgs>,
+        build: Build::Core(programs::build),
+    },
+    Spec {
         name: AGENT_LIST,
         args: canonical::<AgentListArgs>,
         build: Build::Core(agent_list),
@@ -149,6 +155,7 @@ pub(crate) struct Inputs {
     inbox: Inbox,
     kinds: Arc<Kinds>,
     keys: Arc<Keys>,
+    programs: Arc<crate::programs::Programs>,
     host: Arc<str>,
     shells: Option<Arc<crate::shells::Shells>>,
     agents: Option<Arc<crate::agents::Agents>>,
@@ -169,6 +176,7 @@ impl Inputs {
             inbox: Inbox(Arc::default(), Arc::clone(&kinds)),
             kinds,
             keys: Arc::new(crate::keys::Keys::new(None)),
+            programs: Arc::default(),
             host: Arc::from("testhost"),
             shells: None,
             agents: None,
@@ -181,6 +189,7 @@ impl Inputs {
             inbox: Inbox(Arc::clone(&shared.hooks.approvals), Arc::clone(&kinds)),
             kinds,
             keys: Arc::clone(&shared.keys),
+            programs: Arc::clone(&shared.programs),
             host: Arc::clone(&shared.host),
             shells: shared.shells.clone(),
             agents: shared.agents.clone(),

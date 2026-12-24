@@ -538,16 +538,42 @@ mod tests {
         )
     }
 
-    /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`; the inputs a pass
-    /// reads them through, and the first.
+    /// A program confirmed on a paired device, its path, its text and the device's name each
+    /// `s3cret`.
+    fn confirm_a_secret_program(store: &mut Store) {
+        let device = store
+            .pair_device(&bazhen_store::NewDevice {
+                name: "s3cret".to_owned(),
+                token_hash: "hash".to_owned(),
+                secure: true,
+                origin: "https://h".to_owned(),
+                address: None,
+                forwarded: false,
+            })
+            .unwrap()
+            .device_id;
+        let program = bazhen_store::Confirmation {
+            name: "notify".to_owned(),
+            file: "/s3cret".to_owned(),
+            time_limit_seconds: 10,
+            sha256: "hash".to_owned(),
+            text: "#!s3cret".to_owned(),
+        };
+        store.confirm_program(&program, &device).unwrap();
+    }
+
+    /// Two agents launched on `f`'s stub, the first's rows holding `s3cret`, and a program
+    /// confirmed that does; the inputs a pass reads them through, and the first agent.
     async fn secret_agents(f: &Fixture) -> (Arc<Inputs>, String) {
         let one = f.launch(request("k-1")).await.unwrap().agent_id;
         let two = f.launch(request("k-2")).await.unwrap().agent_id;
         let sql = secrets(one.as_str(), two.as_str());
         f.store
-            .run(move |store| store.write(|w| w.connection().execute_batch(&sql)))
+            .run(move |store| {
+                store.write(|w| w.connection().execute_batch(&sql)).unwrap();
+                confirm_a_secret_program(store);
+            })
             .await
-            .unwrap()
             .unwrap();
         let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
             .with_hooks(Arc::clone(f.agents.hooks()))
@@ -558,7 +584,7 @@ mod tests {
     /// The shell `secrets` seeds, linked to the first agent.
     const SHELL_ID: &str = "term_01900000000070008000000000000001";
 
-    /// The views that show no row of an agent's or a shell's, so hold none of `secrets`.
+    /// The views that show no row `secret_agents` seeds, so hold no secret.
     const ROWLESS: [&str; 1] = [KEYS];
 
     /// Each view `views` serves, opened by the owner as `peer` from sub 1 in the order
@@ -638,6 +664,7 @@ mod tests {
                             "UPDATE terminals SET name = 's3cret again'
                                WHERE id = 'term_01900000000070008000000000000001';
                              UPDATE attention_items SET summary = 's3cret again';
+                             UPDATE program_confirmations SET file = '/s3cret again';
                              UPDATE agent_sessions SET name = 's3cret again', cwd = '/s3cret again'
                                WHERE name = 's3cret';",
                         )

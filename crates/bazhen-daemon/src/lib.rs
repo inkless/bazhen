@@ -42,6 +42,8 @@ mod peer;
 mod presence;
 mod private_dir;
 mod probe;
+mod program_routes;
+mod programs;
 mod readiness;
 #[cfg(test)]
 mod redaction;

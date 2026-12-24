@@ -413,7 +413,8 @@ fn program(entry: &DeValue<'_>) -> Result<NamedProgram, String> {
         Some(DeValue::String(file))
             if (file.starts_with('/') || file.starts_with("~/"))
                 && file.len() <= PROGRAM_FILE_MAX
-                && !file.chars().any(crate::devices::unprintable) =>
+                && !file.chars().any(crate::devices::unprintable)
+                && std::path::Path::new(file.as_ref()).file_name().is_some() =>
         {
             file.to_string()
         }
@@ -607,7 +608,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
             "listen",
         ])?;
     }
-    out.programs = top.get(PROGRAMS).map(programs).unwrap_or_default();
+    out.programs = top.get(PROGRAMS).map_or_default(programs);
     top.strict(&[
         "daemon",
         "notebook",

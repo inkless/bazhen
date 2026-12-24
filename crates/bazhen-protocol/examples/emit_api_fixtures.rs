@@ -50,6 +50,7 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -69,9 +70,9 @@ use bazhen_protocol::text::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse,
-    ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -133,7 +134,10 @@ const MESSAGES: &[Message] = &[
         at_edge::<DismissAttentionRequest>,
     ),
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
+    message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
+    message("ProgramOffer", read::<ProgramOffer>),
+    message("TryProgramResponse", read::<TryProgramResponse>),
     message("DismissNoticeResponse", read::<DismissNoticeResponse>),
     message("DoctorResponse", read::<DoctorResponse>),
     message("EnvRefreshRequest", at_edge::<EnvRefreshRequest>),
@@ -204,6 +208,8 @@ const MESSAGES: &[Message] = &[
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),
     message("KeysView", read::<KeysView>),
+    message("ProgramsArgs", read::<ProgramsArgs>),
+    message("ProgramsView", read::<ProgramsView>),
     message("RecentFoldersArgs", read::<RecentFoldersArgs>),
     message("RecentFoldersView", read::<RecentFoldersView>),
     message("ShellArgs", read::<ShellArgs>),

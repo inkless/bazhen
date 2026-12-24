@@ -1,0 +1,232 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "problem": null
+      },
+      "lists": {
+        "programs": [
+          {
+            "id": "a",
+            "state": "unconfirmed",
+            "problem": null,
+            "file": "~/bin/a",
+            "timeLimitSeconds": 10,
+            "runs": false
+          },
+          {
+            "id": "b",
+            "state": "confirmed",
+            "problem": null,
+            "file": "~/bin/b",
+            "timeLimitSeconds": 10,
+            "runs": true
+          },
+          {
+            "id": "c",
+            "state": "changed",
+            "problem": null,
+            "file": "/srv/c",
+            "timeLimitSeconds": 120,
+            "runs": true
+          },
+          {
+            "id": "d",
+            "state": "unnamed",
+            "problem": null,
+            "file": "/srv/d",
+            "timeLimitSeconds": 10,
+            "runs": true
+          },
+          {
+            "id": "e",
+            "state": "unusable",
+            "problem": "its file is a path that starts with / or ~/",
+            "file": null,
+            "timeLimitSeconds": null,
+            "runs": false
+          },
+          {
+            "id": "f",
+            "state": "stopped",
+            "problem": null,
+            "file": "/srv/f",
+            "timeLimitSeconds": 10,
+            "runs": false
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "f",
+            "stopped": true,
+            "file": "/srv/f",
+            "at": "2026-12-24T12:00:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-24T11:58:00.000Z"
+          },
+          {
+            "id": "1",
+            "name": "f",
+            "stopped": false,
+            "file": "/srv/f",
+            "at": "2026-12-24T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-24T11:58:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nothing named",
+    "wire": {
+      "fields": {
+        "problem": "programs is a table: write [programs.<name>]"
+      },
+      "lists": {
+        "programs": [],
+        "changes": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": null,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "programs": [
+          {
+            "id": "a",
+            "state": "unconfirmed",
+            "problem": null,
+            "file": "~/bin/a",
+            "timeLimitSeconds": 10,
+            "runs": false,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "b",
+            "state": "confirmed",
+            "problem": null,
+            "file": "~/bin/b",
+            "timeLimitSeconds": 10,
+            "runs": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "c",
+            "state": "changed",
+            "problem": null,
+            "file": "/srv/c",
+            "timeLimitSeconds": 120,
+            "runs": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "d",
+            "state": "unnamed",
+            "problem": null,
+            "file": "/srv/d",
+            "timeLimitSeconds": 10,
+            "runs": true,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "e",
+            "state": "unusable",
+            "problem": "its file is a path that starts with / or ~/",
+            "file": null,
+            "timeLimitSeconds": null,
+            "runs": false,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "f",
+            "state": "stopped",
+            "problem": null,
+            "file": "/srv/f",
+            "timeLimitSeconds": 10,
+            "runs": false,
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "changes": [
+          {
+            "id": "2",
+            "name": "f",
+            "stopped": true,
+            "file": "/srv/f",
+            "at": "2026-12-24T12:00:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-24T11:58:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          },
+          {
+            "id": "1",
+            "name": "f",
+            "stopped": false,
+            "file": "/srv/f",
+            "at": "2026-12-24T11:59:00.000Z",
+            "deviceId": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+            "deviceName": "Phone",
+            "devicePairedAt": "2026-12-24T11:58:00.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [1]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "nothing named, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "problem": "programs is a table: write [programs.<name>]",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "programs": [],
+        "changes": [],
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

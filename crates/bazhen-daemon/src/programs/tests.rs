@@ -1,0 +1,405 @@
+use std::os::unix::fs::symlink;
+
+use super::*;
+use crate::testing::{TempDir, runtime};
+
+/// A daemon's programs over a store of their own, with a phone paired.
+struct Fixture {
+    dir: TempDir,
+    programs: Arc<Programs>,
+    store: Writer,
+    phone: DeviceId,
+    rt: tokio::runtime::Runtime,
+}
+
+const SCRIPT: &str = "#!/bin/sh\necho one\n";
+
+impl Fixture {
+    /// `[programs.notify]` naming `~/bin/alert.sh`, which holds `text`, run in `env`.
+    fn new(name: &str, text: &str, seconds: u32, env: &[(&str, &str)]) -> Self {
+        let dir = TempDir::new(name);
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        std::fs::write(home.join("bin/alert.sh"), text).unwrap();
+        let path = dir.path().join("a.db");
+        let (store, _thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let rt = runtime();
+        let phone = rt.block_on(paired(&store, "Phone"));
+        let named = NamedPrograms {
+            named: [(
+                "notify".to_owned(),
+                Ok(NamedProgram {
+                    file: "~/bin/alert.sh".to_owned(),
+                    time_limit_seconds: seconds,
+                }),
+            )]
+            .into(),
+            problem: None,
+        };
+        let programs = Programs::new(
+            named,
+            World {
+                home,
+                folder: dir.path().join("programs"),
+                uid: rustix::process::getuid().as_raw(),
+                env: env
+                    .iter()
+                    .map(|(name, value)| ((*name).into(), (*value).into()))
+                    .collect(),
+                tracker: TaskTracker::new(),
+                stop: CancellationToken::new(),
+            },
+        );
+        Self {
+            dir,
+            programs: Arc::new(programs),
+            store,
+            phone,
+            rt,
+        }
+    }
+
+    fn plain(name: &str) -> Self {
+        Self::new(name, SCRIPT, 10, &[("PATH", "/usr/bin:/bin")])
+    }
+
+    fn file(&self) -> PathBuf {
+        self.dir.path().join("home/bin/alert.sh")
+    }
+
+    fn write(&self, text: &str) {
+        std::fs::write(self.file(), text).unwrap();
+    }
+
+    fn offer(&self) -> Result<ProgramOffer, ProgramError> {
+        self.rt
+            .block_on(self.programs.offer(&self.store, "notify".to_owned()))
+    }
+
+    fn confirm(&self, digest: &str) -> Result<(), ProgramError> {
+        self.rt.block_on(self.programs.confirm(
+            &self.store,
+            "notify".to_owned(),
+            digest.to_owned(),
+            self.phone.clone(),
+        ))
+    }
+
+    fn confirm_what_is_shown(&self) {
+        self.confirm(&self.offer().unwrap().digest).unwrap();
+    }
+
+    fn try_now(&self) -> Result<TryProgramResponse, ProgramError> {
+        self.rt
+            .block_on(self.programs.try_now(&self.store, "notify".to_owned()))
+    }
+
+    fn prints(&self) -> String {
+        self.try_now().unwrap().stdout
+    }
+
+    /// The one copy there is, and its folder.
+    fn copy(&self) -> (PathBuf, PathBuf) {
+        let mut folders = std::fs::read_dir(self.dir.path().join("programs")).unwrap();
+        let folder = folders.next().unwrap().unwrap().path();
+        assert!(folders.next().is_none());
+        (folder.join("alert.sh"), folder)
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        // A copy's folder can't be written, so the test's directory can't be removed around it.
+        for folder in std::fs::read_dir(self.dir.path().join("programs"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let _ = clear(&folder.path());
+        }
+    }
+}
+
+async fn paired(store: &Writer, name: &str) -> DeviceId {
+    let device = bazhen_store::NewDevice {
+        name: name.to_owned(),
+        token_hash: name.to_owned(),
+        secure: true,
+        origin: "https://h".to_owned(),
+        address: None,
+        forwarded: false,
+    };
+    store
+        .run(move |store| store.pair_device(&device).unwrap().device_id)
+        .await
+        .unwrap()
+}
+
+fn writable(path: &Path) {
+    std::fs::set_permissions(path, Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn nothing_runs_until_a_device_confirms_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-unconfirmed");
+    assert!(matches!(
+        w.try_now(),
+        Err(ProgramError::NotConfirmed(name)) if name == "notify"
+    ));
+    let offer = w.offer().unwrap();
+    assert_eq!((offer.now.text.as_str(), offer.confirmed), (SCRIPT, None));
+    w.confirm(&offer.digest).unwrap();
+    assert_eq!(
+        w.try_now().unwrap(),
+        TryProgramResponse {
+            exit_code: Some(0),
+            problem: None,
+            stdout: "one\n".to_owned(),
+            stderr: String::new(),
+        }
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_edited_file_waits_to_be_confirmed_while_the_copy_confirmed_before_runs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-edited");
+    w.confirm_what_is_shown();
+    w.write("#!/bin/sh\necho two\n");
+    assert_eq!(w.prints(), "one\n");
+    let offer = w.offer().unwrap();
+    assert_eq!(
+        (
+            offer.now.text.as_str(),
+            offer.confirmed.unwrap().text.as_str()
+        ),
+        ("#!/bin/sh\necho two\n", SCRIPT)
+    );
+    w.confirm(&offer.digest).unwrap();
+    assert_eq!(w.prints(), "two\n");
+}
+
+#[test]
+fn refuses_to_confirm_what_changed_since_it_was_shown() {
+    let w = Fixture::plain("program-raced");
+    let shown = w.offer().unwrap().digest;
+    w.write("#!/bin/sh\necho two\n");
+    assert!(matches!(w.confirm(&shown), Err(ProgramError::Changed(_))));
+    assert!(matches!(w.try_now(), Err(ProgramError::NotConfirmed(_))));
+}
+
+#[test]
+fn a_digest_covers_the_name_the_path_the_time_limit_and_the_text() {
+    let of = |file: &str, time_limit_seconds, text: &str| ProgramText {
+        file: file.to_owned(),
+        time_limit_seconds,
+        text: text.to_owned(),
+    };
+    let digests: std::collections::BTreeSet<String> = [
+        digest("a", &of("/f", 10, "#!x")),
+        digest("b", &of("/f", 10, "#!x")),
+        digest("a", &of("/g", 10, "#!x")),
+        digest("a", &of("/f", 1, "0#!x")),
+        digest("a", &of("/f", 10, "#!y")),
+    ]
+    .into();
+    assert_eq!(digests.len(), 5);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-copy");
+    w.confirm_what_is_shown();
+    let (copy, folder) = w.copy();
+    let spoils: [(&str, &dyn Fn()); 6] = [
+        ("edited", &|| {
+            writable(&copy);
+            std::fs::write(&copy, "#!/bin/sh\necho planted\n").unwrap();
+        }),
+        ("gone", &|| {
+            writable(&folder);
+            std::fs::remove_file(&copy).unwrap();
+        }),
+        ("its folder gone", &|| clear(&folder).unwrap()),
+        ("a link to another file", &|| {
+            let planted = w.dir.path().join("planted");
+            std::fs::write(&planted, "#!/bin/sh\necho planted\n").unwrap();
+            writable(&planted);
+            writable(&folder);
+            std::fs::remove_file(&copy).unwrap();
+            symlink(&planted, &copy).unwrap();
+        }),
+        ("writable", &|| writable(&copy)),
+        ("a neighbour beside it", &|| {
+            writable(&folder);
+            std::fs::write(folder.join("json.py"), "planted").unwrap();
+            std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
+        }),
+    ];
+    for (how, spoil) in spoils {
+        spoil();
+        assert_eq!(w.prints(), "one\n", "{how}");
+        let entries: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries, ["alert.sh"], "{how}");
+        for path in [&copy, &folder] {
+            let meta = std::fs::symlink_metadata(path).unwrap();
+            assert_eq!(meta.mode() & 0o777, 0o500, "{how}: {}", path.display());
+        }
+    }
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_stopped_program_doesnt_run_until_it_is_confirmed_again() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-stopped");
+    w.confirm_what_is_shown();
+    let stop = || {
+        w.rt.block_on(
+            w.programs
+                .stop(&w.store, "notify".to_owned(), w.phone.clone()),
+        )
+    };
+    stop().unwrap();
+    assert!(matches!(w.try_now(), Err(ProgramError::NotConfirmed(_))));
+    assert!(matches!(stop(), Err(ProgramError::NotConfirmed(_))));
+    w.confirm_what_is_shown();
+    assert_eq!(w.prints(), "one\n");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_program_runs_in_its_own_folder_with_a_few_of_the_users_variables_and_no_input() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new(
+        "program-env",
+        "#!/bin/sh\npwd\necho \"$HOME ${LC_ALL-} ${XDG_CACHE_HOME-} ${API_KEY-unset}\"\ncat\necho err >&2\nexit 3\n",
+        10,
+        &[
+            ("PATH", "/usr/bin:/bin"),
+            ("HOME", "/home/u"),
+            ("LC_ALL", "C"),
+            ("XDG_CACHE_HOME", "/c"),
+            ("API_KEY", "s3cret"),
+        ],
+    );
+    w.confirm_what_is_shown();
+    let ran = w.try_now().unwrap();
+    let folder = std::fs::canonicalize(w.copy().1).unwrap();
+    assert_eq!(
+        ran,
+        TryProgramResponse {
+            exit_code: Some(3),
+            problem: None,
+            stdout: format!("{}\n/home/u C /c unset\n", folder.display()),
+            stderr: "err\n".to_owned(),
+        }
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_program_whose_interpreter_is_missing_says_it_couldnt_start() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new("program-unstarted", "#!/no/such\n", 10, &[]);
+    w.confirm_what_is_shown();
+    let ran = w.try_now().unwrap();
+    assert_eq!(
+        (ran.exit_code, ran.problem.as_deref()),
+        (None, Some("it couldn't start: ENOENT"))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn refuses_to_try_a_program_that_is_running() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::plain("program-busy");
+    w.confirm_what_is_shown();
+    let turn = Arc::clone(
+        w.programs
+            .turns
+            .lock()
+            .unwrap()
+            .entry("notify".to_owned())
+            .or_default(),
+    );
+    let running = turn.try_lock_owned().unwrap();
+    assert!(matches!(w.try_now(), Err(ProgramError::Running(_))));
+    drop(running);
+    assert_eq!(w.prints(), "one\n");
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_program_that_outlives_its_time_limit_is_ended_and_says_so() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let w = Fixture::new(
+        "program-late",
+        "#!/bin/sh\necho started\nsleep 30\n",
+        1,
+        &[("PATH", "/usr/bin:/bin")],
+    );
+    w.confirm_what_is_shown();
+    let ran = w.try_now().unwrap();
+    assert_eq!(
+        (ran.exit_code, ran.problem.as_deref(), ran.stdout.as_str()),
+        (None, Some("it didn't end within 1 seconds"), "started\n")
+    );
+}
+
+#[test]
+fn only_a_script_a_person_can_read_whole_can_be_confirmed() {
+    let w = Fixture::plain("program-readable");
+    let why = || match w.offer() {
+        Err(ProgramError::Unusable { why, .. }) => why,
+        other => panic!("{other:?}"),
+    };
+    w.write("#!/bin/sh\n\techo é\n");
+    assert!(w.offer().is_ok());
+    for (text, says) in [
+        ("echo one\n", "it doesn't start with #! and what runs it"),
+        (
+            "#!/bin/sh\r\n",
+            "it holds a character that doesn't show: U+000D",
+        ),
+        (
+            "#!/bin/sh\n# \u{202e}\n",
+            "it holds a character that doesn't show: U+202E",
+        ),
+        (
+            "#!/bin/sh\necho \u{1b}[8m\n",
+            "it holds a character that doesn't show: U+001B",
+        ),
+    ] {
+        w.write(text);
+        assert_eq!(why(), says);
+    }
+    std::fs::write(w.file(), b"#!/bin/sh\n\xff").unwrap();
+    assert_eq!(why(), "it isn't UTF-8 text");
+    w.write(&format!("#!{}", "x".repeat(PROGRAM_TEXT_MAX - 2)));
+    assert!(w.offer().is_ok());
+    w.write(&format!("#!{}", "x".repeat(PROGRAM_TEXT_MAX - 1)));
+    assert_eq!(why(), "it is over 65536 bytes");
+    std::fs::remove_file(w.file()).unwrap();
+    assert_eq!(why(), "can't read it: ENOENT");
+    std::fs::create_dir(w.file()).unwrap();
+    assert_eq!(why(), "it isn't a regular file");
+}
+
+#[test]
+fn programs_show_their_names_but_never_the_environment() {
+    let w = Fixture::new("program-debug", SCRIPT, 10, &[("HOME", "s3cret")]);
+    let shown = format!("{:?}", w.programs);
+    assert!(!shown.contains("s3cret"), "{shown}");
+    assert!(shown.contains("notify"), "{shown}");
+}

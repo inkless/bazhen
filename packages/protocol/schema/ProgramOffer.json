@@ -1,0 +1,71 @@
+{
+  "$id": "ProgramOffer",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "confirmed": {
+      "anyOf": [
+        {
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "timeLimitSeconds": {
+              "format": "uint32",
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "file",
+            "timeLimitSeconds",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "now": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "timeLimitSeconds": {
+          "format": "uint32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "timeLimitSeconds",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "name",
+    "digest",
+    "now",
+    "confirmed"
+  ],
+  "type": "object"
+}
