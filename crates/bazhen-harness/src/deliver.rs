@@ -67,20 +67,24 @@ pub enum Pending<'a> {
 pub enum Resolution<'a> {
     /// The agent's queued mail, oldest first, which the answer hands over as much of as fits.
     Mail(&'a [Mail<'a>]),
-    /// The human's answer to an approval.
-    Decision(ApprovalDecision),
+    /// The human's answer to an approval, and why, if they said why with a denial.
+    Decision(ApprovalDecision, Option<&'a str>),
     /// The human's answer to a question.
     Text(&'a str),
     /// Nothing came: the harness decides, as it would have alone.
     Nothing,
 }
 
-/// A text answer is what the human wrote: it shows only how long it is.
+/// A text answer and a denial's reason are what the human wrote: each shows only how long it is.
 impl std::fmt::Debug for Resolution<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Mail(value) => f.debug_tuple("Mail").field(value).finish(),
-            Self::Decision(value) => f.debug_tuple("Decision").field(value).finish(),
+            Self::Decision(value, reason) => f
+                .debug_tuple("Decision")
+                .field(value)
+                .field(&reason.map(str::len))
+                .finish(),
             Self::Text(value) => f.debug_tuple("Text").field(&value.len()).finish(),
             Self::Nothing => f.write_str("Nothing"),
         }

@@ -592,7 +592,7 @@ impl Harness for Codex {
             return Answer::Unavailable;
         };
         let result = match with {
-            Resolution::Decision(decision) if approvals::takes_decision(method) => {
+            Resolution::Decision(decision, _) if approvals::takes_decision(method) => {
                 approvals::approval_result(decision)
             }
             Resolution::Text(text) => {
@@ -601,7 +601,7 @@ impl Harness for Codex {
                 };
                 approvals::question_result(&question, text)
             }
-            Resolution::Decision(_) | Resolution::Mail(_) | Resolution::Nothing => {
+            Resolution::Decision(..) | Resolution::Mail(_) | Resolution::Nothing => {
                 return Answer::Unavailable;
             }
         };

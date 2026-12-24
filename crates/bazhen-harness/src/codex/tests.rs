@@ -735,9 +735,12 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
         method: "item/commandExecution/requestApproval",
         key: &tool("call-1"),
     };
-    let allow = codex.answer(&pending, Resolution::Decision(ApprovalDecision::Allow));
+    let allow = codex.answer(
+        &pending,
+        Resolution::Decision(ApprovalDecision::Allow, None),
+    );
     assert_eq!(allow, Answer::Rpc(r#"{"decision":"accept"}"#.to_owned()));
-    let deny = codex.answer(&pending, Resolution::Decision(ApprovalDecision::Deny));
+    let deny = codex.answer(&pending, Resolution::Decision(ApprovalDecision::Deny, None));
     assert_eq!(deny, Answer::Rpc(r#"{"decision":"decline"}"#.to_owned()));
     assert_eq!(
         codex.answer(&pending, Resolution::Nothing),
@@ -889,7 +892,10 @@ fn a_request_the_inbox_answered_is_settled_by_nothing_the_server_says_of_it() {
         method,
         key: &tool("call-1"),
     };
-    let allow = codex.answer(&pending, Resolution::Decision(ApprovalDecision::Allow));
+    let allow = codex.answer(
+        &pending,
+        Resolution::Decision(ApprovalDecision::Allow, None),
+    );
     assert_eq!(allow, Answer::Rpc(r#"{"decision":"accept"}"#.to_owned()));
     let resolved = json!({ "threadId": THREAD, "requestId": 7 });
     assert_eq!(
@@ -950,7 +956,10 @@ fn a_question_takes_no_decision() {
         key: &tool("call-3"),
     };
     assert_eq!(
-        codex.answer(&pending, Resolution::Decision(ApprovalDecision::Allow)),
+        codex.answer(
+            &pending,
+            Resolution::Decision(ApprovalDecision::Allow, None)
+        ),
         Answer::Unavailable
     );
 }

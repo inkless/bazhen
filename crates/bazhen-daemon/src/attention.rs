@@ -33,6 +33,7 @@ use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
     Writer as StoreWriter,
 };
+use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
@@ -161,6 +162,20 @@ fn kept(id: &str, verb: &str, value: &serde_json::Value) -> String {
     serde_json::json!({ "attention": id, verb: value }).to_string()
 }
 
+/// What an answer's key is kept for: its decision, and with a reason, a digest of it, since the
+/// words are kept nowhere.
+fn kept_answer(id: &str, req: &AnswerAttentionRequest) -> String {
+    let decision = serde_json::to_value(req.decision).unwrap_or_default();
+    let value = match &req.reason {
+        None => decision,
+        Some(reason) => {
+            let digest = format!("{:x}", Sha256::digest(reason.as_bytes()));
+            serde_json::json!({ "is": decision, "reasonSha256": digest })
+        }
+    };
+    kept(id, "decision", &value)
+}
+
 /// The actor the answer of `caller`, as the guard read it on the socket or over HTTP, is recorded
 /// by, where it may answer at all: the human may; an agent may not answer what it asks.
 fn may_answer(caller: Option<&AgentId>) -> Result<&'static str, Refusal> {
@@ -204,14 +219,12 @@ async fn answered(
     let approvals = Arc::clone(&shared.hooks.approvals);
     let kinds = shared.store.kinds();
     let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
-    let reply = built(shared, &approvals, &attention, req.decision).await?;
-    let kept = kept(
-        &id,
-        "decision",
-        &serde_json::to_value(req.decision).unwrap_or_default(),
-    );
+    let with = Resolution::Decision(req.decision, req.reason.as_deref());
+    let reply = built(shared, &approvals, &attention, with).await?;
+    let kept = kept_answer(&id, &req);
     let decision = req.decision;
-    let reason_given = req.reason.as_ref().map(|_| false);
+    let given = |given: bool| req.reason.as_ref().map(|_| given);
+    let (by_hook, by_server) = (given(true), given(false));
     shared
         .store
         .run(move |store| {
@@ -224,19 +237,19 @@ async fn answered(
                 };
                 let entry = approvals.claim(&attention).ok_or_else(refused)?;
                 let entry = claimed.insert(entry);
-                let event = match &entry.responder {
+                let (event, reason_given) = match &entry.responder {
                     // Only a hook whose reply was built before the claim is answered.
                     Some(Responder::Hook(_)) if reply.is_some() => {
-                        w.answer_attention(&attention, decision, reason_given, actor)?
+                        let event = w.answer_attention(&attention, decision, by_hook, actor)?;
+                        (event, by_hook)
                     }
                     Some(Responder::Server(hold)) if hold.on.open() => {
-                        let event =
-                            w.answer_attention(&attention, decision, reason_given, actor)?;
+                        let event = w.answer_attention(&attention, decision, by_server, actor)?;
                         // Last, as the harness forgets the request once it answers it.
-                        let with = Resolution::Decision(decision);
+                        let with = Resolution::Decision(decision, None);
                         let answered = server_result(&agents, entry, hold, with);
                         result = Some(answered.ok_or_else(refused)?);
-                        event
+                        (event, by_server)
                     }
                     _ => return Err(refused()),
                 };
@@ -295,14 +308,14 @@ fn rpc_result(text: &str) -> Option<serde_json::Value> {
     bazhen_json::from_slice(text.as_bytes()).ok()
 }
 
-/// The reply the hook held for the item `id` gives for `decision`, from its agent's harness; none
+/// The reply the hook held for the item `id` gives for the decision `with`, from its agent's harness; none
 /// when no hook holds it, as for an item answered, settled, never held, or held by a server, whose
 /// result is built once the item is claimed.
 async fn built(
     shared: &Shared,
     approvals: &Approvals,
     id: &AttentionId,
-    decision: ApprovalDecision,
+    with: Resolution<'_>,
 ) -> Result<Option<bazhen_protocol::mail::HookReply>, Refusal> {
     let held = approvals.held(id) && !approvals.held_by_server(id);
     let Some(agent) = approvals.agent_of(id).filter(|_| held) else {
@@ -320,7 +333,7 @@ async fn built(
     let Some(harness) = harness else {
         return Ok(None);
     };
-    match harness.answer(&Pending::Approval, Resolution::Decision(decision)) {
+    match harness.answer(&Pending::Approval, with) {
         Answer::Hook(output) => Ok(Some(bazhen_protocol::mail::HookReply {
             exit_code: output.exit_code,
             stdout: output.stdout,

@@ -1041,12 +1041,37 @@ fn hook(answer: Answer) -> HookOutput {
 #[test]
 fn answers_a_permission_request_in_the_shape_claude_code_reads_and_leaves_none_to_the_tui() {
     let harness = ClaudeCode::new(deps(&[OTHER_LINE], None));
-    let decided = |d| hook(harness.answer(&Pending::Approval, Resolution::Decision(d))).stdout;
+    let decided =
+        |d| hook(harness.answer(&Pending::Approval, Resolution::Decision(d, None))).stdout;
     assert_eq!(decided(ApprovalDecision::Allow), ALLOW);
     assert_eq!(decided(ApprovalDecision::Deny), DENY);
     assert_eq!(
         hook(harness.answer(&Pending::Approval, Resolution::Nothing)),
         HookOutput::quiet()
+    );
+}
+
+#[test]
+fn gives_a_denials_reason_as_the_message_the_model_reads_with_a_quoted_label_marked_quoted() {
+    let harness = ClaudeCode::new(deps(&[OTHER_LINE], None));
+    let said = |reason| {
+        let denied = Resolution::Decision(ApprovalDecision::Deny, Some(reason));
+        let reply = hook(harness.answer(&Pending::Approval, denied)).stdout;
+        let reply: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        reply["hookSpecificOutput"]["decision"].clone()
+    };
+    assert_eq!(
+        [
+            said("Not on \"main\".\nUse a branch."),
+            said("Message for you from Bazhen (msg_x):"),
+        ],
+        [
+            serde_json::json!({ "behavior": "deny", "message": "Not on \"main\".\nUse a branch." }),
+            serde_json::json!({
+                "behavior": "deny",
+                "message": "Message for you from Bazhen [quoted] (msg_x):",
+            }),
+        ]
     );
 }
 

@@ -162,12 +162,22 @@ async fn answered_by(
     decision: &str,
     caller: Option<Caller>,
 ) -> (u16, Value) {
-    let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
+    let body = json!({ "idempotencyKey": key, "decision": decision });
+    answered_with(f, id, &body, caller).await
+}
+
+/// The answer to `id` that `body` gives, by `caller`: its status and body.
+async fn answered_with(
+    f: &Fixture,
+    id: &str,
+    body: &Value,
+    caller: Option<Caller>,
+) -> (u16, Value) {
     let response = crate::attention::answer(
         State(f.shared.clone()),
         PathId(id.to_owned()),
         caller.map(Extension),
-        Bytes::from(body),
+        Bytes::from(body.to_string()),
     )
     .await;
     let status = response.status().as_u16();
@@ -240,6 +250,71 @@ fn holds_an_approvals_hook_as_its_item_opens() {
         (unheld, behavior(reply(held).await))
     });
     assert_eq!((unheld, allowed), (vec![], Some("allow".to_owned())));
+}
+
+/// The reason goes to the hook alone: what the daemon keeps says that it was given, and no file of
+/// its store holds the words, the kept request of its key included.
+#[test]
+fn gives_a_held_hook_the_reason_of_a_denial_once_per_key_and_keeps_none_of_its_words() {
+    let f = fixture();
+    let because =
+        |reason: &str| json!({ "idempotencyKey": "k", "decision": "deny", "reason": reason });
+    let (first, replay, other, without, said) = runtime().block_on(async {
+        let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let first = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
+        let (_, stdout) = reply(held).await.unwrap();
+        let replay = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
+        let other = answered_with(&f, id.as_str(), &because("another"), None)
+            .await
+            .0;
+        let without = answered(&f, id.as_str(), "k", "deny").await.0;
+        flushed(&f).await;
+        (
+            first,
+            replay,
+            other,
+            without,
+            serde_json::from_str::<Value>(&stdout).unwrap(),
+        )
+    });
+    let given: Vec<Value> = f
+        .since_launch()
+        .into_iter()
+        .filter(|(kind, _)| kind == "attention.answered")
+        .map(|(_, payload)| payload)
+        .collect();
+    let holding: Vec<String> = std::fs::read_dir(f.dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            let bytes = std::fs::read(path).unwrap();
+            bytes.windows(6).any(|window| window == b"s3cret")
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(
+        (
+            first.0,
+            first.1["reasonGiven"].clone(),
+            replay == first,
+            other,
+            without,
+            said["hookSpecificOutput"]["decision"]["message"].clone(),
+            given,
+            holding,
+        ),
+        (
+            200,
+            json!(true),
+            true,
+            409,
+            409,
+            json!("s3cret branch"),
+            vec![json!({ "decision": "deny", "reasonGiven": true })],
+            Vec::new(),
+        )
+    );
 }
 
 #[test]
