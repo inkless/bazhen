@@ -93,6 +93,7 @@ struct AgentRow {
     launched_by: Option<String>,
     model: Option<String>,
     permission_mode: Option<String>,
+    launcher: Option<String>,
     terminal_id: Option<String>,
     generation: Option<u64>,
     external_ref: Option<String>,
@@ -120,7 +121,7 @@ pub(crate) const AGENT_ROWS: &str =
                 AND type IN ('agent.launched', 'agent.respawn_requested',
                              'agent.relaunch_requested'))) END,
            (SELECT ts FROM events WHERE id = a.last_started_event_id), a.model,
-           a.permission_mode
+           a.permission_mode, a.launcher
          FROM agent_sessions a LEFT JOIN terminals t ON t.id = a.terminal_id
          LEFT JOIN activity_latest s ON s.agent_session_id = a.id
          LEFT JOIN agent_notes n ON n.event_id = (
@@ -198,6 +199,7 @@ fn agents_where(
                 last_started_at: row.get(23)?,
                 model: row.get(24)?,
                 permission_mode: row.get(25)?,
+                launcher: row.get(26)?,
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -315,6 +317,7 @@ fn agent(
         needs_restart: restart,
         model: row.model.map(word).transpose()?,
         permission_mode: row.permission_mode.map(word).transpose()?,
+        launcher: row.launcher.map(word).transpose()?,
         labels,
         // A restart files again the prompt the agent was launched with, so none differs.
         prompt_changed: false,

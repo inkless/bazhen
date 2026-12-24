@@ -2,13 +2,18 @@
 //! is one call to the daemon, which decides whether the caller may make it and whether the agent
 //! is in a state that takes it.
 
+use std::io::{self, IsTerminal as _};
+use std::thread::sleep;
+use std::time::Duration;
+
 use bazhen_protocol::agents::{
     Agent, AgentCommandResponse, CloseAgentRequest, HarnessId, LaunchAgentRequest,
-    LaunchAgentResponse, PastSessionsResponse, PermissionMode, RelaunchAgentRequest,
-    RespawnAgentRequest, Signal, SignalAgentRequest, StartDetail, StateSnapshot,
+    LaunchAgentResponse, LauncherStarted, LaunchersResponse, ListedLauncher, PastSessionsResponse,
+    PermissionMode, RelaunchAgentRequest, RespawnAgentRequest, Signal, SignalAgentRequest,
+    StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
-    MODEL_NAME_RULE, ModelName, PAST_SESSION_ID_RULE, PastSessionId, Role,
+    LauncherName, MODEL_NAME_RULE, ModelName, PAST_SESSION_ID_RULE, PastSessionId, Role,
 };
 use serde::Serialize;
 
@@ -18,6 +23,9 @@ use crate::fmt::{encode_uri_component, printable};
 use crate::out::Out;
 use crate::tasks::{Step, Stop, agent_ref, key, need, new_name, start_dir, usage};
 use crate::{AGENTS_USAGE, Exit};
+
+/// How long the command a launcher runs is shown at a terminal before its first start.
+const TO_READ: Duration = Duration::from_secs(3);
 
 /// The options each verb takes beside `--json`; `--home` and `--port` are every verb's.
 fn options(verb: &str) -> &'static [&'static str] {
@@ -40,7 +48,7 @@ fn options(verb: &str) -> &'static [&'static str] {
 
 /// Runs the lifecycle verb the command line names, and says how it went.
 pub(crate) fn run(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
-    match verb(p, daemon) {
+    match verb(p, daemon, out) {
         Ok(Said::Done(text)) => answer(Ok(text), AGENTS_USAGE, out),
         Ok(Said::Starting {
             json: Some(json), ..
@@ -138,13 +146,15 @@ impl Command {
         matches!(self, Self::Respawn | Self::Relaunch { .. })
     }
 
-    /// Sends the command for the agent `id`, at `generation`, as `idempotency_key`.
+    /// Sends the command for the agent `id`, at `generation`, as `idempotency_key`, a start with
+    /// the digest of the launcher the person was shown.
     fn send(
         self,
         daemon: &Daemon,
         id: &str,
         generation: u64,
         idempotency_key: String,
+        launcher_digest: Option<String>,
     ) -> Step<AgentCommandResponse> {
         let path = |action: &str| format!("/v1/agents/{}/{action}", encode_uri_component(id));
         let within = if self.starts() { START } else { CALL };
@@ -170,6 +180,7 @@ impl Command {
                     idempotency_key,
                     generation,
                     theme: None,
+                    launcher_digest,
                 },
                 within,
             ),
@@ -180,6 +191,7 @@ impl Command {
                     generation,
                     theme: None,
                     fresh: fresh.then_some(true),
+                    launcher_digest,
                 },
                 within,
             ),
@@ -207,7 +219,7 @@ impl Command {
     }
 }
 
-fn verb(p: &Parsed, daemon: &Daemon) -> Step<Said> {
+fn verb(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
     let name = p.word(0).unwrap_or_default();
     let own = options(name);
     if let Some(other) = p
@@ -221,7 +233,7 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         return usage(format!("agents {name} takes no {extra}"));
     }
     if name == "launch" {
-        return launch(p, daemon);
+        return launch(p, daemon, out);
     }
     if name == "sessions" {
         return sessions(p, daemon);
@@ -237,27 +249,78 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     };
     let id = agent.id.as_str();
     let idempotency_key = key()?;
-    let r = match command.send(daemon, id, generation, idempotency_key.clone()) {
+    let through = match &agent.launcher {
+        Some(name) if command.starts() => listed_as(daemon, name),
+        _ => None,
+    };
+    if let Some(launcher) = &through {
+        show_first(launcher, out);
+    }
+    let digest = through.and_then(|launcher| launcher.digest);
+    let r = match command.send(
+        daemon,
+        id,
+        generation,
+        idempotency_key.clone(),
+        digest.clone(),
+    ) {
         Err(Stop::Call(Failed::NotRunning)) if command.starts() => {
-            return unanswered(daemon, command, id, generation, idempotency_key, json);
+            let sent = (id, generation, idempotency_key, digest);
+            return unanswered(daemon, command, sent, json);
         }
         sent => sent.map_err(|stop| match command {
             Command::Close { confirm_busy, .. } => how_to_close_busy(stop, confirm_busy),
             _ => stop,
         })?,
     };
-    said(command, &label, &r, json)
+    said(command, agent, &r, json)
 }
 
-/// What `command` answered `r`, said of the agent `label`.
-fn said(command: Command, label: &str, r: &AgentCommandResponse, json: bool) -> Step<Said> {
+/// What `command` answered `r`, said of `agent`.
+fn said(command: Command, agent: &Agent, r: &AgentCommandResponse, json: bool) -> Step<Said> {
+    let label = label(agent);
     Ok(Said::Done(if json {
         pretty(r)?
     } else if r.event_ids.is_empty() {
         format!("{label}: nothing to do")
     } else {
-        command.done(label)
+        command.done(&label)
     }))
+}
+
+/// The launcher `name` as the daemon lists it; none when the list can't be read or doesn't name
+/// it, which the start itself will say.
+fn listed_as(daemon: &Daemon, name: &LauncherName) -> Option<ListedLauncher> {
+    let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL).ok()?;
+    listed.launchers.into_iter().find(|l| l.name == *name)
+}
+
+/// Shows what a person's first start through `launcher` as it is now is about to run, before it
+/// runs, and at a terminal leaves them time to stop it: the daemon starts it even if they stop
+/// waiting. One that can't be used runs nothing, which the start itself will say.
+fn show_first(launcher: &ListedLauncher, out: &mut Out) {
+    if launcher.problem.is_some() {
+        return;
+    }
+    let runs = printable(&typed(&launcher.command));
+    match launcher.started {
+        LauncherStarted::Yes => return,
+        LauncherStarted::No => out.err(&format!(
+            "This runs {runs}. Once it starts, your agents can use it too."
+        )),
+        LauncherStarted::Changed => out.err(&format!(
+            "The launcher {} has changed since you last started it. It now runs {runs}. Once it \
+             starts, your agents can use it too.",
+            launcher.name
+        )),
+    }
+    if io::stderr().is_terminal() {
+        out.err(&format!(
+            "Starting in {} seconds: Ctrl-C stops it.",
+            TO_READ.as_secs()
+        ));
+        sleep(TO_READ);
+    }
 }
 
 /// Where a start whose call ended unanswered left the agent `id`, sent at `generation`: the
@@ -265,9 +328,7 @@ fn said(command: Command, label: &str, r: &AgentCommandResponse, json: bool) -> 
 fn unanswered(
     daemon: &Daemon,
     command: Command,
-    id: &str,
-    generation: u64,
-    idempotency_key: String,
+    (id, generation, idempotency_key, digest): (&str, u64, String, Option<String>),
     json: bool,
 ) -> Step<Said> {
     let state: StateSnapshot = daemon.get("/v1/state", CALL)?;
@@ -282,8 +343,8 @@ fn unanswered(
     // failed records no key and would run again, and one queued behind the agent's turn may yet
     // run: neither is sent again, nor called failed.
     if agent.generation.is_some_and(|g| g > generation) {
-        let r = command.send(daemon, id, generation, idempotency_key)?;
-        return said(command, &label, &r, json);
+        let r = command.send(daemon, id, generation, idempotency_key, digest)?;
+        return said(command, agent, &r, json);
     }
     let asked = if matches!(command, Command::Relaunch { .. }) {
         "relaunch"
@@ -349,8 +410,49 @@ fn sessions(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     Ok(Said::Done(lines.join("\n")))
 }
 
-fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
-    let harness = harness_of(p)?;
+/// What the command's first word after its verb starts an agent on: a harness by its own name, or
+/// the one a launcher in the daemon's `config.toml` starts, through it.
+fn started_on(p: &Parsed, daemon: &Daemon) -> Step<(HarnessId, Option<ListedLauncher>)> {
+    let given = need(p.word(1), "the harness")?;
+    if let Some(harness) = HarnessId::parse(given) {
+        return Ok((harness, None));
+    }
+    let Some(name) = LauncherName::parse(given) else {
+        return Ok((harness_of(p)?, None));
+    };
+    let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL)?;
+    match listed.launchers.iter().find(|l| l.name == name) {
+        Some(
+            found @ ListedLauncher {
+                harness: Some(harness),
+                ..
+            },
+        ) => Ok((*harness, Some(found.clone()))),
+        Some(unread) => usage(format!(
+            "the launcher {name} in config.toml can't be used: {}",
+            unread
+                .problem
+                .as_deref()
+                .map_or_else(String::new, printable)
+        )),
+        None => {
+            let harnesses: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
+            let named: Vec<&str> = listed.launchers.iter().map(|l| l.name.as_str()).collect();
+            let named = if named.is_empty() {
+                "config.toml names no launcher".to_owned()
+            } else {
+                format!("the launchers in config.toml are {}", named.join(", "))
+            };
+            usage(format!(
+                "the harness is {}, not {given}, and {named}",
+                harnesses.join(" or ")
+            ))
+        }
+    }
+}
+
+fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
+    let (harness, launcher) = started_on(p, daemon)?;
     let name = p.value("name").map(new_name).transpose()?;
     let role = p
         .value("role")
@@ -403,7 +505,12 @@ fn launch(p: &Parsed, daemon: &Daemon) -> Step<Said> {
         permission_mode,
         session,
         instructions: None,
+        launcher: launcher.as_ref().map(|l| l.name.clone()),
+        launcher_digest: launcher.as_ref().and_then(|l| l.digest.clone()),
     };
+    if let Some(launcher) = &launcher {
+        show_first(launcher, out);
+    }
     // A launch in a role is the work layer's, which words the role's prompt.
     let route = role.map_or_else(
         || "/v1/agents".to_owned(),

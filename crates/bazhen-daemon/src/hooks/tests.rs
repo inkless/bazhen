@@ -45,8 +45,13 @@ fn fixture() -> Fixture {
 
 /// The fixture, its hooks waiting at most `start_wait` on a start still being recorded.
 fn fixture_waiting(start_wait: Duration) -> Fixture {
+    launched_as(start_wait, &launch())
+}
+
+/// The same, its agent launched as `asked`.
+fn launched_as(start_wait: Duration, asked: &LaunchAgentRequest) -> Fixture {
     let (shared, agents, dir, thread) = unlaunched(start_wait, Fake::default());
-    let launched = runtime().block_on(agents.launch(&launch())).unwrap();
+    let launched = runtime().block_on(agents.launch(asked)).unwrap();
     Fixture {
         shared,
         agent: launched.agent_id,
@@ -81,6 +86,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         harnesses: Arc::new(production_for_test()),
+        launchers: Arc::new(crate::agents::tests::gateway(&["wrapper", "claude"])),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -114,6 +120,8 @@ fn launch() -> LaunchAgentRequest {
         permission_mode: None,
         session: None,
         instructions: None,
+        launcher: None,
+        launcher_digest: None,
     }
 }
 
@@ -1429,6 +1437,7 @@ fn asks_the_waiter_of_a_fresh_relaunch_again_until_it_is_recorded() {
                 generation: 0,
                 theme: None,
                 fresh: Some(true),
+                launcher_digest: None,
             };
             let replaced = |_| -> BoxFuture<'static, ()> { Box::pin(std::future::ready(())) };
             agents.relaunch(id.as_str(), &req, replaced).await
@@ -1676,6 +1685,8 @@ fn with_bob(f: &Fixture) -> AgentId {
             permission_mode: None,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         }))
         .unwrap()
         .agent_id;

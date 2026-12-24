@@ -458,6 +458,7 @@ async fn shells(
         tracker: tracker.clone(),
         told: shared.told.clone(),
         harnesses: Arc::new(runner.harnesses),
+        launchers: runner.launchers,
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
         prompts: daemon_prompts(run, startup.uid),
@@ -1317,6 +1318,7 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
+            launchers: Arc::new(crate::launchers::Launchers::none()),
             hook: None,
             notifier: Some(Path::new("/usr/bin/notify-send")),
         });
@@ -1333,6 +1335,7 @@ mod tests {
             streams: None,
             hook: None,
             harnesses: bazhen_harness::Harnesses::new(Vec::new()),
+            launchers: Arc::new(crate::launchers::Launchers::none()),
             commands: Arc::new(Commands::new(crate::env::Env::new())),
             notifier: None,
         }
@@ -1456,6 +1459,8 @@ mod tests {
                     model: None,
                     permission_mode: None,
                     session: None,
+                    launcher: None,
+                    launcher_digest: None,
                     prompt: "p".to_owned(),
                     labels: std::collections::BTreeMap::new(),
                     by: None,
@@ -2110,6 +2115,70 @@ mod tests {
             ),
             "{doctor}"
         );
+    }
+
+    #[test]
+    fn shows_a_person_alone_the_launchers_and_finds_their_commands_where_a_refresh_says() {
+        let home = TempDir::new("doctor-launchers");
+        let startup = startup(home.path());
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let mut shared = doctored(&startup, &store, &fake);
+        let captured = crate::env::capture(
+            &[],
+            &startup.settings.config.env_rules,
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        let gateway = crate::agents::tests::gateway(&["bazhen", "claude"]).on_path();
+        shared.doctor = Some(Arc::new(Settled::of(crate::doctor::Settings {
+            exe: Path::new("/nowhere/target/release/bazhen-daemon"),
+            config: &startup.settings,
+            install: crate::holder::Install::None("no build".to_owned()),
+            capture: &captured,
+            launchers: Arc::new(gateway),
+            hook: None,
+            notifier: None,
+        })));
+        let (bin, _) = a_bazhen_in(home.path());
+        let sent = serde_json::json!({ "env": { "PATH": bin.to_string_lossy() } }).to_string();
+        let agent = bazhen_protocol::ids::AgentId::parse("agent_01a2163cb40d7443b57a1c9332a0ea64");
+        let ask = |caller| {
+            let caller = axum::Extension(crate::callers::Caller(caller));
+            answered(crate::doctor::doctor(
+                axum::extract::State(shared.clone()),
+                Some(caller),
+            ))
+        };
+        let (before, after, theirs) = runtime().block_on(async {
+            let before = ask(None).await.1;
+            answered(refresh(&shared, &sent)).await;
+            (before, ask(None).await.1, ask(agent).await)
+        });
+        thread.finish();
+        let listed = |problem: serde_json::Value| {
+            serde_json::json!({
+                "launchers": [{
+                    "name": "gateway",
+                    "harness": "claude-code",
+                    "command": ["bazhen", "claude"],
+                    "models": [],
+                    "started": "no",
+                    "digest": crate::agents::tests::gateway_digest(&["bazhen", "claude"]),
+                    "problem": problem,
+                }],
+                "problem": null,
+            })
+        };
+        assert_eq!(
+            (&before["launchers"], &after["launchers"]),
+            (
+                &listed("bazhen isn't on the PATH agents start with".into()),
+                &listed(serde_json::Value::Null)
+            )
+        );
+        assert_eq!((theirs.0, theirs.1.get("launchers")), (200, None));
     }
 
     #[test]

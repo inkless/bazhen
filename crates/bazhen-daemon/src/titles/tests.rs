@@ -104,6 +104,7 @@ fn agents_over(
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         harnesses: Arc::new(harnesses),
+        launchers: Arc::new(crate::launchers::Launchers::none()),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -149,6 +150,8 @@ fn fixture() -> Fixture {
             permission_mode: None,
             session: None,
             instructions: None,
+            launcher: None,
+            launcher_digest: None,
         }))
         .unwrap()
         .agent_id;

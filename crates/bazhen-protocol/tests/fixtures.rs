@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use bazhen_protocol::agents::{
     Activity, AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
+    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -220,27 +220,29 @@ fn round_trips_typed_frame(name: &str) -> Result<Report> {
     })
 }
 
-/// An event as a client of this build reads it: a payload its type sends whole read through its
-/// Rust type, and one it cuts left with only the keys it sends.
+/// An event as a client of this build reads it: its payload read through its Rust type, unless the
+/// stream leaves out a key that requires, then cut to the keys the stream sends.
 fn typed_reader() -> impl Fn(Event) -> Result<Event> {
     let mut generator = bazhen_protocol::schema::generator();
-    let cut: Vec<&str> = sent_kinds()
-        .filter(|kind| {
-            typed::payload(kind, &mut generator)
-                .is_some_and(|payload| typed::streamed(kind, &payload).is_some())
+    let cuts: Vec<(&str, bool)> = sent_kinds()
+        .filter_map(|kind| {
+            let payload = typed::payload(kind, &mut generator)?;
+            let sent = typed::streamed(kind, &payload)?;
+            Some((kind.name, sent.get("required") == payload.get("required")))
         })
-        .map(|kind| kind.name)
         .collect();
     move |mut event: Event| {
-        if let Some(kind) = sent_kinds()
-            .find(|kind| kind.name == event.kind)
-            .filter(|kind| cut.contains(&kind.name))
+        let cut = cuts.iter().find(|(name, _)| *name == event.kind);
+        if cut.is_none_or(|(_, whole)| *whole)
+            && let Some(read) = typed::read(&event.kind, event.payload.clone())
         {
-            if let Some(payload) = event.payload.as_object_mut() {
-                payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
-            }
-        } else if let Some(read) = typed::read(&event.kind, event.payload.clone()) {
             event.payload = read.map_err(|e| format!("{}: {e}", event.kind))?;
+        }
+        if cut.is_some()
+            && let Some(kind) = sent_kinds().find(|kind| kind.name == event.kind)
+            && let Some(payload) = event.payload.as_object_mut()
+        {
+            payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
         }
         Ok(event)
     }
@@ -441,6 +443,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         "HarnessModelsResponse",
         round_trips::<HarnessModelsResponse>,
     ),
+    ("LaunchersResponse", round_trips::<LaunchersResponse>),
     ("OpenShellRequest", round_trips_at_edge::<OpenShellRequest>),
     ("PairRequest", round_trips_at_edge::<PairRequest>),
     ("PairResponse", round_trips::<PairResponse>),

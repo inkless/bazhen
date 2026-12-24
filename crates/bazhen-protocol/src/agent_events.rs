@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::{ExitStatus, ExternalRef, HarnessId, PermissionMode, Signal, Usage};
 use crate::events::RuntimeRefPayload;
 use crate::ids::{AgentId, EnvironmentId, TerminalId};
-use crate::names::ModelName;
+use crate::names::{LauncherName, ModelName};
 use crate::shells::TuiTheme;
 
 /// The payload of `agent.launched`.
@@ -59,6 +59,16 @@ pub struct AgentLaunched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "PermissionMode"))]
     pub permission_mode: Option<PermissionMode>,
+    /// The launcher every start of it goes through; absent, the harness's own command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "LauncherName"))]
+    pub launcher: Option<LauncherName>,
+    /// The SHA-256 of the launcher as this start found it, its name, harness and command; absent
+    /// when no person asked for the start, when the daemon found it already made as it came back
+    /// up, or when it went through none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub launcher_digest: Option<String>,
 }
 
 /// The payload of `agent.renamed`.
@@ -165,6 +175,12 @@ pub struct AgentRestarted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub prompt_hash: Option<String>,
+    /// The SHA-256 of the launcher as this start found it, its name, harness and command; absent
+    /// when no person asked for the start, when the daemon found it already made as it came back
+    /// up, or when it went through none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub launcher_digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

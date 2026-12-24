@@ -8,7 +8,7 @@ use bazhen::bazhen_protocol::{agents, daemon, roles, tasks};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{
-    AGENT, OTHER, TASK, TASK2, agent, ago, assigned, detail, health, snapshot, task,
+    AGENT, ANOTHER_BUILD, OTHER, TASK, TASK2, agent, ago, assigned, detail, health, snapshot, task,
 };
 use crate::support::{KEY, Res, Scene, contains, masked};
 
@@ -536,6 +536,8 @@ fn delegate_sends_a_worker_unless_told_from_the_task_named_and_takes_any_role_na
 fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() -> Res<()> {
     let s = Scene::new()?;
     s.daemon
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
+    s.daemon
         .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(Some(ASGN)))?;
     let launch = [
         "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
@@ -544,7 +546,10 @@ fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() ->
         &[&launch[..], &["--dir", "work", "--name", "notes"]].concat(),
         AS_AGENT,
     )?;
-    let home = s.bazhen_with(&[&launch[..], &["--dir", "~/proj"]].concat(), AS_AGENT)?;
+    let home = s.bazhen_with(
+        &[&launch[..], &["--dir", "~/proj", "--launcher", "gateway"]].concat(),
+        AS_AGENT,
+    )?;
     assert_eq!(
         (relative.code, home.code),
         (0, 0),
@@ -570,8 +575,44 @@ fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() ->
     assert!(bodies[0].get("agentId").is_none(), "{:#}", bodies[0]);
     contains(
         &bodies[1],
-        &json!({ "launch": { "harness": "codex", "cwd": "~/proj" } }),
+        &json!({ "launch": { "harness": "codex", "cwd": "~/proj", "launcher": "gateway" } }),
     )
+}
+
+/// A daemon from before launchers drops the field, and would start the harness by itself.
+#[test]
+fn delegate_through_a_launcher_asks_nothing_of_a_daemon_of_another_build() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(Some(ASGN)))?;
+    s.daemon.answer::<daemon::HealthResponse>(
+        "GET /v1/health",
+        health(json!({ "protocolId": "f".repeat(64) })),
+    )?;
+    let ran = s.bazhen_with(
+        &[
+            "tasks",
+            "delegate",
+            "--launch",
+            "claude-code",
+            "--launcher",
+            "gateway",
+            "--title",
+            "t",
+            "--brief",
+            "b",
+        ],
+        AS_AGENT,
+    )?;
+    assert_eq!(
+        (
+            ran.code,
+            ran.stderr.as_str(),
+            s.daemon.calls("POST /v1/tasks/delegate").len()
+        ),
+        (1, format!("{ANOTHER_BUILD}\n").as_str(), 0)
+    );
+    Ok(())
 }
 
 /// The daemon answers a delegation to a new agent once the launch settles, and goes on whether or
@@ -742,6 +783,18 @@ fn roles_lists_each_role_with_its_grants_and_limits_then_each_file_skipped_then_
     Ok(())
 }
 
+/// Each of `refused` is a usage error saying what it is paired with, sent nowhere.
+fn refused_as_usage(refused: Vec<(Vec<&str>, &str)>) -> Res<()> {
+    let s = Scene::new()?;
+    for (argv, says) in refused {
+        let ran = s.bazhen_with(&argv, AS_AGENT)?;
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{argv:?}");
+        assert!(ran.stderr.contains(says), "{argv:?}: {}", ran.stderr);
+    }
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
 /// Each is a usage error, exit 2 and nothing on stdout, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> {
@@ -826,12 +879,18 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             "--role is a role bazhen roles lists, not Lead",
         ),
     ];
-    let s = Scene::new()?;
-    for (argv, says) in refused {
-        let ran = s.bazhen_with(&argv, AS_AGENT)?;
-        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""), "{argv:?}");
-        assert!(ran.stderr.contains(says), "{argv:?}: {}", ran.stderr);
-    }
-    assert_eq!(s.daemon.routes(), Vec::<String>::new());
-    Ok(())
+    refused_as_usage(refused)
+}
+
+#[test]
+fn refuses_a_launcher_with_nothing_to_launch_or_no_such_name_as_usage() -> Res<()> {
+    let work = ["--title", "t", "--brief", "b"];
+    let delegate = |rest: &[&'static str]| [&["tasks", "delegate"][..], rest, &work].concat();
+    refused_as_usage(vec![
+        (delegate(&[OTHER, "--launcher", "x"]), "give --launch too"),
+        (
+            delegate(&["--launch", "codex", "--launcher", "No"]),
+            "--launcher: a launcher's name is",
+        ),
+    ])
 }

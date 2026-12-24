@@ -18,6 +18,10 @@
       "type": "string",
       "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
     },
+    "launcherDigest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
     "theme": {
       "enum": [
         "light",

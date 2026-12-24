@@ -265,6 +265,17 @@
     }
   },
   {
+    "name": "error = \"launcher_changed\"",
+    "wire": {
+      "error": "launcher_changed",
+      "message": ""
+    },
+    "parsed": {
+      "error": "launcher_changed",
+      "message": ""
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "error": "unpaired",

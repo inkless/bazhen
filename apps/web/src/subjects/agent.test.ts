@@ -41,6 +41,7 @@ const CARD = {
   needsRestart: null,
   model: null,
   permissionMode: null,
+  launcher: null,
   labels: {},
   promptChanged: false,
   startRequestedAt: null,

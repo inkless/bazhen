@@ -352,6 +352,12 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
                 "the harness of a new agent to launch, as bazhen agents launch takes it",
             ),
             option("name", Text, false, "the launched agent's name"),
+            option(
+                "launcher",
+                Text,
+                false,
+                "the launcher in config.toml to start the launched agent through",
+            ),
             option("title", Text, true, "the task's title"),
             option("brief", Text, true, "what the task is"),
             option("task", Text, false, "the task this one comes from"),

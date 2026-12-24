@@ -20,6 +20,13 @@ const ID_PREFIXES: [&str; 13] = [
 /// The most characters a model's name has.
 pub const MODEL_NAME_MAX: usize = 100;
 
+/// The most characters a launcher's name has.
+pub const LAUNCHER_NAME_MAX: usize = 32;
+
+/// Why a launcher's name isn't one, as the protocol words it.
+pub const LAUNCHER_NAME_RULE: &str =
+    "a launcher's name is 1 to 32 of a-z, 0-9 and -, and starts with a letter or digit";
+
 /// Why a model's name isn't one, as the protocol words it.
 pub const MODEL_NAME_RULE: &str = "a model is 1 to 100 letters, digits, '.', '_', ':', '/', '-', '[' or ']', and starts with a letter or digit";
 
@@ -112,6 +119,27 @@ impl ModelName {
             b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-' | b'[' | b']')
         });
         (starts && rest && text.len() <= MODEL_NAME_MAX).then(|| Self(text.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A launcher in the user's `config.toml`: 1 to 32 of `a-z`, `0-9` and `-`, starting with a letter
+/// or digit, so a command line never reads it as an option.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LauncherName(String);
+
+impl LauncherName {
+    pub fn parse(text: &str) -> Option<Self> {
+        let fits = (1..=LAUNCHER_NAME_MAX).contains(&text.len())
+            && !text.starts_with('-')
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        fits.then(|| Self(text.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
@@ -279,6 +307,21 @@ impl schemars::JsonSchema for ModelName {
 }
 
 #[cfg(feature = "schema")]
+impl schemars::JsonSchema for LauncherName {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LauncherName".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": format!(r"^[a-z0-9][a-z0-9-]{{0,{}}}$", LAUNCHER_NAME_MAX - 1),
+            "x-bazhen-message": LAUNCHER_NAME_RULE,
+        })
+    }
+}
+
+#[cfg(feature = "schema")]
 impl schemars::JsonSchema for LabelWord {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "LabelWord".into()
@@ -365,6 +408,16 @@ impl TryFrom<String> for ModelName {
     }
 }
 
+impl TryFrom<String> for LauncherName {
+    type Error = Refused;
+    fn try_from(value: String) -> Result<Self, Refused> {
+        Self::parse(&value).ok_or(Refused {
+            what: "a launcher's name",
+            value,
+        })
+    }
+}
+
 impl TryFrom<String> for LabelWord {
     type Error = Refused;
     fn try_from(value: String) -> Result<Self, Refused> {
@@ -413,6 +466,12 @@ impl From<ModelName> for String {
     }
 }
 
+impl From<LauncherName> for String {
+    fn from(name: LauncherName) -> Self {
+        name.0
+    }
+}
+
 impl From<LabelWord> for String {
     fn from(word: LabelWord) -> Self {
         word.0
@@ -444,6 +503,12 @@ impl fmt::Display for AgentRef {
 }
 
 impl fmt::Display for ModelName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl fmt::Display for LauncherName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
@@ -601,6 +666,36 @@ mod name_base_tests {
             (&format!("{}-y", "x".repeat(31)), &"x".repeat(31)),
         ] {
             assert_eq!(name_base(project), base, "{project}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod launcher_name_tests {
+    use super::{LAUNCHER_NAME_MAX, LauncherName};
+
+    #[test]
+    fn takes_a_short_lowercase_name_and_nothing_a_command_line_would_misread() {
+        let longest = "l".repeat(LAUNCHER_NAME_MAX);
+        for name in ["gateway", "claude-2", "7", longest.as_str()] {
+            assert_eq!(
+                LauncherName::parse(name).map(|n| n.as_str().to_owned()),
+                Some(name.to_owned())
+            );
+        }
+        let over = "l".repeat(LAUNCHER_NAME_MAX + 1);
+        for text in [
+            "",
+            "-x",
+            "--x",
+            "Mine",
+            "a_b",
+            "a b",
+            "a\n",
+            "é",
+            over.as_str(),
+        ] {
+            assert_eq!(LauncherName::parse(text), None, "{text:?}");
         }
     }
 }

@@ -4,13 +4,11 @@
 use std::collections::BTreeMap;
 
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::names::{MODEL_NAME_RULE, ModelName};
+use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use toml::de::DeValue;
 
 use crate::programs::{hidden, holds_hidden};
 
-/// The most characters a launcher's name has.
-const NAME_MAX: usize = 32;
 /// The most launchers the file may name.
 const LAUNCHERS_MAX: usize = 16;
 /// The most words a launcher's command has, and the most bytes one word has.
@@ -24,7 +22,7 @@ const KEYS: [&str; 3] = ["tool", "command", "models"];
 /// What `[launchers]` says: each entry, or why it can't be used, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NamedLaunchers {
-    pub named: BTreeMap<String, Result<NamedLauncher, String>>,
+    pub named: BTreeMap<LauncherName, Result<NamedLauncher, String>>,
     /// What is wrong with the table itself, such as names that can't be used.
     pub problem: Option<String>,
 }
@@ -39,16 +37,6 @@ pub struct NamedLauncher {
     pub models: Vec<ModelName>,
 }
 
-/// Whether `name` can name a launcher: 1 to [`NAME_MAX`] of `a-z`, `0-9` and `-`, starting with a
-/// letter or digit, so a command line never reads it as an option.
-fn is_name(name: &str) -> bool {
-    (1..=NAME_MAX).contains(&name.len())
-        && !name.starts_with('-')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
 /// `[launchers]`, whatever it holds.
 pub(super) fn launchers(value: &DeValue<'_>) -> NamedLaunchers {
     let DeValue::Table(entries) = value else {
@@ -59,19 +47,17 @@ pub(super) fn launchers(value: &DeValue<'_>) -> NamedLaunchers {
     };
     let mut named: BTreeMap<_, _> = entries
         .iter()
-        .filter(|(name, _)| is_name(name.get_ref()))
-        .map(|(name, entry)| {
-            let name = name.get_ref().to_string();
-            let read = launcher(&name, entry.get_ref());
-            (name, read)
+        .filter_map(|(name, entry)| {
+            let name = LauncherName::parse(name.get_ref())?;
+            let read = launcher(name.as_str(), entry.get_ref());
+            Some((name, read))
         })
         .collect();
     let misnamed = entries.len() - named.len();
     let mut problems = Vec::new();
     if misnamed > 0 {
         problems.push(format!(
-            "{misnamed} of its names can't be used: a name is 1 to {NAME_MAX} of a-z, 0-9 and -, \
-             and doesn't start with -"
+            "{misnamed} of its names can't be used: {LAUNCHER_NAME_RULE}"
         ));
     }
     if named.len() > LAUNCHERS_MAX {
@@ -140,7 +126,7 @@ fn command(value: Option<&DeValue<'_>>) -> Result<Vec<String>, String> {
         .filter(|words| (1..=WORDS_MAX).contains(&words.len()))
         .ok_or_else(|| {
             format!(
-                "its command is a list of 1 to {WORDS_MAX} words, such as [\"wrapper\", \"claude\"]"
+                "its command is a list of 1 to {WORDS_MAX} words, such as [\"wrapper\", \"run\"]"
             )
         })?;
     if words
@@ -195,7 +181,10 @@ mod tests {
             launchers: NamedLaunchers {
                 named: named
                     .iter()
-                    .map(|(name, entry)| ((*name).to_owned(), entry.clone().map_err(str::to_owned)))
+                    .map(|(name, entry)| {
+                        let name = LauncherName::parse(name).unwrap();
+                        (name, entry.clone().map_err(str::to_owned))
+                    })
                     .collect(),
                 problem: problem.map(str::to_owned),
             },
@@ -238,7 +227,7 @@ mod tests {
     #[test]
     fn keeps_a_launcher_it_cant_use_with_why_and_reads_the_rest_of_the_file() {
         let tool = "tool = \"claude-code\"";
-        let words = "its command is a list of 1 to 32 words, such as [\"wrapper\", \"claude\"]";
+        let words = "its command is a list of 1 to 32 words, such as [\"wrapper\", \"run\"]";
         let word = "each word of its command is 1 to 1024 bytes";
         let shown = "a word of its command holds a character that doesn't show: U+";
         let program = "its command starts with a program's name, or its whole path from /";
@@ -325,8 +314,8 @@ mod tests {
             Ok(with(
                 &[("mine", Ok(wrapped(&[])))],
                 Some(
-                    "4 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -, and \
-                     doesn't start with -"
+                    "4 of its names can't be used: a launcher's name is 1 to 32 of a-z, 0-9 and \
+                     -, and starts with a letter or digit"
                 )
             ))
         );
@@ -346,7 +335,7 @@ mod tests {
             read,
             Ok((
                 16,
-                Some("l15".to_owned()),
+                LauncherName::parse("l15"),
                 Some("it names 17 launchers, and only the first 16 by name are read".to_owned())
             ))
         );

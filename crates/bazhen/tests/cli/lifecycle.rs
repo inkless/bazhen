@@ -757,6 +757,159 @@ fn refuses_a_session_that_isnt_a_past_sessions_id_sending_nothing() -> Res<()> {
     Ok(())
 }
 
+fn launchers(s: &Scene, launchers: &Value) -> Res<()> {
+    s.daemon.answer::<agents::LaunchersResponse>(
+        "GET /v1/launchers",
+        json!({ "launchers": launchers, "problem": null }),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn launch_starts_the_harness_a_launcher_names_through_it() -> Res<()> {
+    let s = Scene::new()?;
+    launched(&s)?;
+    launchers(
+        &s,
+        &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null }]),
+    )?;
+    let ran = s.bazhen(&["agents", "launch", "gateway", "--permission-mode", "plan"])?;
+    assert_eq!(ran, ok(format!("launched {AGENT}\n")));
+    let dir = s.dir.display().to_string();
+    assert_eq!(
+        posted(&s),
+        [(
+            "/v1/agents".to_owned(),
+            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "permissionMode": "plan", "launcher": "gateway", "launcherDigest": "a".repeat(64) })
+        )]
+    );
+    Ok(())
+}
+
+/// Such a start is the person's word that agents may use the launcher as it is now; one that
+/// changes nothing says nothing more.
+#[test]
+fn a_first_start_through_a_launcher_as_it_is_now_shows_what_runs_before_it_does() -> Res<()> {
+    let s = Scene::new()?;
+    let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
+    holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7])?;
+    let launched = json!({ "agentId": AGENT, "terminalId": TERM, "eventIds": [1, 2] });
+    s.daemon
+        .answer::<agents::LaunchAgentResponse>(LAUNCH, launched)?;
+    let ran = |started: &str, problem: Option<&str>| -> Res<[(String, String); 4]> {
+        launchers(
+            &s,
+            &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "exec claude"], "models": [], "started": started, "digest": "a".repeat(64), "problem": problem }]),
+        )?;
+        let said = |words: &[&str]| -> Res<(String, String)> {
+            let ran = s.bazhen(words)?;
+            Ok((ran.stderr, ran.stdout))
+        };
+        Ok([
+            said(&["agents", "launch", "gateway"])?,
+            said(&["agents", "respawn", AGENT])?,
+            said(&["agents", "relaunch", AGENT])?,
+            said(&["agents", "close", AGENT])?,
+        ])
+    };
+    let says = |first: &str| {
+        [
+            (first.to_owned(), format!("launched {AGENT}\n")),
+            (first.to_owned(), format!("respawned reviewer ({AGENT})\n")),
+            (first.to_owned(), format!("relaunched reviewer ({AGENT})\n")),
+            (String::new(), format!("closed reviewer ({AGENT})\n")),
+        ]
+    };
+    assert_eq!(
+        [
+            ran("no", None)?,
+            ran("changed", None)?,
+            ran("yes", None)?,
+            ran("no", Some("no program wrapper"))?,
+        ],
+        [
+            says("This runs wrapper 'exec claude'. Once it starts, your agents can use it too.\n"),
+            says(
+                "The launcher gateway has changed since you last started it. It now runs wrapper \
+                 'exec claude'. Once it starts, your agents can use it too.\n"
+            ),
+            says(""),
+            says(""),
+        ]
+    );
+    let digests: Vec<Value> = posted(&s)
+        .into_iter()
+        .take(4)
+        .map(|(_, body)| body["launcherDigest"].clone())
+        .collect();
+    let shown = json!("a".repeat(64));
+    assert_eq!(
+        digests,
+        [shown.clone(), shown.clone(), shown, Value::Null],
+        "each start says what was shown"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn ctrl_c_while_a_changed_launchers_command_is_shown_starts_nothing() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let s = Scene::new().unwrap();
+    let wrapped = json!({ "generation": 3, "terminalId": TERM, "launcher": "gateway" });
+    holding(&s, &[agent(AGENT, "reviewer", wrapped)], &[7]).unwrap();
+    launchers(
+        &s,
+        &json!([{ "name": "gateway", "harness": "claude-code", "command": ["wrapper", "claude"], "models": [], "started": "changed", "digest": "a".repeat(64), "problem": null }]),
+    )
+    .unwrap();
+    for words in [
+        ["agents", "launch", "gateway"],
+        ["agents", "respawn", AGENT],
+        ["agents", "relaunch", AGENT],
+    ] {
+        let mut ran = s.start_at_terminal(&words).unwrap();
+        ran.printed("Starting in 3 seconds: Ctrl-C stops it.")
+            .unwrap();
+        // As long as a person takes to read a line and press the keys.
+        std::thread::sleep(Duration::from_millis(500));
+        let status = ran.interrupted().unwrap();
+        assert_eq!((status.code(), posted(&s)), (None, vec![]), "{words:?}");
+    }
+}
+
+#[test]
+fn launch_refuses_a_launcher_unnamed_or_unread_as_usage() -> Res<()> {
+    let s = Scene::new()?;
+    let refused = |name: &str| -> Res<String> {
+        let ran = s.bazhen(&["agents", "launch", name])?;
+        assert_eq!((ran.code, ran.stdout.as_str()), (2, ""));
+        Ok(ran.stderr.lines().next().unwrap_or_default().to_owned())
+    };
+    launchers(&s, &json!([]))?;
+    assert_eq!(
+        refused("vim")?,
+        "the harness is claude-code or codex, not vim, and config.toml names no launcher"
+    );
+    launchers(
+        &s,
+        &json!([
+            { "name": "bad", "harness": null, "command": [], "models": [], "started": "yes", "digest": null, "problem": "it is a table" },
+            { "name": "gateway", "harness": "claude-code", "command": ["wrapper"], "models": [], "started": "yes", "digest": "a".repeat(64), "problem": null },
+        ]),
+    )?;
+    assert_eq!(
+        refused("vim")?,
+        "the harness is claude-code or codex, not vim, and the launchers in config.toml are bad, gateway"
+    );
+    assert_eq!(
+        refused("bad")?,
+        "the launcher bad in config.toml can't be used: it is a table"
+    );
+    assert_eq!(posted(&s), []);
+    Ok(())
+}
+
 /// Each is a usage error, exit 2, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
@@ -764,8 +917,8 @@ fn refuses_a_malformed_lifecycle_command_as_usage() -> Res<()> {
     let refused: &[(&[&str], &str)] = &[
         (&["agents", "launch"], "missing the harness"),
         (
-            &["agents", "launch", "vim"],
-            "the harness is claude-code or codex, not vim",
+            &["agents", "launch", "Vim"],
+            "the harness is claude-code or codex, not Vim",
         ),
         (
             &["agents", "launch", "codex", "--name", "two words"],

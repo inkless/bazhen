@@ -98,6 +98,14 @@
               "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"
             },
+            "launcher": {
+              "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+              "type": "string",
+              "x-bazhen-message": "a launcher's name is 1 to 32 of a-z, 0-9 and -, and starts with a letter or digit"
+            },
+            "launcherDigest": {
+              "type": "string"
+            },
             "model": {
               "pattern": "^[A-Za-z0-9][A-Za-z0-9\\._:/\\[\\]-]{0,99}$",
               "type": "string",
@@ -453,6 +461,9 @@
             "harnessName": {
               "type": "string"
             },
+            "launcherDigest": {
+              "type": "string"
+            },
             "promptHash": {
               "type": "string"
             },
@@ -628,6 +639,9 @@
               ]
             },
             "harnessName": {
+              "type": "string"
+            },
+            "launcherDigest": {
               "type": "string"
             },
             "promptHash": {

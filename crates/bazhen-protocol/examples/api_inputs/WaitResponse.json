@@ -54,6 +54,7 @@
         "resumable": true,
         "canOpenShell": true,
         "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+        "launcher": "gateway",
         "listening": true,
         "headline": {
           "text": "Halfway.",
@@ -120,6 +121,7 @@
         "usage": {},
         "attachCommand": null,
         "launchedBy": null,
+        "launcher": null,
         "headline": null,
         "needsRestart": {
           "holderPid": null

@@ -178,6 +178,7 @@ impl Fixture {
             theme: None,
             harness_name: None,
             prompt_hash: None,
+            launcher_digest: None,
         });
         self.changed(change).await;
     }

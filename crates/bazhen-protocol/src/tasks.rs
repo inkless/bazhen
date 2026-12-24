@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
 use crate::ids::{AgentId, AssignmentId, AttentionId, MessageId, TaskId};
-use crate::names::{AgentName, AgentRef, Role};
+use crate::names::{AgentName, AgentRef, LauncherName, Role};
 use crate::text::trim;
 
 /// Whether `title` is one a task is stored with: trimmed, and as long as the edge holds a title
@@ -407,6 +407,15 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "AgentName"))]
     pub name: Option<AgentName>,
+    /// The launcher to start it through, as a launch's `launcher`. One that no person has started an
+    /// agent through, or that changed since one last did, is refused (403).
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "LauncherName"))]
+    pub launcher: Option<LauncherName>,
 }
 
 /// `POST /v1/tasks/delegate`: a subtask given to an agent named, or to one launched for it.

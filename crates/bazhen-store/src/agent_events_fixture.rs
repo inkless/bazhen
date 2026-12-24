@@ -76,10 +76,13 @@ const COLUMNS_SINCE: &[(&str, &str)] = &[
     ("agent_sessions", "state_changed_event_id"),
     ("terminals", "cols"),
     ("terminals", "rows"),
+    ("agent_sessions", "launcher"),
+    ("agent_sessions", "launcher_digest"),
 ];
 const AGENT_FIELDS_SINCE: &[&str] = &[
     "labels",
     "lastStartedAt",
+    "launcher",
     "model",
     "permissionMode",
     "starting",

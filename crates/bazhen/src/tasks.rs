@@ -16,7 +16,7 @@ use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
-use bazhen_protocol::names::{AgentName, AgentRef, Role};
+use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Role};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Exit;
 use crate::args::Parsed;
-use crate::call::{CALL, Daemon, Failed, START, WAIT_MARGIN};
+use crate::call::{ANOTHER_BUILD, CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::confine::{Outside, beneath};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::out::Out;
@@ -167,6 +167,19 @@ pub(crate) fn need<'v>(value: Option<&'v str>, what: &str) -> Step<&'v str> {
         Some(v) if !v.is_empty() => Ok(v),
         _ => usage(format!("missing {what}")),
     }
+}
+
+/// `--launcher`, a name `config.toml` may give one.
+fn launcher(given: &str) -> Step<LauncherName> {
+    LauncherName::parse(given).map_or_else(
+        || {
+            usage(format!(
+                "--launcher: {LAUNCHER_NAME_RULE}, not {}",
+                printable(given)
+            ))
+        },
+        Ok,
+    )
 }
 
 /// An agent the command line names, by name or id.
@@ -705,6 +718,9 @@ impl Verb<'_> {
                 "--name names a --launch agent; give --launch too, or bazhen agents rename one that runs",
             );
         }
+        if harness.is_none() && self.has("launcher") {
+            return usage("--launcher is what a --launch agent starts through; give --launch too");
+        }
         let launched = match harness {
             None => None,
             Some(h) => Some(HarnessId::parse(h).map_or_else(
@@ -726,7 +742,20 @@ impl Verb<'_> {
             Some(harness) => {
                 let cwd = self.value("dir").map(start_dir);
                 let name = self.value("name").map(new_name).transpose()?;
-                (None, Some(Launch { harness, cwd, name }))
+                let through = self.value("launcher").map(launcher).transpose()?;
+                // Another build's daemon could start the harness with no launcher.
+                if through.is_some() && !self.daemon.is_this_build()? {
+                    return Err(Stop::Refused(ANOTHER_BUILD.to_owned()));
+                }
+                (
+                    None,
+                    Some(Launch {
+                        harness,
+                        cwd,
+                        name,
+                        launcher: through,
+                    }),
+                )
             }
         };
         let role = self.role("worker")?;

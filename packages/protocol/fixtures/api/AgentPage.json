@@ -44,6 +44,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": "gateway",
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -235,6 +236,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": "gateway",
             "labels": {
               "role": "reviewer"
             },
@@ -402,6 +404,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -523,6 +526,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -645,6 +649,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": {
@@ -756,6 +761,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -868,6 +874,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -973,6 +980,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1079,6 +1087,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1182,6 +1191,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1289,6 +1299,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1411,6 +1422,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1533,6 +1545,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1653,6 +1666,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1773,6 +1787,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -1865,6 +1880,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -1957,6 +1973,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2049,6 +2066,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2141,6 +2159,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2233,6 +2252,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2325,6 +2345,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2417,6 +2438,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2509,6 +2531,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -2601,6 +2624,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -2704,6 +2728,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -2845,6 +2870,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -2972,6 +2998,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -3113,6 +3140,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3240,6 +3268,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -3381,6 +3410,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3508,6 +3538,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -3649,6 +3680,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -3776,6 +3808,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -3917,6 +3950,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4044,6 +4078,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -4188,6 +4223,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4315,6 +4351,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -4458,6 +4495,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4584,6 +4622,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -4728,6 +4767,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -4855,6 +4895,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -5002,6 +5043,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5129,6 +5171,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -5268,6 +5311,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5388,6 +5432,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -5526,6 +5571,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5646,6 +5692,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -5782,6 +5829,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -5902,6 +5950,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -6036,6 +6085,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6154,6 +6204,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -6265,6 +6316,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6355,6 +6407,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -6466,6 +6519,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6556,6 +6610,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -6667,6 +6722,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6757,6 +6813,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -6868,6 +6925,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -6958,6 +7016,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -7069,6 +7128,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -7148,6 +7208,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7210,6 +7271,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "ask",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7265,6 +7327,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7327,6 +7390,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7382,6 +7446,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7444,6 +7509,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "plan",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7499,6 +7565,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7561,6 +7628,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7616,6 +7684,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7678,6 +7747,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7733,6 +7803,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7795,6 +7866,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -7850,6 +7922,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -7915,6 +7988,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {
               "task": "task_1",
               "work.role": "dev"
@@ -7973,6 +8047,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -8035,6 +8110,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8116,6 +8192,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -8392,6 +8469,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -8569,6 +8647,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -8730,6 +8809,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -8857,6 +8937,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": {
@@ -9014,6 +9095,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9136,6 +9218,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9271,6 +9354,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9387,6 +9471,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9525,6 +9610,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9642,6 +9728,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -9809,6 +9896,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -9941,6 +10029,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10106,6 +10195,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10236,6 +10326,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10363,6 +10454,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10465,6 +10557,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10592,6 +10685,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10694,6 +10788,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -10821,6 +10916,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -10923,6 +11019,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -11050,6 +11147,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11152,6 +11250,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -11279,6 +11378,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -11397,6 +11497,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -11611,6 +11712,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -11756,6 +11858,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -11970,6 +12073,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -12115,6 +12219,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -12329,6 +12434,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -12474,6 +12580,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -12688,6 +12795,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -12833,6 +12941,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -13047,6 +13156,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -13192,6 +13302,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -13409,6 +13520,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -13554,6 +13666,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -13770,6 +13883,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -13914,6 +14028,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -14131,6 +14246,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14276,6 +14392,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -14496,6 +14613,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14641,6 +14759,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -14848,6 +14967,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -14986,6 +15106,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -15192,6 +15313,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -15330,6 +15452,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -15529,6 +15652,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -15667,6 +15791,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -15864,6 +15989,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16000,6 +16126,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -16169,6 +16296,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16277,6 +16405,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -16446,6 +16575,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16554,6 +16684,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -16723,6 +16854,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -16831,6 +16963,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -17000,6 +17133,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -17108,6 +17242,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+            "launcher": null,
             "launchedByLabel": "lead",
             "headline": {
               "text": "Halfway.",
@@ -17277,6 +17412,7 @@
             },
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {
               "role": "reviewer"
             },
@@ -17369,6 +17505,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17451,6 +17588,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "ask",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -17516,6 +17654,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17598,6 +17737,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "acceptEdits",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -17663,6 +17803,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17745,6 +17886,7 @@
             "needsRestart": null,
             "model": "opus",
             "permissionMode": "plan",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -17810,6 +17952,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -17892,6 +18035,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "auto",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -17957,6 +18101,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18039,6 +18184,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18104,6 +18250,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18186,6 +18333,7 @@
             "needsRestart": null,
             "model": null,
             "permissionMode": null,
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,
@@ -18251,6 +18399,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18336,6 +18485,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {
               "task": "task_1",
               "work.role": "dev"
@@ -18404,6 +18554,7 @@
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "launchedByLabel": null,
             "headline": null,
             "needsRestart": null,
@@ -18486,6 +18637,7 @@
             "needsRestart": null,
             "model": "gpt-5.5",
             "permissionMode": "readOnly",
+            "launcher": null,
             "labels": {},
             "promptChanged": false,
             "startRequestedAt": null,

@@ -244,6 +244,7 @@ mod tests {
                 crate::agents::Given {
                     prompt: "Keep the notes short.".to_owned(),
                     labels: std::collections::BTreeMap::new(),
+                    by_person: true,
                 },
                 None,
                 nothing,

@@ -531,6 +531,13 @@ fn empty_name(asked: Option<&NameOrNone>) -> bool {
     matches!(asked, Some(NameOrNone::Name(name)) if name.is_empty())
 }
 
+fn launcher_digest(digest: Option<&str>) -> Result<(), Refused> {
+    holds(
+        digest.is_none_or(is_digest),
+        "launcherDigest is 64 lowercase hex digits",
+    )
+}
+
 impl EdgeCheck for LaunchAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -547,6 +554,7 @@ impl EdgeCheck for LaunchAgentRequest {
             PERMISSION_MODE_RULE,
         )?;
         starts_at(self.cols, self.rows)?;
+        launcher_digest(self.launcher_digest.as_deref())?;
         Ok(self)
     }
 }
@@ -578,6 +586,7 @@ impl EdgeCheck for RelaunchAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         generation(self.generation)?;
+        launcher_digest(self.launcher_digest.as_deref())?;
         Ok(self)
     }
 }
@@ -586,6 +595,7 @@ impl EdgeCheck for RespawnAgentRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         generation(self.generation)?;
+        launcher_digest(self.launcher_digest.as_deref())?;
         Ok(self)
     }
 }
@@ -1338,6 +1348,34 @@ mod tests {
             ]
             .map(note),
             [refused.clone(), refused, None, None, None, None, None]
+        );
+    }
+
+    #[test]
+    fn a_start_through_a_launcher_gives_its_digest_whole() {
+        let asked = |digest: &str| {
+            let again = json!({ "idempotencyKey": KEY, "generation": 1, "launcherDigest": digest });
+            let mut launch = again.clone();
+            launch["harness"] = json!("claude-code");
+            launch["cwd"] = json!("/r");
+            [
+                verdict::<LaunchAgentRequest>(&launch).err(),
+                verdict::<RespawnAgentRequest>(&again).err(),
+                verdict::<RelaunchAgentRequest>(&again).err(),
+            ]
+        };
+        let refused = Some("launcherDigest is 64 lowercase hex digits".to_owned());
+        assert_eq!(
+            [
+                asked(&"0a".repeat(32)),
+                asked("0a"),
+                asked(&"0A".repeat(32))
+            ],
+            [
+                [None, None, None],
+                [(); 3].map(|()| refused.clone()),
+                [(); 3].map(|()| refused.clone())
+            ]
         );
     }
 

@@ -48,11 +48,21 @@ pub struct Launcher {
 }
 
 /// A file under [`Launcher::files`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct LauncherFile {
     /// Its path in the folder.
     pub path: &'static str,
     pub text: String,
+}
+
+/// By its path: its text shows only its length.
+impl std::fmt::Debug for LauncherFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LauncherFile")
+            .field("path", &self.path)
+            .field("text", &self.text.len())
+            .finish()
+    }
 }
 
 /// Its command is the user's: it shows only how many words it has.

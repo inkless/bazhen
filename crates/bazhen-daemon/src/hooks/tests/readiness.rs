@@ -244,6 +244,24 @@ fn tells_the_human_once_a_start_has_waited_its_deadline_and_not_before() {
 }
 
 #[test]
+fn tells_the_human_what_the_launcher_of_a_start_that_never_showed_up_must_do() {
+    let f = launched_as(
+        Duration::from_millis(50),
+        &crate::agents::tests::through_gateway("k-1"),
+    );
+    runtime().block_on(async {
+        let following = follows(&f, SOON);
+        assert!(eventually(|| !f.stuck().is_empty()).await);
+        let said = format!(
+            "{SAID} If it is up there, the command of the launcher gateway must end by replacing \
+             itself with the harness, as a shell's exec does."
+        );
+        assert_eq!(f.stuck(), vec![said]);
+        assert!(following.stopped().await);
+    });
+}
+
+#[test]
 fn times_a_start_again_from_its_own_start_once_its_agent_starts_again() {
     let f = fixture();
     runtime().block_on(async {

@@ -16,6 +16,7 @@ use crate::env::{self, Env};
 use crate::harnesses::{self, World};
 use crate::holder::{self, Holder, holder_source, no_holder_refusal, runtime_env};
 use crate::hook_link;
+use crate::launchers::Launchers;
 use crate::serve::{Refused, Startup};
 use crate::starting::Step;
 use crate::terminals::Terminals;
@@ -44,6 +45,7 @@ pub(crate) struct Runner {
     pub(crate) hook: Option<String>,
     /// The harnesses agents run in, over that hook client, or over where its link would be.
     pub(crate) harnesses: bazhen_harness::Harnesses,
+    pub(crate) launchers: Arc<Launchers>,
     /// What runs the harnesses' own commands, in the environment captured for agents.
     pub(crate) commands: Arc<Commands>,
     /// The desktop notifier found at start, or none where there is none.
@@ -98,22 +100,14 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         startup.port,
         &state.join("notify"),
     );
-    let doctor = Settled::of(doctor::Settings {
-        exe: &exe,
-        config: settings,
-        install,
-        capture: &captured,
-        hook: hook.as_ref(),
-        notifier: notifier
-            .as_ref()
-            .map(bazhen_host_guard::notify::Notifier::path),
-    });
     let holder = Holder::new(runtime, config.history_lines);
-    let hook = hook.map(|hook| hook.path.to_string_lossy().into_owned());
+    let hook_path = hook
+        .as_ref()
+        .map(|hook| hook.path.to_string_lossy().into_owned());
     // Served without a client too, so agents an earlier start launched are still described;
     // no launch gives a hook to run until one is built.
     let harnesses = harnesses::served(World {
-        hook: hook.clone().unwrap_or_else(|| {
+        hook: hook_path.clone().unwrap_or_else(|| {
             hook_link::link_in(&state.join("hook"))
                 .to_string_lossy()
                 .into_owned()
@@ -123,6 +117,25 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         socket: startup.paths.socket.clone(),
         agent_cli: crate::agent_cli::built(&exe),
     });
+    let launchers = Arc::new(Launchers::new(
+        &config.launchers,
+        &harnesses,
+        &captured.env,
+        config.login_shell.is_some(),
+        &state.join("launchers"),
+        startup.uid,
+    ));
+    let doctor = Settled::of(doctor::Settings {
+        exe: &exe,
+        config: settings,
+        install,
+        capture: &captured,
+        launchers: Arc::clone(&launchers),
+        hook: hook.as_ref(),
+        notifier: notifier
+            .as_ref()
+            .map(bazhen_host_guard::notify::Notifier::path),
+    });
     Ok(Runner {
         commands: Arc::new(Commands::new(captured.env.clone())),
         streams: Some(holder.runtime()),
@@ -130,8 +143,9 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         budget: Arc::new(budget),
         doctor,
         shell: login_shell(&captured.env),
-        hook,
+        hook: hook_path,
         harnesses,
+        launchers,
         notifier,
     })
 }

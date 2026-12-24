@@ -21,8 +21,8 @@ use std::sync::LazyLock;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, CloseAgentRequest, DefaultAgentNameRequest,
     DefaultAgentNameResponse, FleetAgent, HarnessId, HarnessModelsResponse, LaunchAgentRequest,
-    LaunchAgentResponse, PastSessionsResponse, RelaunchAgentRequest, RenameAgentRequest,
-    RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
+    LaunchAgentResponse, LaunchersResponse, PastSessionsResponse, RelaunchAgentRequest,
+    RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::daemon::{
     DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
@@ -168,6 +168,7 @@ const MESSAGES: &[Message] = &[
     message("LaunchAgentResponse", read::<LaunchAgentResponse>),
     message("PastSessionsResponse", read::<PastSessionsResponse>),
     message("HarnessModelsResponse", read::<HarnessModelsResponse>),
+    message("LaunchersResponse", read::<LaunchersResponse>),
     message("OpenShellRequest", at_edge::<OpenShellRequest>),
     message("PairRequest", at_edge::<PairRequest>),
     message("PairResponse", read::<PairResponse>),
@@ -260,15 +261,16 @@ fn at_edge<T: DeserializeOwned + Serialize + EdgeCheck>(wire: &Value) -> Result<
     parsed(&edge::<T>(wire.to_string().as_bytes()).map_err(|refused| refused.to_string())?)
 }
 
-/// The event types whose payload the stream cuts to the keys a client is sent.
-static CUT: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+/// The event types whose payload the stream cuts to the keys a client is sent, each with whether
+/// it sends every key the type requires, so that what it sends still reads as the type.
+static CUT: LazyLock<Vec<(&'static str, bool)>> = LazyLock::new(|| {
     let mut generator = bazhen_protocol::schema::generator();
     sent_kinds()
-        .filter(|kind| {
-            typed::payload(kind, &mut generator)
-                .is_some_and(|payload| typed::streamed(kind, &payload).is_some())
+        .filter_map(|kind| {
+            let payload = typed::payload(kind, &mut generator)?;
+            let sent = typed::streamed(kind, &payload)?;
+            Some((kind.name, sent.get("required") == payload.get("required")))
         })
-        .map(|kind| kind.name)
         .collect()
 });
 
@@ -290,18 +292,20 @@ fn read_frame(wire: &Value) -> Result<Parsed, String> {
     }
 }
 
-/// `event` with its payload read through its type's Rust payload, or cut to the keys the stream
-/// sends.
+/// `event` with its payload read through its type's Rust payload, unless the stream leaves out a
+/// key that requires, then cut to the keys the stream sends.
 fn typed_event(mut event: Event) -> Result<Event, String> {
-    if let Some(kind) = sent_kinds()
-        .find(|kind| kind.name == event.kind)
-        .filter(|kind| CUT.contains(&kind.name))
+    let cut = CUT.iter().find(|(name, _)| *name == event.kind);
+    if cut.is_none_or(|(_, whole)| *whole)
+        && let Some(read) = typed::read(&event.kind, event.payload.clone())
     {
-        if let Some(payload) = event.payload.as_object_mut() {
-            payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
-        }
-    } else if let Some(read) = typed::read(&event.kind, event.payload.clone()) {
         event.payload = read.map_err(|e| format!("{}: {e}", event.kind))?;
+    }
+    if cut.is_some()
+        && let Some(kind) = sent_kinds().find(|kind| kind.name == event.kind)
+        && let Some(payload) = event.payload.as_object_mut()
+    {
+        payload.retain(|key, _| kind.streamed.contains(&key.as_str()));
     }
     Ok(event)
 }

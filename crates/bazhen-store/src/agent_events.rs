@@ -256,6 +256,7 @@ fn adopted(moving: &Moving<'_, '_>, payload: &AgentProcessAdopted) -> Result<(),
 fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), AppendError> {
     let (tx, id) = (moving.tx, moving.id);
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
+    started_through(tx, id, payload.launcher_digest.as_deref())?;
     // A new process reports its own usage, as it does its own activity.
     let mut agent =
         bound_to(tx, id, payload.external_ref.as_ref()).map_err(|r| moving.refuse(r))?;
@@ -276,6 +277,7 @@ fn respawned(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), Ap
 fn relaunched(moving: &Moving<'_, '_>, payload: &AgentRestarted) -> Result<(), AppendError> {
     let (tx, id) = (moving.tx, moving.id);
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
+    started_through(tx, id, payload.launcher_digest.as_deref())?;
     let mut agent =
         bound_to(tx, id, payload.external_ref.as_ref()).map_err(|r| moving.refuse(r))?;
     agent.push(("last_started_event_id", Value::Integer(int(moving.at.id)?)));
@@ -385,6 +387,10 @@ fn launched(
     if let Some(mode) = payload.permission_mode {
         set("permission_mode", text(mode.as_str()))?;
     }
+    if let Some(launcher) = &payload.launcher {
+        set("launcher", text(launcher.as_str()))?;
+    }
+    started_through(tx, id, payload.launcher_digest.as_deref())?;
     delivered_prompt(tx, id, payload.prompt_hash.as_deref())?;
     if let Some(ordinal) = payload.name_ordinal {
         tx.execute(
@@ -716,6 +722,21 @@ fn delivered_prompt(tx: &Transaction<'_>, id: &str, hash: Option<&str>) -> Resul
     Ok(())
 }
 
+/// The launcher as a person last started the agent through it, by its digest.
+fn started_through(
+    tx: &Transaction<'_>,
+    id: &str,
+    digest: Option<&str>,
+) -> Result<(), AppendError> {
+    if let Some(digest) = digest {
+        tx.execute(
+            "UPDATE agent_sessions SET launcher_digest = ? WHERE id = ?",
+            (digest, id),
+        )?;
+    }
+    Ok(())
+}
+
 /// A new or closed process says nothing yet: the last one's signal goes with it.
 fn forget_activity(tx: &Transaction<'_>, at: &At<'_>, id: &str) -> Result<(), AppendError> {
     let forgot = tx.execute(
@@ -761,7 +782,9 @@ fn forget_activity_asked_before(
 
 #[cfg(test)]
 mod tests {
+    use bazhen_protocol::agents::LauncherStarted;
     use bazhen_protocol::ids::{AgentId, EnvironmentId};
+    use bazhen_protocol::names::LauncherName;
 
     use super::AgentChange;
     use crate::testing::TempDir;
@@ -846,6 +869,56 @@ mod tests {
         ) -> Option<bazhen_protocol::agents::StartDetail> {
             None
         }
+    }
+
+    #[test]
+    fn keeps_an_agents_launcher_and_the_one_a_person_last_started_it_through() {
+        let dir = TempDir::new("agent-launcher");
+        let mut store = running(&dir, 1);
+        let launched = |rest: &str| {
+            format!(
+                r#"launched {{"environmentId":"{ENV}","harness":"codex","project":"p","cwd":"/","terminalId":null,"launcher":"gateway"{rest}}}"#
+            )
+        };
+        let started = |store: &Store| {
+            ["d1", "d2"].map(|digest| store.reads().person_started_launcher(digest).unwrap())
+        };
+        let gateway = LauncherName::parse("gateway").unwrap();
+        let standing = |store: &Store| {
+            ["d1", "d2"].map(|digest| store.reads().launcher_started(&gateway, digest).unwrap())
+        };
+        // An agent asked for this one, so its launch says no digest.
+        append(&mut store, &agent(2), &launched("")).unwrap();
+        assert_eq!(started(&store), [false, false]);
+        assert_eq!(standing(&store), [LauncherStarted::No, LauncherStarted::No]);
+        append(
+            &mut store,
+            &agent(3),
+            &launched(r#","launcherDigest":"d1""#),
+        )
+        .unwrap();
+        assert_eq!(started(&store), [true, false]);
+        assert_eq!(
+            standing(&store),
+            [LauncherStarted::Yes, LauncherStarted::Changed]
+        );
+        let through = |n| {
+            let launch = store.reads().agent_launch(agent(n).as_str()).unwrap();
+            launch.unwrap().launcher.map(|l| l.as_str().to_owned())
+        };
+        assert_eq!(
+            [through(1), through(2), through(3)],
+            [None, Some("gateway".to_owned()), Some("gateway".to_owned())]
+        );
+        let listed: Vec<_> = store
+            .reads()
+            .snapshot_with_agents(&crate::testing::view(), &Unknowing, None)
+            .unwrap()
+            .agents
+            .iter()
+            .map(|a| a.launcher.as_ref().map(|l| l.as_str().to_owned()))
+            .collect();
+        assert_eq!(listed, [through(1), through(2), through(3)]);
     }
 
     #[test]

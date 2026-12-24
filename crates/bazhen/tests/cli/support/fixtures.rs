@@ -79,6 +79,7 @@ pub(crate) fn agent(id: &str, name: &str, over: Value) -> Value {
             "resumable": false,
             "canOpenShell": false,
             "launchedBy": null,
+            "launcher": null,
             "listening": false,
             "headline": null,
             "needsRestart": null,

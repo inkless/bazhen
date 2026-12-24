@@ -137,23 +137,7 @@ pub(crate) async fn launch(
         Err(err) => return internal(&err),
     };
     let given = role.clone();
-    let launch = Launch {
-        idempotency_key: req.idempotency_key,
-        harness: req.harness,
-        cwd: req.cwd,
-        project: req.project,
-        name: req.name,
-        theme: req.theme,
-        cols: req.cols,
-        rows: req.rows,
-        compact_window_tokens: req.compact_window_tokens,
-        model: req.model,
-        permission_mode: req.permission_mode,
-        session: req.session,
-        prompt: now.launch_prompt(Some(&role)),
-        labels,
-        by: None,
-    };
+    let launch = launch_of(req, now.launch_prompt(Some(&role)), labels);
     // In the launch's own write, which reads its project as recorded and undoes it when refused.
     let needs = move |tx: &LayerTx<'_>, agent: &AgentId| {
         check_needs(tx, now.book(), &given, agent)?.map_err(Granting::LaunchNeeds)
@@ -167,6 +151,33 @@ pub(crate) async fn launch(
             "this daemon runs no terminals",
         ),
         Err(LaunchError::Also(err)) => granting(err),
+    }
+}
+
+/// The person's launch `req` asks for, in the role whose `prompt` and `labels` these are.
+fn launch_of(
+    req: LaunchAgentRequest,
+    prompt: String,
+    labels: BTreeMap<LabelWord, LabelWord>,
+) -> Launch {
+    Launch {
+        idempotency_key: req.idempotency_key,
+        harness: req.harness,
+        cwd: req.cwd,
+        project: req.project,
+        name: req.name,
+        theme: req.theme,
+        cols: req.cols,
+        rows: req.rows,
+        compact_window_tokens: req.compact_window_tokens,
+        model: req.model,
+        permission_mode: req.permission_mode,
+        session: req.session,
+        launcher: req.launcher,
+        launcher_digest: req.launcher_digest,
+        prompt,
+        labels,
+        by: None,
     }
 }
 
@@ -208,6 +219,20 @@ mod tests {
                 "Our own fleet.".to_owned(),
                 "Our own fleet.\n\n## Your role: Tester\n\nTest it.".to_owned()
             ]
+        );
+    }
+
+    #[test]
+    fn a_launch_in_a_role_keeps_the_launcher_it_names_and_what_was_shown_of_it() {
+        let req: LaunchAgentRequest = serde_json::from_value(serde_json::json!({
+            "idempotencyKey": "k-1", "harness": "claude-code", "cwd": "/",
+            "launcher": "gateway", "launcherDigest": "a".repeat(64),
+        }))
+        .unwrap();
+        let launch = launch_of(req, String::new(), BTreeMap::new());
+        assert_eq!(
+            (launch.launcher.unwrap().as_str(), launch.launcher_digest),
+            ("gateway", Some("a".repeat(64)))
         );
     }
 }

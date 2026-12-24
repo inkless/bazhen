@@ -598,7 +598,8 @@ fn unanswered(deadline: Duration) -> String {
     )
 }
 
-/// What the item says: the deadline, and the harness's hint, where it has one.
+/// What the item says: the deadline, what an agent's launcher must do, where it has one, and the
+/// harness's hint, where it has one.
 async fn summary(shared: &Shared, deadline: Duration, agent: &AgentId) -> String {
     let seconds = deadline.as_secs_f64().round();
     let said = format!(
@@ -606,14 +607,21 @@ async fn summary(shared: &Shared, deadline: Duration, agent: &AgentId) -> String
          dialog to answer."
     );
     let id = agent.as_str().to_owned();
-    let harness = shared
+    let launch = shared
         .store
-        .run(move |store| store.reads().agent_binding(&id))
+        .run(move |store| store.reads().agent_launch(&id))
         .await
         .ok()
         .and_then(Result::ok)
-        .flatten()
-        .and_then(|binding| bazhen_protocol::agents::HarnessId::parse(&binding.harness));
+        .flatten();
+    let harness = launch.as_ref().map(|launch| launch.harness);
+    let said = match launch.and_then(|launch| launch.launcher) {
+        Some(launcher) => format!(
+            "{said} If it is up there, the command of the launcher {launcher} must end by \
+             replacing itself with the harness, as a shell's exec does."
+        ),
+        None => said,
+    };
     let hint = shared
         .agents
         .as_ref()

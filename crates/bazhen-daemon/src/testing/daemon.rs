@@ -172,6 +172,7 @@ impl Daemon {
             tracker: tracker.clone(),
             told: super::told(),
             harnesses: Arc::new(stub.served_as(harness)),
+            launchers: Arc::new(crate::launchers::Launchers::none()),
             hook_built: true,
             turns: Arc::default(),
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -199,6 +200,8 @@ impl Daemon {
                 permission_mode: None,
                 session: None,
                 instructions: None,
+                launcher: None,
+                launcher_digest: None,
             };
             let launched = runtime
                 .block_on(agents.launch(&request))

@@ -1,0 +1,167 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words"
+        }
+      ],
+      "problem": null
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [
+            "big[1m]"
+          ],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        },
+        {
+          "name": "old",
+          "harness": null,
+          "command": [],
+          "models": [],
+          "started": "no",
+          "digest": null,
+          "problem": "its command is a list of 1 to 32 words"
+        }
+      ],
+      "problem": null
+    }
+  },
+  {
+    "name": "none",
+    "wire": {
+      "launchers": [],
+      "problem": null
+    },
+    "parsed": {
+      "launchers": [],
+      "problem": null
+    }
+  },
+  {
+    "name": "a table that can't be read",
+    "wire": {
+      "launchers": [],
+      "problem": "launchers is a table: write [launchers.<name>]"
+    },
+    "parsed": {
+      "launchers": [],
+      "problem": "launchers is a table: write [launchers.<name>]"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "problem": null,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "gateway",
+          "harness": "claude-code",
+          "command": [
+            "wrapper",
+            "claude"
+          ],
+          "models": [],
+          "started": "yes",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": null
+        }
+      ],
+      "problem": null
+    }
+  },
+  {
+    "name": "one of a harness none starts yet",
+    "wire": {
+      "launchers": [
+        {
+          "name": "other",
+          "harness": "codex",
+          "command": [
+            "wrapper",
+            "codex"
+          ],
+          "models": [],
+          "started": "changed",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": "codex can't be started through one yet"
+        }
+      ],
+      "problem": null
+    },
+    "parsed": {
+      "launchers": [
+        {
+          "name": "other",
+          "harness": "codex",
+          "command": [
+            "wrapper",
+            "codex"
+          ],
+          "models": [],
+          "started": "changed",
+          "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "problem": "codex can't be started through one yet"
+        }
+      ],
+      "problem": null
+    }
+  }
+]
