@@ -52,6 +52,7 @@ function box(cols: number, rows: number) {
     const [width, height] = [c * CELL.width + SCROLLBAR_PX, r * CELL.height];
     Object.assign(host.style, { width: `${width}px`, height: `${height}px` });
     Object.defineProperty(host, "clientWidth", { value: width, configurable: true });
+    Object.defineProperty(host, "clientHeight", { value: height, configurable: true });
   };
   fit(cols, rows);
   const unpadded = document.createElement("style");
@@ -74,7 +75,12 @@ const EVENTS: SessionEvents = {
 };
 
 /** A terminal open in `host`, in the device's `settings`. */
-const open = (env: StreamEnv, host: HTMLElement, settings: TerminalSettings = BUILT_IN) =>
+const open = (
+  env: StreamEnv,
+  host: HTMLElement,
+  settings: TerminalSettings = BUILT_IN,
+  events: SessionEvents = EVENTS,
+) =>
   openSession(
     host,
     env,
@@ -88,7 +94,7 @@ const open = (env: StreamEnv, host: HTMLElement, settings: TerminalSettings = BU
       guardsClose: false,
       holdsToPaste: false,
     },
-    EVENTS,
+    events,
   );
 
 /** Measures each letter as CELL, or twice as wide where it is drawn in Wide. */
@@ -100,6 +106,27 @@ function wideFont() {
     return CELL.width * MEASURED_LETTERS * (isWide ? 2 : 1);
   });
 }
+
+/** Measures each letter as many px wide as its text's size. */
+function sizedFont() {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return Number.parseFloat(this.style.fontSize) * MEASURED_LETTERS;
+  });
+}
+
+const px = (length: string) => Number.parseFloat(length) || 0;
+/** Gives each element the box its own style asks for, as xterm.js sizes its screen. */
+function laidOut() {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return new DOMRect(0, 0, px(this.style.width), px(this.style.height));
+  });
+}
+
+const sized = (fontSize: number): TerminalSettings => ({ ...BUILT_IN, fontSize });
 
 const WIDE: TerminalSettings = { ...BUILT_IN, fontFamily: '"Wide"' };
 
@@ -142,6 +169,95 @@ it("asks the daemon for one resize for a font of another size, and none for one 
   session.close();
   vi.useRealTimers();
   expect([same - opened, wide - same, again - wide]).toEqual([0, 1, 0]);
+});
+
+it("draws in the size the device chose, and in its default once that is forgotten", () => {
+  const { host } = box(132, 43);
+  const session = open(fakeStreams({ screen: "" }), host, sized(20));
+  const chosen = exposed("font");
+  session.use(BUILT_IN);
+  const unset = exposed("font");
+  session.close();
+  expect([chosen, unset]).toEqual([20, 14]);
+});
+
+it("asks the daemon for one resize for a text size chosen, and for a few in a row, in the columns the last leaves", async () => {
+  sizedFont();
+  vi.useFakeTimers();
+  // 1400px wide.
+  const { host } = box(140, 43);
+  const session = open(fakeStreams({ screen: "" }), host);
+  const settled = async (settings: TerminalSettings) => {
+    session.use(settings);
+    await pass(ROOM_HELD_MS * 2);
+    return { asked: asked(), room: lastAsked() };
+  };
+  const opened = await settled(BUILT_IN);
+  const larger = await settled(sized(20));
+  const same = await settled({ ...sized(20), optionIsMeta: true });
+  session.use(sized(18));
+  session.use(sized(16));
+  const smallest = await settled(sized(10));
+  session.close();
+  vi.useRealTimers();
+  expect([opened, larger, same, smallest].map(({ room }) => room)).toEqual([
+    "100x43",
+    "70x43",
+    "70x43",
+    "140x43",
+  ]);
+  expect([larger, same, smallest].map((each) => each.asked - opened.asked)).toEqual([1, 1, 2]);
+});
+
+it.each([
+  ["larger than fits", 20, { font: 11, scaled: true, room: "70x43" }],
+  ["the smallest", 10, { font: 10, scaled: false, room: "140x43" }],
+])(
+  "shrinks another view's grid to fit from a text size %s, and asks for the room it has in its own",
+  async (_, size, drawn) => {
+    sizedFont();
+    laidOut();
+    vi.useFakeTimers();
+    // 1400px wide, where 120 columns fit at 11px each.
+    const { host } = box(140, 43);
+    const sights: boolean[] = [];
+    const grid = { cols: 120, rows: 20 };
+    const env = fakeStreams({ screen: "", grid, drivenFrom: "Desktop" });
+    const session = open(env, host, BUILT_IN, {
+      ...EVENTS,
+      sight: ({ scaled }) => void sights.push(scaled),
+    });
+    await pass(ROOM_HELD_MS * 2);
+    session.use(sized(size));
+    await pass(ROOM_HELD_MS * 2);
+    const now = { font: exposed("font"), scaled: sights.at(-1), room: lastAsked() };
+    session.close();
+    vi.useRealTimers();
+    expect(now).toEqual(drawn);
+  },
+);
+
+it("takes a text size chosen off the page once it is shown again", () => {
+  sizedFont();
+  const env = fakeStreams({ screen: "" });
+  const { host } = box(140, 43);
+  const session = open(env, host);
+  const { clientWidth } = host;
+  const width = (value: number) =>
+    Object.defineProperty(host, "clientWidth", { value, configurable: true });
+  session.shown(false);
+  width(0);
+  session.use(sized(20));
+  const lastRoom = lastRoomReader(env);
+  const hidden = [lastRoom(), exposed("font")];
+  width(clientWidth);
+  session.shown(true);
+  const shown = [lastRoom(), exposed("font")];
+  session.close();
+  expect([hidden, shown]).toEqual([
+    [{ cols: 100, rows: 43 }, 14],
+    [{ cols: 70, rows: 43 }, 20],
+  ]);
 });
 
 it("takes a font it was given off the page once it is shown again", () => {

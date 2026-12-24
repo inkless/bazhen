@@ -40,9 +40,10 @@ export function attachSight(
   host: HTMLElement,
   screen: HTMLElement,
   term: Terminal,
-  font: number,
+  ownFont: number,
   changed: (now: Sight) => void,
 ) {
+  let font = ownFont;
   let watched: GridSize | null = null;
   let byHand = false;
   let last = WHOLE;
@@ -146,6 +147,10 @@ export function attachSight(
       if (term.options.fontSize === font || own === undefined) return null;
       const { width, height } = inside(host, term);
       return { cols: Math.floor(width / own.width), rows: Math.floor(height / own.height) };
+    },
+    /** The view's own font is of `size` from its next draw on. */
+    ownFont(size: number): void {
+      font = size;
     },
     /** The font was replaced, so every cell is another size. */
     remeasure(): void {

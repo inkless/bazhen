@@ -2,12 +2,20 @@ import { describe, expect, it } from "vitest";
 import { STORED_AS, type SettingName } from "./device-settings.ts";
 import { fakeDevice } from "./device-settings.fixture.ts";
 
-const NAMES: SettingName[] = ["theme", "terminalTheme", "fontFamily", "keyMap", "optionIsMeta"];
+const NAMES: SettingName[] = [
+  "theme",
+  "terminalTheme",
+  "fontFamily",
+  "fontSize",
+  "keyMap",
+  "optionIsMeta",
+];
 
 describe("a device's settings", () => {
   it.each([
     ["terminalTheme", "light"],
     ["fontFamily", "Iosevka Term"],
+    ["fontSize", "16"],
     ["keyMap", '{"shift+enter": null}'],
     ["optionIsMeta", "true"],
     ["theme", "dark"],

@@ -24,15 +24,17 @@ describe("a device's terminal settings", () => {
       "bazhen.keyMap": '{"ctrl+enter":"\\n"}',
       "bazhen.optionIsMeta": "true",
       "bazhen.fontFamily": "Iosevka",
+      "bazhen.fontSize": "16",
       "bazhen.terminalTheme": "light",
     });
     expect([
       keys.get("ctrl+enter"),
       terminal.optionIsMeta,
       terminal.fontFamily,
+      terminal.fontSize,
       startTheme,
       problems,
-    ]).toEqual(["\n", true, '"Iosevka"', "light", []]);
+    ]).toEqual(["\n", true, '"Iosevka"', 16, "light", []]);
   });
 
   it("hold the device's own keys alone, those it unbinds as null", () => {
@@ -91,6 +93,26 @@ describe("a device's terminal settings", () => {
     const { terminal, problems } = load({ [SETTINGS_KEYS.fontFamily]: value });
     expect([terminal.fontFamily, problems]).toEqual([null, [`bazhen.fontFamily: ${why}`]]);
   });
+
+  it.each([
+    ["10", 10],
+    ["13", 13],
+    ["20", 20],
+  ])("take a text size from the smallest to the largest: %j", (value, size) => {
+    const { terminal, problems } = load({ [SETTINGS_KEYS.fontSize]: value });
+    expect([terminal.fontSize, problems]).toEqual([size, []]);
+  });
+
+  it.each(["9", "21", "13.5", "1e1", "-12", "14px", "", " "])(
+    "draw text in the device's default size, saying why, for a stored size %j",
+    (value) => {
+      const { terminal, problems } = load({ [SETTINGS_KEYS.fontSize]: value });
+      expect([terminal.fontSize, problems]).toEqual([
+        null,
+        [`bazhen.fontSize: ${JSON.stringify(value)} is not a whole number from 10 to 20`],
+      ]);
+    },
+  );
 
   it("choose no theme, saying why, for a stored one that is neither light nor dark", () => {
     const { startTheme, problems } = load({ [SETTINGS_KEYS.terminalTheme]: "solarized" });

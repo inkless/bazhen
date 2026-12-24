@@ -259,8 +259,8 @@ Only the human reads the file through the daemon: an agent is refused `GET /v1/k
 The web app's own settings stay in the browser that sets them, in its local storage, and nothing
 syncs them. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
 change there applies at once, in the browser's other tabs too, and each setting can go back to its
-default. A terminal already open takes a new font, key map or Option key as it is; the terminal
-theme is for the next start.
+default. A terminal already open takes a new font, text size, key map or Option key as it is; the
+terminal theme is for the next start.
 
 Each is stored under a key of its own:
 
@@ -274,6 +274,8 @@ Each is stored under a key of its own:
   work with nothing installed, and it still draws whatever glyph and icon the family you name
   lacks, or the whole terminal if the device doesn't have that family. Leave out a generic family
   such as `monospace`: it draws the text itself, so the bundled font never does.
+- `bazhen.fontSize`: the size of a terminal's text in px, a whole number from 10 to 20. Without it a
+  terminal is drawn at 14, or at 12 on a touch device.
 - `bazhen.keyMap`: keys over the app's built-in ones and `keys.toml`'s, as JSON, such as
   `{"shift+enter": "\u001b\r"}`; `null` unbinds a key. Settings names the line that isn't JSON, or
   the key that can't be used. What a key sends is stored and shown as you typed it, but curly double
@@ -281,10 +283,10 @@ Each is stored under a key of its own:
 - `bazhen.optionIsMeta`: `true` for a Mac's Option key to send Alt+letter rather than type the
   characters it puts on keys.
 
-The page goes on without a terminal theme, font or key map it can't use, and says which and why in a
-notice that stays until you close it or none is left. A value it can't use stays stored until you
-replace it or go back to the default. A browser that keeps no site data keeps no settings either:
-Settings says so, and a change lasts until the page reloads.
+The page goes on without a terminal theme, font, text size or key map it can't use, and says which
+and why in a notice that stays until you close it or none is left. A value it can't use stays stored
+until you replace it or go back to the default. A browser that keeps no site data keeps no settings
+either: Settings says so, and a change lasts until the page reloads.
 
 ### Reaching Bazhen from another device
 

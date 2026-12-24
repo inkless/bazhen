@@ -67,6 +67,7 @@ type Hook =
   | "alternate"
   | "gliding"
   | "foregrounds"
+  | "font"
   | "fontFamily"
   | "cursor"
   | "grid";
@@ -160,6 +161,9 @@ export async function terminalFontFamily(page: Page): Promise<string | null> {
   const family = await read(page, "fontFamily");
   return typeof family === "string" ? family : null;
 }
+
+/** The size in px the terminal's text is drawn in. */
+export const terminalFontSize = (page: Page) => read(page, "font");
 
 /** The terminal's columns and rows, `120x40`, which follow the cell its font measures. */
 export async function terminalGrid(page: Page, terminalId?: string): Promise<string | null> {

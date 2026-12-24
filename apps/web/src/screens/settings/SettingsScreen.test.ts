@@ -82,8 +82,30 @@ const press = (name: string) =>
 const problems = () =>
   [...document.querySelectorAll(".settings-problem")].map((p) => p.textContent);
 
+const nameOf = (button: Element) => button.getAttribute("aria-label") ?? button.textContent;
+/** The text size as the screen has it: its words, and each of its buttons that can be pressed. */
+const textSize = () => {
+  const section = document.querySelector('[role=group][aria-label="Terminal text size"]');
+  const buttons = [...(section?.querySelectorAll("button") ?? [])];
+  const find = (name: string) => buttons.find((button) => nameOf(button) === name);
+  return {
+    words: section?.querySelector("[role=status]")?.textContent,
+    enabled: buttons.filter((button) => !button.disabled).map(nameOf),
+    press: (name: string) =>
+      act(() => {
+        find(name)?.focus();
+        find(name)?.click();
+      }),
+  };
+};
+const focused = () => document.activeElement?.getAttribute("aria-label");
+
 /** What the font field says it did. */
 const done = () => document.querySelector("form [role=status]")?.textContent;
+
+const SMALLER = "Smaller terminal text";
+const LARGER = "Larger terminal text";
+const DEFAULT = "Use the default size";
 
 describe("the settings screen", () => {
   it("applies a choice as it is picked, and forgets it for the default", () => {
@@ -109,6 +131,71 @@ describe("the settings screen", () => {
     const { items } = open();
     pick("Option key", "Sends Alt");
     expect([elsewhere, items.get("bazhen.optionIsMeta")]).toEqual([null, "true"]);
+  });
+
+  it("makes the terminal's text a pixel smaller or larger at each press, and goes back to the default", () => {
+    const { items } = open();
+    const steps = [[textSize().words, items.get("bazhen.fontSize")]];
+    for (const name of [SMALLER, SMALLER, LARGER, LARGER, LARGER, DEFAULT]) {
+      textSize().press(name);
+      steps.push([textSize().words, items.get("bazhen.fontSize")]);
+    }
+    expect(steps).toEqual([
+      ["14 px, the default on this device", undefined],
+      ["13 px", "13"],
+      ["12 px", "12"],
+      ["13 px", "13"],
+      ["14 px, the default on this device", undefined],
+      ["15 px", "15"],
+      ["14 px, the default on this device", undefined],
+    ]);
+  });
+
+  it("offers the default size only once another is chosen, and no size past either end", () => {
+    const offered = ["10", "14", "20"].map((stored) => {
+      open({ "bazhen.fontSize": stored });
+      const { enabled } = textSize();
+      document.body.replaceChildren();
+      return enabled;
+    });
+    expect(offered).toEqual([
+      [LARGER, DEFAULT],
+      [SMALLER, LARGER],
+      [SMALLER, DEFAULT],
+    ]);
+  });
+
+  it("moves focus to a button that is left when the one pressed can't be again", () => {
+    open({ "bazhen.fontSize": "19" });
+    textSize().press(LARGER);
+    const atTheLargest = focused();
+    textSize().press(DEFAULT);
+    const atTheDefault = focused();
+    for (let size = 14; size > 10; size -= 1) textSize().press(SMALLER);
+    const atTheSmallest = focused();
+    textSize().press(DEFAULT);
+    expect([atTheLargest, atTheDefault, atTheSmallest, focused()]).toEqual([
+      SMALLER,
+      SMALLER,
+      LARGER,
+      LARGER,
+    ]);
+  });
+
+  it("says why a stored text size can't be used, and replaces it with one chosen", () => {
+    const { items } = open({ "bazhen.fontSize": "99" });
+    const opened = [textSize().words, problems()];
+    textSize().press(LARGER);
+    expect([opened, items.get("bazhen.fontSize"), problems()]).toEqual([
+      [
+        "14 px, the default on this device",
+        [
+          'What is stored can\'t be used, so the default applies: "99" is not a whole number from 10 to 20. Change the size or use the default to replace it.',
+        ],
+      ],
+      "15",
+      [],
+    ]);
   });
 
   it("saves the font only once asked to, and goes back to the default", () => {

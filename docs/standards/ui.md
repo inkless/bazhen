@@ -244,6 +244,10 @@ input, which a phone would otherwise find nowhere, lies over that line unseen, 4
 tap does, and sends the program nothing of the mouse. A tap on it clicks the row it was on. While the
 page's scrollback is scrolled back, and on a device with only a mouse, the input stays out of reach.
 
+A device chooses its terminals' text size in Settings (`bazhen.fontSize`), from 10 to 20px; by
+default it is 14px, or 12px on a touch device. An open terminal takes a new one at once, on the same
+stream, and asks for its new grid once the size has held.
+
 A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
 to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);
 the wheel or a swipe pans it by hand, which stops that until "Follow the cursor". One smaller than

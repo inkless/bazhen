@@ -25,6 +25,7 @@ const NAMES: readonly SettingName[] = [
   "theme",
   "terminalTheme",
   "fontFamily",
+  "fontSize",
   "keyMap",
   "optionIsMeta",
 ];
@@ -118,6 +119,7 @@ export function createDeviceStore({ storage, root, events }: DevicePage): Device
         theme: setting("theme"),
         terminalTheme: setting("terminalTheme"),
         fontFamily: setting("fontFamily"),
+        fontSize: setting("fontSize"),
         keyMap: setting("keyMap"),
         optionIsMeta: setting("optionIsMeta"),
       },

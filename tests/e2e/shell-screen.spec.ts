@@ -11,6 +11,7 @@ import {
   screen,
   terminalCursor,
   terminalFontFamily,
+  terminalFontSize,
   terminalGrid,
   test,
   viewportTop,
@@ -149,6 +150,30 @@ test("takes keys and a font saved in another tab's Settings, in a terminal alrea
   const since = program.mark();
   await page.keyboard.press("Control+Enter");
   await expect.poll(() => program.received(since)).toBe(hex("from Settings"));
+});
+
+test("draws an open terminal larger once Settings says so in another tab, at the grid that leaves", async ({
+  page,
+  context,
+}) => {
+  await shell(page);
+  const grid = async () => {
+    const [cols, rows] = String(await terminalGrid(page)).split("x");
+    return { cols: Number(cols), rows: Number(rows) };
+  };
+  const before = await grid();
+  expect(await terminalFontSize(page)).toBe(14);
+  const settings = await context.newPage();
+  await settings.goto(`${appPage()}/settings`);
+  const text = settings.getByRole("group", { name: "Terminal text size" });
+  for (const _ of [15, 16, 17, 18]) {
+    await text.getByRole("button", { name: "Larger terminal text" }).click();
+  }
+  await expect(text.getByRole("status")).toHaveText("18 px");
+  await page.bringToFront();
+  await expect.poll(() => terminalFontSize(page)).toBe(18);
+  await expect.poll(async () => (await grid()).cols).toBeLessThan(before.cols);
+  expect((await grid()).rows).toBeLessThan(before.rows);
 });
 
 test("starts a new shell in the terminal theme the device chose, whatever the page's", async ({

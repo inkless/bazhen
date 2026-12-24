@@ -1978,14 +1978,14 @@ test("a view of a shrunk grid asks for the room it has in its own font, and draw
     .split("x")
     .map(Number);
   await terminal.evaluate((el) =>
-    el.parentElement?.setAttribute("style", "display: flex; height: calc(20rem + 85px)"),
+    el.parentElement?.setAttribute("style", "display: flex; height: calc(20rem + 90px)"),
   );
-  // At 17px a row.
+  // At 18px a row.
   await expect.poll(() => roomAsked(page)).toBe(`${cols}x${(rows ?? NaN) + 5}`);
   await terminal.locator(".xterm-helper-textarea").focus();
   await page.keyboard.press("q");
   await expect.poll(() => sentInStory(page)).toBe("<engage>q");
-  await expect.poll(() => fontIn(page)).toBe(13);
+  await expect.poll(() => fontIn(page)).toBe(14);
 });
 
 test("a swipe pans a grid larger than the view, before it scrolls its history", async ({
