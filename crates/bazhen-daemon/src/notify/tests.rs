@@ -312,8 +312,19 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
         "notice.opened",
         notice("A new device paired", "secret-device"),
     );
+    rt.block_on(fake.showing(5));
+    opens(
+        &store,
+        "notice.opened",
+        json!({
+            "kind": "program_confirmed",
+            "summary": "The program notify was confirmed on secret-device",
+            "device": null,
+        })
+        .to_string(),
+    );
     rt.block_on(async {
-        fake.showing(5).await;
+        fake.showing(6).await;
         settle().await;
         stop.cancel();
     });
@@ -327,6 +338,7 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
             said("pr\0oj", "The agent asks you a question"),
             said("pr\0oj", "A turn failed"),
             said("Bazhen", "A new device paired"),
+            said("Bazhen", "A paired device confirmed a program"),
         ]
     );
     let all = shown

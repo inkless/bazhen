@@ -345,7 +345,7 @@ export type NoticeAction = z.infer<typeof NoticeAction>;
 export const NoticeCloseReason = z.enum(["dismissed", "revoked"]);
 export type NoticeCloseReason = z.infer<typeof NoticeCloseReason>;
 
-export const NoticeCloser = z.enum(["owner-socket", "owner-loopback", "revoke"]);
+export const NoticeCloser = z.enum(["owner-socket", "owner-loopback", "paired-device", "revoke"]);
 export type NoticeCloser = z.infer<typeof NoticeCloser>;
 
 export const NoticeDevice = z.object({ address: z.string().nullable(), id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string(), origin: z.string() });

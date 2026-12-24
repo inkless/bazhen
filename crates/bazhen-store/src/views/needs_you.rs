@@ -8,7 +8,10 @@ use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, AttentionAction, AttentionCloseReason, AttentionKind,
 };
-use bazhen_protocol::notices::{NoticeCloseReason, NoticeDevice};
+use bazhen_protocol::notices::{
+    DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
+    PROGRAM_STOPPED, device_dismisses,
+};
 use bazhen_protocol::views::{
     DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES, DETAIL_TOOL_MAX_BYTES, NEED_SUMMARY_MAX_BYTES,
     NeedRow, NeedSource, NeedsYouArgs, NeedsYouFields, NeedsYouLists, NeedsYouView, OPEN_SHOWN,
@@ -193,7 +196,8 @@ impl Reads<'_> {
         let mut statement = self.0.prepare(&format!(
             "SELECT n.id, n.kind, n.state, n.close_reason, n.summary, opened.ts,
                n.created_event_id, shut.ts, n.updated_event_id, n.device_id, n.device_name,
-               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL, {}
+               n.device_origin, n.device_address, n.closed_from_device IS NOT NULL, {},
+               n.closed_by
              FROM notices n JOIN events opened ON opened.id = n.created_event_id
                JOIN events shut ON shut.id = n.updated_event_id
              WHERE n.state = 'open' OR n.id IN (
@@ -220,6 +224,7 @@ impl Reads<'_> {
                     device,
                     from_a_shell: row.get(13)?,
                     device_revoked: row.get(14)?,
+                    closed_by: row.get(15)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -434,12 +439,15 @@ struct NoticeRow {
     device: Option<(String, String, String, Option<String>)>,
     from_a_shell: bool,
     device_revoked: bool,
+    closed_by: Option<String>,
 }
 
 fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
     // A device paired is danger, since a pairing nobody here made gives someone else this daemon.
     let (label, tone) = match row.kind.as_str() {
-        "device_paired" => ("New device", Tone::Danger),
+        DEVICE_PAIRED => ("New device", Tone::Danger),
+        PROGRAM_CONFIRMED => ("Program confirmed", Tone::Caution),
+        PROGRAM_STOPPED => ("Program stopped", Tone::Caution),
         _ => ("Notice", Tone::Neutral),
     };
     let reopenable = !row.open
@@ -453,8 +461,10 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             .close_reason
             .map(word::<NoticeCloseReason>)
             .transpose()?;
-        Some(notice_closed(reason, row.from_a_shell).to_owned())
+        let by_device = row.closed_by.as_deref() == Some(NoticeCloser::PairedDevice.as_str());
+        Some(notice_closed(reason, by_device, row.from_a_shell).to_owned())
     };
+    let dismissable = row.open && (viewer == ViewerClass::Owner || device_dismisses(&row.kind));
     let (summary, summary_cut) = summary_of(row.summary);
     let device = match row.device {
         Some((id, name, origin, address)) => Some(NoticeDevice {
@@ -488,7 +498,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             opened_at: row.opened_at,
             closed_at: (!row.open).then_some(row.closed_at),
             close_text,
-            actions: if row.open && viewer == ViewerClass::Owner {
+            actions: if dismissable {
                 vec![AttentionAction::Dismiss]
             } else {
                 Vec::new()
@@ -504,14 +514,19 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
 /// How a closed notice ended, as a screen says it. The device a dismissal came from is the claim
 /// of the shell it ran in, so it is said as a lead, and without the device's name: that is text
 /// given at pairing, which nothing yet keeps from a caller other than the human.
-fn notice_closed(reason: Option<NoticeCloseReason>, from_a_shell: bool) -> &'static str {
-    match (reason, from_a_shell) {
-        (Some(NoticeCloseReason::Revoked), _) => "device revoked",
-        (Some(NoticeCloseReason::Dismissed), true) => {
+fn notice_closed(
+    reason: Option<NoticeCloseReason>,
+    by_device: bool,
+    from_a_shell: bool,
+) -> &'static str {
+    match (reason, by_device, from_a_shell) {
+        (Some(NoticeCloseReason::Revoked), ..) => "device revoked",
+        (Some(NoticeCloseReason::Dismissed), true, _) => "dismissed on a paired device",
+        (Some(NoticeCloseReason::Dismissed), false, true) => {
             "dismissed from a paired device's shell (unverified)"
         }
-        (Some(NoticeCloseReason::Dismissed), false) => "dismissed on this machine",
-        (None, _) => "closed",
+        (Some(NoticeCloseReason::Dismissed), false, false) => "dismissed on this machine",
+        (None, ..) => "closed",
     }
 }
 

@@ -114,6 +114,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-23-agent-role-dropped",
         "keeps_each_agents_role_as_its_label_and_its_prompt_once_the_core_drops_its_own",
     ),
+    (
+        "2026-12-24-program-confirmations",
+        "keeps_who_confirmed_a_program_as_the_device_was_named_then",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

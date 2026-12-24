@@ -488,8 +488,8 @@ impl std::fmt::Debug for NoticeOpened {
     }
 }
 
-/// The payload of `notice.closed`. `from_device` is advisory: the device whose shell the socket
-/// call came from, as its environment claimed.
+/// The payload of `notice.closed`. `from_device` is the paired device that closed it; from the
+/// socket it is advisory: the device whose shell the call came from, as its environment claimed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "NoticeClosed", rename_all = "camelCase")]

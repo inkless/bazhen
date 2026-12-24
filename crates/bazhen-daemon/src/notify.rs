@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::AttentionOpened;
+use bazhen_protocol::notices::{PROGRAM_CONFIRMED, PROGRAM_STOPPED};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -178,7 +179,8 @@ const PAGE: u32 = 500;
 /// What an event opened that the desktop may be told of.
 #[derive(Debug, PartialEq, Eq)]
 enum Opened {
-    /// A notice, by its summary, which carries nothing a device chose.
+    /// A notice, by its summary, or by a line for its kind where a device's name is in that:
+    /// nothing a device chose is shown.
     Notice(String),
     /// An item for the human, by the project of the agent it is for, if it is in one, and the
     /// line for its kind.
@@ -194,7 +196,13 @@ fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> 
     match event.kind.as_str() {
         "notice.opened" => serde_json::from_str::<NoticeOpened>(&event.payload)
             .ok()
-            .map(|notice| Opened::Notice(notice.summary)),
+            .map(|notice| {
+                Opened::Notice(match notice.kind.as_str() {
+                    PROGRAM_CONFIRMED => "A paired device confirmed a program".to_owned(),
+                    PROGRAM_STOPPED => "A paired device stopped a program".to_owned(),
+                    _ => notice.summary,
+                })
+            }),
         "attention.opened" => {
             let item = serde_json::from_str::<AttentionOpened>(&event.payload).ok()?;
             Some(Opened::Item {

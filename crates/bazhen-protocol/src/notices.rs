@@ -15,8 +15,18 @@ pub const PAIRING_CODE_TYPED_MAX: usize = 32;
 /// The most characters a device's name holds, as zod's `.max` counts them: code points.
 pub const DEVICE_NAME_MAX: usize = 64;
 
-/// The one kind of notice a daemon opens today: a device paired.
+/// The kinds of notice a daemon opens: a device paired, and a paired device confirmed a program or
+/// stopped one.
 pub const DEVICE_PAIRED: &str = "device_paired";
+pub const PROGRAM_CONFIRMED: &str = "program_confirmed";
+pub const PROGRAM_STOPPED: &str = "program_stopped";
+
+/// Whether a paired device may dismiss a notice of `kind`: what was done to a program stays
+/// listed once its notice is gone, where a pairing's notice is what shows a stolen code's.
+#[must_use]
+pub fn device_dismisses(kind: &str) -> bool {
+    [PROGRAM_CONFIRMED, PROGRAM_STOPPED].contains(&kind)
+}
 
 /// Why a notice closed: the human put it away, or the device it is about was revoked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,13 +57,14 @@ pub enum NoticeReopener {
 }
 
 /// Who closed a notice: the owner on the Unix socket, the owner from a loopback browser where no
-/// device must pair, or the device's revocation.
+/// device must pair, a paired device, or the device's revocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum NoticeCloser {
     OwnerSocket,
     OwnerLoopback,
+    PairedDevice,
     Revoke,
 }
 
@@ -62,6 +73,7 @@ impl NoticeCloser {
         match self {
             Self::OwnerSocket => "owner-socket",
             Self::OwnerLoopback => "owner-loopback",
+            Self::PairedDevice => "paired-device",
             Self::Revoke => "revoke",
         }
     }

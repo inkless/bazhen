@@ -29,6 +29,7 @@ mod migrations;
 mod needs;
 mod owners;
 mod private;
+mod programs;
 mod projections;
 mod readiness;
 #[cfg(test)]
@@ -76,6 +77,7 @@ pub use mailbox::{
 };
 pub use migrations::{MIGRATIONS, Migration, NUMBERED_MIGRATIONS};
 pub use needs::{ReopenError, Reopening};
+pub use programs::{Confirmation, ProgramChange, ProgramError};
 pub use readiness::{REQUESTS, STARTS, Waiting};
 pub use shipped::unlike_shipped;
 pub use snapshot::{Fill, LayerReads, OpeningGiveUp, SnapshotError, SnapshotView};
