@@ -27,7 +27,7 @@ pub(crate) fn step(what: impl Display) {
 }
 
 /// What the trace says of a copy that ends because `call` failed. The group is the one it is in by
-/// now: the original's own `setpgid` may have moved it since its own failed.
+/// now: the original's own `setpgid` may have moved it since the copy's failed.
 pub(crate) fn cant_leave(call: &str, err: &io::Error) -> String {
     let pid = std::process::id();
     let group = bazhen_pid::own_group();
