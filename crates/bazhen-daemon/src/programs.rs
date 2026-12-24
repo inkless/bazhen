@@ -130,6 +130,11 @@ fn digest(name: &str, of: &ProgramText) -> String {
     ))
 }
 
+/// Whether the store still holds the text that was confirmed.
+fn unaltered(confirmed: &Confirmation) -> bool {
+    sha256_hex(&confirmed.text) == confirmed.sha256
+}
+
 fn text_of(confirmed: Confirmation) -> ProgramText {
     ProgramText {
         file: confirmed.file,
@@ -338,13 +343,16 @@ impl Programs {
         .await
     }
 
-    /// What confirming `name` now would confirm, beside what runs until then.
+    /// What confirming `name` now would confirm, beside what runs until then. A text changed in the
+    /// database isn't shown as confirmed: it doesn't run, and all of what is there now is to be read.
     pub(crate) async fn offer(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
     ) -> Result<ProgramOffer, ProgramError> {
-        let confirmed = self.in_force(store, name.clone()).await?.map(text_of);
+        let held = self.in_force(store, name.clone()).await?;
+        let altered = held.as_ref().is_some_and(|held| !unaltered(held));
+        let confirmed = held.filter(|_| !altered).map(text_of);
         self.blocking(move |programs| {
             let now = programs.now(&name)?;
             Ok(ProgramOffer {
@@ -352,6 +360,7 @@ impl Programs {
                 name,
                 now,
                 confirmed,
+                altered,
             })
         })
         .await
@@ -472,7 +481,7 @@ impl Programs {
         store: &Writer,
         confirmed: Confirmation,
     ) -> Result<Copied, ProgramError> {
-        if sha256_hex(&confirmed.text) != confirmed.sha256 {
+        if !unaltered(&confirmed) {
             return Err(ProgramError::Altered(confirmed.name));
         }
         let (name, meant) = (confirmed.name.clone(), confirmed.clone());
@@ -496,7 +505,8 @@ impl Programs {
         }
     }
 
-    /// The copy of what was `confirmed`, written unless it is there and holds the confirmed text.
+    /// The copy of what was `confirmed`, alone in its folder, and written unless it is there and
+    /// holds the confirmed text: one that does stays, as a run of it may be under way.
     fn copy(&self, confirmed: &Confirmation) -> Result<Copied, ProgramError> {
         let folder = self
             .world
@@ -509,6 +519,12 @@ impl Programs {
         let path = folder.join(name);
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         if self.holds(&folder, &path, &confirmed.text) {
+            clear_beside(&folder, &path).map_err(|err| {
+                internal(format!(
+                    "can't clear the folder of {}: {err}",
+                    confirmed.name
+                ))
+            })?;
             return Ok(Copied {
                 path,
                 written: false,
@@ -529,7 +545,7 @@ impl Programs {
         })
     }
 
-    /// Whether `copy` is `text`, can't be written, and is alone in `folder`.
+    /// Whether `copy`, in `folder`, is `text` and can't be written.
     fn holds(&self, folder: &Path, copy: &Path, text: &str) -> bool {
         let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool, mode: u32| {
             std::fs::symlink_metadata(path).is_ok_and(|meta| {
@@ -538,10 +554,20 @@ impl Programs {
         };
         kept(folder, std::fs::Metadata::is_dir, 0o700)
             && kept(copy, std::fs::Metadata::is_file, 0o500)
-            && std::fs::read_dir(folder).is_ok_and(|entries| entries.count() == 1)
             && read_regular(copy, PROGRAM_TEXT_MAX as u64)
                 .is_ok_and(|bytes| bytes == text.as_bytes())
     }
+}
+
+/// Removes what a run, or anything else, left in `folder` beside `copy`.
+fn clear_beside(folder: &Path, copy: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path != copy {
+            clear(&path)?;
+        }
+    }
+    Ok(())
 }
 
 /// Puts `text` at `copy`, alone in `folder`, in place of whatever is there. A crash midway leaves

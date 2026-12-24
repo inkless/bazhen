@@ -490,10 +490,8 @@ fn a_stop_that_comes_while_the_copy_is_made_ready_holds() {
     );
 }
 
-#[test]
-fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
-    let w = Fixture::plain("program-altered");
-    w.confirm_what_is_shown();
+/// Changes the text the store holds as confirmed, and not its hash.
+fn alter(w: &Fixture) {
     w.rt.block_on(w.store.run(|store| {
         store.write(|w| {
             w.connection()
@@ -502,6 +500,51 @@ fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
     }))
     .unwrap()
     .unwrap();
+}
+
+#[test]
+fn an_offer_shows_as_confirmed_only_a_text_its_hash_was_recorded_of() {
+    let w = Fixture::plain("program-altered-offer");
+    w.confirm_what_is_shown();
+    let shown = || {
+        let offer = w.offer().unwrap();
+        (offer.confirmed.map(|was| was.text), offer.altered)
+    };
+    let before = shown();
+    alter(&w);
+    assert_eq!(
+        (before, shown()),
+        ((Some(SCRIPT.to_owned()), false), (None, true))
+    );
+}
+
+#[test]
+fn a_file_beside_a_copy_goes_and_the_copy_stays_and_isnt_called_changed() {
+    let w = Fixture::plain("program-beside");
+    w.confirm_what_is_shown();
+    let (copy, folder) = w.copy();
+    let id = || std::fs::symlink_metadata(&copy).unwrap().ino();
+    let before = id();
+    std::fs::create_dir(folder.join("made")).unwrap();
+    std::fs::write(folder.join("made/by-a-run"), "").unwrap();
+    let ready = w.rt.block_on(async {
+        let read = w
+            .programs
+            .in_force(&w.store, "notify".to_owned())
+            .await
+            .unwrap()
+            .unwrap();
+        w.programs.ready(&w.store, read).await.unwrap()
+    });
+    let left = std::fs::read_dir(&folder).unwrap().count();
+    assert_eq!((ready.written, id(), left), (false, before, 1));
+}
+
+#[test]
+fn refuses_to_run_a_text_that_isnt_the_one_its_hash_was_recorded_of() {
+    let w = Fixture::plain("program-altered");
+    w.confirm_what_is_shown();
+    alter(&w);
     let ran = w.try_now();
     assert!(matches!(ran, Err(ProgramError::Altered(_))), "{ran:?}");
     w.confirm_what_is_shown();

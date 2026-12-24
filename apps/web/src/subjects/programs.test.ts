@@ -114,7 +114,7 @@ describe("useProgramActions", () => {
 
   it("reads what confirming would confirm, beside what is confirmed", async () => {
     const now = { file: "~/alert.sh", timeLimitSeconds: 10, text: "#!/bin/sh\n" };
-    const offer = { name: "notify", digest: "0".repeat(64), now, confirmed: null };
+    const offer = { name: "notify", digest: "0".repeat(64), now, confirmed: null, altered: false };
     const { fake, actions } = mount(() => offer);
     expect(await actions.offer("notify")).toEqual(offer);
     expect(fake.sent.at(-1)).toEqual({ type: "get", path: "/v1/programs/notify/offer" });

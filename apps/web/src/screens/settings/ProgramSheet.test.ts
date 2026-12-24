@@ -128,6 +128,13 @@ describe("the program sheet", () => {
     ]);
   });
 
+  it("shows the whole text, and why it can't be compared, when what was confirmed was altered", async () => {
+    await open({ offer: () => programOffer({ now: OLD, altered: true }) });
+    const said = document.querySelector(".program-sheet")?.textContent;
+    expect([text(), button("Confirm") !== undefined]).toEqual([OLD.text, true]);
+    expect(said).toContain("there is nothing to compare this with");
+  });
+
   it("only shows a program that is confirmed as it is", async () => {
     await open({ offer: () => programOffer({ now: OLD, confirmed: OLD }) });
     expect([text(), button("Confirm")]).toEqual([OLD.text, undefined]);

@@ -843,7 +843,7 @@ export type ProgramChangeRow = z.infer<typeof ProgramChangeRow>;
 export const ProgramConfirmation = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp });
 export type ProgramConfirmation = z.infer<typeof ProgramConfirmation>;
 
-export const ProgramOffer = z.object({ confirmed: ProgramText.nullable(), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")), name: z.string(), now: ProgramText });
+export const ProgramOffer = z.object({ altered: z.boolean().default(false), confirmed: ProgramText.nullable(), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")), name: z.string(), now: ProgramText });
 export type ProgramOffer = z.infer<typeof ProgramOffer>;
 
 export const ProjectsLists = z.object({ projects: z.array(ProjectRow).max(500) });

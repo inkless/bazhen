@@ -40,6 +40,7 @@ export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => 
   digest: "a".repeat(64),
   now: programText('#!/bin/sh\nnotify-send "$1"\n'),
   confirmed: null,
+  altered: false,
   ...more,
 });
 

@@ -52,6 +52,10 @@ pub struct ProgramOffer {
         schemars(with = "crate::schema::Required<ProgramText>")
     )]
     pub confirmed: Option<ProgramText>,
+    /// Whether the text held as confirmed was changed in the daemon's database: it doesn't run, and
+    /// `confirmed` is null.
+    #[serde(default)]
+    pub altered: bool,
 }
 
 /// A program whole: all that a person confirms besides its name.
@@ -138,6 +142,7 @@ mod tests {
             digest: "0".repeat(64),
             now: text(),
             confirmed: Some(text()),
+            altered: false,
         };
         hides_the_secret(&offer, &["notify", "~/bin/alert", "6"]);
         let tried = TryProgramResponse {

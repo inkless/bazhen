@@ -106,7 +106,7 @@ interface OfferedProps {
 
 function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProps) {
   const { confirm } = useProgramActions();
-  const { name, digest, now, confirmed } = offer;
+  const { name, digest, now, confirmed, altered } = offer;
   const textChanged = confirmed !== null && confirmed.text !== now.text;
   const isNew =
     confirmed === null ||
@@ -150,6 +150,12 @@ function Offered({ offer, mayAct, changed, onChanged, onConfirmed }: OfferedProp
       </dl>
       <p>{covered(now.text)}</p>
       <p>Bazhen runs its own copy, so the script won&apos;t find files kept beside the original.</p>
+      {altered && (
+        <p>
+          The text you confirmed was changed in Bazhen&apos;s database. It no longer runs, and there
+          is nothing to compare this with.
+        </p>
+      )}
       {textChanged && (
         <SegmentedControl
           mode="radio"
