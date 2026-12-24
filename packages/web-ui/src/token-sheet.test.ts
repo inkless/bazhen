@@ -45,9 +45,11 @@ const TONE_TEXT_ON = Object.fromEntries(
 const TONE_SEEN_ON = Object.fromEntries(
   TONES.map((tone) => [`color-tone-${tone}-solid`, SURFACES]),
 );
-// Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and the selected bar.
+// Non-text that must be seen (WCAG 1.4.11): the focus ring, input borders, and what marks a
+// selected thing.
 const SEEN_ON = {
-  // A selected row's or tab's bar, on its own fill and on what the row sits on.
+  // A selected row's or tab's bar, on its own fill and on what the row sits on; a chosen segment's
+  // fill on its track, and the current link's on the top bar.
   "color-accent": [
     "color-bg",
     "color-surface-selected",
@@ -94,6 +96,12 @@ const TERMINAL_SEEN_ON = {
   "color-terminal-cursor": ["color-terminal-bg"],
   // Selected text keeps its place on screen; the selection must stand out from what is around it.
   "color-terminal-selection": ["color-terminal-bg"],
+  // A selected tab's bar, and the edge of the Shells button while it is on.
+  "color-terminal-tone-accent": ["color-terminal-head", "color-terminal-raised"],
+  "color-terminal-banner-positive-text": [
+    "color-terminal-head",
+    "color-terminal-banner-positive-bg",
+  ],
 };
 
 const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"].flatMap(

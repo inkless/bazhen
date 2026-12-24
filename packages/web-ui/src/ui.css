@@ -336,7 +336,8 @@ pre {
   visibility: hidden;
 }
 
-/* The mockup's track: the rail's colour, with the chosen segment a raised thumb on it, not a bar. */
+/* The mockup's track, the rail's colour. The chosen segment is the accent fill rather than the
+   mockup's raised thumb, which in dark is 1.07:1 on the track. */
 .segmented {
   display: inline-flex;
   gap: var(--space-4);
@@ -366,9 +367,8 @@ pre {
 }
 
 .segment[data-selected] {
-  background: var(--color-surface-raised);
-  box-shadow: var(--elevation-1-shadow);
-  color: var(--color-text);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* As every disabled control; a disabled control is exempt from contrast. */
