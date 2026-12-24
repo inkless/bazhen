@@ -124,16 +124,14 @@ export const RolesReading = () => (
   <Opened answer={(path) => (path === "/v1/roles" ? new Promise(() => undefined) : answer(path))} />
 );
 
+const BUSY = Object.assign(new Error("too busy"), {
+  problem: { code: "unavailable", message: "Bazhen is too busy to answer right now." },
+});
+
 /** Once the roles couldn't be read, with a button that reads them again. */
 export const RolesFailed = () => (
   <ShownOnce selector=".start-agent-problem">
-    <Opened
-      answer={(path) =>
-        path === "/v1/roles"
-          ? Promise.reject(new Error("Bazhen is too busy to answer right now."))
-          : answer(path)
-      }
-    />
+    <Opened answer={(path) => (path === "/v1/roles" ? Promise.reject(BUSY) : answer(path))} />
   </ShownOnce>
 );
 

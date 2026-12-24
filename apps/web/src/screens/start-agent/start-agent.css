@@ -221,8 +221,6 @@
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  /* Its label and about two roles; with less room than that, the dialog's body scrolls. */
-  min-block-size: 9.5rem;
   margin-block-end: 0;
   margin-inline: 0;
   padding: 0;
@@ -230,9 +228,14 @@
   min-inline-size: 0;
 }
 
+/* Its label and about two roles, where it has two; with less room, the dialog's body scrolls. */
+.start-agent > .start-agent-roles:has(.start-agent-role + .start-agent-role) {
+  min-block-size: 9.5rem;
+}
+
 /* What a role does takes two lines here. */
 @media (width < 600px) {
-  .start-agent > .start-agent-roles {
+  .start-agent > .start-agent-roles:has(.start-agent-role + .start-agent-role) {
     min-block-size: 11.375rem;
   }
 }
