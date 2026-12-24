@@ -276,8 +276,24 @@ describe("FleetList", () => {
     const seen = [texts(".agent-line-title")];
     const button = container.querySelector<HTMLElement>(".fleet-list-head button");
     act(() => button?.click());
+    const isOnList = document.activeElement === container.querySelector(".fleet-list");
     show({ agents: [b] });
-    expect([...seen, texts(".agent-line-title")]).toEqual([["a"], ["b"]]);
+    expect([...seen, isOnList, texts(".agent-line-title")]).toEqual([["a"], true, ["b"]]);
+  });
+
+  it("gives focus to a line, and goes on holding, once Re-sort goes from under the keyboard", () => {
+    const [a, b] = [fleetLine("a"), fleetLine("b")];
+    const { container, show, texts } = draw({ agents: [a, b] });
+    const line = marked(container);
+    vi.spyOn(line, "matches").mockReturnValue(true);
+    act(() => line.focus());
+    show({ agents: [b, a] });
+    const button = container.querySelector<HTMLElement>(".fleet-list-head button");
+    act(() => button?.focus());
+    show({ agents: [a, b] });
+    const seen = [texts(".fleet-list-head button"), document.activeElement === line];
+    show({ agents: [b, a] });
+    expect([...seen, texts(".agent-line-title")]).toEqual([[], true, ["a", "b"]]);
   });
 
   it("holds the next order after a Re-sort by the keyboard, and follows it after one by mouse", () => {

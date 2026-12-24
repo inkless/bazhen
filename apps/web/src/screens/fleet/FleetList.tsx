@@ -74,14 +74,17 @@ export function FleetList({
   /** Whether the keyboard pressed Re-sort, until focus is on a line of the order it draws. */
   const resorted = useRef<boolean | null>(null);
   useLayoutEffect(() => {
-    if (resorted.current !== null) {
-      keys.focusStop();
-      setKeyed(resorted.current);
-      resorted.current = null;
-    }
-    // React tells of no blur as a focused line is taken away.
-    if (keys.list.current?.contains(document.activeElement) !== true) setKeyed(false);
-  }, [keys]);
+    const list = keys.list.current;
+    const isInside = () => list?.contains(document.activeElement) === true;
+    // React tells of no blur as a focused line or button is taken away.
+    const isLost = isKeyed && !isInside();
+    if (resorted.current === null && !isLost) return;
+    const byKeyboard = resorted.current ?? true;
+    resorted.current = null;
+    keys.focusStop();
+    if (byKeyboard && !isInside()) list?.focus({ preventScroll: true });
+    setKeyed(byKeyboard && isInside() && document.activeElement !== list);
+  }, [keys, isKeyed]);
 
   const lines = (list: readonly FleetRow[], labelledBy: string, named = false) => (
     <ul aria-labelledby={labelledBy}>
@@ -118,9 +121,11 @@ export function FleetList({
       ref={keys.list}
       className="fleet-list"
       aria-labelledby={id}
+      tabIndex={-1}
       onFocus={(event) => {
         keys.onFocus(event);
-        setKeyed(event.target.matches(":focus-visible"));
+        // Focus on the list itself is on no line to hold in place.
+        setKeyed(event.target !== event.currentTarget && event.target.matches(":focus-visible"));
       }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyed(false);
