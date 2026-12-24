@@ -165,7 +165,20 @@ export function openSession(
   let mirrored = false;
   let grid: GridSize | null = null;
   let driving = false;
-  const watch = () => sight.watch(driving ? null : grid);
+  /** Marks a grid that isn't the size this view would ask for, which is drawn apart from the well. */
+  const setApart = () => {
+    const own = measure();
+    const apart =
+      !driving &&
+      grid !== null &&
+      own !== null &&
+      (grid.cols !== own.cols || grid.rows !== own.rows);
+    host.toggleAttribute("data-apart", apart);
+  };
+  const watch = () => {
+    sight.watch(driving ? null : grid);
+    setApart();
+  };
 
   let stream: TerminalStream | null = null;
   let closed = false;
@@ -282,6 +295,7 @@ export function openSession(
       sight.remeasure();
     }
     sight.draw();
+    setApart();
     const size = measure();
     if (size === null) return;
     keepLastRoom(env, size);

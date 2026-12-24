@@ -1003,6 +1003,77 @@ test("a key typed in a terminal driven elsewhere takes it over; focusing and cli
   expect(await sentInStory(page)).toBe("<engage>\u001b[Iq");
 });
 
+/** Where the terminal's grid is, how much its well is taller than it with its padding, and the ground. */
+const placed = (page: Page) =>
+  page.evaluate<{ x: number; y: number; over: number; hatched: boolean }>(`(() => {
+    const host = document.querySelector(".terminal-host");
+    const { x, y } = host.querySelector(".xterm-screen").getBoundingClientRect();
+    return {
+      x,
+      y,
+      over: host.clientHeight - host.querySelector(".xterm").offsetHeight,
+      hatched: getComputedStyle(host).backgroundImage !== "none",
+    };
+  })()`);
+
+for (const height of [253, 260]) {
+  test(`taking over a terminal of the view's own size in a well ${height}px tall moves nothing`, async ({
+    page,
+  }) => {
+    // From the first frame, as the fake daemon keeps the size the view says hello with.
+    await page.addInitScript(`
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(".terminal-well { flex: none !important; height: ${height}px; }");
+      document.adoptedStyleSheets = [sheet];
+    `);
+    await drawn(page, "terminal--watching-own-size", "dark");
+    const well = page.locator(".terminal-well");
+    await expect(well).toHaveAttribute("data-watching", "true");
+    await expect.poll(() => terminalScreen(page)).toMatch(/routes/);
+    const watched = await placed(page);
+    expect(watched.over, "a part of a row left over").toBeGreaterThan(1);
+    expect(watched.over, "a part of a row left over").toBeLessThan(17);
+    await well.locator(".xterm-screen").click();
+    await expect(well).not.toHaveAttribute("data-watching");
+    expect(await placed(page)).toEqual(watched);
+    expect(watched.hatched).toBe(false);
+  });
+}
+
+test("a grid of the view's own size is on a hatched ground only while the window is another size", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--watching-own-size", "dark");
+  const hatched = async () => (await placed(page)).hatched;
+  await expect.poll(() => terminalScreen(page)).toMatch(/routes/);
+  expect(await hatched()).toBe(false);
+  const window = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.setViewportSize({ ...window, width: window.width + 100 });
+  await expect.poll(hatched).toBe(true);
+  await page.setViewportSize(window);
+  await expect.poll(hatched).toBe(false);
+});
+
+test("a grid smaller than the view's own sits in the middle, on a hatched ground, until taken over", async ({
+  page,
+}) => {
+  await drawn(page, "terminal--driven-elsewhere", "dark");
+  const middle = () =>
+    page.evaluate<number[]>(`(() => {
+      const centre = (selector) => {
+        const box = document.querySelector(selector).getBoundingClientRect();
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      };
+      const well = centre(".terminal-host");
+      return centre(".terminal-host > .xterm").map((at, axis) => Math.abs(at - well[axis]));
+    })()`);
+  await expect.poll(async () => Math.max(...(await middle()))).toBeLessThan(1);
+  expect((await placed(page)).hatched).toBe(true);
+  await page.locator(".terminal-host .xterm-helper-textarea").focus();
+  await page.keyboard.press("q");
+  await expect.poll(async () => (await placed(page)).hatched).toBe(false);
+});
+
 for (const { id, kind, scrolled } of [
   { id: "terminal--shell-full-screen", kind: "a shell", scrolled: /^<engage>q↓+w$/ },
   { id: "terminal--agent-full-screen", kind: "an agent", scrolled: /^<engage>qw$/ },
