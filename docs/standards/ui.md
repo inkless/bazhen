@@ -454,7 +454,8 @@ A screen's list steps through its rows by J, K and the arrows, with `stepRows`
 (`apps/web/src/screens/row-keys.ts`) on the screen, so they start at an end of the list from the
 scroll pane, where a screen's focus begins. The selected row is the one with focus: no index is
 kept beside it, so a list that changes can't move the selection to another row. In Needs you that is
-the card, which only these keys focus: Tab still goes through its buttons. As the card with focus
+the card, which only these keys and an alert's link focus (`apps/web/src/screens/needs-you/linked-row.ts`,
+once, as the list loads): Tab still goes through its buttons. As the card with focus
 leaves, focus goes to the one that followed it (`apps/web/src/screens/needs-you/kept-focus.ts`), so
 the keys carry on from there.
 

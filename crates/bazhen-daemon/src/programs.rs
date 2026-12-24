@@ -257,6 +257,9 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryPro
     }
 }
 
+/// What one run of a program at a time holds.
+pub(crate) type Turn = tokio::sync::OwnedMutexGuard<()>;
+
 impl Programs {
     pub(crate) fn new(named: NamedPrograms, mut world: World) -> Self {
         world.env.retain(|name, _| {
@@ -421,15 +424,10 @@ impl Programs {
         store: &Writer,
         name: String,
     ) -> Result<TryProgramResponse, ProgramError> {
-        let turn = Arc::clone(
-            self.turns
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .entry(name.clone())
-                .or_default(),
-        )
-        .try_lock_owned()
-        .map_err(|_| ProgramError::Running(name.clone()))?;
+        let turn = self
+            .turn(&name)
+            .try_lock_owned()
+            .map_err(|_| ProgramError::Running(name.clone()))?;
         let (programs, store) = (Arc::clone(self), store.clone());
         self.world
             .tracker
@@ -442,6 +440,29 @@ impl Programs {
             })
             .await
             .map_err(|err| internal(crate::joined::ended(&err)))?
+    }
+
+    /// The turn to run `name`, which one run at a time holds.
+    fn turn(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(turns.entry(name.to_owned()).or_default())
+    }
+
+    /// The turn to run `name`, once a run of it under way has ended.
+    pub(crate) async fn next_turn(&self, name: &str) -> Turn {
+        self.turn(name).lock_owned().await
+    }
+
+    /// Runs the confirmed copy of `name` once with `words` on its stdin, for who holds its `_turn`.
+    /// Dropping what this answers ends the run.
+    pub(crate) async fn run_in_turn(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: &str,
+        words: &str,
+        _turn: Turn,
+    ) -> Result<TryProgramResponse, ProgramError> {
+        self.run(store, name.to_owned(), words.as_bytes()).await
     }
 
     /// Runs the confirmed copy of `name` with `input` on its stdin.

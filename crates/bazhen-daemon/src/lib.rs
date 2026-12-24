@@ -5,6 +5,7 @@ mod accept;
 mod agent_cli;
 mod agent_routes;
 mod agents;
+mod alert;
 mod attention;
 mod budget;
 mod callers;

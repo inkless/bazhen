@@ -100,7 +100,7 @@ passthrough = ["ITERM_PROFILE"] # give agents these, though Bazhen would strip t
 
 [web]
 external_origins = [
-  "https://bazhen.example.com",
+  "https://bazhen.example.com", # the first is where an alert's link opens: the one your phone uses
 ] # or BAZHEN_EXTERNAL_ORIGINS, comma-separated; see below
 pairing = "auto" # or "always" (BAZHEN_PAIRING); see below
 listen = "loopback" # the only value it takes: the daemon refuses "lan" (docs/lan.md)
@@ -374,7 +374,8 @@ done about it now:
 ## Programs you confirm
 
 Bazhen can run a script of yours by name, as you, but only one whose text you have read and
-confirmed on a paired device. Try, in Settings, is all that starts one so far.
+confirmed on a paired device. Try, in Settings, starts any of them; the one named `notify` also runs
+when something needs you, as "An alert on your phone" says.
 
 1. Name it in `config.toml`, as `[programs.notify]` above does, and restart the daemon: it reads
    `config.toml` only as it starts. The script is a UTF-8 text file of at most 64 KiB that starts
@@ -407,6 +408,50 @@ nothing ends a run at its limit any more.
 Each confirmation and each stop shows in the inbox with the device it came from, and Settings lists
 the latest; open a line there for the device's id. If you didn't make one, stop the program, then
 run `bazhen devices revoke <id>`.
+
+### An alert on your phone
+
+Confirm a program named `notify`, and Bazhen runs it when a request needs you and no dashboard is in
+sight. Bazhen sends nothing itself: the script hands the alert to whatever service you use. Without a
+confirmed `notify` there are no alerts.
+
+It is given three lines on its stdin: the project (or `Bazhen`), what is needed, and a link that opens
+the request:
+
+```
+web
+A tool call needs your approval
+https://bazhen.example.com/needs-you#attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d
+```
+
+A script that posts them to an address of yours, to save as `~/bin/notify`:
+
+```sh
+#!/bin/sh
+read -r project
+read -r what
+read -r link
+curl --fail --silent --show-error --max-time 8 \
+  --form-string "title=$project" --form-string "message=$what" --form-string "url=$link" \
+  https://push.example.com/send
+```
+
+Name the fields as your service does. A script that must log in should read its key from a file only
+you can read: what you confirm is shown in Settings.
+
+- **The link** starts with the first address in `web.external_origins`, so put the one your phone
+  opens first. With none set, the third line is empty. The link holds no key: a browser that isn't
+  paired gets the pairing form, and nothing else.
+- **What it says** is only the project's name and the kind of request, never an agent's words, since
+  it passes through a service and shows on a locked phone.
+- **When it runs**: at once if no dashboard is in sight, else as soon as none is, or after the request
+  has waited 5 minutes. Runs start at least a minute apart. What comes meanwhile goes in one alert, which
+  gives the number of requests and links to the list. A request answered before then isn't in it.
+- **If it fails**, by an exit code other than 0 or by its time limit, the request goes with the next
+  run. After three failed runs Bazhen gives that request up, and a notice in the inbox says how the
+  last one ended.
+- **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open,
+  so one request may alert you twice.
 
 ## Where Bazhen keeps data
 

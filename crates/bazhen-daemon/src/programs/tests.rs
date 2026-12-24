@@ -1,6 +1,7 @@
 use std::os::unix::fs::symlink;
 
 use super::*;
+use crate::alert::Ran;
 use crate::testing::{TempDir, runtime};
 
 /// A daemon's programs over a store of their own, with a phone paired.
@@ -181,6 +182,37 @@ fn refuses_to_confirm_what_changed_since_it_was_shown() {
     w.write("#!/bin/sh\necho two\n");
     assert!(matches!(w.confirm(&shown), Err(ProgramError::Changed(_))));
     assert!(matches!(w.try_now(), Err(ProgramError::NotConfirmed(_))));
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_alert_is_the_confirmed_program_given_the_words_and_how_it_ended_without_what_it_printed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let text = "#!/bin/sh\nread -r word\necho s3cret\ncase $word in\n\
+                good) exit 0;;\nslow) exec sleep 60;;\nesac\nexit 7\n";
+    let w = Fixture::new("program-alert", text, 1, &[("PATH", "/usr/bin:/bin")]);
+    let script = crate::alert::Script {
+        programs: Arc::clone(&w.programs),
+        store: w.store.clone(),
+    };
+    let tell = |words: &str| {
+        w.rt.block_on(async {
+            let turn = crate::alert::Tell::turn(&script).await;
+            crate::alert::Tell::tell(&script, words, turn).await
+        })
+    };
+    let unconfirmed = tell("good\n");
+    w.confirm_what_is_shown();
+    let ended = [tell("good\n"), tell("bad\n"), tell("slow\n")];
+    assert_eq!(unconfirmed, Ran::Off);
+    assert_eq!(
+        ended,
+        [
+            Ran::Sent,
+            Ran::Failed("it exited with 7".to_owned()),
+            Ran::Failed("it didn't end within 1 seconds".to_owned()),
+        ]
+    );
 }
 
 #[test]

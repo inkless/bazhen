@@ -56,7 +56,7 @@ pub use agent_events::AgentChange;
 pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
 pub use agents::{AgentLaunch, LabelRefused, LiveTerminal, Rename, RenameError};
-pub use attention::{Asked, AttentionItem, AttentionKindSpec};
+pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use copies::copy_to_go_back_to;

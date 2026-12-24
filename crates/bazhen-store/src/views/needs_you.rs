@@ -10,7 +10,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::notices::{
     DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
-    PROGRAM_STOPPED, device_dismisses,
+    PROGRAM_FAILED, PROGRAM_STOPPED, device_dismisses,
 };
 use bazhen_protocol::views::{
     DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES, DETAIL_TOOL_MAX_BYTES, NEED_SUMMARY_MAX_BYTES,
@@ -448,6 +448,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         DEVICE_PAIRED => ("New device", Tone::Danger),
         PROGRAM_CONFIRMED => ("Program confirmed", Tone::Caution),
         PROGRAM_STOPPED => ("Program stopped", Tone::Caution),
+        PROGRAM_FAILED => ("Program failed", Tone::Danger),
         _ => ("Notice", Tone::Neutral),
     };
     let reopenable = !row.open

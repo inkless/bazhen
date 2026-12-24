@@ -970,6 +970,16 @@ async fn let_go(
     let store = &shared.store;
     crate::hooks::mailbox::requeue_in_flight(store).await;
     crate::attention::close_abandoned(store).await;
+    tracker.spawn(crate::alert::follow(
+        store.clone(),
+        Arc::clone(&shared.presence),
+        Arc::new(crate::alert::Script {
+            programs: Arc::clone(&shared.programs),
+            store: store.clone(),
+        }),
+        startup.external_origins.first().cloned(),
+        shared.stop.token().clone(),
+    ));
     tracker.spawn(crate::readiness::follow(
         shared.clone(),
         crate::readiness::StoreSource::new(store.clone()),
