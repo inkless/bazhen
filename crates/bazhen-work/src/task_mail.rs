@@ -300,6 +300,27 @@ pub(crate) fn finished_mail(
     with_note(head, note)
 }
 
+/// To the agent that owns a task, when it finishes: as [`finished_mail`] says it, and of a done one
+/// how to open it again, where that fits beside the note.
+pub(crate) fn owner_told(
+    task: &Task,
+    outcome: TaskOutcome,
+    from: Who<'_>,
+    note: Option<&str>,
+) -> String {
+    let told = finished_mail(task, outcome, from, note);
+    let how = format!(
+        "\n\nIf something in it must change, open it again: bazhen tasks reopen {} --note \
+         \"<what to change>\"",
+        task.id
+    );
+    if outcome == TaskOutcome::Done && length(&told) + length(&how) <= MAIL_LIMIT {
+        told + &how
+    } else {
+        told
+    }
+}
+
 /// To whoever gave a worker its part, when the worker reports it done.
 pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>) -> String {
     completed(worker, task, &literal(&task.title), note)

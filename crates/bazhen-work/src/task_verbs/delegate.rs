@@ -342,27 +342,7 @@ impl Delegating<'_> {
         check_role(book, self.role)?;
         let Delegation { by, parent, from } =
             check_delegation(tx, self.caller, self.from_task, self.role, book)?;
-        if self.agent == by.as_str() {
-            return Err(refused(
-                Refusal::Forbidden,
-                "an agent can't delegate to itself",
-            ));
-        }
-        let reads = TaskReads(tx);
-        let mut above = match &from {
-            Some(from) => reads.granters(from)?,
-            None => Vec::new(),
-        };
-        above.extend(reads.above_on_tree(&parent, book)?);
-        if above.iter().any(|agent| agent.as_str() == self.agent) {
-            return Err(refused(
-                Refusal::Forbidden,
-                &format!(
-                    "{} gave you this work: delegate down, to an agent below you",
-                    self.agent
-                ),
-            ));
-        }
+        check_hands_down(tx, by, self.agent, &parent, from.as_ref(), book)?;
         let made = create_task(
             tx,
             &NewTask {
@@ -395,6 +375,37 @@ impl Delegating<'_> {
             event_ids,
         })
     }
+}
+
+/// Refuses to hand part of `parent`, which `by` hands on from its assignment `from`, to `by`
+/// itself or to an agent above it.
+pub(super) fn check_hands_down(
+    gated: &Gated<'_>,
+    by: &AgentId,
+    agent: &str,
+    parent: &TaskId,
+    from: Option<&AssignmentId>,
+    book: &RoleBook,
+) -> Result<(), Granting> {
+    if agent == by.as_str() {
+        return Err(refused(
+            Refusal::Forbidden,
+            "an agent can't delegate to itself",
+        ));
+    }
+    let reads = TaskReads(gated);
+    let mut above = match from {
+        Some(from) => reads.granters(from)?,
+        None => Vec::new(),
+    };
+    above.extend(reads.above_on_tree(parent, book)?);
+    if above.iter().any(|above| above.as_str() == agent) {
+        return Err(refused(
+            Refusal::Forbidden,
+            &format!("{agent} gave you this work: delegate down, to an agent below you"),
+        ));
+    }
+    Ok(())
 }
 
 /// Whom a delegation is by, the parent it is part of, and the assignment it hands on from.

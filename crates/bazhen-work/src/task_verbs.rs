@@ -43,7 +43,7 @@ use crate::store::tasks::{Assigning, CreateTaskError, NewTask, create_task, open
 use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Who, assigned_mail, cancelled_mail, completed_mail,
-    completed_summary, done_summary, finished_mail, line_ended_mail, unassigned_mail,
+    completed_summary, done_summary, finished_mail, line_ended_mail, owner_told, unassigned_mail,
 };
 use crate::telling::{Tell, reachable, tell};
 
@@ -1008,8 +1008,12 @@ impl Finishing<'_> {
         let mut to: Vec<Tell> = givers
             .into_iter()
             .map(|agent| Tell {
+                body: if view.owner_agent_id.as_ref() == Some(&agent) {
+                    owner_told(&task, ended.outcome, from, ended.note)
+                } else {
+                    told.clone()
+                },
                 agent,
-                body: told.clone(),
             })
             .collect();
         to.extend(workers.into_iter().map(|agent| Tell {

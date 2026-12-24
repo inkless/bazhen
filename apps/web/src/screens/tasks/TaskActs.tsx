@@ -26,8 +26,8 @@ export type FinishTaskProps = {
 };
 
 /**
- * Ends the task, asking first, as it can't be opened again: marks it done, or cancels it with every
- * open task under it. A cancel does what its dialog said as it opened, whatever comes after.
+ * Ends the task, asking first, as everyone on it comes off it: marks it done, or cancels it with
+ * every open task under it. A cancel does what its dialog said as it opened, whatever comes after.
  */
 export function FinishTask({ task, commands, whyNotDone }: FinishTaskProps) {
   const { pending, onDone, onCancel } = commands;
@@ -54,7 +54,7 @@ export function FinishTask({ task, commands, whyNotDone }: FinishTaskProps) {
         isDisabled={isHeld || pending !== null}
         confirm="Mark done"
         onConfirm={onDone}
-        message={`\u201c${task.card.title}\u201d ends, and everyone on it comes off it. It can't be opened again.`}
+        message={`\u201c${task.card.title}\u201d ends, and everyone on it comes off it.`}
       />
       <ConfirmDialog
         trigger="Cancel task…"

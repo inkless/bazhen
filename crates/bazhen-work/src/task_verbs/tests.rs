@@ -1522,6 +1522,38 @@ fn finishes_a_task_ending_every_assignment_telling_who_gave_it_out_and_who_was_o
 }
 
 #[test]
+fn tells_only_the_owner_of_a_done_task_how_to_open_it_again() {
+    let f = fixture();
+    let (_, task) = create_as(
+        &f,
+        Some(&f.peer),
+        &json!({ "idempotencyKey": "o", "title": "Fix the build", "brief": "b" }),
+    );
+    let task = task["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(
+        &f,
+        Some(&f.peer),
+        &task,
+        "w",
+        f.to.as_str(),
+        "worker",
+    ));
+    let before = bodies(&f).len();
+    let answer = finish_as(&f, None, &task, &finishing("f", "done", None, false));
+    let named = named(&f, &task);
+    assert_eq!(
+        (answer.0, bodies(&f)[before..].to_vec()),
+        (
+            200,
+            vec![
+                owner_told(&named, TaskOutcome::Done, None, None),
+                finished_mail(&named, TaskOutcome::Done, None, None),
+            ]
+        )
+    );
+}
+
+#[test]
 fn completes_a_workers_part_telling_its_giver_and_those_under_it_and_lifting_what_it_strands() {
     let f = fixture();
     let (_, task) = create_as(

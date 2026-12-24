@@ -313,6 +313,36 @@ fn words_the_mail_a_finish_sends() {
 }
 
 #[test]
+fn tells_the_owner_of_a_done_task_how_to_open_it_again_unless_its_note_leaves_no_room() {
+    let task = named();
+    let told = |outcome, note: Option<&str>| owner_told(&task, outcome, None, note);
+    let plain = |outcome, note: Option<&str>| finished_mail(&task, outcome, None, note);
+    let how = format!(
+        "\n\nIf something in it must change, open it again: bazhen tasks reopen {TASK} --note \
+         \"<what to change>\""
+    );
+    let room = MAIL_LIMIT + 1 - length(&plain(TaskOutcome::Done, Some("n")));
+    let (fits, over) = (
+        "n".repeat(room - length(&how)),
+        "n".repeat(room - length(&how) + 1),
+    );
+    assert_eq!(
+        [
+            told(TaskOutcome::Done, Some("tests pass")),
+            told(TaskOutcome::Done, Some(&fits)),
+            told(TaskOutcome::Done, Some(&over)),
+            told(TaskOutcome::Cancelled, None),
+        ],
+        [
+            plain(TaskOutcome::Done, Some("tests pass")) + &how,
+            plain(TaskOutcome::Done, Some(&fits)) + &how,
+            plain(TaskOutcome::Done, Some(&over)),
+            plain(TaskOutcome::Cancelled, None),
+        ]
+    );
+}
+
+#[test]
 fn sums_a_finish_up_for_the_inbox_on_one_line() {
     let task = named();
     assert_eq!(

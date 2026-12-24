@@ -50,9 +50,7 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
     };
     match task.state {
         TaskState::Done => return judged(LayerVerdict::Met, "is done"),
-        TaskState::Cancelled => {
-            return judged(LayerVerdict::Never, "is cancelled, and can't be done now");
-        }
+        TaskState::Cancelled => return judged(LayerVerdict::Never, "is cancelled"),
         TaskState::Open => {}
     }
     let on_it: Vec<(String, Option<String>)> = call
