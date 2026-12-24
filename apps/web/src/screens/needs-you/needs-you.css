@@ -172,7 +172,6 @@
 
 .need-closed {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4) var(--space-10);
   padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
@@ -193,8 +192,7 @@
 }
 
 .need-closed-where {
-  flex: none;
-  max-width: 100%;
+  max-width: 40%;
   overflow-wrap: anywhere;
 }
 
@@ -203,9 +201,26 @@
 }
 
 .need-closed-what {
-  flex: 1 1 10rem;
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* What happened, then whose it was and when, with the undo at the end of that line. */
+@media (width < 600px) {
+  .need-closed {
+    display: grid;
+    grid-template-columns: fit-content(70%) minmax(0, 1fr) auto;
+  }
+
+  .need-closed-what {
+    grid-column: 2 / -1;
+  }
+
+  .need-closed-where {
+    grid-column: 1 / 3;
+    max-width: none;
+  }
 }
