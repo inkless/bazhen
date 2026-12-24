@@ -139,10 +139,10 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
     }
 }
 
-/// Whether `c` would show nothing, or an odd space, to the person who reads a program: a script may
-/// hold it as a name or a word.
-fn hidden(c: char) -> bool {
-    (unprintable(c) && !matches!(c, '\n' | '\t'))
+/// Whether `c` would show nothing, or an odd space, to the person who reads a program or its path: a
+/// script may hold it as a name or a word.
+pub(crate) fn hidden(c: char) -> bool {
+    unprintable(c)
         || (c.is_whitespace() && !c.is_ascii())
         // A blank braille cell, then `\p{Default_Ignorable_Code_Point}`, as of Unicode 16.
         || matches!(c as u32,
@@ -150,6 +150,14 @@ fn hidden(c: char) -> bool {
             | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
             | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
             | 0xe0000..=0xe0fff)
+}
+
+/// Why what holds the hidden `c` can't be used.
+pub(crate) fn holds_hidden(c: char) -> String {
+    format!(
+        "holds a character that doesn't show: U+{:04X}",
+        u32::from(c)
+    )
 }
 
 /// The text of the program at `path`, or why it can't be confirmed: a person must be able to read
@@ -166,12 +174,11 @@ fn read_program(path: &Path) -> Result<String, String> {
     }
     let found = (1..)
         .zip(text.split('\n'))
-        .find_map(|(at, line): (u32, _)| Some((at, line.chars().find(|&c| hidden(c))?)));
+        .find_map(|(at, line): (u32, _)| {
+            Some((at, line.chars().find(|&c| hidden(c) && c != '\t')?))
+        });
     match found {
-        Some((at, c)) => Err(format!(
-            "line {at} holds a character that doesn't show: U+{:04X}",
-            u32::from(c)
-        )),
+        Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
         None => Ok(text),
     }
 }
@@ -441,7 +448,7 @@ impl Programs {
             .await?
             .ok_or(ProgramError::NotConfirmed(name))?;
         let limit = Duration::from_secs(confirmed.time_limit_seconds.into());
-        let copy = self.ready(store, confirmed).await?;
+        let copy = self.ready(store, confirmed.clone()).await?;
         let start = || {
             let mut command = Command::new(&copy.path);
             command
@@ -455,6 +462,7 @@ impl Programs {
             if err.kind() == ErrorKind::ExecutableFileBusy)
         {
             tokio::time::sleep(BUSY).await;
+            self.ready(store, confirmed).await?;
             ran = start().await;
         }
         Ok(answer(limit, ran))

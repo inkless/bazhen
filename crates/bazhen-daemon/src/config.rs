@@ -769,7 +769,23 @@ mod tests {
             ),
             (
                 "{ file = \"/a\\u202Eb\" }",
-                "its file is a path that starts with / or ~/",
+                "its file holds a character that doesn't show: U+202E",
+            ),
+            (
+                "{ file = \"/a\\u3164b\" }",
+                "its file holds a character that doesn't show: U+3164",
+            ),
+            (
+                "{ file = \"/a\\uFE0Fb\" }",
+                "its file holds a character that doesn't show: U+FE0F",
+            ),
+            (
+                "{ file = \"/a\\u00A0b\" }",
+                "its file holds a character that doesn't show: U+00A0",
+            ),
+            (
+                "{ file = \"/a\\tb\" }",
+                "its file holds a character that doesn't show: U+0009",
             ),
             (
                 "{ file = \"/a\", args = [] }",

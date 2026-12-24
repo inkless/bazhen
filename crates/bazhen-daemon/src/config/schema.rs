@@ -16,6 +16,7 @@ use super::{
     FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
     NamedPrograms, PairingMode, Shell, sizes,
 };
+use crate::programs::{hidden, holds_hidden};
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
 /// either direction, as the TypeScript daemon read it.
@@ -414,9 +415,11 @@ fn program(entry: &DeValue<'_>) -> Result<NamedProgram, String> {
         Some(DeValue::String(file))
             if (file.starts_with('/') || file.starts_with("~/"))
                 && file.len() <= PROGRAM_FILE_MAX
-                && !file.chars().any(crate::devices::unprintable)
                 && std::path::Path::new(file.as_ref()).file_name().is_some() =>
         {
+            if let Some(c) = file.chars().find(|&c| hidden(c)) {
+                return Err(format!("its file {}", holds_hidden(c)));
+            }
             file.to_string()
         }
         _ => return Err("its file is a path that starts with / or ~/".to_owned()),
