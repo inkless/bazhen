@@ -289,7 +289,8 @@ impl Opening<'_> {
 
     /// Who gives the task out from now on. An agent that opens its own subtask must be able to
     /// delegate it to `agent` now. When the human opens an agent's task, that agent stays its owner
-    /// while it could give it out itself, and otherwise the human takes it.
+    /// while it could give it out itself, a subtask only to an agent below it, and otherwise the
+    /// human takes it.
     fn giver(
         &self,
         tx: &LayerTx<'_>,
@@ -318,8 +319,10 @@ impl Opening<'_> {
                     (Err(_), None) => return Ok(HUMAN),
                     (from, _) => from?,
                 };
-                if self.caller.is_some() {
-                    check_hands_down(tx, owner, agent, parent, from.as_ref(), book)?;
+                let down = check_hands_down(tx, owner, agent, parent, from.as_ref(), book);
+                match (down, self.caller) {
+                    (Err(Granting::Refused(_)), None) => return Ok(HUMAN),
+                    (down, _) => down?,
                 }
                 from
             }

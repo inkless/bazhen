@@ -208,6 +208,79 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
 }
 
 #[test]
+fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above_it() {
+    let f = fixture();
+    let top = f.launched_in("launch-3", "lead");
+    let (_, _) = led(&f, "p", &top);
+    let part = subtask(&delegate_as(
+        &f,
+        Some(&top),
+        &delegating("d1", f.to.as_str(), "lead", None),
+    ));
+    let sub = subtask(&delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d2", f.peer.as_str(), "worker", None),
+    ));
+    let mut seen = Vec::new();
+    for (key, agent) in [("own", &f.to), ("above", &top), ("below", &f.peer)] {
+        done(&f, &sub);
+        let gave = json!({ "agentId": agent.as_str() });
+        let answer = reopen_as(&f, None, &sub, key, gave);
+        assert_eq!(answer.0, 200, "{key}: {}", answer.1);
+        let now: Vec<_> = on(&f, &sub)
+            .into_iter()
+            .map(|(agent, _, under)| (agent, under.is_some()))
+            .collect();
+        seen.push((row(&f, &sub).1, now));
+    }
+    assert_eq!(
+        (row(&f, &part).1, seen),
+        (
+            Some(top.as_str().to_owned()),
+            vec![
+                (None, vec![(f.to.clone(), false)]),
+                (None, vec![(top.clone(), false)]),
+                (None, vec![(f.peer.clone(), false)]),
+            ]
+        )
+    );
+}
+
+#[test]
+fn refuses_a_task_still_open_once_its_worker_reported_its_part_and_says_what_to_do() {
+    let f = fixture();
+    let (_, _) = led(&f, "p", &f.to);
+    let sub = subtask(&delegate_as(
+        &f,
+        Some(&f.to),
+        &delegating("d", f.peer.as_str(), "worker", None),
+    ));
+    let reported = finish_as(
+        &f,
+        Some(&f.peer),
+        &sub,
+        &finishing("part", "done", Some("shipped"), false),
+    );
+    assert_eq!(reported.0, 200, "{}", reported.1);
+    let before = events(&f);
+    let answer = reopen_as(&f, Some(&f.to), &sub, "r", json!({ "note": "use it" }));
+    assert_eq!(
+        (refused(&answer), events(&f) - before, on(&f, &sub)),
+        (
+            (
+                409,
+                "the task is still open: assign it again, or mark it done first".to_owned()
+            ),
+            0,
+            Vec::new()
+        )
+    );
+    let again = assign_as(&f, Some(&f.to), &sub, "a", f.peer.as_str(), "worker");
+    assert_eq!(again.0, 200, "{}", again.1);
+}
+
+#[test]
 fn leaves_a_gone_agent_s_own_task_to_the_human_who_opens_it_and_a_running_one_s_to_it() {
     let f = fixture();
     let own = |key: &str| {
@@ -443,7 +516,10 @@ fn refuses_a_task_it_can_give_no_one_and_leaves_it_finished() {
             (404, "no agent nobody by that name".to_owned()),
             (404, format!("no task {unknown}")),
             (404, "no task nonsense".to_owned()),
-            (409, "the task is already open".to_owned()),
+            (
+                409,
+                "the task is still open: assign it again, or mark it done first".to_owned()
+            ),
             (
                 409,
                 format!(
@@ -589,7 +665,10 @@ fn opens_a_task_once_for_two_that_ask_and_answers_a_repeat_as_it_first_did() {
             granted(&f) - given
         ),
         (
-            (409, "the task is already open".to_owned()),
+            (
+                409,
+                "the task is still open: assign it again, or mark it done first".to_owned()
+            ),
             first,
             [reused.clone(), reused.clone(), reused],
             1,

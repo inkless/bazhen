@@ -384,7 +384,9 @@ pub fn check_reopen(
     parent: Option<(&TaskId, TaskState)>,
 ) -> Result<(), TaskRefused> {
     if view.state == TaskState::Open {
-        return Err(conflict("the task is already open"));
+        return Err(conflict(
+            "the task is still open: assign it again, or mark it done first",
+        ));
     }
     if caller.is_some() && !owns(view, caller) {
         return Err(forbidden(

@@ -547,7 +547,7 @@ fn opens_no_task_again_that_is_open_or_part_of_a_finished_one_whoever_asks() {
         ],
         [
             Ok(()),
-            conflict("the task is already open".to_owned()),
+            conflict("the task is still open: assign it again, or mark it done first".to_owned()),
             conflict(format!(
                 "it is part of task {parent}, which is cancelled: open that one again first"
             )),
