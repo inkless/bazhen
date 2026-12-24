@@ -495,6 +495,7 @@ a task mails it the brief and the commands to answer with:
 | `bazhen tasks unassign <task> <assignment>`                    | Take it back, with everything that agent handed on                                        |
 | `bazhen tasks done [<task>] [--note …] [--cascade]`            | Finish it; a worker finishes only its own part. `--cascade` cancels subtasks              |
 | `bazhen tasks cancel <task> [--note …] [--cascade]`            | Cancel it                                                                                 |
+| `bazhen tasks reopen <task> [--to <agent>] [--note …]`         | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
 | `bazhen tasks send <task> <text>\|--file …`                    | Message everyone else on the task                                                         |
 | `bazhen tasks wait <task> done`                                | Wait until the task is done, or no one is still on it and someone completed their part    |
 | `bazhen agents list [--json]`                                  | The agents running, by name and id, to delegate to                                        |
