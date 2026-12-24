@@ -170,7 +170,7 @@ describe("css", () => {
 
   it("draws a typography as the font shorthand and its letter spacing", () => {
     expect(sheet).toContain(
-      '  --typography-label: 700 0.85rem/1.3 ui-monospace, "SF Mono", monospace;\n',
+      '  --typography-label: 700 0.85rem/1.105rem ui-monospace, "SF Mono", monospace;\n',
     );
     expect(sheet).toContain("  --typography-label-letter-spacing: -0.1px;\n");
     expect(sheet).toContain("  --font-weight-bold: 700;\n");
@@ -248,7 +248,7 @@ describe("cssValue", () => {
       lineHeight: 1.25,
     };
     expect(cssValue("typography.heading", { type: "typography", value })).toBe(
-      "700 1.1875rem/1.25 system-ui",
+      "700 1.1875rem/1.484375rem system-ui",
     );
   });
 });
@@ -582,7 +582,7 @@ describe("css with a bundled font", () => {
   it("draws the bundled family's stack in the family token and in a typography that aliases it", () => {
     const stack = 'Face, "Face Fallback", system-ui, sans-serif';
     expect(sheet).toContain(`  --font-family-mono: ${stack};\n`);
-    expect(sheet).toContain(`  --typography-label: 700 0.85rem/1.3 ${stack};\n`);
+    expect(sheet).toContain(`  --typography-label: 700 0.85rem/1.105rem ${stack};\n`);
     expect(css(resolver, permutations)).toContain("  --font-family-mono: Face;\n");
   });
 });
