@@ -17,11 +17,14 @@
 
 use std::fs::File;
 use std::io;
+use std::thread;
+use std::time::Instant;
 
-use rustix::process::{Pid, setpgid};
+use rustix::process::{Pid, getpid, setpgid};
 use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout};
 
-use crate::trace::step;
+use crate::group::lead_own;
+use crate::trace::{cant_leave, step};
 
 /// Which side of the fork a caller is on.
 #[derive(Debug, PartialEq, Eq)]
@@ -57,16 +60,17 @@ pub(crate) fn detach() -> Option<Forked> {
                 step("the copy left the shell");
                 Some(Forked::Child)
             }
-            Err(err) => {
-                step(format_args!("the copy can't leave the shell: {err}"));
+            Err((call, err)) => {
+                step(cant_leave(call, &err));
                 exit_now(0)
             }
         },
         pid if pid > 0 => {
             // Set from both sides, so the copy is out of the shell's group before the parent
             // exits, whichever runs first: until then a Ctrl-C, or the hangup as the shell exits,
-            // reaches it. The copy's own call is the one whose failure ends it, so the parent's
-            // is ignored: EACCES or ESRCH only say the copy got there first or has already gone.
+            // reaches it. Only the copy can end itself for not having left, so the parent's failure
+            // is ignored: EACCES or ESRCH only say the copy got there first or has already gone,
+            // and after macOS's EPERM the copy goes on trying.
             let _ = Pid::from_raw(pid).map(|copy| setpgid(Some(copy), Some(copy)));
             step(format_args!("forked {pid}"));
             Some(Forked::Parent)
@@ -85,14 +89,24 @@ pub(crate) fn exit_now(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
-/// Puts the copy in a process group of its own and points its stdio at `/dev/null`.
-fn on_its_own() -> io::Result<()> {
-    setpgid(None, None)?;
-    let null = File::options().read(true).write(true).open("/dev/null")?;
-    dup2_stdin(&null)?;
-    dup2_stdout(&null)?;
-    dup2_stderr(&null)?;
-    Ok(())
+/// Points the copy's stdio at `/dev/null` and puts it in a process group of its own. The stdio goes
+/// first: a shell still writing a long line would wait on a copy that holds its pipe as it tries.
+fn on_its_own() -> Result<(), (&'static str, io::Error)> {
+    let null = File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/null")
+        .map_err(|err| ("open /dev/null", err))?;
+    dup2_stdin(&null).map_err(|err| ("dup2 stdin", err.into()))?;
+    dup2_stdout(&null).map_err(|err| ("dup2 stdout", err.into()))?;
+    dup2_stderr(&null).map_err(|err| ("dup2 stderr", err.into()))?;
+    lead_own(
+        || setpgid(None, None).map_err(io::Error::from),
+        || bazhen_pid::own_group() == Some(getpid()),
+        Instant::now,
+        thread::yield_now,
+    )
+    .map_err(|err| ("setpgid", err))
 }
 
 /// How many threads this process has, from field 20 of its `/proc/self/stat`.

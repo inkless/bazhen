@@ -7,6 +7,7 @@
 //! decoders are public so the fuzz targets in `fuzz/` can reach them.
 
 mod fork;
+mod group;
 mod orphan;
 pub mod shell_report;
 mod statusline;
