@@ -889,6 +889,12 @@ impl Daemon {
         self.terminal_pid(&self.terminal_of(agent)?)
     }
 
+    /// What the agent's holder says of itself and of the agent's process.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn agent_holder(&self, agent: &str) -> Res<bazhen_holder_proto::body::HelloReply> {
+        holder::hello(&self.holder_at(&self.terminal_of(agent)?))
+    }
+
     /// The terminal's process: its holder's child.
     #[cfg(target_os = "linux")]
     pub(crate) fn terminal_pid(&self, terminal: &str) -> Res<u64> {
