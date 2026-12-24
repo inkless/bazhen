@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShellRow } from "../../subjects/agent.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { wireCard, wireId, wireShell } from "./agent.fixture.ts";
@@ -23,8 +23,9 @@ const NO_SHELLS: ShellRow[] = [];
 function commanding(...replies: (() => unknown)[]) {
   const page = mount(() => (replies.shift() ?? done)());
   const seen: ReturnType<typeof useAgentCommands>[] = [];
+  const launcherChanged = vi.fn<() => void>();
   const Probe = ({ card, shells }: { card: ReturnType<typeof wireCard>; shells: ShellRow[] }) => {
-    seen.push(useAgentCommands(card, shells));
+    seen.push(useAgentCommands(card, shells, launcherChanged));
     return null;
   };
   const show = (over: Parameters<typeof wireCard>[0] = {}, shells = NO_SHELLS) =>
@@ -36,7 +37,7 @@ function commanding(...replies: (() => unknown)[]) {
     return commands;
   };
   const posts = () => page.fake.sent.filter((s) => s.type === "act");
-  return { ...page, show, last, posts };
+  return { ...page, show, last, posts, launcherChanged };
 }
 
 const toasts = () =>
@@ -51,8 +52,8 @@ describe("useAgentCommands", () => {
   it("posts once for two presses, and stays pending until the agent has moved", async () => {
     const { show, last, posts } = commanding();
     await act(async () => {
-      last().onRespawn();
-      last().onRespawn();
+      last().onRespawn(null);
+      last().onRespawn(null);
     });
     const landed = last().pending;
     show({ generation: 4 });
@@ -61,7 +62,7 @@ describe("useAgentCommands", () => {
 
   it("says a refusal, and tries again under the same key", async () => {
     const { last, posts } = commanding(() => refused("unavailable", "The runtime is away."));
-    await act(async () => last().onRespawn());
+    await act(async () => last().onRespawn(null));
     const [said] = toasts();
     const between = last().pending;
     await retry();
@@ -74,10 +75,22 @@ describe("useAgentCommands", () => {
     ]).toEqual([true, true, false, ["key-1", "key-1"], []]);
   });
 
+  it("says a start refused as its launcher changed, for it to be read again and not tried as it was", async () => {
+    const why = "the launcher gateway runs `moved claude` now";
+    const { last, launcherChanged } = commanding(() => refused("launcher_changed", why));
+    await act(async () => last().onRespawn("d1"));
+    const [said] = toasts();
+    expect([
+      launcherChanged.mock.calls.length,
+      said?.includes(why),
+      said?.includes("Try again"),
+    ]).toEqual([1, true, false]);
+  });
+
   it("still says a refusal that comes once the panel is put away", async () => {
     const reply = Promise.withResolvers<unknown>();
     const { render, last } = commanding(() => reply.promise);
-    await act(async () => last().onRespawn());
+    await act(async () => last().onRespawn(null));
     render(null);
     await act(async () => reply.reject(new Error("away")));
     expect(toasts().length).toBe(1);

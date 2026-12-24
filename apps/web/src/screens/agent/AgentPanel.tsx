@@ -2,6 +2,7 @@ import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
+import { useLaunchers } from "../../subjects/launchers.ts";
 import { roleOf } from "../../subjects/roles.ts";
 import { ended } from "../fleet/line.ts";
 import { useClock } from "../live.ts";
@@ -9,6 +10,7 @@ import { AgentDetails } from "./AgentDetails.tsx";
 import { type ReadAgent, isMissing } from "./agent.ts";
 import type { LinkedShell } from "./CloseAgent.tsx";
 import { useAgentCommands } from "./commands.ts";
+import { failureOf } from "../needs-you/NeedRowView.tsx";
 
 /** How often how long it has run moves on. */
 const TICK_MS = 30_000;
@@ -50,14 +52,17 @@ type PanelProps = {
 function Panel({ agent, now, gone }: PanelProps) {
   const { card, live, shells, shellCount, messages, messageCount } = agent;
   const clock = useClock(TICK_MS, now);
-  const { onRename, ...commands } = useAgentCommands(card, shells);
   const { launchedBy, launchedByLabel, generation } = card;
+  const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
+  const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
+  const listed = read.status === "ready" ? read.launchers : [];
   return (
     <AgentDetails
       agent={{
         name: card.name,
         state: card.state,
         harness: card.harness,
+        launcher: card.launcher,
         model: live?.usage?.model ?? card.model,
         role: roleOf(card),
         startedBy:
@@ -75,6 +80,9 @@ function Panel({ agent, now, gone }: PanelProps) {
       unlisted={Math.max(0, (shellCount ?? 0) - shells.length)}
       // Every command names the generation it was seen at, so none can be sent without one.
       commands={gone || generation === null ? [] : card.commands}
+      launcher={listed.find(({ name }) => name === card.launcher) ?? null}
+      isReadingLauncher={card.launcher !== null && read.status === "reading"}
+      launcherUnread={read.status === "failed" ? failureOf(read.error) : null}
       resumable={card.resumable}
       messages={messages}
       messageCount={messageCount ?? messages.length}

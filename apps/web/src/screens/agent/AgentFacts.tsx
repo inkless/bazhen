@@ -12,6 +12,8 @@ export type AgentFactsProps = {
     name: string;
     state: AgentState;
     harness: HarnessId;
+    /** The launcher in `config.toml` it was started through; null for none. */
+    launcher: string | null;
     /** Null until its harness reports one. */
     model: string | null;
     /** The key of the role it was started in; null for none. */
@@ -42,7 +44,7 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 /** What there is to know of an agent, a line each. What it hasn't reported has no line. */
 export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
   const { startedBy, contextUsedPercent: context, lastStartedAt } = agent;
-  const harness = harnessName(agent.harness);
+  const harness = [agent.launcher, harnessName(agent.harness), agent.model];
   return (
     <dl className="agent-facts">
       <Fact name="Name">
@@ -52,7 +54,7 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
           <RenameAgent name={agent.name} harness={agent.harness} onRename={onRename} />
         )}
       </Fact>
-      <Fact name="Harness">{agent.model === null ? harness : `${harness} · ${agent.model}`}</Fact>
+      <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
       <Fact name="Role">{roleName(agent.role)}</Fact>
       <Fact name="Started by">
         {startedBy === null ? (
@@ -67,6 +69,9 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
         <Fact name="Context">
           <Meter value={context} tone={contextTone(context)} label="Context used" />
         </Fact>
+      )}
+      {context === null && agent.launcher !== null && (
+        <Fact name="Context">Not reported through a launcher</Fact>
       )}
       {agent.state === "running" && lastStartedAt !== null && (
         <Fact name="Running">{since(lastStartedAt, now)}</Fact>

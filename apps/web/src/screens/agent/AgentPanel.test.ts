@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
-import { NOW, agentBody, wireCard, wireId, wireShell } from "./agent.fixture.ts";
+import { NOW, agentBody, listedLauncher, wireCard, wireId, wireShell } from "./agent.fixture.ts";
 import { buttons, press } from "./page.fixture.ts";
 
 const { mount, unmount } = mounted();
@@ -37,6 +37,18 @@ const failing = (reason: "unavailable" | "not_found") => {
   return seen;
 };
 
+/** Answers each read of the launchers with the next of `lists`, and refuses all else with `error`. */
+const refusingStarts = (lists: object[], error: Error) => (path: string) =>
+  path === "/v1/launchers" ? { launchers: [lists.shift()], problem: null } : Promise.reject(error);
+
+const posted = (sent: ReturnType<typeof mount>["fake"]["sent"]) =>
+  sent.flatMap((s) => (s.type === "act" ? [s.body] : []));
+
+const respawn = () =>
+  act(async () =>
+    [...document.querySelectorAll("button")].find((b) => b.textContent === "Respawn")?.click(),
+  );
+
 describe("AgentPanel", () => {
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
     const shells = [
@@ -66,6 +78,77 @@ describe("AgentPanel", () => {
       ["lark-lead", href],
       ["Another agent", href],
     ]);
+  });
+
+  it("reads an agent's launcher anew at each start, and reads none for an agent without one", async () => {
+    const lists = [listedLauncher(), listedLauncher({ started: "yes" })];
+    const page = mount(() => ({
+      launchers: [listedLauncher({ name: "x" }), lists.shift()],
+      problem: null,
+    }));
+    const show = (over: object) =>
+      act(async () => page.fake.view(1, agentBody({ card: wireCard(over) })));
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    const seen = [];
+    for (const over of [
+      {},
+      { launcher: "claude-gateway" },
+      { launcher: "claude-gateway", generation: 4 },
+    ]) {
+      await show(over);
+      const reads = page.fake.sent.filter((s) => s.type === "get").length;
+      seen.push([reads, document.querySelector(".agent-launcher")?.textContent]);
+    }
+    expect(seen).toEqual([
+      [0, undefined],
+      [1, "Respawn runs wrapper claude, and your agents can use it too."],
+      [2, undefined],
+    ]);
+  });
+
+  it("shows what an agent's launcher has become once a start through it as it was is refused", async () => {
+    const lists = [
+      listedLauncher({ started: "yes", digest: "1".repeat(64) }),
+      listedLauncher({ started: "changed", digest: "2".repeat(64), command: ["moved", "claude"] }),
+    ];
+    const changed = Object.assign(new Error(), {
+      problem: { code: "launcher_changed", message: "it runs `moved claude` now" },
+    });
+    const page = mount(refusingStarts(lists, changed));
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    await act(async () =>
+      page.fake.view(1, agentBody({ card: wireCard({ launcher: "claude-gateway" }) })),
+    );
+    const before = document.querySelector(".agent-launcher")?.textContent;
+    await respawn();
+    const after = document.querySelector(".agent-launcher")?.textContent;
+    await respawn();
+    const sent = posted(page.fake.sent);
+    expect([before, after, sent]).toEqual([
+      undefined,
+      expect.stringContaining(
+        "has changed since you last started it. Respawn now runs moved claude",
+      ),
+      [
+        expect.objectContaining({ launcherDigest: "1".repeat(64) }),
+        expect.objectContaining({ launcherDigest: "2".repeat(64) }),
+      ],
+    ]);
+  });
+
+  it("says an agent's launcher couldn't be read, beside what would start it", async () => {
+    const page = mount(() =>
+      Promise.reject(
+        Object.assign(new Error(), { problem: { code: "unavailable", message: "no answer" } }),
+      ),
+    );
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    await act(async () =>
+      page.fake.view(1, agentBody({ card: wireCard({ launcher: "claude-gateway" }) })),
+    );
+    expect(document.querySelector(".agent-launcher")?.textContent).toBe(
+      "Couldn't read its launcher: no answer",
+    );
   });
 
   it("offers no command for an agent with no generation to name", () => {

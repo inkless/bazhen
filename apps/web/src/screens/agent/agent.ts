@@ -13,6 +13,8 @@ export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
   project: string | null;
   cwd: string;
   harness: HarnessId;
+  /** The launcher in `config.toml` its harness was started through; null for none. */
+  launcher: string | null;
   /** What its start is doing, if that is worth saying. */
   starting: StartDetail | null;
 };
@@ -29,10 +31,11 @@ export const harnessName = (harness: HarnessId): string => HARNESSES[harness] ??
 export const roleName = (role: string | null): string =>
   role === null ? "Plain" : role.charAt(0).toUpperCase() + role.slice(1);
 
-/** The head's second part: role, project (or that there is none, and the directory), harness. */
+/** The head's second part: role, project (or that there is none, and the directory), and harness
+ * or launcher. */
 export function subtitleOf(agent: AgentSummary): string {
   const place = agent.project === null ? ["No project", agent.cwd] : [agent.project];
-  return [roleName(agent.role), ...place, harnessName(agent.harness)].join(" · ");
+  return [roleName(agent.role), ...place, agent.launcher ?? harnessName(agent.harness)].join(" · ");
 }
 
 /** Why an agent has no terminal to show, and what comes next. */
@@ -98,13 +101,14 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 
 /** What the head says of an agent its view shows. */
 export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
-  const { name, state, project, cwd, harness, starting } = card;
+  const { name, state, project, cwd, harness, launcher, starting } = card;
   return {
     name,
     state,
     role: roleOf(card),
     cwd,
     harness,
+    launcher,
     starting,
     project: project === "" ? null : project,
     activity: live?.activity?.value ?? null,

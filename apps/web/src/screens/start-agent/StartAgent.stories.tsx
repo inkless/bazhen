@@ -47,6 +47,7 @@ const PAST = {
 };
 
 function answer(path: string) {
+  if (path === "/v1/launchers") return { launchers: [], problem: null };
   if (path === "/v1/roles") return ROLES;
   if (path.endsWith("/models")) return MODELS;
   if (path.startsWith("/v1/harnesses/")) return PAST;
@@ -142,6 +143,38 @@ export const RolesFailed = () => (
 export const More = () => (
   <Pressed selectors=".start-agent-recent button, .start-agent-more > button">
     <Opened serve={serveFolders} />
+  </Pressed>
+);
+
+const launcher = (name: string, over: object = {}) => ({
+  name,
+  harness: "claude-code",
+  command: ["wrapper", "claude"],
+  models: ["some-model"],
+  started: "no",
+  digest: "a".repeat(64),
+  problem: null,
+  ...over,
+});
+
+const LAUNCHERS = {
+  launchers: [
+    launcher("claude-gateway"),
+    launcher("old-gateway", {
+      command: ["old-wrapper", "claude"],
+      problem: "old-wrapper isn't on the PATH agents start with",
+    }),
+  ],
+  problem: null,
+};
+
+/** With a launcher picked that nobody has started an agent through, and another that can't be. */
+export const Launcher = () => (
+  <Pressed selectors='.start-agent-recent button, .start-agent-more > button, [value="launcher claude-gateway"]'>
+    <Opened
+      serve={serveFolders}
+      answer={(path) => (path === "/v1/launchers" ? LAUNCHERS : answer(path))}
+    />
   </Pressed>
 );
 

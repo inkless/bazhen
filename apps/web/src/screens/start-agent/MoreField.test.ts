@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelLists } from "../../subjects/models.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { type FolderStatus, MoreField } from "./MoreField.tsx";
+import { CLAUDE_CODE, HARNESSES } from "./start-with.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -29,7 +30,7 @@ function pressEach(harness: HarnessId) {
       Provide,
       null,
       createElement(MoreField, {
-        harness,
+        startWith: HARNESSES.find(({ id }) => id === harness) ?? CLAUDE_CODE,
         mode,
         models: UNREAD,
         model: null,
@@ -98,7 +99,7 @@ async function conversationIn(
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const field = createElement(MoreField, {
-    harness: "claude-code",
+    startWith: CLAUDE_CODE,
     mode: null,
     models: UNREAD,
     model: null,
