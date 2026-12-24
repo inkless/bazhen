@@ -96,6 +96,19 @@ export function useNeedRow(id: string, closed: number): NeedRow | undefined {
   return raw === undefined ? undefined : (readerOf(stores)(raw) ?? undefined);
 }
 
+/** The words half typed to a row's agent, and what changes them. */
+export function useDraft(id: string) {
+  const { drafts } = useStores();
+  const draft = useSyncExternalStore(drafts.watch, () => drafts.of(id));
+  return { draft, drafts };
+}
+
+/** The rows whose cards stay though they close, as someone's unsent words are in them. */
+export function useHeldRows(): readonly NeedRow[] {
+  const { drafts } = useStores();
+  return useSyncExternalStore(drafts.watch, drafts.held);
+}
+
 /**
  * What the person can do to a row. Each posts once, under a key of its own unless given the key
  * of an earlier try, and rejects with a ProblemError; nothing changes here until the view does.

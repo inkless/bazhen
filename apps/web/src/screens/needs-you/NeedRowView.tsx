@@ -1,19 +1,28 @@
 import { type ApprovalDecision, type NoticeDevice, SendMessageRequest } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
+import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import {
+  type FocusEvent,
   type KeyboardEvent,
-  type SubmitEvent,
   memo,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
+import { useHost } from "../../host/hooks.ts";
 import { navigate } from "../../shell/router.tsx";
 import { useToast } from "../../shell/toasts.tsx";
-import { type NeedActions, type NeedRow, useNeedActions } from "../../subjects/needs-you.ts";
+import {
+  type NeedActions,
+  type NeedRow,
+  useDraft,
+  useNeedActions,
+} from "../../subjects/needs-you.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { waited } from "./waited.ts";
@@ -33,6 +42,9 @@ const NAMES = {
   resend: "Send the message again",
   dismiss: "Dismiss",
 } as const;
+
+/** The kinds whose main answer is words, so their reply's box shows from the start. */
+const ASKS: ReadonlySet<string> = new Set(["question", "escalation"]);
 
 /** The action each key takes on the row focus is on or in: the first of its own the row offers. */
 const KEYS: Readonly<Record<string, readonly Action[]>> = {
@@ -173,22 +185,66 @@ function Note({ row }: { row: NeedRow }) {
   return null;
 }
 
+/** Why the words in a row's box can't be sent from it, or that they have been. */
+function whyOver(ended: boolean, sent: boolean, words: boolean): string {
+  const copy = "Copy them if you still need them.";
+  if (sent)
+    return words ? `Your reply was sent without these words. ${copy}` : "Your reply was sent.";
+  if (ended) {
+    return words
+      ? `This was closed or answered elsewhere, so your words weren't sent. ${copy}`
+      : "This was closed or answered elsewhere.";
+  }
+  return words
+    ? `This agent takes no messages now, so your words can't be sent. ${copy}`
+    : "This agent takes no messages now.";
+}
+
+/** Copies the words of a box that can't be sent; not drawn where the page has no clipboard. */
+function CopyWords({ text }: { text: string }) {
+  const host = useHost();
+  const { show } = useToast();
+  if (!host.capabilities.has("copy")) return null;
+  const copy = () =>
+    host.copy(text).then(
+      () => show("Copied your words."),
+      () =>
+        show("Your words weren't copied.", {
+          failure: true,
+          detail: "Select them in their box and copy them from there.",
+        }),
+    );
+  return (
+    <Button data-reply="" onPress={() => void copy()}>
+      Copy
+    </Button>
+  );
+}
+
 /**
  * One row of what needs the person, with exactly the actions the daemon offers for it. An action
  * pressed stays pending until the view shows its row changed; a refusal shows in a toast, with a
  * try again that can't do it twice, and the row offers its actions again. The row itself takes
  * focus from the list's keys, and Enter on it opens its agent's terminal, as its button does. A, D
- * and R press its buttons while focus is on it or in it, but for its reply's form; a held key's
+ * and R press its buttons while focus is on it or in it, but for its reply's own; a held key's
  * repeats press nothing, as the next row may have focus by then. A click or tap presses nothing
  * while `early` says the row has only just moved.
+ *
+ * A question's reply has its box from the start, which takes no focus until the person gives it;
+ * R goes into it and Escape back to the row. Its words are kept as drafts are. A row that has
+ * `ended` under them says so, and offers them to copy or discard: were it to go, focus would pass
+ * to the next row, and the letters still being typed would press that one's buttons.
  */
 export const NeedRowView = memo(function NeedRowView({
   row,
+  ended,
   task,
   now,
   early,
 }: {
   row: NeedRow;
+  /** It is open no more, and is drawn for the words in its box. */
+  ended: boolean;
   /** The title of the task its agent holds, where that is known to be one. */
   task: string | undefined;
   now: number;
@@ -196,21 +252,36 @@ export const NeedRowView = memo(function NeedRowView({
 }) {
   const actions = useNeedActions();
   const { act, pending, label } = useAttempt(row, actions);
-  const [replying, setReplying] = useState(false);
-  const [text, setText] = useState("");
+  const { draft, drafts } = useDraft(row.id);
+  const text = draft?.text ?? "";
+  const inHand = draft !== undefined && !draft.putAway;
+  const [replying, setReplying] = useState(inHand);
   const card = useRef<HTMLLIElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const holdsFocus = useRef(false);
+  const offers = (action: Action) => !ended && row.actions.includes(action);
+  const asks = ASKS.has(row.kind);
+  const boxed = offers("reply") ? asks || replying : inHand;
+  const sent = draft?.sent === true;
+  const over = boxed && !offers("reply") && (sent || !pending);
+  const reply = asks ? "Your answer" : "Your message";
+  const sending = pending && label === reply;
+
   useEffect(() => {
-    if (replying) field.current?.focus();
-  }, [replying]);
-  const offers = (action: Action) => row.actions.includes(action);
+    if (boxed) drafts.takeUp(row.id);
+  }, [boxed, drafts, row.id]);
+  useEffect(() => () => drafts.leave(row.id), [drafts, row.id]);
+  // What had focus may go as the row says it is over: a button it no longer offers.
+  useLayoutEffect(() => {
+    if (over && holdsFocus.current && document.activeElement === document.body) {
+      card.current?.focus();
+    }
+  }, [over]);
   const notice = row.source === "notice";
   const subject = row.device?.name ?? row.summary;
 
   const lead = DRAWN.find(offers);
   const variantOf = (action: Action) => (action === lead ? "primary" : "secondary");
-  // Reply's button gives way to its form while replying.
-  const acts = DRAWN.some((action) => offers(action) && !(action === "reply" && replying));
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const whereId = useId();
@@ -228,22 +299,29 @@ export const NeedRowView = memo(function NeedRowView({
     allow: () => act(NAMES.allow, decide("allow")),
     deny: () => act(NAMES.deny, decide("deny")),
     reply: () => {
-      setReplying(true);
+      // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
+      // only then.
+      flushSync(() => setReplying(true));
       field.current?.focus();
     },
     resend: () => act(NAMES.resend, (key) => actions.resend(row.id, key)),
-    dismiss: () =>
-      act(NAMES.dismiss, (key) =>
-        notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key),
-      ),
+    dismiss: () => {
+      // A press that moves no focus, as a screen reader's, would leave it in the box.
+      if (document.activeElement === field.current) card.current?.focus();
+      act(NAMES.dismiss, async (key) => {
+        await (notice ? actions.dismissNotice(row.id, key) : actions.dismiss(row.id, key));
+        drafts.putAway(row.id);
+      });
+    },
   };
+  const inPlace = (event: { pointerType: string }) =>
+    !POINTED.has(event.pointerType) || !early(row.id);
   const onPress = (action: Action) => (event: { pointerType: string }) => {
-    if (POINTED.has(event.pointerType) && early(row.id)) return;
-    press[action]();
+    if (inPlace(event)) press[action]();
   };
   const button = (action: Exclude<Action, "reply">) => (
     <Button
-      variant={variantOf(action)}
+      variant={action === "dismiss" && boxed ? "quiet" : variantOf(action)}
       isPending={pending && label === NAMES[action]}
       isDisabled={pending && label !== NAMES[action]}
       onPress={onPress(action)}
@@ -251,17 +329,35 @@ export const NeedRowView = memo(function NeedRowView({
       {NAMES[action]}
     </Button>
   );
-  const send = (event: SubmitEvent) => {
-    event.preventDefault();
-    act("Send reply", (key) => actions.reply(row.id, text, key));
-  };
+  const send = () =>
+    act(reply, async (key) => {
+      await actions.reply(row.id, text, key);
+      drafts.land(row, text);
+    });
   const cancel = () => {
     setReplying(false);
+    drafts.putAway(row.id);
     card.current?.focus();
+  };
+  const onFocus = ({ target }: FocusEvent) => {
+    holdsFocus.current = true;
+    if (target === field.current) drafts.enter(row);
+  };
+  // The window losing focus leaves the element its own, to have back with the window's.
+  const onBlur = ({ target }: FocusEvent) => {
+    if (document.activeElement === target) return;
+    holdsFocus.current = false;
+    if (target === field.current) drafts.leave(row.id);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target, currentTarget } = event;
-    if (!alone(event) || !(target instanceof HTMLElement) || typesText(target)) return;
+    if (!alone(event) || !(target instanceof HTMLElement)) return;
+    if (key === "Escape" && target === field.current) {
+      event.preventDefault();
+      card.current?.focus();
+      return;
+    }
+    if (typesText(target)) return;
     if (key === "Enter" && target === currentTarget && open !== undefined) {
       event.preventDefault();
       open();
@@ -269,7 +365,7 @@ export const NeedRowView = memo(function NeedRowView({
     }
     const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
     if (action === undefined || event.repeat || pending) return;
-    if (target.closest(".need-reply") !== null) return;
+    if (target.closest("[data-reply]") !== null) return;
     event.preventDefault();
     press[action]();
   };
@@ -282,6 +378,8 @@ export const NeedRowView = memo(function NeedRowView({
       aria-label={`${row.label}: ${subject}`}
       aria-describedby={where === "" ? undefined : whereId}
       tabIndex={-1}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onKeyDown={onKeyDown}
     >
       <p className="need-meta">
@@ -303,48 +401,69 @@ export const NeedRowView = memo(function NeedRowView({
       <Detail row={row} />
       <Note row={row} />
       <CutShort row={row} />
-      {(acts || open !== undefined) && (
+      {boxed && (
+        <TextArea
+          ref={field}
+          label={row.agentLabel === null ? reply : `${reply} to ${row.agentLabel}`}
+          value={text}
+          maxLength={REPLY_MAX}
+          isReadOnly={sending || (sent && text === "")}
+          onChange={(words) => drafts.write(row, words)}
+        />
+      )}
+      {over && (
+        <p className="need-over" role="alert">
+          {whyOver(ended, sent, text !== "")}
+        </p>
+      )}
+      {(boxed || DRAWN.some(offers) || open !== undefined) && (
         <div className="need-actions">
           {offers("allow") && button("allow")}
           {offers("deny") && button("deny")}
-          {offers("reply") && !replying && (
+          {offers("reply") && !boxed && (
             <Button variant={variantOf("reply")} isDisabled={pending} onPress={onPress("reply")}>
               {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
             </Button>
           )}
+          {boxed && !over && (
+            <Button
+              data-reply=""
+              variant={lead === undefined ? "primary" : variantOf("reply")}
+              isPending={sending}
+              isDisabled={!sending && (pending || text.trim() === "")}
+              onPress={(event) => {
+                if (inPlace(event)) send();
+              }}
+            >
+              Send
+            </Button>
+          )}
+          {boxed && !over && !asks && (
+            <Button data-reply="" variant="quiet" isDisabled={pending} onPress={cancel}>
+              Cancel
+            </Button>
+          )}
+          {over && text !== "" && <CopyWords text={text} />}
           {offers("resend") && button("resend")}
-          {offers("dismiss") && button("dismiss")}
+          {offers("dismiss") && !boxed && button("dismiss")}
           {open !== undefined && (
             <Button variant="quiet" aria-label={`Open terminal, ${whose(row)}`} onPress={open}>
               Open terminal
             </Button>
           )}
+          {offers("dismiss") && boxed && button("dismiss")}
+          {over && ended && text !== "" && (
+            <Button
+              data-reply=""
+              variant="quiet"
+              onPress={(event) => {
+                if (inPlace(event)) drafts.discard(row.id);
+              }}
+            >
+              Discard
+            </Button>
+          )}
         </div>
-      )}
-      {replying && (
-        <form className="need-reply" onSubmit={send}>
-          <label>
-            Reply{" "}
-            <textarea
-              ref={field}
-              value={text}
-              maxLength={REPLY_MAX}
-              onChange={(event) => setText(event.target.value)}
-              rows={2}
-            />
-          </label>
-          <Button
-            type="submit"
-            variant="primary"
-            isPending={pending && label === "Send reply"}
-            isDisabled={text.trim() === ""}
-          >
-            Send reply
-          </Button>
-          <Button variant="quiet" isDisabled={pending} onPress={cancel}>
-            Cancel
-          </Button>
-        </form>
       )}
     </li>
   );

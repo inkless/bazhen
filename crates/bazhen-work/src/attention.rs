@@ -15,8 +15,8 @@ pub(crate) const TASK_DONE: &str = "task_done";
 pub(crate) const KINDS: &[AttentionKindSpec] = &[
     AttentionKindSpec {
         name: ESCALATION,
-        label: "Escalation",
-        tone: Tone::Neutral,
+        label: "Question",
+        tone: Tone::Attention,
         actions: &[AttentionAction::Reply, AttentionAction::Dismiss],
         held: true,
     },
@@ -32,9 +32,21 @@ pub(crate) const KINDS: &[AttentionKindSpec] = &[
 #[cfg(test)]
 mod tests {
     use bazhen_daemon::testing::TempDir;
+    use bazhen_protocol::views::Tone;
     use bazhen_store::Store;
 
+    use super::{ESCALATION, KINDS};
     use crate::testing::segment;
+
+    #[test]
+    fn calls_an_escalation_a_question_in_a_question_s_tone() {
+        let drawn: Vec<_> = KINDS
+            .iter()
+            .filter(|kind| kind.name == ESCALATION)
+            .map(|kind| (kind.label, kind.tone))
+            .collect();
+        assert_eq!(drawn, [("Question", Tone::Attention)]);
+    }
 
     #[test]
     fn opens_a_store_with_the_kinds_the_core_raised_until_the_layer_took_them() {

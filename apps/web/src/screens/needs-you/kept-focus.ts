@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
-import type { NeedRow } from "../../subjects/needs-you.ts";
+import type { DrawnRow } from "./drawn-rows.ts";
 
 /** How long a row ignores an answer nobody can have meant for it: as long as a double click may take. */
 export const SETTLE_MS = 500;
@@ -15,17 +15,21 @@ export const SETTLE_MS = 500;
 const idOf = (element: Element) =>
   element.closest("[data-need]")?.getAttribute("data-need") ?? undefined;
 
-/** A row as drawn: which it is, and the title of its agent's task, which may take it more lines. */
+/**
+ * A row as drawn: which it is, whether it says it has ended, and the title of its agent's task,
+ * either of which may take it more lines.
+ */
 interface Drawn {
   readonly id: string;
+  readonly ended: boolean;
   readonly task: string | undefined;
 }
 
 /** The rows of `now` that may be where another was: all from the first place it differs. */
 function movedRows(before: readonly Drawn[], now: readonly Drawn[]) {
-  const first = now.findIndex(({ id, task }, at) => {
+  const first = now.findIndex(({ id, ended, task }, at) => {
     const was = before[at];
-    return was?.id !== id || was.task !== task;
+    return was?.id !== id || was.ended !== ended || was.task !== task;
   });
   return first < 0 ? [] : now.slice(first);
 }
@@ -45,9 +49,9 @@ function refocus(
 }
 
 /**
- * Keeps focus on the screen as the row holding it leaves `open`: it goes to the row that followed,
+ * Keeps focus on the screen as the row holding it leaves `rows`: it goes to the row that followed,
  * else to the one before, else to the scroll pane. Focus that has gone elsewhere is left there.
- * `screen` goes on the screen's element. `open` is undefined until the list has loaded; `titles`
+ * `screen` goes on the screen's element. `rows` is undefined until the list has loaded; `titles`
  * has the title of each agent's task, by the agent's id.
  *
  * A key of `acting` pressed twice could so act on a row the person hasn't read, if the first press
@@ -60,7 +64,7 @@ function refocus(
  * restart apart.
  */
 export function useKeptFocus(
-  open: readonly NeedRow[] | undefined,
+  rows: readonly DrawnRow[] | undefined,
   titles: ReadonlyMap<string, string>,
   acting: ReadonlySet<string>,
 ) {
@@ -74,10 +78,11 @@ export function useKeptFocus(
   const scrolled = useRef(0);
 
   useLayoutEffect(() => {
-    if (open === undefined || screen.current === null) return;
+    if (rows === undefined || screen.current === null) return;
     const before = drawn.current;
-    const now = open.map(({ id, agentId }) => ({
+    const now = rows.map(({ row: { id, agentId }, ended }) => ({
       id,
+      ended,
       task: agentId === null ? undefined : titles.get(agentId),
     }));
     drawn.current = now;
@@ -101,7 +106,7 @@ export function useKeptFocus(
     const waiting = at - movedAt.current < SETTLE_MS;
     moved.current = new Set([...(waiting ? moved.current : []), ...rowsMoved.map(({ id }) => id)]);
     movedAt.current = at;
-  }, [open, titles]);
+  }, [rows, titles]);
 
   const early = useCallback((id: string) => {
     const at = performance.now();

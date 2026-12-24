@@ -138,11 +138,13 @@
 }
 
 .need-note,
-.need-cut {
+.need-cut,
+.need-over {
   margin: 0;
 }
 
-.need-cut {
+.need-cut,
+.need-over {
   font: var(--typography-body-sm);
   letter-spacing: var(--typography-body-sm-letter-spacing);
   color: var(--color-tone-caution-fg);
@@ -156,7 +158,6 @@
 }
 
 .need-actions,
-.need-reply,
 .needs-you-closed {
   display: flex;
   flex-wrap: wrap;
@@ -166,11 +167,6 @@
 
 .needs-you-closed {
   padding: var(--space-4) var(--space-2);
-}
-
-.need-reply textarea {
-  font: var(--typography-field);
-  letter-spacing: var(--typography-field-letter-spacing);
 }
 
 .need-closed {

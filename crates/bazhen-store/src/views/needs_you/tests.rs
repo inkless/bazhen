@@ -350,6 +350,24 @@ fn names_and_draws_a_layer_kind_as_its_layer_declares_and_one_nobody_declares_by
 }
 
 #[test]
+fn draws_an_escalation_as_it_draws_a_question() {
+    let f = Fixture::new("escalation");
+    let agent = f.agent(1, Some("lead"), "running");
+    let asked = f.item(1, &agent, "question", 1);
+    let escalated = f.item(2, &agent, "escalation", 2);
+    let view = f.owner(0);
+    let drawn = |id: &str| {
+        let row = row(&view.lists.open, id);
+        (row.label.clone(), row.tone)
+    };
+    let question = ("Question".to_owned(), Tone::Attention);
+    assert_eq!(
+        [drawn(&asked), drawn(&escalated)],
+        [question.clone(), question]
+    );
+}
+
+#[test]
 fn labels_each_item_s_agent_by_name_with_its_short_id_once_ended_and_one_the_store_lacks() {
     let f = Fixture::new("labels");
     let live = f.agent(1, Some("lead"), "running");
