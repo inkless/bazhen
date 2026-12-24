@@ -580,3 +580,92 @@ fn reads_a_task_in_full_inside_a_write_as_the_write_sees_it() {
         Ok(Some("Renamed".to_owned()))
     );
 }
+
+/// Whom task 1, done at event 9, goes back to, the assignments on it as `rows` lay them down and
+/// each ended at the event `ended` gives it.
+fn goes_back_to(rows: &[Row], ended: &[(u8, u8)]) -> Option<AgentId> {
+    let mut all = vec![Row::Task(2, "open", None, None, None, 1)];
+    all.push(Row::Task(1, "done", None, Some(2), None, 1));
+    let held = holding(&all);
+    let ends = ended.iter().map(|(n, at)| {
+        format!(
+            "UPDATE assignments SET updated_event_id = {at} WHERE id = '{}';",
+            asgn(*n)
+        )
+    });
+    let laid: String = rows
+        .iter()
+        .map(sql)
+        .chain(ends)
+        .chain(std::iter::once(format!(
+            "UPDATE tasks SET updated_event_id = 9 WHERE id = '{}';",
+            task(1)
+        )))
+        .collect();
+    held.execute(&laid);
+    held.read(|r| r.last_on(&task(1))).unwrap()
+}
+
+const FINISHED: Option<&str> = Some("task_finished");
+
+#[test]
+fn gives_a_finished_task_back_to_whom_its_finish_took_off_it_a_lead_before_its_worker() {
+    let lead_and_worker = [
+        Row::Asgn(9, 2, 4, "lead", None, None, 2),
+        Row::Asgn(1, 1, 1, "lead", Some(9), FINISHED, 3),
+        Row::Asgn(2, 1, 2, "worker", Some(1), FINISHED, 4),
+        Row::Asgn(3, 1, 3, "worker", Some(1), Some("completed"), 5),
+    ];
+    let two_workers = [
+        Row::Asgn(1, 1, 1, "worker", None, FINISHED, 3),
+        Row::Asgn(2, 1, 2, "worker", None, FINISHED, 4),
+    ];
+    assert_eq!(
+        [
+            goes_back_to(&lead_and_worker, &[(1, 9), (2, 9), (3, 6)]),
+            goes_back_to(&two_workers, &[(1, 9), (2, 9)]),
+            goes_back_to(&two_workers, &[(1, 9), (2, 5)]),
+        ],
+        [Some(agent(1)), Some(agent(2)), Some(agent(1))]
+    );
+}
+
+#[test]
+fn gives_a_task_no_one_was_on_as_it_finished_back_to_the_last_to_complete_its_part_or_leave() {
+    let completed = Some("completed");
+    let left = [
+        Row::Asgn(1, 1, 1, "worker", None, completed, 3),
+        Row::Asgn(2, 1, 2, "worker", None, completed, 4),
+        Row::Asgn(3, 1, 3, "worker", None, Some("unassigned"), 5),
+        Row::Asgn(4, 2, 4, "worker", None, completed, 5),
+    ];
+    let taken_off = [
+        Row::Asgn(1, 1, 1, "worker", None, Some("unassigned"), 3),
+        Row::Asgn(2, 1, 2, "worker", None, Some("agent_closed"), 4),
+    ];
+    assert_eq!(
+        [
+            goes_back_to(&left, &[(1, 7), (2, 6), (3, 8), (4, 8)]),
+            goes_back_to(&taken_off, &[(1, 8), (2, 7)]),
+            goes_back_to(&left[3..], &[(4, 8)]),
+        ],
+        [Some(agent(1)), Some(agent(1)), None]
+    );
+}
+
+#[test]
+fn reads_the_role_an_agent_last_held_on_a_task_and_none_it_held_elsewhere() {
+    let held = holding(&[
+        Row::Task(1, "done", None, None, None, 1),
+        Row::Task(2, "open", None, None, None, 2),
+        Row::Asgn(1, 1, 1, "reviewer", None, FINISHED, 4),
+        Row::Asgn(2, 1, 1, "worker", None, Some("unassigned"), 3),
+        Row::Asgn(3, 2, 1, "lead", None, None, 5),
+        Row::Asgn(4, 2, 2, "lead", None, None, 6),
+    ]);
+    let last = |n| {
+        held.read(move |r| r.last_role(&task(1), &agent(n)))
+            .unwrap()
+    };
+    assert_eq!([last(1), last(2)], [Some(role("reviewer")), None]);
+}

@@ -403,6 +403,55 @@ impl TaskReads<'_, '_> {
         )
     }
 
+    /// The agent the finished task `task` goes back to: the one its finish took off it, one given
+    /// the task from outside it before one given it on it, then the latest given it; or, with
+    /// none, the last to complete its part, or else to come off it. `None` when no agent was ever
+    /// on it.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
+    pub(crate) fn last_on(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
+        // The finish is the last change to its task and to each assignment it ended.
+        let rows: Vec<AgentRow> = rows(
+            self.0,
+            "SELECT a.agent_session_id AS agent,
+               CASE WHEN a.end_reason = 'task_finished'
+                      AND a.updated_event_id = t.updated_event_id THEN 0
+                    WHEN a.end_reason = 'completed' THEN 1
+                    ELSE 2 END AS standing,
+               EXISTS (SELECT 1 FROM assignments g WHERE g.id = a.parent_assignment_id
+                         AND g.task_id = a.task_id) AS givenOnIt
+             FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.id = ?
+             ORDER BY standing, CASE standing WHEN 0 THEN givenOnIt END,
+               CASE standing WHEN 0 THEN a.created_event_id ELSE a.updated_event_id END DESC
+             LIMIT 1",
+            [task.as_str()],
+        )?;
+        Ok(rows.into_iter().next().map(|r| r.agent))
+    }
+
+    /// The role `agent` last held on `task`, if it held one.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
+    pub(crate) fn last_role(
+        self,
+        task: &TaskId,
+        agent: &AgentId,
+    ) -> Result<Option<Role>, TaskReadError> {
+        let held: Vec<Assignment> = rows(
+            self.0,
+            &format!(
+                "{ASSIGNMENT} WHERE task_id = ? AND agent_session_id = ?
+                 ORDER BY created_event_id DESC LIMIT 1"
+            ),
+            [task.as_str(), agent.as_str()],
+        )?;
+        Ok(held.into_iter().next().map(|a| a.role))
+    }
+
     /// Whether agent `agent` has held `role` on any task, now or before: one that has is sent
     /// the role's prompt only the first time.
     ///
