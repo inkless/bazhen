@@ -25,6 +25,9 @@ use serde_json::json;
 
 use crate::support::{Cursor, Daemon, EventStream, Res, UP, terminal, wait_within};
 
+/// Why the human denies a request.
+const DENIED_FOR: &str = "Use the staging copy instead.";
+
 /// Past a turn the fake model holds back, or one that runs a tool once allowed.
 const TURN: Duration = Duration::from_secs(60);
 
@@ -315,6 +318,28 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
         ),
         "the message in the woken turn, the tool run once allowed and its item closed answered, \
          and a second answer refused"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_the_agent_why_its_tool_was_denied_and_lets_its_turn_go_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch denied-one]]")?;
+        let item = opens(&daemon, "touch denied-one")?;
+        let given = daemon.deny_for(&item, DENIED_FOR)?;
+        daemon.message_becomes(&tool, MailboxState::Delivered, TURN)?;
+        let told = model.requests().iter().any(|r| r.contains(DENIED_FOR));
+        Ok((given, told, daemon.in_work("denied-one").exists()))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (Some(true), true, false),
+        "the reason given, in the turn that went on after it, and the tool never run"
     );
 }
 
