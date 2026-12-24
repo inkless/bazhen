@@ -569,7 +569,7 @@ describe("the shell's layout", () => {
     expect(seen).toEqual(["Needs you 2", "Needs you 3", "Needs you"]);
   });
 
-  it("has a compact window's tabs at its side on a phone turned on its side, the screen kept", () => {
+  it("has a compact window's tabs at its side once it is short and wide, the screen kept", () => {
     resize(390, 844);
     const { container } = openShell("/agents/a");
     const seen = () =>

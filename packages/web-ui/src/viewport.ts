@@ -140,7 +140,7 @@ export const COMPACT_UNDER_HEIGHT = 500;
 /** From this width, in CSS pixels, a window too short for tabs at its foot has them at its side. */
 const SIDE_TABS_FROM_WIDTH = 500;
 
-/** Whether a compact window `width` by `height` CSS pixels, a phone on its side, has its tabs at the side. */
+/** Whether a compact window `width` by `height` CSS pixels, short and wide, has its tabs at the side. */
 export const hasSideTabs = (width: number, height: number): boolean =>
   height < COMPACT_UNDER_HEIGHT && width >= SIDE_TABS_FROM_WIDTH;
 

@@ -620,8 +620,10 @@ below the fold. So:
 - Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
   app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, or the
   screen opened from them, each a tab. The tabs are first in the page and drawn at its foot, or down
-  its side in a window under 500px tall and at least 500px wide, as a phone on its side is. An
+  its side in a window under 500px tall and at least 500px wide, as a short one on a laptop is. An
   agent's terminal and its shells are tabs too.
+- A phone is designed for and checked upright only. On its side it gets the layout of a window that
+  size: everything can be reached, but the space isn't tuned for it.
 - There, a terminal is what the space is for. Over it sits one line 48px tall: the agent and its
   shells as tabs, or a shell's name, then the button that opens Details in the screen's place. Under
   it sit only its key bar and the app's tabs, which take at most 56px and the home indicator's

@@ -209,7 +209,7 @@ describe("the size class", () => {
 });
 
 describe("a compact window's tabs", () => {
-  it("are at the side on a phone on its side, not in a narrow window or over a soft keyboard", () => {
+  it("are at the side in a short, wide window, not in a narrow window or over a soft keyboard", () => {
     const windows = [
       [844, 390],
       [568, 320],

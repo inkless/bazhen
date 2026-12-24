@@ -354,7 +354,7 @@ body {
 }
 
 /* The tabs come first in the page and are drawn at its foot, or at its side in a window with no
-   height for them, as a phone on its side is. They clear the edge they are at for what they show. */
+   height for them, as a short one on a laptop is. They clear the edge they are at for what they show. */
 .bz-shell[data-size="compact"] > .tabs > .tab-list {
   display: grid;
   flex: none;

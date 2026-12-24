@@ -17,6 +17,6 @@ const current = (): SizeClass => sizeClass(window.innerWidth, window.innerHeight
  */
 export const useSizeClass = (): SizeClass => useSyncExternalStore(subscribe, current);
 
-/** Whether a compact window has its tabs at the side, as a phone on its side does. */
+/** Whether a compact window has its tabs at the side, as a short, wide one does. */
 export const useSideTabs = (): boolean =>
   useSyncExternalStore(subscribe, () => hasSideTabs(window.innerWidth, window.innerHeight));
