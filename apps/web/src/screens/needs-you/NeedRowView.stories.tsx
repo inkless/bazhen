@@ -46,10 +46,23 @@ const ASKED = {
   actions: ["reply", "dismiss"],
 } satisfies Partial<NeedRow>;
 
-/** Its children, once `words` are in the box of `row`. */
-function Written({ row, words, children }: { row: NeedRow; words: string; children: ReactNode }) {
+/** Its children, once `words` are in the box of `row`, and a denial left its agent `untold`. */
+function Written({
+  row,
+  words,
+  untold = false,
+  children,
+}: {
+  row: NeedRow;
+  words: string;
+  untold?: boolean;
+  children: ReactNode;
+}) {
   const { draft, drafts } = useDraft(row.id);
-  useEffect(() => drafts.write(row, words), [drafts, row, words]);
+  useEffect(() => {
+    drafts.write(row, words);
+    if (untold) drafts.denied(row, words, false);
+  }, [drafts, row, words, untold]);
   return draft === undefined ? null : children;
 }
 
@@ -208,6 +221,13 @@ export const Pending = () => (
   </Pressed>
 );
 
+/** Deny with a reason pressed: the box for it, and only what sends or leaves it. */
+export const DenyingWithAReason = () => (
+  <Pressed names={["Deny with a reason"]}>
+    <Rows rows={[ALLOW_OR_DENY]} />
+  </Pressed>
+);
+
 const refusal = (message: string) => () =>
   Promise.reject(Object.assign(new Error(message), { problem: { message } }));
 
@@ -282,6 +302,17 @@ export const EndedUnderWords = () => (
     <Written row={ENDED} words="Keep both, and mark the one from the other window.">
       <ul className="needs-list">
         <NeedRowView row={ENDED} ended task={undefined} now={NOW} early={still} />
+      </ul>
+    </Written>
+  </FakeApp>
+);
+
+/** A denial whose reason the agent may not have got: the words stay, to be copied. */
+export const DeniedWithoutTheReason = () => (
+  <FakeApp answer={answered}>
+    <Written row={ALLOW_OR_DENY} words="Not today. Run it against your own copy first." untold>
+      <ul className="needs-list">
+        <NeedRowView row={ALLOW_OR_DENY} ended task={undefined} now={NOW} early={still} />
       </ul>
     </Written>
   </FakeApp>

@@ -42,18 +42,20 @@ async function opened(home: string, text: string): Promise<OpenNeed> {
 export interface HeldApproval extends OpenNeed {
   /** `allow` or `deny`, as the hook's output said; null if the hook was dropped or failed. */
   readonly decision: Promise<string | null>;
+  /** The message the hook's output gave the agent with it; null where it gave none. */
+  readonly message: Promise<string | null>;
 }
 
 const dropping = new Set<AbortController>();
 
-/** The decision in Claude Code's `PermissionRequest` output, or null where there is none. */
-function decisionIn(stdout: string): string | null {
+/** The `field` of the decision in Claude Code's `PermissionRequest` output, or null for none. */
+function decisionIn(stdout: string, field: "behavior" | "message"): string | null {
   const output: unknown = JSON.parse(stdout === "" ? "null" : stdout);
-  const decision: unknown = Reflect.get(
+  const said: unknown = Reflect.get(
     Object(Reflect.get(Object(Reflect.get(Object(output), "hookSpecificOutput")), "decision")),
-    "behavior",
+    field,
   );
-  return typeof decision === "string" ? decision : null;
+  return typeof said === "string" ? said : null;
 }
 
 /**
@@ -69,7 +71,7 @@ export async function raiseApproval(
   const controller = new AbortController();
   dropping.add(controller);
   const sessionId = await sessionOf(home, agentId);
-  const decision = postHook(
+  const stdout = postHook(
     home,
     agentId,
     "PermissionRequest",
@@ -81,10 +83,12 @@ export async function raiseApproval(
     },
     controller.signal,
   ).then(
-    ({ stdout }) => decisionIn(stdout),
-    () => null,
+    (output) => output.stdout,
+    () => "",
   );
-  return { ...(await opened(home, command)), decision };
+  const decision = stdout.then((said) => decisionIn(said, "behavior"));
+  const message = stdout.then((said) => decisionIn(said, "message"));
+  return { ...(await opened(home, command)), decision, message };
 }
 
 /**

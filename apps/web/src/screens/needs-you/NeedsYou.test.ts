@@ -406,7 +406,10 @@ describe("NeedsYouScreen", () => {
     act(() => fake.view(sub(1), needsBody([needRow("a", agent), needRow("b", { agentId: null })])));
     const buttons = (of: string) =>
       [...row(of).querySelectorAll("button")].map((b) => b.textContent);
-    expect([buttons("a"), buttons("b")]).toEqual([["Allow", "Deny", "Open terminal"], []]);
+    expect([buttons("a"), buttons("b")]).toEqual([
+      ["Allow", "Deny", "Deny with a reason", "Open terminal"],
+      [],
+    ]);
     expect(buttonIn(row("a"), "Open terminal").getAttribute("aria-label")).toBe(
       "Open terminal, api",
     );
@@ -587,6 +590,7 @@ describe("NeedsYouScreen", () => {
       [
         ["Allow", true],
         ["Deny", false],
+        ["Deny with a reason", false],
         ["Open terminal", false],
       ],
       [
@@ -630,6 +634,7 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] button")).toEqual([
       "Allow",
       "Deny",
+      "Deny with a reason",
       "Reply with new text",
       "Send the message again",
       "Dismiss",
@@ -1301,6 +1306,125 @@ describe("a question's reply", () => {
     act(() => fake.view(sub(1), needsBody([approval("a"), approval("c")])));
     const drawn = [...element.querySelectorAll<HTMLElement>("[data-need]")];
     expect(drawn.map((card) => card.dataset["need"])).toEqual(["a", "b", "c"]);
+  });
+});
+
+/** A page whose approval "a" has `words` in its reason's box, each denial answered by `answer`. */
+async function reasoning(words: string, answer?: (path: string) => unknown) {
+  const page = screen(answer);
+  act(() => page.fake.view(page.sub(1), needsBody([approval("a"), question("b")])));
+  await page.press("Deny with a reason", page.row("a"));
+  if (words !== "") typeInto(page.row("a"), words);
+  const close = () => act(() => page.fake.view(page.sub(1), needsBody([question("b")])));
+  return { ...page, close };
+}
+/** A denial's answer, saying whether the agent was given its reason, or nothing of it. */
+const told = (reasonGiven?: boolean) => () => ({
+  eventIds: [1],
+  ...(reasonGiven !== undefined && { reasonGiven }),
+});
+/** What the buttons of `row` say, in their order. */
+const buttonsOf = (row: Element) =>
+  [...row.querySelectorAll("button")].map((button) => button.textContent);
+
+describe("a denial's reason", () => {
+  it("has a box of its own beside Deny, which stays one press", async () => {
+    const { fake, sub, row, press } = screen();
+    act(() => fake.view(sub(1), needsBody([approval("a")])));
+    const before = buttonsOf(row("a"));
+    await press("Deny with a reason");
+    const box = fieldOf(row("a"));
+    const [during, focused, blank] = [
+      buttonsOf(row("a")),
+      document.activeElement === box,
+      buttonIn(row("a"), "Deny").disabled,
+    ];
+    await press("Cancel");
+    expect([before, during, focused, blank, buttonsOf(row("a")), posted(fake.sent)]).toEqual([
+      ["Allow", "Deny", "Deny with a reason", "Open terminal"],
+      ["Deny", "Cancel", "Open terminal"],
+      true,
+      true,
+      ["Allow", "Deny", "Deny with a reason", "Open terminal"],
+      [],
+    ]);
+  });
+
+  it("goes with the denial, and its card goes once the agent has it", async () => {
+    const { fake, element, close, press, row } = await reasoning("Not on main.", told(true));
+    act(() => buttonIn(row("a"), "Deny").focus());
+    await press("Deny");
+    close();
+    expect([posted(fake.sent), element.querySelector('[data-need="a"]')]).toEqual([
+      [["/v1/attention/a/answer", { decision: "deny", reason: "Not on main." }]],
+      null,
+    ]);
+  });
+
+  it.each([
+    [false, "Denied. The agent may not have got your reason. Copy it if you still need it."],
+    [
+      undefined,
+      "Denied. It isn't known whether the agent got your reason. Copy it if you still need it.",
+    ],
+  ])(
+    "stays on its card, with the words, where the answer says it was given: %s",
+    async (given, says) => {
+      let answer: (() => void) | undefined;
+      const held = () =>
+        new Promise((done) => {
+          answer = () => done(told(given)());
+        });
+      const { close, press, row } = await reasoning("Not on main.", held);
+      await press("Deny");
+      // The daemon shows the item closed before its answer to the denial arrives.
+      close();
+      const flying = [pendingIn(row("a")), row("a").querySelector(".need-over")];
+      await act(async () => answer?.());
+      expect([
+        flying,
+        fieldOf(row("a")).value,
+        row("a").querySelector(".need-over")?.textContent,
+        buttonsOf(row("a")),
+      ]).toEqual([["Deny", null], "Not on main.", says, ["Copy", "Open terminal", "Discard"]]);
+    },
+  );
+
+  it("says what came of it after a try again, where no word came back of the first", async () => {
+    const answers = [() => Promise.reject(new Error("offline")), told(false)];
+    const { fake, close, press, row } = await reasoning("Not on main.", () => answers.shift()?.());
+    await press("Deny");
+    close();
+    const doubt = [refusals()[0], row("a").querySelector(".need-over")?.textContent];
+    await press("Try again", toastRegion());
+    const [first, second] = keysSent(fake.sent);
+    expect([doubt, first === second, row("a").querySelector(".need-over")?.textContent]).toEqual([
+      [
+        "It isn't known whether your denial reached api. Try again sends the words you sent, not any written since.",
+        "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
+      ],
+      true,
+      "Denied. The agent may not have got your reason. Copy it if you still need it.",
+    ]);
+  });
+
+  it("isn't lost to an A or D pressed on its card", async () => {
+    const { fake, row } = await reasoning("Not on main.");
+    act(() => row("a").focus());
+    pressKey("a");
+    pressKey("d");
+    expect([posted(fake.sent), fieldOf(row("a")).value]).toEqual([[], "Not on main."]);
+  });
+
+  it("can't be sent once the request waits in the terminal alone, and stays to be copied", async () => {
+    const { fake, sub, row } = await reasoning("Not on main.");
+    act(() =>
+      fake.view(sub(1), needsBody([needRow("a", { actions: [], answersInTerminal: true })])),
+    );
+    expect([row("a").querySelector(".need-over")?.textContent, fieldOf(row("a")).value]).toEqual([
+      "This request can't be answered here now, so your reason can't be sent. Copy it if you still need it.",
+      "Not on main.",
+    ]);
   });
 });
 

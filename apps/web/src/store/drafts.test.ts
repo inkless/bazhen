@@ -93,6 +93,24 @@ describe("createDrafts", () => {
     expect([drafts.of("a"), drafts.of("b")?.text]).toEqual([undefined, "both, marked"]);
   });
 
+  it("lets a denial's reason go once the agent has it, and keeps it where it may not", () => {
+    const { drafts } = made();
+    for (const [row, given] of [
+      [a, true],
+      [b, false],
+      [asked("c"), undefined],
+    ] as const) {
+      drafts.write(row, "Not on main.");
+      drafts.denied(row, "Not on main.", given);
+    }
+    expect([
+      drafts.of("a"),
+      drafts.of("b")?.outcome,
+      drafts.of("c")?.outcome,
+      held(drafts),
+    ]).toEqual([undefined, "untold", "unknown", ["b", "c"]]);
+  });
+
   it("gives the same held items through each letter typed", () => {
     const { drafts } = made();
     drafts.write(a, "m");

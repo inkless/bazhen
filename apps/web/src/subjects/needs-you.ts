@@ -128,6 +128,8 @@ export function useHeldRows(): readonly NeedRow[] {
 export interface NeedActions {
   newKey(): string;
   answer(id: string, decision: ApprovalDecision, key?: string): Promise<void>;
+  /** Denies with why: whether the agent was given it, where the daemon says. */
+  deny(id: string, reason: string, key?: string): Promise<boolean | undefined>;
   reply(id: string, body: string, key?: string): Promise<void>;
   resend(id: string, key?: string): Promise<void>;
   dismiss(id: string, key?: string): Promise<void>;
@@ -153,6 +155,17 @@ export function useNeedActions(): NeedActions {
       newKey: () => client.newKey(),
       answer: (id, decision, key) =>
         post(attention(id, "answer"), { decision }, key, AnswerAttentionResponse),
+      deny: async (id, reason, key) => {
+        const body = { decision: "deny", reason };
+        const path = attention(id, "answer");
+        const answer = await client.act(
+          path,
+          body,
+          key ?? client.newKey(),
+          AnswerAttentionResponse,
+        );
+        return answer.reasonGiven;
+      },
       reply: (id, body, key) => post(attention(id, "reply"), { body }, key, ReplyAttentionResponse),
       resend: (id, key) => post(attention(id, "resend"), {}, key, ResendAttentionResponse),
       dismiss: (id, key) => post(attention(id, "dismiss"), {}, key, DismissAttentionResponse),

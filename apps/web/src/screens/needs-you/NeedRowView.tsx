@@ -1,4 +1,9 @@
-import { type ApprovalDecision, type NoticeDevice, SendMessageRequest } from "@bazhen/protocol/web";
+import {
+  AnswerAttentionRequest,
+  type ApprovalDecision,
+  type NoticeDevice,
+  SendMessageRequest,
+} from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
@@ -31,6 +36,8 @@ import { waited } from "./waited.ts";
 
 /** A reply goes as a message, so it is held to a message's length. */
 const REPLY_MAX = SendMessageRequest.shape.body.maxLength ?? undefined;
+
+const REASON_MAX = AnswerAttentionRequest.shape.reason.unwrap().maxLength ?? undefined;
 
 type Action = NeedRow["actions"][number];
 
@@ -206,8 +213,21 @@ function Note({ row }: { row: NeedRow }) {
   return null;
 }
 
+/** What came of a denial's reason, by its outcome. */
+const DENIED: Partial<Record<Outcome, string>> = {
+  told: "Denied. The agent has your reason.",
+  untold: "Denied. The agent may not have got your reason.",
+  unknown: "Denied. It isn't known whether the agent got your reason.",
+};
+
 /** Why the words in a row's box can't be sent from it, or what came of them. */
-function whyOver(ended: boolean, outcome: Outcome, words: boolean): string {
+function whyOver(ended: boolean, outcome: Outcome, words: boolean, denies: boolean): string {
+  const copyIt = words ? " Copy it if you still need it." : "";
+  const denied = DENIED[outcome];
+  if (denied !== undefined) return `${denied}${copyIt}`;
+  if (denies && !ended && outcome === "none") {
+    return `This request can't be answered here now, so your reason can't be sent.${copyIt}`;
+  }
   const copy = words ? " Copy them if you still need them." : "";
   if (outcome === "unsure") {
     const why = ended ? "This has closed" : "This agent takes no messages now";
@@ -261,6 +281,11 @@ function CopyWords({ text }: { text: string }) {
  * `ended` under them says so, and offers them to copy or discard: were it to go, focus would pass
  * to the next row, and the letters still being typed would press that one's buttons. An answer no
  * word came back of may have arrived, and the row says that too, so nobody sends it twice.
+ *
+ * A denial's reason has the same box, once asked for: while it shows, the row offers only to deny
+ * with it, by its own button, so no key or button answers the request without the words written.
+ * The daemon closes the item before it says whether the agent was given them, so the row stays
+ * till then, and after it where the agent may not have been.
  */
 export const NeedRowView = memo(function NeedRowView({
   row,
@@ -293,12 +318,17 @@ export const NeedRowView = memo(function NeedRowView({
   const pressing = useRef<AbortController>(null);
   const offers = (action: Action) => !ended && row.actions.includes(action);
   const asks = ASKS.has(row.kind);
-  const boxed = offers("reply") ? asks || replying : inHand;
+  // The box of an approval takes why it is denied: nothing else is said to an agent waiting on one.
+  const denies = row.kind === "approval" && !row.actions.includes("reply");
+  const takesWords = offers(denies ? "deny" : "reply");
+  const boxed = takesWords ? asks || replying : inHand;
   const outcome = draft?.outcome ?? "none";
-  const sent = outcome === "sent";
-  const over = boxed && !offers("reply") && (sent || !pending);
-  const reply = asks ? "Your answer" : "Your message";
-  const sending = pending && label === reply;
+  const sent = outcome === "sent" || DENIED[outcome] !== undefined;
+  const over = boxed && !takesWords && (sent || !pending);
+  const reply = denies ? "Your reason" : asks ? "Your answer" : "Your message";
+  const verb = denies ? NAMES.deny : reply;
+  const sending = pending && label === verb;
+  const reasoning = denies && boxed;
 
   useEffect(() => {
     if (!ended) drafts.follow(row);
@@ -332,15 +362,16 @@ export const NeedRowView = memo(function NeedRowView({
 
   const decide = (decision: ApprovalDecision) => (key: string) =>
     actions.answer(row.id, decision, key);
+  const write = () => {
+    // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
+    // only then.
+    flushSync(() => setReplying(true));
+    field.current?.focus();
+  };
   const press: Readonly<Record<Action, () => void>> = {
     allow: () => act(NAMES.allow, decide("allow")),
     deny: () => act(NAMES.deny, decide("deny")),
-    reply: () => {
-      // Drawn at once, so the press that asked for the box can focus it: a phone's keyboard opens
-      // only then.
-      flushSync(() => setReplying(true));
-      field.current?.focus();
-    },
+    reply: write,
     resend: () => act(NAMES.resend, (key) => actions.resend(row.id, key)),
     dismiss: () => {
       // A press that moves no focus, as a screen reader's, would leave it in the box.
@@ -366,19 +397,26 @@ export const NeedRowView = memo(function NeedRowView({
       {NAMES[action]}
     </Button>
   );
+  const sendWords = async (key: string) => {
+    if (denies) {
+      drafts.denied(row, text, await actions.deny(row.id, text, key));
+      return;
+    }
+    await actions.reply(row.id, text, key);
+    drafts.land(row, text);
+  };
   const send = () =>
     act(
-      reply,
+      verb,
       async (key) => {
         try {
-          await actions.reply(row.id, text, key);
+          await sendWords(key);
         } catch (error) {
           if (!saidNo(error)) drafts.doubt(row.id);
           throw error;
         }
-        drafts.land(row, text);
       },
-      `It isn't known whether ${reply.toLowerCase()} reached ${whose(row)}.`,
+      `It isn't known whether ${denies ? "your denial" : reply.toLowerCase()} reached ${whose(row)}.`,
     );
   const cancel = () => {
     setReplying(false);
@@ -432,7 +470,7 @@ export const NeedRowView = memo(function NeedRowView({
       return;
     }
     const action = Object.hasOwn(KEYS, key) ? KEYS[key]?.find(offers) : undefined;
-    if (action === undefined || event.repeat || pending) return;
+    if (action === undefined || event.repeat || pending || reasoning) return;
     if (target.closest("[data-reply]") !== null) return;
     event.preventDefault();
     press[action]();
@@ -475,20 +513,31 @@ export const NeedRowView = memo(function NeedRowView({
           ref={field}
           label={row.agentLabel === null ? reply : `${reply} to ${row.agentLabel}`}
           value={text}
-          maxLength={REPLY_MAX}
+          maxLength={denies ? REASON_MAX : REPLY_MAX}
           isReadOnly={sending || (sent && text === "")}
           onChange={(words) => drafts.write(row, words)}
         />
       )}
       {over && (
         <p className="need-over" role="alert">
-          {whyOver(ended, outcome, text !== "")}
+          {whyOver(ended, outcome, text !== "", denies)}
         </p>
       )}
       {(boxed || DRAWN.some(offers) || open !== undefined) && (
         <div className="need-actions">
-          {offers("allow") && button("allow")}
-          {offers("deny") && button("deny")}
+          {offers("allow") && !reasoning && button("allow")}
+          {offers("deny") && !reasoning && button("deny")}
+          {denies && offers("deny") && !boxed && (
+            <Button
+              variant="quiet"
+              isDisabled={pending}
+              onPress={(event) => {
+                if (inPlace(event)) write();
+              }}
+            >
+              Deny with a reason
+            </Button>
+          )}
           {offers("reply") && !boxed && (
             <Button variant={variantOf("reply")} isDisabled={pending} onPress={onPress("reply")}>
               {row.kind === "undeliverable" ? "Reply with new text" : "Reply"}
@@ -497,14 +546,14 @@ export const NeedRowView = memo(function NeedRowView({
           {boxed && !over && (
             <Button
               data-reply=""
-              variant={lead === undefined ? "primary" : variantOf("reply")}
+              variant={denies || lead === undefined ? "primary" : variantOf("reply")}
               isPending={sending}
               isDisabled={!sending && (pending || text.trim() === "")}
               onPress={(event) => {
                 if (inPlace(event)) send();
               }}
             >
-              Send
+              {denies ? NAMES.deny : "Send"}
             </Button>
           )}
           {boxed && !over && !asks && (

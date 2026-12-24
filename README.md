@@ -361,7 +361,11 @@ done about it now:
   long as its server runs for Codex. Answering in the terminal instead closes the item. If the
   daemon restarts meanwhile, Codex asks again and a new item opens; Claude Code doesn't, so its
   request leaves the inbox and waits in the terminal. A request from a Codex thread that belongs to
-  no Bazhen agent shows only in the terminal.
+  no Bazhen agent shows only in the terminal. **Deny with a reason** tells the agent why, in up to
+  2,000 characters. Claude Code gets it as the refusal's own message. Codex has no place for one, so
+  it goes into the agent's turn just before the refusal, and shows in its terminal as if typed there.
+  If the agent may not have got it, the request is denied all the same, and the item says so and
+  keeps your words.
 - **Questions**: a Claude Code `AskUserQuestion` is answered in the terminal; the inbox links to
   it. A Codex question (`request_user_input`) can be answered from the inbox when it is a single
   question and not a secret. Codex 0.166 lets an agent ask one only in **Plan mode** (switched
