@@ -563,6 +563,20 @@ describe("StartAgent", () => {
     expect(asked.map((s) => s.body)).toEqual([{ cwd: "~/src/lark", project: { none: true } }]);
   });
 
+  it("shows the roles above a project's own from the top, where they fit with it", async () => {
+    const { resize, scrolled } = layRoles(100);
+    const { fake } = open(() => STARTED);
+    saved(fake, "lark");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    // The roles read since it opened make the list taller, which the page would say.
+    resize(100);
+    const solo = scrolled();
+    await choose("lark");
+    const fits = scrolled();
+    resize(60);
+    expect({ solo, fits, short: scrolled() }).toEqual({ solo: 50, fits: 0, short: 40 });
+  });
+
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
     const { resize, scrolled } = layRoles(150);
     const anywhere = [roleOf("lead", "Lead"), roleOf("worker", "Worker")];

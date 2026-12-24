@@ -262,7 +262,9 @@ function useRoleChoice(isOpen: boolean, isSolo: boolean) {
   const key = (isPickedOff ? null : picked) ?? (isSolo ? PLAIN.key : PROJECT_ROLE);
   const role = roles.find((one) => one.key === key) ?? (read.status === "loading" ? null : PLAIN);
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
-  return { roles, role, why, pick };
+  /** Whether the person picked it, and it isn't the project's own. */
+  const isPicked = role !== null && role.key === picked;
+  return { roles, role, isPicked, why, pick };
 }
 
 interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
@@ -270,10 +272,14 @@ interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
   readonly isDisabled: boolean;
 }
 
-/** Scrolls `list` alone, and no further than it takes to show its checked role whole. */
-function showChecked(list: HTMLElement) {
+/**
+ * Scrolls `list` alone, and no further than it takes to show its checked role whole: from where it
+ * is for a role the person picked, and else from its top, so the roles above it show if they fit.
+ */
+function showChecked(list: HTMLElement, isPicked: boolean) {
   const row = list.querySelector(":checked")?.closest("label");
   if (row == null) return;
+  if (!isPicked) list.scrollTop = 0;
   const [shown, wanted] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
   // Its edge is seen whole with the room above and below it that it has at its side.
   const room = wanted.left - shown.left;
@@ -283,21 +289,21 @@ function showChecked(list: HTMLElement) {
 }
 
 /** The role list's ref, which keeps the role of `key` in view as it is chosen and as the list shrinks. */
-function useCheckedInView(key: string | undefined) {
+function useCheckedInView(key: string | undefined, isPicked: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = ref.current;
     if (list === null || key === undefined) return undefined;
     // It reports once as it starts, which shows the role just chosen.
-    const observer = new ResizeObserver(() => showChecked(list));
+    const observer = new ResizeObserver(() => showChecked(list, isPicked));
     observer.observe(list);
     return () => observer.disconnect();
-  }, [key]);
+  }, [key, isPicked]);
   return ref;
 }
 
-function RoleField({ id, roles, role, why, pick, isDisabled }: RoleFieldProps) {
-  const list = useCheckedInView(role?.key);
+function RoleField({ id, roles, role, isPicked, why, pick, isDisabled }: RoleFieldProps) {
+  const list = useCheckedInView(role?.key, isPicked);
   const off = roles.filter(({ isOff }) => isOff).map(({ title }) => title);
   return (
     <>
