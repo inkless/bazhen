@@ -452,12 +452,12 @@ it("tells a program of focus that came with a press which only takes its termina
   expect(all).toEqual(["<engage>", "\x1b[I"]);
 });
 
-/** The listeners put on `target` from now on, by type, that are still on it. */
-function listenersOn(target: Window | Document) {
+/** The listeners put on `emitter` from now on, by type, that are still on it. */
+function listenersOn(emitter: Window | Document) {
   const on: { type: string; listener: unknown; signal: AbortSignal | undefined }[] = [];
-  const add = target.addEventListener.bind(target);
-  const remove = target.removeEventListener.bind(target);
-  vi.spyOn(target, "addEventListener").mockImplementation(
+  const add = emitter.addEventListener.bind(emitter);
+  const remove = emitter.removeEventListener.bind(emitter);
+  vi.spyOn(emitter, "addEventListener").mockImplementation(
     (
       type: string,
       listener: EventListenerOrEventListenerObject,
@@ -468,7 +468,7 @@ function listenersOn(target: Window | Document) {
       add(type, listener, options);
     },
   );
-  vi.spyOn(target, "removeEventListener").mockImplementation(
+  vi.spyOn(emitter, "removeEventListener").mockImplementation(
     (
       type: string,
       listener: EventListenerOrEventListenerObject,
