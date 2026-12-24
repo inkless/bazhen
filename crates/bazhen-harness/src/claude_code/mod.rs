@@ -73,9 +73,12 @@ fn joined(base: &str, names: &[&str]) -> String {
 /// again.
 const TRANSCRIPT_CHECK_MS: i64 = 2_000;
 
-/// How long a permission request waits for the inbox; its hook's own timeout is set past it, so
-/// the hook gives up first and Claude Code's prompt decides, never an automatic allow.
-pub(crate) const APPROVAL_WAIT_MS: u64 = 50_000;
+/// How long the daemon holds a permission request for the inbox. It lets go before
+/// `bazhen-hook` does, at its `APPROVAL_DEADLINE`, and that before Claude Code kills the hook: a
+/// client that goes first reads as an answer in the terminal, and would close an item whose
+/// dialog is still open. The waiter beside it, which ends at its `WAIT_DEADLINE`, must still be
+/// there to take the mail held back meanwhile.
+pub(crate) const APPROVAL_WAIT_MS: u64 = 22 * 60 * 60 * 1000;
 
 /// How long a tool call may wait on the `PostToolUse` hook. The client gives up on the daemon after
 /// 2 s and acks within 5 s more, so it is done well before Claude Code would kill it and drop
@@ -92,10 +95,8 @@ const FOLD_CLIENT_DEADLINE: Duration = Duration::from_secs(2);
 /// so its answer, or its refusal and the log of it, comes in time.
 const START_WAIT_MARGIN: Duration = Duration::from_secs(1);
 
-/// What Claude Code waits on a permission request's hook: past the inbox's own wait for it.
-fn permission_timeout_s() -> u32 {
-    u32::try_from(APPROVAL_WAIT_MS / 1000 + 10).unwrap_or(u32::MAX)
-}
+/// What Claude Code waits on a permission request's hook before it kills it.
+const APPROVAL_TIMEOUT_S: u32 = 24 * 60 * 60;
 
 /// The bazhen verbs an agent is taught, which run without a permission prompt: the daemon decides
 /// what each caller may do with them. Its admin verbs, and answering approvals, still ask; so
@@ -383,10 +384,7 @@ fn hooks(hook: &str) -> Js {
         // waiter beside the request is what wakes the session for mail after it.
         (
             "PermissionRequest",
-            matched(vec![
-                run("PermissionRequest", permission_timeout_s()),
-                waiter,
-            ]),
+            matched(vec![run("PermissionRequest", APPROVAL_TIMEOUT_S), waiter]),
         ),
         // Not async: its reply can fold mail into the running turn, so each tool call waits on it.
         (
@@ -559,9 +557,6 @@ impl Harness for ClaudeCode {
             // A waiter outlives any start.
             "wait" => return None,
             "PostToolUse" => FOLD_CLIENT_DEADLINE,
-            // The inbox's wait for an answer comes after the start's, inside the same timeout.
-            "PermissionRequest" => Duration::from_secs(u64::from(permission_timeout_s()))
-                .saturating_sub(Duration::from_millis(APPROVAL_WAIT_MS)),
             _ => Duration::from_secs(u64::from(HOOK_TIMEOUT_S)),
         };
         Some(client_waits.saturating_sub(START_WAIT_MARGIN))

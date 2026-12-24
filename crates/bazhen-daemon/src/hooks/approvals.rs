@@ -184,10 +184,13 @@ impl Approvals {
             .is_some_and(Responder::reachable)
     }
 
-    /// Whether one of `agent`'s open items holds a hook for the inbox's answer.
+    /// Whether `agent`'s own session waits on the inbox's answer to a hook. A subagent's request
+    /// doesn't count: its agent may be idle beside it, and can take mail.
     pub(crate) fn hook_held(&self, agent: &AgentId) -> bool {
         self.registry().open.values().any(|entry| {
-            &entry.agent == agent && matches!(entry.responder, Some(Responder::Hook(_)))
+            &entry.agent == agent
+                && entry.key.main_agent()
+                && matches!(entry.responder, Some(Responder::Hook(_)))
         })
     }
 

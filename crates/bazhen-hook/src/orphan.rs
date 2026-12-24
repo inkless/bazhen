@@ -1,4 +1,5 @@
-//! A waiter whose harness has gone: nothing is left to read its reply, so it stops waiting.
+//! A hook held for hours whose harness has gone: nothing is left to read its reply, so it stops
+//! waiting.
 
 use std::io;
 use std::os::fd::AsFd;

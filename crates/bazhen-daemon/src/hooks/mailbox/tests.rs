@@ -686,9 +686,13 @@ fn asking() -> Value {
 impl Fixture {
     /// Posts the permission request's hook, and comes back once the inbox holds it.
     fn ask(&self) -> (JoinHandle<Response>, AttentionId) {
+        self.ask_with(&asking())
+    }
+
+    fn ask_with(&self, asking: &Value) -> (JoinHandle<Response>, AttentionId) {
         let (shared, hook) = (
             self.shared.clone(),
-            self.hook_of("PermissionRequest", &asking()),
+            self.hook_of("PermissionRequest", asking),
         );
         let held = self.runtime.spawn(async move {
             taken(
@@ -801,7 +805,7 @@ fn offers_mail_once_an_approval_runs_out_unanswered_to_the_waiter_beside_it() {
     let (approval, _) = f.ask();
     let waiter = f.hold(&asking());
     let while_held = f.steps();
-    f.sleep(Duration::from_secs(51));
+    f.sleep(Duration::from_secs(22 * 60 * 60 + 1));
     let ran_out = f.until(|| approval.is_finished() && waiter.is_finished());
     let offered = f.answered(waiter).map(|reply| reply.offered);
     assert_eq!(
@@ -826,6 +830,24 @@ fn leaves_mail_sent_while_an_approval_is_held_to_fold_into_the_turn_the_inbox_le
     assert_eq!(
         (answered, f.steps(), f.shared.hooks.waiters.holds(&f.agent)),
         (true, vec!["queued".to_owned()], true)
+    );
+}
+
+#[test]
+fn offers_mail_to_an_idle_agent_whose_subagent_waits_on_an_approval() {
+    let f = fixture(long());
+    let waiter = f.hold(&idle());
+    let mut asked = asking();
+    asked["agent_id"] = json!("sub-1");
+    let (_approval, item) = f.ask_with(&asked);
+    let id = f.send("hello");
+    let offered = f.answered(waiter).map(|reply| reply.offered);
+    assert_eq!(
+        (
+            offered.is_some_and(|o| o.len() == 1 && o[0].starts_with(&format!("{id}-"))),
+            f.shared.hooks.approvals.held(&item)
+        ),
+        (true, true)
     );
 }
 

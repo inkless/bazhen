@@ -12,6 +12,9 @@ use crate::callers::Caller;
 use crate::routes::{PathId, Reason};
 use crate::testing::paused;
 
+/// Past how long a permission request is held for the inbox.
+const PAST_THE_HOLD: Duration = Duration::from_secs(22 * 60 * 60 + 1);
+
 impl Fixture {
     /// Sets the agent's state as its row records it, as a close would, from a test's runtime.
     async fn set_state_now(&self, state: &'static str) {
@@ -319,7 +322,7 @@ fn leaves_an_approval_whose_wait_ran_out_open_to_the_tui_and_answers_its_hook_qu
         let started = event(call("ls", None), "PreToolUse", Some("toolu_1"));
         posted(&f, "PreToolUse", &started).await;
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
-        tokio::time::sleep(Duration::from_secs(51)).await;
+        tokio::time::sleep(PAST_THE_HOLD).await;
         let reply_of_hook = reply(held).await;
         let still = (open_items(&f), f.shared.hooks.approvals.held(&id));
         let late = answered(&f, id.as_str(), "k", "allow").await.0;
@@ -349,7 +352,7 @@ fn hands_the_hook_an_answer_that_claimed_its_item_as_its_wait_ran_out() {
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         // An answer has claimed it, and sends in the job that claimed it.
         let claimed = f.shared.hooks.approvals.claim(&id);
-        tokio::time::sleep(Duration::from_secs(51)).await;
+        tokio::time::sleep(PAST_THE_HOLD).await;
         flushed(&f).await;
         if let Some(Entry {
             responder: Some(crate::hooks::approvals::Responder::Hook(hook)),

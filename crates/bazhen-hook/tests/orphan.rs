@@ -1,6 +1,7 @@
 //! A waiter whose harness has gone stops: once nothing can read its stdout and stderr, it ends,
-//! whether the daemon is holding its request or it is asking again after the daemon dropped one.
-//! While its harness still reads, it goes on waiting.
+//! whether the daemon is holding its request or it is asking again after the daemon dropped one;
+//! so does a permission request the daemon holds. While its harness still reads, it goes on
+//! waiting.
 //!
 //! The `sh` + `curl` script can't see its stdout's reader go. The harness runs it in place of its
 //! shell, so the harness is its parent, and the script stops asking again once that parent has
@@ -98,11 +99,17 @@ fn agent_env<'a>(command: &'a mut Command, socket: &Path) -> &'a mut Command {
         .env("BAZHEN_SOCKET", socket)
 }
 
-/// Starts `client wait` against a stub that does `daemon` with each request, and returns once
+/// Starts `client event` against a stub that does `daemon` with each request, and returns once
 /// the stub has taken `requests` of them or the waiter has ended.
-fn waiter(client: &str, daemon: Daemon, name: &str, requests: usize) -> Result<Waiter> {
+fn waiter(
+    client: &str,
+    event: &str,
+    daemon: Daemon,
+    name: &str,
+    requests: usize,
+) -> Result<Waiter> {
     let stub = Stub::start(daemon, name)?;
-    let child = agent_env(Command::new(client).arg("wait"), &stub.socket())
+    let child = agent_env(Command::new(client).arg(event), &stub.socket())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -159,12 +166,13 @@ fn code(ended: Option<ExitStatus>) -> Option<i32> {
 /// How two waiters against the same stub ended within `BOUND` of each other: one its harness
 /// still reads, then one nothing reads any more.
 fn read_then_unread(
+    event: &str,
     daemon: Daemon,
     name: &str,
     requests: usize,
 ) -> Result<(Option<ExitStatus>, Option<i32>)> {
-    let read = waiter(BINARY, daemon, &format!("{name}-read"), requests)?;
-    let unread = waiter(BINARY, daemon, &format!("{name}-unread"), requests)?
+    let read = waiter(BINARY, event, daemon, &format!("{name}-read"), requests)?;
+    let unread = waiter(BINARY, event, daemon, &format!("{name}-unread"), requests)?
         .unread()
         .ended()?;
     Ok((read.ended()?, code(unread)))
@@ -174,7 +182,22 @@ fn read_then_unread(
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn a_held_waiter_ends_quietly_once_nothing_reads_it_and_waits_on_while_read() -> Result<()> {
     bazhen_test_signal::require_sandbox()?;
-    assert_eq!(read_then_unread(Daemon::Holds, "held", 1)?, (None, Some(0)));
+    assert_eq!(
+        read_then_unread("wait", Daemon::Holds, "held", 1)?,
+        (None, Some(0))
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_held_permission_request_ends_quietly_once_nothing_reads_it_and_waits_on_while_read()
+-> Result<()> {
+    bazhen_test_signal::require_sandbox()?;
+    assert_eq!(
+        read_then_unread("PermissionRequest", Daemon::Holds, "approval", 1)?,
+        (None, Some(0))
+    );
     Ok(())
 }
 
@@ -183,7 +206,7 @@ fn a_held_waiter_ends_quietly_once_nothing_reads_it_and_waits_on_while_read() ->
 fn a_waiter_asking_again_ends_quietly_once_nothing_reads_it_and_asks_on_while_read() -> Result<()> {
     bazhen_test_signal::require_sandbox()?;
     assert_eq!(
-        read_then_unread(Daemon::Drops, "asking", 2)?,
+        read_then_unread("wait", Daemon::Drops, "asking", 2)?,
         (None, Some(0))
     );
     Ok(())
@@ -263,7 +286,7 @@ impl Drop for Orphan {
 fn the_scripts_waiter_stops_asking_once_its_parent_has_gone_and_asks_on_under_its_parent()
 -> Result<()> {
     bazhen_test_signal::require_sandbox()?;
-    let kept = waiter(SCRIPT, Daemon::Drops, "script-kept", 1)?;
+    let kept = waiter(SCRIPT, "wait", Daemon::Drops, "script-kept", 1)?;
     let orphaned = Orphan::start("script-orphaned")?.parent_gone()?;
     assert_eq!((kept.ended()?, orphaned), (None, true));
     Ok(())

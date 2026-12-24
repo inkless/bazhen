@@ -122,8 +122,13 @@ if [ "$1" = wait ]; then
     sleep "$wait_for"
   done
 else
-  # PostToolUse runs on every tool call, and a fold it misses waits for a wake.
-  [ "$1" = PostToolUse ] && limit=2 || limit=600
+  case "$1" in
+    # PostToolUse runs on every tool call, and a fold it misses waits for a wake.
+    PostToolUse) limit=2 ;;
+    # A permission request waits for a person, as long as the binary's does.
+    PermissionRequest) limit=84600 ;;
+    *) limit=600 ;;
+  esac
   post /v1/hooks "$dir/request" "$limit" || exit 0
 fi
 
