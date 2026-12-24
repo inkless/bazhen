@@ -347,17 +347,20 @@ describe("NeedsYouScreen", () => {
     expect(posted(fake.sent)).toEqual([["/v1/attention/b/answer", { decision: "allow" }]]);
   });
 
-  it("opens the reply of a row that isn't a question by R, and goes back to the row on Cancel", async () => {
+  it("opens a message to the agent of a row that isn't a question by R, and goes back to the row on Cancel", async () => {
     const { fake, sub, row, press } = screen();
-    const failed = needRow("a", { kind: "failed", actions: ["reply", "dismiss"] });
+    const actions = ["reply" as const, "dismiss" as const];
+    const failed = needRow("a", { kind: "failed", agentLabel: "lark-3", actions });
     act(() => fake.view(sub(1), needsBody([failed])));
     act(() => row("a").focus());
     pressKey("r");
     const field = document.activeElement === fieldOf(row("a"));
+    const name = fieldOf(row("a")).labels[0]?.textContent;
     await act(async () => void pressKey("d"));
     await press("Cancel");
-    expect([field, posted(fake.sent), document.activeElement === row("a")]).toEqual([
+    expect([field, name, posted(fake.sent), document.activeElement === row("a")]).toEqual([
       true,
+      "Your message to lark-3",
       [],
       true,
     ]);
@@ -1132,6 +1135,13 @@ describe("a question's reply", () => {
       ["main"],
     ]);
     expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("discards no words by a tap as their card closes under it", async () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(buttonIn(row("a"), "Discard"), "touch");
+    expect(fieldOf(row("a")).value).toBe("main");
   });
 
   it("lets a closed card with an empty box go as focus leaves the box", () => {
