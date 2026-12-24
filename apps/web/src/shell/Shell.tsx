@@ -1,5 +1,6 @@
 import "@bazhen/web-ui/tokens.generated.css";
 import "@bazhen/web-ui/ui.css";
+import "./links.css";
 import "./shell.css";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";

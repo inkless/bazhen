@@ -1,4 +1,4 @@
-import "./shell.css";
+import "./links.css";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { usePrograms, waits } from "../subjects/programs.ts";

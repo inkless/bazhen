@@ -6,8 +6,8 @@ import { SettingsLink } from "./IconLink.tsx";
 
 export default { title: "Way to Settings", component: SettingsLink } satisfies StoryMeta;
 
-/** A program waits to be confirmed. */
-export function ProgramWaits() {
+/** The link over a daemon with one program that waits. */
+function Marked() {
   const [{ Provide }] = useState(() =>
     fakeSubjects(undefined, () => ({ body: programsBody([programRow()]) })),
   );
@@ -19,3 +19,6 @@ export function ProgramWaits() {
     </Provide>
   );
 }
+
+/** A program waits to be confirmed. */
+export const ProgramWaits = () => <Marked />;
