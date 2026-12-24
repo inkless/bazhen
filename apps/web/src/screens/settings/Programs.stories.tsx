@@ -5,6 +5,7 @@ import { Programs } from "./Programs.tsx";
 import {
   CONFIRMATION,
   changeRow,
+  listRow,
   programRow,
   programsBody,
 } from "../../subjects/programs.fixture.ts";
@@ -57,6 +58,28 @@ export const EveryState = () => (
       ],
       [changeRow({ id: "2", name: "old-alert", stopped: true }), changeRow()],
     )}
+  />
+);
+
+/** The list of who is asked, changed since it was confirmed, above the programs. */
+export const WhoIsAsked = () => (
+  <Served
+    body={programsBody(
+      [listRow({ state: "changed", confirmation: CONFIRMATION }), CONFIRMED],
+      [changeRow({ name: "answers.toml" })],
+    )}
+  />
+);
+
+/** A list that can't be used, by its key. */
+export const WrongList = () => (
+  <Served
+    body={programsBody([
+      listRow({
+        state: "unusable",
+        problem: 'permissions.ask[0]: only "me", "me for 30m" and "no" can be listed yet',
+      }),
+    ])}
   />
 );
 

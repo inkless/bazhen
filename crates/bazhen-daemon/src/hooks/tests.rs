@@ -4,13 +4,14 @@ use bazhen_harness::{BoxFuture, UNTRACKED};
 use bazhen_protocol::agents::{
     ExternalRefKind, LaunchAgentRequest, LaunchAgentResponse, RelaunchAgentRequest,
 };
-use bazhen_store::{AgentChange, NewEvent};
+use bazhen_store::{AgentChange, Confirmation, NewDevice, NewEvent};
 use rustix::process::Pid;
 use serde_json::{Value, json};
 use tokio_util::task::TaskTracker;
 
 use super::*;
 use crate::agents::{Agents, AgentsDeps, prompts};
+use crate::answers::ANSWERS_FILE;
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::routes::Stop;
@@ -978,6 +979,30 @@ async fn until_on_start<F: Future + Unpin>(
 /// Polls `ingesting` until it waits on `agent`'s turn beside the test's own hold.
 async fn until_waiting<F: Future + Unpin>(hooks: &Hooks, agent: &AgentId, ingesting: &mut F) {
     until_at_turn(hooks, agent, 2, ingesting).await;
+}
+
+/// Has a phone confirm in `store` that each request that opens from now on is asked as `list` says.
+pub(super) fn confirm_list(store: &Writer, list: &str) {
+    let text = format!("[permissions]\nask = {list}\n");
+    let confirmed = Confirmation {
+        name: ANSWERS_FILE.to_owned(),
+        file: "~/answers.toml".to_owned(),
+        time_limit_seconds: 0,
+        sha256: crate::devices::sha256_hex(&text),
+        text,
+    };
+    let done = runtime().block_on(store.run(move |store| {
+        let phone = store.pair_device(&NewDevice {
+            name: "Phone".to_owned(),
+            token_hash: "t".to_owned(),
+            secure: true,
+            origin: "https://h".to_owned(),
+            address: None,
+            forwarded: false,
+        });
+        store.confirm_program(&confirmed, &phone.unwrap().device_id)
+    }));
+    done.unwrap().unwrap();
 }
 
 /// Polls `ingesting` until `n` claims hold or wait on `agent`'s turn.

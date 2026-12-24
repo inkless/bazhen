@@ -25,6 +25,9 @@ export interface Programs {
   readonly changes: readonly ProgramChangeRow[];
 }
 
+/** The list of who is asked, which a device confirms as it does a program. */
+export const LIST = "answers.toml";
+
 const VIEW = "programs";
 const REF = viewRef(VIEW, {});
 

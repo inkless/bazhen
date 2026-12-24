@@ -102,6 +102,11 @@ pub struct ProgramRow {
     /// until the program is confirmed again.
     #[serde(default)]
     pub altered: bool,
+    /// What holds now, in words, where the row is the list of who is asked, `answers.toml`; none
+    /// for a program.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub means: Option<String>,
 }
 
 /// When a program was confirmed, and on which device.

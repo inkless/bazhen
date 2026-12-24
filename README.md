@@ -358,8 +358,9 @@ no app and doesn't ask.
 Everything an agent needs you for collects in the inbox, and each item offers only what can be
 done about it now:
 
-- **Approvals** (a tool call asking to run): Allow or Deny. If nobody answers within 30 minutes, the
-  answer becomes no: the agent is told that nobody answered, and the item says when that will be.
+- **Approvals** (a tool call asking to run): Allow or Deny. If nobody answers within 30 minutes, or
+  the time you set (see "Who is asked"), the answer becomes no: the agent is told that nobody
+  answered, and the item says when that will be.
   The time stops while the machine sleeps. Answering in the terminal instead closes the item. If the
   daemon restarts meanwhile, Codex asks again and a new item opens, with the full time; Claude Code
   doesn't, so its request leaves the inbox and waits in the terminal, where it never becomes no. A
@@ -382,6 +383,33 @@ done about it now:
   with Esc in the middle of an answer can be told of too, as Claude Code says nothing of that.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
   the agent as a message), Send the message again, or Dismiss.
+
+## Who is asked
+
+An agent's permission request is asked of you, and after 30 minutes the answer is no. To change
+that, write `~/.config/bazhen/answers.toml`:
+
+```toml
+[permissions]
+ask = ["me for 2h", "no"]
+```
+
+- `"me for 30m"` or `"me for 2h"` asks you for that long, from 1 minute to 21 hours, and `"no"` is
+  then the answer.
+- `ask = ["me"]` asks you until you answer.
+
+**It changes nothing until you confirm it.** Agents can write this file too, so open Settings in a
+paired browser and press **Read and confirm** under Who is asked. The sheet says in words what the
+list means. Bazhen notices a new or changed file within half a minute, without a restart.
+
+- What you confirmed holds for the requests that come after it, also once the file is edited, wrong
+  or deleted. **Stop**, in Settings, goes back to the 30 minutes. A request that is open already
+  keeps the time it came with.
+- A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
+  `"me"` and `"no"` are all it can list so far, for permission requests alone, and a project can't
+  have a list of its own.
+- An alert on your phone comes when no Bazhen page is in sight. With one in sight it comes only
+  after 5 minutes, so with a shorter time than that it doesn't come at all.
 
 ## Programs you confirm
 

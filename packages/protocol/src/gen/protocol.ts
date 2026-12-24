@@ -408,7 +408,7 @@ export type ProgramPart = z.infer<typeof ProgramPart>;
 export const ProgramState = z.enum(["unconfirmed", "confirmed", "changed", "unnamed", "unusable", "stopped"]);
 export type ProgramState = z.infer<typeof ProgramState>;
 
-export const ProgramText = z.object({ file: z.string(), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export const ProgramText = z.object({ file: z.string(), means: z.string().nullable().default(null), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type ProgramText = z.infer<typeof ProgramText>;
 
 export const ProgramsArgs = z.object({});
@@ -1038,7 +1038,7 @@ export type NeedRow = z.infer<typeof NeedRow>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
-export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
+export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), means: z.string().nullable().default(null), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
 export type ProgramRow = z.infer<typeof ProgramRow>;
 
 export const ProjectsView = z.object({ fields: ProjectsFields, lists: ProjectsLists });

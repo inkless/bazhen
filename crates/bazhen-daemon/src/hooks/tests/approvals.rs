@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::answers::Asks;
 use crate::callers::Caller;
 use crate::routes::{PathId, Reason};
 use crate::testing::paused;
@@ -19,9 +18,9 @@ mod unanswered;
 const PAST_THE_HOLD: Duration = Duration::from_secs(22 * 60 * 60 + 1);
 
 impl Fixture {
-    /// Has each request that opens from now on wait until it is answered.
-    fn asks_with_no_limit(&self) {
-        *self.shared.hooks.approvals.asks.lock().unwrap() = Asks { no_after: None };
+    /// Has a phone confirm that each request that opens from now on is asked as `list` says.
+    fn asks(&self, list: &str) {
+        confirm_list(&self.shared.store, list);
     }
 
     /// Sets the agent's state as its row records it, as a close would, from a test's runtime.
@@ -401,7 +400,7 @@ fn answers_a_held_approval_with_the_humans_decision_once_per_key() {
 #[test]
 fn leaves_an_approval_whose_wait_ran_out_open_to_the_tui_and_answers_its_hook_quiet() {
     let f = fixture();
-    f.asks_with_no_limit();
+    f.asks(r#"["me"]"#);
     let (id, reply_of_hook, still, late, left, settled) = paused().block_on(async {
         let started = event(call("ls", None), "PreToolUse", Some("toolu_1"));
         posted(&f, "PreToolUse", &started).await;
@@ -432,7 +431,7 @@ fn leaves_an_approval_whose_wait_ran_out_open_to_the_tui_and_answers_its_hook_qu
 #[test]
 fn hands_the_hook_an_answer_that_claimed_its_item_as_its_wait_ran_out() {
     let f = fixture();
-    f.asks_with_no_limit();
+    f.asks(r#"["me"]"#);
     let replied = paused().block_on(async {
         let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         // An answer has claimed it, and sends in the job that claimed it.

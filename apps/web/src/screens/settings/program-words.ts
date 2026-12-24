@@ -1,4 +1,4 @@
-import type { ProgramRow, TryProgramResponse } from "../../subjects/programs.ts";
+import { LIST, type ProgramRow, type TryProgramResponse } from "../../subjects/programs.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
@@ -20,7 +20,7 @@ export function covered(text: string): string {
 }
 
 const PARTS = { text: "text", path: "path", time_limit: "time limit" };
-const LIST = new Intl.ListFormat("en-GB");
+const LISTED = new Intl.ListFormat("en-GB");
 
 /** Where a program stands, and what the person can do about it. */
 export interface Standing {
@@ -31,7 +31,46 @@ export interface Standing {
   readonly runs: boolean;
 }
 
+/** Where the list of who is asked stands: what holds meanwhile is said beside it. */
+function listStanding({ state, problem, confirmation, altered }: ProgramRow): Standing {
+  const holds = confirmation === null || altered ? "" : " What you confirmed still holds.";
+  if (altered && state !== "unusable" && state !== "unnamed") {
+    return {
+      said: "What you confirmed was changed in Bazhen's database. It doesn't hold until you confirm it again.",
+      read: "Read and confirm",
+      runs: false,
+    };
+  }
+  const words: Record<ProgramRow["state"], Omit<Standing, "runs">> = {
+    unconfirmed: {
+      said: "Waiting for you. It changes nothing until you confirm it.",
+      read: "Read and confirm",
+    },
+    stopped: {
+      said: "Stopped. It changes nothing until you confirm it again.",
+      read: "Read and confirm",
+    },
+    confirmed: {
+      said:
+        confirmation === null
+          ? "Confirmed."
+          : `Confirmed on ${confirmation.deviceName}, ${when(confirmation.at)}.`,
+      read: "Read",
+    },
+    changed: { said: `It changed since you confirmed it.${holds}`, read: "Read the change" },
+    unusable: { said: `Can't be used: ${problem ?? "it can't be read"}.${holds}`, read: null },
+    unnamed: {
+      said: altered
+        ? "The file is gone. What you confirmed was changed in Bazhen's database, so it doesn't hold."
+        : "The file is gone. What you confirmed still holds, until you stop it.",
+      read: null,
+    },
+  };
+  return { ...words[state], runs: false };
+}
+
 export function standing(program: ProgramRow): Standing {
+  if (program.id === LIST) return listStanding(program);
   const { state, changed, problem, confirmation, altered } = program;
   const runs = confirmation !== null && !altered;
   if (altered && (state === "confirmed" || state === "changed")) {
@@ -57,7 +96,7 @@ export function standing(program: ProgramRow): Standing {
       read: "Read",
     },
     changed: {
-      said: `Its ${LIST.format(changed.map((part) => PARTS[part]))} changed since you confirmed it. What you confirmed still runs.`,
+      said: `Its ${LISTED.format(changed.map((part) => PARTS[part]))} changed since you confirmed it. What you confirmed still runs.`,
       read: "Read the change",
     },
     unusable: {

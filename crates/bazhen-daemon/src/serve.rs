@@ -741,6 +741,7 @@ async fn run_on(
             startup.settings.config.programs.clone(),
             crate::programs::World {
                 home: PathBuf::from(&startup.home),
+                config: Some(PathBuf::from(&startup.paths.config)),
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
                 env: commands.env().clone(),

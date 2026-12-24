@@ -9,7 +9,7 @@ use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, AttentionAction, AttentionCloseReason, AttentionKind,
 };
 use bazhen_protocol::notices::{
-    DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
+    ASKED_CHANGED, DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
     PROGRAM_FAILED, PROGRAM_STOPPED, device_dismisses,
 };
 use bazhen_protocol::views::{
@@ -469,6 +469,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
         PROGRAM_CONFIRMED => ("Program confirmed", Tone::Caution),
         PROGRAM_STOPPED => ("Program stopped", Tone::Caution),
         PROGRAM_FAILED => ("Program failed", Tone::Danger),
+        ASKED_CHANGED => ("Who is asked", Tone::Caution),
         _ => ("Notice", Tone::Neutral),
     };
     let reopenable = !row.open

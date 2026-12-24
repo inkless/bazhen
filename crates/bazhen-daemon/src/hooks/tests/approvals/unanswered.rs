@@ -87,10 +87,10 @@ fn leaves_alone_a_request_that_was_answered_in_its_terminal_first() {
 }
 
 #[test]
-fn asks_with_no_limit_where_told_to() {
+fn asks_with_no_limit_where_the_confirmed_list_gives_none() {
     let f = fixture();
+    f.asks(r#"["me"]"#);
     let open = runtime().block_on(async {
-        f.asks_with_no_limit();
         let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
         passed(&f, TIME * 2).await;
         let open = (open_items(&f).len(), held.is_finished());
@@ -98,6 +98,25 @@ fn asks_with_no_limit_where_told_to() {
         open
     });
     assert_eq!(open, (1, false));
+}
+
+#[test]
+fn refuses_after_the_time_the_confirmed_list_gives() {
+    let f = fixture();
+    f.asks(r#"["me for 45m", "no"]"#);
+    let (at_30, told) = paused().block_on(async {
+        let (held, _) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        tokio::time::sleep(TIME).await;
+        let at_30 = open_items(&f).len();
+        tokio::time::sleep(Duration::from_mins(15)).await;
+        (at_30, message(reply(held).await))
+    });
+    let told = told.unwrap_or_default();
+    assert_eq!((at_30, reasons(&f)), (1, vec!["timed_out".to_owned()]));
+    assert!(
+        told.starts_with("Nobody answered this in 45 minutes,"),
+        "{told}"
+    );
 }
 
 #[test]

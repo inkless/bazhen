@@ -14,7 +14,8 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "means": null
           },
           {
             "id": "b",
@@ -72,6 +73,15 @@
             "file": "/srv/f",
             "timeLimitSeconds": 10,
             "confirmation": null
+          },
+          {
+            "id": "answers.toml",
+            "state": "unconfirmed",
+            "problem": null,
+            "file": "~/.config/bazhen/answers.toml",
+            "timeLimitSeconds": null,
+            "confirmation": null,
+            "means": "You are asked. After 30 minutes the answer is no."
           }
         ],
         "changes": [

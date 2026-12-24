@@ -60,6 +60,13 @@
     "id": {
       "type": "string"
     },
+    "means": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "problem": {
       "type": [
         "string",

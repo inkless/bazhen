@@ -1,5 +1,6 @@
 //! The programs' routes, over HTTP alone: what is confirmed is what a paired device read, so
 //! confirming, stopping and trying one are a paired device's, and its text is only the human's.
+//! `answers.toml` is confirmed and stopped by them too, under that name.
 
 use axum::body::Bytes;
 use axum::extract::State;
@@ -22,6 +23,7 @@ fn refusal(err: &ProgramError) -> Response {
         | ProgramError::Changed(_)
         | ProgramError::NotConfirmed(_)
         | ProgramError::Altered(_)
+        | ProgramError::NotAProgram(_)
         | ProgramError::Running(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
         ProgramError::NotPaired => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         ProgramError::Stopping => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),

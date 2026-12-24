@@ -1,5 +1,6 @@
 //! Programs the human confirms: each is one file, named in `config.toml`, whose text a paired
-//! device confirms before the daemon runs its own copy of it.
+//! device confirms before the daemon runs its own copy of it. `answers.toml`, the list of who is
+//! asked, is confirmed the same way under that name, and never run.
 
 use std::fmt;
 
@@ -65,8 +66,13 @@ pub struct ProgramOffer {
 pub struct ProgramText {
     /// As `config.toml` names it.
     pub file: String,
+    /// 0 for `answers.toml`, which is never run.
     pub time_limit_seconds: u32,
     pub text: String,
+    /// What the list in `text` means, in words; none for a program.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub means: Option<String>,
 }
 
 /// The text is a file of the user's: it shows only how long it is.
@@ -76,6 +82,7 @@ impl fmt::Debug for ProgramText {
             .field("file", &self.file)
             .field("time_limit_seconds", &self.time_limit_seconds)
             .field("text", &self.text.len())
+            .field("means", &self.means)
             .finish()
     }
 }
@@ -135,6 +142,7 @@ mod tests {
             file: "~/bin/alert".to_owned(),
             time_limit_seconds: 10,
             text: "s3cret".to_owned(),
+            means: None,
         };
         let offer = ProgramOffer {
             name: "notify".to_owned(),

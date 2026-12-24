@@ -18,8 +18,19 @@ export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   timeLimitSeconds: 10,
   confirmation: null,
   altered: false,
+  means: null,
   ...more,
 });
+
+/** The list of who is asked, with what holds now. */
+export const listRow = (more: Partial<ProgramRow> = {}): ProgramRow =>
+  programRow({
+    id: "answers.toml",
+    file: "~/.config/bazhen/answers.toml",
+    timeLimitSeconds: null,
+    means: "You are asked. After 30 minutes the answer is no.",
+    ...more,
+  });
 
 export const changeRow = (more: Partial<ProgramChangeRow> = {}): ProgramChangeRow => ({
   id: "1",
@@ -34,6 +45,15 @@ export const programText = (text: string) => ({
   file: "~/bin/notify",
   timeLimitSeconds: 10,
   text,
+  means: null,
+});
+
+/** A list of who is asked, whose `text` means what `means` says. */
+export const listText = (text: string, means: string) => ({
+  file: "~/.config/bazhen/answers.toml",
+  timeLimitSeconds: 0,
+  text,
+  means,
 });
 
 export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => ({

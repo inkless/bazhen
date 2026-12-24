@@ -8,6 +8,7 @@ import { Programs } from "./Programs.tsx";
 import {
   CONFIRMATION,
   changeRow,
+  listRow,
   programRow,
   programsBody,
   refused,
@@ -85,6 +86,31 @@ describe("the programs in Settings", () => {
       "Try, gone",
       "Stop, gone",
     ]);
+  });
+
+  it("draws the list of who is asked apart from the programs, with what holds now and no Try", async () => {
+    const list = listRow({ state: "changed", confirmation: CONFIRMATION });
+    await open(programsBody([list, confirmed], [changeRow({ name: "answers.toml" }), changeRow()]));
+    const sections = [...document.querySelectorAll("section")].map((section) => [
+      section.querySelector("h2")?.textContent,
+      section.textContent?.includes("Now: You are asked. After 30 minutes the answer is no."),
+      [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
+      [...section.querySelectorAll("summary")].map((s) => s.textContent?.split(" ")[0]),
+    ]);
+    expect(sections).toEqual([
+      [
+        "Who is asked",
+        true,
+        ["Read the change, answers.toml", "Stop, answers.toml"],
+        ["answers.toml"],
+      ],
+      ["Programs", false, ["Read, notify", "Try, notify", "Stop, notify"], ["notify"]],
+    ]);
+  });
+
+  it("asks a browser that isn't paired to pair once, above both", async () => {
+    await open(programsBody([listRow(), confirmed], [], { mayAct: false }));
+    expect(buttons()).toEqual(["Pair this browser", "Read, answers.toml", "Read, notify"]);
   });
 
   it("says what is wrong with the whole table", async () => {

@@ -335,6 +335,7 @@ fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
     let confirmed = f.notice(1, "program_confirmed", None, 1);
     let stopped = f.notice(2, "program_stopped", None, 2);
     let failed = f.notice(4, "program_failed", None, 2);
+    let asked = f.notice(5, "asked_changed", None, 2);
     let view = f.view(ViewerClass::Device, 0).unwrap();
     let drawn = |id: &str| {
         let row = row(&view.lists.open, id);
@@ -342,7 +343,12 @@ fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
     };
     let dismiss = vec![AttentionAction::Dismiss];
     assert_eq!(
-        [drawn(&confirmed), drawn(&stopped), drawn(&failed)],
+        [
+            drawn(&confirmed),
+            drawn(&stopped),
+            drawn(&failed),
+            drawn(&asked)
+        ],
         [
             (
                 "Program confirmed".to_owned(),
@@ -350,7 +356,8 @@ fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
                 dismiss.clone()
             ),
             ("Program stopped".to_owned(), Tone::Caution, dismiss.clone()),
-            ("Program failed".to_owned(), Tone::Danger, dismiss),
+            ("Program failed".to_owned(), Tone::Danger, dismiss.clone()),
+            ("Who is asked".to_owned(), Tone::Caution, dismiss),
         ]
     );
     f.close_notice(&confirmed, "dismissed", Some(&device), 3);

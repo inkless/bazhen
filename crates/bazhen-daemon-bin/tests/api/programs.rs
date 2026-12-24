@@ -1,4 +1,5 @@
-//! Programs `config.toml` names, as a paired phone confirms, tries and stops them.
+//! Programs `config.toml` names, as a paired phone confirms, tries and stops them, and the list of
+//! who is asked, `answers.toml`, as it confirms and stops that.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -50,8 +51,19 @@ fn ask(
     verb: &str,
     body: Option<&impl Serialize>,
 ) -> Res<Reply> {
+    ask_of(daemon, cookie, method, &format!("notify/{verb}"), body)
+}
+
+/// What `/v1/programs/{path}` answers the browser holding `cookie`.
+fn ask_of(
+    daemon: &Daemon,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: Option<&impl Serialize>,
+) -> Res<Reply> {
     let url = daemon.url();
-    let path = format!("/v1/programs/notify/{verb}");
+    let path = format!("/v1/programs/{path}");
     let headers = [("Origin", url.as_str()), ("cookie", cookie)];
     daemon.browser(method, &path, &headers, body)
 }
@@ -346,4 +358,60 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
             format!("https://bazhen.example.com/needs-you#{item}")
         ]
     );
+}
+
+/// What the `programs` view says of the list of who is asked: its state, and what holds.
+fn list(daemon: &Daemon) -> Res<Vec<(String, String)>> {
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/programs", None::<&()>)?
+        .json()?;
+    let rows = read.body.lists().get("programs").into_iter().flatten();
+    Ok(rows
+        .map(|row| {
+            let text = |field: &str| row.get(field).and_then(|value| value.as_str());
+            (
+                text("state").unwrap_or_default().to_owned(),
+                text("means").unwrap_or_default().to_owned(),
+            )
+        })
+        .collect())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let (mut daemon, phone) = named("")?;
+    let file = daemon.home.join("config/answers.toml");
+    let none = list(&daemon)?;
+    fs::write(&file, "[permissions]\nask = [\"me for 2h\", \"no\"]\n")?;
+    let waiting = list(&daemon)?;
+    let get = |daemon: &Daemon| ask_of(daemon, &phone, "GET", "answers.toml/offer", None::<&()>);
+    let offer: ProgramOffer = get(&daemon)?.json()?;
+    let body = ConfirmProgramRequest {
+        digest: offer.digest,
+    };
+    let confirmed = ask_of(&daemon, &phone, "POST", "answers.toml/confirm", Some(&body))?.status;
+    fs::write(&file, "[permissions]\nask = [\"no\"]\n")?;
+    started_again(&mut daemon, "")?;
+    let wrong = (get(&daemon)?.status, list(&daemon)?);
+    let post = |verb: &str| -> Res<u16> {
+        let path = format!("answers.toml/{verb}");
+        Ok(ask_of(&daemon, &phone, "POST", &path, None::<&()>)?.status)
+    };
+    let (tried, stopped) = (post("try")?, post("stop")?);
+    let half_an_hour = "You are asked. After 30 minutes the answer is no.";
+    let two_hours = "You are asked. After 2 hours the answer is no.";
+    assert_eq!(
+        (none, waiting),
+        (vec![], vec![state("unconfirmed", half_an_hour)])
+    );
+    assert_eq!(
+        (offer.now.means.as_deref(), confirmed),
+        (Some(two_hours), 204)
+    );
+    assert_eq!(wrong, (409, vec![state("unusable", two_hours)]));
+    assert_eq!((tried, stopped), (409, 204));
+    assert_eq!(list(&daemon)?, [state("unusable", half_an_hour)]);
+    Ok(())
 }

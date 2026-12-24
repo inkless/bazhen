@@ -2,6 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useScrollFocus } from "@bazhen/web-ui/scroll-focus.ts";
 import { type RefObject, useRef, useState } from "react";
 import {
+  LIST,
   type ProgramChangeRow,
   type ProgramRow,
   type TryProgramResponse,
@@ -16,22 +17,82 @@ import "./programs.css";
 
 const NONE = { problem: null, mayAct: true, programs: [], changes: [] };
 
-/** The programs the person lets Bazhen run, drawn once one is named or was ever confirmed. */
+/**
+ * The list of who is asked and the programs the person lets Bazhen run, each drawn once there is
+ * one or one was ever confirmed.
+ */
 export function Programs() {
   const read = usePrograms();
-  const heading = useRef<HTMLHeadingElement>(null);
   if (read.status === "loading") return null;
   const { problem, mayAct, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
-  if (failed === null && problem === null && programs.length === 0 && changes.length === 0) {
+  const list = programs.find(({ id }) => id === LIST);
+  return (
+    <>
+      <Confirmed
+        id="asked"
+        title="Who is asked"
+        about="What happens when an agent asks for permission, as answers.toml says once you confirm it."
+        holds={list?.means ?? null}
+        mayAct={mayAct}
+        asksToPair={!mayAct}
+        rows={list === undefined ? [] : [list]}
+        changes={changes.filter(({ name }) => name === LIST)}
+      />
+      <Confirmed
+        id="programs"
+        title="Programs"
+        about="Programs named in config.toml, which Bazhen runs as you once you confirm them."
+        failed={failed}
+        problem={problem}
+        mayAct={mayAct}
+        asksToPair={!mayAct && list === undefined}
+        rows={programs.filter(({ id }) => id !== LIST)}
+        changes={changes.filter(({ name }) => name !== LIST)}
+      />
+    </>
+  );
+}
+
+interface ConfirmedProps {
+  readonly id: string;
+  readonly title: string;
+  readonly about: string;
+  /** What holds now, in words, whatever waits to be confirmed. */
+  readonly holds?: string | null;
+  readonly failed?: string | null;
+  readonly problem?: string | null;
+  readonly mayAct: boolean;
+  /** Whether this section is the one that asks the browser to pair. */
+  readonly asksToPair: boolean;
+  readonly rows: readonly ProgramRow[];
+  readonly changes: readonly ProgramChangeRow[];
+}
+
+/** What the person confirms of one sort, with its latest changes; nothing when there is none. */
+function Confirmed({
+  id,
+  title,
+  about,
+  holds = null,
+  failed = null,
+  problem = null,
+  mayAct,
+  asksToPair,
+  rows,
+  changes,
+}: ConfirmedProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  if (failed === null && problem === null && rows.length === 0 && changes.length === 0) {
     return null;
   }
   return (
-    <section className="programs" aria-labelledby="programs-heading">
-      <h2 ref={heading} id="programs-heading" tabIndex={-1}>
-        Programs
+    <section className="programs" aria-labelledby={`${id}-heading`}>
+      <h2 ref={heading} id={`${id}-heading`} tabIndex={-1}>
+        {title}
       </h2>
-      <p>Programs named in config.toml, which Bazhen runs as you once you confirm them.</p>
+      <p>{about}</p>
+      {holds !== null && <p className="program-said">Now: {holds}</p>}
       {failed !== null && (
         <p role="alert" className="settings-problem">
           Your programs can&apos;t be shown: {failed}
@@ -42,10 +103,10 @@ export function Programs() {
           The programs in config.toml can&apos;t be used: {problem}.
         </p>
       )}
-      {!mayAct && <PairFirst />}
-      {programs.length > 0 && (
+      {asksToPair && <PairFirst />}
+      {rows.length > 0 && (
         <ul className="programs-list">
-          {programs.map((program) => (
+          {rows.map((program) => (
             <Program key={program.id} program={program} mayAct={mayAct} heading={heading} />
           ))}
         </ul>
@@ -179,7 +240,7 @@ function Latest({ changes }: { changes: readonly ProgramChangeRow[] }) {
     <>
       <h3>Latest confirmations and stops</h3>
       <p>
-        If you didn&apos;t make one of these, stop the program, then run{" "}
+        If you didn&apos;t make one of these, press Stop, then run{" "}
         <code>bazhen devices revoke &lt;id&gt;</code>. Open its line for the id.
       </p>
       <ul className="programs-changes">

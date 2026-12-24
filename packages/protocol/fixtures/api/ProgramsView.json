@@ -14,7 +14,8 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "confirmation": null
+            "confirmation": null,
+            "means": null
           },
           {
             "id": "b",
@@ -76,6 +77,15 @@
             "file": "/srv/f",
             "timeLimitSeconds": 10,
             "confirmation": null
+          },
+          {
+            "id": "answers.toml",
+            "state": "unconfirmed",
+            "problem": null,
+            "file": "~/.config/bazhen/answers.toml",
+            "timeLimitSeconds": null,
+            "confirmation": null,
+            "means": "You are asked. After 30 minutes the answer is no."
           }
         ],
         "changes": [
@@ -117,7 +127,8 @@
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "b",
@@ -132,7 +143,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "c",
@@ -151,7 +163,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "d",
@@ -166,7 +179,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": true
+            "altered": true,
+            "means": null
           },
           {
             "id": "e",
@@ -176,7 +190,8 @@
             "file": null,
             "timeLimitSeconds": null,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "f",
@@ -186,7 +201,19 @@
             "file": "/srv/f",
             "timeLimitSeconds": 10,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
+          },
+          {
+            "id": "answers.toml",
+            "state": "unconfirmed",
+            "changed": [],
+            "problem": null,
+            "file": "~/.config/bazhen/answers.toml",
+            "timeLimitSeconds": null,
+            "confirmation": null,
+            "altered": false,
+            "means": "You are asked. After 30 minutes the answer is no."
           }
         ],
         "changes": [
@@ -423,7 +450,8 @@
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "b",
@@ -438,7 +466,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "c",
@@ -457,7 +486,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "d",
@@ -472,7 +502,8 @@
               "deviceName": "Phone",
               "devicePairedAt": "2026-12-24T11:58:00.000Z"
             },
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "e",
@@ -482,7 +513,8 @@
             "file": null,
             "timeLimitSeconds": null,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
           },
           {
             "id": "f",
@@ -492,7 +524,8 @@
             "file": "/srv/f",
             "timeLimitSeconds": 10,
             "confirmation": null,
-            "altered": false
+            "altered": false,
+            "means": null
           }
         ],
         "changes": [

@@ -5,6 +5,13 @@
     "file": {
       "type": "string"
     },
+    "means": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "text": {
       "type": "string"
     },

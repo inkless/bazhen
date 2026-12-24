@@ -18,6 +18,7 @@ const row = (more: Partial<ProgramRow>): ProgramRow => ({
   timeLimitSeconds: 10,
   confirmation: null,
   altered: false,
+  means: null,
   ...more,
 });
 
@@ -44,7 +45,52 @@ describe("covered", () => {
 const change = (...changed: ProgramRow["changed"]) =>
   standing(row({ state: "changed", changed, confirmation: CONFIRMATION }));
 
+const list = (more: Partial<ProgramRow>) => standing(row({ id: "answers.toml", ...more }));
+
 describe("standing", () => {
+  it("says of the list whether what was confirmed holds, and never that it runs", () => {
+    const held = { confirmation: CONFIRMATION };
+    expect([
+      list({}),
+      list({ state: "changed", ...held }),
+      list({ state: "unusable", problem: "permissions.ask: it asks nobody", ...held }),
+      list({ state: "unusable", problem: "permissions.ask: it asks nobody" }),
+      list({ state: "unnamed", ...held }),
+      list({ state: "confirmed", altered: true, ...held }),
+    ]).toEqual([
+      {
+        said: "Waiting for you. It changes nothing until you confirm it.",
+        read: "Read and confirm",
+        runs: false,
+      },
+      {
+        said: "It changed since you confirmed it. What you confirmed still holds.",
+        read: "Read the change",
+        runs: false,
+      },
+      {
+        said: "Can't be used: permissions.ask: it asks nobody. What you confirmed still holds.",
+        read: null,
+        runs: false,
+      },
+      {
+        said: "Can't be used: permissions.ask: it asks nobody.",
+        read: null,
+        runs: false,
+      },
+      {
+        said: "The file is gone. What you confirmed still holds, until you stop it.",
+        read: null,
+        runs: false,
+      },
+      {
+        said: "What you confirmed was changed in Bazhen's database. It doesn't hold until you confirm it again.",
+        read: "Read and confirm",
+        runs: false,
+      },
+    ]);
+  });
+
   it("says a new or stopped program doesn't run, and offers to confirm it alone", () => {
     expect([standing(row({})), standing(row({ state: "stopped" }))]).toEqual([
       {

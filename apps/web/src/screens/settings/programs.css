@@ -97,6 +97,12 @@
   letter-spacing: var(--typography-body-sm-letter-spacing);
 }
 
+.program-sheet > .program-means {
+  color: var(--color-text);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
 .program-sheet dl {
   display: flex;
   flex-direction: column;
