@@ -1,0 +1,85 @@
+import { ShownOnce, type StoryMeta, Overlaid } from "@bazhen/web-ui/story-kit.tsx";
+import { useState } from "react";
+import type { ProgramOffer } from "../../subjects/programs.ts";
+import { FakeApp } from "../app.fixture.tsx";
+import { ProgramSheet } from "./ProgramSheet.tsx";
+import { programOffer, programText } from "./programs.fixture.ts";
+
+export default {
+  title: "Program sheet",
+  component: ProgramSheet,
+  overlay: true,
+} satisfies StoryMeta;
+
+/** Open as the story draws, over a daemon that offers `offer`. */
+function Open({ offer }: { offer: ProgramOffer }) {
+  const [isOpen, setOpen] = useState(true);
+  return (
+    <FakeApp answer={() => offer}>
+      <ShownOnce selector=".program-sheet">
+        <Overlaid>
+          <ProgramSheet name={offer.name} isOpen={isOpen} onOpenChange={setOpen} />
+        </Overlaid>
+      </ShownOnce>
+    </FakeApp>
+  );
+}
+
+const SHORT = '#!/bin/sh\nexec notify-send --app-name=Bazhen "$BAZHEN_TITLE" "$BAZHEN_BODY"\n';
+
+const LONG = `#!/usr/bin/env python3
+"""Finds the machine an agent should run on."""
+import json
+import os
+import sys
+
+HOSTS = ["oak", "elm", "ash"]
+
+
+def load(host):
+    path = os.path.expanduser(f"~/.cache/hosts/{host}.json")
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)["load"]
+
+
+def main():
+    wanted = json.load(sys.stdin)
+    free = sorted(HOSTS, key=load)
+    if wanted.get("gpu"):
+        free = [host for host in free if host != "ash"]
+    if not free:
+        print("no machine is free", file=sys.stderr)
+        return 1
+    print(json.dumps({"host": free[0], "why": f"it is the least loaded of {len(free)} machines"}))
+    return 0
+
+
+sys.exit(main())
+`;
+
+/** A new program that fits: its end is in sight at once, so it can be confirmed. */
+export const New = () => <Open offer={programOffer({ now: programText(SHORT) })} />;
+
+/** A long one: Confirm waits in the foot until the end was in sight. */
+export const Long = () => (
+  <Open offer={programOffer({ name: "find-machine", now: programText(LONG) })} />
+);
+
+/** The changes since it was confirmed come first, and what its limit was. */
+export const Changed = () => (
+  <Open
+    offer={programOffer({
+      name: "find-machine",
+      now: {
+        ...programText(LONG.replace('"ash"]', '"ash", "fir"]').replace("return 1", "return 2")),
+        timeLimitSeconds: 30,
+      },
+      confirmed: programText(LONG),
+    })}
+  />
+);
+
+/** Confirmed as it is: only to read. */
+export const Confirmed = () => (
+  <Open offer={programOffer({ now: programText(SHORT), confirmed: programText(SHORT) })} />
+);

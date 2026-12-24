@@ -4,6 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -18,13 +19,15 @@ afterEach(() => {
 /** The screen over a device holding `stored`. */
 function open(...args: Parameters<typeof fakeDevice>) {
   const device = fakeDevice(...args);
+  const { Provide } = fakeSubjects();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  act(() =>
-    root.render(
-      createElement(DeviceContext, { value: device.store }, createElement(SettingsScreen)),
-    ),
+  const screen = createElement(
+    DeviceContext,
+    { value: device.store },
+    createElement(SettingsScreen),
   );
+  act(() => root.render(createElement(Provide, null, screen)));
   return device;
 }
 

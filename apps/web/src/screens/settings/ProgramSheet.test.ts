@@ -1,0 +1,186 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProgramOffer } from "../../subjects/programs.ts";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { ProgramSheet } from "./ProgramSheet.tsx";
+import { programOffer, programText, refused } from "./programs.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** Tells each observer on the page whether the end of the text is in sight. */
+const sights = new Set<(isIntersecting: boolean) => void>();
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      readonly #tell: (isIntersecting: boolean) => void;
+      constructor(seen: (entries: { isIntersecting: boolean }[]) => void) {
+        this.#tell = (isIntersecting) => seen([{ isIntersecting }]);
+      }
+      observe() {
+        sights.add(this.#tell);
+      }
+      disconnect() {
+        sights.delete(this.#tell);
+      }
+    },
+  );
+});
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+const scrollTo = (end: boolean) =>
+  act(() => {
+    for (const tell of sights) tell(end);
+  });
+
+const button = (name: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+const press = async (name: string) => {
+  act(() => button(name)?.click());
+  await settle();
+};
+const canConfirm = () => button("Confirm")?.disabled === false;
+const text = () => document.querySelector(".program-text")?.textContent;
+const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => el.textContent);
+
+type Answers = Readonly<Record<string, () => unknown>>;
+
+/** The sheet open over a daemon that answers as `answers` say, by the last word of the path. */
+async function open(answers: Answers = {}) {
+  const all: Answers = { offer: () => programOffer(), ...answers };
+  const fake = fakeSubjects((path) => all[path.split("/").at(-1) ?? ""]?.());
+  const onOpenChange = vi.fn<(isOpen: boolean) => void>();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const sheet = createElement(ProgramSheet, { name: "notify", isOpen: true, onOpenChange });
+  act(() => root.render(createElement(fake.Provide, null, sheet)));
+  await settle();
+  const confirmed = () =>
+    fake.sent.flatMap((sent) =>
+      sent.type === "act" && sent.path.endsWith("/confirm") ? [sent.body] : [],
+    );
+  return { confirmed, onOpenChange };
+}
+
+const OLD = programText("#!/bin/sh\none\ntwo\n");
+const CHANGED = programOffer({ now: programText("#!/bin/sh\none\n2\n"), confirmed: OLD });
+
+describe("the program sheet", () => {
+  it("lets a program be confirmed only once the end of its text was in sight", async () => {
+    await open();
+    const first = canConfirm();
+    scrollTo(false);
+    const above = canConfirm();
+    scrollTo(true);
+    const atEnd = canConfirm();
+    scrollTo(false);
+    expect([first, above, atEnd, canConfirm()]).toEqual([false, false, true, true]);
+  });
+
+  it("confirms the digest of the text it showed, then closes", async () => {
+    const { confirmed, onOpenChange } = await open();
+    scrollTo(true);
+    await press("Confirm");
+    expect([confirmed(), onOpenChange.mock.calls]).toEqual([
+      [{ digest: "a".repeat(64) }],
+      [[false]],
+    ]);
+  });
+
+  it("shows what changed first, and the whole file when asked", async () => {
+    await open({ offer: () => CHANGED });
+    const lines = [...document.querySelectorAll<HTMLElement>(".program-line")].map(
+      (line) => `${line.dataset["kind"]}:${line.lastElementChild?.textContent}`,
+    );
+    act(() =>
+      [...document.querySelectorAll("label")]
+        .find((label) => label.textContent === "Whole file")
+        ?.querySelector("input")
+        ?.click(),
+    );
+    expect([lines, text()]).toEqual([
+      ["same:#!/bin/sh", "same:one", "removed:two", "added:2", "same:"],
+      "#!/bin/sh\none\n2\n",
+    ]);
+  });
+
+  it("says what a path and a time limit were when only they changed", async () => {
+    const now = { ...OLD, file: "/srv/notify", timeLimitSeconds: 1 };
+    await open({ offer: () => programOffer({ now, confirmed: OLD }) });
+    const facts = [...document.querySelectorAll("dd")].map((fact) => fact.textContent);
+    expect([facts, text(), button("Confirm") !== undefined]).toEqual([
+      ["/srv/notify (was ~/bin/notify)", "1 second (was 10 seconds)"],
+      OLD.text,
+      true,
+    ]);
+  });
+
+  it("only shows a program that is confirmed as it is", async () => {
+    await open({ offer: () => programOffer({ now: OLD, confirmed: OLD }) });
+    expect([text(), button("Confirm")]).toEqual([OLD.text, undefined]);
+  });
+
+  it("shows the new text, to be read again, when the file changed meanwhile", async () => {
+    const offers: ProgramOffer[] = [programOffer(), programOffer({ now: OLD })];
+    const { onOpenChange } = await open({
+      offer: () => offers.shift(),
+      confirm: () => {
+        throw refused("conflict", "notify changed");
+      },
+    });
+    scrollTo(true);
+    await press("Confirm");
+    expect([text(), canConfirm(), alerts(), onOpenChange.mock.calls]).toEqual([
+      OLD.text,
+      false,
+      ["The file changed while you were reading. Read it again."],
+      [],
+    ]);
+  });
+
+  it("asks an unpaired browser to pair in place of Confirm, then offers it again", async () => {
+    await open({
+      confirm: () => {
+        throw refused("forbidden", "pair first");
+      },
+      pairing: () => ({ deviceId: wireId("dev", 1), name: "Phone" }),
+    });
+    scrollTo(true);
+    await press("Confirm");
+    const asked = [document.querySelector("form h3")?.textContent, button("Confirm")];
+    act(() => {
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    expect([asked, document.querySelector("form"), canConfirm()]).toEqual([
+      ["Pair this browser", undefined],
+      null,
+      true,
+    ]);
+  });
+
+  it("says why a program couldn't be read, and reads it again on Retry", async () => {
+    const answers = [
+      () => {
+        throw new Error("The daemon is down");
+      },
+      () => programOffer(),
+    ];
+    await open({ offer: () => answers.shift()?.() });
+    const said = document.querySelector(".error-state-message")?.textContent;
+    await press("Retry");
+    expect([said, text()]).toEqual(["The daemon is down", programOffer().now.text]);
+  });
+});

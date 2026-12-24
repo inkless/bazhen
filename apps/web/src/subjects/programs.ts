@@ -51,12 +51,12 @@ export const waits = ({ state }: ProgramRow) => state === "unconfirmed" || state
 /** What the person can do with a program, by its name. Each rejects with a ProblemError. */
 export interface ProgramActions {
   /** What confirming it now would confirm, beside what is confirmed. */
-  offer(name: string): Promise<ProgramOffer>;
+  readonly offer: (name: string) => Promise<ProgramOffer>;
   /** Confirms what an offer of `digest` showed; a conflict when it changed since. */
-  confirm(name: string, digest: string): Promise<void>;
-  stop(name: string): Promise<void>;
+  readonly confirm: (name: string, digest: string) => Promise<void>;
+  readonly stop: (name: string) => Promise<void>;
   /** Runs what is confirmed once, and answers when it has ended. */
-  tryNow(name: string): Promise<TryProgramResponse>;
+  readonly tryNow: (name: string) => Promise<TryProgramResponse>;
 }
 
 /** The daemon answers a confirmation or a stop with no body. */

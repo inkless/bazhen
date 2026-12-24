@@ -1,0 +1,164 @@
+.programs,
+.program,
+.program-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.programs {
+  padding-block-end: var(--space-24);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.programs :is(h2, h3) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.programs h2 {
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
+}
+
+.programs h2:focus {
+  outline: none;
+}
+
+.programs h3 {
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.programs :is(.programs-list, .programs-changes) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.programs .programs-changes {
+  gap: var(--space-8);
+}
+
+.programs .program-said {
+  color: var(--color-text);
+}
+
+:is(.programs, .program-sheet) code {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.program-output {
+  max-block-size: 16rem;
+  overflow: auto;
+}
+
+.program-sheet {
+  gap: var(--space-12);
+}
+
+.program-sheet > p,
+.program-foot > p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.program-sheet dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  font: var(--typography-body);
+  letter-spacing: var(--typography-body-letter-spacing);
+}
+
+.program-sheet dl > div {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.program-sheet dt {
+  flex: none;
+  inline-size: 5.5rem;
+  color: var(--color-text-muted);
+}
+
+.program-sheet dd {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.program-was {
+  color: var(--color-text-muted);
+}
+
+/* Long lines wrap, so nothing hides off the side. */
+.program-text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-8);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-s);
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.program-line {
+  display: flex;
+  gap: var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
+  padding-inline: var(--space-8);
+}
+
+.program-sign {
+  flex: none;
+  inline-size: 1ch;
+}
+
+.program-line > :last-child {
+  min-inline-size: 0;
+}
+
+.program-line[data-kind="added"] {
+  background: var(--color-tone-positive-subtle);
+}
+
+.program-line[data-kind="removed"] {
+  background: var(--color-tone-danger-subtle);
+}
+
+.program-line[data-kind="skipped"] {
+  color: var(--color-text-muted);
+}
+
+/* Reaches the sheet's edges through its body's padding, and stays at its foot over the text. */
+.program-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-16));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin: var(--space-4) calc(-1 * var(--space-16)) calc(-1 * var(--space-16));
+  padding: var(--space-8) var(--space-16);
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  background: var(--elevation-0-surface);
+}
+
+.program-foot > .settings-problem {
+  color: var(--color-tone-danger-fg);
+}
+
+.program-foot > .button {
+  flex: none;
+}

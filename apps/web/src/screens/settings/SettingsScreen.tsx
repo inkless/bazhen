@@ -10,6 +10,7 @@ import {
   useDeviceState,
 } from "../../shell/device-settings.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { Programs } from "./Programs.tsx";
 
 /** The choice that stores nothing, and so leaves the default. */
 const UNSET = "unset";
@@ -33,7 +34,10 @@ const OPTION_KEY = [
 
 const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
-/** What this device keeps for itself, each setting applied as it is chosen or saved. */
+/**
+ * The programs the person confirms, and what this device keeps for itself, each setting applied as
+ * it is chosen or saved.
+ */
 export function SettingsScreen() {
   const device = useDevice();
   const { isKept } = useDeviceState(device);
@@ -44,7 +48,8 @@ export function SettingsScreen() {
       </header>
       <ScrollPane label="Settings">
         <div className="settings-body">
-          <p>These are kept in this browser, and apply on this device alone.</p>
+          <Programs />
+          <p>The settings below are kept in this browser, and apply on this device alone.</p>
           {!isKept && (
             <p role="alert" className="settings-problem">
               This browser isn't keeping your changes, so they last only until the page closes or

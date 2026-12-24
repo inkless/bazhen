@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import type { ViewBody } from "@bazhen/protocol/web";
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { Programs } from "./Programs.tsx";
+import { CONFIRMATION, changeRow, programRow, programsBody, refused } from "./programs.fixture.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+/** The section over a daemon that serves `body`, and answers each action with `answer`. */
+async function open(body: ViewBody, answer?: (path: string) => unknown) {
+  const fake = fakeSubjects(answer, () => ({ body }));
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  act(() => root.render(createElement(fake.Provide, null, createElement(Programs))));
+  await settle();
+  const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));
+  return { acted };
+}
+
+const names = () =>
+  [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+const press = async (name: string) => {
+  act(() => document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)?.click());
+  await settle();
+};
+const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => el.textContent);
+const confirmed = programRow({ state: "confirmed", confirmation: CONFIRMATION });
+
+describe("the programs in Settings", () => {
+  it("draws nothing when no program is named or was ever confirmed", async () => {
+    await open(programsBody([]));
+    expect(document.querySelector("section")).toBeNull();
+  });
+
+  it("stays while a confirmation is on record, though no program is named", async () => {
+    await open(programsBody([], [changeRow({ stopped: true })]));
+    expect(document.querySelector(".programs-changes")?.textContent).toContain(
+      "notify stopped on Phone",
+    );
+  });
+
+  it("offers Try and Stop only for a program with something confirmed", async () => {
+    await open(
+      programsBody([
+        programRow(),
+        { ...confirmed, id: "find" },
+        { ...confirmed, id: "gone", state: "unnamed" },
+      ]),
+    );
+    expect(names()).toEqual([
+      "Read and confirm, notify",
+      "Read, find",
+      "Try, find",
+      "Stop, find",
+      "Try, gone",
+      "Stop, gone",
+    ]);
+  });
+
+  it("says what is wrong with the whole table", async () => {
+    await open(programsBody([], [], "programs isn't a table"));
+    expect(alerts()).toEqual([
+      "The programs in config.toml can't be used: programs isn't a table.",
+    ]);
+  });
+
+  it("shows how a try ended and what it printed", async () => {
+    const ran = { exitCode: 3, problem: null, stdout: "one\n", stderr: "" };
+    const { acted } = await open(programsBody([confirmed]), () => ran);
+    await press("Try, notify");
+    expect([
+      acted(),
+      document.querySelector("[role=status]")?.textContent,
+      [...document.querySelectorAll("[role=group]")].map((el) => [
+        el.getAttribute("aria-label"),
+        el.textContent,
+      ]),
+    ]).toEqual([
+      ["/v1/programs/notify/try"],
+      "It ran and ended with exit code 3.",
+      [["Output", "one\n"]],
+    ]);
+  });
+
+  it("stops a program, and puts focus on the heading as the button goes", async () => {
+    const { acted } = await open(programsBody([confirmed]), () => undefined);
+    await press("Stop, notify");
+    expect([acted(), document.activeElement?.textContent]).toEqual([
+      ["/v1/programs/notify/stop"],
+      "Programs",
+    ]);
+  });
+
+  it("asks an unpaired browser to pair when it may not stop a program", async () => {
+    await open(programsBody([confirmed]), () => {
+      throw refused("forbidden", "pair first");
+    });
+    await press("Stop, notify");
+    expect(document.querySelector("form h3")?.textContent).toBe("Pair this browser");
+  });
+
+  it("says why a try was refused", async () => {
+    await open(programsBody([confirmed]), () => {
+      throw refused("conflict", "notify is already running");
+    });
+    await press("Try, notify");
+    expect(alerts()).toEqual(["notify is already running"]);
+  });
+});

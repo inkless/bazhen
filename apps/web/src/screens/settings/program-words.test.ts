@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProgramRow } from "../../subjects/programs.ts";
-import { covered, standing } from "./program-words.ts";
+import { covered, standing, tried } from "./program-words.ts";
 
 const CONFIRMATION = {
   at: "2026-12-23T10:00:00.000Z",
@@ -93,6 +93,21 @@ describe("standing", () => {
       true,
       "Read",
       true,
+    ]);
+  });
+});
+
+describe("tried", () => {
+  it("says how a try ended", () => {
+    const ran = { exitCode: 0, problem: null, stdout: "", stderr: "" };
+    expect([
+      tried(ran),
+      tried({ ...ran, exitCode: 3 }),
+      tried({ ...ran, exitCode: null, problem: "a signal ended it" }),
+    ]).toEqual([
+      "It ran and ended well.",
+      "It ran and ended with exit code 3.",
+      "The try failed: a signal ended it.",
     ]);
   });
 });
