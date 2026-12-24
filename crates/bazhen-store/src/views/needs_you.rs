@@ -6,7 +6,8 @@ use std::cmp::Reverse;
 
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{
-    ApprovalDetail, ApprovalDetailField, AttentionAction, AttentionCloseReason, AttentionKind,
+    ApprovalDetail, ApprovalDetailField, ApprovalFiles, AttentionAction, AttentionCloseReason,
+    AttentionKind,
 };
 use bazhen_protocol::notices::{
     DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
@@ -19,7 +20,7 @@ use bazhen_protocol::views::{
     agent_short_label, short_id,
 };
 
-use super::{ViewError, ViewerClass, cut, cut_exact};
+use super::{ViewError, ViewerClass, cut, cut_exact, json_bytes};
 use crate::agent_snapshot::kept_detail;
 use crate::agents::{ENDED, word};
 use crate::events::{Kinds, Reads};
@@ -372,6 +373,7 @@ fn shown_detail(mut detail: ApprovalDetail) -> ApprovalDetail {
         command,
         path,
         cwd,
+        files,
         cut,
     } = &mut detail;
     let fields = [
@@ -402,7 +404,28 @@ fn shown_detail(mut detail: ApprovalDetail) -> ApprovalDetail {
             cut.push(field);
         }
     }
+    if let Some(files) = files
+        && leaves_files_out(files, command.as_deref())
+        && !cut.contains(&ApprovalDetailField::Files)
+    {
+        cut.push(ApprovalDetailField::Files);
+    }
     detail
+}
+
+/// Keeps the first of `files` that fit together in the room `command` leaves, each whole; whether
+/// that leaves any out.
+fn leaves_files_out(files: &mut ApprovalFiles, command: Option<&str>) -> bool {
+    let written = |text: &str| text.chars().map(json_bytes).sum::<usize>();
+    let quotes_and_comma = 3;
+    let mut room = DETAIL_COMMAND_MAX_BYTES.saturating_sub(command.map_or(0, written));
+    let fits = files.names.iter().map_while(|name| {
+        room = room.checked_sub(written(name) + quotes_and_comma)?;
+        Some(())
+    });
+    let (fits, all) = (fits.count(), files.names.len());
+    files.names.truncate(fits);
+    fits < all
 }
 
 /// What a screen calls an agent the store no longer has.

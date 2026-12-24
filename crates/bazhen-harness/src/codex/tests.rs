@@ -5,6 +5,7 @@ use crate::{ChannelError, ChannelErrorKind, Output, RunError, SessionRef, Waitin
 use bazhen_core::cost::{Spend, Spent};
 use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, UsageLimit};
 use bazhen_protocol::ids::{AgentId, EnvironmentId};
+use bazhen_protocol::mail::{ApprovalDetailField, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_protocol::names::ModelName;
 use proptest::prelude::*;
@@ -847,7 +848,7 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
 }
 
 #[test]
-fn tells_the_inbox_the_command_and_directory_an_approval_names_and_no_file_for_a_change() {
+fn tells_the_inbox_the_command_and_directory_an_approval_names_and_the_folder_a_change_asks_for() {
     let detail = |method: &str, params: Value| {
         let got = ask(&harness(), Some(&agent()), method, &params, "7");
         got.observed.into_iter().find_map(|keyed| match keyed.fact {
@@ -883,7 +884,117 @@ fn tells_the_inbox_the_command_and_directory_an_approval_names_and_no_file_for_a
             json!({ "threadId": THREAD, "turnId": "t1", "itemId": "call-2",
                     "grantRoot": "/w", "reason": "write" })
         ),
-        Some(crate::detail::approval("fileChange", None, None, None))
+        Some(crate::detail::changing(
+            crate::detail::approval("fileChange", None, Some("/w"), None),
+            ApprovalFiles::default()
+        ))
+    );
+}
+
+/// The item of a patch, as its start and its end tell it.
+fn patch(call: &str, changes: &Value) -> Value {
+    json!({ "threadId": THREAD, "turnId": "t1",
+            "item": { "type": "fileChange", "id": call, "changes": changes, "status": "inProgress" } })
+}
+
+/// The files a request to change the files of `call` shows, and whether they are marked cut.
+fn asked_files(codex: &Codex, call: &str) -> (Vec<String>, Option<u64>, bool) {
+    let params = json!({ "threadId": THREAD, "turnId": "t1", "itemId": call });
+    let method = "item/fileChange/requestApproval";
+    let got = ask(codex, Some(&agent()), method, &params, "7");
+    let detail = got.observed.into_iter().find_map(|keyed| match keyed.fact {
+        Observed::ApprovalAsked { detail, .. } => detail,
+        _ => None,
+    });
+    let detail = detail.unwrap();
+    let files = detail.files.unwrap();
+    let cut = detail.cut.contains(&ApprovalDetailField::Files);
+    (files.names, files.total, cut)
+}
+
+#[test]
+fn names_the_files_of_the_patch_a_request_is_for_a_renamed_one_by_both_names() {
+    let codex = harness();
+    let a = agent();
+    let changes = json!([
+        { "path": "/w/a.rs", "kind": { "type": "add" }, "diff": "+s3cret" },
+        { "path": "/w/b.rs", "kind": { "type": "update", "move_path": "/etc/c.rs" }, "diff": "" },
+        { "path": "/w/d.rs", "kind": { "type": "update", "move_path": null }, "diff": "" },
+    ]);
+    let other = json!([{ "path": "/w/other", "kind": { "type": "delete" }, "diff": "" }]);
+    notify(&codex, Some(&a), "item/started", &patch("call-1", &changes));
+    notify(&codex, Some(&a), "item/started", &patch("call-2", &other));
+    let names = ["/w/a.rs", "/w/b.rs", "/etc/c.rs", "/w/d.rs"].map(str::to_owned);
+    assert_eq!(
+        asked_files(&codex, "call-1"),
+        (names.to_vec(), Some(4), false)
+    );
+    // Asked again, as after a try in the sandbox that failed.
+    assert_eq!(
+        asked_files(&codex, "call-1"),
+        (names.to_vec(), Some(4), false)
+    );
+    assert!(!format!("{:?}", codex.threads()).contains("/w/"));
+}
+
+#[test]
+fn says_that_no_file_is_known_where_no_patch_tells_them_all() {
+    let codex = harness();
+    let a = agent();
+    let unknown = (vec![], None, true);
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+    let unread = json!([
+        { "path": "/w/a.rs", "kind": { "type": "add" }, "diff": "" },
+        { "path": 7, "kind": { "type": "add" }, "diff": "" },
+    ]);
+    notify(&codex, Some(&a), "item/started", &patch("call-1", &unread));
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+    let moved = json!([{ "path": "/w/a", "kind": { "type": "update", "move_path": 7 } }]);
+    notify(&codex, Some(&a), "item/started", &patch("call-1", &moved));
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+    let untold = json!([{ "path": "/w/a", "kind": { "type": "update" }, "diff": "" }]);
+    notify(&codex, Some(&a), "item/started", &patch("call-1", &untold));
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+    let odd = json!([{ "path": "/w/a", "kind": { "type": "link" }, "diff": "" }]);
+    notify(&codex, Some(&a), "item/started", &patch("call-1", &odd));
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+    let mut command = patch(
+        "call-1",
+        &json!([{ "path": "/w/a", "kind": { "type": "add" } }]),
+    );
+    command["item"]["type"] = json!("commandExecution");
+    notify(&codex, Some(&a), "item/started", &command);
+    assert_eq!(asked_files(&codex, "call-1"), unknown);
+}
+
+#[test]
+fn forgets_a_patchs_files_once_it_its_turn_its_agent_or_its_server_is_gone() {
+    let changes = json!([{ "path": "/w/a", "kind": { "type": "add" }, "diff": "" }]);
+    let started = patch("call-1", &changes);
+    let after = |ends: &dyn Fn(&Codex)| {
+        let codex = harness();
+        notify(&codex, Some(&agent()), "item/started", &started);
+        assert_eq!(codex.threads().files.len(), 1);
+        ends(&codex);
+        codex.threads().files.len()
+    };
+    let bound = Some(agent());
+    let mut elsewhere = turn(Some("completed"));
+    elsewhere["threadId"] = json!("another-thread");
+    let told = |method: &'static str, params: Value, to: Option<AgentId>| {
+        after(&move |codex| drop(notify(codex, to.as_ref(), method, &params)))
+    };
+    assert_eq!(
+        [
+            told("item/completed", patch("call-2", &changes), bound.clone()),
+            told("item/completed", started.clone(), bound.clone()),
+            told("turn/completed", elsewhere, bound.clone()),
+            told("turn/completed", turn(Some("completed")), bound.clone()),
+            told("turn/started", turn(None), bound),
+            told("thread/status/changed", status("idle"), None),
+            after(&|codex| drop(codex.session().unwrap().disconnected())),
+        ],
+        [1, 0, 1, 0, 0, 0, 0]
     );
 }
 

@@ -169,7 +169,14 @@ describe("useNeedsYou", () => {
     render(createElement(Seen, { seen: [], closed: 0 }));
     const odd = {
       ...row("x", "Deploy the secret project"),
-      detail: { command: "rm -rf ~/private", cut: [], cwd: null, path: null, tool: "Bash" },
+      detail: {
+        command: "rm -rf ~/private",
+        cut: [],
+        cwd: null,
+        files: null,
+        path: null,
+        tool: "Bash",
+      },
       tone: "shimmer",
     };
     act(() => fake.view(1, { ...BODY, lists: { open: [odd], closed: [] } }));

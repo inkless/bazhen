@@ -138,6 +138,29 @@
   font: inherit;
 }
 
+.need-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* What wraps of a path is set in, so that it doesn't read as another file. */
+.need-files li {
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+}
+
+/* In the order the name holds: a browser would reorder what stands by a right-to-left letter. */
+.need-files code {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
+.need-more {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
 .need-note,
 .need-cut,
 .need-over {

@@ -159,6 +159,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ApprovalDetailField.json"),
     ),
     (
+        "ApprovalFiles.json",
+        include_str!("../../../../packages/protocol/schema/ApprovalFiles.json"),
+    ),
+    (
         "AssignTaskRequest.json",
         include_str!("../../../../packages/protocol/schema/AssignTaskRequest.json"),
     ),

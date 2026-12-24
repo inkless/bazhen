@@ -80,7 +80,9 @@ pub const CLOSED_SUMMARY_MAX_BYTES: usize = 240;
 
 /// How long each field of a row's detail may be, in bytes as JSON writes it: the tool's name, the
 /// command, and each of the path and the directory. The command is what a person decides on, so its
-/// bound leaves room for the quotes and lines of the longest a harness keeps, 4096 characters.
+/// bound leaves room for the quotes and lines of the longest a harness keeps, 4096 characters. The
+/// names of the files a request would change are what it decides on too, and take the room the
+/// command leaves: each is shown whole or left out.
 pub const DETAIL_TOOL_MAX_BYTES: usize = 64;
 pub const DETAIL_COMMAND_MAX_BYTES: usize = 6144;
 pub const DETAIL_PATH_MAX_BYTES: usize = 256;

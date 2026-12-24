@@ -971,6 +971,7 @@ mod tests {
             command: Some("ls -la".to_owned()),
             path: None,
             cwd: Some("/w".to_owned()),
+            files: None,
             cut: vec![ApprovalDetailField::Command],
         }
     }
@@ -1064,7 +1065,7 @@ mod tests {
         assert_eq!(
             opened["detail"],
             json!({ "tool": "Bash", "command": "ls -la", "path": null, "cwd": "/w",
-                    "cut": ["command"] })
+                    "files": null, "cut": ["command"] })
         );
         let items = crate::agent_snapshot::attention(&store.db, &NoActions).unwrap();
         let details: Vec<_> = items.into_iter().map(|item| item.detail).collect();

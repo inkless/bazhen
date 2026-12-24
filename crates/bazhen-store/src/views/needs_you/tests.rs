@@ -1,7 +1,9 @@
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetailField, AttentionAction, AttentionKind};
 use bazhen_protocol::mail_events::AttentionClosedReason;
-use bazhen_protocol::views::{CLOSED_MAX, NeedRow, NeedsYouArgs, NeedsYouView, OPEN_SHOWN, Tone};
+use bazhen_protocol::views::{
+    CLOSED_MAX, DETAIL_COMMAND_MAX_BYTES, NeedRow, NeedsYouArgs, NeedsYouView, OPEN_SHOWN, Tone,
+};
 
 use crate::attention::raised;
 use crate::events::Writer;
@@ -880,7 +882,8 @@ fn shows_a_detail_within_its_bounds_as_it_was_asked_its_lines_kept() {
     let agent = f.agent(1, Some("lead"), "running");
     let command = format!("cat <<E\n\t\u{1}{}\nE", "x".repeat(4000));
     let asked = serde_json::json!({
-        "tool": "Bash", "command": command, "path": "/w/a", "cwd": "/w", "cut": ["path"]
+        "tool": "Bash", "command": command, "path": "/w/a", "cwd": "/w",
+        "files": null, "cut": ["path"]
     });
     let item = f.raise(1, &agent, "approval", 1, None, Some(&asked.to_string()));
     let view = f.owner(0);
@@ -919,6 +922,43 @@ fn cuts_each_field_of_a_detail_by_its_length_in_json_and_names_each_once() {
                 ApprovalDetailField::Cwd,
             ],
         )
+    );
+}
+
+#[test]
+fn shows_the_first_files_of_a_change_that_fit_each_whole_and_marks_the_rest_left_out() {
+    let f = Fixture::new("detail-files");
+    let agent = f.agent(1, Some("lead"), "running");
+    // Each quote takes two bytes in JSON, and each name two quotes and a comma.
+    let half = "\"".repeat((DETAIL_COMMAND_MAX_BYTES / 2 - 3) / 2);
+    let mut at = 0;
+    let mut shown = |command: Option<&str>, names: &[&str], cut: &[&str]| {
+        at += 1;
+        let asked = serde_json::json!({
+            "tool": "fileChange", "command": command, "path": null, "cwd": null,
+            "files": { "names": names, "total": 9 }, "cut": cut,
+        });
+        let item = f.raise(at, &agent, "approval", 1, None, Some(&asked.to_string()));
+        let detail = row(&f.owner(0).lists.open, &item).detail.clone().unwrap();
+        let files = detail.files.unwrap();
+        let lengths: Vec<_> = files.names.iter().map(String::len).collect();
+        (lengths, files.total, detail.cut)
+    };
+    let whole = half.len();
+    let left_out = || vec![ApprovalDetailField::Files];
+    assert_eq!(
+        [
+            shown(None, &[&half, &half], &[]),
+            shown(None, &[&half, &half, "a"], &[]),
+            shown(Some(&half), &[&half, &half], &[]),
+            shown(None, &[&half, &format!("{half}aaa"), "a"], &["files"]),
+        ],
+        [
+            (vec![whole, whole], Some(9), vec![]),
+            (vec![whole, whole], Some(9), left_out()),
+            (vec![whole], Some(9), left_out()),
+            (vec![whole], Some(9), left_out()),
+        ]
     );
 }
 
@@ -1008,12 +1048,24 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
     );
     let agent = f.agent(1, None, "closed");
     let control = "\u{1}".repeat(4096);
-    let detail = serde_json::json!({
-        "tool": control, "command": control, "path": control, "cwd": control, "cut": []
-    })
-    .to_string();
+    // A request is to run a command or to change files, never both.
+    let names = vec!["\u{1}".repeat(20); 200];
+    let details = [
+        (Some(&control), None),
+        (
+            None,
+            Some(serde_json::json!({ "names": names, "total": u64::MAX })),
+        ),
+    ]
+    .map(|(command, files)| {
+        serde_json::json!({
+            "tool": control, "command": command, "path": control, "cwd": control,
+            "files": files, "cut": []
+        })
+        .to_string()
+    });
     for n in 1..=200 {
-        let item = f.raise(n, &agent, "approval", 1, Some("toolu_1"), Some(&detail));
+        let item = f.raise(n, &agent, "approval", 1, Some("toolu_1"), Some(&details[0]));
         if n > 80 {
             f.close_item(&item, Some("timed_out"), 2);
         }
@@ -1030,14 +1082,20 @@ fn keeps_a_body_with_both_lists_full_and_every_field_at_its_longest_within_its_b
         )
         .unwrap();
 
-    let view = f.owner(CLOSED_MAX);
-    let bytes = serde_json::to_vec(&view).unwrap().len();
+    for detail in details {
+        f.store
+            .db
+            .execute("UPDATE attention_items SET detail = ?1", [&detail])
+            .unwrap();
+        let view = f.owner(CLOSED_MAX);
+        let bytes = serde_json::to_vec(&view).unwrap().len();
 
-    let full = [
-        view.lists.open.len(),
-        view.lists.closed.len(),
-        view.fields.unanswered_at.len(),
-    ];
-    assert_eq!(full, [50, 100, 100]);
-    assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
+        let full = [
+            view.lists.open.len(),
+            view.lists.closed.len(),
+            view.fields.unanswered_at.len(),
+        ];
+        assert_eq!(full, [50, 100, 100]);
+        assert!(bytes <= BODY_BUDGET, "{bytes} bytes");
+    }
 }

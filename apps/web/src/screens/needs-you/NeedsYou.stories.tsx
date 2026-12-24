@@ -17,6 +17,7 @@ const OPEN = [
       command: "pnpm db:migrate --env staging",
       cut: [],
       cwd: "/home/dev/api",
+      files: null,
       path: null,
       tool: "Bash",
     },
