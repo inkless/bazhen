@@ -70,12 +70,14 @@ describe("TaskPage", () => {
     ]);
   });
 
-  it("says whose it is, what it is part of, and when it was made", () => {
+  it("says whose it is, what it is part of and when it was made, not again when it ended", () => {
     const { texts, element } = page(
       readTask({
         card: {
+          state: "done",
           ownerAgentId: LARK.id,
           parentTaskId: wireId("task", 9),
+          finishedAt: ago(0),
         },
       }),
     );
