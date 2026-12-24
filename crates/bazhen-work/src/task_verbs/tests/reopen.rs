@@ -164,7 +164,7 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
     let lead = f.to.as_str().to_owned();
     let mail = bodies(&f)[before..].to_vec();
     assert_eq!(
-        (row(&f, &sub), on(&f, &sub), mail.len(), &mail[1]),
+        (row(&f, &sub), on(&f, &sub), mail.len(), mail.get(1)),
         (
             (
                 sub.clone(),
@@ -174,13 +174,13 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
             ),
             vec![(f.peer.clone(), "worker".to_owned(), Some(leading.clone()))],
             2,
-            &owner_opened_mail(
+            Some(&owner_opened_mail(
                 &named(&f, &sub),
                 Agent {
                     id: &f.peer,
                     name: &to_name
                 }
-            )
+            ))
         )
     );
 
