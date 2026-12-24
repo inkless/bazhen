@@ -1,10 +1,10 @@
 //! The programs paired devices confirmed: what runs under each name until a device confirms
 //! another or stops it. A row is never changed, so each confirmation stays for the human to see,
-//! and each opens a notice in the same transaction.
+//! and each opens a notice in the same transaction. A program that keeps failing opens one too.
 
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::ids::{DeviceId, NoticeId};
-use bazhen_protocol::notices::{PROGRAM_CONFIRMED, PROGRAM_STOPPED};
+use bazhen_protocol::notices::{PROGRAM_CONFIRMED, PROGRAM_FAILED, PROGRAM_STOPPED};
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::{OptionalExtension, Row};
 
@@ -121,6 +121,34 @@ impl Store {
                 .program_in_force(name)?
                 .ok_or_else(|| ProgramError::NotConfirmed(name.to_owned()))?;
             record(w, &stopped, None, device)
+        })
+    }
+
+    /// Opens a notice that what the program `name` is run for wasn't done, as it last ended as
+    /// `how` says, unless the human has one of a failure open already; whether it opened one.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramError`]; no notice is opened then.
+    pub fn program_failed(&mut self, name: &str, how: &str) -> Result<bool, ProgramError> {
+        self.write(|w| {
+            let told: bool = w.connection().query_row(
+                "SELECT EXISTS (SELECT 1 FROM notices WHERE kind = ? AND state = 'open')",
+                [PROGRAM_FAILED],
+                |row| row.get(0),
+            )?;
+            if told {
+                return Ok(false);
+            }
+            w.append(&NewEvent::NoticeOpened {
+                notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
+                payload: NoticeOpened {
+                    kind: PROGRAM_FAILED.to_owned(),
+                    summary: format!("The program {name} keeps failing: {how}"),
+                    device: None,
+                },
+            })?;
+            Ok(true)
         })
     }
 }
@@ -439,6 +467,47 @@ mod tests {
             .unwrap();
         let states: Vec<String> = notices(&store).into_iter().map(|n| n.1).collect();
         assert_eq!(states, ["closed"]);
+    }
+
+    #[test]
+    fn a_failing_program_has_one_notice_open_until_a_paired_device_dismisses_it() {
+        let dir = TempDir::new("programs-failed");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let phone = paired(&mut store, "Phone");
+        let first = store.program_failed("notify", "it exited with 7").unwrap();
+        let again = store.program_failed("notify", "it exited with 8").unwrap();
+        let notice: String = store
+            .db
+            .query_row(
+                "SELECT id FROM notices WHERE kind = 'program_failed'",
+                (),
+                |row| row.get(0),
+            )
+            .unwrap();
+        store
+            .dismiss_notice(&Dismissal {
+                notice,
+                key: "k".to_owned(),
+                by: Viewer::Device(phone),
+                from_device: None,
+            })
+            .unwrap();
+        let later = store.program_failed("notify", "it exited with 9").unwrap();
+        let notice = |state: &str, how: &str| {
+            (
+                "program_failed".to_owned(),
+                state.to_owned(),
+                format!("The program notify keeps failing: {how}"),
+            )
+        };
+        assert_eq!((first, again, later), (true, false, true));
+        assert_eq!(
+            notices(&store),
+            [
+                notice("closed", "it exited with 7"),
+                notice("open", "it exited with 9"),
+            ]
+        );
     }
 
     #[test]

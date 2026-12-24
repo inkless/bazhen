@@ -42,7 +42,7 @@ pub(crate) trait Show: Send + Sync {
 
 /// What a notification for an item of `kind` says, never anything the item says itself. A kind
 /// this build doesn't know gets a line of its own, not its name.
-fn says(kind: Option<&AttentionKind>) -> &'static str {
+pub(crate) fn says(kind: Option<&AttentionKind>) -> &'static str {
     match kind {
         None | Some(AttentionKind::Approval) => "A tool call needs your approval",
         Some(AttentionKind::Question) => "The agent asks you a question",
@@ -225,7 +225,7 @@ type Page = Vec<(u64, Option<Opened>)>;
 /// read-only connection, never the writer; the reader is handed back with them.
 /// A reader of `store`'s, opened off the runtime, as opening checks the file is the store's by
 /// reading it.
-async fn open_reader(store: &Writer) -> Result<bazhen_store::Reader, String> {
+pub(crate) async fn open_reader(store: &Writer) -> Result<bazhen_store::Reader, String> {
     let store = store.clone();
     tokio::task::spawn_blocking(move || store.reader().map_err(|err| err.to_string()))
         .await

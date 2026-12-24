@@ -92,7 +92,48 @@ pub struct AttentionItem {
     pub task_id: Option<String>,
 }
 
+/// An open item, as what tells the human of it outside the app needs it: never its summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unanswered {
+    pub id: AttentionId,
+    /// The event that opened it.
+    pub event: u64,
+    /// When it opened, in milliseconds since the epoch; none where the store's time doesn't read.
+    pub opened_ms: Option<i64>,
+    pub kind: AttentionKind,
+    /// The project of its agent, if it is in one.
+    pub project: Option<String>,
+}
+
 impl Reads<'_> {
+    /// Every open item, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// The query's, or a column it can't read.
+    pub fn unanswered(self) -> rusqlite::Result<Vec<Unanswered>> {
+        self.0
+            .prepare(
+                "SELECT i.id, i.created_event_id, opened.ts, i.kind, nullif(a.project, '')
+                 FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
+                   LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
+                 WHERE i.state = 'open' ORDER BY i.created_event_id",
+            )?
+            .query_map((), |row| {
+                let id: String = row.get(0)?;
+                let opened: String = row.get(2)?;
+                Ok(Unanswered {
+                    id: AttentionId::parse(&id)
+                        .ok_or_else(|| unreadable(0, "not an attention id"))?,
+                    event: crate::events::unsigned(row, 1)?,
+                    opened_ms: bazhen_protocol::time::timestamp_ms(&opened),
+                    kind: word(3, row.get(3)?)?,
+                    project: row.get(4)?,
+                })
+            })?
+            .collect()
+    }
+
     /// The item `id`, if the store has it.
     ///
     /// # Errors
@@ -681,6 +722,55 @@ mod tests {
                 vec![true]
             )
         );
+    }
+
+    #[test]
+    fn lists_what_is_unanswered_with_its_project_and_when_it_opened_and_nothing_closed() {
+        let dir = TempDir::new("unanswered");
+        let mut store = store(&dir, "running");
+        let ask = |store: &mut Store, kind: AttentionKind| {
+            let asked = Asked {
+                kind,
+                summary: "s3cret",
+                detail: None,
+                tool_use_id: None,
+                main_agent: true,
+            };
+            store
+                .write(|w| w.ask_attention(&agent(), asked))
+                .unwrap()
+                .unwrap()
+        };
+        let closed = ask(&mut store, AttentionKind::Approval);
+        store
+            .write(|w| w.close_attention(&closed, AttentionClosedReason::Stale, "system"))
+            .unwrap();
+        store
+            .db
+            .execute("UPDATE agent_sessions SET project = 'proj'", ())
+            .unwrap();
+        let open = ask(&mut store, AttentionKind::Question);
+        let event = store.reads().latest_event_id().unwrap();
+        store
+            .db
+            .execute(
+                "UPDATE events SET ts = '1970-01-01T00:00:01.500Z' WHERE id = ?",
+                [i64::try_from(event).unwrap()],
+            )
+            .unwrap();
+        let listed = |project: Option<&str>| super::Unanswered {
+            id: open.clone(),
+            event,
+            opened_ms: Some(1500),
+            kind: AttentionKind::Question,
+            project: project.map(str::to_owned),
+        };
+        assert_eq!(store.reads().unanswered().unwrap(), [listed(Some("proj"))]);
+        store
+            .db
+            .execute("UPDATE agent_sessions SET project = ''", ())
+            .unwrap();
+        assert_eq!(store.reads().unanswered().unwrap(), [listed(None)]);
     }
 
     #[test]

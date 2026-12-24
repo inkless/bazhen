@@ -2,18 +2,23 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
+use std::time::Duration;
 
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::notices::NoticeState;
 use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
 use bazhen_protocol::views::ViewResponse;
+use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde::Serialize;
 
-use crate::support::{Daemon, Reply, Res};
+use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const CONFIG: &str = "[programs.notify]\nfile = \"~/alert.sh\"\n";
 const ONE: &str = "#!/bin/sh\necho one\n";
 const TWO: &str = "#!/bin/sh\necho two\n";
+
+/// Past the seconds a daemon that starts holds its first alert back.
+const ALERTED: Duration = Duration::from_secs(30);
 
 /// A daemon whose `config.toml` is `toml`, its home's `alert.sh` holding [`ONE`], and the cookie
 /// of a phone paired with it.
@@ -292,4 +297,44 @@ fn a_phone_is_told_of_a_confirmation_and_may_dismiss_that_but_not_a_new_pairing(
     let left: Vec<String> = seen()?.into_iter().map(|(kind, ..)| kind).collect();
     assert_eq!(left, ["device_paired"]);
     Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_link_to_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let toml = format!("[web]\nexternal_origins = [\"https://bazhen.example.com\"]\n{CONFIG}");
+    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], &toml).unwrap();
+    let run = || -> Res<_> {
+        write(&daemon, "#!/bin/sh\ncat >> \"$HOME/alerted\"\n")?;
+        let phone = daemon.pair_browser("Phone", &daemon.url())?;
+        confirm(&daemon, &phone, &offer(&daemon, &phone)?.digest)?;
+        let agent = daemon.launch_up("alerts")?.agent_id;
+        daemon.agent_running(agent.as_str())?;
+        daemon.mail(agent.as_str(), "tool", "[[fake:bash:touch s3cret]]")?;
+        let mut item = None;
+        wait_within("the request", UP, || {
+            item = daemon.open_naming("touch s3cret")?.into_iter().next();
+            Ok(item.is_some())
+        })?;
+        let item = item.ok_or("no request")?;
+        let given = || fs::read_to_string(daemon.home.join("alerted")).unwrap_or_default();
+        wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 3))?;
+        daemon.answer(&item, "allow", "allow")?;
+        Ok((
+            given(),
+            daemon.shown_agent(agent.as_str())?.project,
+            item.id,
+        ))
+    };
+    let (given, project, item) = daemon.explained(run()).unwrap();
+    assert_eq!(
+        given.lines().collect::<Vec<_>>(),
+        [
+            project,
+            "A tool call needs your approval".to_owned(),
+            format!("https://bazhen.example.com/needs-you#{item}")
+        ]
+    );
 }
