@@ -189,8 +189,21 @@ body {
 }
 
 :is(.bz-shell-top-link, .bz-shell-top-settings)[aria-current="page"] {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface-selected);
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* The hint's own tint and grey would vanish on the fill. */
+.bz-shell-top-link[aria-current="page"] .kbd {
+  background: none;
+  color: inherit;
+}
+
+@media (forced-colors: active) {
+  :is(.bz-shell-top-link, .bz-shell-top-settings)[aria-current="page"] {
+    outline: var(--focus-ring-width) solid Highlight;
+  }
 }
 
 /* The room Re-sort's two lines take beside it, so that showing them moves no line. */

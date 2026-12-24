@@ -297,7 +297,9 @@ in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-press
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
 tap on a phone. A selected row or tab is `surface.selected` with a 3px `accent` bar on its start
 edge, so it differs from a hover by shape, and `surface.selected-hover` under the pointer. A
-segmented control's choice is a raised thumb on a `surface.rail` track instead.
+segmented control's choice, on its `surface.rail` track, and the top bar's link to the page shown
+are the `accent` fill, as a pressed `ToggleButton` is. A mark in a terminal is one of
+`color.terminal`'s own, since the page may be in the other theme.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
   vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,
