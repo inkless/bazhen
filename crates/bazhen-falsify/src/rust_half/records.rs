@@ -638,6 +638,11 @@ mod tests {
             ] {
                 fx.write(path, &text)?;
             }
+            // The test image has no default toolchain for cargo to fall back to here.
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rust-toolchain.toml"),
+                fx.dir.join("rust-toolchain.toml"),
+            )?;
             fx.git(&["init", "--quiet", "--initial-branch=main"])?;
             fx.git(&["config", "user.name", "Falsify Test"])?;
             fx.git(&["config", "user.email", "falsify@example.com"])?;
