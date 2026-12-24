@@ -9,6 +9,13 @@
   --edge-left: env(safe-area-inset-left, 0px);
 }
 
+/* How what is selected, current or on is drawn, everywhere: a row, a tab or a link by the edge, a
+   switch or a button by the fill (docs/standards/ui.md § Interactive widgets). */
+:root {
+  --selection-edge: inset 0 0 0 var(--stroke-selection) var(--color-accent);
+  --selection-fill: var(--color-accent);
+}
+
 /* The keyboard covers the home indicator. */
 :root[data-keyboard] {
   --edge-bottom: 0px;
@@ -367,7 +374,7 @@ pre {
 }
 
 .segment[data-selected] {
-  background: var(--color-accent);
+  background: var(--selection-fill);
   color: var(--color-on-accent);
 }
 
@@ -595,7 +602,7 @@ pre {
 
 .command-palette-item[data-focused] {
   background: var(--color-surface-selected);
-  box-shadow: inset 3px 0 0 var(--color-accent);
+  box-shadow: var(--selection-edge);
 }
 
 .command-palette-kind {
@@ -764,6 +771,9 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
+  /* The room a tab's focus ring takes, which a row that pans, or the window's edge, would cut. */
+  padding: var(--space-4);
+  scroll-padding-inline: var(--space-4);
   border-bottom: var(--stroke-hairline) solid var(--color-border-strong);
 }
 
@@ -773,7 +783,7 @@ pre {
   gap: var(--space-4);
   min-height: var(--size-hit-min);
   padding: 0 var(--space-8);
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  border-radius: var(--radius-s);
   color: var(--color-text-muted);
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
@@ -785,10 +795,9 @@ pre {
   background: var(--color-surface-hover);
 }
 
-/* The selected row's fill and start-edge bar, as everywhere a selection is drawn. */
+/* The selected row's tint and edge, as everywhere a selection is drawn. */
 .tab[data-selected] {
-  padding-inline-start: calc(var(--space-8) - var(--stroke-selection));
-  border-inline-start: var(--stroke-selection) solid var(--color-accent);
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
   color: var(--color-text);
 }
@@ -799,7 +808,7 @@ pre {
 
 .tab[data-focus-visible] {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
+  outline-offset: var(--focus-ring-offset);
 }
 
 /* One row: the tabs give way, and what follows them doesn't. */
@@ -814,6 +823,8 @@ pre {
   flex: 0 1 auto;
   flex-wrap: nowrap;
   min-inline-size: 0;
+  /* The bar is as tall as its tabs, so the list's padding reaches past it. */
+  margin: calc(-1 * var(--space-4));
   overflow-x: auto;
   scrollbar-width: none;
   border-block-end: 0;
@@ -884,17 +895,21 @@ pre {
 }
 
 @media (forced-colors: active) {
-  .segment[data-selected] {
+  /* A picked control's mark lies inside it and a focus ring outside, and a control has one outline:
+     picked and focused, the two lines of a double one are both. */
+  :is(.segment, .tab, .toggle-button)[data-selected] {
     outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  :is(.segment, .tab, .toggle-button)[data-selected][data-focus-visible] {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   .modal,
   .sheet {
     border-color: CanvasText;
-  }
-
-  .tab[data-selected] {
-    border-inline-start-color: Highlight;
   }
 }
 
@@ -902,17 +917,11 @@ pre {
   border-color: var(--color-border-strong);
 }
 
-/* Pressed and held, as a sticky modifier: the accent fill, outlined for forced colours. */
+/* Pressed and held, as a sticky modifier: the accent fill. */
 .toggle-button[data-selected] {
   border-color: var(--color-accent);
-  background: var(--color-accent);
+  background: var(--selection-fill);
   color: var(--color-on-accent);
-}
-
-@media (forced-colors: active) {
-  .toggle-button[data-selected] {
-    outline: var(--focus-ring-width) solid Highlight;
-  }
 }
 
 .toolbar {

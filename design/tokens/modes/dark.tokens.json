@@ -57,14 +57,6 @@
     "link": {
       "$value": "{color.blue-dark.9}"
     },
-    "focus-ring": {
-      "$root": {
-        "$value": "{color.blue-dark.9}"
-      },
-      "on-inverse": {
-        "$value": "{color.blue.9}"
-      }
-    },
     "tone": {
       "neutral": {
         "fg": {

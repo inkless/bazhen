@@ -12,6 +12,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte     | `make check` (hashes), `make fonts-verify` (upstream)                           |
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
 | A new pair of foreground and background is added to that test                                    | review                                                                          |
+| What is selected, current or on is drawn by the shared edge or fill                              | `make check` (`scripts/selection-marks.ts`)                                     |
 | Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
 | Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
 | A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
@@ -45,7 +46,7 @@ colour's `hex` isn't its components'.
   an alias of a primitive, or the mockup's colour itself where it falls between two steps. Screens
   and components use these and nothing else. On the ink, a colour takes the other scheme's
   primitive: `color.tone.danger.on-inverse` for a failed toast's words, never on
-  `color.inverse.hover`, and `color.focus-ring.on-inverse` for the ring on a toast's buttons.
+  `color.inverse.hover`. The ring on a toast's buttons is `color.focus-ring.on-inverse`.
 - **Tones**, `color.tone.<tone>.*`: what a status means. `neutral` is idle, unknown or ended;
   `accent` finished or selected; `positive` working or passed; `caution` a gate or a hold an agent
   waits on; `attention` needs you; `danger` failed, or destructive. Each has `fg` (text and icons),
@@ -90,12 +91,13 @@ A height query has no class.
 - **Stacking**: `z.*`, web only, in one order: `base`, `dock`, `key-bar`, `scrim` (under a drawer or
   a sheet), `drawer`, `popover`, `modal`, `toast`. A layer takes its place in that order; it doesn't
   write a number.
-- **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, drawn
-  as an outline on keyboard focus only. Under forced colours, an outline in `Highlight`, on a
-  focused or a selected control, takes the same width.
-- **Strokes**: `stroke.hairline` (1px) is every border and divider, and `stroke.selection` (3px)
-  the bar on the start edge of a selected tab, fleet row or gallery entry. A lamp's rings and
-  corners are its own geometry, not strokes, and stay numbers.
+- **Focus**: the ring is `focus.ring.width` and `focus.ring.offset` in `color.focus-ring`, the
+  text's colour, so that it isn't taken for a selection's accent edge. It is drawn as an outline on
+  keyboard focus only, outside what can be selected, so such rows and tabs stand at least 4px apart.
+  In a terminal it is `color.terminal.bright`.
+- **Strokes**: `stroke.hairline` (1px) is every border and divider, and `stroke.selection` (1.5px)
+  the edge all round a selected row or tab. A lamp's rings and corners are its own geometry, not
+  strokes, and stay numbers.
 - **Motion**: `duration.instant` to `duration.slow`, `duration.pulse` for a repeating pulse, and
   `easing.standard`, `easing.enter` (coming in) and `easing.exit` (going out). Under reduced
   motion every duration is 0, so motion drawn with them stops by itself.
@@ -295,11 +297,20 @@ Behaviour comes from [React Aria Components](https://react-spectrum.adobe.com/re
 import it. Each widget is a wrapper in `packages/web-ui/src/` that fixes its props and owns its CSS
 in `ui.css`, styled on React Aria's `data-*` states (`data-hovered`, `data-pressed`,
 `data-focus-visible`, `data-selected`) rather than `:hover` and `:focus`, which stick after a
-tap on a phone. A selected row or tab is `surface.selected` with a 3px `accent` bar on its start
-edge, so it differs from a hover by shape, and `surface.selected-hover` under the pointer. A
-segmented control's choice, on its `surface.rail` track, and the top bar's link to the page shown
-are the `accent` fill, as a pressed `ToggleButton` is. A mark in a terminal is one of
-`color.terminal`'s own, since the page may be in the other theme.
+tap on a phone.
+
+What is selected, current or on is blue, and what the pointer is over is a faint grey:
+
+- A row, a tab or a link in a list is `surface.selected` with `box-shadow: var(--selection-edge)`,
+  the `accent` all round. The tint alone is too close to what is around it to be the mark.
+- A segmented control's choice, a pressed `ToggleButton` and the top bar's link to the page shown
+  are `background: var(--selection-fill)`, the `accent`.
+- In a terminal, whose theme may not be the page's, both are `color.terminal.tone.accent`, and a
+  tab is `color.terminal.raised`.
+- Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
+  its edge, and with the focus on it a double one, whose outer line is the ring.
+
+A new button or switch that is filled when on goes in `FILLED` in `scripts/selection-marks.ts`.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
   vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,

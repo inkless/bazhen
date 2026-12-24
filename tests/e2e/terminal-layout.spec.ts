@@ -11,6 +11,7 @@ import {
   uniqueName,
 } from "./page.ts";
 import { routeViews } from "./needs.ts";
+import { launchProbe } from "./probe.ts";
 import { closeOpenedShells, input, openShell, run, shell, size } from "./shell-page.ts";
 import { resizesSent, rowsToSpare, softKeyboard } from "./soft-keyboard.ts";
 
@@ -87,14 +88,10 @@ for (const { name, options, ...rule } of SCREENS) {
     browser,
   }) => {
     const page = await newPage(browser, options);
-    const agentId = await startAgent(page, uniqueName("fits"));
-    await shell(page);
     for (const at of ["shell", "agent"]) {
-      if (at === "agent") {
-        await page.goto(appPage(`/agents/${agentId}`));
-        await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("Claude Code");
-        await input(page).focus();
-      }
+      // Not Claude Code: a phone on its side has too few rows for all that it draws as it starts.
+      await (at === "agent" ? launchProbe(page) : shell(page));
+      await input(page).focus();
       // Typing drives it, so that its grid is this window's.
       await page.keyboard.type("x");
       await expect(size(page), at).toContainText("this window");

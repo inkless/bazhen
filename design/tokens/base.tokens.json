@@ -78,12 +78,12 @@
       "$value": "{color.blue.9}"
     },
     "focus-ring": {
-      "$description": "The keyboard focus ring. `on-inverse` is the ring on a `color.inverse` fill, such as a toast's buttons: the other scheme's ring.",
+      "$description": "The keyboard focus ring, in the text's colour, so it isn't taken for the accent edge of a selected thing. `on-inverse` is the ring on a `color.inverse` fill, such as a toast's buttons.",
       "$root": {
-        "$value": "{color.blue.9}"
+        "$value": "{color.text.$root}"
       },
       "on-inverse": {
-        "$value": "{color.blue-dark.9}"
+        "$value": "{color.on-inverse}"
       }
     },
     "tone": {
@@ -679,8 +679,8 @@
       "$value": { "value": 1, "unit": "px" }
     },
     "selection": {
-      "$description": "The bar on the start edge of a selected row, so it differs from a hover by shape as well as fill.",
-      "$value": { "value": 3, "unit": "px" }
+      "$description": "The edge all round a selected row or tab, so it differs from a hover by shape as well as fill.",
+      "$value": { "value": 1.5, "unit": "px" }
     }
   },
   "focus": {

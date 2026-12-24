@@ -123,16 +123,16 @@
         "hex": "#2a4fb5"
       },
       "color-focus-ring": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+        "l": 0.204,
+        "c": 0.007,
+        "h": 258.4,
+        "hex": "#15171a"
       },
       "color-focus-ring-on-inverse": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
       },
       "color-tone-neutral-fg": {
         "l": 0.491,
@@ -486,16 +486,16 @@
         "hex": "#93a9ff"
       },
       "color-focus-ring": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+        "l": 0.946,
+        "c": 0.006,
+        "h": 128.5,
+        "hex": "#eceeea"
       },
       "color-focus-ring-on-inverse": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
       },
       "color-tone-neutral-fg": {
         "l": 0.699,
@@ -849,16 +849,16 @@
         "hex": "#0f1f46"
       },
       "color-focus-ring": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+        "l": 0.204,
+        "c": 0.007,
+        "h": 258.4,
+        "hex": "#15171a"
       },
       "color-focus-ring-on-inverse": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+        "l": 0.991,
+        "c": 0.003,
+        "h": 106.4,
+        "hex": "#fcfcfa"
       },
       "color-tone-neutral-fg": {
         "l": 0.491,
@@ -1212,16 +1212,16 @@
         "hex": "#e9eefe"
       },
       "color-focus-ring": {
-        "l": 0.753,
-        "c": 0.126,
-        "h": 272.1,
-        "hex": "#93a9ff"
+        "l": 0.946,
+        "c": 0.006,
+        "h": 128.5,
+        "hex": "#eceeea"
       },
       "color-focus-ring-on-inverse": {
-        "l": 0.464,
-        "c": 0.167,
-        "h": 265.2,
-        "hex": "#2a4fb5"
+        "l": 0.185,
+        "c": 0.005,
+        "h": 248.1,
+        "hex": "#111315"
       },
       "color-tone-neutral-fg": {
         "l": 0.699,

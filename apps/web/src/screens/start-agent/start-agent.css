@@ -120,7 +120,7 @@
 }
 
 /* Inside its edge, as the list clips what is drawn past it. */
-.start-agent-projects :is(input, button):focus-visible {
+.start-agent-projects > input:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
@@ -129,7 +129,9 @@
   overflow-y: auto;
   max-block-size: 220px;
   margin: 0;
-  padding: 0;
+  /* The room a row's focus ring takes, which the list would cut. */
+  padding: var(--space-4);
+  scroll-padding-block: var(--space-4);
   list-style: none;
 }
 
@@ -142,7 +144,7 @@
 }
 
 .start-agent-projects li + li {
-  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  margin-block-start: var(--space-4);
 }
 
 .start-agent-projects li > button {
@@ -155,6 +157,7 @@
   min-block-size: var(--size-control);
   padding: var(--space-8) var(--space-12);
   border: 0;
+  border-radius: var(--radius-m);
   background: none;
   color: var(--color-text);
   text-align: start;
@@ -171,16 +174,12 @@
 }
 
 .start-agent-projects li > button[aria-current] {
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
-  box-shadow: inset var(--stroke-selection) 0 0 var(--color-accent);
 }
 
-.start-agent-project-mark {
-  display: flex;
-  flex: none;
-  align-self: center;
-  inline-size: 16px;
-  color: var(--color-accent);
+.start-agent-projects li > button[aria-current]:hover:not([aria-disabled]) {
+  background: var(--color-surface-selected-hover);
 }
 
 .start-agent-project-row {
@@ -235,6 +234,7 @@
   overflow: hidden auto;
   overscroll-behavior: contain;
   min-block-size: 0;
+  padding: var(--space-4);
   border: var(--stroke-hairline) solid var(--color-border);
   border-radius: var(--radius-l);
 }
@@ -246,6 +246,7 @@
   column-gap: var(--space-8);
   align-items: center;
   padding: var(--space-10) var(--space-12);
+  border-radius: var(--radius-m);
   cursor: pointer;
 }
 
@@ -257,12 +258,12 @@
   opacity: 0.45;
 }
 .start-agent-role + .start-agent-role {
-  border-block-start: var(--stroke-hairline) solid var(--color-border);
+  margin-block-start: var(--space-4);
 }
 
 .start-agent-role:has(:checked) {
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
-  box-shadow: inset var(--stroke-selection) 0 0 var(--color-accent);
 }
 
 .start-agent-role input {
@@ -355,4 +356,21 @@
   font: var(--typography-code);
   letter-spacing: var(--typography-code-letter-spacing);
   font-variant-ligatures: none;
+}
+
+@media (forced-colors: active) {
+  .start-agent-projects li > button[aria-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .start-agent-projects li > button[aria-current]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .start-agent-role:has(:checked) {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
 }

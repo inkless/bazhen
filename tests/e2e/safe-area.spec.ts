@@ -1,5 +1,6 @@
 import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
-import { appPage, expect, screen, startAgent, test, uniqueName } from "./page.ts";
+import { appPage, expect, startAgent, test, uniqueName } from "./page.ts";
+import { launchProbe } from "./probe.ts";
 import { drawnOutside, fillPanes, gapsOf, type Insets, setInsets } from "./safe-area.ts";
 import { closeOpenedShells, input, openShell, shell, size } from "./shell-page.ts";
 import { resizesSent, rowsToSpare, softKeyboard } from "./soft-keyboard.ts";
@@ -123,15 +124,10 @@ for (const { name, options, insets } of DEVICES.slice(0, 4)) {
     browser,
   }) => {
     const page = await newPage(browser, options, insets);
-    const agentId = await startAgent(page, uniqueName("edges"));
-    await shell(page);
     for (const at of ["shell", "agent"]) {
-      if (at === "agent") {
-        await page.goto(appPage(`/agents/${agentId}`));
-        // Its prompt: a phone on its side has too few rows to keep the lines above it in view.
-        await expect.poll(() => screen(page), { timeout: 20_000 }).toContain("❯");
-        await input(page).focus();
-      }
+      // Not Claude Code: a phone on its side has too few rows for all that it draws as it starts.
+      await (at === "agent" ? launchProbe(page) : shell(page));
+      await input(page).focus();
       // Typing drives it, so that its grid is this window's.
       await page.keyboard.type("x");
       await expect(size(page), at).toContainText("this window");

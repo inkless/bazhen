@@ -64,7 +64,7 @@
   gap: var(--space-4);
   box-sizing: border-box;
   width: 100%;
-  margin: var(--space-2) 0;
+  margin: var(--space-6) 0;
   padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
   border-radius: var(--radius-l);
   color: var(--color-text);
@@ -80,12 +80,11 @@
 
 .agent-line:has(.agent-line-open:focus-visible) {
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(-1 * var(--focus-ring-width));
+  outline-offset: var(--focus-ring-offset);
 }
 
 .agent-line[data-current] {
-  padding-inline-start: calc(var(--space-12) - var(--stroke-selection));
-  border-inline-start: var(--stroke-selection) solid var(--color-accent);
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
 }
 
@@ -182,11 +181,17 @@
 }
 
 @media (forced-colors: active) {
-  .agent-line[data-current] {
-    border-inline-start-color: Highlight;
-  }
-
   .agent-line:has(.agent-line-open:focus-visible) {
     outline-color: Highlight;
+  }
+
+  .agent-line[data-current] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  .agent-line[data-current]:has(.agent-line-open:focus-visible) {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 }
