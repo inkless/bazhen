@@ -312,6 +312,7 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
                 && matches!(kind, AttentionKind::Approval | AttentionKind::Question)
                 && actions.is_empty(),
             refuses_at: row.open.then(|| view.refuses_at(&id)).flatten(),
+            unanswered: !row.open && matches!(reason, Some(AttentionCloseReason::TimedOut)),
             id: id.as_str().to_owned(),
             source: NeedSource::Attention,
             kind: row.kind,
@@ -509,6 +510,7 @@ fn notice_need(row: NoticeRow, viewer: ViewerClass) -> Result<Need, ViewError> {
             reopenable,
             answers_in_terminal: false,
             refuses_at: None,
+            unanswered: false,
             detail: None,
             device,
         },

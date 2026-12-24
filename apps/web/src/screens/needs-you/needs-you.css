@@ -186,6 +186,11 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
+/* Nobody decided it, so it isn't drawn as something done. */
+.need-closed-how[data-unanswered] {
+  color: var(--color-text-muted);
+}
+
 .need-closed-what {
   flex: 1;
   min-width: 0;

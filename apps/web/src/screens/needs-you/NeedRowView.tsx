@@ -599,7 +599,11 @@ export const ClosedRowView = memo(function ClosedRowView({ row }: { row: NeedRow
   const { act, pending } = useAttempt(row, actions);
   return (
     <li className="need-closed" data-closed={row.id}>
-      {row.closeText !== null && <b className="need-closed-how">{`\u2713 ${row.closeText}`}</b>}
+      {row.closeText !== null && (
+        <b className="need-closed-how" data-unanswered={row.unanswered || undefined}>
+          {`${row.unanswered ? "\u2013" : "\u2713"} ${row.closeText}`}
+        </b>
+      )}
       <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
       {row.reopenable && (
         <Button

@@ -624,6 +624,9 @@
               "danger"
             ],
             "type": "string"
+          },
+          "unanswered": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -646,6 +649,7 @@
           "reopenable",
           "answersInTerminal",
           "refusesAt",
+          "unanswered",
           "detail",
           "device"
         ],

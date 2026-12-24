@@ -339,6 +339,7 @@ export const Closed = () => (
           tone: "neutral",
           summary: "Run the migration against staging",
           closeText: "nobody answered: refused",
+          unanswered: true,
         }),
         needRow("dismissed", {
           ...agentOf("lead"),

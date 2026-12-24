@@ -452,7 +452,15 @@ fn says_when_an_open_items_answer_becomes_no_and_that_it_did_once_closed() {
     let open = f.owner(0).lists.open;
     f.close_item(&timed, Some("timed_out"), 10);
     let closed = f.owner(20).lists.closed;
-    let said = |row: &NeedRow| (row.refuses_at.clone(), row.close_text.clone());
+    let said = |row: &NeedRow| {
+        let NeedRow {
+            refuses_at,
+            close_text,
+            unanswered,
+            ..
+        } = row.clone();
+        (refuses_at, close_text, unanswered)
+    };
     assert_eq!(
         [
             said(row(&open, &timed)),
@@ -460,9 +468,9 @@ fn says_when_an_open_items_answer_becomes_no_and_that_it_did_once_closed() {
             said(row(&closed, &timed))
         ],
         [
-            (Some(at(90)), None),
-            (None, None),
-            (None, Some("nobody answered: refused".to_owned()))
+            (Some(at(90)), None, false),
+            (None, None, false),
+            (None, Some("nobody answered: refused".to_owned()), true)
         ]
     );
 }

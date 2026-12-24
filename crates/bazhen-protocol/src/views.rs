@@ -661,6 +661,8 @@ pub struct NeedRow {
         schemars(with = "crate::schema::Required<crate::schema::Timestamp>")
     )]
     pub refuses_at: Option<String>,
+    /// Whether it closed with a no because nobody answered it in time.
+    pub unanswered: bool,
     /// What an open approval asks to do, each field cut as [`DETAIL_COMMAND_MAX_BYTES`] and its
     /// like say, and named in `cut` where it was; none once closed.
     #[cfg_attr(
@@ -1376,7 +1378,7 @@ mod tests {
             "id": "attn_1", "source": "attention", "kind": "approval", "label": "Approval",
             "tone": "attention", "agentId": null, "agentLabel": "s3cret", "summary": "s3cret",
             "openedAt": "2026-12-14T10:00:00.000Z", "closedAt": null, "closeText": null,
-            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "detail": null, "device": null
+            "actions": [], "reopenable": false, "summaryCut": false, "openedEvent": 1, "answersInTerminal": true, "unanswered": false, "detail": null, "device": null
         }))
         .unwrap();
         hides_the_secret(&row, &["attn_1", "approval"]);

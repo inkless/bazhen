@@ -9,6 +9,7 @@ const asked = (id: string): NeedRow => ({
   agentShortLabel: null,
   answersInTerminal: false,
   refusesAt: null,
+  unanswered: false,
   closeText: null,
   closedAt: null,
   detail: null,

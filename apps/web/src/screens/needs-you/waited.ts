@@ -14,5 +14,5 @@ export function becomesNo(refusesAt: string, now: number): string {
   const at = new Date(refusesAt);
   const time = new Intl.DateTimeFormat(undefined, CLOCK).format(at);
   const today = at.toDateString() === new Date(now).toDateString();
-  return `Becomes no at ${time}${today ? "" : " tomorrow"}`;
+  return `Becomes “no” at ${time}${today ? "" : " tomorrow"}`;
 }

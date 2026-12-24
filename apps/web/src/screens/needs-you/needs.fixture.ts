@@ -59,6 +59,7 @@ export function needRow(id: string, over: Partial<NeedRow> = {}): NeedRow {
     summary: `Allow ${id}`,
     summaryCut: false,
     tone: "attention",
+    unanswered: false,
     ...over,
   };
 }

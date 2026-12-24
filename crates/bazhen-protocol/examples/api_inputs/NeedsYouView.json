@@ -28,6 +28,7 @@
             "actions": ["allow", "deny"],
             "answersInTerminal": false,
             "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -57,6 +58,7 @@
             "actions": [],
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -86,6 +88,7 @@
             "actions": ["reply", "dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -109,6 +112,7 @@
             "actions": ["resend"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -132,6 +136,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -155,6 +160,7 @@
             "actions": ["dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -183,6 +189,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": true,
             "detail": null,
             "device": {
@@ -213,6 +220,7 @@
             "actions": ["allow", "deny"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -242,6 +250,7 @@
             "actions": [],
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -271,6 +280,7 @@
             "actions": ["reply", "dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -294,6 +304,7 @@
             "actions": ["resend"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -317,6 +328,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -340,6 +352,7 @@
             "actions": ["dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -368,6 +381,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -413,6 +427,7 @@
             "actions": ["allow", "deny"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -448,6 +463,7 @@
             "actions": ["dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -484,6 +500,7 @@
             "actions": ["allow", "deny"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -519,6 +536,7 @@
             "actions": ["dismiss"],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {

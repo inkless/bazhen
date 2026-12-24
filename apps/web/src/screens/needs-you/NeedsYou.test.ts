@@ -899,6 +899,21 @@ describe("NeedsYouScreen", () => {
     ]);
   });
 
+  it("ticks no closed row nobody answered, as nobody decided it", async () => {
+    const { fake, sub, press, text } = screen();
+    act(() => fake.view(sub(1), needsBody([], [], 2)));
+    await press("Show closed");
+    const closed = [
+      needRow("c0", { closeText: "nobody answered: refused", unanswered: true }),
+      needRow("c1", { closeText: "answered here" }),
+    ];
+    act(() => fake.view(sub(2), needsBody([], closed, 2)));
+    expect([text(".need-closed-how"), text("[data-unanswered]")]).toEqual([
+      ["\u2013 nobody answered: refused", "\u2713 answered here"],
+      ["\u2013 nobody answered: refused"],
+    ]);
+  });
+
   it("undoes a dismissal only where a closed row offers it, pending until the row reopens", async () => {
     const { fake, sub, press, text, element } = screen();
     act(() => fake.view(sub(1), needsBody([], [], 2)));

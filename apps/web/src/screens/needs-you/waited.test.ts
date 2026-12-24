@@ -22,6 +22,6 @@ describe("becomesNo", () => {
     expect([
       becomesNo(soon.toISOString(), at(20, 14, 2).getTime()),
       becomesNo(late.toISOString(), at(20, 23, 40).getTime()),
-    ]).toEqual([`Becomes no at ${time(soon)}`, `Becomes no at ${time(late)} tomorrow`]);
+    ]).toEqual([`Becomes “no” at ${time(soon)}`, `Becomes “no” at ${time(late)} tomorrow`]);
   });
 });

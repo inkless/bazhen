@@ -34,6 +34,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -68,6 +69,7 @@
             "actions": [],
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -100,6 +102,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -125,6 +128,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -148,6 +152,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -173,6 +178,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -201,6 +207,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": true,
             "detail": null,
             "device": {
@@ -234,6 +241,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -268,6 +276,7 @@
             "actions": [],
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -300,6 +309,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -325,6 +335,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -348,6 +359,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": null
@@ -373,6 +385,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -401,6 +414,7 @@
             "actions": [],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -447,6 +461,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": "2026-12-14T10:30:00.000Z",
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -481,6 +496,7 @@
             "reopenable": false,
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": null,
@@ -513,6 +529,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -538,6 +555,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -561,6 +579,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -586,6 +605,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
@@ -614,6 +634,7 @@
             "reopenable": true,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000007",
@@ -647,6 +668,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -681,6 +703,7 @@
             "reopenable": false,
             "answersInTerminal": true,
             "refusesAt": null,
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": null,
@@ -713,6 +736,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -738,6 +762,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -761,6 +786,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": null
           },
@@ -786,6 +812,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
@@ -814,6 +841,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000007",
@@ -866,6 +894,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -912,6 +941,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -955,6 +985,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": {
               "tool": "Bash",
@@ -1001,6 +1032,7 @@
             ],
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "reopenable": false,
             "detail": null,
             "device": {
@@ -1067,6 +1099,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -1103,6 +1136,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
@@ -1136,6 +1170,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": {
               "tool": "Bash",
               "command": "cargo test",
@@ -1172,6 +1207,7 @@
             "reopenable": false,
             "answersInTerminal": false,
             "refusesAt": null,
+            "unanswered": false,
             "detail": null,
             "device": {
               "id": "dev_01900000000070008000000000000006",
