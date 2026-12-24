@@ -253,36 +253,6 @@ fn upgrades_through_the_escalations_table() {
 }
 
 #[test]
-fn upgrades_through_the_mark_on_the_subtasks_that_fell_to_the_human() {
-    upgrades_through("2026-12-24-escalations-fell");
-}
-
-#[test]
-fn keeps_each_escalation_open_before_the_mark_as_a_question_its_agent_asked() {
-    const ASKED: &str = "attn_0190a7b2c3d47e8f9a0b1c2d3e4f5a66";
-    let name = "2026-12-24-escalations-fell";
-    let at = work().migrations.iter().position(|m| m.name == name);
-    let dir = TempDir::try_new("escalations-fell").unwrap();
-    let path = dir.path().join("a.db");
-    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
-    let db = Connection::open(&path).unwrap();
-    db.execute(
-        "INSERT INTO escalations (attention_id, task_id) VALUES (?, ?)",
-        [ASKED, SUBTASK],
-    )
-    .unwrap();
-    drop(db);
-    drop(Store::open_layered(&path, &[work()]).unwrap());
-    assert_eq!(
-        rows(
-            &Connection::open(&path).unwrap(),
-            "SELECT attention_id, task_id, CAST(fell AS TEXT) FROM escalations"
-        ),
-        [[ASKED, SUBTASK, "0"].map(|s| Some(s.to_owned()))]
-    );
-}
-
-#[test]
 fn keeps_who_made_each_task_and_when_each_note_was_written_as_their_events_have_them() {
     let dir = TempDir::try_new("adopt-backfill").unwrap();
     let db = upgraded(&dir);
@@ -449,5 +419,35 @@ fn makes_no_project_of_the_labels_agents_have_and_leaves_the_agents_view_as_it_w
             "SELECT name FROM projects"
         ),
         Vec::<Vec<_>>::new()
+    );
+}
+
+#[test]
+fn upgrades_through_the_mark_on_the_subtasks_that_fell_to_the_human() {
+    upgrades_through("2026-12-24-escalations-fell");
+}
+
+#[test]
+fn keeps_each_escalation_open_before_the_mark_as_a_question_its_agent_asked() {
+    const ASKED: &str = "attn_0190a7b2c3d47e8f9a0b1c2d3e4f5a66";
+    let name = "2026-12-24-escalations-fell";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    let dir = TempDir::try_new("escalations-fell").unwrap();
+    let path = dir.path().join("a.db");
+    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "INSERT INTO escalations (attention_id, task_id) VALUES (?, ?)",
+        [ASKED, SUBTASK],
+    )
+    .unwrap();
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT attention_id, task_id, CAST(fell AS TEXT) FROM escalations"
+        ),
+        [[ASKED, SUBTASK, "0"].map(|s| Some(s.to_owned()))]
     );
 }
