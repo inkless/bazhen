@@ -23,8 +23,9 @@ use crate::{
     Delivery, Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
     IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen,
     MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
-    Reply, Report, Resolution, RunPort, Session, SessionKey, Settled, ToolKey,
+    Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey, Settled, ToolKey,
 };
+use approvals::Asking;
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
@@ -68,6 +69,8 @@ struct Threads {
     requests: HashMap<String, (String, ToolKey)>,
     /// The question a text answer to a request goes to, by the request's key, and its thread.
     questions: HashMap<String, (String, String)>,
+    /// What an open approval asked and in which turn, by its key, and its thread.
+    asking: HashMap<String, (String, Asking)>,
     /// The threads the server announced, oldest first, where a title's thread is looked for
     /// before the server is asked.
     seen: VecDeque<String>,
@@ -88,6 +91,16 @@ impl Threads {
         self.turns.remove(thread);
         self.requests.retain(|_, (on, _)| on != thread);
         self.questions.retain(|_, (on, _)| on != thread);
+        self.asking.retain(|_, (on, _)| on != thread);
+    }
+
+    /// The request `id` was answered in the TUI, or nothing where the inbox answered it first.
+    fn resolved(&mut self, id: &str) -> Option<Keyed> {
+        let (thread, key) = self.requests.remove(id)?;
+        self.questions.remove(&key.key);
+        self.asking.remove(&key.key);
+        let how = Settled::AnsweredInTui;
+        Some(on(&thread, Observed::ApprovalSettled { key, how }))
     }
 
     /// A thread the server announced, kept newest last.
@@ -218,17 +231,7 @@ impl Codex {
         }
         let mut t = self.threads();
         if let Some(id) = approvals::read_resolved(method, params) {
-            let Some((thread, key)) = t.requests.remove(&request_key(&id)) else {
-                return Vec::new();
-            };
-            t.questions.remove(&key.key);
-            return vec![on(
-                &thread,
-                Observed::ApprovalSettled {
-                    key,
-                    how: Settled::AnsweredInTui,
-                },
-            )];
+            return t.resolved(&request_key(&id)).into_iter().collect();
         }
         let Some(thread) = thread_of(params) else {
             return Vec::new();
@@ -361,6 +364,9 @@ impl Codex {
             return Ingested::nothing();
         };
         t.requests.insert(id, (thread.clone(), key.clone()));
+        if let Some(asking) = approval.as_ref().and_then(|a| a.asking.clone()) {
+            t.asking.insert(key.key.clone(), (thread.clone(), asking));
+        }
         let reply = match (&fact, answers) {
             (Observed::QuestionAsked { .. }, _) => Reply::Quiet,
             (_, answers) => {
@@ -606,10 +612,19 @@ impl Harness for Codex {
             }
         };
         // The inbox answered it, so the server saying it was resolved settles nothing more.
-        self.threads()
-            .requests
-            .retain(|_, (_, asked)| asked.key != key.key);
+        let mut t = self.threads();
+        t.requests.retain(|_, (_, asked)| asked.key != key.key);
+        t.asking.remove(&key.key);
         Answer::Rpc(result.to_string())
+    }
+
+    fn tell_reason(&self, to: &Pending<'_>, reason: &str) -> Option<ServerCall> {
+        let Pending::ServerRequest { key, .. } = to else {
+            return None;
+        };
+        let t = self.threads();
+        let (thread, asking) = t.asking.get(&key.key)?;
+        Some(asking.told(thread, reason))
     }
 
     fn session(&self) -> Option<Box<dyn Session>> {

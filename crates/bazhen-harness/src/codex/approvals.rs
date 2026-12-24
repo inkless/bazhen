@@ -3,8 +3,10 @@
 //! answer them.
 
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
+use crate::ServerCall;
 use crate::js::Js;
 use crate::text::whole;
+use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::ApprovalDetail;
 use bazhen_protocol::mail_events::ApprovalDecision;
 use serde_json::{Value, json};
@@ -17,6 +19,65 @@ pub(super) struct Approval {
     pub(super) item_id: String,
     pub(super) summary: String,
     pub(super) detail: ApprovalDetail,
+    pub(super) asking: Option<Asking>,
+}
+
+/// The turn an approval was asked in, and what it asked to do, as the agent is told it.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Asking {
+    pub(super) turn_id: String,
+    pub(super) to: String,
+}
+
+/// It quotes the tool call that asked: it shows only how long it is.
+impl std::fmt::Debug for Asking {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asking")
+            .field("turn_id", &self.turn_id)
+            .field("to", &self.to.len())
+            .finish()
+    }
+}
+
+/// `text` as a JSON string, so that a command's own words can't pass for the owner's around it.
+fn quoted(text: &str) -> String {
+    serde_json::Value::from(text).to_string()
+}
+
+/// The most characters of a command its agent is told it by: it may be a whole script.
+const TOLD_COMMAND_CHARS: usize = 200;
+
+impl Asking {
+    fn of(params: &Js, command: bool, asked: Option<&str>) -> Option<Self> {
+        let turn_id = string(params, "turnId")?.to_owned();
+        let to = match (command, asked) {
+            (false, _) => "change files".to_owned(),
+            (true, None) => "run a command".to_owned(),
+            (true, Some(asked)) => match asked.char_indices().nth(TOLD_COMMAND_CHARS) {
+                Some((end, _)) => format!("run {}", quoted(&format!("{}…", asked.get(..end)?))),
+                None => format!("run {}", quoted(asked)),
+            },
+        };
+        Some(Self { turn_id, to })
+    }
+
+    /// The request that puts the owner's `reason` into the turn on `thread`, which its next model
+    /// request reads. A comment on the request, not word of a denial, which comes after it and may
+    /// still fail.
+    pub(super) fn told(&self, thread: &str, reason: &str) -> ServerCall {
+        let text = format!(
+            "About your request to {}, the owner says: {reason}",
+            self.to
+        );
+        ServerCall {
+            method: "turn/steer",
+            params: json!({
+                "threadId": thread,
+                "expectedTurnId": self.turn_id,
+                "input": [{ "type": "text", "text": quote_labels(&text) }],
+            }),
+        }
+    }
 }
 
 /// A summary quotes the tool call that asked: it shows only how long it is.
@@ -27,6 +88,7 @@ impl std::fmt::Debug for Approval {
             .field("item_id", &self.item_id)
             .field("summary", &self.summary.len())
             .field("detail", &self.detail)
+            .field("asking", &self.asking)
             .finish()
     }
 }
@@ -66,6 +128,7 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     Some(Approval {
         thread_id: thread_id.to_owned(),
         item_id: item_id.to_owned(),
+        asking: Asking::of(params, command, truthy(asked)),
         summary: match truthy(reason) {
             Some(reason) => format!("{what} ({reason})"),
             None => what,
@@ -265,8 +328,21 @@ mod tests {
                 cwd: None,
                 cut: Vec::new(),
             },
+            asking: Some(Asking {
+                turn_id: "turn-1".to_owned(),
+                to: "run export TOKEN=s3cret".to_owned(),
+            }),
         };
-        hides_the_secret(&approval, &["summary: 19", "\"t1\"", "commandExecution"]);
+        hides_the_secret(
+            &approval,
+            &[
+                "summary: 19",
+                "\"t1\"",
+                "commandExecution",
+                "turn-1",
+                "to: 23",
+            ],
+        );
     }
 
     #[test]

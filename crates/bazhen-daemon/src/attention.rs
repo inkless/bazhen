@@ -11,6 +11,7 @@
 //! mail. A server's request is answered on the connection it came on, so only while that is open.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -37,8 +38,9 @@ use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
 use crate::callers::{Caller, caller_of};
+use crate::channel::rpc::Rpc;
 use crate::devices::{control_or_format, whole};
-use crate::hooks::approvals::{Approvals, Entry, Responder, ServerHold};
+use crate::hooks::approvals::{Approvals, Begun, Entry, Responder, ServerHold};
 use crate::mail::{Queued, Sending, length, queue_written, refusal};
 use crate::routes::{PathId, Shared, fail, internal};
 
@@ -162,6 +164,9 @@ fn kept(id: &str, verb: &str, value: &serde_json::Value) -> String {
     serde_json::json!({ "attention": id, verb: value }).to_string()
 }
 
+/// How long a server may take over a denial's reason before the denial goes without it.
+const TELL_WAIT: Duration = Duration::from_secs(3);
+
 /// What an answer's key is kept for: its decision, and with a reason, a digest of it, since the
 /// words are kept nowhere.
 fn kept_answer(id: &str, req: &AnswerAttentionRequest) -> String {
@@ -204,6 +209,7 @@ pub(crate) async fn answer(
     respond(answer)
 }
 
+/// Runs the answer on the agents' tracker, so it ends whether or not its caller stays.
 async fn answered(
     shared: &Shared,
     id: String,
@@ -212,19 +218,55 @@ async fn answered(
 ) -> Result<AnswerAttentionResponse, Refusal> {
     let attention = AttentionId::parse(&id).ok_or_else(|| Refusal::NotFound(id.clone()))?;
     let actor = may_answer(caller)?;
+    let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
+    let deciding = decided(shared.clone(), Arc::clone(&agents), attention, actor, req);
+    agents
+        .spawn(deciding)
+        .await
+        .map_err(|err| Refusal::Internal(format!("an answer {}", crate::joined::ended(&err))))?
+}
+
+/// The answer `req` gives the item `attention`: one at a time for an item, so nothing is said to
+/// the agent for an answer another one beats. A repeat waits for the first, then answers as it did.
+async fn decided(
+    shared: Shared,
+    agents: Arc<Agents>,
+    attention: AttentionId,
+    actor: &'static str,
+    req: AnswerAttentionRequest,
+) -> Result<AnswerAttentionResponse, Refusal> {
+    let id = attention.as_str().to_owned();
     let action = match req.decision {
         ApprovalDecision::Allow => AttentionAction::Allow,
         ApprovalDecision::Deny => AttentionAction::Deny,
     };
     let approvals = Arc::clone(&shared.hooks.approvals);
-    let kinds = shared.store.kinds();
-    let agents = shared.agents.clone().ok_or(Refusal::Unavailable)?;
-    let with = Resolution::Decision(req.decision, req.reason.as_deref());
-    let reply = built(shared, &approvals, &attention, with).await?;
     let kept = kept_answer(&id, &req);
+    let _answering = loop {
+        match approvals.begin(&attention, &req.idempotency_key) {
+            Begun::Ours(answering) => break answering,
+            Begun::Underway(done) => done.cancelled().await,
+            Begun::Another => {
+                let prior = replayed(&shared, &req.idempotency_key, &kept).await?;
+                return prior.ok_or(Refusal::Refused { id, action });
+            }
+        }
+    };
+    let mut told_on = None;
+    if let Some(reason) = &req.reason
+        && approvals.held_by_server(&attention)
+    {
+        if let Some(prior) = replayed(&shared, &req.idempotency_key, &kept).await? {
+            return Ok(prior);
+        }
+        told_on = told(&agents, &approvals, &attention, reason).await;
+    }
+    let kinds = shared.store.kinds();
+    let with = Resolution::Decision(req.decision, req.reason.as_deref());
+    let reply = built(&shared, &approvals, &attention, with).await?;
     let decision = req.decision;
-    let given = |given: bool| req.reason.as_ref().map(|_| given);
-    let (by_hook, by_server) = (given(true), given(false));
+    let reasoned = req.reason.is_some();
+    let given = move |given: bool| reasoned.then_some(given);
     shared
         .store
         .run(move |store| {
@@ -240,16 +282,20 @@ async fn answered(
                 let (event, reason_given) = match &entry.responder {
                     // Only a hook whose reply was built before the claim is answered.
                     Some(Responder::Hook(_)) if reply.is_some() => {
-                        let event = w.answer_attention(&attention, decision, by_hook, actor)?;
-                        (event, by_hook)
+                        let given = given(true);
+                        (
+                            w.answer_attention(&attention, decision, given, actor)?,
+                            given,
+                        )
                     }
                     Some(Responder::Server(hold)) if hold.on.open() => {
-                        let event = w.answer_attention(&attention, decision, by_server, actor)?;
+                        let given = given(told_on.is_some_and(|on| on.same(&hold.on)));
+                        let event = w.answer_attention(&attention, decision, given, actor)?;
                         // Last, as the harness forgets the request once it answers it.
                         let with = Resolution::Decision(decision, None);
                         let answered = server_result(&agents, entry, hold, with);
                         result = Some(answered.ok_or_else(refused)?);
-                        (event, by_server)
+                        (event, given)
                     }
                     _ => return Err(refused()),
                 };
@@ -267,6 +313,53 @@ async fn answered(
         })
         .await
         .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+/// What the request kept as `kept` was answered under `key`, if it was.
+async fn replayed(
+    shared: &Shared,
+    key: &str,
+    kept: &str,
+) -> Result<Option<AnswerAttentionResponse>, Refusal> {
+    let (key, kept) = (key.to_owned(), kept.to_owned());
+    shared
+        .store
+        .run(move |store| store.write(|w| Ok(w.replay(&key, &kept)?)))
+        .await
+        .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+/// Tells the agent the item `id` is of `reason`, why it is about to be denied, on the connection
+/// its server asked on, which is given back once the server took it.
+async fn told(
+    agents: &Agents,
+    approvals: &Approvals,
+    id: &AttentionId,
+    reason: &str,
+) -> Option<Rpc> {
+    let asked = approvals.asked(id)?;
+    let to = Pending::ServerRequest {
+        method: &asked.method,
+        key: &asked.key,
+    };
+    let call = agents
+        .harnesses()
+        .get(asked.harness)?
+        .tell_reason(&to, reason)?;
+    match asked
+        .on
+        .request_within(call.method, call.params, TELL_WAIT)
+        .await
+    {
+        Ok(_) => Some(asked.on),
+        Err(err) => {
+            tracing::warn!(
+                "bazhen: an agent wasn't told why its request was denied: {}",
+                err.unquoted()
+            );
+            None
+        }
+    }
 }
 
 /// Sends what answers the claimed `entry`, its answer committed: the hook's `reply`, or the

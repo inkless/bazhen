@@ -132,6 +132,23 @@ impl std::fmt::Debug for Answer {
     }
 }
 
+/// A request to a harness's server.
+#[derive(Clone, PartialEq)]
+pub struct ServerCall {
+    pub method: &'static str,
+    pub params: serde_json::Value,
+}
+
+/// Its params may carry the human's words: they show only how long they are.
+impl std::fmt::Debug for ServerCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerCall")
+            .field("method", &self.method)
+            .field("params", &self.params.to_string().len())
+            .finish()
+    }
+}
+
 /// What a hook client prints and exits with, verbatim; it knows no harness format.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HookOutput {
