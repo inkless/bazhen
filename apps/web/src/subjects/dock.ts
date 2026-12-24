@@ -11,7 +11,17 @@ const NONE: readonly string[] = [];
  */
 export function useDock(agentId: string) {
   const { dock } = useStores();
-  const { layout, picks } = useSyncExternalStore(dock.watch, dock.current);
+  const { layout, picks, awaited } = useSyncExternalStore(dock.watch, dock.current);
   const pick = useCallback((id: string | null) => dock.pick(agentId, id), [dock, agentId]);
-  return { layout, arrange: dock.arrange, picks: picks.get(agentId) ?? NONE, pick };
+  return {
+    layout,
+    arrange: dock.arrange,
+    picks: picks.get(agentId) ?? NONE,
+    pick,
+    awaited: awaited?.agentId === agentId ? awaited.shellId : null,
+    settle: dock.settle,
+  };
 }
+
+/** Picks a shell of an agent's to be shown in its room, wherever the page is now. */
+export const useAwaitShell = () => useStores().dock.await;

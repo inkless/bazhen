@@ -31,6 +31,7 @@ function dock(
 ) {
   const closes: unknown[] = [];
   const offers: unknown[] = [];
+  const left: string[] = [];
   const Page = () => {
     const [rows, setRows] = useState(shells);
     const [picked, setPicked] = useState<string | null>(null);
@@ -39,6 +40,8 @@ function dock(
       unlisted: 0,
       picked,
       onPick: setPicked,
+      onOpen: nothing,
+      onLeave: (id) => left.push(id),
       now: NOW,
       closedAt: new Map(),
       pending: new Set<string>(),
@@ -65,7 +68,7 @@ function dock(
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   act(() => root.render(createElement(Page)));
-  return { closes, offers };
+  return { closes, offers, left };
 }
 
 const press = (name: string) =>
@@ -171,6 +174,19 @@ describe("ShellDock", () => {
   it("says how many shells it doesn't show", () => {
     dock([dockedShell("web", UNSERVED)], { unlisted: 3 });
     expect(document.querySelector(".dock-unlisted")?.textContent).toBe("3 more not shown");
+  });
+
+  it("tells of a shell closed from its notice or its ×, and of none closed by Delete", async () => {
+    const lost = dockedShell("web", { state: "lost" });
+    const { left, offers } = dock([lost]);
+    await press("Dismiss");
+    await act(async () => document.querySelector<HTMLElement>(".tab-close")?.click());
+    const told = [...left];
+    await act(async () => {
+      const tab = document.querySelector<HTMLElement>("[role=tab]");
+      tab?.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    });
+    expect([told, left, offers.length]).toEqual([["web", "web"], ["web", "web"], 3]);
   });
 
   it("offers no new shell to an agent that can't have one", () => {

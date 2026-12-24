@@ -8,7 +8,7 @@ import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../project.tsx";
 import { projectsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
-import { focusOnceDrawn, useBackToTerminal } from "./back-to-terminal.ts";
+import { useBackToTerminal } from "./back-to-terminal.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,53 +19,6 @@ afterEach(() => {
   vi.useRealTimers();
   document.body.replaceChildren();
   window.history.replaceState(null, "", "/");
-});
-
-/** Draws a terminal, and gives whether focus is in it once the page has been told. */
-async function drawTerminal() {
-  const host = document.createElement("div");
-  host.className = "terminal-host";
-  const input = host.appendChild(document.createElement("textarea"));
-  input.className = "xterm-helper-textarea";
-  document.body.append(host);
-  await new Promise<void>((resolve) => {
-    queueMicrotask(resolve);
-  });
-  const focused = document.activeElement === input;
-  host.remove();
-  return focused;
-}
-
-describe("focusOnceDrawn", () => {
-  it("puts focus in the terminal once it is drawn, and only then", async () => {
-    focusOnceDrawn();
-    expect([await drawTerminal(), await drawTerminal()]).toEqual([true, false]);
-  });
-
-  it.each([
-    ["a key", "keydown", "/"],
-    ["a press", "pointerdown", "/"],
-    ["a move to another page", "popstate", "/tasks"],
-  ])("gives up on %s", async (_, type, path) => {
-    focusOnceDrawn();
-    window.history.replaceState(null, "", path);
-    window.dispatchEvent(new Event(type));
-    const focused = [await drawTerminal()];
-    focusOnceDrawn();
-    focused.push(await drawTerminal());
-    expect(focused).toEqual([false, true]);
-  });
-
-  it("gives up on a terminal not drawn within ten seconds", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    focusOnceDrawn();
-    vi.advanceTimersByTime(9_999);
-    const focused = [await drawTerminal()];
-    focusOnceDrawn();
-    vi.advanceTimersByTime(10_000);
-    focused.push(await drawTerminal());
-    expect(focused).toEqual([true, false]);
-  });
 });
 
 /** The body of the shells view, with shell 1 in `state`, or none. */

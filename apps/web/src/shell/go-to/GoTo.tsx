@@ -22,6 +22,8 @@ export interface GoToProps {
   shells: readonly GoToShell[];
   projects: readonly GoToProject[];
   onProject: (id: string) => void;
+  /** Shows the shell `id` in the room of its agent. */
+  onShell: (agentId: string, id: string) => void;
   /** Draw chords for Apple's keyboards; the device's own by default. */
   apple?: boolean;
 }
@@ -38,7 +40,8 @@ const doable = (handlers: AppKeyHandlers | null) =>
  * action as its key would.
  */
 export function GoTo(props: GoToProps) {
-  const { isOpen, onOpenChange, close, agents, shells, projects, onProject, apple } = props;
+  const { isOpen, onOpenChange, close, agents, shells, projects, onProject, onShell, apple } =
+    props;
   const handlers = useAppKeyHandlers();
   const { keys: bindings } = useAppBindings(apple);
   const live = useSyncExternalStore(
@@ -60,6 +63,7 @@ export function GoTo(props: GoToProps) {
         close();
         if (target?.kind === "route") navigate(target.route);
         else if (target?.kind === "project") onProject(target.project.id);
+        else if (target?.kind === "shell") onShell(target.agentId, target.id);
         else if (target !== undefined) handlers?.handler(target.action)?.();
       }}
       {...(apple !== undefined && { apple })}

@@ -12,12 +12,14 @@ import "./dock.css";
 
 const AGENT = "agent";
 
-export type AgentTabsProps = Omit<AgentShellsProps, "onPick"> & {
+export type AgentTabsProps = Omit<AgentShellsProps, "onPick" | "onOpen"> & {
   agent: AgentSummary;
   /** The agent's theme, which the tabs are drawn in. */
   theme: TuiTheme;
   /** Picks a shell, or the agent with null. */
   onPick: (id: string | null) => void;
+  /** A click on the tab of a shell, or of the agent with null, or Enter on it. */
+  onOpen: (id: string | null) => void;
   /** The agent's own terminal, drawn while no shell of it is picked. */
   terminal: ReactNode;
 };
@@ -30,6 +32,7 @@ export function AgentTabs({
   unlisted,
   picked,
   onPick,
+  onOpen,
   now,
   closedAt,
   pending,
@@ -71,6 +74,7 @@ export function AgentTabs({
         ]}
         selected={shown?.id ?? AGENT}
         onSelect={(id) => onPick(id === AGENT ? null : id)}
+        onOpen={(id) => onOpen(id === AGENT ? null : id)}
         actions={
           <>
             {unlisted > 0 && <span className="dock-unlisted">{`${unlisted} more not shown`}</span>}

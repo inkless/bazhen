@@ -22,6 +22,7 @@ function tabs(
   agent = agentSummary(),
 ) {
   const picks: (string | null)[] = [];
+  const opens: (string | null)[] = [];
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);
   roots.push(root);
@@ -32,6 +33,7 @@ function tabs(
     unlisted: 0,
     picked,
     onPick: (id: string | null) => picks.push(id),
+    onOpen: (id: string | null) => opens.push(id),
     now: NOW,
     closedAt: new Map<string, number>(),
     pending: new Set<string>(),
@@ -41,7 +43,7 @@ function tabs(
     terminal: createElement("i", { id: "own" }),
   };
   act(() => root.render(createElement(AgentTabs, props)));
-  return { picks, own: box.querySelector("#own") !== null };
+  return { picks, opens, own: box.querySelector("#own") !== null };
 }
 
 describe("AgentTabs", () => {
@@ -62,8 +64,8 @@ describe("AgentTabs", () => {
   });
 
   it("picks the agent as no shell", () => {
-    const { picks } = tabs("web");
+    const { picks, opens } = tabs("web");
     act(() => document.querySelector<HTMLElement>("[role=tab]")?.click());
-    expect(picks).toEqual([null]);
+    expect([picks, opens]).toEqual([[null], [null]]);
   });
 });

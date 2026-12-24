@@ -1,5 +1,6 @@
 import { type MouseEvent, type PropsWithChildren, useMemo, useSyncExternalStore } from "react";
 import { parseRoute, pathOf, type Route } from "./routes.ts";
+import { focusOpened, pressesNow } from "./terminal-focus.ts";
 
 /** Calls `listener` whenever the page's path changes: back, forward, or `navigate`. */
 function subscribe(listener: () => void): () => void {
@@ -20,24 +21,32 @@ export function useRoute(): Route | undefined {
 
 /**
  * Takes the page to `route` in place, as a new history entry, or in place of the current one with
- * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does.
+ * `replace`, and tells every `useRoute`. `pushState` fires no `popstate`, so this does. Unless it
+ * replaces, focus goes to the terminal `route` opens, on the page already or not: every way of
+ * opening an agent or a shell comes through here. `since` is when the person asked, if not now.
  */
-export function navigate(route: Route, { replace = false }: { replace?: boolean } = {}): void {
+export function navigate(
+  route: Route,
+  { replace = false, since }: { replace?: boolean; since?: number } = {},
+): void {
   const to = pathOf(route);
+  const isHere = window.location.pathname === to;
   if (replace) window.history.replaceState(null, "", to);
-  else if (window.location.pathname !== to) window.history.pushState(null, "", to);
-  else return;
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  else if (!isHere) window.history.pushState(null, "", to);
+  if (replace || !isHere) window.dispatchEvent(new PopStateEvent("popstate"));
+  if (!replace) focusOpened(route, since === undefined ? {} : { since });
 }
 
 /**
  * `navigate` for an answer that is yet to come: it goes only if the page is still where it was
- * when this was called, so nobody who has gone elsewhere since is taken away from there.
+ * when this was called, so nobody who has gone elsewhere since is taken away from there. Focus goes
+ * along only if they have pressed nothing since.
  */
 export function navigateFromHere(): (route: Route) => void {
   const from = currentPath();
+  const since = pressesNow();
   return (route) => {
-    if (currentPath() === from) navigate(route);
+    if (currentPath() === from) navigate(route, { since });
   };
 }
 

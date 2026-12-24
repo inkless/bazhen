@@ -19,8 +19,10 @@ export interface TabsProps {
   /** The selected tab; one that is no tab's, as with none at all, selects nothing. */
   selected: string;
   onSelect: (id: string) => void;
+  /** A press of a tab, by a pointer or Enter, the selected one too: to go to what it shows. */
+  onOpen?: ((id: string) => void) | undefined;
   /** Closes a tab, by its × or by Delete on it. Without it, tabs don't close. */
-  onClose?: ((id: string) => void) | undefined;
+  onClose?: ((id: string, by: "press" | "key") => void) | undefined;
   /** Controls after the tabs, on the same row. */
   actions?: ReactNode;
   children?: ReactNode;
@@ -42,13 +44,28 @@ const show = (tab: HTMLElement | null) => {
  * A tab may hold no button, so its × is for a pointer alone: a key closes the tab with Delete, and
  * a screen reader finds the selected tab's close as a button after the list.
  */
-export function Tabs({ label, items, selected, onSelect, onClose, actions, children }: TabsProps) {
+export function Tabs({
+  label,
+  items,
+  selected,
+  onSelect,
+  onOpen,
+  onClose,
+  actions,
+  children,
+}: TabsProps) {
   const canClose = (item: TabItem | undefined) => onClose !== undefined && item?.closes !== false;
   // An empty list would still take focus.
   const list = items.length > 0 && (
     <TabList aria-label={label} className="tab-list">
       {items.map((item) => (
-        <Tab key={item.id} id={item.id} ref={item.id === selected ? show : null} className="tab">
+        <Tab
+          key={item.id}
+          id={item.id}
+          ref={item.id === selected ? show : null}
+          className="tab"
+          onPress={() => onOpen?.(item.id)}
+        >
           {item.label}
           {canClose(item) && (
             <span
@@ -58,7 +75,7 @@ export function Tabs({ label, items, selected, onSelect, onClose, actions, child
               onClick={(event) => {
                 keep(event);
                 // The next tab's × may have moved under a double click.
-                if (event.detail <= 1) onClose?.(item.id);
+                if (event.detail <= 1) onClose?.(item.id, "press");
               }}
             >
               <Icon name="x" />
@@ -74,7 +91,7 @@ export function Tabs({ label, items, selected, onSelect, onClose, actions, child
     if (event.key !== "Delete" || event.repeat || !(event.target instanceof Element)) return;
     const id = event.target.closest("[role=tab]")?.getAttribute("data-key");
     const item = items.find((one) => one.id === id);
-    if (item !== undefined && canClose(item)) onClose?.(item.id);
+    if (item !== undefined && canClose(item)) onClose?.(item.id, "key");
   };
   return (
     <AriaTabs
@@ -89,7 +106,7 @@ export function Tabs({ label, items, selected, onSelect, onClose, actions, child
           {list}
           {current !== undefined && canClose(current) && (
             <span className="tab-close-named">
-              <Button size="sm" variant="quiet" onPress={() => onClose?.(current.id)}>
+              <Button size="sm" variant="quiet" onPress={() => onClose?.(current.id, "press")}>
                 {`Close ${current.name ?? current.id}`}
               </Button>
             </span>

@@ -134,18 +134,19 @@ export function goToResults(
   return [projects, agents, shells, actions];
 }
 
-/** What picking an item does: an action, as its key does it, a move to a route, or a switch. */
+/** What picking an item does: an action, as its key does it, a move, a switch, or an agent's shell. */
 export type GoToTarget =
   | { readonly kind: "action"; readonly action: AppAction }
   | { readonly kind: "route"; readonly route: Route }
-  | { readonly kind: "project"; readonly project: GoToProject };
+  | { readonly kind: "project"; readonly project: GoToProject }
+  | { readonly kind: "shell"; readonly id: string; readonly agentId: string };
 
 const isAction = (name: string): name is AppAction =>
   APP_KEY_TABLE.some((row) => row.action === name);
 
 /**
  * Where the item `id` goes: an agent to its page, a standalone shell to its own, and an agent's
- * shell to that agent, a project to itself; undefined for an id Go to didn't make, or a shell or
+ * shell to that agent's room, a project to itself; undefined for an id Go to didn't make, or a shell or
  * project no longer there.
  */
 export function targetOf(id: string, sources: GoToSources): GoToTarget | undefined {
@@ -160,9 +161,7 @@ export function targetOf(id: string, sources: GoToSources): GoToTarget | undefin
   if (kind !== "shell") return undefined;
   const shell = sources.shells.find((s) => s.id === name);
   if (shell === undefined) return undefined;
-  const route: Route =
-    shell.linkedAgentId === null
-      ? { name: "shell", id: shell.id }
-      : { name: "agent", id: shell.linkedAgentId };
-  return { kind: "route", route };
+  const { linkedAgentId: agentId } = shell;
+  if (agentId !== null) return { kind, id: name, agentId };
+  return { kind: "route", route: { name: "shell", id: name } };
 }

@@ -67,8 +67,9 @@ test("a shell opened beside an agent takes typing, and keeps its screen while hi
   await expect.poll(() => screen(page, id)).toContain("42-here");
   await dock.getByRole("button", { name: "Hide" }).click();
   await expect(dock).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Shells 1" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(page.locator(".docked-room-main").getByRole("textbox")).toBeFocused();
+  await page.getByRole("button", { name: "Shells 1" }).click();
+  await expect(dock.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("42-here");
 });
 
@@ -86,7 +87,7 @@ test("a busy shell beside an agent is asked about before it is closed", async ({
   const question = page.getByRole("alertdialog", { name: /^sleep is still running in / });
   await question.getByRole("button", { name: "Close it" }).click();
   await expect(tab).toHaveCount(0, { timeout: 15_000 });
-  await expect(dock.getByRole("button", { name: "+ Shell here" })).toBeFocused();
+  await expect(page.locator(".docked-room-main").getByRole("textbox")).toBeFocused();
 });
 
 test("stepping between shells goes on typing in the next, and leaves an agent its own keys", async ({

@@ -40,6 +40,7 @@ function Open() {
         shells={SOURCES.shells}
         projects={SOURCES.projects}
         onProject={() => undefined}
+        onShell={() => undefined}
         apple={false}
       />
     </AppKeysProvider>

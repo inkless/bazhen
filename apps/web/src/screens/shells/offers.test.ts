@@ -50,7 +50,7 @@ function offering(
   const page = mount(answer);
   const seen: ReturnType<typeof useOffers>[] = [];
   const Probe = ({ rows }: { rows: readonly OfferedShell[] }) => {
-    seen.push(useOffers(rows, onReplaced));
+    seen.push(useOffers(rows, onReplaced && (() => onReplaced)));
     return null;
   };
   const show = (rows: readonly OfferedShell[]) => page.render(createElement(Probe, { rows }));

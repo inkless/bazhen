@@ -56,7 +56,7 @@ test("an agent is started from another's terminal, through Go to, and its page o
   await expect(dialog).toHaveCount(0, { timeout: 20_000 });
   await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/);
   await expect(page).not.toHaveURL(new RegExp(agentId));
-  await expect(page.getByRole("main")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect(
     page.getByRole("navigation", { name: "Rail" }).locator('[aria-current="page"]'),
   ).toContainText(name);

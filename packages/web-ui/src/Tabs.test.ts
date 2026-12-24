@@ -22,7 +22,9 @@ const ITEMS = [
 /** `items` as tabs that close, the first selected, and what was closed and selected since. */
 function closable(items: readonly TabItem[] = ITEMS) {
   const closed: string[] = [];
+  const how: string[] = [];
   const picked: string[] = [];
+  const opened: string[] = [];
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   act(() =>
@@ -32,13 +34,17 @@ function closable(items: readonly TabItem[] = ITEMS) {
         items,
         selected: "a",
         onSelect: (id: string) => picked.push(id),
-        onClose: (id: string) => closed.push(id),
+        onOpen: (id: string) => opened.push(id),
+        onClose: (id: string, by: string) => {
+          closed.push(id);
+          how.push(by);
+        },
         actions: createElement("button", null, "New"),
       }),
     ),
   );
   picked.length = 0;
-  return { closed, picked };
+  return { closed, how, picked, opened };
 }
 
 const tab = (name: string) =>
@@ -81,6 +87,14 @@ describe("Tabs that close", () => {
     act(() => tab("web")?.focus());
     pressDelete();
     expect(closed).toEqual(["a"]);
+  });
+
+  it("says whether a press or a key closed it", () => {
+    const { how } = closable();
+    act(() => tab("web")?.focus());
+    pressDelete();
+    click(tab("web")?.querySelector(".tab-close"));
+    expect(how).toEqual(["key", "press"]);
   });
 
   it("closes one tab however long Delete is held", () => {
@@ -136,5 +150,39 @@ describe("Tabs that close", () => {
     closable();
     const action = [...document.querySelectorAll("button")].find((b) => b.textContent === "New");
     expect([action?.isConnected, action?.closest("[role=tablist]")]).toEqual([true, null]);
+  });
+});
+
+/** Tells the focused element of `key`, down or up. */
+const pressed = (type: string, name: string) =>
+  act(() => {
+    const init = { key: name, code: name, bubbles: true, cancelable: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent(type, init));
+  });
+
+describe("Tabs that open", () => {
+  it("opens the tab clicked, the selected one too, but not one an arrow moves to", () => {
+    const { opened, picked } = closable();
+    act(() => tab("web")?.focus());
+    pressed("keydown", "ArrowRight");
+    pressed("keyup", "ArrowRight");
+    const byArrow = [...opened];
+    click(tab("tests"));
+    click(tab("web"));
+    expect([picked[0], byArrow, opened]).toEqual(["b", [], ["b", "a"]]);
+  });
+
+  it("opens the focused tab on Enter", () => {
+    const { opened } = closable();
+    act(() => tab("web")?.focus());
+    pressed("keydown", "Enter");
+    pressed("keyup", "Enter");
+    expect(opened).toEqual(["a"]);
+  });
+
+  it("opens no tab whose × is clicked", () => {
+    const { opened } = closable();
+    click(tab("tests")?.querySelector(".tab-close"));
+    expect(opened).toEqual([]);
   });
 });

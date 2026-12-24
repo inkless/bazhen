@@ -72,6 +72,7 @@ function openView(
 ): Held {
   const host = document.createElement("div");
   host.className = "terminal-host";
+  host.dataset.terminalId = terminalId;
   let state = OPENING;
   let now = look;
   let session: Session | null = null;

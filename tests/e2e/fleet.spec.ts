@@ -187,7 +187,7 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   await page.keyboard.type(there);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/agents/${second}$`));
-  await expect(switcher).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
   await expect(line(second)).toBeVisible();
   await expect(line(first)).toHaveCount(0);
 

@@ -77,9 +77,13 @@ const unconfirmed = (error: unknown) => refusalOf(error).code === "server_unconf
  * gives the shells with an action pending, when this page sent each close, and what to call on a
  * press. A refusal is said in a toast that stays until it is tried again, under the same key, or
  * its shell goes while this is drawn: one refused after the person has left its page is still
- * theirs to read. A shell opened in another's place goes to `onReplaced`, or its page is shown.
+ * theirs to read. A shell opened in another's place goes to what `onReplaced` gave at the press,
+ * or its page is shown.
  */
-export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: string) => void) {
+export function useOffers(
+  shells: readonly OfferedShell[],
+  onReplaced: () => (id: string) => void = toItsPage,
+) {
   const actions = useShellActions();
   const lastRoom = useLastRoom();
   const { show, close } = useToast();
@@ -102,7 +106,7 @@ export function useOffers(shells: readonly OfferedShell[], onReplaced?: (id: str
       if (before !== undefined) close(before);
       // Kept from the send, as the shell reads as closing before its close is answered.
       if (offer === "force-close") keep(id, Date.now(), CLOSES_WITHIN_MS);
-      ask(actions, lastRoom, shell, offer, key, onReplaced ?? toItsPage()).then(
+      ask(actions, lastRoom, shell, offer, key, onReplaced()).then(
         () => {
           land(id);
           // The failed one goes only once there is another, so a refusal loses nothing.

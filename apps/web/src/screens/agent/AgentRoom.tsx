@@ -3,7 +3,8 @@ import { flushSync } from "react-dom";
 import { useAppKey } from "../../shell/keys/AppKeys.tsx";
 import { navigate } from "../../shell/router.tsx";
 import type { SizeClass } from "../../shell/Shell.tsx";
-import { useDock } from "../../subjects/dock.ts";
+import { focusTerminal, inputOf, opensFocused, pressesNow } from "../../shell/terminal-focus.ts";
+import { useAwaitShell, useDock } from "../../subjects/dock.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type HowOpened, useShellActions } from "../../subjects/shells.ts";
 import { inTerminal, terminalInput } from "../../terminal/focus.ts";
@@ -17,7 +18,7 @@ import { AgentWell } from "./AgentWell.tsx";
 import { type ReadAgent, openTerminal, summaryOf } from "./agent.ts";
 import { DockedRoom } from "./DockedRoom.tsx";
 import { type Typing, useRoomLayout } from "./dock-fit.ts";
-import { shownShell } from "./dock-shells.ts";
+import { closes, shownShell } from "./dock-shells.ts";
 import { ShellDock } from "./ShellDock.tsx";
 import { ShellsButton } from "./ShellsButton.tsx";
 
@@ -25,29 +26,41 @@ import { ShellsButton } from "./ShellsButton.tsx";
 const WAIT_TICK_MS = 1_000;
 const TICK_MS = 30_000;
 
+/** What opens a shell once there is one: called at the press, it is given the shell's id later. */
+type Opening = () => (id: string) => void;
+
 /**
- * The shell shown beside an agent, and `show`, which picks one just opened: the one before stays
- * until it is listed. One opened past the most the view lists never is, so its own page shows.
+ * The shell shown beside an agent, and `opens`, which shows one just opened and puts focus in its
+ * terminal: the one before stays until it is listed.
  */
-function usePicked(agent: ReadAgent, unlisted: number) {
-  const { shells } = agent;
-  const { picks, pick } = useDock(agent.card.id);
-  const awaited = useRef<string | null>(null);
-  const isListed = (id: string) => shells.some((shell) => shell.id === id);
+function usePicked({ card, shells }: ReadAgent) {
+  const { picks, pick } = useDock(card.id);
+  const awaitShell = useAwaitShell();
+  const opens: Opening = useCallback(() => {
+    const since = pressesNow();
+    return (id) => {
+      awaitShell(card.id, id);
+      focusTerminal(() => inputOf(id), { since });
+    };
+  }, [awaitShell, card.id]);
+  const picked = picks.find((id) => shells.some((shell) => shell.id === id)) ?? null;
+  return { picked, pick, opens };
+}
+
+/**
+ * Calls `reveal` once the shell awaited here is listed, unless it is null as there is no room for
+ * one yet. One past the most the view lists never is, so its own page shows.
+ */
+function useAwaited({ card, shells }: ReadAgent, unlisted: number, reveal: (() => void) | null) {
+  const { awaited, settle } = useDock(card.id);
   useEffect(() => {
-    const id = awaited.current;
-    if (id === null || (!isListed(id) && unlisted === 0)) return;
-    awaited.current = null;
-    if (!isListed(id)) navigate({ name: "shell", id });
+    if (awaited === null || reveal === null) return;
+    const isListed = shells.some(({ id }) => id === awaited);
+    if (!isListed && unlisted === 0) return;
+    settle();
+    if (isListed) reveal();
+    else navigate({ name: "shell", id: awaited });
   });
-  const show = useCallback(
-    (id: string) => {
-      awaited.current = id;
-      pick(id);
-    },
-    [pick],
-  );
-  return { picked: picks.find(isListed) ?? null, pick, show };
 }
 
 /** What a failed open says when it may have opened a shell all the same; no code is no answer. */
@@ -58,8 +71,8 @@ const UNSURE: ReadonlySet<unknown> = new Set([
   "server_unconfirmed",
 ]);
 
-/** Opens shells beside an agent, one at a time, and hands each to `opened`. */
-function useNewShell({ card }: ReadAgent, opened: (id: string) => void) {
+/** Opens shells beside an agent, one at a time, and hands each to what `opens` gave. */
+function useNewShell({ card }: ReadAgent, opens: Opening) {
   const actions = useShellActions();
   const lastRoom = useLastRoom();
   const attempt = useShellAttempts();
@@ -69,6 +82,7 @@ function useNewShell({ card }: ReadAgent, opened: (id: string) => void) {
   const open = () => {
     if (opening) return;
     setOpening(true);
+    const opened = opens();
     const post = async () => {
       asked.current ??= {
         key: actions.newKey(),
@@ -90,24 +104,35 @@ function useNewShell({ card }: ReadAgent, opened: (id: string) => void) {
 }
 
 /**
- * Hides the dock with `hide`. Someone typing in it goes back to the agent's terminal; focus
- * elsewhere in it goes to the button that shows it again.
+ * Hides the dock with `hide`. Focus in it goes to the agent's terminal, or to the button that shows
+ * the dock again where the agent has none, or on a touch device where nobody was typing.
  */
 function hideDock(hide: () => void) {
   const active = document.activeElement;
-  const typing = inTerminal(active);
+  const onTouch = inTerminal(active);
   const room = active?.closest(".dock")?.parentElement;
   flushSync(hide);
-  const agents = typing && room ? terminalInput(room) : null;
-  (agents ?? room?.querySelector<HTMLElement>(".shells-button button"))?.focus();
+  if (!room) return;
+  const agents = terminalInput(room);
+  if (agents !== null && (onTouch || opensFocused())) focusTerminal(() => agents, { onTouch });
+  else room.querySelector<HTMLElement>(".shells-button button")?.focus();
 }
 
-/** Changes the shell shown with `change`. Someone typing in the one before goes on in the next. */
-function changeShell(change: () => void) {
+/** Puts focus in what `room` shows once its shell `closed` has gone: the next, or the agent's. */
+function focusNext(room: HTMLElement | null, closed: string) {
+  if (!opensFocused()) return;
+  // React Aria hands a closed tab's focus on to the next tab, after the terminal has it.
   const active = document.activeElement;
-  const tabs = inTerminal(active) ? active?.closest(".dock, .agent-tabs") : null;
-  flushSync(change);
-  tabs?.querySelector<HTMLElement>(".terminal-host .xterm-helper-textarea")?.focus();
+  if (active instanceof HTMLElement && active.matches("[role=tab]")) active.blur();
+  focusTerminal(() => {
+    const shells = room?.querySelector(".dock, .agent-tabs");
+    const next = shells?.querySelector<HTMLElement>(".terminal-host");
+    if (next) return next.dataset.terminalId === closed ? null : terminalInput(next);
+    const own = shells?.querySelector("[role=tab]")
+      ? null
+      : room?.querySelector(".docked-room-main");
+    return own ? terminalInput(own) : null;
+  });
 }
 
 /** Which of `room`'s terminals is typed in; a tab's is the shell's when `shell` is picked. */
@@ -139,12 +164,12 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   const count = Math.max(agent.shellCount ?? 0, shells.length);
   const unlisted = count - shells.length;
   const { layout, arrange } = useDock(card.id);
-  const { picked, pick, show } = usePicked(agent, unlisted);
+  const { picked, pick, opens } = usePicked(agent);
   const waiting = shells.some(({ state }) => state === "creating" || state === "closing");
   const clock = useClock(waiting ? WAIT_TICK_MS : TICK_MS, now);
-  const { pending, closedAt, onOffer } = useOffers(shells, show);
+  const { pending, closedAt, onOffer } = useOffers(shells, opens);
   const onClose = useShellClose(useShellAttempts());
-  const { opening, open } = useNewShell(agent, show);
+  const { opening, open } = useNewShell(agent, opens);
 
   const compact = size === "compact";
   const element = useRef<HTMLDivElement>(null);
@@ -171,21 +196,35 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
   });
   const tabbed = compact || room?.fit === "tabs";
   const hidden = layout.hidden ?? size === "medium";
+  const reveal = () => {
+    if (!tabbed && hidden) arrange({ hidden: false });
+  };
+  useAwaited(agent, unlisted, tabbed || room !== null ? reveal : null);
   const onNew = card.canOpenShell
     ? () => {
-        if (!tabbed && hidden) arrange({ hidden: false });
+        reveal();
         open();
       }
     : undefined;
-  const toggle = () =>
-    hidden ? arrange({ hidden: false }) : hideDock(() => arrange({ hidden: true }));
+  const focusIn = (shell: string | null, onTouch = false) => {
+    const id = shell ?? openTerminal(card)?.id;
+    if (id !== undefined) focusTerminal(() => inputOf(id), { onTouch });
+  };
+  const toggle = () => {
+    if (!hidden) return hideDock(() => arrange({ hidden: true }));
+    arrange({ hidden: false });
+    const first = shownShell(shells, picked);
+    if (first !== undefined) focusIn(first.id);
+  };
 
   const ids = shells.map(({ id }) => id);
   const tabs = tabbed ? [null, ...ids] : hidden ? [] : ids;
   const shown = tabbed ? picked : (shownShell(shells, picked)?.id ?? null);
   const step = (by: 1 | -1) => () => {
     const next = tabs[(tabs.indexOf(shown) + by + tabs.length) % tabs.length] ?? null;
-    changeShell(() => pick(next));
+    const typing = typingIn(element.current, picked);
+    flushSync(() => pick(next));
+    focusIn(next, typing !== null && (tabbed || typing === "shell"));
   };
   useAppKey("shell.previous", tabs.length > 1 ? step(-1) : undefined);
   useAppKey("shell.next", tabs.length > 1 ? step(1) : undefined);
@@ -204,6 +243,11 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
       theme={card.theme}
       opening={opening}
       onPick={pick}
+      onOpen={focusIn}
+      onOffer={(id, offer) => {
+        if (closes(offer)) focusNext(element.current, id);
+        onOffer(id, offer);
+      }}
       terminal={<AgentWell {...well} />}
     />
   );
@@ -219,7 +263,9 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
             theme={card.theme}
             opening={opening}
             onPick={pick}
+            onOpen={focusIn}
             onClose={onClose}
+            onLeave={(id) => focusNext(element.current, id)}
             position={position}
             onMove={
               beside
@@ -240,7 +286,12 @@ function SizedRoom({ agent, size, now }: AgentRoomProps) {
     </DockedRoom>
   );
   return (
-    <div ref={element} className="agent-room" data-key-bar={touch || undefined}>
+    <div
+      ref={element}
+      className="agent-room"
+      data-agent={card.id}
+      data-key-bar={touch || undefined}
+    >
       {tabbed ? inTabs() : room !== null && inDock(room.only)}
     </div>
   );
