@@ -108,19 +108,6 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        // A copy's folder can't be written, so the test's directory can't be removed around it.
-        for folder in std::fs::read_dir(self.dir.path().join("programs"))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let _ = clear(&folder.path());
-        }
-    }
-}
-
 async fn paired(store: &Writer, name: &str) -> DeviceId {
     let device = bazhen_store::NewDevice {
         name: name.to_owned(),
@@ -134,6 +121,10 @@ async fn paired(store: &Writer, name: &str) -> DeviceId {
         .run(move |store| store.pair_device(&device).unwrap().device_id)
         .await
         .unwrap()
+}
+
+fn mode(path: &Path) -> u32 {
+    std::fs::symlink_metadata(path).unwrap().mode() & 0o777
 }
 
 fn writable(path: &Path) {
@@ -239,7 +230,6 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
         ("a neighbour beside it", &|| {
             writable(&folder);
             std::fs::write(folder.join("json.py"), "planted").unwrap();
-            std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
         }),
         ("a folder that can't be written in it", &|| {
             writable(&folder);
@@ -259,11 +249,31 @@ fn a_changed_or_missing_copy_is_written_again_as_confirmed_before_it_runs() {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(entries, ["alert.sh"], "{how}");
-        for path in [&copy, &folder] {
-            let meta = std::fs::symlink_metadata(path).unwrap();
-            assert_eq!(meta.mode() & 0o777, 0o500, "{how}: {}", path.display());
-        }
+        assert_eq!([mode(&copy), mode(&folder)], [0o500, 0o700], "{how}");
     }
+}
+
+#[test]
+fn a_copys_folder_can_be_removed_and_one_locked_before_is_opened_at_its_next_use() {
+    let w = Fixture::plain("program-folder");
+    w.confirm_what_is_shown();
+    let (copy, folder) = w.copy();
+    let made_ready = || {
+        w.rt.block_on(async {
+            let read = w
+                .programs
+                .in_force(&w.store, "notify".to_owned())
+                .await
+                .unwrap()
+                .unwrap();
+            w.programs.ready(&w.store, read).await.is_ok()
+        });
+        [mode(&copy), mode(&folder)]
+    };
+    let first = made_ready();
+    std::fs::set_permissions(&folder, Permissions::from_mode(0o500)).unwrap();
+    assert_eq!([first, made_ready()], [[0o500, 0o700]; 2]);
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

@@ -534,15 +534,15 @@ impl Programs {
         })
     }
 
-    /// Whether `copy` is `text`, alone in `folder`, and neither can be written.
+    /// Whether `copy` is `text`, can't be written, and is alone in `folder`.
     fn holds(&self, folder: &Path, copy: &Path, text: &str) -> bool {
-        let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool| {
+        let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool, mode: u32| {
             std::fs::symlink_metadata(path).is_ok_and(|meta| {
-                is(&meta) && meta.uid() == self.world.uid && meta.mode() & 0o7777 == 0o500
+                is(&meta) && meta.uid() == self.world.uid && meta.mode() & 0o7777 == mode
             })
         };
-        kept(folder, std::fs::Metadata::is_dir)
-            && kept(copy, std::fs::Metadata::is_file)
+        kept(folder, std::fs::Metadata::is_dir, 0o700)
+            && kept(copy, std::fs::Metadata::is_file, 0o500)
             && std::fs::read_dir(folder).is_ok_and(|entries| entries.count() == 1)
             && read_regular(copy, PROGRAM_TEXT_MAX as u64)
                 .is_ok_and(|bytes| bytes == text.as_bytes())
@@ -561,7 +561,7 @@ fn write_copy(folder: &Path, copy: &Path, text: &str) -> std::io::Result<()> {
         .open(copy)?;
     file.write_all(text.as_bytes())?;
     file.set_permissions(Permissions::from_mode(0o500))?;
-    std::fs::set_permissions(folder, Permissions::from_mode(0o500))
+    std::fs::set_permissions(folder, Permissions::from_mode(0o700))
 }
 
 #[cfg(test)]
