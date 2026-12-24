@@ -145,6 +145,14 @@ describe("the programs in Settings", () => {
     expect(buttons()).toEqual(["Pair this browser", "Read, answers.toml", "Read, notify"]);
   });
 
+  it("asks it once too where there is no list, and not at all with nothing to confirm", async () => {
+    const asked = { mayAct: false, asked: ASKED };
+    const { serve } = await open(programsBody([confirmed], [], asked));
+    const one = buttons();
+    serve(programsBody([], [], asked));
+    expect([one, buttons()]).toEqual([["Pair this browser", "Read, notify"], []]);
+  });
+
   it("says what is wrong with the whole table", async () => {
     await open(programsBody([], [], { problem: "programs isn't a table" }));
     expect(alerts()).toEqual([

@@ -43,7 +43,7 @@ export function Programs() {
         asked={asked}
         askedFile={askedFile}
         mayAct={mayAct}
-        asksToPair={!mayAct}
+        asksToPair={!mayAct && list !== undefined}
         rows={list === undefined ? [] : [list]}
         changes={changes.filter(({ name }) => name === LIST)}
       />
@@ -110,7 +110,7 @@ function Confirmed({
       )}
       {failed !== null && (
         <p role="alert" className="settings-problem">
-          Your programs can&apos;t be shown: {failed}
+          Who is asked and your programs can&apos;t be shown: {failed}
         </p>
       )}
       {problem !== null && (

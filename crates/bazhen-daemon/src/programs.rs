@@ -51,6 +51,8 @@ const BUSY: Duration = Duration::from_millis(200);
 pub(crate) enum ProgramError {
     #[error("config.toml names no program {0}")]
     Unknown(String),
+    #[error("there is no {ANSWERS_FILE}")]
+    NoList,
     #[error("{name} can't be confirmed: {why}")]
     Unusable { name: String, why: String },
     #[error("{0} has changed since it was shown: read it again")]
@@ -157,8 +159,10 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
 
 /// What the `text` of `name` means in words, where it is a list of who is asked that can be used.
 fn means(name: &str, text: &str) -> Option<String> {
-    let asks = parse_answers(text.as_bytes()).ok();
-    asks.filter(|_| name == ANSWERS_FILE).map(Asks::in_words)
+    if name != ANSWERS_FILE {
+        return None;
+    }
+    parse_answers(text.as_bytes()).ok().map(Asks::in_words)
 }
 
 /// Whom a permission request is asked of while `held` is what was confirmed of `answers.toml`: as
@@ -167,6 +171,23 @@ pub(crate) fn asks_by(held: Option<&Confirmation>) -> Asks {
     held.filter(|held| !is_altered(held))
         .and_then(|held| parse_answers(held.text.as_bytes()).ok())
         .unwrap_or_default()
+}
+
+/// Whom a permission request that opens now is asked of. What was confirmed can't always be read,
+/// and the request opens all the same, as with no file.
+pub(crate) async fn asks(store: &Writer) -> Asks {
+    let held = store
+        .run(|store| store.reads().program_in_force(ANSWERS_FILE))
+        .await
+        .map_err(|err| err.to_string())
+        .and_then(|held| held.map_err(|err| err.to_string()));
+    match held {
+        Ok(held) => asks_by(held.as_ref()),
+        Err(why) => {
+            tracing::warn!("bazhen: can't read who is asked, so the default holds: {why}");
+            Asks::default()
+        }
+    }
 }
 
 /// Whether `c` would show nothing, or an odd space, to the person who reads a program or its path: a
@@ -396,7 +417,10 @@ impl Programs {
         let program = self
             .entries()
             .remove(name)
-            .ok_or_else(|| ProgramError::Unknown(name.to_owned()))?
+            .ok_or_else(|| match name {
+                ANSWERS_FILE => ProgramError::NoList,
+                _ => ProgramError::Unknown(name.to_owned()),
+            })?
             .map_err(unusable)?;
         let text = read_as(name, &self.path_of(&program.file)).map_err(unusable)?;
         Ok(ProgramText {
@@ -430,12 +454,6 @@ impl Programs {
             reader.reads().program_in_force(&name).map_err(internal)
         })
         .await
-    }
-
-    /// Whom a permission request that opens now is asked of.
-    pub(crate) async fn asks(self: &Arc<Self>, store: &Writer) -> Result<Asks, ProgramError> {
-        let held = self.in_force(store, ANSWERS_FILE.to_owned()).await?;
-        Ok(asks_by(held.as_ref()))
     }
 
     /// What confirming `name` now would confirm, beside what runs until then. A text changed in the

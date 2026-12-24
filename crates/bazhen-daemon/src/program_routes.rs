@@ -18,7 +18,9 @@ use crate::routes::{PathId, Shared, fail, internal};
 
 fn refusal(err: &ProgramError) -> Response {
     let (status, code) = match err {
-        ProgramError::Unknown(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
+        ProgramError::Unknown(_) | ProgramError::NoList => {
+            (StatusCode::NOT_FOUND, ErrorCode::NotFound)
+        }
         ProgramError::Unusable { .. }
         | ProgramError::Changed(_)
         | ProgramError::NotConfirmed(_)

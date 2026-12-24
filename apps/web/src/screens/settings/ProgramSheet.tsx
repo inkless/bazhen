@@ -222,7 +222,7 @@ function AboutList({ offer: { now, confirmed }, isNew }: AboutProps) {
     <>
       <p>When an agent asks for permission:</p>
       <p className="program-means">{now.means}</p>
-      {confirmed !== null && confirmed.means !== now.means && (
+      {confirmed?.means != null && confirmed.means !== now.means && (
         <p>What you confirmed before: {confirmed.means}</p>
       )}
       {isNew && (
@@ -313,7 +313,7 @@ export function PairFirst({ foot }: { foot?: Ref<HTMLDivElement> }) {
   if (isPairing) return <PairForm title="h3" />;
   return (
     <div ref={foot} className={foot === undefined ? "program-pair" : "program-foot"}>
-      <p>Only a paired browser can confirm, try or stop what is here.</p>
+      <p>Only a paired browser can confirm or change what is here.</p>
       <Button onPress={() => setPairing(true)}>Pair this browser</Button>
     </div>
   );

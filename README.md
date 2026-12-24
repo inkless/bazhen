@@ -396,7 +396,8 @@ ask = ["me for 2h", "no"]
 
 - `"me for 30m"` or `"me for 2h"` asks you for that long, from 1 minute to 21 hours, and `"no"` is
   then the answer.
-- `ask = ["me"]` asks you until you answer.
+- `ask = ["me"]` asks you until you answer: with Claude Code for 22 hours in the inbox, and after that
+  in the terminal.
 
 **It changes nothing until you confirm it.** Agents can write this file too, so open Settings in a
 paired browser and press **Read and confirm** under Who is asked. The sheet says in words what the
@@ -408,8 +409,8 @@ list means. Bazhen notices a new or changed file within half a minute, without a
 - A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
   `"me"` and `"no"` are all it can list so far, for permission requests alone, and a project can't
   have a list of its own.
-- An alert on your phone comes when no Bazhen page is in sight. With one in sight it comes only
-  after 5 minutes, so with a shorter time than that it doesn't come at all.
+- If you confirmed a `notify` program, it runs at once when no Bazhen page is in sight. While one is,
+  it waits for up to 5 minutes, so with a shorter time than that it may not run at all.
 
 ## Programs you confirm
 

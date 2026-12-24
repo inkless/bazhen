@@ -34,8 +34,23 @@ impl Fixture {
             .unwrap();
     }
 
+    /// Changes the list's row in the database by `set`, given `values`.
+    fn damage(&self, set: &str, values: [String; 2]) {
+        let sql = format!("UPDATE program_confirmations SET {set}");
+        self.rt
+            .block_on(self.store.run(move |store| {
+                store.write(|w| {
+                    w.connection()
+                        .execute(&sql, values)
+                        .map_err(bazhen_store::AppendError::from)
+                })
+            }))
+            .unwrap()
+            .unwrap();
+    }
+
     fn asks(&self) -> Asks {
-        self.rt.block_on(self.programs.asks(&self.store)).unwrap()
+        self.rt.block_on(asks(&self.store))
     }
 }
 
@@ -104,7 +119,7 @@ fn a_list_that_cant_be_carried_out_is_refused_by_its_key_and_a_projects_own_by_i
         (
             true,
             [
-                "config.toml names no program answers.toml",
+                "there is no answers.toml",
                 "answers.toml can't be confirmed: permissions.ask[0]: only \"me\", \"me for 30m\" \
                  and \"no\" can be listed yet",
                 "answers.toml can't be confirmed: line 2 holds a character that doesn't show: \
@@ -134,15 +149,29 @@ fn a_confirmed_list_changed_in_the_database_no_longer_holds() {
     w.write_list(LIST);
     w.confirm_list();
     let before = w.asks();
-    let changed = NO_LIMIT.to_owned();
-    w.rt.block_on(w.store.run(move |store| {
-        store.write(|w| {
-            w.connection()
-                .execute("UPDATE program_confirmations SET text = ?", [changed])
-                .map_err(bazhen_store::AppendError::from)
-        })
-    }))
-    .unwrap()
-    .unwrap();
+    w.damage(
+        "text = ?, name = ?",
+        [NO_LIMIT, ANSWERS_FILE].map(str::to_owned),
+    );
     assert_eq!((before, w.asks()), (minutes(45), minutes(30)));
+}
+
+#[test]
+fn a_confirmed_list_that_cant_be_read_or_understood_leaves_the_default() {
+    let w = Fixture::plain("list-unread");
+    w.write_list(NO_LIMIT);
+    w.confirm_list();
+    let before = w.asks();
+    let later = "[permissions]\nask = [\"lead\"]\n".to_owned();
+    w.damage("sha256 = ?, text = ?", [sha256_hex(&later), later]);
+    let not_understood = w.asks();
+    let text = NO_LIMIT.to_owned();
+    w.damage(
+        "sha256 = ?, text = ?, time_limit_seconds = -1",
+        [sha256_hex(&text), text],
+    );
+    assert_eq!(
+        [before, not_understood, w.asks()],
+        [Asks { no_after: None }, minutes(30), minutes(30)]
+    );
 }
