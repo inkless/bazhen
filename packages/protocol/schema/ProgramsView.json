@@ -71,6 +71,10 @@
         "programs": {
           "items": {
             "properties": {
+              "altered": {
+                "default": false,
+                "type": "boolean"
+              },
               "changed": {
                 "default": [],
                 "items": {

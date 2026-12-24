@@ -10,7 +10,7 @@ use bazhen_store::{ProgramChange, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of};
 use crate::config::NamedProgram;
-use crate::programs::Programs;
+use crate::programs::{Programs, is_altered};
 
 pub(super) fn build(
     reads: Reads<'_>,
@@ -28,12 +28,21 @@ fn view(
 ) -> Result<ProgramsView, BuildError> {
     let newest = reads.newest_program_changes()?;
     let of = |name: &str| newest.iter().find(|change| change.name == name);
+    let altered = |name: &str| -> rusqlite::Result<bool> {
+        let in_force = reads.program_in_force(name)?;
+        Ok(in_force.as_ref().is_some_and(is_altered))
+    };
     let named = programs
         .named()
         .named
         .iter()
-        .map(|(name, entry)| named_row(programs, name, entry, of(name)))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|(name, entry)| {
+            Ok(ProgramRow {
+                altered: altered(name)?,
+                ..named_row(programs, name, entry, of(name))?
+            })
+        })
+        .collect::<Result<Vec<_>, BuildError>>()?;
     let unnamed = newest
         .iter()
         .filter(|change| !change.stopped && !programs.named().named.contains_key(&change.name))
@@ -46,6 +55,7 @@ fn view(
                 file: Some(change.file.clone()),
                 time_limit_seconds: Some(change.time_limit_seconds),
                 confirmation: in_force(Some(change))?,
+                altered: altered(&change.name)?,
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
@@ -101,6 +111,7 @@ fn named_row(
         file: entry.map(|program| program.file.clone()),
         time_limit_seconds: entry.map(|program| program.time_limit_seconds),
         confirmation: in_force(newest)?,
+        altered: false,
     })
 }
 

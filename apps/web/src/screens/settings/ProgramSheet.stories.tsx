@@ -99,7 +99,7 @@ const mixed = (from: string, to: string) =>
   `#!/opt/${ALEF}/1/2/${BET}\ncp "${ALEF}/${from}/${to}/${BET}" 34\n`;
 
 const RIGHT_TO_LEFT = programOffer({
-  now: { ...programText(mixed("12", "56")), file: `~/${ALEF}/1/2/${BET}` },
+  now: { ...programText(mixed("12", "56")), file: `~/${ALEF}  /1/2/${BET}` },
 });
 
 /** Drawn letter by letter as the file holds it, wherever it holds right-to-left letters. */

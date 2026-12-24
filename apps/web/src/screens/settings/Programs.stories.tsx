@@ -55,6 +55,21 @@ export const EveryState = () => (
   />
 );
 
+/** A path drawn letter by letter as config.toml holds it: two spaces, and right-to-left letters. */
+export const RightToLeft = () => (
+  <Served body={programsBody([{ ...CONFIRMED, file: "~/\u05d0  /1/2/\u05d1" }])} />
+);
+
+/** The text held as confirmed was altered in the database, so it waits to be confirmed again. */
+export const Altered = () => (
+  <Served
+    body={programsBody([
+      { ...CONFIRMED, altered: true },
+      { ...CONFIRMED, id: "lamp", state: "unnamed", altered: true },
+    ])}
+  />
+);
+
 /** The table itself can't be read. */
 export const TableProblem = () => (
   <Served body={programsBody([], [], { problem: "programs isn't a table" })} />

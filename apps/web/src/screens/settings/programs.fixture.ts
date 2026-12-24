@@ -17,6 +17,7 @@ export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   file: "~/bin/notify",
   timeLimitSeconds: 10,
   confirmation: null,
+  altered: false,
   ...more,
 });
 

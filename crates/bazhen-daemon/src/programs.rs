@@ -130,9 +130,9 @@ fn digest(name: &str, of: &ProgramText) -> String {
     ))
 }
 
-/// Whether the store still holds the text that was confirmed.
-fn unaltered(confirmed: &Confirmation) -> bool {
-    sha256_hex(&confirmed.text) == confirmed.sha256
+/// Whether the text the store holds isn't the one that was confirmed.
+pub(crate) fn is_altered(confirmed: &Confirmation) -> bool {
+    sha256_hex(&confirmed.text) != confirmed.sha256
 }
 
 fn text_of(confirmed: Confirmation) -> ProgramText {
@@ -351,7 +351,7 @@ impl Programs {
         name: String,
     ) -> Result<ProgramOffer, ProgramError> {
         let held = self.in_force(store, name.clone()).await?;
-        let altered = held.as_ref().is_some_and(|held| !unaltered(held));
+        let altered = held.as_ref().is_some_and(is_altered);
         let confirmed = held.filter(|_| !altered).map(text_of);
         self.blocking(move |programs| {
             let now = programs.now(&name)?;
@@ -481,7 +481,7 @@ impl Programs {
         store: &Writer,
         confirmed: Confirmation,
     ) -> Result<Copied, ProgramError> {
-        if !unaltered(&confirmed) {
+        if is_altered(&confirmed) {
             return Err(ProgramError::Altered(confirmed.name));
         }
         let (name, meant) = (confirmed.name.clone(), confirmed.clone());

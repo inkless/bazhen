@@ -49,7 +49,8 @@ export function usePrograms(): Async<Programs> {
 }
 
 /** Whether a program waits for the person to read and confirm it. */
-export const waits = ({ state }: ProgramRow) => state === "unconfirmed" || state === "changed";
+export const waits = ({ state, altered }: ProgramRow) =>
+  state === "unconfirmed" || state === "changed" || (state === "confirmed" && altered);
 
 /** What the person can do with a program, by its name. Each rejects with a ProblemError. */
 export interface ProgramActions {

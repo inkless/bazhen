@@ -141,6 +141,12 @@
   unicode-bidi: bidi-override;
 }
 
+/* Each space of a path shows, as it is part of what is confirmed. */
+.program-sheet dd,
+.programs code {
+  white-space: pre-wrap;
+}
+
 /* Long lines wrap, so nothing hides off the side. */
 .program-text {
   box-sizing: border-box;

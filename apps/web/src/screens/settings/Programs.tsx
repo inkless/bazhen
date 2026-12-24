@@ -9,6 +9,7 @@ import {
   usePrograms,
   waits,
 } from "../../subjects/programs.ts";
+import { refusalOf } from "../../subjects/refusal.ts";
 import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
 import { messageOf, standing, tried, when } from "./program-words.ts";
 import "./programs.css";
@@ -54,9 +55,9 @@ export function Programs() {
   );
 }
 
-/** What came of the last Try, and of the last Stop. */
+/** What came of the last Try; and of the last Stop, with when what it was to stop was confirmed. */
 type Tried = "pending" | { readonly why: string } | { readonly ran: TryProgramResponse };
-type Stopping = "pending" | { readonly why: string };
+type Stopping = "pending" | { readonly why: string; readonly of: string | undefined };
 
 interface ProgramProps {
   readonly program: ProgramRow;
@@ -72,6 +73,9 @@ function Program({ program, mayAct, heading }: ProgramProps) {
   const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
+  const confirmedAt = program.confirmation?.at;
+  // Once the row shows another confirmation, or none, what came of a Stop is of the past.
+  const refused = stopping !== "pending" && stopping?.of === confirmedAt ? stopping : null;
   const ran = run !== null && run !== "pending" && "ran" in run ? run.ran : null;
 
   const stop = () => {
@@ -79,9 +83,10 @@ function Program({ program, mayAct, heading }: ProgramProps) {
     actions.stop(name).then(
       () => {
         setStopping(null);
+        setRun((last) => (last === "pending" ? last : null));
         heading.current?.focus();
       },
-      (error: unknown) => setStopping({ why: `It wasn't stopped: ${messageOf(error)}` }),
+      (error: unknown) => setStopping({ why: notStopped(error), of: confirmedAt }),
     );
   };
   const tryNow = () => {
@@ -113,22 +118,22 @@ function Program({ program, mayAct, heading }: ProgramProps) {
           </Button>
         )}
         {runs && mayAct && (
-          <>
-            <Button
-              aria-label={`Try, ${name}`}
-              isPending={run === "pending"}
-              isDisabled={stopping === "pending"}
-              onPress={tryNow}
-            >
-              Try
-            </Button>
-            <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
-              Stop
-            </Button>
-          </>
+          <Button
+            aria-label={`Try, ${name}`}
+            isPending={run === "pending"}
+            isDisabled={stopping === "pending"}
+            onPress={tryNow}
+          >
+            Try
+          </Button>
+        )}
+        {program.confirmation !== null && mayAct && (
+          <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
+            Stop
+          </Button>
         )}
       </div>
-      <Refused by={stopping} />
+      <Refused by={refused} />
       <Refused by={run} />
       <div role="status">{ran !== null && <p>{tried(ran)}</p>}</div>
       {ran !== null && (
@@ -140,6 +145,12 @@ function Program({ program, mayAct, heading }: ProgramProps) {
       <ProgramSheet name={name} mayAct={mayAct} isOpen={isOpen} onOpenChange={setOpen} />
     </li>
   );
+}
+
+/** Why a Stop didn't work, or that nobody knows: a lost answer has no code of the daemon's. */
+function notStopped(error: unknown): string {
+  const refused = typeof refusalOf(error).code === "string";
+  return `${refused ? "It wasn't stopped" : "It isn't known whether it stopped"}: ${messageOf(error)}`;
 }
 
 /** Why a Try or a Stop didn't happen, if it was refused. */

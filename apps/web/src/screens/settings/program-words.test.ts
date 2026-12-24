@@ -17,6 +17,7 @@ const row = (more: Partial<ProgramRow>): ProgramRow => ({
   file: "~/alert.sh",
   timeLimitSeconds: 10,
   confirmation: null,
+  altered: false,
   ...more,
 });
 
@@ -96,6 +97,30 @@ describe("standing", () => {
       read: null,
       runs: true,
     });
+  });
+
+  it("says a program whose confirmed text was altered doesn't run, and what makes it run again", () => {
+    const altered = { confirmation: CONFIRMATION, altered: true };
+    const again = {
+      said: "What you confirmed was changed in Bazhen's database. It doesn't run until you confirm it again.",
+      read: "Read and confirm",
+      runs: false,
+    };
+    expect([
+      standing(row({ ...altered, state: "confirmed" })),
+      standing(row({ ...altered, state: "changed", changed: ["text"] })),
+      standing(row({ ...altered, state: "unusable", problem: "it isn't UTF-8 text" })),
+      standing(row({ ...altered, state: "unnamed" })),
+    ]).toEqual([
+      again,
+      again,
+      { said: "Can't be confirmed: it isn't UTF-8 text.", read: null, runs: false },
+      {
+        said: "No longer named in config.toml. What you confirmed was changed in Bazhen's database, so it doesn't run.",
+        read: null,
+        runs: false,
+      },
+    ]);
   });
 
   it("says which device confirmed a program", () => {

@@ -28,6 +28,7 @@ const row = (id: string, state: ProgramState): ProgramRow => ({
   file: "~/alert.sh",
   timeLimitSeconds: 10,
   confirmation: null,
+  altered: false,
 });
 
 const CHANGE = {
@@ -97,6 +98,12 @@ describe("waits", () => {
     expect(states.filter((state) => waits(row("notify", state)))).toEqual([
       "unconfirmed",
       "changed",
+    ]);
+    const altered = states.map((state) => ({ ...row("notify", state), altered: true }));
+    expect(altered.filter(waits).map(({ state }) => state)).toEqual([
+      "unconfirmed",
+      "changed",
+      "confirmed",
     ]);
   });
 });

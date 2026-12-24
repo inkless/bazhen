@@ -98,6 +98,10 @@ pub struct ProgramRow {
         schemars(with = "crate::schema::Required<ProgramConfirmation>")
     )]
     pub confirmation: Option<ProgramConfirmation>,
+    /// Whether the text held as confirmed was changed in the daemon's database: it doesn't run
+    /// until the program is confirmed again.
+    #[serde(default)]
+    pub altered: bool,
 }
 
 /// When a program was confirmed, and on which device.

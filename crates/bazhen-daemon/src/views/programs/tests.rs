@@ -139,6 +139,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 file: None,
                 time_limit_seconds: None,
                 confirmation: None,
+                altered: false,
             }),
             Some(ProgramRow {
                 id: "lost".to_owned(),
@@ -148,6 +149,7 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 file: Some("~/gone".to_owned()),
                 time_limit_seconds: Some(10),
                 confirmation: confirmed("lost"),
+                altered: false,
             }),
         ]
     );
@@ -263,6 +265,44 @@ fn says_which_of_its_text_path_and_time_limit_changed_since_it_was_confirmed() {
             ("path", &[ProgramPart::Path]),
             ("same", &[]),
             ("stopped", &[]),
+        ]
+    );
+}
+
+#[test]
+fn says_which_programs_confirmed_text_isnt_the_one_its_hash_was_recorded_of() {
+    let view = seen(
+        "programs-view-altered",
+        vec![
+            ("held", Ok(named("~/script", 10))),
+            ("planted", Ok(named("~/script", 10))),
+            ("stopped", Ok(named("~/script", 10))),
+        ],
+        |store, phone| {
+            store.confirm_program(&confirmation("held"), phone).unwrap();
+            for name in ["gone", "planted", "stopped"] {
+                let odd = Confirmation {
+                    text: "#!/bin/planted\n".to_owned(),
+                    ..confirmation(name)
+                };
+                store.confirm_program(&odd, phone).unwrap();
+            }
+            store.stop_program("stopped", phone).unwrap();
+        },
+    );
+    let altered: Vec<_> = view
+        .lists
+        .programs
+        .iter()
+        .map(|row| (row.id.as_str(), row.altered))
+        .collect();
+    assert_eq!(
+        altered,
+        [
+            ("gone", true),
+            ("held", false),
+            ("planted", true),
+            ("stopped", false)
         ]
     );
 }

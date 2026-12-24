@@ -1014,7 +1014,7 @@ export type NeedRow = z.infer<typeof NeedRow>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
-export const ProgramRow = z.object({ changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
+export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
 export type ProgramRow = z.infer<typeof ProgramRow>;
 
 export const ProjectsView = z.object({ fields: ProjectsFields, lists: ProjectsLists });

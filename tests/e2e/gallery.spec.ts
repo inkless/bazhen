@@ -397,11 +397,11 @@ for (const group of GROUPS) {
 }
 
 /**
- * Of each block of a program's sheet that holds a right-to-left letter, its text, and its letters
+ * Of each block of a program, or of its sheet, that holds a right-to-left letter, its text, and its letters
  * in the order they are drawn: down the lines, and from left to right.
  */
 const DRAWN_ORDER = `[...document.querySelectorAll(
-  ".program-sheet :is(p, dd, pre, .program-line > span)")].flatMap((block) => {
+  ".programs code, .program-sheet :is(p, dd, pre, .program-line > span)")].flatMap((block) => {
     if (!/[\\u05d0-\\u05ea]/.test(block.textContent)) return [];
     const drawn = [];
     const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
@@ -423,6 +423,7 @@ const DRAWN_ORDER = `[...document.querySelectorAll(
   })`;
 
 for (const [id, blocks] of [
+  ["programs--right-to-left", 1],
   ["program-sheet--right-to-left", 3],
   ["program-sheet--right-to-left-changed", 5],
 ] as const) {
@@ -432,6 +433,9 @@ for (const [id, blocks] of [
     const found = await page.evaluate<{ held: string; drawn: string }[]>(DRAWN_ORDER);
     expect(found.map((block) => block.drawn)).toEqual(found.map((block) => block.held));
     expect(found).toHaveLength(blocks);
+    // An element's innerText leaves out the spaces its style folds together.
+    const path = page.locator(".programs code, .program-sheet dd").first();
+    expect(await path.innerText()).toBe(await path.textContent());
   });
 }
 

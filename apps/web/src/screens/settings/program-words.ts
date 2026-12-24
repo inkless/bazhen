@@ -27,12 +27,20 @@ export interface Standing {
   readonly said: string;
   /** What the button that shows its text says; null when there is nothing to show. */
   readonly read: string | null;
-  /** Whether something confirmed runs under its name, to try or to stop. */
+  /** Whether something confirmed runs under its name, to try. */
   readonly runs: boolean;
 }
 
-export function standing({ state, changed, problem, confirmation }: ProgramRow): Standing {
-  const runs = confirmation !== null;
+export function standing(program: ProgramRow): Standing {
+  const { state, changed, problem, confirmation, altered } = program;
+  const runs = confirmation !== null && !altered;
+  if (altered && (state === "confirmed" || state === "changed")) {
+    return {
+      said: "What you confirmed was changed in Bazhen's database. It doesn't run until you confirm it again.",
+      read: "Read and confirm",
+      runs,
+    };
+  }
   const words: Record<ProgramRow["state"], Omit<Standing, "runs">> = {
     unconfirmed: {
       said: "Waiting for you. It doesn't run until you confirm it.",
@@ -57,7 +65,9 @@ export function standing({ state, changed, problem, confirmation }: ProgramRow):
       read: null,
     },
     unnamed: {
-      said: "No longer named in config.toml. What you confirmed can still run, also if it's named again, until you stop it.",
+      said: altered
+        ? "No longer named in config.toml. What you confirmed was changed in Bazhen's database, so it doesn't run."
+        : "No longer named in config.toml. What you confirmed can still run, also if it's named again, until you stop it.",
       read: null,
     },
   };

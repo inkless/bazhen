@@ -30,7 +30,8 @@ async function open(body: ViewBody, answer?: (path: string) => unknown) {
   act(() => root.render(createElement(fake.Provide, null, createElement(Programs))));
   await settle();
   const acted = () => fake.sent.flatMap((sent) => (sent.type === "act" ? [sent.path] : []));
-  return { acted };
+  const serve = (next: ViewBody) => act(() => fake.view(1, next));
+  return { acted, serve };
 }
 
 const names = () =>
@@ -40,6 +41,13 @@ const press = async (name: string) => {
   await settle();
 };
 const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => el.textContent);
+/** No word back from the daemon, which may have done what it was asked. */
+const lost = () =>
+  Promise.reject(
+    Object.assign(new Error("couldn't reach the daemon"), {
+      problem: { code: null, message: "couldn't reach the daemon", retryable: true },
+    }),
+  );
 const confirmed = programRow({ state: "confirmed", confirmation: CONFIRMATION });
 
 describe("the programs in Settings", () => {
@@ -122,6 +130,46 @@ describe("the programs in Settings", () => {
       ["It wasn't stopped: the disk is full"],
       "It ran and ended well.",
     ]);
+  });
+
+  it("says it isn't known whether a program stopped when no answer came back", async () => {
+    await open(programsBody([confirmed]), lost);
+    await press("Stop, notify");
+    expect(alerts()).toEqual(["It isn't known whether it stopped: couldn't reach the daemon"]);
+  });
+
+  it.each([
+    ["stopped", programRow({ state: "stopped" })],
+    [
+      "confirmed again",
+      { ...confirmed, confirmation: { ...CONFIRMATION, at: "2026-12-23T11:00:00.000Z" } },
+    ],
+  ])("drops what came of a stop once the program shows as %s", async (_, row) => {
+    const { serve } = await open(programsBody([confirmed]), lost);
+    await press("Stop, notify");
+    serve(programsBody([{ ...confirmed, timeLimitSeconds: 11 }]));
+    const unmoved = alerts().length;
+    serve(programsBody([row]));
+    expect([unmoved, alerts()]).toEqual([1, []]);
+  });
+
+  it("clears what the last try printed once the program is stopped", async () => {
+    const ran = { exitCode: 0, problem: null, stdout: "one\n", stderr: "" };
+    const answers = new Map([["/v1/programs/notify/try", ran]]);
+    await open(programsBody([confirmed]), (path) => answers.get(path));
+    await press("Try, notify");
+    const shown = document.querySelector(".program-output")?.textContent;
+    await press("Stop, notify");
+    expect([
+      shown,
+      document.querySelector(".program-output"),
+      document.querySelector('[role="status"]')?.textContent,
+    ]).toEqual(["one\n", null, ""]);
+  });
+
+  it("offers a program whose confirmed text was altered to be confirmed or stopped, not tried", async () => {
+    await open(programsBody([{ ...confirmed, altered: true }]));
+    expect(buttons()).toEqual(["Read and confirm, notify", "Stop, notify"]);
   });
 
   it("lets a browser that may not act only read, and asks it to pair", async () => {
