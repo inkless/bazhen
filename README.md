@@ -628,7 +628,8 @@ a task mails it the brief and the commands to answer with:
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                      | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
 | `bazhen agents send <agent> <text>\|--file …`                                 | Message an agent; inside an agent, also itself, as a note                                 |
 | `bazhen agents send <agent> <text> --reply`                                   | Inside an agent: send, then wait for that agent's reply                                   |
-| `bazhen inbox escalate <question> [--task …]`                                 | Inside an agent: put a question or problem in the human's inbox                           |
+| `bazhen inbox escalate <question> [--name …] [--task …]`                      | Inside an agent: ask whoever gave it the task, an agent first and then you                |
+| `bazhen inbox answer <question> <text>`                                       | Inside an agent: answer a question another agent asked it                                 |
 | `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
 | `bazhen tasks delegate --launch <harness> [--launcher …] [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
 
@@ -636,6 +637,12 @@ a task mails it the brief and the commands to answer with:
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
 twice. Claude Code shows it as its session's name, which keeps the old one after a rename until the
 agent next starts. Mail stays with the agent's id, which a rename doesn't change.
+
+An agent's question goes to whoever gave it the task. When that is another agent, it gets the
+question as mail and has 15 minutes to answer; then, or as soon as that agent closes, the question
+shows in your inbox too, and the first answer counts. It goes to you at once when you gave the task,
+when the agent is on several tasks and names none, or when the one to ask is the agent itself, one
+it started or one it ever gave work, directly or through others.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.
@@ -648,7 +655,7 @@ always does, as it must run outside the sandbox, and in `readOnly` it can't set 
 of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`, `agents wait`,
-every `bazhen tasks` verb, `bazhen inbox escalate` and `bazhen roles` without a permission
+every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer` and `bazhen roles` without a permission
 prompt: the settings it starts with allow them, beside your own, and the daemon decides what each
 agent may do with them. Other `bazhen` commands still ask, the other `agents` verbs among them, and so
 does one given a file to read (`--file`, `--brief-file`). That prompt is a match on the command's

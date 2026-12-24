@@ -1,20 +1,23 @@
-//! `POST /v1/escalations`: an agent's question or problem, put in the human's inbox.
+//! `POST /v1/escalations`: an agent's question or problem, asked of whoever gave it its task or put
+//! in the human's inbox; and `POST /v1/escalations/:id/answer`, an agent's answer to one.
 
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
-use bazhen_daemon::layer::{Caller, LayerTx, RouteCore, Undelivered, printable};
-use bazhen_protocol::edge::edge;
+use bazhen_daemon::layer::{
+    Caller, LayerTx, PathId, RouteCore, SUMMARY_MAX, Undelivered, length, printable,
+};
+use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, message_body};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionKind;
-use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse, TaskState};
+use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse, TaskCommandResponse, TaskState};
 use rusqlite::OptionalExtension as _;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Granting, answer, check_caller, once_in};
-use crate::attention::ESCALATION;
+use crate::questions::{self, Asking, First};
 use crate::store::task_reads::TaskReads;
 
 /// How many of an agent's escalations may wait for the human at once.
@@ -28,11 +31,14 @@ struct KeptEscalate<'a> {
     summary: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     task_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
 }
 
-/// `POST /v1/escalations`: puts an agent's question or problem in the human's inbox, about one
-/// of its own tasks when it names one. Only an agent escalates; the human has nobody to escalate
-/// to. It sends no mail, so it answers on a daemon that runs no agents.
+/// `POST /v1/escalations`: asks an agent's question of whoever gave it its task, about one of its
+/// own tasks when it names one, and otherwise puts it in the human's inbox. Only an agent
+/// escalates; the human has nobody to escalate to. Asked of the human it sends no mail, so it
+/// answers on a daemon that runs no agents.
 pub(crate) async fn escalate(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -54,12 +60,14 @@ async fn escalated(
                 caller: by.as_ref().map(AgentId::as_str),
                 summary: &req.summary,
                 task_id: req.task_id.as_deref(),
+                name: req.name.as_deref(),
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
                 Escalating {
                     caller: by.as_ref(),
                     summary: &req.summary,
                     task_id: req.task_id.as_deref(),
+                    name: req.name.as_deref(),
                 }
                 .record(tx)
             })
@@ -72,6 +80,7 @@ struct Escalating<'a> {
     caller: Option<&'a AgentId>,
     summary: &'a str,
     task_id: Option<&'a str>,
+    name: Option<&'a str>,
 }
 
 impl Escalating<'_> {
@@ -81,6 +90,7 @@ impl Escalating<'_> {
             return Err(refused(Refusal::Forbidden, "only an agent escalates"));
         };
         check_caller(tx, Some(caller))?;
+        let mut about = None;
         if let Some(task_id) = self.task_id {
             let task =
                 TaskId::parse(task_id).ok_or_else(|| Granting::NoTask(task_id.to_owned()))?;
@@ -100,7 +110,13 @@ impl Escalating<'_> {
                     &format!("{task_id} is not one of your tasks"),
                 ));
             }
+            about = Some(task);
         }
+        let first = questions::first(tx, caller, about.as_ref())?;
+        if let First::Lead(_, task) = &first {
+            about = Some(task.clone());
+        }
+        let on = about.as_ref().map(TaskId::as_str);
         let open: Vec<_> = tx
             .reads()
             .open_attention(caller.as_str())?
@@ -109,7 +125,7 @@ impl Escalating<'_> {
             .collect();
         for item in &open {
             // What the core raised kept its task on the item; what the layer raises, here.
-            let about = match &item.task_id {
+            let its = match &item.task_id {
                 Some(task) => Some(task.clone()),
                 None => tx
                     .query_row(
@@ -119,41 +135,135 @@ impl Escalating<'_> {
                     )
                     .optional()?,
             };
-            if about.as_deref() == self.task_id {
+            if its.as_deref() == on {
+                let id = questions::known_as(tx, &item.id)?;
                 return Err(refused(
                     Refusal::Conflict,
-                    &format!(
-                        "{} already asks the human this; wait for its answer",
-                        item.id
-                    ),
+                    &format!("{id} already asks the human this; wait for its answer"),
                 ));
             }
         }
-        if open.len() >= OPEN_ESCALATIONS {
+        let waiting = questions::waiting(tx, caller)?;
+        if let Some((id, _)) = waiting.iter().find(|(_, task)| task.as_deref() == on) {
             return Err(refused(
                 Refusal::Conflict,
-                &format!(
-                    "{} of your escalations wait for answers already",
-                    open.len()
-                ),
+                &format!("{id} already asks this; wait for its answer"),
             ));
         }
-        let summary = printable(self.summary);
-        if summary.is_empty() {
+        let open = open.len() + waiting.len();
+        if open >= OPEN_ESCALATIONS {
+            return Err(refused(
+                Refusal::Conflict,
+                &format!("{open} of your escalations wait for answers already"),
+            ));
+        }
+        let length = length(self.summary);
+        if length > SUMMARY_MAX {
+            return Err(Undelivered::invalid(format!(
+                "the question is {length} characters, over the {SUMMARY_MAX} one may be: put it in \
+                 a note on the task (bazhen tasks note) and ask about that"
+            ))
+            .into());
+        }
+        let text = printable(self.summary);
+        if text.is_empty() {
             return Err(Undelivered::invalid(
                 "the summary has nothing printable: say what the human should know".to_owned(),
             )
             .into());
         }
-        let attention_id = tx.raise(ESCALATION, caller, &summary)?;
-        if let Some(task) = self.task_id {
-            tx.execute(
-                "INSERT INTO escalations (attention_id, task_id) VALUES (?, ?)",
-                (attention_id.as_str(), task),
-            )?;
-        }
-        Ok(EscalateResponse { attention_id })
+        questions::ask(
+            tx,
+            &Asking {
+                agent: caller,
+                task: about.as_ref(),
+                name: self.name,
+                text: &text,
+            },
+            &first,
+        )
     }
+}
+
+/// `POST /v1/escalations/{id}/answer`: what the agent asked answers.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerEscalationRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 20000)))]
+    pub body: String,
+}
+
+/// An answer is mail: it shows only how long it is.
+impl std::fmt::Debug for AnswerEscalationRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnswerEscalationRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("body", &self.body.len())
+            .finish()
+    }
+}
+
+impl EdgeCheck for AnswerEscalationRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        if !is_key(&self.idempotency_key) {
+            return Err(Refused(KEY_RULE.to_owned()));
+        }
+        message_body(&self.body)?;
+        Ok(self)
+    }
+}
+
+/// An answer as it is kept under its key.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeptAnswer<'a> {
+    caller: &'a str,
+    question: &'a str,
+    body: &'a str,
+}
+
+/// `POST /v1/escalations/:id/answer`: the agent a question was asked of answers it. The human
+/// answers its item in the inbox instead.
+pub(crate) async fn answered(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(id): PathId,
+    body: Bytes,
+) -> Response {
+    answer(answer_to(&core, &caller, id, &body).await)
+}
+
+async fn answer_to(
+    core: &RouteCore,
+    caller: &Caller,
+    id: String,
+    body: &[u8],
+) -> Result<TaskCommandResponse, Granting> {
+    let req =
+        edge::<AnswerEscalationRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    let Some(by) = caller.agent().cloned() else {
+        return Err(refused(
+            Refusal::Forbidden,
+            "only the agent asked answers here: the human answers in the inbox",
+        ));
+    };
+    core.acting_for(caller)
+        .write(move |tx| {
+            let kept = serde_json::to_string(&KeptAnswer {
+                caller: by.as_str(),
+                question: &id,
+                body: &req.body,
+            })?;
+            once_in(tx, &req.idempotency_key, &kept, || {
+                check_caller(tx, Some(&by))?;
+                let event_ids = questions::answer(tx, &id, &by, &req.body)?;
+                Ok(TaskCommandResponse { event_ids })
+            })
+        })
+        .await?
 }
 
 fn refused(refusal: Refusal, message: &str) -> Granting {

@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest, CreateProjectRequest,
-    ForgetProjectRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest,
-    ReopenTaskResponse, TaskArgs, TaskPage, TasksArgs, TasksView,
+    AnswerEscalationRequest, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    CreateProjectRequest, ForgetProjectRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView,
+    ReopenTaskRequest, ReopenTaskResponse, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -84,6 +84,10 @@ const MESSAGES: &[Message] = &[
     Message {
         name: "ReopenTaskResponse",
         read: read::<ReopenTaskResponse>,
+    },
+    Message {
+        name: "AnswerEscalationRequest",
+        read: read::<AnswerEscalationRequest>,
     },
 ];
 

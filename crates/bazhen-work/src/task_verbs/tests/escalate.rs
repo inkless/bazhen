@@ -9,7 +9,7 @@ use super::routes::{router, send};
 use super::*;
 
 /// Asks, as `caller`, that `summary` be put in the human's inbox, about `task` when it names one.
-fn escalate_as(
+pub(super) fn escalate_as(
     f: &Fixture,
     by: Option<&AgentId>,
     key: &str,
@@ -37,14 +37,14 @@ fn escalate_as(
 }
 
 /// The id an escalation was raised as.
-fn raised_id(answer: &(u16, Value)) -> String {
+pub(super) fn raised_id(answer: &(u16, Value)) -> String {
     assert_eq!(answer.0, 200, "{}", answer.1);
     answer.1["attentionId"].as_str().unwrap().to_owned()
 }
 
 /// Each open escalation raised for the agent itself, its id, agent, task and summary, oldest
 /// first.
-fn escalations(f: &Fixture) -> Vec<(String, String, Option<String>, String)> {
+pub(super) fn escalations(f: &Fixture) -> Vec<(String, String, Option<String>, String)> {
     sql(f, |db| {
         db.prepare(
             "SELECT a.id, a.agent_session_id, coalesce(a.task_id, e.task_id), a.summary
@@ -474,6 +474,27 @@ fn keeps_an_item_about_no_task_the_store_names_apart_from_an_escalation_about_no
 }
 
 #[test]
+fn refuses_a_question_longer_than_the_inbox_shows_whole_saying_where_to_put_it() {
+    let f = fixture();
+    let long = "x".repeat(501);
+    assert_eq!(
+        (
+            refused(&escalate_as(&f, Some(&f.to), "e", &long, None)),
+            escalations(&f)
+        ),
+        (
+            (
+                400,
+                "the question is 501 characters, over the 500 one may be: put it in a note on \
+                 the task (bazhen tasks note) and ask about that"
+                    .to_owned()
+            ),
+            vec![]
+        )
+    );
+}
+
+#[test]
 fn answers_a_replayed_escalation_as_it_first_did_and_refuses_its_key_for_another() {
     let f = fixture();
     let first = escalate_as(&f, Some(&f.to), "e", "Why?", None);
@@ -513,7 +534,7 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
         &f,
         Some(&f.peer),
         "e2",
-        &"x".repeat(600),
+        &"x".repeat(500),
         None,
     ));
     let summaries: Vec<String> = escalations(&f).into_iter().map(|e| e.3).collect();
@@ -529,10 +550,7 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
             ))
         ),
         (
-            vec![
-                "red [31m alert now".to_owned(),
-                format!("{}…", "x".repeat(499))
-            ],
+            vec!["red [31m alert now".to_owned(), "x".repeat(500)],
             (
                 400,
                 "the summary has nothing printable: say what the human should know".to_owned()
@@ -542,7 +560,7 @@ fn shows_the_human_an_escalation_on_one_line_without_control_characters_and_refu
 }
 
 /// Has the human `what` item `id`, "dismiss" it or "reopen" it: the status.
-fn turned(f: &Fixture, id: &str, what: &str) -> u16 {
+pub(super) fn turned(f: &Fixture, id: &str, what: &str) -> u16 {
     let path = match what {
         "reopen" => format!("/v1/needs/{id}/reopen"),
         _ => format!("/v1/attention/{id}/{what}"),

@@ -101,6 +101,7 @@ fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
+const ANSWER_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
 
 /// A finished task to open again. The message and its answer are the work layer's, which this
@@ -113,6 +114,14 @@ struct Reopen {
     agent_id: Option<AgentRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+}
+
+/// An answer to a question another agent asked, the work layer's message as [`Reopen`] is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Answering {
+    idempotency_key: String,
+    body: String,
 }
 
 #[derive(Deserialize)]
@@ -433,6 +442,7 @@ impl Verb<'_> {
             }
             "rename" => self.rename(),
             "escalate" => self.escalate(),
+            "answer" => self.answer(),
             "send" => self.send(out),
             "delegate" => self.delegate(out),
             _ => self.task(out),
@@ -467,14 +477,36 @@ impl Verb<'_> {
                 idempotency_key: key()?,
                 summary,
                 task_id: self.value("task").map(str::to_owned),
+                name: self.value("name").map(str::to_owned),
             },
             CALL,
         )?;
-        Ok(format!(
-            "escalated as {}; the human answers in the inbox",
-            r.attention_id
-        )
+        let id = r.attention_id;
+        Ok(match (r.asked_agent_id, r.why) {
+            (Some(agent), _) => {
+                format!("asked {agent} as {id}; the human is asked too unless it answers in time")
+            }
+            (None, Some(why)) => {
+                format!("escalated as {id}; asked the human, as {}", printable(&why))
+            }
+            (None, None) => format!("escalated as {id}; the human answers in the inbox"),
+        }
         .into())
+    }
+
+    fn answer(&self) -> Step<Answer> {
+        let id = need(self.word(1), "the question to answer")?;
+        let body = self.words(&self.p.words_from(2), &ANSWER_OPTIONS)?;
+        let body = need(Some(&body), "your answer")?.to_owned();
+        let _: TaskCommandResponse = self.daemon.post(
+            &format!("/v1/escalations/{}/answer", encode_uri_component(id)),
+            &Answering {
+                idempotency_key: key()?,
+                body,
+            },
+            CALL,
+        )?;
+        Ok(format!("answered {}", printable(id)).into())
     }
 
     /// The milliseconds `--wait` waits, from `--timeout`; none without `--wait`.

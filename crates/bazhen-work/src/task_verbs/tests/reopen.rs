@@ -8,7 +8,7 @@ use crate::ReopenTaskRequest;
 use crate::task_mail::{Opened, opened_mail, owner_opened_mail};
 
 /// Asks, as `caller`, that `task` be opened again as `body` says, over the key `key`.
-fn reopen_as(
+pub(super) fn reopen_as(
     f: &Fixture,
     by: Option<&AgentId>,
     task: &str,

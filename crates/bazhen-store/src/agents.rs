@@ -377,6 +377,35 @@ impl Reads<'_> {
         })
     }
 
+    /// The agent that launched `agent`, or `None` for one the human launched, and for one the store
+    /// doesn't know.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s, and a launcher that isn't an agent's id: taken for none, it would hide who
+    /// launched the agent.
+    pub fn launched_by(self, agent: &AgentId) -> rusqlite::Result<Option<AgentId>> {
+        let by: Option<String> = self
+            .0
+            .query_row(
+                "SELECT launched_by FROM agent_sessions WHERE id = ?",
+                [agent.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        by.map(|by| {
+            AgentId::parse(&by).ok_or_else(|| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    0,
+                    rusqlite::types::Type::Text,
+                    "its launcher isn't an agent's id".into(),
+                )
+            })
+        })
+        .transpose()
+    }
+
     /// How many agents `agent` launched are still open, those starting, exited or unknown
     /// included: what caps how many more it may launch.
     ///

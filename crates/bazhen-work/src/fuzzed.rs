@@ -38,6 +38,14 @@ pub fn note_reopening(body: &[u8]) -> Option<String> {
         .note
 }
 
+/// The answer `body` gives to a question, read as `POST /v1/escalations/{id}/answer` reads it:
+/// `None` for a body the route refuses.
+pub fn answering(body: &[u8]) -> Option<String> {
+    bazhen_protocol::edge::edge::<crate::AnswerEscalationRequest>(body)
+        .ok()
+        .map(|req| req.body)
+}
+
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

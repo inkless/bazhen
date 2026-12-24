@@ -944,6 +944,14 @@ impl Daemon {
         Ok(db)
     }
 
+    /// Leaves no time to the agents asked a question, as if it had run out: while the daemon is
+    /// down, for the time a lead has is too long to wait out here.
+    pub(crate) fn spend_the_time_to_answer(&self) -> Res<()> {
+        let db = rusqlite::Connection::open(self.home.join("data/bazhen.db"))?;
+        db.execute("UPDATE questions SET left_ms = 0", ())?;
+        Ok(())
+    }
+
     /// The first column of the row `sql` finds for `id`: none if no row does, or it is null.
     pub(crate) fn store_row<T: rusqlite::types::FromSql>(
         &self,

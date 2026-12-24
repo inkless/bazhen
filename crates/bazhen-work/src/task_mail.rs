@@ -7,6 +7,8 @@ use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
+use crate::questions::LEAD_TIME;
+
 /// The note on a subtask cancelled because its parent finished.
 pub(crate) const CANCELLED_WITH_PARENT: &str = "Cancelled with its parent task.";
 
@@ -285,7 +287,7 @@ fn assigned(
         lines.push(delegate(id.as_str(), grants));
     }
     lines.push(format!(
-        "If you are stuck, or need the human to decide: bazhen inbox escalate \"<question>\" \
+        "If you are stuck, or need a decision: bazhen inbox escalate \"<question>\" \
          --task {id}"
     ));
     lines.push(format!("To read the task again: bazhen tasks show {id}"));
@@ -437,6 +439,40 @@ pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
         task.id,
         literal(&task.title),
         by(from)
+    )
+}
+
+/// To the agent asked question `id` by `from`: `text`, the asker's words, as the one line it is.
+pub(crate) fn asked_mail(
+    id: &AttentionId,
+    from: Agent<'_>,
+    task: Option<&Task>,
+    name: Option<&str>,
+    text: &str,
+) -> String {
+    let named = name.map_or_else(String::new, |name| format!(", named {name}"));
+    let about = task.map_or_else(String::new, |task| {
+        format!(", about task {} ({})", task.id, literal(&task.title))
+    });
+    format!(
+        "{} asks you a question{named}{about}. In its words, quoted:\n{}\n\nAnswer it with bazhen \
+         inbox answer {id} \"<your answer>\": it reaches that agent as a message from you. If only \
+         the human can decide this, leave it: the human is asked too unless you answer within {} \
+         minutes.",
+        agent_named(from),
+        quote_note(&note_escaped(text)),
+        LEAD_TIME.as_secs() / 60
+    )
+}
+
+/// To the agent that asked question `id`, `text`, when `by` answers it: an agent's words, and so
+/// quoted under its name, never the human's.
+pub(crate) fn answered_mail(id: &AttentionId, by: Agent<'_>, text: &str, words: &str) -> String {
+    format!(
+        "{} answered your question {id}, {}. In its words, each line quoted:\n{}",
+        agent_named(by),
+        literal(text),
+        quote_note(&note_escaped(words))
     )
 }
 

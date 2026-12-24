@@ -723,6 +723,64 @@ fn escalate_sends_the_words_as_one_question_about_the_task_named() -> Res<()> {
 }
 
 #[test]
+fn escalate_sends_the_question_s_name_and_says_who_was_asked_and_why_the_human_was() -> Res<()> {
+    let s = Scene::new()?;
+    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let mut said = Vec::new();
+    for answer in [
+        json!({ "attentionId": attn, "askedAgentId": OTHER }),
+        json!({ "attentionId": attn, "why": "you have 3 tasks" }),
+    ] {
+        s.daemon
+            .answer::<tasks::EscalateResponse>("POST /v1/escalations", answer)?;
+        let ran = s.bazhen_with(
+            &["inbox", "escalate", "Go ahead?", "--name", "plan"],
+            AS_AGENT,
+        )?;
+        said.push(ran.stdout);
+    }
+    assert_eq!(
+        said,
+        [
+            format!("asked {OTHER} as {attn}; the human is asked too unless it answers in time\n"),
+            format!("escalated as {attn}; asked the human, as you have 3 tasks\n"),
+        ]
+    );
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/escalations", 0)?),
+        json!({ "idempotencyKey": KEY, "summary": "Go ahead?", "name": "plan" })
+    );
+    Ok(())
+}
+
+#[test]
+fn answer_sends_the_words_to_the_question_named_and_refuses_an_option_among_them() -> Res<()> {
+    let s = Scene::new()?;
+    let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let route = format!("POST /v1/escalations/{attn}/answer");
+    s.daemon
+        .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [7] }))?;
+    let ran = s.bazhen_with(&["inbox", "answer", attn, "Yes,", "pin", "24."], AS_AGENT)?;
+    assert_eq!(ran.stdout, format!("answered {attn}\n"));
+    assert_eq!(
+        masked(&s.daemon.body(&route, 0)?),
+        json!({ "idempotencyKey": KEY, "body": "Yes, pin 24." })
+    );
+    for (args, why) in [
+        (&["inbox", "answer"][..], "missing the question to answer"),
+        (&["inbox", "answer", attn], "missing your answer"),
+        (
+            &["inbox", "answer", attn, "Yes", "--task", TASK],
+            "put the text in quotes: it holds --task",
+        ),
+    ] {
+        let ran = s.bazhen_with(args, AS_AGENT)?;
+        assert!(ran.stderr.starts_with(why), "{args:?}: {}", ran.stderr);
+    }
+    Ok(())
+}
+
+#[test]
 fn rename_says_whether_the_name_changed() -> Res<()> {
     let s = Scene::new()?;
     let route = "POST /v1/agents/dev-27/rename";

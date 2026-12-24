@@ -712,6 +712,13 @@ mod projects {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Answering {
+    idempotency_key: String,
+    body: String,
+}
+
 /// A task to open again, as the work layer reads it.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -760,6 +767,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/projects/*/folder", is::<projects::ChangeFolder>),
     ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
+    ("POST /v1/escalations/*/answer", is::<Answering>),
     ("POST /v1/messages/wait", is::<mail::WaitMessagesRequest>),
     ("POST /v1/waits", is::<waits::WaitRequest>),
     ("POST /v1/daemon/env", is::<daemon::EnvRefreshRequest>),

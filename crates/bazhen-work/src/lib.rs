@@ -14,6 +14,7 @@ pub mod fuzzed;
 mod mail;
 mod migrations;
 mod projects;
+mod questions;
 mod reminders;
 mod roles;
 mod state;
@@ -33,6 +34,7 @@ pub use projects::{
     ChangeProjectFolderRequest, CreateProjectRequest, ForgetProjectRequest,
     PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project, ProjectCommandResponse, ProjectId,
 };
+pub use task_verbs::escalate::AnswerEscalationRequest;
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
 pub use views::{
     ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
@@ -56,6 +58,18 @@ fn at_start(
     task_lift::at_start(tx)
 }
 
+/// What the layer does as an agent closes: ends what it held, then asks the human what waited for
+/// it to answer.
+fn on_close(
+    tx: &bazhen_daemon::layer::LayerTx<'_>,
+    agent: &bazhen_daemon::layer::AgentId,
+    ended: u64,
+) -> Result<Vec<u64>, bazhen_daemon::layer::HookError> {
+    let event_ids = task_lift::on_close(tx, agent, ended)?;
+    questions::on_close(tx, agent)?;
+    Ok(event_ids)
+}
+
 /// The work layer, as the daemon's binary hands it to the core.
 #[must_use]
 pub const fn layer() -> Layer {
@@ -66,9 +80,10 @@ pub const fn layer() -> Layer {
         migrations: migrations::MIGRATIONS,
         events: events::EVENTS,
         attention: attention::KINDS,
-        on_close: Some(task_lift::on_close),
+        on_close: Some(on_close),
         on_attention: Some(attention::on_attention),
         at_start: Some(at_start),
+        start: questions::start,
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,
         told: Some(roles::told),
