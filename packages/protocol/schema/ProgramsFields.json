@@ -2,6 +2,20 @@
   "$id": "ProgramsFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "asked": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "askedFile": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "mayAct": {
       "default": false,
       "type": "boolean"

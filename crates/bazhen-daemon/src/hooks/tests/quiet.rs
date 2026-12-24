@@ -206,13 +206,15 @@ fn tells_nothing_of_an_agent_the_daemon_restarted_under_until_its_turn_ends() {
 #[test]
 fn tells_by_itself_once_the_time_has_passed() {
     let f = fixture();
+    // The store says it works before the step whose time passes: a step is heard before what it
+    // says is stored, and 1 ms can pass between them.
+    f.hooked(&prompt("session-1"));
+    f.hooked(&tool("PreToolUse", "t1"));
+    assert_eq!(f.looked(), (0, 0));
     let stop = tokio_util::sync::CancellationToken::new();
     let task = quiet::follow(f.shared.clone(), Duration::from_millis(1), stop);
-    let hook = f.request(
-        HOOK_PROTOCOL_VERSION,
-        "UserPromptSubmit",
-        &prompt("session-1"),
-    );
+    let ended = tool("PostToolUse", "t1");
+    let hook = f.request(HOOK_PROTOCOL_VERSION, "PostToolUse", &ended);
     let peer = Some(its_tui());
     let told = async {
         taken(

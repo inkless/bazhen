@@ -1,4 +1,5 @@
-//! Programs `config.toml` names, as a paired phone confirms, tries and stops them.
+//! Programs `config.toml` names, as a paired phone confirms, tries and stops them, and the list of
+//! who is asked, `answers.toml`, as it confirms and stops that.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
@@ -50,8 +51,19 @@ fn ask(
     verb: &str,
     body: Option<&impl Serialize>,
 ) -> Res<Reply> {
+    ask_of(daemon, cookie, method, &format!("notify/{verb}"), body)
+}
+
+/// What `/v1/programs/{path}` answers the browser holding `cookie`.
+fn ask_of(
+    daemon: &Daemon,
+    cookie: &str,
+    method: &str,
+    path: &str,
+    body: Option<&impl Serialize>,
+) -> Res<Reply> {
     let url = daemon.url();
-    let path = format!("/v1/programs/notify/{verb}");
+    let path = format!("/v1/programs/{path}");
     let headers = [("Origin", url.as_str()), ("cookie", cookie)];
     daemon.browser(method, &path, &headers, body)
 }
@@ -346,4 +358,68 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
             format!("https://bazhen.example.com/needs-you#{item}")
         ]
     );
+}
+
+/// Who the `programs` view says is asked now, and the state of the list that says so, if any.
+fn asked(daemon: &Daemon) -> Res<(String, Option<String>)> {
+    let read: ViewResponse = daemon
+        .call("GET", "/v1/views/programs", None::<&()>)?
+        .json()?;
+    let asked = read
+        .body
+        .fields()
+        .get("asked")
+        .and_then(|asked| asked.as_str());
+    let row = read
+        .body
+        .lists()
+        .get("programs")
+        .into_iter()
+        .flatten()
+        .next();
+    let state = row
+        .and_then(|row| row.get("state"))
+        .and_then(|state| state.as_str());
+    Ok((
+        asked.unwrap_or_default().to_owned(),
+        state.map(str::to_owned),
+    ))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let (mut daemon, phone) = named("")?;
+    let file = daemon.home.join("config/answers.toml");
+    let none = asked(&daemon)?;
+    fs::write(&file, "[permissions]\nask = [\"me for 2h\", \"no\"]\n")?;
+    let waiting = asked(&daemon)?;
+    let get = |daemon: &Daemon| ask_of(daemon, &phone, "GET", "answers.toml/offer", None::<&()>);
+    let offer: ProgramOffer = get(&daemon)?.json()?;
+    let body = ConfirmProgramRequest {
+        digest: offer.digest,
+    };
+    let confirmed = ask_of(&daemon, &phone, "POST", "answers.toml/confirm", Some(&body))?.status;
+    fs::write(&file, "[permissions]\nask = [\"no\"]\n")?;
+    started_again(&mut daemon, "")?;
+    let wrong = (get(&daemon)?.status, asked(&daemon)?);
+    let post = |verb: &str| -> Res<u16> {
+        let path = format!("answers.toml/{verb}");
+        Ok(ask_of(&daemon, &phone, "POST", &path, None::<&()>)?.status)
+    };
+    let (tried, stopped) = (post("try")?, post("stop")?);
+    let half_an_hour = "You are asked. After 30 minutes the answer is no.";
+    let two_hours = "You are asked. After 2 hours the answer is no.";
+    let says = |asked: &str, state: Option<&str>| (asked.to_owned(), state.map(str::to_owned));
+    assert_eq!(none, says(half_an_hour, None));
+    assert_eq!(waiting, says(half_an_hour, Some("unconfirmed")));
+    assert_eq!(
+        (offer.now.means.as_deref(), confirmed),
+        (Some(two_hours), 204)
+    );
+    assert_eq!(wrong, (409, says(two_hours, Some("unusable"))));
+    assert_eq!((tried, stopped), (409, 204));
+    assert_eq!(asked(&daemon)?, says(half_an_hour, Some("unusable")));
+    Ok(())
 }

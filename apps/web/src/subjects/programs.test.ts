@@ -43,7 +43,12 @@ const CHANGE = {
 };
 
 const BODY: ViewBody = {
-  fields: { problem: "programs isn't a table", mayAct: true },
+  fields: {
+    problem: "programs isn't a table",
+    mayAct: true,
+    asked: "You are asked until you answer.",
+    askedFile: "~/answers.toml",
+  },
   lists: { programs: [{ ...row("notify", "changed") }], changes: [CHANGE] },
 };
 
@@ -77,6 +82,8 @@ describe("usePrograms", () => {
         data: {
           problem: "programs isn't a table",
           mayAct: true,
+          asked: "You are asked until you answer.",
+          askedFile: "~/answers.toml",
           programs: [row("notify", "changed")],
           changes: [CHANGE],
         },
@@ -120,7 +127,7 @@ describe("useProgramActions", () => {
   });
 
   it("reads what confirming would confirm, beside what is confirmed", async () => {
-    const now = { file: "~/alert.sh", timeLimitSeconds: 10, text: "#!/bin/sh\n" };
+    const now = { file: "~/alert.sh", timeLimitSeconds: 10, text: "#!/bin/sh\n", means: null };
     const offer = { name: "notify", digest: "0".repeat(64), now, confirmed: null, altered: false };
     const { fake, actions } = mount(() => offer);
     expect(await actions.offer("notify")).toEqual(offer);

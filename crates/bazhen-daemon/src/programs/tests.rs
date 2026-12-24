@@ -4,6 +4,8 @@ use super::*;
 use crate::alert::Ran;
 use crate::testing::{TempDir, runtime};
 
+mod list;
+
 /// A daemon's programs over a store of their own, with a phone paired.
 struct Fixture {
     dir: TempDir,
@@ -43,6 +45,7 @@ impl Fixture {
         let programs = Programs::new(
             named,
             World {
+                config: Some(home.join("config")),
                 home,
                 folder: dir.path().join("programs"),
                 uid: rustix::process::getuid().as_raw(),
@@ -241,6 +244,7 @@ fn a_digest_covers_the_name_the_path_the_time_limit_and_the_text() {
         file: file.to_owned(),
         time_limit_seconds,
         text: text.to_owned(),
+        means: None,
     };
     let digests: std::collections::BTreeSet<String> = [
         digest("a", &of("/f", 10, "#!x")),

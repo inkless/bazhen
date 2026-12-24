@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { Programs } from "./Programs.tsx";
 import {
+  ASKED,
   CONFIRMATION,
   changeRow,
+  listRow,
   programRow,
   programsBody,
 } from "../../subjects/programs.fixture.ts";
@@ -56,6 +58,36 @@ export const EveryState = () => (
         { ...CONFIRMED, id: "lamp", state: "unnamed", file: null, timeLimitSeconds: null },
       ],
       [changeRow({ id: "2", name: "old-alert", stopped: true }), changeRow()],
+    )}
+  />
+);
+
+/** The list of who is asked, changed since it was confirmed, above the programs. */
+export const WhoIsAsked = () => (
+  <Served
+    body={programsBody(
+      [listRow({ state: "changed", confirmation: CONFIRMATION }), CONFIRMED],
+      [changeRow({ name: "answers.toml" })],
+      { asked: "You are asked. After 2 hours the answer is no." },
+    )}
+  />
+);
+
+/** Who is asked with no file: what holds, and which file changes it. */
+export const NoList = () => <Served body={programsBody([], [], { asked: ASKED })} />;
+
+/** A list that can't be used, by its key. */
+export const WrongList = () => (
+  <Served
+    body={programsBody(
+      [
+        listRow({
+          state: "unusable",
+          problem: 'permissions.ask[0]: only "me", "me for 30m" and "no" can be listed yet',
+        }),
+      ],
+      [],
+      { asked: ASKED },
     )}
   />
 );

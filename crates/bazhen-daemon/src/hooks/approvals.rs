@@ -28,7 +28,7 @@ use jiff::Timestamp;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::answers::{Asks, Clock};
+use crate::answers::Clock;
 use crate::channel::rpc::{RequestId, Rpc};
 use crate::writer::Writer;
 
@@ -145,8 +145,6 @@ struct Registry {
 #[derive(Debug, Default)]
 pub(crate) struct Approvals {
     registry: StdMutex<Registry>,
-    /// Whom a request that opens now is asked of.
-    pub(crate) asks: StdMutex<Asks>,
     /// The answer under way to each item, by the key it was sent under, and what ends with it.
     answering: StdMutex<HashMap<AttentionId, (String, CancellationToken)>>,
     /// Nudged as an item opens, is held or let go, or goes: what the human can do about it
@@ -163,12 +161,6 @@ impl Approvals {
         self.answering
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// How long a permission request that opens now has until its answer is no.
-    pub(crate) fn no_after(&self) -> Option<Duration> {
-        let asks = self.asks.lock().unwrap_or_else(PoisonError::into_inner);
-        asks.no_after
     }
 
     /// Begins the answer sent under `key` to the item `id`, unless one is under way.

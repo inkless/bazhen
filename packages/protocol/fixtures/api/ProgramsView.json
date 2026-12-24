@@ -4,7 +4,9 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true
+        "mayAct": true,
+        "asked": "You are asked. After 30 minutes the answer is no.",
+        "askedFile": "~/.config/bazhen/answers.toml"
       },
       "lists": {
         "programs": [
@@ -75,6 +77,14 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
+            "confirmation": null
+          },
+          {
+            "id": "answers.toml",
+            "state": "unconfirmed",
+            "problem": null,
+            "file": "~/.config/bazhen/answers.toml",
+            "timeLimitSeconds": null,
             "confirmation": null
           }
         ],
@@ -105,7 +115,9 @@
     "parsed": {
       "fields": {
         "problem": null,
-        "mayAct": true
+        "mayAct": true,
+        "asked": "You are asked. After 30 minutes the answer is no.",
+        "askedFile": "~/.config/bazhen/answers.toml"
       },
       "lists": {
         "programs": [
@@ -185,6 +197,16 @@
             "problem": null,
             "file": "/srv/f",
             "timeLimitSeconds": 10,
+            "confirmation": null,
+            "altered": false
+          },
+          {
+            "id": "answers.toml",
+            "state": "unconfirmed",
+            "changed": [],
+            "problem": null,
+            "file": "~/.config/bazhen/answers.toml",
+            "timeLimitSeconds": null,
             "confirmation": null,
             "altered": false
           }
@@ -218,7 +240,9 @@
     "name": "nothing named",
     "wire": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "asked": null,
+        "askedFile": null
       },
       "lists": {
         "programs": [],
@@ -228,7 +252,9 @@
     "parsed": {
       "fields": {
         "problem": "programs is a table: write [programs.<name>]",
-        "mayAct": false
+        "mayAct": false,
+        "asked": null,
+        "askedFile": null
       },
       "lists": {
         "programs": [],
@@ -411,7 +437,9 @@
     "parsed": {
       "fields": {
         "problem": null,
-        "mayAct": true
+        "mayAct": true,
+        "asked": null,
+        "askedFile": null
       },
       "lists": {
         "programs": [
@@ -549,7 +577,9 @@
     "parsed": {
       "fields": {
         "problem": "programs is a table: write [programs.<name>]",
-        "mayAct": false
+        "mayAct": false,
+        "asked": null,
+        "askedFile": null
       },
       "lists": {
         "programs": [],

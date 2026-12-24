@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use bazhen_protocol::events::NoticeOpened;
 use bazhen_protocol::mail::AttentionKind;
 use bazhen_protocol::mail_events::AttentionOpened;
-use bazhen_protocol::notices::{PROGRAM_CONFIRMED, PROGRAM_STOPPED};
+use bazhen_protocol::notices::{ASKED_CHANGED, PROGRAM_CONFIRMED, PROGRAM_STOPPED};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -201,6 +201,7 @@ fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> 
                 Opened::Notice(match notice.kind.as_str() {
                     PROGRAM_CONFIRMED => "A paired device confirmed a program".to_owned(),
                     PROGRAM_STOPPED => "A paired device stopped a program".to_owned(),
+                    ASKED_CHANGED => "A paired device changed who is asked".to_owned(),
                     _ => notice.summary,
                 })
             }),

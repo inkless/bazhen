@@ -9,8 +9,9 @@ use bazhen_protocol::views::{
 use bazhen_store::{ProgramChange, Reads, ViewerClass};
 
 use super::{BuildError, Inputs, body_of};
+use crate::answers::ANSWERS_FILE;
 use crate::config::NamedProgram;
-use crate::programs::{Programs, is_altered};
+use crate::programs::{Programs, asks_by, is_altered};
 
 pub(super) fn build(
     reads: Reads<'_>,
@@ -28,24 +29,14 @@ fn view(
 ) -> Result<ProgramsView, BuildError> {
     let newest = reads.newest_program_changes()?;
     let of = |name: &str| newest.iter().find(|change| change.name == name);
-    let altered = |name: &str| -> rusqlite::Result<bool> {
-        let in_force = reads.program_in_force(name)?;
-        Ok(in_force.as_ref().is_some_and(is_altered))
-    };
-    let named = programs
-        .named()
-        .named
+    let entries = programs.entries();
+    let named = entries
         .iter()
-        .map(|(name, entry)| {
-            Ok(ProgramRow {
-                altered: altered(name)?,
-                ..named_row(programs, name, entry, of(name))?
-            })
-        })
+        .map(|(name, entry)| named_row(programs, name, entry, of(name)))
         .collect::<Result<Vec<_>, BuildError>>()?;
     let unnamed = newest
         .iter()
-        .filter(|change| !change.stopped && !programs.named().named.contains_key(&change.name))
+        .filter(|change| !change.stopped && !entries.contains_key(&change.name))
         .map(|change| {
             Ok(ProgramRow {
                 id: change.name.clone(),
@@ -55,12 +46,19 @@ fn view(
                 file: Some(change.file.clone()),
                 time_limit_seconds: Some(change.time_limit_seconds),
                 confirmation: in_force(Some(change))?,
-                altered: altered(&change.name)?,
+                altered: false,
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
     let mut rows = [named, unnamed].concat();
     rows.sort_by(|a, b| a.id.cmp(&b.id));
+    for row in &mut rows {
+        let held = reads.program_in_force(&row.id)?;
+        row.altered = held.as_ref().is_some_and(is_altered);
+        if row.id == ANSWERS_FILE {
+            row.time_limit_seconds = None;
+        }
+    }
     let changes = reads
         .latest_program_changes(PROGRAM_CHANGES_SHOWN)?
         .into_iter()
@@ -68,8 +66,10 @@ fn view(
         .collect::<Result<_, _>>()?;
     Ok(ProgramsView {
         fields: ProgramsFields {
-            problem: programs.named().problem.clone(),
+            problem: programs.problem().cloned(),
             may_act: viewer == ViewerClass::Device,
+            asked: Some(asks_by(reads.program_in_force(ANSWERS_FILE)?.as_ref()).in_words()),
+            asked_file: programs.list_file(),
         },
         lists: ProgramsLists {
             programs: rows,

@@ -16,18 +16,26 @@ pub const PAIRING_CODE_TYPED_MAX: usize = 32;
 pub const DEVICE_NAME_MAX: usize = 64;
 
 /// The kinds of notice a daemon opens: a device paired; a paired device confirmed a program or
-/// stopped one; and a program the daemon runs by itself kept failing.
+/// stopped one, or did either to the list of who is asked; and a program the daemon runs by itself
+/// kept failing.
 pub const DEVICE_PAIRED: &str = "device_paired";
 pub const PROGRAM_CONFIRMED: &str = "program_confirmed";
 pub const PROGRAM_STOPPED: &str = "program_stopped";
 pub const PROGRAM_FAILED: &str = "program_failed";
+pub const ASKED_CHANGED: &str = "asked_changed";
 
-/// Whether a paired device may dismiss a notice of `kind`: what was done to a program stays
-/// listed once its notice is gone, and a failure is news only once, where a pairing's notice is
-/// what shows a stolen code's.
+/// Whether a paired device may dismiss a notice of `kind`: what was done to a program or the list
+/// stays listed once its notice is gone, and a failure is news only once, where a pairing's notice
+/// is what shows a stolen code's.
 #[must_use]
 pub fn device_dismisses(kind: &str) -> bool {
-    [PROGRAM_CONFIRMED, PROGRAM_STOPPED, PROGRAM_FAILED].contains(&kind)
+    [
+        PROGRAM_CONFIRMED,
+        PROGRAM_STOPPED,
+        PROGRAM_FAILED,
+        ASKED_CHANGED,
+    ]
+    .contains(&kind)
 }
 
 /// Why a notice closed: the human put it away, or the device it is about was revoked.

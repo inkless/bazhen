@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ProgramOffer } from "../../subjects/programs.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ProgramSheet } from "./ProgramSheet.tsx";
-import { programOffer, programText } from "../../subjects/programs.fixture.ts";
+import { listText, programOffer, programText } from "../../subjects/programs.fixture.ts";
 
 export default {
   title: "Program sheet",
@@ -92,6 +92,25 @@ export const Confirmed = () => (
 
 /** What was confirmed was altered since, so there is nothing to compare with. */
 export const Altered = () => <Open offer={programOffer({ altered: true })} />;
+
+const HALF_HOUR = listText(
+  '[permissions]\nask = ["me for 30m", "no"]\n',
+  "You are asked. After 30 minutes the answer is no.",
+);
+
+/** The list of who is asked: what it means comes first, then the file. */
+export const List = () => <Open offer={programOffer({ name: "answers.toml", now: HALF_HOUR })} />;
+
+/** The list changed: what it means now, and what was confirmed. */
+export const ListChanged = () => (
+  <Open
+    offer={programOffer({
+      name: "answers.toml",
+      now: listText('[permissions]\nask = ["me"]\n', "You are asked until you answer."),
+      confirmed: HALF_HOUR,
+    })}
+  />
+);
 
 /** Two right-to-left letters, which a browser would reorder what stands between. */
 const [ALEF, BET] = ["\u05d0", "\u05d1"];

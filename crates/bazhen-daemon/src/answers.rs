@@ -37,6 +37,16 @@ impl Default for Asks {
     }
 }
 
+impl Asks {
+    /// What the list means, as a person reads it before they confirm it.
+    pub(crate) fn in_words(self) -> String {
+        match self.no_after {
+            Some(time) => format!("You are asked. After {} the answer is no.", in_words(time)),
+            None => "You are asked until you answer.".to_owned(),
+        }
+    }
+}
+
 /// How long after a no that couldn't be given it is tried again.
 const RETRY: Duration = Duration::from_secs(5);
 

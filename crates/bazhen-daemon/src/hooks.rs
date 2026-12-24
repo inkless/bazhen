@@ -1282,11 +1282,14 @@ impl Hooks {
         agent: &AgentId,
         asking: Asking<'_>,
     ) -> Result<Option<(AttentionId, Option<Holding>)>, String> {
+        let time = if asking.kind == AttentionKind::Approval {
+            crate::programs::asks(&shared.store).await.no_after
+        } else {
+            None
+        };
         let use_id = self.approvals.take_use_id(agent, asking.key);
         // Started here, as the writer's thread has no clock of tokio's.
-        let time = self.approvals.no_after();
-        let timed = time.filter(|_| asking.kind == AttentionKind::Approval);
-        let (clock, running) = timed.map(Clock::start).unzip();
+        let (clock, running) = time.map(Clock::start).unzip();
         let mut entry = Entry {
             agent: agent.clone(),
             key: asking.key.clone(),

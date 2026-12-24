@@ -414,13 +414,13 @@ export type ProgramPart = z.infer<typeof ProgramPart>;
 export const ProgramState = z.enum(["unconfirmed", "confirmed", "changed", "unnamed", "unusable", "stopped"]);
 export type ProgramState = z.infer<typeof ProgramState>;
 
-export const ProgramText = z.object({ file: z.string(), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export const ProgramText = z.object({ file: z.string(), means: z.string().nullable().default(null), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
 export type ProgramText = z.infer<typeof ProgramText>;
 
 export const ProgramsArgs = z.object({});
 export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
 
-export const ProgramsFields = z.object({ mayAct: z.boolean().default(false), problem: z.string().nullable() });
+export const ProgramsFields = z.object({ asked: z.string().nullable().default(null), askedFile: z.string().nullable().default(null), mayAct: z.boolean().default(false), problem: z.string().nullable() });
 export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), projectId: z.string() });
