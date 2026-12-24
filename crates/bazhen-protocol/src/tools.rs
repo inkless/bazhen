@@ -47,14 +47,12 @@ pub const AGENT_TOOLS: [AgentTool; 18] = [
 ];
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
-/// acceptEdits) gets every one. One that only reads (readOnly, plan) gets those a read-only thread
-/// is, and so does a launch that names no mode, as the user's own Codex setting may only read.
+/// acceptEdits) gets every one, and so does a launch that names no mode: the tools reach only the
+/// daemon, whatever the user's own Codex setting lets the thread do. A mode that only reads
+/// (readOnly, plan) gets those a read-only thread is.
 pub fn tools_for(mode: Option<PermissionMode>) -> impl Iterator<Item = &'static AgentTool> {
-    let all = matches!(
-        mode,
-        Some(PermissionMode::Ask | PermissionMode::Auto | PermissionMode::AcceptEdits)
-    );
-    AGENT_TOOLS.iter().filter(move |t| all || t.read_only)
+    let reads = matches!(mode, Some(PermissionMode::ReadOnly | PermissionMode::Plan));
+    AGENT_TOOLS.iter().filter(move |t| !reads || t.read_only)
 }
 
 /// The longest a tool waits, in whole seconds: as long as `agents send --wait` may.
@@ -73,10 +71,11 @@ mod tests {
     }
 
     #[test]
-    fn ask_and_auto_offer_every_tool() {
+    fn ask_auto_and_a_launch_that_names_no_mode_offer_every_tool() {
         let all: Vec<&str> = AGENT_TOOLS.iter().map(|t| t.name).collect();
         assert_eq!(names(Some(PermissionMode::Ask)), all);
         assert_eq!(names(Some(PermissionMode::Auto)), all);
+        assert_eq!(names(None), all);
     }
 
     #[test]
@@ -92,7 +91,6 @@ mod tests {
             "roles_list",
         ];
         assert_eq!(names(Some(PermissionMode::ReadOnly)), reads);
-        assert_eq!(names(None), reads);
     }
 
     #[test]
