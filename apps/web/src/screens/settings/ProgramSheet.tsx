@@ -165,7 +165,7 @@ function Offered({ offer, changed, onChanged, onConfirmed }: OfferedProps) {
         <pre className="program-text">{now.text}</pre>
       )}
       <div ref={end} />
-      {unpaired && <PairForm title="h3" onPaired={() => setUnpaired(false)} />}
+      {unpaired && <PairFirst onPaired={() => setUnpaired(false)} />}
       {isNew && !unpaired && (
         <div ref={foot} className="program-foot">
           {said === null ? (
@@ -249,3 +249,11 @@ function Part({ part }: { part: DiffLine | Skipped }) {
     </div>
   );
 }
+
+/** Asks a browser that was let in without pairing to pair before it acts on a program. */
+export const PairFirst = ({ onPaired }: { onPaired: () => void }) => (
+  <>
+    <p role="alert">Only a paired browser can confirm, try or stop a program.</p>
+    <PairForm title="h3" onPaired={onPaired} />
+  </>
+);

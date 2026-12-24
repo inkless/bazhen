@@ -57,13 +57,13 @@ def main():
 sys.exit(main())
 `;
 
+const FINDER = { ...programText(LONG), file: "~/bin/find-machine" };
+
 /** A new program that fits: its end is in sight at once, so it can be confirmed. */
 export const New = () => <Open offer={programOffer({ now: programText(SHORT) })} />;
 
 /** A long one: Confirm waits in the foot until the end was in sight. */
-export const Long = () => (
-  <Open offer={programOffer({ name: "find-machine", now: programText(LONG) })} />
-);
+export const Long = () => <Open offer={programOffer({ name: "find-machine", now: FINDER })} />;
 
 /** The changes since it was confirmed come first, and what its limit was. */
 export const Changed = () => (
@@ -71,10 +71,11 @@ export const Changed = () => (
     offer={programOffer({
       name: "find-machine",
       now: {
-        ...programText(LONG.replace('"ash"]', '"ash", "fir"]').replace("return 1", "return 2")),
+        ...FINDER,
+        text: LONG.replace('"ash"]', '"ash", "fir"]').replace("return 1", "return 2"),
         timeLimitSeconds: 30,
       },
-      confirmed: programText(LONG),
+      confirmed: FINDER,
     })}
   />
 );

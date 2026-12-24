@@ -10,8 +10,7 @@ import {
   waits,
 } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
-import { PairForm } from "../pairing/PairForm.tsx";
-import { ProgramSheet } from "./ProgramSheet.tsx";
+import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
 import { messageOf, standing, tried, when } from "./program-words.ts";
 import "./programs.css";
 
@@ -133,7 +132,7 @@ function Program({ program, heading }: ProgramProps) {
           {act.why}
         </p>
       )}
-      {act?.state === "unpaired" && <PairForm title="h3" onPaired={() => setAct(null)} />}
+      {act?.state === "unpaired" && <PairFirst onPaired={() => setAct(null)} />}
       <div role="status">{act?.state === "ran" && <p>{tried(act.ran)}</p>}</div>
       {act?.state === "ran" && (
         <>

@@ -107,7 +107,10 @@ describe("the programs in Settings", () => {
       throw refused("forbidden", "pair first");
     });
     await press("Stop, notify");
-    expect(document.querySelector("form h3")?.textContent).toBe("Pair this browser");
+    expect([alerts(), document.querySelector("form h3")?.textContent]).toEqual([
+      ["Only a paired browser can confirm, try or stop a program."],
+      "Pair this browser",
+    ]);
   });
 
   it("says why a try was refused", async () => {

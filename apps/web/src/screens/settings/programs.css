@@ -43,6 +43,10 @@
   gap: var(--space-8);
 }
 
+.programs > .programs-list {
+  margin-block: var(--space-8) var(--space-16);
+}
+
 .programs .program-said {
   color: var(--color-text);
 }
@@ -59,6 +63,7 @@
 
 .program-sheet {
   gap: var(--space-12);
+  min-block-size: 100%;
 }
 
 .program-sheet > p,
@@ -149,7 +154,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
-  margin: var(--space-4) calc(-1 * var(--space-16)) calc(-1 * var(--space-16));
+  margin: auto calc(-1 * var(--space-16)) calc(-1 * var(--space-16));
   padding: var(--space-8) var(--space-16);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
   background: var(--elevation-0-surface);
