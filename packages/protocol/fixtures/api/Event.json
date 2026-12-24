@@ -6147,6 +6147,47 @@
     }
   },
   {
+    "name": ".(type=attention.opened).payload.kind = \"quiet\"",
+    "wire": {
+      "id": 4800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "attention.opened",
+      "entityType": "attention",
+      "entityId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "quiet",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true
+      }
+    },
+    "parsed": {
+      "id": 4800,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "attention.opened",
+      "entityType": "attention",
+      "entityId": "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "kind": "quiet",
+        "mainAgent": true,
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01"
+      }
+    }
+  },
+  {
     "name": ".(type=attention.answered).payload.decision = \"allow\"",
     "wire": {
       "id": 4900,

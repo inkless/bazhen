@@ -54,7 +54,11 @@ pub(crate) async fn reopen(
         .run(move |store| store.reopen_need(&reopening))
         .await;
     match answer {
-        Ok(Ok(reopened)) => Json(reopened).into_response(),
+        Ok(Ok(reopened)) => {
+            // Its agent may have gone on since it was dismissed: its next step closes it.
+            crate::hooks::quiet::take_over(&shared).await;
+            Json(reopened).into_response()
+        }
         Ok(Err(err @ ReopenError::NotFound(_))) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &err.to_string())
         }

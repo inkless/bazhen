@@ -368,6 +368,11 @@ done about it now:
   in its TUI), or with `[features] default_mode_request_user_input = true` in your Codex config,
   an under-development setting; otherwise Codex refuses the question before it reaches Bazhen.
   MCP servers' elicitations and permission requests are answered in the terminal.
+- **Gone quiet**: an agent in the middle of its work has taken no new step for 20 minutes, with no
+  command or subagent of its running and nothing asked of you. Look in its terminal: it may have
+  stopped. The item opens once for each such silence, and closes when the agent goes on. After the
+  daemon restarts, an agent is watched again once its turn ends or a new one starts. One stopped
+  with Esc in the middle of an answer can be told of too, as Claude Code says nothing of that.
 - **Failed turns**, **mail that couldn't be delivered**, and what an agent raises: Reply (sent to
   the agent as a message), Send the message again, or Dismiss.
 

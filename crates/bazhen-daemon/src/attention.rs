@@ -76,8 +76,10 @@ fn actions(
         AttentionKind::Approval if held => vec![Allow, Deny],
         AttentionKind::Question if held => vec![Reply],
         AttentionKind::Approval | AttentionKind::Question => Vec::new(),
-        // Only its terminal answers it; mail would wait behind the very dialog it is about.
-        AttentionKind::StuckStarting | AttentionKind::Unknown(_) => vec![Dismiss],
+        // Only its terminal answers it; mail would wait behind the very dialog or turn it is about.
+        AttentionKind::StuckStarting | AttentionKind::Quiet | AttentionKind::Unknown(_) => {
+            vec![Dismiss]
+        }
         _ if gone => vec![Dismiss],
         AttentionKind::Undeliverable => vec![Reply, Resend, Dismiss],
         _ => vec![Reply, Dismiss],

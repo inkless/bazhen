@@ -309,6 +309,7 @@ impl Codex {
                 out.push(t.signal(&thread, value, None));
             }
         }
+        out.extend(signals::read_run(method, params).map(|fact| on(&thread, fact)));
         out
     }
 

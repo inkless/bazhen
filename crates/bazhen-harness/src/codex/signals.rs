@@ -269,6 +269,27 @@ pub(super) fn read_item_started(method: &str, params: &Js) -> Option<ItemStarted
     })
 }
 
+/// The items that run nothing: what the user or the model says, a summary of its context among
+/// it, which stays open for as long as a model that stalled in the middle of it does.
+const WORDS: [&str; 5] = [
+    "userMessage",
+    "agentMessage",
+    "reasoning",
+    "plan",
+    "contextCompaction",
+];
+
+/// Something a turn runs that began or ended.
+pub(super) fn read_run(method: &str, params: &Js) -> Option<Observed> {
+    thread_item(params).filter(|(_, kind)| !WORDS.contains(kind))?;
+    let id = string(field(params, "item")?, "id")?.to_owned();
+    match method {
+        "item/started" => Some(Observed::RunStarted { id }),
+        "item/completed" => Some(Observed::RunEnded { id }),
+        _ => None,
+    }
+}
+
 /// The thread whose context a compaction item just finished compacting, from `item/completed`.
 /// Codex's `thread/compacted` says the same, but Codex marks it deprecated in favour of the item.
 pub(super) fn read_compaction(method: &str, params: &Js) -> Option<String> {

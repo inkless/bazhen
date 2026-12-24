@@ -85,6 +85,12 @@ impl Tracker {
         self.main.insert(agent.clone(), unknown);
     }
 
+    /// Whether the daemon started under `agent`, and nothing but its waiters has spoken for it
+    /// since.
+    pub(crate) fn unvouched(&self, agent: &AgentId) -> bool {
+        self.unvouched.contains(agent)
+    }
+
     /// `agent`'s process was replaced, as a respawn or relaunch replaces it: nothing the last
     /// one was doing, in its own turn or its subagents', says anything of the new one.
     pub(crate) fn replaced(&mut self, agent: &AgentId) {

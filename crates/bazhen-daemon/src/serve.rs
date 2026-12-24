@@ -986,6 +986,13 @@ async fn let_go(
         Duration::from_millis(startup.settings.config.start_deadline_ms),
         shared.stop.token().clone(),
     ));
+    // Before any agent is heard, whose first step then closes the item it was left.
+    crate::hooks::quiet::take_over(shared).await;
+    tracker.spawn(crate::hooks::quiet::follow(
+        shared.clone(),
+        Duration::from_millis(startup.settings.config.quiet_after_ms),
+        shared.stop.token().clone(),
+    ));
     tracker.spawn(crate::titles::follow(
         shared.clone(),
         shared.stop.token().clone(),
@@ -1687,6 +1694,32 @@ mod tests {
         f.shared.stop.token().cancel();
         tracker.close();
         f.runtime.block_on(tracker.wait());
+    }
+
+    #[test]
+    fn has_the_item_the_last_daemon_left_closed_by_the_first_step_after_its_start() {
+        use crate::hooks::quiet::Heard;
+        let f = crate::mail::tests::fixture(crate::mail::tests::pull());
+        let open = || {
+            let reader = f.shared.store.reader().unwrap();
+            let items = reader.reads().open_attention(f.to.as_str()).unwrap();
+            items.len()
+        };
+        let agent = f.to.clone();
+        f.set_state(&agent, "running");
+        f.runtime
+            .block_on(f.shared.store.run({
+                let agent = agent.clone();
+                move |store| store.write(|w| w.went_quiet(&agent, "s"))
+            }))
+            .unwrap()
+            .unwrap();
+        boot_mail(&f);
+        let left = open();
+        let step = (None, Heard::Step);
+        f.runtime
+            .block_on(f.shared.hooks.stepped(&f.shared, &agent, None, step));
+        assert_eq!((left, open()), (1, 0));
     }
 
     #[test]

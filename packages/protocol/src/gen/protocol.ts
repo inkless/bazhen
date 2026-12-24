@@ -90,7 +90,7 @@ export type AttentionCloseReason = z.infer<typeof AttentionCloseReason>;
 export const AttentionClosedReason = z.enum(["answered_in_tui", "timed_out", "superseded", "agent_closed", "stale", "replied", "dismissed", "resent"]);
 export type AttentionClosedReason = z.infer<typeof AttentionClosedReason>;
 
-export const AttentionKind = z.enum(["approval", "question", "failed", "undeliverable", "escalation", "task_done", "stuck_starting"]);
+export const AttentionKind = z.enum(["approval", "question", "failed", "undeliverable", "escalation", "task_done", "stuck_starting", "quiet"]);
 export type AttentionKind = z.infer<typeof AttentionKind>;
 
 export const AttentionState = z.enum(["open", "closed"]);

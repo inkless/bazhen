@@ -51,6 +51,7 @@ pub(crate) fn says(kind: Option<&AttentionKind>) -> &'static str {
         Some(AttentionKind::Escalation) => "The agent needs you",
         Some(AttentionKind::TaskDone) => "A task is done",
         Some(AttentionKind::StuckStarting) => "An agent hasn't started: see Needs you",
+        Some(AttentionKind::Quiet) => "An agent may have stopped: see Needs you",
         Some(AttentionKind::Unknown(_)) => "Something needs you",
     }
 }

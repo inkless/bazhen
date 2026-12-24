@@ -2075,6 +2075,21 @@
     }
   },
   {
+    "name": ".(type=attention.opened).payload.kind = \"quiet\"",
+    "wire": {
+      "type": "attention.opened",
+      "payload": {
+        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "summary": "Run the migration?",
+        "kind": "quiet",
+        "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "messageId": "msg_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "toolUseId": "toolu_01",
+        "mainAgent": true
+      }
+    }
+  },
+  {
     "name": ".(type=attention.answered).payload.decision = \"allow\"",
     "wire": {
       "type": "attention.answered",

@@ -42,6 +42,9 @@ pub struct Config {
     /// `BAZHEN_WEB_PORT`: the web app's dev server's port, whose pages may act. Only
     /// `make daemon-dev` sets it.
     pub web_port: Option<u16>,
+    /// `BAZHEN_QUIET_AFTER_MS`: how long a working agent takes no step before it has gone quiet.
+    /// Only the tests set it.
+    pub quiet_after_ms: u64,
     /// `notebook.path`, from the file only; [`paths::resolve`] ranks it below the flag and
     /// `BAZHEN_NOTEBOOK`.
     pub notebook: Option<String>,
@@ -236,6 +239,8 @@ const DEFAULT_TERMINAL_SWAP: &str = "0";
 const DEFAULT_MAX_LAUNCHED: u64 = 5;
 const DEFAULT_MAX_LAUNCH_DEPTH: u64 = 3;
 const DEFAULT_START_DEADLINE_SECONDS: u64 = 60;
+// Past the longest answer or thinking of a healthy agent that reports nothing meanwhile.
+const DEFAULT_QUIET_AFTER_MS: u64 = 20 * 60 * 1000;
 /// The most history a holder keeps, as `HOLDER_MAX_HISTORY_LINES` in packages/protocol.
 const HOLDER_MAX_HISTORY_LINES: u32 = 100_000;
 const CONFIG_FILE: &str = "config.toml";
@@ -334,6 +339,11 @@ pub fn resolve_config(
         .unwrap_or(DEFAULT_PORT);
     let web_port = port_from_env(env, "BAZHEN_WEB_PORT")?;
     refuse_shared_port(port, web_port)?;
+    let quiet_after_ms = from_env(env, "BAZHEN_QUIET_AFTER_MS", |raw| {
+        raw.parse()
+            .map_err(|_| "expected a whole number of milliseconds".to_owned())
+    })?
+    .unwrap_or(DEFAULT_QUIET_AFTER_MS);
     let listen = from_env(env, "BAZHEN_WEB_LISTEN", schema::listen)?
         .or(file.listen)
         .unwrap_or(Listen::Loopback);
@@ -351,6 +361,7 @@ pub fn resolve_config(
     Ok(Config {
         port,
         web_port,
+        quiet_after_ms,
         notebook: file.notebook.clone(),
         env_rules: EnvRules {
             deny: file.env_deny.clone().unwrap_or_default(),
