@@ -1,3 +1,4 @@
+import type { RoleDefinition } from "@bazhen/protocol/web";
 import { type ReactNode, createElement } from "react";
 import { StoresContext } from "../store/hooks.ts";
 import { type Serve, fakeStores } from "../store/stores.fixture.ts";
@@ -13,9 +14,15 @@ export const wireId = (kind: string, n: number) =>
  * not reach the store: `Provide` hands them down, and the rest is `fakeStores`' (what the client
  * was asked, and the frames a test makes). An action answers what `answer` makes of its path, and
  * a view opened what `serve` makes of it. `startsUp` false: the socket hasn't opened yet.
+ * `roles` are those read already; null for none read yet.
  */
-export function fakeSubjects(answer?: (path: string) => unknown, serve?: Serve, startsUp = true) {
-  const fake = fakeStores(answer, serve, startsUp);
+export function fakeSubjects(
+  answer?: (path: string) => unknown,
+  serve?: Serve,
+  startsUp = true,
+  roles?: readonly RoleDefinition[] | null,
+) {
+  const fake = fakeStores(answer, serve, startsUp, roles);
   const Provide = ({ children }: { children?: ReactNode }) =>
     createElement(StoresContext, { value: fake.stores }, children);
   return { ...fake, Provide };

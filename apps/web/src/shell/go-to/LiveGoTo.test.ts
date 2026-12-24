@@ -31,6 +31,7 @@ function Current() {
 /** Go to over fake stores, closed until `open` says otherwise. */
 function goTo(opensAgent = true) {
   const fake = fakeSubjects();
+  const { host } = fakeHost();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const draw = (isOpen: boolean) => {
@@ -42,7 +43,7 @@ function goTo(opensAgent = true) {
       createElement(LiveGoTo, props),
     );
     const provided = createElement(fake.Provide, null, page);
-    act(() => root.render(createElement(HostContext, { value: fakeHost().host }, provided)));
+    act(() => root.render(createElement(HostContext, { value: host }, provided)));
   };
   draw(false);
   return { fake, open: () => draw(true), close: () => draw(false) };
@@ -166,7 +167,10 @@ describe("LiveGoTo", () => {
     close();
     open();
     expect([before, fake.sent.slice(before.length)]).toEqual([
-      [expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } })],
+      [
+        expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
+        { type: "get", path: "/v1/roles" },
+      ],
       [expect.objectContaining({ view: "shells", args: { shown: 100 } })],
     ]);
   });

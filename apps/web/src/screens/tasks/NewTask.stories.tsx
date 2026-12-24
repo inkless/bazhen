@@ -7,7 +7,7 @@ import { taskAgent } from "./tasks.fixture.ts";
 export default { title: "New task", component: NewTaskDialog, overlay: true } satisfies StoryMeta;
 
 const Opened = ({ answer }: Required<Pick<FakeAppProps, "answer">>) => (
-  <FakeApp answer={answer}>
+  <FakeApp answer={answer} roles={null}>
     <Overlaid>
       <NewTaskDialog
         agents={[taskAgent("lark-1"), taskAgent("fern-2")]}

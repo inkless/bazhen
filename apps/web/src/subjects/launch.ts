@@ -4,11 +4,9 @@ import {
   type LaunchAgentRequest,
   LaunchAgentResponse,
   type NameOrNone,
-  type RoleDefinition,
-  RolesResponse,
   ViewResponse,
 } from "@bazhen/protocol/web";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 import { refusalOf } from "./refusal.ts";
 import { inTheme } from "./start-theme.ts";
@@ -129,41 +127,6 @@ export function useLaunchActions(): LaunchActions {
 export function mayBeDone(error: unknown): boolean {
   const { code } = refusalOf(error);
   return code === null || code === undefined || code === "unavailable";
-}
-
-/** The roles an agent may be started in, or why they can't be read. */
-export type Roles =
-  | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly roles: readonly RoleDefinition[] }
-  | { readonly status: "failed"; readonly error: unknown };
-
-/** The roles the daemon has, asked for once `isWanted`, and what asks for them again. */
-export function useRoles(isWanted: boolean): { read: Roles; readAgain: () => void } {
-  const { client } = useStores();
-  const [read, setRead] = useState<Roles>({ status: "loading" });
-  const reading = useRef<AbortController | null>(null);
-  const ask = useCallback(() => {
-    reading.current?.abort();
-    const asking = new AbortController();
-    reading.current = asking;
-    const land = (found: Roles) => {
-      if (!asking.signal.aborted) setRead(found);
-    };
-    client.get("/v1/roles", RolesResponse, { signal: asking.signal }).then(
-      ({ roles }) => land({ status: "ready", roles }),
-      (error: unknown) => land({ status: "failed", error }),
-    );
-  }, [client]);
-  useEffect(() => {
-    if (!isWanted) return undefined;
-    ask();
-    return () => reading.current?.abort();
-  }, [ask, isWanted]);
-  const readAgain = useCallback(() => {
-    setRead({ status: "loading" });
-    ask();
-  }, [ask]);
-  return { read, readAgain };
 }
 
 /** How long a folder is left as it is before its default name is asked for. */

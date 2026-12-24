@@ -288,6 +288,9 @@
 }
 
 .start-agent-role-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
 }

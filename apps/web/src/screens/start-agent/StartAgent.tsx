@@ -18,16 +18,17 @@ import {
   mayBeDone,
   useStartPreview,
   useLaunchActions,
-  useRoles,
 } from "../../subjects/launch.ts";
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
 import { useRecentFolders } from "../../subjects/folders.ts";
 import { type SavedProject, useProjectActions, useSavedProjects } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import { useRoles } from "../../subjects/roles.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
 import { harnessName } from "../agent/agent.ts";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
+import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
@@ -259,11 +260,13 @@ const Problem = ({ id, why }: { id: string; why: string | null }) =>
   );
 
 /** The choice of no role, which no role's key can be. */
-const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs"> = {
+const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs" | "icon" | "color"> = {
   key: "",
   title: "Plain",
   description: "No role, and no instructions from Bazhen. For a quick question or another repo.",
   needs: [],
+  icon: null,
+  color: null,
 };
 
 /** The role an agent of a project starts in unless the person picks another. */
@@ -345,7 +348,7 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
           </p>
         )}
         <div ref={list} className="start-agent-role-list">
-          {roles.map(({ key, title, description, isOff }) => (
+          {roles.map(({ key, title, description, icon, color, isOff }) => (
             <label key={key} className="start-agent-role">
               <input
                 type="radio"
@@ -355,7 +358,10 @@ function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
                 disabled={isOff}
                 onChange={() => pick(key)}
               />
-              <span className="start-agent-role-title">{title}</span>{" "}
+              <span className="start-agent-role-title">
+                <RoleIcon role={{ icon, color }} />
+                {title}
+              </span>{" "}
               {isOff ? <span className="start-agent-role-needs">Needs a project</span> : null}{" "}
               <span className="start-agent-role-description">{description}</span>
             </label>

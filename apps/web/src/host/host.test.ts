@@ -108,6 +108,23 @@ describe("browserHost", () => {
     ]).toEqual([["badge", "copy", "download", "openExternal"], true, "unsupported"]);
   });
 
+  it("tells each time the page comes in sight, not as it leaves it, until stopped", () => {
+    const win = page();
+    const state = vi.spyOn(win.document, "visibilityState", "get");
+    let told = 0;
+    const stop = browserHost(win).onShown(() => {
+      told += 1;
+    });
+    const turn = (to: DocumentVisibilityState) => {
+      state.mockReturnValue(to);
+      win.document.dispatchEvent(new Event("visibilitychange"));
+      return told;
+    };
+    const seen = [turn("hidden"), turn("visible"), turn("hidden"), turn("visible")];
+    stop();
+    expect([...seen, turn("visible")]).toEqual([0, 1, 1, 2, 2]);
+  });
+
   it("says whether the page is shown, as the browser says it now", () => {
     const win = page();
     const host = browserHost(win);

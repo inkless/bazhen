@@ -124,6 +124,10 @@ here.
   `oxc-transform-react`, the compiler's Rust port, installed as an optional peer dependency. It is
   marked experimental. It makes memoized rows the default; it doesn't replace identity-keeping
   apply or the id map.
+- The roles have no view, so one store reads them for the whole page (`store/roles.ts`): as the
+  daemon is reached, each time the page comes in sight, and as a form that offers them opens. A
+  read that fails keeps those read before. The fleet's order is the daemon's, sorted by the
+  priority of each agent's role, and nothing goes by a role's name.
 - The entry builds the client and the host, and `createApp(client, host)` (`src/app.tsx`) builds
   the stores over the client and hands them and the host down from one `Root`, so a test, a story
   or a second window gets its own, fed from fixtures, with no daemon; its `dispose()` closes the

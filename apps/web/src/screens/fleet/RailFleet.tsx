@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useProjects } from "../../shell/project.tsx";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet, useTaskTitles } from "../../subjects/fleet.ts";
+import { useRoleBook } from "../../subjects/roles.ts";
 import { useRenameAgent } from "../agent/rename-request.ts";
 import { useClock, useShown } from "../live.ts";
 import { FleetList } from "./FleetList.tsx";
@@ -26,13 +27,14 @@ export function RailFleet({ now }: { now?: number }) {
   // read as theirs, which the page then holds once.
   const past = useFleet(asked === 0 ? undefined : { live: 0, ended: asked });
   const ended = useShown(past)?.ended ?? NONE;
-  const { current: project } = useProjects();
+  const { current: project, isOrdered } = useProjects();
   const agents = project?.agents ?? NONE;
   const titles = useTaskTitles();
+  const roles = useRoleBook();
   const route = useRoute();
   const rename = useRenameAgent();
   const clock = useClock(paceOf([...agents, ...ended]), now);
-  if (fleet === undefined) {
+  if (fleet === undefined || !isOrdered) {
     return live.status === "error" ? (
       <ErrorState message={live.error.message} />
     ) : (
@@ -56,6 +58,7 @@ export function RailFleet({ now }: { now?: number }) {
         read={fleet.agents.length}
         liveCount={fleet.liveCount}
         titles={titles}
+        roles={roles}
         now={clock}
         current={route?.name === "agent" ? route.id : undefined}
         onOpen={openAgent}

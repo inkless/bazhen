@@ -1,6 +1,7 @@
 import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { RailLists } from "../../shell/RailLists.tsx";
+import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
 import { NOW, fleetLine } from "./fleet.fixture.ts";
 import { FleetList } from "./FleetList.tsx";
 
@@ -8,6 +9,7 @@ export default { title: "Fleet list", component: FleetList } satisfies StoryMeta
 
 const AGENTS = ["lark-1", "lark-2", "lark-3"].map((id) => fleetLine(id));
 const TITLES: ReadonlyMap<string, string> = new Map();
+const ROLES = new Map([LEAD, roleDefinition("worker")].map((role) => [role.key, role]));
 const nothing = () => undefined;
 const ENDED = { count: 0, asked: 0, lines: [], loading: false, problem: null, onToggle: nothing };
 
@@ -19,6 +21,7 @@ const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
     liveCount={agents.length}
     ended={ENDED}
     titles={TITLES}
+    roles={ROLES}
     now={NOW}
     current="lark-2"
     onOpen={nothing}

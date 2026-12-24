@@ -1,24 +1,9 @@
 import { act } from "react";
+import { roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 
-const roleOf = (key: string, title: string) => ({
-  key,
-  title,
-  description: `What a ${key} does.`,
-  grants: [],
-  singlePerTask: false,
-  maxActiveTasks: null,
-  needs: [],
-  prompt: "",
-  source: "builtin",
-});
-
 /** The roles the daemon has. */
-export const ROLES = {
-  roles: [roleOf("lead", "Lead"), roleOf("worker", "Worker")],
-  problems: [],
-  notices: [],
-};
+export const ROLES = rolesAnswer([roleDefinition("lead"), roleDefinition("worker")]);
 
 /** What the daemon answers a task's action, or the read of the roles, that it takes. */
 export function taken(path: string) {

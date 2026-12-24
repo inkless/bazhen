@@ -1,3 +1,4 @@
+import type { RoleDefinition } from "@bazhen/protocol/web";
 import { type ReactNode, useState } from "react";
 import { HostContext } from "../host/hooks.ts";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -10,6 +11,8 @@ export interface FakeAppProps {
   readonly serve?: Serve;
   /** What each action is answered with, by its path; a promise that never settles keeps it in flight. */
   readonly answer?: (path: string) => unknown;
+  /** The roles read already; null for none read yet. */
+  readonly roles?: readonly RoleDefinition[] | null;
   /** What the person has let the browser notify. */
   readonly permission?: NotifyPermission;
   readonly children: ReactNode;
@@ -19,10 +22,10 @@ export interface FakeAppProps {
  * The app a story draws a screen in: its subjects over a client with no daemon, which answers as
  * `serve` and `answer` say, a host with no browser behind it, and the shell's toasts. Each is made once per mount.
  */
-export function FakeApp({ serve, answer, permission, children }: FakeAppProps) {
+export function FakeApp({ serve, answer, roles, permission, children }: FakeAppProps) {
   const [app] = useState(() => ({
     host: fakeHost(permission).host,
-    subjects: fakeSubjects(answer, serve),
+    subjects: fakeSubjects(answer, serve, true, roles),
   }));
   const { Provide } = app.subjects;
   return (

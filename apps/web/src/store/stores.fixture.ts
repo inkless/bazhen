@@ -1,10 +1,17 @@
-import { type GoneReason, PairResponse, type ViewBody, type ViewOp } from "@bazhen/protocol/web";
+import {
+  type GoneReason,
+  PairResponse,
+  type RoleDefinition,
+  type ViewBody,
+  type ViewOp,
+} from "@bazhen/protocol/web";
 import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/client.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
 import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
+import { createRoles } from "./roles.ts";
 import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
 
@@ -41,12 +48,14 @@ const say = (listeners: Set<() => void>) => () => {
  * client records what it's asked, and hands its listeners the frames a test makes. A read or an
  * action answers what `reply` makes of its path, once it settles if that's a promise. With `serve`, each
  * view opened is answered as the daemon would, after the open: a story can make no frames.
- * `startsUp` false makes a client whose socket hasn't opened yet as the stores are made.
+ * `startsUp` false makes a client whose socket hasn't opened yet as the stores are made. `roles` are
+ * those read already; null for none read yet.
  */
 export function fakeStores(
   reply: (path: string) => unknown = () => ({ eventIds: [] }),
   serve?: Serve,
   startsUp = true,
+  roles: readonly RoleDefinition[] | null = [],
 ) {
   const sent: Sent[] = [];
   /** What each read was asked with, in order, for a test to see it abort. */
@@ -128,6 +137,7 @@ export function fakeStores(
     client,
     views,
     connection,
+    roles: createRoles(client, roles === null ? undefined : { status: "ready", roles }),
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),

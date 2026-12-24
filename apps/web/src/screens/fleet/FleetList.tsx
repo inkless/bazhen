@@ -1,9 +1,10 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { projectName } from "../../shell/project.tsx";
 import { useRailHead } from "../../shell/RailLists.tsx";
+import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
 import { useHeldOrder } from "./hold.ts";
@@ -29,6 +30,7 @@ export type EndedAgents = {
 type LineProps = {
   /** The title of the task each agent works on, by its id. */
   titles: ReadonlyMap<string, string>;
+  roles: RoleBook;
   /** The clock their ages are counted to. */
   now: number;
   /** The id of the agent open in the centre, if one is. */
@@ -61,7 +63,9 @@ export function FleetList({
 }: FleetListProps) {
   const id = useId();
   const complete = read === liveCount;
-  const shown = useHeldOrder({ agents, complete, ended: ended.lines });
+  /** Whether the keyboard is in the list: a press leaves focus on a line too, but doesn't use it. */
+  const [isKeyed, setKeyed] = useState(false);
+  const shown = useHeldOrder({ agents, complete, ended: ended.lines }, isKeyed);
   const listed = [...shown.live, ...shown.ended];
   const keys = useLineKeys(listed, lineProps.current);
   const head = useRailHead();
@@ -84,6 +88,7 @@ export function FleetList({
             <AgentLine
               line={line}
               taskTitle={lineProps.titles.get(line.id)}
+              role={definitionOf(line, lineProps.roles)}
               project={named ? projectName(line.project) : undefined}
               delta={since(changedAt(line), lineProps.now)}
               current={line.id === lineProps.current}
@@ -101,7 +106,13 @@ export function FleetList({
       ref={keys.list}
       className="fleet-list"
       aria-labelledby={id}
-      onFocus={keys.onFocus}
+      onFocus={(event) => {
+        keys.onFocus(event);
+        setKeyed(event.target.matches(":focus-visible"));
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setKeyed(false);
+      }}
       onKeyDown={keys.onKeyDown}
     >
       <header className="fleet-list-head">

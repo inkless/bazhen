@@ -14,19 +14,21 @@ import type { CloseTimes } from "./close-times.ts";
 import type { ConnectionStore } from "./connection.ts";
 import type { DockStore } from "./dock.ts";
 import type { Drafts } from "./drafts.ts";
+import type { RolesStore } from "./roles.ts";
 import type { ShellTries } from "./shell-tries.ts";
 import { type Row, type Topic, type ViewRef, type ViewStores, topics } from "./views.ts";
 
 /**
  * What the subjects reach: the client, for actions, the views, for what they show, the connection,
- * for how the page stands with the daemon, when it sent each close, the actions on shells, where
- * the shells dock sits, the words half typed to agents, the terminal set this device starts
- * programs in, and the log, for what they can't read.
+ * for how the page stands with the daemon, the roles it has, when it sent each close, the actions
+ * on shells, where the shells dock sits, the words half typed to agents, the terminal set this
+ * device starts programs in, and the log, for what they can't read.
  */
 export interface Stores {
   readonly client: Client;
   readonly views: ViewStores;
   readonly connection: ConnectionStore;
+  readonly roles: RolesStore;
   readonly closeTimes: CloseTimes;
   readonly shellTries: ShellTries;
   readonly dock: DockStore;
