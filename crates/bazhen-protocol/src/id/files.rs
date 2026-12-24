@@ -1271,6 +1271,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ShellRow.json"),
     ),
     (
+        "ShellsThemeRequest.json",
+        include_str!("../../../../packages/protocol/schema/ShellsThemeRequest.json"),
+    ),
+    (
+        "ShellsThemeResponse.json",
+        include_str!("../../../../packages/protocol/schema/ShellsThemeResponse.json"),
+    ),
+    (
         "Signal.json",
         include_str!("../../../../packages/protocol/schema/Signal.json"),
     ),

@@ -1,17 +1,24 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { useState } from "react";
+import { ShownOnce } from "@bazhen/web-ui/story-kit.tsx";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
+import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 export default { title: "Settings", component: SettingsScreen } satisfies StoryMeta;
 
-/** The screen over a device of the story's own, so it never changes this one's settings. */
-function Over({ stored }: { stored?: Record<string, string> }) {
+const shells = (count: number) => Array.from({ length: count }, (_, n) => wireId("term", n + 1));
+
+/**
+ * The screen over a device of the story's own, so it never changes this one's settings; `kept`
+ * shells don't answer a change of the terminal theme.
+ */
+function Over({ stored, kept = 0 }: { stored?: Record<string, string>; kept?: number }) {
   const [{ store }] = useState(() => fakeDevice(stored));
   return (
-    <FakeApp>
+    <FakeApp answer={() => ({ kept: shells(kept) })}>
       <DeviceContext value={store}>
         <SettingsScreen />
       </DeviceContext>
@@ -23,6 +30,33 @@ export const Defaults = () => <Over />;
 
 /** A text size chosen, at the end of its range. */
 export const LargestText = () => <Over stored={{ "bazhen.fontSize": "20" }} />;
+
+/** Light chosen while two of the running shells don't answer. */
+export const ShellsKept = () => (
+  <Chosen label="Terminal theme" choice="Light">
+    <Over kept={2} />
+  </Chosen>
+);
+
+/** Its children once `choice` is picked under `label` and what came of it shows. */
+function Chosen(props: {
+  readonly label: string;
+  readonly choice: string;
+  readonly children: ReactNode;
+}) {
+  const { label, choice, children } = props;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const radios = box.current?.querySelectorAll(`[aria-label="${label}"] label`) ?? [];
+    const radio = [...radios].find((each) => each.textContent === choice);
+    radio?.querySelector("input")?.click();
+  }, [label, choice]);
+  return (
+    <div ref={box}>
+      <ShownOnce selector="[role=status] .settings-problem">{children}</ShownOnce>
+    </div>
+  );
+}
 
 /** Values stored by hand that can't be used. */
 export const Unusable = () => (

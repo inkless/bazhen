@@ -1,0 +1,25 @@
+{
+  "$id": "ShellsThemeRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^(?!layer:)",
+      "type": "string",
+      "x-bazhen-message": "idempotencyKey is 1 to 200 characters, and doesn't start with layer:"
+    },
+    "theme": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "theme"
+  ],
+  "type": "object"
+}

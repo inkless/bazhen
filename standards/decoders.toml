@@ -563,6 +563,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/shell_routes.rs::unlink_request" = """\
   hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes \
   itself"""
+"crates/bazhen-daemon/src/shell_routes.rs::theme_request" = """\
+  hands its body to parsed, then checks the fields serde_json's derive gave it; reads no bytes \
+  itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::rename_request" = """\
   hands its body to parsed, then checks the name serde_json's derive gave it; reads no bytes \
   itself"""
@@ -574,6 +577,8 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to restart_request; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::unlink" = """\
   hands its body to unlink_request; decodes nothing itself"""
+"crates/bazhen-daemon/src/shell_routes.rs::theme" = """\
+  hands its body to theme_request; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::rename" = """\
   hands its body to rename_request; decodes nothing itself"""
 "crates/bazhen-daemon/src/shell_routes.rs::reported" = """\

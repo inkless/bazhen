@@ -6324,5 +6324,59 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "a shell's theme changed",
+    "wire": {
+      "id": 3301,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "terminal.theme_changed",
+      "entityType": "terminal",
+      "entityId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "theme": "light"
+      }
+    }
+  },
+  {
+    "name": "a shell's theme changed, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 3301,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "terminal.theme_changed",
+      "entityType": "terminal",
+      "entityId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "theme": "light",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a shell's theme changed back",
+    "wire": {
+      "id": 3302,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "terminal.theme_changed",
+      "entityType": "terminal",
+      "entityId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "theme": "dark"
+      }
+    }
   }
 ]

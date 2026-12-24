@@ -421,6 +421,24 @@ pub struct RenameShellRequest {
     pub name: Option<String>,
 }
 
+/// `POST /v1/shells/theme`: the theme every running shell is drawn in from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellsThemeRequest", rename_all = "camelCase")]
+pub struct ShellsThemeRequest {
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
+    pub idempotency_key: String,
+    pub theme: TuiTheme,
+}
+
+/// The shells that kept their old theme, as what runs them didn't take the one chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ShellsThemeResponse", rename_all = "camelCase")]
+pub struct ShellsThemeResponse {
+    pub kept: Vec<TerminalId>,
+}
+
 /// `POST /v1/shells/:id/unlink`: makes a linked shell standalone, so its agent's close no longer
 /// takes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -585,6 +603,8 @@ crate::object::objects!(
     ShellCommandResponse,
     RestartShellRequest,
     RenameShellRequest,
+    ShellsThemeRequest,
+    ShellsThemeResponse,
     UnlinkShellRequest,
     ShellReport,
     ShellPrompt,

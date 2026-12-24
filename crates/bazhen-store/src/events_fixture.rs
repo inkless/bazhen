@@ -90,6 +90,7 @@ fn row(store: &Store, sql: &str) -> Vec<Value> {
 /// held to tests of its own: the golden can't know them.
 const PAST_THE_GOLDEN: &[&str] = &[
     "terminal.cwd_changed",
+    "terminal.theme_changed",
     "attention.reopened",
     "notice.reopened",
     "task.reopened",

@@ -4,10 +4,12 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
-import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const NONE_KEPT = { kept: [] };
 
 const roots: Root[] = [];
 afterEach(() => {
@@ -16,10 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The screen over a device holding `stored`. */
-function open(...args: Parameters<typeof fakeDevice>) {
-  const device = fakeDevice(...args);
-  const { Provide } = fakeSubjects();
+/** The screen over a device holding `stored`, its daemon answering every action with `answer`. */
+function open(
+  stored?: Record<string, string>,
+  { answer = NONE_KEPT, ...how }: { answer?: unknown; blocked?: boolean } = {},
+) {
+  const device = fakeDevice(stored, how);
+  const { Provide, sent } = fakeSubjects(() => answer);
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
   const screen = createElement(
@@ -28,7 +33,7 @@ function open(...args: Parameters<typeof fakeDevice>) {
     createElement(SettingsScreen),
   );
   act(() => root.render(createElement(Provide, null, screen)));
-  return device;
+  return { ...device, sent };
 }
 
 const group = (label: string) => document.querySelector(`[role=radiogroup][aria-label="${label}"]`);
@@ -120,6 +125,18 @@ describe("the settings screen", () => {
       ["System"],
       [["Dark"], ["Light"], { "bazhen.theme": "dark", "bazhen.terminalTheme": "light" }],
       0,
+    ]);
+  });
+
+  it("draws the running shells in a terminal theme as it is picked, and again when asked", async () => {
+    const { sent } = open({}, { answer: { kept: [wireId("term", 1)] } });
+    await act(async () => pick("Terminal theme", "Light"));
+    const said = problems();
+    await act(async () => press("Apply to running shells"));
+    const asked = { type: "act", path: "/v1/shells/theme", body: { theme: "light" } };
+    expect([said, sent.filter((s) => s.type === "act")]).toEqual([
+      ["1 shell kept its old colors."],
+      [expect.objectContaining(asked), expect.objectContaining(asked)],
     ]);
   });
 

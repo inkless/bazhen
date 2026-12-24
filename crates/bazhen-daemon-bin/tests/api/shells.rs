@@ -1,5 +1,7 @@
 //! Shell terminals: the user's shell, opened, watched, closed, and restarted once lost.
 
+use bazhen_holder_proto::body::Theme;
+use bazhen_protocol::shells::{ShellsThemeResponse, TuiTheme};
 use bazhen_protocol::stream::AttachmentMode;
 use serde_json::json;
 
@@ -218,5 +220,102 @@ fn shells_beside_an_agent_close_with_it_except_the_one_kept_which_runs_on_unlink
     assert_eq!(
         daemon.shell_of(&kept).unwrap().map(|s| s.linked_agent_id),
         Some(None)
+    );
+}
+
+/// A script that asks its terminal for its background and shows the answer after `$1`.
+const ASKS_BACKGROUND: &str = r#"old=$(stty -g)
+stty raw -echo
+printf '\033]11;?\007'
+answer=$(dd bs=1 count=24 2>/dev/null | tr -d '\033\007')
+stty "$old"
+echo "$1 $answer"
+"#;
+
+/// The background a program in `terminal` is told, asked as question `n`: `rgb:` and what follows.
+fn told_background(daemon: &Daemon, terminal: &str, n: u32) -> Res<String> {
+    std::fs::write(daemon.in_work("ask.sh"), ASKS_BACKGROUND)?;
+    let view = driving(daemon, terminal)?;
+    view.type_text(&format!("sh ask.sh told-{n}\r"))?;
+    let mark = format!("told-{n} ]11;");
+    let mut told = String::new();
+    wait_until("the background a program is told", || {
+        let screen = daemon.screen(terminal)?;
+        let Some(answer) = screen.lines().find_map(|line| line.strip_prefix(&mark)) else {
+            return Ok(false);
+        };
+        answer.trim().clone_into(&mut told);
+        Ok(true)
+    })?;
+    Ok(told)
+}
+
+/// The background of `theme`, as a terminal tells it.
+fn background_of(theme: Theme) -> String {
+    let [red, green, blue] = theme.colours().background;
+    format!("rgb:{red:02x}{red:02x}/{green:02x}{green:02x}/{blue:02x}{blue:02x}")
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_a_running_shell_s_programs_the_colours_of_the_theme_chosen_and_still_does_after_a_restart()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let mut daemon = Daemon::start().unwrap();
+    let terminal = daemon.open_shell(json!({ "theme": "dark" })).unwrap();
+    let before = told_background(&daemon, &terminal, 1).unwrap();
+    let chosen = daemon
+        .call(
+            "POST",
+            "/v1/shells/theme",
+            Some(&json!({ "idempotencyKey": "light", "theme": "light" })),
+        )
+        .unwrap()
+        .json::<ShellsThemeResponse>()
+        .unwrap();
+    let after = told_background(&daemon, &terminal, 2).unwrap();
+    daemon.crash().unwrap();
+    daemon.restart().unwrap();
+    let restarted = told_background(&daemon, &terminal, 3).unwrap();
+    let light = background_of(Theme::Light);
+    assert_eq!(
+        [before, after, restarted],
+        [background_of(Theme::Dark), light.clone(), light]
+    );
+    assert_eq!(
+        (
+            chosen.kept,
+            daemon.shell_of(&terminal).unwrap().map(|shell| shell.theme)
+        ),
+        (Vec::new(), Some(TuiTheme::Light))
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn changes_the_shells_theme_only_to_one_there_is_and_never_for_an_agent() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let daemon = Daemon::start().unwrap();
+    let terminal = daemon.open_shell(json!({ "theme": "dark" })).unwrap();
+    let (agent, _) = daemon.running_program(&["sleep", "300"]).unwrap();
+    let token = daemon.token_of(&agent).unwrap();
+    let refused = |headers: &[(&str, &str)], theme: &str| {
+        let body = json!({ "idempotencyKey": theme, "theme": theme });
+        let reply = daemon
+            .call_with("POST", "/v1/shells/theme", headers, Some(&body))
+            .unwrap();
+        let error = reply.error().unwrap().error;
+        (reply.status, serde_json::to_value(error).unwrap())
+    };
+    assert_eq!(
+        [
+            refused(&[], "blue"),
+            refused(&[("bazhen-agent-token", &token)], "light")
+        ],
+        [(400, json!("invalid_request")), (403, json!("forbidden"))]
+    );
+    assert_eq!(
+        daemon.shell_of(&terminal).unwrap().map(|shell| shell.theme),
+        Some(TuiTheme::Dark)
     );
 }

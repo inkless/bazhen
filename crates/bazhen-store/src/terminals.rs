@@ -199,6 +199,7 @@ pub(crate) fn project(
         TerminalChange::ForegroundChanged(_)
         | TerminalChange::CwdChanged(_)
         | TerminalChange::Renamed(_)
+        | TerminalChange::ThemeChanged(_)
         | TerminalChange::NeedsRestart(_)
         | TerminalChange::RestartCleared
         | TerminalChange::Unlinked => describe(tx, at, id, change)?,
@@ -232,6 +233,9 @@ fn describe(
         }
         TerminalChange::Renamed(payload) => {
             set_shell(tx, at, change, id, &[("name", &payload.name)])?;
+        }
+        TerminalChange::ThemeChanged(payload) => {
+            set_shell(tx, at, change, id, &[("theme", &payload.theme.as_str())])?;
         }
         TerminalChange::NeedsRestart(payload) => {
             let protocol = serde_json::to_string(&payload.protocol)?;
@@ -1246,7 +1250,7 @@ mod tests {
     use bazhen_protocol::events::{
         TerminalClosed, TerminalClosedReason, TerminalCwdChanged, TerminalFailed,
         TerminalFailedReason, TerminalForegroundChanged, TerminalIncarnation, TerminalNeedsRestart,
-        TerminalOpened, TerminalRenamed,
+        TerminalOpened, TerminalRenamed, TerminalThemeChanged,
     };
     use bazhen_protocol::record::Record;
     use bazhen_protocol::shells::ShellCommand;
@@ -1656,6 +1660,47 @@ mod tests {
             .unwrap();
         assert_eq!((state.as_str(), name.as_str()), ("closed", "build"));
         assert_eq!(updated, int(closed).unwrap());
+    }
+
+    #[test]
+    fn keeps_the_theme_a_running_shell_was_last_changed_to() {
+        let dir = TempDir::new("terminal-theme");
+        let (mut store, terminal) = opened(&dir);
+        let themed = |store: &Store| {
+            let shell = store.reads().shell(terminal.as_str()).unwrap().unwrap();
+            shell.theme
+        };
+        change(
+            &mut store,
+            &terminal,
+            TerminalChange::Running(incarnation("0")),
+        )
+        .unwrap();
+        let mut seen = vec![themed(&store)];
+        let mut last = 0;
+        for theme in [TuiTheme::Light, TuiTheme::Dark, TuiTheme::Light] {
+            last = change(
+                &mut store,
+                &terminal,
+                TerminalChange::ThemeChanged(TerminalThemeChanged { theme }),
+            )
+            .unwrap();
+            seen.push(themed(&store));
+        }
+        assert_eq!(
+            seen,
+            [
+                None,
+                Some(TuiTheme::Light),
+                Some(TuiTheme::Dark),
+                Some(TuiTheme::Light)
+            ]
+        );
+        let (kind, _, told) = payload(&store, last);
+        assert_eq!(
+            (kind.as_str(), told.as_str()),
+            ("terminal.theme_changed", r#"{"theme":"light"}"#)
+        );
     }
 
     #[test]

@@ -752,6 +752,7 @@ fn core_routes(on: On) -> Listed {
             post(crate::hooks::ack).layer(DefaultBodyLimit::disable()),
         )
         .both("/shells", post(shell_routes::open))
+        .both("/shells/theme", post(shell_routes::theme))
         .both("/shells/{id}/close", post(shell_routes::close))
         .both("/shells/{id}/restart", post(shell_routes::restart))
         .both("/shells/{id}/rename", post(shell_routes::rename))

@@ -192,6 +192,26 @@ test("starts a new shell in the terminal theme the device chose, whatever the pa
   await expect(page.locator("section.terminal")).toHaveAttribute("data-terminal", "light");
 });
 
+test("draws an open shell in the terminal theme chosen in Settings at once, on a page that has it open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(appPage());
+  await page
+    .getByRole("navigation", { name: "Rail" })
+    .getByRole("button", { name: "New shell" })
+    .click();
+  await expect(page).toHaveURL(/\/shells\/term_/);
+  closeLater(new URL(page.url()).pathname.replace("/shells/", ""));
+  const terminal = page.locator("section.terminal");
+  await expect(terminal).toHaveAttribute("data-terminal", "dark");
+  const settings = await page.context().newPage();
+  await settings.goto(appPage("/settings"));
+  await settings.getByRole("radiogroup", { name: "Terminal theme" }).getByText("Light").click();
+  await expect(terminal).toHaveAttribute("data-terminal", "light");
+  await expect(settings.locator(".settings-problem")).toHaveCount(0);
+});
+
 test("the new app's keys work from a shell's terminal, and a chord the app doesn't bind reaches its program", async ({
   page,
 }) => {

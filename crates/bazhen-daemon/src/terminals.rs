@@ -365,6 +365,13 @@ pub(crate) trait Terminals: Send + Sync + std::fmt::Debug {
     /// Makes a shell standalone where it runs: its terminal no longer names an agent.
     fn unlink<'a>(&'a self, terminal: &'a Recorded) -> Answer<'a, Result<(), TerminalError>>;
 
+    /// Has the terminal tell programs that ask the colours of `theme` from now on.
+    fn set_theme<'a>(
+        &'a self,
+        terminal: &'a Recorded,
+        theme: TuiTheme,
+    ) -> Answer<'a, Result<(), TerminalError>>;
+
     /// Sends `signal` to the terminal's running process, through what runs it: the daemon sends
     /// no signal itself. A process that has exited refuses it as [`TerminalError::ProcessState`].
     fn signal<'a>(
@@ -422,7 +429,7 @@ pub(crate) mod fake {
         AgentsFound, Answer, Compatibility, Containment, Event, Events, Exit, FoundAgent,
         FoundShell, Kind, NewTerminal, Record, Recorded, Restart, RunningHolder,
         RuntimeHealthReport, ShellForeground, ShellsFound, TerminalError, TerminalId,
-        TerminalScreen, Terminals, Unanswering,
+        TerminalScreen, Terminals, TuiTheme, Unanswering,
     };
 
     /// What a read fails with in a test whose runtime can't be read.
@@ -489,6 +496,8 @@ pub(crate) mod fake {
         pub(crate) closes_refused: Option<TerminalError>,
         /// What each unlink fails with, where one does.
         pub(crate) unlinks_refused: Option<TerminalError>,
+        /// What a change of theme fails with, by the terminal it fails for.
+        pub(crate) themes_refused: BTreeMap<String, TerminalError>,
         pub(crate) fail_holders: bool,
         /// What the next title reads fail with, one read each, before any answers.
         pub(crate) titles_refused: std::collections::VecDeque<TerminalError>,
@@ -1301,6 +1310,27 @@ pub(crate) mod fake {
                 }
                 state.unlinked.push(id);
                 Ok(())
+            })
+        }
+
+        fn set_theme<'a>(
+            &'a self,
+            terminal: &'a Recorded,
+            theme: TuiTheme,
+        ) -> Answer<'a, Result<(), TerminalError>> {
+            Box::pin(async move {
+                let mut state = self.lock();
+                let id = terminal.terminal_id.as_str();
+                if let Some(refused) = state.themes_refused.get(id) {
+                    return Err(refused.clone());
+                }
+                match state.running.get_mut(id) {
+                    Some(running) => {
+                        running.spec.theme = Some(theme);
+                        Ok(())
+                    }
+                    None => Err(TerminalError::Gone(format!("{id} isn't running"))),
+                }
             })
         }
 

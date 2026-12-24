@@ -9,7 +9,7 @@ use bazhen_protocol::events::{
     EnvironmentRegistered, EventKind, LeaseGranted, NoticeClosed, NoticeOpened, NoticeReopened,
     ResetReason, TerminalClosed, TerminalCwdChanged, TerminalFailed, TerminalForegroundChanged,
     TerminalIncarnation, TerminalNeedsRestart, TerminalNoted, TerminalOpened, TerminalRenamed,
-    event_kind,
+    TerminalThemeChanged, event_kind,
 };
 use bazhen_protocol::ids::{
     AgentId, AttachmentId, AttentionId, DeviceId, EnvironmentId, MessageId, NoticeId, ObservedId,
@@ -157,6 +157,7 @@ pub enum TerminalChange {
     Closing,
     Closed(TerminalClosed),
     Renamed(TerminalRenamed),
+    ThemeChanged(TerminalThemeChanged),
     ForegroundChanged(TerminalForegroundChanged),
     CwdChanged(TerminalCwdChanged),
     NeedsRestart(TerminalNeedsRestart),
@@ -176,6 +177,7 @@ impl TerminalChange {
             Self::Closing => "terminal.closing",
             Self::Closed(_) => "terminal.closed",
             Self::Renamed(_) => "terminal.renamed",
+            Self::ThemeChanged(_) => "terminal.theme_changed",
             Self::ForegroundChanged(_) => "terminal.foreground_changed",
             Self::CwdChanged(_) => "terminal.cwd_changed",
             Self::NeedsRestart(_) => "terminal.needs_restart",
@@ -193,6 +195,7 @@ impl TerminalChange {
             Self::Failed(payload) => serde_json::to_string(payload),
             Self::Closed(payload) => serde_json::to_string(payload),
             Self::Renamed(payload) => serde_json::to_string(payload),
+            Self::ThemeChanged(payload) => serde_json::to_string(payload),
             Self::ForegroundChanged(payload) => serde_json::to_string(payload),
             Self::CwdChanged(payload) => serde_json::to_string(payload),
             Self::NeedsRestart(payload) => serde_json::to_string(payload),

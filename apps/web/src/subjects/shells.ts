@@ -4,6 +4,7 @@ import {
   ShellListFields,
   ShellListRow,
   ShellRow,
+  ShellsThemeResponse,
   type TuiTheme,
   type ViewBody,
   ViewResponse,
@@ -153,6 +154,8 @@ export interface ShellActions {
   close(shell: SeenShell, key: string, how?: HowClosed): Promise<void>;
   /** Names a shell, or takes its name away for null. */
   rename(shell: SeenShell, key: string, name: string | null): Promise<void>;
+  /** Draws every running shell in `theme`, and gives how many kept their old colors instead. */
+  drawIn(theme: TuiTheme, key: string): Promise<number>;
   /** Puts a new shell in a lost one's place, and gives the new one's id. */
   restart(shell: SeenShell, key: string, retype?: boolean): Promise<string>;
 }
@@ -180,6 +183,10 @@ export function useShellActions(): ShellActions {
       },
       rename: async (shell, key, name) => {
         await post(command(shell, "rename"), { name }, key);
+      },
+      drawIn: async (theme, key) => {
+        const done = await client.act("/v1/shells/theme", { theme }, key, ShellsThemeResponse);
+        return done.kept.length;
       },
       restart: (shell, key, retype = false) => {
         const { generation } = shell;

@@ -112,6 +112,10 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("terminal.restart_cleared", of::<super::TerminalNoted>()),
     ("terminal.unlinked", of::<super::TerminalNoted>()),
     ("terminal.renamed", of::<super::TerminalRenamed>()),
+    (
+        "terminal.theme_changed",
+        of::<super::TerminalThemeChanged>(),
+    ),
     ("attachment.started", of::<super::AttachmentStarted>()),
     ("attachment.ended", of::<super::AttachmentEnded>()),
     ("mailbox.queued", of::<MailQueued>()),

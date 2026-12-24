@@ -13,6 +13,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { Programs } from "./Programs.tsx";
+import { useShellsTheme } from "./shells-theme.ts";
 
 /** The choice that stores nothing, and so leaves the default. */
 const UNSET = "unset";
@@ -51,7 +52,7 @@ export function SettingsScreen() {
       <ScrollPane label="Settings">
         <div className="settings-body">
           <Programs />
-          <p>The settings below are kept in this browser, and apply on this device alone.</p>
+          <p>The settings below are kept in this browser, and each device has its own.</p>
           {!isKept && (
             <p role="alert" className="settings-problem">
               This browser isn't keeping your changes, so they last only until the page closes or
@@ -59,15 +60,7 @@ export function SettingsScreen() {
             </p>
           )}
           <Choice device={device} name="theme" label="Page theme" items={THEMES} />
-          <Choice
-            device={device}
-            name="terminalTheme"
-            label="Terminal theme"
-            items={TERMINAL_THEMES}
-          >
-            For the agents and shells you start, respawn or relaunch from this device. One that is
-            running keeps its theme. By default a new one is dark.
-          </Choice>
+          <TerminalTheme device={device} />
           <TextField
             device={device}
             name="fontFamily"
@@ -101,6 +94,41 @@ export function SettingsScreen() {
   );
 }
 
+const asTheme = (id: string | null) => (id === "light" || id === "dark" ? id : null);
+
+/** The theme of what this device starts, which the shells already running take too. */
+function TerminalTheme({ device }: { readonly device: DeviceStore }) {
+  const { problem, choose } = useShellsTheme();
+  const { text } = useDeviceState(device).stored.terminalTheme;
+  const chosen = asTheme(text);
+  return (
+    <Choice
+      device={device}
+      name="terminalTheme"
+      label="Terminal theme"
+      items={TERMINAL_THEMES}
+      onPick={(id) => choose(asTheme(id))}
+      after={
+        <>
+          <div role="status">
+            {problem !== null && <p className="settings-problem">{problem}</p>}
+          </div>
+          {/* Picking what is already picked does nothing, and another device may have chosen since. */}
+          {chosen !== null && (
+            <div className="settings-actions">
+              <Button onPress={() => choose(chosen)}>Apply to running shells</Button>
+            </div>
+          )}
+        </>
+      }
+    >
+      For the agents and shells you start, respawn or relaunch from this device. Light and Dark also
+      change every shell that is running, on all your devices. A running agent keeps its theme until
+      it is relaunched. By default a new one is dark.
+    </Choice>
+  );
+}
+
 interface ChoiceProps {
   readonly device: DeviceStore;
   readonly name: SettingName;
@@ -108,10 +136,14 @@ interface ChoiceProps {
   readonly items: readonly Segment<string>[];
   /** What the choice changes, where its label doesn't say it all. */
   readonly children?: ReactNode;
+  /** Told of each choice once it is stored. */
+  readonly onPick?: (value: string) => void;
+  /** What came of the choice, under the rest. */
+  readonly after?: ReactNode;
 }
 
 /** A setting of a few values, applied as one is picked; a stored one it can't use picks none. */
-function Choice({ device, name, label, items, children }: ChoiceProps) {
+function Choice({ device, name, label, items, children, onPick, after }: ChoiceProps) {
   const id = useId();
   const { text, why } = useDeviceState(device).stored[name];
   // "false" and "system" are what storing nothing means too.
@@ -128,6 +160,7 @@ function Choice({ device, name, label, items, children }: ChoiceProps) {
         onSelect={(value) => {
           if (value === UNSET) device.forget(name);
           else device.save(name, value);
+          onPick?.(value);
         }}
       />
       {children !== undefined && <p id={`${id}-help`}>{children}</p>}
@@ -136,6 +169,7 @@ function Choice({ device, name, label, items, children }: ChoiceProps) {
           {unusable(why)} Pick one to replace it.
         </p>
       )}
+      {after}
     </section>
   );
 }

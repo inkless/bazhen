@@ -15,7 +15,8 @@ use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
-    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, UnlinkShellRequest,
+    ShellCommandResponse, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
+    UnlinkShellRequest,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -83,6 +84,10 @@ fn restart_request(body: &[u8]) -> Result<RestartShellRequest, ShellError> {
 
 fn unlink_request(body: &[u8]) -> Result<UnlinkShellRequest, ShellError> {
     checked(parsed::<UnlinkShellRequest>(body, "shell's unlink")?)
+}
+
+fn theme_request(body: &[u8]) -> Result<ShellsThemeRequest, ShellError> {
+    checked(parsed::<ShellsThemeRequest>(body, "shells' theme")?)
 }
 
 /// A rename as sent: its name may be null, but must be there.
@@ -207,6 +212,19 @@ pub(crate) async fn rename(
             .await
     };
     answer(renamed.await)
+}
+
+pub(crate) async fn theme(State(shared): State<Shared>, body: Bytes) -> Response {
+    let drawn = async {
+        let req = theme_request(&body)?;
+        shells_of(&shared)?
+            .completing(move |shells| async move { shells.draw_in(&req).await })
+            .await
+    };
+    match drawn.await {
+        Ok(response) => axum::Json(response).into_response(),
+        Err(err) => refusal(&err),
+    }
 }
 
 /// The most bytes a line's report has, and a prompt's or a decline's, which is its token alone.
@@ -364,6 +382,26 @@ mod tests {
             assert!(
                 matches!(
                     rename_request(refused.as_bytes()),
+                    Err(ShellError::Invalid(_))
+                ),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn takes_a_theme_for_the_shells_only_by_one_of_its_names_and_under_a_key() {
+        let taken = theme_request(br#"{"idempotencyKey":"t","theme":"light"}"#).unwrap();
+        assert_eq!(taken.theme, bazhen_protocol::shells::TuiTheme::Light);
+        for refused in [
+            r#"{"idempotencyKey":"t","theme":"blue"}"#,
+            r#"{"idempotencyKey":"t","theme":null}"#,
+            r#"{"idempotencyKey":"t"}"#,
+            r#"{"idempotencyKey":"","theme":"light"}"#,
+        ] {
+            assert!(
+                matches!(
+                    theme_request(refused.as_bytes()),
                     Err(ShellError::Invalid(_))
                 ),
                 "{refused}"

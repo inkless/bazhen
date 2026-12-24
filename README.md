@@ -259,8 +259,9 @@ Only the human reads the file through the daemon: an agent is refused `GET /v1/k
 The web app's own settings stay in the browser that sets them, in its local storage, and nothing
 syncs them. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
 change there applies at once, in the browser's other tabs too, and each setting can go back to its
-default. A terminal already open takes a new font, text size, key map or Option key as it is; the
-terminal theme is for the next start.
+default. A terminal already open takes a new font, text size, key map or Option key as it is. Light or
+Dark as the terminal theme also changes every running shell, on every device; a running agent keeps
+its theme until it is started again.
 
 Each is stored under a key of its own:
 

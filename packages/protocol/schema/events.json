@@ -2257,6 +2257,24 @@
       "type": "object"
     }
   },
+  "terminal.theme_changed": {
+    "entity": "terminal",
+    "payload": {
+      "properties": {
+        "theme": {
+          "enum": [
+            "light",
+            "dark"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "theme"
+      ],
+      "type": "object"
+    }
+  },
   "terminal.unlinked": {
     "entity": "terminal",
     "payload": {

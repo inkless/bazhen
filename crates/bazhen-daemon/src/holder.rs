@@ -770,6 +770,20 @@ impl Terminals for Holder {
         })
     }
 
+    fn set_theme<'a>(
+        &'a self,
+        terminal: &'a Recorded,
+        chosen: TuiTheme,
+    ) -> Answer<'a, Result<(), TerminalError>> {
+        Box::pin(async move {
+            let terminal = holder_ref(terminal)?;
+            self.runtime
+                .set_theme(&terminal, Some(theme(chosen)))
+                .await
+                .map_err(|e| terminal_error(&e))
+        })
+    }
+
     fn signal<'a>(
         &'a self,
         terminal: &'a Recorded,
