@@ -25,6 +25,9 @@ use serde_json::json;
 
 use crate::support::{Cursor, Daemon, EventStream, Res, UP, terminal, wait_within};
 
+/// Why the human denies a request.
+const DENIED_FOR: &str = "Use the staging copy instead.";
+
 /// Past a turn the fake model holds back, or one that runs a tool once allowed.
 const TURN: Duration = Duration::from_secs(60);
 
@@ -320,6 +323,28 @@ fn wakes_the_idle_agent_asks_the_inbox_before_a_tool_and_refuses_a_closed_items_
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_the_agent_why_its_tool_was_denied_and_lets_its_turn_go_on() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let agent = agent(&daemon)?.agent_id.to_string();
+        let tool = daemon.mail(&agent, "tool", "[[fake:bash:touch denied-one]]")?;
+        let item = opens(&daemon, "touch denied-one")?;
+        let given = daemon.deny_for(&item, DENIED_FOR)?;
+        daemon.message_becomes(&tool, MailboxState::Delivered, TURN)?;
+        let told = model.requests().iter().any(|r| r.contains(DENIED_FOR));
+        Ok((given, told, daemon.in_work("denied-one").exists()))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (Some(true), true, false),
+        "the reason given, in the turn that went on after it, and the tool never run"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn runs_a_tool_the_inbox_allows_more_than_a_minute_after_it_asked() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
@@ -386,24 +411,24 @@ fn closes_the_request_and_leaves_no_client_waiting_once_claude_code_is_killed() 
         let item = opens(&daemon, "touch never-answered")?;
         let before = asking_clients(&daemon)?;
         daemon.signal_agent(&agent, Signal::Sigkill)?;
-        let mut now = (false, false);
+        let mut now = (false, None);
         let _ = wait_within(
             "no client asking and the request closed",
             CLIENT_GONE,
             || {
                 now = (
                     asking_clients(&daemon)? == 0,
-                    item_now(&daemon, &item)?.is_none_or(|a| a.state == AttentionState::Closed),
+                    item_now(&daemon, &item)?.and_then(|a| a.close_reason),
                 );
-                Ok(now == (true, true))
+                Ok(now.0 && now.1.is_some())
             },
         );
         Ok((before, now.0, now.1))
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (1, true, true),
-        "one client asking, then none, and the request closed"
+        (1, true, Some(AttentionCloseReason::Stale)),
+        "one client asking, then none, and the request closed as nobody answered it"
     );
 }
 

@@ -58,3 +58,17 @@ export const MESSAGE_TEXT_RULE =
 export const BRIEF_TEXT_RULE =
   "a brief can't hold control characters but newline and tab (so no carriage return or " +
   "escape sequence), or invisible characters";
+
+/** The rule a denial's reason holds to for what it may hold. */
+export const DENIAL_REASON_RULE =
+  "a reason can't be blank, or hold control characters but newline and tab, or invisible characters";
+
+/** Whether `text` can be given to an agent as why its request was denied. */
+export const saysWhy = (text: string): boolean => text.trim() !== "" && noteSafe(text);
+
+/** The rule that only a denial says why. */
+export const REASON_ON_DENIAL_RULE = "only a denial takes a reason";
+
+/** Whether an answer's reason, if it has one, comes with a denial. */
+export const whyOnlyWithDenial = (answer: { decision?: unknown; reason?: unknown }): boolean =>
+  answer.reason === undefined || answer.decision === "deny";

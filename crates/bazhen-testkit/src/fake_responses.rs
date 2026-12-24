@@ -2,7 +2,8 @@
 //! an account. Each reply is picked by the latest user text:
 //!
 //! - `[[fake:shell:<command>]]`: a call to the shell tool Codex offers, running `<command>` outside
-//!   the sandbox, which raises an approval request; then `done` once it has run. A request that
+//!   the sandbox, which raises an approval request; then `done` once it has run. Several make as
+//!   many calls in one reply, whose requests are open together. A request that
 //!   offers no shell tool, as Codex's own side requests carrying the prompt don't, gets a text
 //!   reply, never a call it would refuse.
 //! - `[[fake:sandboxed:<command>]]`: the same call, running `<command>` in the sandbox the
@@ -84,6 +85,7 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .enumerate()
         .rfind(|(_, i)| i.get("role").and_then(Value::as_str) == Some("user"))
         .map_or_else(Default::default, |(at, i)| (at, text_of(i)));
+    let shells = markers(&user, "shell");
     // Codex may put items of its own after a call's output.
     let output = if items
         .iter()
@@ -91,8 +93,9 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .any(|i| i.get("type").and_then(Value::as_str) == Some("function_call_output"))
     {
         message("done")
-    } else if let Some(command) = markers(&user, "shell").first() {
-        shell_call(request.get("tools"), command, true)
+    } else if !shells.is_empty() {
+        let call = |command: &&str| shell_call(request.get("tools"), command, true);
+        shells.iter().flat_map(call).collect()
     } else if let Some(command) = markers(&user, "sandboxed").first() {
         shell_call(request.get("tools"), command, false)
     } else if user.contains("[[fake:ask]]") {

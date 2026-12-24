@@ -34,7 +34,7 @@ fn activity_value(daemon: &Daemon, launched: &LaunchAgentResponse) -> Res<Option
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_it_and_delivers_its_mail()
+fn reads_a_busy_agent_unknown_and_an_idle_one_idle_runs_the_one_whose_terminal_outlived_it_and_delivers_its_mail()
  {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
@@ -68,9 +68,9 @@ fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_i
 
     let run = || -> Res<_> {
         // The quiet agent's waiter retries each second: time to post its SessionStart again,
-        // which must not read it idle.
+        // which must not pass for its own word.
         thread::sleep(Duration::from_secs(5));
-        let quiet_after = activity_value(&daemon, &quiet)?;
+        let quiet_after = activity(&daemon, &quiet)?;
         daemon.message_becomes(&held, MailboxState::Delivered, UP)?;
         wait_within("the survivor idle", UP, || {
             Ok(activity_value(&daemon, &survivor)? == Some(ActivityValue::Idle))
@@ -108,15 +108,15 @@ fn reads_agents_unknown_until_a_turn_says_runs_the_one_whose_terminal_outlived_i
         (after_restart, quiet_after, agents, redelivered),
         (
             Some((ActivityValue::Unknown, Some("daemon restarted".to_owned()))),
-            Some(ActivityValue::Unknown),
+            Some((ActivityValue::Idle, Some("daemon restarted".to_owned()))),
             (
                 Some((AgentState::Running, survivor.terminal_id.clone())),
                 Some(AgentState::Lost)
             ),
             true
         ),
-        "the survivor read unknown at once, the quiet agent still unknown past its waiter's \
-         retries, the survivor running on its terminal and the victim lost, and the held \
+        "the survivor read unknown at once, the quiet agent idle by the daemon's own mark past \
+         its waiter's retries, the survivor running on its terminal and the victim lost, and the held \
          message labelled a possible re-delivery"
     );
 }

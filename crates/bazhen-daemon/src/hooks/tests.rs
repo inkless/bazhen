@@ -322,6 +322,37 @@ fn marks_each_agent_running_or_starting_on_a_harness_whose_hooks_report_as_the_d
 }
 
 #[test]
+fn marks_an_agent_idle_as_the_daemon_restarted_only_where_it_last_said_so_itself() {
+    let last_mark = |said: &[Value], restarts: usize| {
+        let f = fixture();
+        for body in said {
+            let kind = body["hook_event_name"].as_str().unwrap();
+            f.hook(kind, body, its_tui());
+        }
+        for _ in 0..restarts {
+            runtime()
+                .block_on(
+                    f.shared
+                        .hooks
+                        .restarted(&f.shared.store, &production_for_test()),
+                )
+                .unwrap();
+        }
+        f.doing().pop()
+    };
+    let (working, ended) = (prompt("session-1"), stop_in("session-1"));
+    let idle = json!(["idle", "heuristic", 1, RESTARTED]);
+    assert_eq!(
+        [
+            last_mark(&[working.clone(), ended.clone()], 1),
+            last_mark(&[working.clone(), ended.clone()], 2),
+            last_mark(&[working.clone(), ended, working], 1),
+        ],
+        [Some(idle.clone()), Some(idle), Some(restart_mark())]
+    );
+}
+
+#[test]
 fn takes_a_waiters_word_again_once_the_agent_the_daemon_restarted_under_is_replaced() {
     let f = fixture();
     let harnesses = production_for_test();

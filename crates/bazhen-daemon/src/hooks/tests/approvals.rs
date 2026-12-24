@@ -162,12 +162,22 @@ async fn answered_by(
     decision: &str,
     caller: Option<Caller>,
 ) -> (u16, Value) {
-    let body = json!({ "idempotencyKey": key, "decision": decision }).to_string();
+    let body = json!({ "idempotencyKey": key, "decision": decision });
+    answered_with(f, id, &body, caller).await
+}
+
+/// The answer to `id` that `body` gives, by `caller`: its status and body.
+async fn answered_with(
+    f: &Fixture,
+    id: &str,
+    body: &Value,
+    caller: Option<Caller>,
+) -> (u16, Value) {
     let response = crate::attention::answer(
         State(f.shared.clone()),
         PathId(id.to_owned()),
         caller.map(Extension),
-        Bytes::from(body),
+        Bytes::from(body.to_string()),
     )
     .await;
     let status = response.status().as_u16();
@@ -240,6 +250,71 @@ fn holds_an_approvals_hook_as_its_item_opens() {
         (unheld, behavior(reply(held).await))
     });
     assert_eq!((unheld, allowed), (vec![], Some("allow".to_owned())));
+}
+
+/// The reason goes to the hook alone: what the daemon keeps says that it was given, and no file of
+/// its store holds the words, the kept request of its key included.
+#[test]
+fn gives_a_held_hook_the_reason_of_a_denial_once_per_key_and_keeps_none_of_its_words() {
+    let f = fixture();
+    let because =
+        |reason: &str| json!({ "idempotencyKey": "k", "decision": "deny", "reason": reason });
+    let (first, replay, other, without, said) = runtime().block_on(async {
+        let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let first = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
+        let (_, stdout) = reply(held).await.unwrap();
+        let replay = answered_with(&f, id.as_str(), &because("s3cret branch"), None).await;
+        let other = answered_with(&f, id.as_str(), &because("another"), None)
+            .await
+            .0;
+        let without = answered(&f, id.as_str(), "k", "deny").await.0;
+        flushed(&f).await;
+        (
+            first,
+            replay,
+            other,
+            without,
+            serde_json::from_str::<Value>(&stdout).unwrap(),
+        )
+    });
+    let given: Vec<Value> = f
+        .since_launch()
+        .into_iter()
+        .filter(|(kind, _)| kind == "attention.answered")
+        .map(|(_, payload)| payload)
+        .collect();
+    let holding: Vec<String> = std::fs::read_dir(f.dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            let bytes = std::fs::read(path).unwrap();
+            bytes.windows(6).any(|window| window == b"s3cret")
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert_eq!(
+        (
+            first.0,
+            first.1["reasonGiven"].clone(),
+            replay == first,
+            other,
+            without,
+            said["hookSpecificOutput"]["decision"]["message"].clone(),
+            given,
+            holding,
+        ),
+        (
+            200,
+            json!(true),
+            true,
+            409,
+            409,
+            json!("s3cret branch"),
+            vec![json!({ "decision": "deny", "reasonGiven": true })],
+            Vec::new(),
+        )
+    );
 }
 
 #[test]
@@ -408,23 +483,77 @@ fn closes_the_requests_of_a_process_a_respawn_or_relaunch_replaced_as_superseded
 }
 
 #[test]
-fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_by_its_agent_closing() {
+fn closes_an_approval_whose_hook_went_as_answered_in_the_tui_or_as_its_agents_end_left_it() {
     let in_tui = dropped(&fixture(), async |_, _| {});
     let after_answer = dropped(&fixture(), async |f, id| {
         answered(f, id.as_str(), "k", "allow").await;
     });
     let closing = dropped(&fixture(), async |f, _| f.set_state_now("closing").await);
+    let exited = dropped(&fixture(), async |f, _| f.set_state_now("exited").await);
+    let lost = dropped(&fixture(), async |f, _| f.set_state_now("lost").await);
     let stopping = dropped(&fixture(), async |f, _| {
         f.shared.stop.now(Reason::Requested);
     });
     assert_eq!(
-        [in_tui, after_answer, closing, stopping],
+        [in_tui, after_answer, closing, exited, lost, stopping],
         [
             vec!["answered_in_tui".to_owned()],
             vec!["answered".to_owned()],
             vec!["agent_closed".to_owned()],
+            vec!["stale".to_owned()],
+            vec!["stale".to_owned()],
             vec![],
         ]
+    );
+}
+
+/// A killed agent's hook outlives it for a moment, and would take an answer nobody reads.
+#[test]
+fn refuses_an_answer_once_the_agent_has_exited_though_its_hook_still_waits() {
+    let mut refused = 0;
+    let after = dropped(&fixture(), async |f, id| {
+        f.set_state_now("exited").await;
+        let denial = json!({ "idempotencyKey": "k", "decision": "deny", "reason": "Not now." });
+        refused = answered_with(f, id.as_str(), &denial, None).await.0;
+    });
+    assert_eq!((refused, after), (409, vec!["stale".to_owned()]));
+}
+
+#[test]
+fn refuses_an_answer_whose_hook_went_before_the_answer_was_recorded() {
+    let f = fixture();
+    let refused = runtime().block_on(async {
+        let settle = async || {
+            for _ in 0..20 {
+                tokio::task::yield_now().await;
+            }
+        };
+        let (held, id) = asked(&f, event(call("ls", None), "PermissionRequest", None)).await;
+        let mut route = Box::pin(answered(&f, id.as_str(), "k", "allow"));
+        // The writer is held at each step: the answer's read is queued behind the first hold, and
+        // its claim behind the second, ahead of what the hook's going queues.
+        let (_, first) = writer_held(&f);
+        assert!(
+            route
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        settle().await;
+        let (read, second) = writer_held(&f);
+        drop(first);
+        read.await.unwrap();
+        settle().await;
+        held.abort();
+        let _ = held.await;
+        drop(second);
+        let refused = route.await.0;
+        flushed(&f).await;
+        refused
+    });
+    assert_eq!(
+        (refused, reasons(&f)),
+        (409, vec!["answered_in_tui".to_owned()])
     );
 }
 

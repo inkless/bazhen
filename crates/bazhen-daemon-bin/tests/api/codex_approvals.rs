@@ -11,6 +11,9 @@ use serde_json::json;
 
 use crate::support::{Daemon, Res, UP, terminal, tool_outputs, wait_within};
 
+/// Why the human denies a request.
+const DENIED_FOR: &str = "Use the staging copy instead.";
+
 /// The reason the item `id` closed for, once it has.
 fn closed_for(daemon: &Daemon, id: &str, within: Duration) -> Res<Option<AttentionCloseReason>> {
     let mut reason = None;
@@ -106,6 +109,49 @@ fn asks_the_inbox_before_a_command_outside_the_sandbox_closing_the_item_however_
         ),
         "allowed from the inbox; the human's verbs refused to the agent's command, which is told \
          which agent it is; allowed in the TUI, and interrupted there without running"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn tells_the_agent_why_one_request_was_denied_and_leaves_the_other_it_asked_to_be_allowed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_codex("codex-asker", None)?;
+        daemon.prompt(
+            &launched,
+            "[[fake:shell:touch denied-one]] [[fake:shell:touch allowed-one]]",
+        )?;
+        let denied = daemon.open_item_for("denied-one")?;
+        let allowed = daemon.open_item_for("allowed-one")?;
+        let given = daemon.deny_for(&denied, DENIED_FOR)?;
+        let closed = closed_for(&daemon, denied.id.as_str(), UP)?;
+        daemon.answer(&allowed, "allow", "allow")?;
+        wait_within("the allowed command to run", UP, || {
+            Ok(daemon.has_file("allowed-one"))
+        })?;
+        let told = || {
+            model
+                .requests()
+                .into_iter()
+                .find(|r| r.contains(DENIED_FOR))
+        };
+        wait_within("the reason to reach the model", UP, || Ok(told().is_some()))?;
+        let refused = told().is_some_and(|r| r.contains("rejected by user"));
+        Ok((given, closed, refused, daemon.has_file("denied-one")))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            Some(true),
+            Some(AttentionCloseReason::Answered),
+            true,
+            false
+        ),
+        "the reason given, the denied item closed as answered, the first request the model gets \
+         after it holding both the refusal and the reason, and the denied command never run"
     );
 }
 

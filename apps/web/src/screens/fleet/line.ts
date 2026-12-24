@@ -55,7 +55,7 @@ const BY_ACTIVITY: Readonly<Record<ActivityValue, Lamped>> = {
   done: { lamp: "finished", word: "finished" },
   failed: { lamp: "failing", word: "failing" },
   limited: { lamp: "failing", word: "limited" },
-  unknown: { lamp: "idle", word: "idle" },
+  unknown: { lamp: "idle", word: "unknown" },
 };
 
 /**
@@ -70,7 +70,7 @@ export function lampOf(
   if (line.needsYou && !ended(line.state)) return NEEDS_YOU;
   if (line.state === "starting" && line.startPhase !== null) return BY_PHASE[line.startPhase];
   if (line.state !== "running") return BY_STATE[line.state];
-  return BY_ACTIVITY[line.activity ?? "unknown"];
+  return BY_ACTIVITY[line.activity ?? "idle"];
 }
 
 /** Closed, failed to start, or gone with neither known: the line is drawn dimmed. */

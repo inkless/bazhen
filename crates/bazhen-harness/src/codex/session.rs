@@ -329,6 +329,7 @@ impl Session for CodexSession {
         t.first_item.clear();
         t.requests.clear();
         t.questions.clear();
+        t.asking.clear();
         Vec::new()
     }
 

@@ -4384,5 +4384,25 @@
         "launcherDigest": "0000000000000000000000000000000000000000000000000000000000000001"
       }
     }
+  },
+  {
+    "name": "a denial whose reason the agent was given",
+    "wire": {
+      "type": "attention.answered",
+      "payload": {
+        "decision": "deny",
+        "reasonGiven": true
+      }
+    }
+  },
+  {
+    "name": "a denial whose reason the agent wasn't given",
+    "wire": {
+      "type": "attention.answered",
+      "payload": {
+        "decision": "deny",
+        "reasonGiven": false
+      }
+    }
   }
 ]

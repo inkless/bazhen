@@ -54,8 +54,8 @@ pub(super) fn answer(to: &Pending<'_>, with: Resolution<'_>) -> Answer {
                 }
             }
         }
-        (Pending::Approval, Resolution::Decision(decision)) => HookOutput {
-            stdout: approval_reply(decision),
+        (Pending::Approval, Resolution::Decision(decision, reason)) => HookOutput {
+            stdout: approval_reply(decision, reason),
             ..HookOutput::quiet()
         },
         (Pending::ServerRequest { .. }, _) => return Answer::Unavailable,
@@ -116,8 +116,9 @@ fn hook_specific(entries: Vec<(&str, Js)>) -> String {
     Js::Object(vec![("hookSpecificOutput".to_owned(), inner)]).stringify()
 }
 
-/// The hook output that answers a `PermissionRequest`, dismissing the TUI's own prompt.
-pub(super) fn approval_reply(decision: ApprovalDecision) -> String {
+/// The hook output that answers a `PermissionRequest`, dismissing the TUI's own prompt. The model
+/// reads a denial's message, so a label in its reason is quoted, as in mail.
+pub(super) fn approval_reply(decision: ApprovalDecision, reason: Option<&str>) -> String {
     let mut answer = vec![(
         "behavior".to_owned(),
         Js::String(
@@ -131,7 +132,9 @@ pub(super) fn approval_reply(decision: ApprovalDecision) -> String {
     if decision == ApprovalDecision::Deny {
         answer.push((
             "message".to_owned(),
-            Js::String("Denied from the Bazhen inbox.".to_owned()),
+            Js::String(
+                reason.map_or_else(|| "Denied from the Bazhen inbox.".to_owned(), quote_labels),
+            ),
         ));
     }
     hook_specific(vec![

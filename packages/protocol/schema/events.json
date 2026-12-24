@@ -1134,6 +1134,21 @@
             "deny"
           ],
           "type": "string"
+        },
+        "reasonGiven": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "type": "object"
+    },
+    "streamed": {
+      "description": "The payload of `attention.answered`.",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
         }
       },
       "required": [

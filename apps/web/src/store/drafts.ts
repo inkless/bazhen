@@ -9,9 +9,10 @@ export const DISMISSED_MS = 10 * 60_000;
 
 /**
  * What came of the person's own last action on an item: `unsure` where an answer was sent and no
- * word came back, so it may have arrived.
+ * word came back, so it may have arrived. A denial with a reason landed, and the agent was `told`
+ * the reason, may not have been (`untold`), or the daemon didn't say (`unknown`).
  */
-export type Outcome = "none" | "sent" | "unsure" | "dismissed";
+export type Outcome = "none" | "sent" | "unsure" | "dismissed" | "told" | "untold" | "unknown";
 
 /** The words a person is writing to an item's agent, and the item as it was when they began. */
 export interface Draft {
@@ -45,6 +46,8 @@ export interface Drafts {
   readonly leave: (id: string) => void;
   /** `text` has been sent; words written since stay. */
   readonly land: (row: NeedRow, text: string) => void;
+  /** A denial with the reason `text` landed: the words stay unless the agent was given them. */
+  readonly denied: (row: NeedRow, text: string, given: boolean | undefined) => void;
   /** An answer was sent, and no word of it came back. */
   readonly doubt: (id: string) => void;
   /**
@@ -97,6 +100,8 @@ export function createDrafts(
     const was = drafts.get(id);
     if (was !== undefined) change(was.row, part);
   };
+  const landed = (row: NeedRow, text: string, outcome: Outcome) =>
+    change(row, { outcome, ...(drafts.get(row.id)?.text === text && { text: "" }) });
   let open: { readonly ids: readonly string[]; readonly all: boolean } = { ids: [], all: true };
   const free = (id: string, dismissal: object) => {
     if (dismissals.get(id) !== dismissal) return;
@@ -129,8 +134,11 @@ export function createDrafts(
     leave(id) {
       if (drafts.get(id)?.typing === true) changeKept(id, { typing: false });
     },
-    land: (row, text) =>
-      change(row, { outcome: "sent", ...(drafts.get(row.id)?.text === text && { text: "" }) }),
+    land: (row, text) => landed(row, text, "sent"),
+    denied(row, text, given) {
+      if (given === true) landed(row, text, "told");
+      else change(row, { outcome: given === false ? "untold" : "unknown" });
+    },
     doubt: (id) => changeKept(id, { outcome: "unsure" }),
     dismiss(id) {
       if (!drafts.has(id)) return;

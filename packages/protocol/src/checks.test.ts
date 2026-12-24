@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   agentOrLaunch,
+  denialReason,
   linkedShellTakesNoCwd,
   noControl,
+  reasonOnDenial,
   refusingOwnProto,
   screenText,
   unmarkedPasteIsAscii,
@@ -65,6 +67,15 @@ describe("the checks the Rust schema names", () => {
     expect(agentOrLaunch({ launch: {} })).toBe(true);
     expect(agentOrLaunch({ agentId: "agent_x", launch: {} })).toBe(false);
     expect(agentOrLaunch({})).toBe(false);
+  });
+
+  it("takes a reason only with a denial, and none that is blank or holds an escape", () => {
+    expect(reasonOnDenial({ decision: "deny", reason: "Not on main." })).toBe(true);
+    expect(reasonOnDenial({ decision: "allow" })).toBe(true);
+    expect(reasonOnDenial({ decision: "allow", reason: "Go on." })).toBe(false);
+    expect(denialReason("Not on main.\nUse a branch.")).toBe(true);
+    expect(denialReason(" \n\t")).toBe(false);
+    expect(denialReason("\u001b[1mbold")).toBe(false);
   });
 
   it("takes a cwd only for a shell linked to no agent", () => {

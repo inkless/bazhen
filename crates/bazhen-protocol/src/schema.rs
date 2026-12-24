@@ -334,6 +334,26 @@ impl JsonSchema for NewTaskBrief {
     }
 }
 
+/// Why the human denied an approval, in words for the agent: 1 to 2 000 long, not all blank, and
+/// fit for a message.
+#[derive(Debug)]
+pub struct DenialReason;
+
+impl JsonSchema for DenialReason {
+    fn schema_name() -> Cow<'static, str> {
+        "DenialReason".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "minLength": 1,
+            "maxLength": crate::edge::DENIAL_REASON_MAX_CHARS,
+            "x-bazhen-check": "denialReason",
+        })
+    }
+}
+
 /// A task's brief as a task holds it: 1 to 20 000 long. A request's is [`NewTaskBrief`].
 #[derive(Debug)]
 pub struct TaskBrief;

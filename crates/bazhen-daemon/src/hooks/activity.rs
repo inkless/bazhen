@@ -77,8 +77,8 @@ impl Tracker {
     }
 
     /// The daemon started with `agent` already running: what it and its subagents were doing
-    /// went with the last daemon, so it reads unknown, never idle, until a hook of its own
-    /// session other than a waiter's says what it is doing.
+    /// went with the last daemon, so a subagent's end leaves it unknown, never idle, until a hook
+    /// of its own session other than a waiter's says what it is doing.
     pub(crate) fn restarted(&mut self, agent: &AgentId) {
         self.unvouched.insert(agent.clone());
         let unknown = doing(ActivityValue::Unknown, Some(RESTARTED));

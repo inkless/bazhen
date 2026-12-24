@@ -217,9 +217,14 @@ pub enum ApprovalDecision {
 /// The payload of `attention.answered`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "AttentionAnswered")]
+#[serde(remote = "AttentionAnswered", rename_all = "camelCase")]
 pub struct AttentionAnswered {
     pub decision: ApprovalDecision,
+    /// Whether the agent was given the denial's reason; absent when the answer had none. The
+    /// reason's words are kept nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub reason_given: Option<bool>,
 }
 
 /// Why an item closed other than by the human's answer, which `attention.answered` records.

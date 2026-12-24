@@ -227,6 +227,15 @@ pub enum RpcError {
 }
 
 impl RpcError {
+    /// Why it failed, for the log of a request that holds a person's words: the server's own
+    /// message may quote them, so its error shows only the code.
+    pub fn unquoted(&self) -> String {
+        match self {
+            Self::Server { method, error } => format!("{method}: error {}", error.code),
+            Self::TimedOut { .. } | Self::Ended { .. } | Self::NotOpen { .. } => self.to_string(),
+        }
+    }
+
     /// Whether the server is draining before it exits: the request belongs to the server that
     /// comes next.
     pub fn draining(&self) -> bool {

@@ -24,6 +24,7 @@ pub use bazhen_protocol::ids::AgentId;
 pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
+    ServerCall,
 };
 pub use launch::{
     Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, SessionRef,
@@ -172,6 +173,11 @@ pub trait Harness: Send + Sync {
     fn push<'a>(&'a self, mail: &'a Outgoing<'a>, port: &'a dyn PushPort) -> BoxFuture<'a, Pushed>;
     /// The answer to a report the daemon held, once it is resolved.
     fn answer(&self, to: &Pending<'_>, with: Resolution<'_>) -> Answer;
+    /// What tells the agent `reason`, why the human denies the request `to`, sent before the
+    /// denial; none where the denial itself carries it, or nothing can.
+    fn tell_reason(&self, _to: &Pending<'_>, _reason: &str) -> Option<ServerCall> {
+        None
+    }
     /// The harness's own server, for one that has one (foundation-design §11.1 `connect`).
     fn session(&self) -> Option<Box<dyn Session>>;
     /// The harness's block of `bazhen doctor`, for one that has one.

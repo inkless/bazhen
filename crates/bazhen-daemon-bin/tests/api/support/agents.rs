@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use bazhen_protocol::agents::{
     ActivityValue, Agent, AgentState, ExternalRef, ExternalRefKind, LaunchAgentResponse,
 };
-use bazhen_protocol::mail::{Attention, AttentionState, MailboxState, SendMessageResponse};
+use bazhen_protocol::mail::{
+    AnswerAttentionResponse, Attention, AttentionState, MailboxState, SendMessageResponse,
+};
 use bazhen_protocol::stream::AttachmentMode;
 
 use super::daemon::{Daemon, Ran};
@@ -224,6 +226,23 @@ impl Daemon {
             )
             .into())
         }
+    }
+
+    /// Denies the attention item for `reason`, as the human would: whether the daemon says the
+    /// agent was given it.
+    pub(crate) fn deny_for(&self, item: &Attention, reason: &str) -> Res<Option<bool>> {
+        let reply = self.call(
+            "POST",
+            &format!("/v1/attention/{}/answer", item.id),
+            Some(&serde_json::json!({
+                "idempotencyKey": "deny", "decision": "deny", "reason": reason,
+            })),
+        )?;
+        if reply.status != 200 {
+            return Err(format!("denying answered {}: {}", reply.status, reply.text()).into());
+        }
+        let answer: AnswerAttentionResponse = serde_json::from_str(&reply.text())?;
+        Ok(answer.reason_given)
     }
 
     /// The agent as `/v1/state` shows it now, which must be there.

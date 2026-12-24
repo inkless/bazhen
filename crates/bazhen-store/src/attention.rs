@@ -336,7 +336,8 @@ impl Writer<'_> {
         })
     }
 
-    /// Records the decision on the open item `id`, by `actor`, which closes it.
+    /// Records the decision on the open item `id`, by `actor`, which closes it, and whether the
+    /// agent was given the reason that came with it, if one did.
     ///
     /// # Errors
     ///
@@ -345,12 +346,16 @@ impl Writer<'_> {
         &self,
         id: &AttentionId,
         decision: ApprovalDecision,
+        reason_given: Option<bool>,
         actor: &str,
     ) -> Result<u64, AppendError> {
         self.append(&NewEvent::Attention {
             attention: id.clone(),
             actor: actor.to_owned(),
-            change: AttentionChange::Answered(AttentionAnswered { decision }),
+            change: AttentionChange::Answered(AttentionAnswered {
+                decision,
+                reason_given,
+            }),
         })
     }
 
@@ -1090,14 +1095,44 @@ mod tests {
     }
 
     #[test]
+    fn records_whether_a_denials_reason_was_given_and_nothing_for_an_answer_without_one() {
+        let dir = TempDir::new("reason-given");
+        let mut store = store(&dir, "running");
+        for given in [None, Some(true), Some(false)] {
+            let approval = open(&mut store, AttentionKind::Approval);
+            store
+                .write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, given, "user"))
+                .unwrap();
+        }
+        let mut events = store
+            .db
+            .prepare("SELECT payload FROM events WHERE type = 'attention.answered' ORDER BY id")
+            .unwrap();
+        let recorded: Vec<serde_json::Value> = events
+            .query_map((), |row| row.get::<_, String>(0))
+            .unwrap()
+            .map(|payload| serde_json::from_str(&payload.unwrap()).unwrap())
+            .collect();
+        assert_eq!(
+            recorded,
+            [
+                serde_json::json!({ "decision": "deny" }),
+                serde_json::json!({ "decision": "deny", "reasonGiven": true }),
+                serde_json::json!({ "decision": "deny", "reasonGiven": false }),
+            ]
+        );
+    }
+
+    #[test]
     fn answers_an_open_approval_once_by_its_actor_and_settles_only_an_open_item() {
         let dir = TempDir::new("answered");
         let mut store = store(&dir, "running");
         let approval = open(&mut store, AttentionKind::Approval);
         let question = open(&mut store, AttentionKind::Question);
         let answered =
-            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, "user"));
-        let again = store.write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, "user"));
+            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, None, "user"));
+        let again =
+            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, None, "user"));
         let settled = store.write(|w| {
             let first =
                 w.settle_attention(&question, AttentionClosedReason::AnsweredInTui, "system")?;

@@ -22,6 +22,7 @@ use crate::mail::{
     MESSAGE_WAIT_MAX_MESSAGES, MESSAGE_WAIT_MAX_MS, ReplyAttentionRequest, ResendAttentionRequest,
     SendMessageRequest, WaitMessagesRequest,
 };
+use crate::mail_events::ApprovalDecision;
 use crate::names::NameOrNone;
 use crate::notices::{DEVICE_NAME_MAX, DismissNoticeRequest, PAIRING_CODE_TYPED_MAX, PairRequest};
 use crate::programs::{ConfirmProgramRequest, is_digest};
@@ -202,6 +203,28 @@ pub fn message_body(body: &str) -> Result<(), Refused> {
         MESSAGE_BODY_RULE,
     )?;
     holds(note_safe(body), MESSAGE_TEXT_RULE)
+}
+
+/// The most code points a denial's reason has.
+pub const DENIAL_REASON_MAX_CHARS: usize = 2_000;
+
+/// The rule a denial's reason holds to for its length, as a refusal names it.
+pub const DENIAL_REASON_RULE: &str = "reason is 1 to 2000 characters, not all of them blank";
+
+/// The rule that only a denial says why, as a refusal names it.
+pub const REASON_WITH_ALLOW_RULE: &str = "only a denial takes a reason";
+
+/// Whether an answer's `reason` is one its `decision` may carry.
+fn answer_reason(decision: ApprovalDecision, reason: Option<&str>) -> Result<(), Refused> {
+    let Some(reason) = reason else {
+        return Ok(());
+    };
+    holds(decision == ApprovalDecision::Deny, REASON_WITH_ALLOW_RULE)?;
+    holds(
+        !reason.trim().is_empty() && chars(reason) <= DENIAL_REASON_MAX_CHARS,
+        DENIAL_REASON_RULE,
+    )?;
+    holds(note_safe(reason), MESSAGE_TEXT_RULE)
 }
 
 /// The rule a task's parent holds to, as a refusal names it.
@@ -445,6 +468,7 @@ impl EdgeCheck for EnvRefreshRequest {
 impl EdgeCheck for AnswerAttentionRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
+        answer_reason(self.decision, self.reason.as_deref())?;
         Ok(self)
     }
 }
@@ -868,6 +892,22 @@ mod tests {
                 refused::<ReopenNeedRequest>(&keyed("")),
             ],
             [true; 14]
+        );
+    }
+
+    #[test]
+    fn a_denial_may_say_why_in_up_to_2000_characters_and_an_allowance_may_not() {
+        let answer = |decision: &str, reason: &str| json!({ "idempotencyKey": KEY, "decision": decision, "reason": reason });
+        assert_eq!(
+            [
+                verdict::<AnswerAttentionRequest>(&answer("deny", "Not on main.")).is_ok(),
+                verdict::<AnswerAttentionRequest>(&answer("deny", &"b".repeat(2_000))).is_ok(),
+                refused::<AnswerAttentionRequest>(&answer("deny", &"b".repeat(2_001))),
+                refused::<AnswerAttentionRequest>(&answer("deny", "")),
+                refused::<AnswerAttentionRequest>(&answer("deny", " \n\t")),
+                refused::<AnswerAttentionRequest>(&answer("allow", "Go on.")),
+            ],
+            [true; 6]
         );
     }
 

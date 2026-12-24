@@ -42,6 +42,8 @@ use crate::testing::{Server, TempDir, accepted, bounded, runtime, say, within};
 use crate::tokens::AgentTokens;
 use crate::writer::Thread;
 
+mod denials;
+
 /// Long enough for any step here, which comes at once or never.
 const LIMIT: Duration = Duration::from_secs(10);
 

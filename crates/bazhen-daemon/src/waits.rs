@@ -505,7 +505,7 @@ pub(crate) async fn messages(
 }
 
 pub(crate) mod condition;
-mod judges;
+pub(crate) mod judges;
 
 #[cfg(test)]
 mod tests;

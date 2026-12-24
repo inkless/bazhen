@@ -29,5 +29,35 @@
         4
       ]
     }
+  },
+  {
+    "name": "a reason the agent was given",
+    "wire": {
+      "eventIds": [
+        4
+      ],
+      "reasonGiven": true
+    },
+    "parsed": {
+      "eventIds": [
+        4
+      ],
+      "reasonGiven": true
+    }
+  },
+  {
+    "name": "a reason the agent wasn't given",
+    "wire": {
+      "eventIds": [
+        4
+      ],
+      "reasonGiven": false
+    },
+    "parsed": {
+      "eventIds": [
+        4
+      ],
+      "reasonGiven": false
+    }
   }
 ]

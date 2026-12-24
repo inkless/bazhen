@@ -73,6 +73,40 @@ pub(crate) struct ServerHold {
     pub(crate) method: String,
 }
 
+/// What an open item's server asked, for what is said to it before the item is claimed.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub(crate) harness: HarnessId,
+    pub(crate) key: ToolKey,
+    pub(crate) method: String,
+    pub(crate) on: Rpc,
+}
+
+/// Whether an answer to an item may begin.
+pub(crate) enum Begun {
+    /// It may, and no other does until this is dropped.
+    Ours(Answering),
+    /// One under the same key is under way, and this ends with it.
+    Underway(CancellationToken),
+    /// One under another key is.
+    Another,
+}
+
+/// An answer to an item under way, from before anything is said to the agent until it is recorded
+/// or refused. Apart from what the item holds, which a server asking again replaces.
+pub(crate) struct Answering {
+    approvals: Arc<Approvals>,
+    id: AttentionId,
+    done: CancellationToken,
+}
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        self.approvals.answering().remove(&self.id);
+        self.done.cancel();
+    }
+}
+
 /// What an item a harness's server asked keeps of that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Served {
@@ -107,6 +141,8 @@ struct Registry {
 #[derive(Debug, Default)]
 pub(crate) struct Approvals {
     registry: StdMutex<Registry>,
+    /// The answer under way to each item, by the key it was sent under, and what ends with it.
+    answering: StdMutex<HashMap<AttentionId, (String, CancellationToken)>>,
     /// Nudged as an item opens, is held or let go, or goes: what the human can do about it
     /// changes with no event of its own.
     pub(crate) nudge: crate::views::Nudge,
@@ -115,6 +151,31 @@ pub(crate) struct Approvals {
 impl Approvals {
     fn registry(&self) -> MutexGuard<'_, Registry> {
         self.registry.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn answering(&self) -> MutexGuard<'_, HashMap<AttentionId, (String, CancellationToken)>> {
+        self.answering
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Begins the answer sent under `key` to the item `id`, unless one is under way.
+    pub(crate) fn begin(self: &Arc<Self>, id: &AttentionId, key: &str) -> Begun {
+        let mut answering = self.answering();
+        if let Some((under, done)) = answering.get(id) {
+            return if under == key {
+                Begun::Underway(done.clone())
+            } else {
+                Begun::Another
+            };
+        }
+        let done = CancellationToken::new();
+        answering.insert(id.clone(), (key.to_owned(), done.clone()));
+        Begun::Ours(Answering {
+            approvals: Arc::clone(self),
+            id: id.clone(),
+            done,
+        })
     }
 
     /// `agent`'s tool call `use_id` started, keyed as a request about it will be.
@@ -202,6 +263,21 @@ impl Approvals {
             entry.and_then(|e| e.responder.as_ref()),
             Some(Responder::Server(_))
         )
+    }
+
+    /// What the open item `id`'s server asked, and the connection it waits on.
+    pub(crate) fn asked(&self, id: &AttentionId) -> Option<Asked> {
+        let registry = self.registry();
+        let entry = registry.open.get(id)?;
+        let Some(Responder::Server(hold)) = &entry.responder else {
+            return None;
+        };
+        Some(Asked {
+            harness: entry.served?.harness,
+            key: entry.key.clone(),
+            method: hold.method.clone(),
+            on: hold.on.clone(),
+        })
     }
 
     /// The open item `harness`'s server asked under `key`, marked asked again and holding what
@@ -478,19 +554,14 @@ impl Drop for Guard {
             let Some(entry) = approvals.claim(&id) else {
                 return;
             };
-            let gone = |entry: &Entry| match store.reads().agent_binding(entry.agent.as_str()) {
-                Ok(binding) => binding
-                    .is_none_or(|binding| ["closing", "closed"].contains(&binding.state.as_str())),
-                Err(_) => false,
+            let binding = store.reads().agent_binding(entry.agent.as_str());
+            let state = binding.map(|found| found.map(|binding| binding.state));
+            let reason = match state.as_ref().map(Option::as_deref) {
+                Ok(None | Some("closing" | "closed")) => AttentionClosedReason::AgentClosed,
+                Ok(Some("exited" | "lost")) => AttentionClosedReason::Stale,
+                Ok(Some(_)) | Err(_) => AttentionClosedReason::AnsweredInTui,
             };
-            let closing = gone(&entry);
-            let closed = approvals.close(store, vec![(id, entry)], |_| {
-                if closing {
-                    AttentionClosedReason::AgentClosed
-                } else {
-                    AttentionClosedReason::AnsweredInTui
-                }
-            });
+            let closed = approvals.close(store, vec![(id, entry)], |_| reason);
             if let Err(err) = closed {
                 tracing::warn!("bazhen: an approval whose hook went stays open: {err}");
             }
