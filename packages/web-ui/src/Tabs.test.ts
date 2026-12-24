@@ -197,3 +197,25 @@ describe("Tabs that open", () => {
     expect(opened).toEqual([]);
   });
 });
+
+/** What the down arrow picks from the first of the tabs laid out so. */
+const moved = (orientation: "horizontal" | "vertical") => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  roots.push(root);
+  const picked: string[] = [];
+  const props = { label: "Regions", items: ITEMS, selected: "a", orientation };
+  act(() =>
+    root.render(createElement(Tabs, { ...props, onSelect: (id: string) => picked.push(id) })),
+  );
+  picked.length = 0;
+  act(() => tab("web")?.focus());
+  pressed("keydown", "ArrowDown");
+  act(() => root.unmount());
+  return picked;
+};
+
+describe("Tabs one under another", () => {
+  it("move by the up and down arrows, which do nothing to tabs in a row", () => {
+    expect([moved("horizontal"), moved("vertical")]).toEqual([[], ["b"]]);
+  });
+});

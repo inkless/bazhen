@@ -22,6 +22,17 @@ export function watchedFont(
   return size;
 }
 
+/** How far down a small window's terminal the words floated at its top reach, in px. */
+export const TOP_WORDS_PX = 56;
+
+/**
+ * Whether the cursor's line, `y` down a room `height` tall, would be under words at the top, which
+ * then go to the foot. They come back only once the line is in the lower half, so that a program
+ * drawing around the limit doesn't send them up and down.
+ */
+export const isUnderTopWords = (y: number, height: number, was: boolean): boolean =>
+  y < (was ? height / 2 : TOP_WORDS_PX);
+
 /** One axis of a box that shows part of what it holds. */
 export interface Span {
   /** How far it is scrolled. */

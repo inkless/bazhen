@@ -312,8 +312,8 @@ body {
     calc(var(--space-8) + var(--edge-bottom)) calc(var(--space-8) + var(--edge-left));
 }
 
-/* A compact window's tabs fill the frame, and the region a tab or a segment shows fills the rest
-   under them, so a screen there scrolls inside itself as it does beside the rail. */
+/* A compact window's tabs fill the frame, and the region a tab shows fills the rest beside them,
+   so a screen there scrolls inside itself as it does beside the rail. */
 .bz-shell[data-size="compact"] > .tabs,
 .bz-shell[data-size="compact"] .tab-panel {
   display: flex;
@@ -332,29 +332,113 @@ body {
   min-height: 0;
 }
 
-/* The element the screen's segments and their panel share: React Aria's own, with no class. */
-.bz-shell[data-size="compact"] > .tabs > .tab-panel > div:has(> .segmented) {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.bz-shell[data-size="compact"] > .tabs > .tab-panel > div > .segmented {
-  margin: var(--space-8) calc(var(--space-8) + var(--edge-right)) var(--space-8)
-    calc(var(--space-8) + var(--edge-left));
-}
-
+/* The tabs come first in the page and are drawn at its foot, or at its side in a window with no
+   height for them, as a phone on its side is. They clear the edge they are at for what they show. */
 .bz-shell[data-size="compact"] > .tabs > .tab-list {
-  padding-inline: calc(var(--space-4) + var(--edge-left)) calc(var(--space-4) + var(--edge-right));
+  display: grid;
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  order: 1;
+  padding: var(--space-4) calc(var(--space-4) + var(--edge-right))
+    max(var(--space-4), var(--edge-bottom)) calc(var(--space-4) + var(--edge-left));
+  border-block: var(--stroke-hairline) solid var(--color-border-strong);
+  border-block-end: 0;
+}
+
+:root:not([data-typing]) .bz-shell[data-size="compact"] > .tabs > .tab-panel {
+  --edge-bottom: 0px;
+}
+
+.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"] {
+  flex-direction: row;
+}
+
+.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"] > .tab-list {
+  box-sizing: border-box;
+  grid-auto-flow: row;
+  grid-auto-rows: 1fr;
+  order: 0;
+  inline-size: calc(72px + var(--edge-left));
+  padding: var(--space-4) var(--space-4) max(var(--space-4), var(--edge-bottom))
+    calc(var(--space-4) + var(--edge-left));
+  border-block: 0;
+  border-inline-end: var(--stroke-hairline) solid var(--color-border-strong);
+}
+
+:root:not([data-typing])
+  .bz-shell[data-size="compact"]
+  > .tabs[data-orientation="vertical"]
+  > .tab-panel {
+  --edge-bottom: inherit;
+  --edge-left: 0px;
+}
+
+.bz-shell[data-size="compact"] > .tabs > .tab-panel {
+  min-inline-size: 0;
+}
+
+.bz-shell[data-size="compact"] > .tabs > .tab-list > .tab {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: 0;
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.bz-shell[data-size="compact"] > .tabs > .tab-list .tab-label {
+  flex: none;
+  max-inline-size: 100%;
+  white-space: nowrap;
+}
+
+.bz-shell-tab-icon {
+  display: flex;
+}
+
+/* On the icon's corner, over the name's start. */
+.bz-shell-tab-count {
+  position: absolute;
+  inset-block-start: calc(50% - 21px);
+  inset-inline-start: calc(50% + var(--space-4));
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--tone-solid);
+  color: var(--tone-on-solid);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Over the tabs, which a toast would cover for as long as it is up. */
+:root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="horizontal"])
+  .toasts {
+  bottom: calc(64px + var(--edge-bottom));
+}
+
+@media (width < 600px) {
+  :root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"])
+    .toasts {
+    left: calc(72px + var(--space-12) + var(--edge-left));
+  }
+}
+
+/* Forced colours drop the count's fill, so a border keeps it a pill. */
+@media (forced-colors: active) {
+  .bz-shell-tab-count {
+    border: var(--stroke-hairline) solid CanvasText;
+  }
 }
 
 /* Typing into a terminal with the soft keyboard up, what is left of a compact window is the
-   terminal's: its rows, its status, any alert and the key bar. `data-typing` is set with the
-   page's height, so these go and the page shortens as one change. */
-:root[data-typing]
-  .bz-shell[data-size="compact"]
-  :is(.tab-list, .tab-bar, .segmented, .terminal-head) {
+   terminal's: its rows, any alert and the key bar. `data-typing` is set with the page's height, so
+   these go and the page shortens as one change. */
+:root[data-typing] .bz-shell[data-size="compact"] :is(.tab-list, .tab-bar, .terminal-head) {
   display: none;
 }
 

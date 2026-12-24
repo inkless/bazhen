@@ -1,6 +1,6 @@
 import type { Terminal } from "@xterm/xterm";
 import type { GridSize } from "../client/terminal-stream.ts";
-import { type Cell, panned, watchedFont } from "./watching.ts";
+import { type Cell, isUnderTopWords, panned, watchedFont } from "./watching.ts";
 
 /** How much of a grid that may be another view's this one shows. */
 export interface Sight {
@@ -10,9 +10,11 @@ export interface Sight {
   readonly clipped: boolean;
   /** Panned by the person, so no longer after the cursor. */
   readonly byHand: boolean;
+  /** The cursor is at the top of what shows, where words float over a small window's terminal. */
+  readonly high: boolean;
 }
 
-export const WHOLE: Sight = { scaled: false, clipped: false, byHand: false };
+export const WHOLE: Sight = { scaled: false, clipped: false, byHand: false, high: false };
 
 /** The strip xterm.js's fit keeps for its scrollbar, in px. */
 const SCROLLBAR_PX = 14;
@@ -65,12 +67,30 @@ export function attachSight(
   const pans = () => watched !== null && overflows(host);
   /** Where the person panned to, which the browser forgets of a box off the page. */
   let hand = { left: 0, top: 0 };
+  const isLive = () => term.buffer.active.viewportY >= term.buffer.active.baseY;
+  /** Whether it was, when last looked at: a resize brings a view back to live with no scroll. */
+  let live = true;
+  const isHigh = () => {
+    if (watched === null || !live) return false;
+    const y = screen.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    return isUnderTopWords(
+      y + term.buffer.active.cursorY * cell().height,
+      host.clientHeight,
+      last.high,
+    );
+  };
   const look = () => {
+    live = isLive();
     if (host.clientWidth === 0) return;
     const clipped = overflows(host);
     if (watched === null || !clipped) byHand = false;
-    const now = { scaled: term.options.fontSize !== font, clipped, byHand };
-    if (now.scaled === last.scaled && now.clipped === last.clipped && now.byHand === last.byHand) {
+    const now = { scaled: term.options.fontSize !== font, clipped, byHand, high: isHigh() };
+    if (
+      now.scaled === last.scaled &&
+      now.clipped === last.clipped &&
+      now.byHand === last.byHand &&
+      now.high === last.high
+    ) {
       return;
     }
     last = now;
@@ -78,9 +98,9 @@ export function attachSight(
   };
   const toCursor = () => {
     look();
-    const { cursorX, cursorY, viewportY, baseY } = term.buffer.active;
+    const { cursorX, cursorY } = term.buffer.active;
     if (host.clientWidth === 0) return;
-    if (watched === null || byHand || !last.clipped || viewportY < baseY) return;
+    if (watched === null || byHand || !last.clipped || !live) return;
     const { width, height } = cell();
     const grid = screen.getBoundingClientRect();
     const box = host.getBoundingClientRect();
@@ -90,6 +110,7 @@ export function attachSight(
     const down = { at: host.scrollTop, shows: host.clientHeight };
     host.scrollLeft = panned(across, x - BESIDE_PX, x + width + BESIDE_PX);
     host.scrollTop = panned(down, y - BESIDE_PX, y + height + BESIDE_PX);
+    look();
   };
   const draw = () => {
     const { width } = inside(host, term);
@@ -101,7 +122,11 @@ export function attachSight(
     if (term.options.fontSize !== size) term.options.fontSize = size;
     toCursor();
   };
-  const watches = [term.onWriteParsed(toCursor), term.onResize(toCursor)];
+  /** It fires for each line of output too, so this measures only as the view leaves live or is back. */
+  const scrolled = () => {
+    if (live !== isLive()) look();
+  };
+  const watches = [term.onWriteParsed(toCursor), term.onResize(toCursor), term.onScroll(scrolled)];
   const resized = new ResizeObserver(toCursor);
   resized.observe(screen);
   return {

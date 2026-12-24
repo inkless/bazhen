@@ -5,7 +5,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { chordLabel } from "@bazhen/web-ui/chord.ts";
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
-import { SegmentedControl } from "@bazhen/web-ui/SegmentedControl.tsx";
+import type { IconName } from "@bazhen/web-ui/icons.generated.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { canonical, isApple } from "@bazhen/web-ui/keys.ts";
@@ -21,6 +21,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -29,6 +30,7 @@ import { useKeys } from "../subjects/keys.ts";
 import { useNeedsYou } from "../subjects/needs-you.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
+import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
 import { LiveGoTo } from "./go-to/LiveGoTo.tsx";
 import { AgentKeys } from "./keys/AgentKeys.tsx";
 import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
@@ -44,7 +46,7 @@ import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
-import { useSizeClass } from "./size.ts";
+import { useSideTabs, useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -103,11 +105,41 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   settings: "Settings",
 };
 
-/** What a compact window's segment for the centre says, where that isn't the screen's title. */
-const CENTRE_SEGMENTS: Readonly<Partial<Record<RouteName, string>>> = {
-  agent: "Terminal",
-  shell: "Terminal",
+/** The icon of each route's tab in a compact window. */
+const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
+  "needs-you": "diamond",
+  agent: "square-terminal",
+  shell: "square-terminal",
+  tasks: "list-checks",
+  task: "list-checks",
+  settings: "settings",
 };
+
+/** A compact window's tab: its icon, with `count` on it, over its name. */
+const tabLabel = (icon: IconName, name: string, count?: ReactNode) => (
+  <>
+    <span className="bz-shell-tab-icon">
+      <Icon name={icon} />
+    </span>
+    <span className="tab-label">{name}</span>
+    {count}
+  </>
+);
+
+/** How many things need the person, on the tab that shows them; nothing at none. */
+function TabCount() {
+  const needs = useNeedsYou(0);
+  const count = needs.status === "loading" ? undefined : needs.data?.openCount;
+  if (count === undefined || count === 0) return null;
+  return (
+    <>
+      {" "}
+      <span className="bz-shell-tab-count" data-tone="attention">
+        {count}
+      </span>
+    </>
+  );
+}
 
 /** The key hint a button that does an action shows: its first key now, when it has one. */
 function useHintFor() {
@@ -232,7 +264,7 @@ function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLBut
   );
 }
 
-/** Details, in a sheet or a compact window's tab. */
+/** Details, in a sheet. */
 function DetailsRegion({ children }: { children: ReactNode }) {
   return (
     <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
@@ -244,9 +276,6 @@ function DetailsRegion({ children }: { children: ReactNode }) {
 /** A compact window's tabs: Needs you, the fleet, and the screen the route names, if another. */
 type Tab = "needs-you" | "fleet" | "screen";
 
-/** What a compact window shows of a screen that has Details. */
-type Segment = "centre" | "details";
-
 const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" || id === "screen";
 
 /**
@@ -254,8 +283,8 @@ const isTab = (id: string): id is Tab => id === "needs-you" || id === "fleet" ||
  * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
  * everything in it. Large: all three side by side. Expanded: Details in a sheet from the end.
  * Medium: the rail too, in a drawer opened from a strip of the fleet's lamps. Compact: one region
- * at a time, under tabs, each landmark beside the tabs, not in `main`, with the screen and its
- * Details a segment each. Where the rail and Details are panels, each can be hidden, and a button
+ * at a time, with tabs at the foot, each landmark beside the tabs, not in `main`; a terminal's own
+ * line opens its screen's Details in the screen's place. Where the rail and Details are panels, each can be hidden, and a button
  * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
  * the screen the page's route names, or says no screen is there.
  */
@@ -447,18 +476,18 @@ function Frame({
   // the same frame element, so it is guarded once.
   useEffect(() => (frame.current === null ? undefined : guardPan(frame.current)), []);
   // Each is dropped on a move, so a move shows where it went, there and back: the drawer and the
-  // sheet close, and a compact window shows the screen. A compact window's segment is kept apart
+  // sheet close, and a compact window shows the screen. A compact window's Details is kept apart
   // from the sheet, so one that grows doesn't open a modal nobody asked for.
   const [railAsked, setRailAsked] = useState(false);
   const [sheetAsked, setSheetAsked] = useState(false);
-  const [segment, setSegment] = useState<Segment>("centre");
+  const [inDetails, setInDetails] = useState(false);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [at, setAt] = useState(path);
   if (at !== path) {
     setAt(path);
     setRailAsked(false);
     setSheetAsked(false);
-    setSegment("centre");
+    setInDetails(false);
     setPicked(null);
   }
   // Hiding the rail or Details is a preference, not a place, so it lasts across moves.
@@ -498,6 +527,20 @@ function Frame({
       hidden ? showDetails : hideDetailsButton,
       pressed,
     );
+  const detailsDoor = useRef<HTMLButtonElement>(null);
+  const closeDetails = useRef<HTMLButtonElement>(null);
+  const door = useMemo<DetailsDoor>(
+    () => ({
+      open: () => toggle(() => setInDetails(true), centreRef, closeDetails, true),
+      button: detailsDoor,
+    }),
+    [],
+  );
+  const leaveDetails = () => {
+    flushSync(() => setInDetails(false));
+    (detailsDoor.current ?? centreRef.current)?.focus();
+  };
+  const sideTabs = useSideTabs();
   const onHome = route?.name === "needs-you";
   const tab = picked ?? (onHome ? "needs-you" : "screen");
   useEffect(() => {
@@ -584,7 +627,7 @@ function Frame({
   const backToTerminal = useRef(() => false);
   const showScreen = () => {
     setPicked(null);
-    setSegment("centre");
+    setInDetails(false);
   };
   const escaping = useEscaping();
   /** The drawer covers the page alone, so the Escape that closes it goes to the terminal too. */
@@ -647,11 +690,19 @@ function Frame({
 
   if (compact) {
     const items = [
-      { id: "needs-you", label: "Needs you" },
-      { id: "fleet", label: "Fleet" },
+      { id: "needs-you", label: tabLabel(TAB_ICONS["needs-you"], "Needs you", <TabCount />) },
+      { id: "fleet", label: tabLabel("menu", "Fleet") },
       ...(onHome
         ? []
-        : [{ id: "screen", label: route === undefined ? "Not found" : TITLES[route.name] }]),
+        : [
+            {
+              id: "screen",
+              label:
+                route === undefined
+                  ? tabLabel("circle-alert", "Not found")
+                  : tabLabel(TAB_ICONS[route.name], TITLES[route.name]),
+            },
+          ]),
     ];
     return (
       <div ref={frame} className="bz-shell" data-size={size}>
@@ -660,6 +711,7 @@ function Frame({
           items={items}
           selected={tab}
           onSelect={(id) => isTab(id) && setPicked(id)}
+          orientation={sideTabs ? "vertical" : "horizontal"}
         >
           {tab === "fleet" ? (
             <Landmark
@@ -686,26 +738,23 @@ function Frame({
                 }
               />
             </Landmark>
-          ) : tab === "screen" && route !== undefined && hasDetails ? (
-            <SegmentedControl
-              mode="tabs"
-              label="Screen and Details"
-              items={[
-                { id: "centre", label: CENTRE_SEGMENTS[route.name] ?? TITLES[route.name] },
-                { id: "details", label: "Details" },
-              ]}
-              selected={segment}
-              onSelect={setSegment}
-            >
-              {segment === "details" ? (
-                <DetailsRegion>{detailsBody}</DetailsRegion>
-              ) : (
-                <Centre landing={centreRef}>{centre}</Centre>
-              )}
-            </SegmentedControl>
+          ) : tab === "screen" && hasDetails && inDetails ? (
+            <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
+              <div className="bz-shell-details-head">
+                <h2 className="bz-shell-details-title">Details</h2>
+                <Button size="sm" ref={closeDetails} onPress={leaveDetails}>
+                  Close
+                </Button>
+              </div>
+              <div className="bz-shell-details-body">{detailsBody}</div>
+            </Landmark>
           ) : (
             <Centre landing={centreRef}>
-              {tab === "needs-you" ? screens["needs-you"].centre(HOME, size) : centre}
+              {tab === "needs-you" ? (
+                screens["needs-you"].centre(HOME, size)
+              ) : (
+                <DetailsContext value={hasDetails ? door : null}>{centre}</DetailsContext>
+              )}
             </Centre>
           )}
         </Tabs>

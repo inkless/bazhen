@@ -55,6 +55,23 @@
   }
 }
 
+/* The page may be in the other theme, so the buttons over a terminal take the terminal's colours. A
+   toggle has its own, for when it is on. */
+[data-terminal] :is(.terminal-head, .tab-bar) .button:not(:where(.toggle-button)) {
+  flex: none;
+  border-color: var(--color-terminal-line-strong);
+  color: var(--color-terminal-text);
+  white-space: nowrap;
+}
+
+[data-terminal] :is(.terminal-head, .tab-bar) .button-quiet {
+  border-color: transparent;
+}
+
+[data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered]:not(:where(.toggle-button)) {
+  background: var(--color-terminal-hover);
+}
+
 /* The page may be in the other theme, whose tones are too faint on this one. */
 [data-terminal] :is(.terminal-head, .tab-bar) .lamp[data-tone="neutral"] {
   --tone-solid: var(--color-terminal-dim);

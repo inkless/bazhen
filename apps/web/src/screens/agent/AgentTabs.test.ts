@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, createRef } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { DetailsContext } from "../../shell/DetailsButton.tsx";
 import { NOW } from "../shells/shells.fixture.ts";
 import { agentSummary } from "./agent.fixture.ts";
 import { AgentTabs } from "./AgentTabs.tsx";
@@ -20,6 +21,7 @@ function tabs(
   picked: string | null,
   shells = [dockedShell("web", UNSERVED)],
   agent = agentSummary(),
+  over: { compact?: boolean; onNew?: () => void } = {},
 ) {
   const picks: (string | null)[] = [];
   const opens: (string | null)[] = [];
@@ -38,13 +40,26 @@ function tabs(
     closedAt: new Map<string, number>(),
     pending: new Set<string>(),
     onOffer: () => undefined,
-    onNew: undefined,
+    onNew: over.onNew,
     opening: false,
     terminal: createElement("i", { id: "own" }),
   };
-  act(() => root.render(createElement(AgentTabs, props)));
+  const door = { open: () => undefined, button: createRef<HTMLButtonElement>() };
+  const value = over.compact === true ? door : null;
+  act(() => root.render(createElement(DetailsContext, { value }, createElement(AgentTabs, props))));
   return { picks, opens, own: box.querySelector("#own") !== null };
 }
+
+const nameOf = (button: Element) => button.getAttribute("aria-label") ?? button.textContent;
+
+/** The last word of the agent's tab, by its class, then what the buttons after the tabs say. */
+const line = (shells: ReturnType<typeof dockedShell>[], compact: boolean) => {
+  document.body.replaceChildren();
+  tabs(null, shells, agentSummary(), { compact, onNew: () => undefined });
+  const words = document.querySelector("[role=tab] > :last-child");
+  const buttons = [...document.querySelectorAll(".tab-bar > button")];
+  return [words?.className, ...buttons.map((b) => nameOf(b))];
+};
 
 describe("AgentTabs", () => {
   it("draws the agent's terminal unless a shell it has is picked", () => {
@@ -61,6 +76,15 @@ describe("AgentTabs", () => {
     const starting = { phase: "installing", doing: "unpacking its server" } as const;
     tabs(null, [], agentSummary({ state: "starting", activity: null, needsYou: false, starting }));
     expect(document.querySelector("[role=tab]")?.textContent).toBe("lark-3, installing");
+  });
+
+  it("says all on a compact window's one line, and less of it beside shells", () => {
+    const shell = dockedShell("web", UNSERVED);
+    expect([line([], true), line([shell], true), line([], false)]).toEqual([
+      ["agent-tabs-word", "+ Shell", "Details"],
+      ["visually-hidden", "New shell here", "Details"],
+      ["visually-hidden", "New shell here"],
+    ]);
   });
 
   it("picks the agent as no shell", () => {

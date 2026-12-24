@@ -24,31 +24,34 @@ const phone = (width: number, height: number): BrowserContextOptions => ({
   viewport: { width, height },
 });
 
+/**
+ * An iPad and a desktop: the app's 56px bar, 40% over a terminal, and of the terminal's own parts
+ * its head, 48px, its status, 31, its grid's padding, 24, and a row, 18, lost to rounding.
+ */
+const ROOMY = { above: 56, cap: 0.4, chrome: 121 };
+/** A phone: one 48px line over a terminal, then its grid's padding and a row lost to rounding. */
+const PHONE = { above: 48, cap: 0, chrome: 42 };
+
 const SCREENS = [
-  { name: "an iPhone upright", options: phone(390, 844), above: 60, cap: 0.25 },
-  { name: "an iPhone on its side", options: phone(844, 390), above: 60, cap: 0.25 },
-  { name: "an iPad upright", options: phone(820, 1180), above: 56, cap: 0.4 },
-  { name: "an iPad on its side", options: phone(1180, 820), above: 56, cap: 0.4 },
-  { name: "a desktop", options: { viewport: { width: 1280, height: 800 } }, above: 56, cap: 0.4 },
+  { name: "an iPhone upright", options: phone(390, 844), ...PHONE },
+  { name: "an iPhone on its side", options: phone(844, 390), ...PHONE },
+  { name: "an iPad upright", options: phone(820, 1180), ...ROOMY },
+  { name: "an iPad on its side", options: phone(1180, 820), ...ROOMY },
+  { name: "a desktop", options: { viewport: { width: 1280, height: 800 } }, ...ROOMY },
   {
     name: "a short, wide desktop",
     options: { viewport: { width: 1280, height: 560 } },
-    above: 56,
-    cap: 0.4,
+    ...ROOMY,
   },
 ] as const;
 
-/** A terminal's head 48px, its status 31, its grid's padding 24, and a row, 18, lost to rounding. */
-const CHROME = 121;
-
 /**
  * The least height of a terminal's screen by the rule in docs/standards/ui.md: of the `visible`
- * height, above the key bar, what is left under the app's own bar (`above`: a compact window's
- * tabs, 44px and 8 either side, or the 56px top bar) and what the rule lets sit over a terminal
- * (`cap`), less the terminal's fixed chrome.
+ * height, above the key bar, what is left under what the app has over the terminal (`above`) and
+ * what the rule lets sit over it (`cap`), less the terminal's fixed parts (`chrome`).
  */
-const least = (visible: number, { above, cap }: { above: number; cap: number }) =>
-  (visible - above) * (1 - cap) - CHROME;
+const least = (visible: number, { above, cap, chrome }: typeof ROOMY) =>
+  (visible - above) * (1 - cap) - chrome;
 
 const well = (page: Page) => page.locator(".terminal-well .xterm-screen");
 const keyBar = (page: Page) => page.getByRole("toolbar", { name: "Terminal keys" });
@@ -107,36 +110,99 @@ for (const { name, options, ...rule } of SCREENS) {
   });
 }
 
-test("a phone on its side says in the status row that another window drives its agent, having no head", async ({
+/** The words that float over a phone's terminal, and the line its cursor is on. */
+const floated = (page: Page) =>
+  page.evaluate<{ words: number[]; line: number[] }>(`(() => {
+    const across = (box) => [Math.round(box.top), Math.round(box.bottom)];
+    const words = document.querySelector(".terminal-size-driven").getBoundingClientRect();
+    const input = document.querySelector(".xterm-helper-textarea").getBoundingClientRect();
+    return { words: across(words), line: [Math.round(input.top), Math.round(input.top) + 16] };
+  })()`);
+
+for (const [name, options] of [
+  ["upright", phone(390, 844)],
+  ["on its side", phone(844, 390)],
+] as const) {
+  test(`a phone ${name} says over its agent's terminal that another window drives it, clear of the cursor's line`, async ({
+    browser,
+    page,
+  }) => {
+    const agent = uniqueName("driven");
+    const agentId = await startAgent(page, agent);
+    const watching = await newPage(browser, options);
+    const said = watching.locator(".terminal-size-driven");
+    await watching.goto(appPage(`/agents/${agentId}`));
+    await input(watching).focus();
+    await watching.keyboard.type("x");
+    await expect(size(watching)).toContainText("this window");
+    // The head takes no room, yet a screen reader still finds the page's heading in it.
+    await expect(watching.getByRole("heading", { level: 1, name: agent })).toBeAttached();
+    expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
+      width: 1,
+      height: 1,
+    });
+    await expect(said).toHaveCount(0);
+
+    await page.goto(appPage(`/agents/${agentId}`));
+    await input(page).focus();
+    await page.keyboard.type("y");
+    await expect(size(page)).toContainText("this window");
+    await expect(said).toBeVisible();
+    await expect(said).toHaveText(/^Driven from [^·]+$/);
+    await expect(said).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => {
+        const { words, line } = await floated(watching);
+        return Number(words[1]) <= Number(line[0]) || Number(words[0]) >= Number(line[1]);
+      })
+      .toBe(true);
+    await watching.getByRole("button", { name: "Details" }).tap();
+    await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
+    await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    await watching.getByRole("button", { name: "Close", exact: true }).tap();
+    await expect(watching.getByRole("button", { name: "Details" })).toBeFocused();
+    await watching.context().close();
+  });
+}
+
+test("the words over a phone's terminal leave its top while the cursor's line is there", async ({
   browser,
   page,
 }) => {
-  const name = uniqueName("driven");
-  const agentId = await startAgent(page, name);
+  const id = await shell(page);
+  await run(page, "clear");
   const watching = await newPage(browser, phone(844, 390));
-  const said = watching.locator(".terminal-size-driven");
-  await watching.goto(appPage(`/agents/${agentId}`));
-  await input(watching).focus();
-  await watching.keyboard.type("x");
-  await expect(size(watching)).toContainText("this window");
-  // The head takes no room, yet a screen reader still finds the page's heading in it.
-  await expect(watching.getByRole("heading", { level: 1, name })).toBeAttached();
-  expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
-    width: 1,
-    height: 1,
-  });
-  await expect(said).toHaveCount(0);
-
-  await page.goto(appPage(`/agents/${agentId}`));
-  await input(page).focus();
-  await page.keyboard.type("y");
-  await expect(size(page)).toContainText("this window");
-  await expect(said).toBeVisible();
-  await expect(said).toContainText("Driven from");
-  await expect(said).toBeInViewport({ ratio: 1 });
-  await watching.getByRole("tab", { name: "Details" }).tap();
-  await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
+  await watching.goto(appPage(`/shells/${id}`));
+  const words = watching.locator(".terminal-size-driven");
+  await expect(words).toBeInViewport({ ratio: 1 });
+  const isLow = async () => {
+    const [box, room] = await Promise.all([
+      words.boundingBox(),
+      watching.locator(".terminal-well").boundingBox(),
+    ]);
+    return (box?.y ?? 0) > (room?.y ?? 0) + (room?.height ?? 0) / 2;
+  };
+  await expect.poll(isLow).toBe(true);
+  await run(page, "seq 200");
+  await expect.poll(isLow).toBe(false);
   await watching.context().close();
+});
+
+test("a phone's line keeps Details and the picked tab in view with many shells, and the rest pan", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(360, 740));
+  const agentId = await startAgent(page, uniqueName("many"));
+  for (let n = 0; n < 4; n += 1) await openShell(page, { linkedAgentId: agentId });
+  await page.goto(appPage(`/agents/${agentId}`));
+  const tabs = page.getByRole("tablist", { name: "The agent and its shells" }).getByRole("tab");
+  await expect(tabs).toHaveCount(5);
+  await tabs.last().tap();
+  await expect(tabs.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole("button", { name: "New shell here" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Details" })).toBeInViewport({ ratio: 1 });
+  expect(await overflow(page)).toEqual({ down: 0, across: 0 });
+  await page.context().close();
 });
 
 test("an agent's terminal and the shell docked with it are each wholly in view in a short, wide window", async ({
@@ -418,7 +484,6 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
       return sent.length - since;
     };
     expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`), false)).toBe(1);
-    await expect(size(page)).toBeVisible();
     const bar = await keyBar(page).boundingBox();
     expect(Math.round((bar?.y ?? 0) + (bar?.height ?? height))).toBeLessThanOrEqual(
       height - covered,
@@ -437,7 +502,7 @@ for (const { name, options } of SCREENS.slice(0, 2)) {
   });
 }
 
-test("the soft keyboard leaves a phone's agent its terminal, status and keys, not its tabs", async ({
+test("the soft keyboard leaves a phone's agent only its terminal and keys: no tabs, and no status row", async ({
   browser,
 }) => {
   const page = await newPage(browser, phone(390, 844));
@@ -445,15 +510,18 @@ test("the soft keyboard leaves a phone's agent its terminal, status and keys, no
   const agentId = await startAgent(page, uniqueName("typing"));
   await page.goto(appPage(`/agents/${agentId}`));
   const strip = page.locator(".agent-tabs .tab-bar");
+  const regions = page.getByRole("tablist", { name: "Regions" });
   await expect(strip).toBeVisible();
   await input(page).focus();
   await page.evaluate("bazhenKeyboard(340)");
   await expect(strip).toBeHidden();
-  await expect(size(page)).toBeVisible();
+  await expect(regions).toBeHidden();
+  await expect(page.getByText("Following new output")).toBeHidden();
   await expect(keyBar(page)).toBeVisible();
   await page.evaluate("document.activeElement.blur()");
   await page.evaluate("bazhenKeyboard(0)");
   await expect(strip).toBeVisible();
+  await expect(regions).toBeVisible();
   await page.context().close();
 });
 

@@ -222,7 +222,7 @@ that didn't ask gets arrow keys if it is a shell's; an agent's gets nothing, as 
 prompts (`apps/web/src/terminal/wheel.ts`). None of them takes the terminal over. A quick swipe
 glides on after the finger lifts, except under reduced motion, until the next key or touch. Its
 reports then go in bursts with a pause between, as Claude Code scrolls further for each report that
-follows another within 40 ms. A terminal scrolled back holds its place, its status row says so, and
+follows another within 40 ms. A terminal scrolled back holds its place, its status row says so where the window has one, and
 a button counts the lines that came in and goes back to live. On the alternate screen the row says
 nothing of the place, as the program may have scrolled back itself.
 
@@ -609,7 +609,7 @@ below the fold. So:
   `body` don't scroll or bounce.
 - Only a pane whose content can outgrow it scrolls, inside itself and without chaining
   (`overflow: auto; overscroll-behavior: contain`): the rail, the centre and Details. A terminal
-  gets what its fixed chrome (its head, status row, tabs and key bar) leaves, and
+  gets what its fixed chrome (its head, tabs, key bar and, but in a compact window, status row) leaves, and
   `tests/e2e/app-shell.spec.ts` and
   `terminal-layout.spec.ts` hold the app to it. Anything else fills its parent through flex with `min-height: 0`; no
   height is in `vh`. A one-finger drag over nothing that scrolls that way doesn't move the page
@@ -618,8 +618,18 @@ below the fold. So:
   first 10px where anything scrolls either way, since a swipe can lean the wrong way at first.
   React Aria's modals and popovers prevent it themselves.
 - Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
-  app shows one thing at a time: Needs you, the fleet, or the screen opened from them, each a tab,
-  with a screen's Details a segment beside it. An agent's terminal and its shells are tabs too.
+  app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, or the
+  screen opened from them, each a tab. The tabs are first in the page and drawn at its foot, or down
+  its side in a window under 500px tall and at least 500px wide, as a phone on its side is. An
+  agent's terminal and its shells are tabs too.
+- There, a terminal is what the space is for. Over it sits one line 48px tall: the agent and its
+  shells as tabs, or a shell's name, then the button that opens Details in the screen's place. Under
+  it sit only its key bar and the app's tabs, which take at most 56px and the home indicator's
+  height, or 72px at the side. No status row is drawn. Who else drives the terminal, Follow the
+  cursor and Back to live float over its older lines, only when true: they resize nothing, and the
+  first two leave the top for the foot while the cursor's line is there.
+- Between a key and one of the app's tabs is at least 10px that answers to neither, so a finger
+  that misses a key hits nothing.
 - Every terminal shown is wholly in view. In a wider, taller window the agent's screen measures the
   room it is given, less any banner, bar or soft keyboard (`dockFit`,
   `apps/web/src/screens/agent/dock-fit.ts`). With the height for the agent's terminal and its dock
@@ -632,8 +642,8 @@ below the fold. So:
   only the terminal typed in, and tabs stay tabs, until it goes.
 - When the pane that opens leaves focus nowhere, as on a control the fleet's list took with it,
   focus moves to the pane.
-- Under 500px tall, as on a phone on its side, an agent's terminal has no head over it: its tab
-  shows the same lamp and name, its status row who else drives it, and Details the rest.
+- An agent's terminal has no head drawn over it in a compact window, as its tab shows the same lamp
+  and name, and Details the rest. A screen reader still finds the page's heading in it.
 - A terminal is never shorter than `6rem`: the daemon refuses a view of fewer than two rows.
 - The soft keyboard shortens the app, so a terminal resizes to what is left and its input row
   stays above the keyboard. iOS doesn't shrink the layout viewport, or `dvh`, for the keyboard,
@@ -642,8 +652,8 @@ below the fold. So:
   animating in or out is one resize for the program, not one a frame, and a pinch zoom is none. A
   change of the window itself, a phone turning, is taken at once, so the app is never taller than
   the window.
-- While the keyboard is up for a focused terminal, the app shows that terminal with its status,
-  any alert, and the key bar (`data-typing` on `<html>`). It is set with the app's height, never
+- While the keyboard is up for a focused terminal, the app shows that terminal with any alert and
+  the key bar (`data-typing` on `<html>`). It is set with the app's height, never
   from focus alone: a terminal losing focus as the keyboard closes would otherwise bring the
   chrome back while the app is still short, and the program would be resized twice. The key bar's
   Close keyboard does that where Safari's own accessory bar may not show.

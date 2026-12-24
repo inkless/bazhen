@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { WATCHED_FONT_FLOOR_PX, panned, watchedFont } from "./watching.ts";
+import {
+  isUnderTopWords,
+  panned,
+  TOP_WORDS_PX,
+  WATCHED_FONT_FLOOR_PX,
+  watchedFont,
+} from "./watching.ts";
 
 /** Cells rounded to whole pixels, as on a screen with one device pixel to each. */
 const WIDTHS: Record<number, number> = { 13: 8, 12: 8, 11: 7, 10: 6 };
@@ -35,5 +41,23 @@ describe("panning to the cursor", () => {
 
   it("shows the start of a cell larger than the box", () => {
     expect(panned({ at: 0, shows: 5 }, 40, 48)).toBe(40);
+  });
+});
+
+describe("the words floated over a watched terminal", () => {
+  it("leave the top while the cursor's line is under them", () => {
+    expect([0, TOP_WORDS_PX - 1, TOP_WORDS_PX].map((y) => isUnderTopWords(y, 260, false))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("come back only once the line is in the lower half", () => {
+    expect([TOP_WORDS_PX, 129, 130].map((y) => isUnderTopWords(y, 260, true))).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });

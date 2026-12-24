@@ -17,6 +17,7 @@ const touch = (width: number, height: number): BrowserContextOptions => ({
 
 const IPHONE = { top: 59, right: 0, bottom: 34, left: 0 };
 const IPHONE_ON_ITS_SIDE = { top: 0, right: 59, bottom: 21, left: 59 };
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 const IPAD = { top: 24, right: 0, bottom: 20, left: 0 };
 
 const DEVICES = [
@@ -54,8 +55,8 @@ async function eachRegion(page: Page, path: string, look: (region: string) => Pr
     await expect(page.getByRole("navigation", { name: "Rail" })).toBeVisible();
     await look("the fleet");
     if ((await page.getByRole("tab").count()) > 2) {
-      await page.getByRole("tab").nth(2).click();
-      await page.getByRole("tab", { name: "Details" }).click();
+      await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("edges"))}`));
+      await page.getByRole("button", { name: "Details" }).click();
       await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
       await look("Details");
     }
@@ -94,7 +95,7 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
   test(`${region} is padded once by each edge of the screen it is at, not twice`, async ({
     browser,
   }) => {
-    const page = await newPage(browser, on.options, { top: 0, right: 0, bottom: 0, left: 0 });
+    const page = await newPage(browser, on.options, NO_INSETS);
     await page.goto(appPage(region === "the centre" ? "/needs-you" : "/agents/a"));
     await expect(page.getByRole("main")).toBeVisible();
     if (region === "a sheet") {
@@ -113,11 +114,55 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
   });
 }
 
-/** Whether a terminal's surface, its dock's and its tabs' too, is what is drawn at a point. */
-const isTerminalAt = (page: Page, x: number, y: number) =>
+/** Whether a terminal's surface, or the app's tabs where they are at the foot, is drawn at a point. */
+const isGroundAt = (page: Page, x: number, y: number) =>
   page.evaluate<boolean>(
-    `document.elementFromPoint(${x}, ${y})?.closest("[data-terminal]") != null`,
+    `document.elementFromPoint(${x}, ${y})
+      ?.closest('[data-terminal], [role="tablist"][aria-label="Regions"]') != null`,
   );
+
+for (const { name, options, insets } of [
+  DEVICES[0],
+  { ...DEVICES[0], name: "a phone with no home bar", insets: { ...IPHONE, top: 24, bottom: 0 } },
+  DEVICES[1],
+  { ...DEVICES[1], name: "a phone on its side with no home bar", insets: NO_INSETS },
+]) {
+  test(`the app's tabs are each a finger's size, and apart from the terminal's keys, on ${name}`, async ({
+    browser,
+  }) => {
+    const page = await newPage(browser, options, insets);
+    await shell(page);
+    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+    const boxes = (selector: string) =>
+      page.locator(selector).evaluateAll((all) =>
+        all.map((one) => {
+          const { x, y, right, bottom } = one.getBoundingClientRect();
+          return { x, y, right, bottom };
+        }),
+      );
+    const tabs = await boxes('[aria-label="Regions"] [role="tab"]');
+    expect(tabs).toHaveLength(3);
+    for (const { x, y, right, bottom } of tabs) {
+      expect(Math.min(right - x, bottom - y)).toBeGreaterThanOrEqual(44);
+      expect(x).toBeGreaterThanOrEqual(insets.left);
+      expect(right).toBeLessThanOrEqual(width - insets.right);
+      expect(bottom).toBeLessThanOrEqual(height - insets.bottom);
+    }
+    const [list] = await boxes('[aria-label="Regions"]');
+    const taken =
+      width > height
+        ? (list?.right ?? width) - insets.left
+        : height - (list?.y ?? 0) - insets.bottom;
+    expect(taken).toBeLessThanOrEqual(width > height ? 72 : 56);
+    const keys = await boxes('[aria-label="Terminal keys"] button');
+    /** The room between a key and a tab, across or down, whichever they are apart by. */
+    const gaps = keys
+      .filter((key) => key.right > key.x)
+      .flatMap((key) => tabs.map((tab) => Math.max(tab.y - key.bottom, key.x - tab.right)));
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10);
+    await page.context().close();
+  });
+}
 
 for (const { name, options, insets } of DEVICES.slice(0, 4)) {
   test(`a terminal's rows and keys keep clear of the screen's edges on ${name}, and its colours reach them`, async ({
@@ -134,14 +179,14 @@ for (const { name, options, insets } of DEVICES.slice(0, 4)) {
       await expect.poll(() => rowsToSpare(page), { message: at }).toBe(0);
       expect(await drawnOutside(page, insets), at).toEqual([]);
       const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-      expect(await isTerminalAt(page, width - 1, height / 2), at).toBe(true);
-      expect(await isTerminalAt(page, width / 2, height - 1), at).toBe(true);
+      expect(await isGroundAt(page, width - 1, height / 2), at).toBe(true);
+      expect(await isGroundAt(page, width / 2, height - 1), at).toBe(true);
     }
     await page.context().close();
   });
 }
 
-test("the soft keyboard covers the home indicator, so the keys sit on it, and the notch stays clear", async ({
+test("the soft keyboard covers the home indicator and hides the tabs, so the keys sit on it, and the notch stays clear", async ({
   browser,
 }) => {
   const page = await newPage(browser, touch(390, 844), IPHONE);
@@ -164,14 +209,16 @@ test("the soft keyboard covers the home indicator, so the keys sit on it, and th
     await expect.poll(() => rowsToSpare(page)).toBe(0);
     return sent.length - since;
   };
-  expect(await foot()).toBe(844 - IPHONE.bottom);
+  const tabs = page.getByRole("tablist", { name: "Regions" });
+  const overTabs = Math.round((await tabs.boundingBox())?.y ?? 0);
+  expect(await foot()).toBe(overTabs);
   expect(await resizesFor(() => page.evaluate("bazhenKeyboard(340)"), 844 - 340)).toBe(1);
   expect(await drawnOutside(page, { ...IPHONE, bottom: 0 })).toEqual([]);
   const closing = async () => {
     await page.evaluate("document.activeElement.blur()");
     await page.evaluate("bazhenKeyboard(0)");
   };
-  expect(await resizesFor(closing, 844 - IPHONE.bottom)).toBe(1);
+  expect(await resizesFor(closing, overTabs)).toBe(1);
   await page.context().close();
 });
 
@@ -294,14 +341,17 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
     await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
     const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await toast.boundingBox();
-    // Its own gap is 12px, or 20px from 600px wide, where it sits at the right.
-    const gap = width < 600 ? 12 : 20;
-    expect(Math.round(height - (box?.y ?? 0) - (box?.height ?? 0))).toBe(
-      Math.max(gap, insets.bottom),
-    );
-    if (width >= 600) {
+    const under = Math.round(height - (box?.y ?? 0) - (box?.height ?? 0));
+    if (width < 600) {
+      // Over the tabs, which clear the edge themselves.
+      expect(under).toBe(64 + insets.bottom);
+      const tabs = await page.getByRole("tablist", { name: "Regions" }).boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
+    } else {
+      // From 600px wide it sits at the right, with a gap of its own of 20px.
+      expect(under).toBe(Math.max(20, insets.bottom));
       expect(Math.round(width - (box?.x ?? 0) - (box?.width ?? 0))).toBe(
-        Math.max(gap, insets.right),
+        Math.max(20, insets.right),
       );
     }
     await page.context().close();

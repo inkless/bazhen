@@ -1236,12 +1236,15 @@ test("a swipe sends a full-screen program with the mouse a wheel report for each
   browser,
 }) => {
   const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  // In the page but not drawn, as a phone has no status row.
   const following = page.getByText("Following new output");
-  await expect(following).toBeVisible();
+  await expect(following).toHaveCount(1);
   await takesTheMouse(page);
   // The program may have scrolled back, which the page can't tell.
   await expect(following).toHaveCount(0);
-  const rows = Number(/×(\d+)/.exec(await page.locator(".terminal-size").innerText())?.[1]);
+  const rows = Number(
+    /×(\d+)/.exec((await page.locator(".terminal-size").textContent()) ?? "")?.[1],
+  );
   const screen = await page.locator(".xterm-screen").boundingBox();
   const moved = Math.floor(150 / ((screen?.height ?? 0) / rows));
   await flick(page, cdp);
@@ -1569,7 +1572,7 @@ test("a grid larger than the view shrinks, pans after the cursor until panned by
   await page.setViewportSize({ width: 390, height: 844 });
   await drawn(page, "terminal--watching-larger", "dark");
   const terminal = page.getByRole("region", { name: "api shell" });
-  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeVisible();
+  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeAttached();
   expect(await fontIn(page)).toBe(10);
   await read(page, "globalThis.storyPrints('\\x1b[H')");
   await expect.poll(() => pannedTo(page)).toEqual({ left: 0, top: 0 });
@@ -1596,7 +1599,7 @@ test("a terminal larger than the view that nobody drives shrinks and pans to eac
   await page.setViewportSize({ width: 390, height: 844 });
   await drawn(page, "terminal--watching-undriven", "dark");
   const terminal = page.getByRole("region", { name: "api shell" });
-  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeVisible();
+  await expect(terminal.getByText("120×30 · scaled, follows the cursor")).toBeAttached();
   await expect(terminal.getByText("api", { exact: true })).toBeVisible();
   expect(await fontIn(page)).toBe(10);
   /** The edges of the grid that are in view. */
@@ -1664,7 +1667,7 @@ test("a view panned sideways while scrolled back stays panned once back at live"
   await expect.poll(() => terminalTop(page)).toBeGreaterThan(50);
   await terminal.locator(".terminal-host").hover();
   await page.mouse.wheel(0, -900);
-  await expect(terminal.getByText("Position held")).toBeVisible();
+  await expect(terminal.getByText("Position held")).toBeAttached();
   const follow = terminal.getByRole("button", { name: "Follow the cursor" });
   await follow.click();
   await expect(follow).toHaveCount(0);
@@ -1673,8 +1676,26 @@ test("a view panned sideways while scrolled back stays panned once back at live"
   await expect(follow).toBeVisible();
   const { left } = Object(await pannedTo(page));
   await terminal.getByRole("button", { name: "Back to live ↓" }).click();
-  await expect(terminal.getByText("Following new output")).toBeVisible();
+  await expect(terminal.getByText("Following new output")).toBeAttached();
   expect(Object(await pannedTo(page)).left).toBe(left);
+});
+
+test("a phone's words over a terminal know, as the person scrolls, whether the cursor's line is under them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawn(page, "terminal--watching-larger", "dark");
+  const terminal = page.getByRole("region", { name: "api shell" });
+  const low = terminal.locator(".terminal-status[data-cursor-high]");
+  await read(page, "globalThis.storyPrints('\\r\\nmore'.repeat(60) + '\\x1b[2J\\x1b[H')");
+  await expect(low).toHaveCount(1);
+  await terminal.locator(".terminal-host").hover();
+  await page.mouse.wheel(0, -900);
+  const back = terminal.getByRole("button", { name: "Back to live ↓" });
+  await expect(back).toBeVisible();
+  await expect(low).toHaveCount(0);
+  await back.click();
+  await expect(low).toHaveCount(1);
 });
 
 test("a view panned by hand is where it was once shown again", async ({ page }) => {
