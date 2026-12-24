@@ -352,8 +352,8 @@ fn says_who_is_asked_now_and_where_to_change_it_with_a_list_and_with_none() {
         (asked.unwrap_or_default(), row)
     };
     let [default, no_limit] = [
-        "You are asked. After 30 minutes the answer is no.",
-        "You are asked until you answer.",
+        "A permission request is asked of you. After 30 minutes the answer is no.",
+        "A permission request is asked of you until you answer.",
     ]
     .map(str::to_owned);
     let wrong = Some("permissions.ask: it asks nobody".to_owned());

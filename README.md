@@ -669,8 +669,10 @@ a task mails it the brief and the commands to answer with:
 
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
-twice. Claude Code shows it as its session's name, which keeps the old one after a rename until the
-agent next starts. Mail stays with the agent's id, which a rename doesn't change.
+twice. No new agent can be named `me`, `no` or `approver`, whatever the case, as they mean something
+else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its session's
+name, which keeps the old one after a rename until the agent next starts. Mail stays with the
+agent's id, which a rename doesn't change.
 
 An agent's question goes to whoever gave it the task. When that is another agent, it gets the
 question as mail and has 15 minutes to answer; then, or as soon as that agent closes, the question

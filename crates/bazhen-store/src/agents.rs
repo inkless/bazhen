@@ -698,6 +698,8 @@ pub struct Rename {
     pub caller: Option<String>,
     pub agent: AgentId,
     pub name: String,
+    /// Why no agent may be given the name, where none may; one that has it keeps it.
+    pub refused: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -735,6 +737,9 @@ pub enum RenameError {
     Ended { agent: String, state: String },
     #[error("another agent is named {0}; close it or pick another name")]
     NameTaken(String),
+    /// [`Rename::refused`].
+    #[error("{0}")]
+    Refused(String),
     #[error(transparent)]
     Once(#[from] OnceError),
     #[error(transparent)]
@@ -785,6 +790,9 @@ impl Store {
             };
             if previous.as_deref() == Some(rename.name.as_str()) {
                 return Ok(answer(Vec::new()));
+            }
+            if let Some(why) = &rename.refused {
+                return Err(RenameError::Refused(why.clone()));
             }
             if reads
                 .live_agent_named(&rename.name)?
@@ -1935,6 +1943,7 @@ mod tests {
                 caller: caller.map(|c| c.as_str().to_owned()),
                 agent: self.lead.clone(),
                 name: name.to_owned(),
+                refused: None,
             })
         }
 
@@ -1987,6 +1996,25 @@ mod tests {
         );
         assert_eq!(n.name(), Some("me".to_owned()));
         assert_eq!(n.renamed()[0].0, lead.as_str());
+    }
+
+    #[test]
+    fn refuses_a_name_no_agent_may_have_to_all_but_the_agent_that_has_it() {
+        let mut n = two_named();
+        let mut rename = |key: &str, name: &str| {
+            n.store.rename_agent(&crate::Rename {
+                key: key.to_owned(),
+                caller: None,
+                agent: n.lead.clone(),
+                name: name.to_owned(),
+                refused: Some("taken by the lists".to_owned()),
+            })
+        };
+        let kept = rename("a", "lead").map(|answer| answer.event_ids);
+        let refused = rename("b", "me").map_err(|err| err.to_string());
+        assert!(matches!(kept.as_deref(), Ok([])), "{kept:?}");
+        assert_eq!(refused.unwrap_err(), "taken by the lists");
+        assert_eq!(n.name(), Some("lead".to_owned()));
     }
 
     #[test]
@@ -2076,6 +2104,7 @@ mod tests {
             caller: caller.map(str::to_owned),
             agent: lead.clone(),
             name: "x".to_owned(),
+            refused: None,
         };
         assert_eq!(
             [rename(None), rename(Some("agent_y"))].map(|r| r.request_text().unwrap()),

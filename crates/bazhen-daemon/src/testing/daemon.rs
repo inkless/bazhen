@@ -182,6 +182,7 @@ impl Daemon {
             hooks: Arc::default(),
             handing,
             on_close,
+            asked: crate::layer::asked(layers).map_err(Failed::from)?,
             launch_limits: limits,
             shorten_at: None,
         }));

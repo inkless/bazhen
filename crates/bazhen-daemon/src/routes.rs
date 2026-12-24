@@ -2436,6 +2436,7 @@ mod tests {
         let answered = [
             rename(LEAD, "t", "PEER"),
             rename(LEAD, "x", "-x"),
+            rename(LEAD, "m", "Me"),
             rename(gone, "u", "x"),
             rename("nobody", "v", "x"),
             rename(LEAD, "k", "other"),
@@ -2453,6 +2454,14 @@ mod tests {
                     400,
                     json!("invalid_request"),
                     json!("not an agent's name: -x at line 1 column 34")
+                ),
+                (
+                    400,
+                    json!("invalid_request"),
+                    json!(
+                        "no agent can be named me: it has a meaning of its own in answers.toml; \
+                         pick another name"
+                    )
                 ),
                 (404, json!("not_found"), json!(format!("no agent {gone}"))),
                 (

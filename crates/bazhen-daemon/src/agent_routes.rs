@@ -28,7 +28,9 @@ use crate::routes::{PathId, Shared, fail, internal};
 /// The protocol's error for an agent's failure.
 pub(crate) fn refusal(err: &AgentError) -> Response {
     let (status, code) = match err {
-        AgentError::Invalid(_) => (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest),
+        AgentError::Invalid(_) | AgentError::NameMeans(_) => {
+            (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest)
+        }
         AgentError::Unsupported(_) => (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::Unsupported),
         AgentError::Limit(_) => (StatusCode::CONFLICT, ErrorCode::TerminalLimit),
         AgentError::Idempotency(_) | AgentError::NameTaken(_) => {
@@ -329,6 +331,7 @@ pub(crate) async fn rename(
         let req =
             edge::<RenameAgentRequest>(&body).map_err(|Refused(why)| Renaming::Invalid(why))?;
         let caller = caller_of(caller).map(|agent| agent.as_str().to_owned());
+        let means = crate::answers::word_of(req.name.as_str(), shared.programs.asked());
         shared
             .store
             .run(move |store| {
@@ -344,6 +347,7 @@ pub(crate) async fn rename(
                         caller,
                         agent,
                         name: req.name.as_str().to_owned(),
+                        refused: means.map(crate::answers::has_a_meaning),
                     })
                     .map_err(Renaming::Refused)
             })
@@ -367,6 +371,9 @@ fn renaming(renamed: Result<AgentCommandResponse, Renaming>) -> Response {
                 format!("no agent {reference} by that name")
             };
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
+        }
+        Err(Renaming::Refused(RenameError::Refused(why))) => {
+            fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &why)
         }
         Err(Renaming::Refused(err @ RenameError::Forbidden)) => fail(
             StatusCode::FORBIDDEN,

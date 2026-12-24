@@ -28,7 +28,7 @@ use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::answers::{ANSWERS_FILE, Asks, parse_answers};
+use crate::answers::{ANSWERS_FILE, Answers, AskTable, Asks, parse_answers};
 use crate::config::{NamedProgram, NamedPrograms};
 use crate::devices::{sha256_hex, unprintable};
 use crate::env::Env;
@@ -100,6 +100,8 @@ pub(crate) struct World {
     pub(crate) env: Env,
     /// The first of the outside addresses, which a link a program is given leads to.
     pub(crate) origin: Option<String>,
+    /// The table of `answers.toml` a layer reads.
+    pub(crate) asked: Option<AskTable>,
     pub(crate) tracker: TaskTracker,
     pub(crate) stop: CancellationToken,
 }
@@ -148,9 +150,9 @@ pub(crate) fn is_altered(confirmed: &Confirmation) -> bool {
     sha256_hex(&confirmed.text) != confirmed.sha256
 }
 
-fn text_of(confirmed: Confirmation) -> ProgramText {
+fn text_of(confirmed: Confirmation, asked: Option<&AskTable>) -> ProgramText {
     ProgramText {
-        means: means(&confirmed.name, &confirmed.text),
+        means: means(&confirmed.name, &confirmed.text, asked),
         file: confirmed.file,
         time_limit_seconds: confirmed.time_limit_seconds,
         text: confirmed.text,
@@ -158,31 +160,32 @@ fn text_of(confirmed: Confirmation) -> ProgramText {
 }
 
 /// What the `text` of `name` means in words, where it is a list of who is asked that can be used.
-fn means(name: &str, text: &str) -> Option<String> {
+fn means(name: &str, text: &str, asked: Option<&AskTable>) -> Option<String> {
     if name != ANSWERS_FILE {
         return None;
     }
-    parse_answers(text.as_bytes()).ok().map(Asks::in_words)
+    let answers = parse_answers(text.as_bytes(), asked).ok()?;
+    Some(answers.in_words(asked))
 }
 
-/// Whom a permission request is asked of while `held` is what was confirmed of `answers.toml`: as
-/// with no file where nothing is, or what is there can't be used.
-pub(crate) fn asks_by(held: Option<&Confirmation>) -> Asks {
+/// Who is asked while `held` is what was confirmed of `answers.toml`, with the table `asked` a layer
+/// reads: as with no file where nothing is, or what is there can't be used.
+pub(crate) fn asks_by(held: Option<&Confirmation>, asked: Option<&AskTable>) -> Answers {
     held.filter(|held| !is_altered(held))
-        .and_then(|held| parse_answers(held.text.as_bytes()).ok())
+        .and_then(|held| parse_answers(held.text.as_bytes(), asked).ok())
         .unwrap_or_default()
 }
 
 /// Whom a permission request that opens now is asked of. What was confirmed can't always be read,
 /// and the request opens all the same, as with no file.
-pub(crate) async fn asks(store: &Writer) -> Asks {
+pub(crate) async fn asks(store: &Writer, asked: Option<&AskTable>) -> Asks {
     let held = store
         .run(|store| store.reads().program_in_force(ANSWERS_FILE))
         .await
         .map_err(|err| err.to_string())
         .and_then(|held| held.map_err(|err| err.to_string()));
     match held {
-        Ok(held) => asks_by(held.as_ref()),
+        Ok(held) => asks_by(held.as_ref(), asked).permissions,
         Err(why) => {
             tracing::warn!("bazhen: can't read who is asked, so the default holds: {why}");
             Asks::default()
@@ -212,10 +215,10 @@ pub(crate) fn holds_hidden(c: char) -> String {
 }
 
 /// The text of what `name` names, at `path`, or why it can't be confirmed.
-fn read_as(name: &str, path: &Path) -> Result<String, String> {
+fn read_as(name: &str, path: &Path, asked: Option<&AskTable>) -> Result<String, String> {
     let text = read_text(path)?;
     if name == ANSWERS_FILE {
-        parse_answers(text.as_bytes()).map_err(|problem| problem.to_string())?;
+        parse_answers(text.as_bytes(), asked).map_err(|problem| problem.to_string())?;
     } else if !text.starts_with("#!") {
         return Err("it doesn't start with #! and what runs it".to_owned());
     }
@@ -392,6 +395,11 @@ impl Programs {
         }
     }
 
+    /// The table of `answers.toml` a layer reads.
+    pub(crate) const fn asked(&self) -> Option<&AskTable> {
+        self.world.asked.as_ref()
+    }
+
     /// The hash of the text `program` holds now, or why it can't be confirmed; the file is read
     /// again only if it changed.
     pub(crate) fn sha256_now(&self, name: &str, program: &NamedProgram) -> Result<String, String> {
@@ -403,7 +411,7 @@ impl Programs {
         {
             return now.clone();
         }
-        let now = read_as(name, &path).map(|text| sha256_hex(&text));
+        let now = read_as(name, &path, self.asked()).map(|text| sha256_hex(&text));
         read.insert(name.to_owned(), (signature, now.clone()));
         now
     }
@@ -422,9 +430,9 @@ impl Programs {
                 _ => ProgramError::Unknown(name.to_owned()),
             })?
             .map_err(unusable)?;
-        let text = read_as(name, &self.path_of(&program.file)).map_err(unusable)?;
+        let text = read_as(name, &self.path_of(&program.file), self.asked()).map_err(unusable)?;
         Ok(ProgramText {
-            means: means(name, &text),
+            means: means(name, &text, self.asked()),
             file: program.file,
             time_limit_seconds: program.time_limit_seconds,
             text,
@@ -465,8 +473,10 @@ impl Programs {
     ) -> Result<ProgramOffer, ProgramError> {
         let held = self.in_force(store, name.clone()).await?;
         let altered = held.as_ref().is_some_and(is_altered);
-        let confirmed = held.filter(|_| !altered).map(text_of);
         self.blocking(move |programs| {
+            let confirmed = held
+                .filter(|_| !altered)
+                .map(|held| text_of(held, programs.asked()));
             let now = programs.now(&name)?;
             Ok(ProgramOffer {
                 digest: digest(&name, &now),
@@ -649,7 +659,7 @@ impl Programs {
         let folder = self
             .world
             .folder
-            .join(digest(&confirmed.name, &text_of(confirmed.clone())));
+            .join(digest(&confirmed.name, &text_of(confirmed.clone(), None)));
         // The copy keeps the file's name: an interpreter may choose by its extension.
         let name = Path::new(&confirmed.file)
             .file_name()

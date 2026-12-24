@@ -68,7 +68,13 @@ fn view(
         fields: ProgramsFields {
             problem: programs.problem().cloned(),
             may_act: viewer == ViewerClass::Device,
-            asked: Some(asks_by(reads.program_in_force(ANSWERS_FILE)?.as_ref()).in_words()),
+            asked: Some(
+                asks_by(
+                    reads.program_in_force(ANSWERS_FILE)?.as_ref(),
+                    programs.asked(),
+                )
+                .in_words(programs.asked()),
+            ),
             asked_file: programs.list_file(),
         },
         lists: ProgramsLists {

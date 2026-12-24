@@ -102,6 +102,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         hooks: Arc::clone(&hooks),
         handing,
         on_close: crate::layer::OnCloses::default(),
+        asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
         shorten_at: None,
     }));
