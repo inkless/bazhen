@@ -8,7 +8,7 @@ import {
   RolesResponse,
   ViewResponse,
 } from "@bazhen/protocol/web";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
 import { refusalOf } from "./refusal.ts";
 import { inTheme } from "./start-theme.ts";
@@ -66,20 +66,20 @@ export interface LaunchActions {
   newKey(): string;
   /** Starts an agent, and gives its id. */
   launch(asked: AgentLaunch, key: string): Promise<string>;
-  /** The name of the agent of `id`, as the daemon has it. */
+  /** The name of the agent of `id`, as the daemon has it, asked for once: a toast waits on it. */
   nameOf(id: string): Promise<string>;
   /**
    * What the live agents of `ids`, all of one project, tell of it. It rejects when none can be
-   * read, as when each has ended.
+   * read, as when each has ended, or once `signal` aborts.
    */
-  projectOf(ids: readonly string[]): Promise<ProjectFacts>;
+  projectOf(ids: readonly string[], signal?: AbortSignal): Promise<ProjectFacts>;
 }
 
 export function useLaunchActions(): LaunchActions {
   const { client, startTheme } = useStores();
   return useMemo(() => {
-    const card = (id: string) =>
-      client.get(`/v1/views/agent?id=${encodeURIComponent(id)}`, cardRead);
+    const card = (id: string, options: { signal?: AbortSignal | undefined; once?: boolean }) =>
+      client.get(`/v1/views/agent?id=${encodeURIComponent(id)}`, cardRead, options);
     return {
       newKey: () => client.newKey(),
       launch: async ({ role, ...asked }, key) => {
@@ -92,11 +92,12 @@ export function useLaunchActions(): LaunchActions {
         );
         return done.agentId;
       },
-      nameOf: async (id) => (await card(id)).name,
-      projectOf: async (ids) => {
+      nameOf: async (id) => (await card(id, { once: true })).name,
+      projectOf: async (ids, signal) => {
         // An id begins with when its agent was made, so these are the newest.
         const newest = ids.toSorted((a, b) => b.localeCompare(a)).slice(0, MOST_READ);
-        const reads = await Promise.allSettled(newest.map(card));
+        const reads = await Promise.allSettled(newest.map((id) => card(id, { signal })));
+        signal?.throwIfAborted();
         const cards = reads.flatMap((read) => (read.status === "fulfilled" ? [read.value] : []));
         const [first] = cards;
         if (first === undefined) {
@@ -136,26 +137,33 @@ export type Roles =
   | { readonly status: "ready"; readonly roles: readonly RoleDefinition[] }
   | { readonly status: "failed"; readonly error: unknown };
 
-/** The roles the daemon has, asked for once `isWanted`. */
-export function useRoles(isWanted: boolean): Roles {
+/** The roles the daemon has, asked for once `isWanted`, and what asks for them again. */
+export function useRoles(isWanted: boolean): { read: Roles; readAgain: () => void } {
   const { client } = useStores();
   const [read, setRead] = useState<Roles>({ status: "loading" });
+  const reading = useRef<AbortController | null>(null);
+  const ask = useCallback(() => {
+    reading.current?.abort();
+    const asking = new AbortController();
+    reading.current = asking;
+    const land = (found: Roles) => {
+      if (!asking.signal.aborted) setRead(found);
+    };
+    client.get("/v1/roles", RolesResponse, { signal: asking.signal }).then(
+      ({ roles }) => land({ status: "ready", roles }),
+      (error: unknown) => land({ status: "failed", error }),
+    );
+  }, [client]);
   useEffect(() => {
     if (!isWanted) return undefined;
-    let current = true;
-    client.get("/v1/roles", RolesResponse).then(
-      ({ roles }) => {
-        if (current) setRead({ status: "ready", roles });
-      },
-      (error: unknown) => {
-        if (current) setRead({ status: "failed", error });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [client, isWanted]);
-  return read;
+    ask();
+    return () => reading.current?.abort();
+  }, [ask, isWanted]);
+  const readAgain = useCallback(() => {
+    setRead({ status: "loading" });
+    ask();
+  }, [ask]);
+  return { read, readAgain };
 }
 
 /** How long a folder is left as it is before its default name is asked for. */

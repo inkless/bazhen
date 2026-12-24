@@ -1,8 +1,8 @@
-import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
-import { taken } from "./forms.fixture.ts";
+import { rolesBusy, taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskBody } from "./tasks.fixture.ts";
 
@@ -17,11 +17,13 @@ const FLEET = fleetBody([
 const Shown = ({
   task,
   fleet = { body: FLEET },
+  answer = taken,
 }: {
   task: ReturnType<Serve>;
   fleet?: ReturnType<Serve>;
+  answer?: typeof taken | typeof rolesBusy;
 }) => (
-  <FakeApp answer={taken} serve={({ view }) => (view === "agents" ? fleet : task)}>
+  <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
     <TaskScreen id={wireId("task", 1)} now={NOW} />
   </FakeApp>
 );
@@ -53,6 +55,13 @@ export const Open = () => <Shown task={{ body: taskBody(FULL) }} />;
 /** One just made: nobody on it, no notes. */
 export const JustMade = () => (
   <Shown task={{ body: taskBody(readTask({ card: { createdAt: ago(0) } })) }} />
+);
+
+/** Once the roles couldn't be read, with a button that reads them again. */
+export const RolesFailed = () => (
+  <ShownOnce selector=".task-assign .task-problem">
+    <Shown task={{ body: taskBody(readTask({})) }} answer={rolesBusy} />
+  </ShownOnce>
 );
 
 /** Finished, with the note it finished with. */

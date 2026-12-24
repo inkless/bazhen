@@ -1,4 +1,5 @@
-import { type ReactNode, useId, useState } from "react";
+import { Button } from "@bazhen/web-ui/Button.tsx";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useRoles } from "../../subjects/launch.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { TaskAgent } from "./sections.ts";
@@ -11,7 +12,7 @@ const USUAL_ROLE = "worker";
  * picked, so a form never gives a task to one it doesn't show; nor is another picked in its place.
  */
 export function useAssignee(agents: readonly TaskAgent[] | undefined, isWanted: boolean) {
-  const read = useRoles(isWanted);
+  const { read, readAgain } = useRoles(isWanted);
   const [agentPicked, pickAgent] = useState("");
   const [rolePicked, pickRole] = useState(USUAL_ROLE);
   const offered = (agents ?? []).toSorted((a, b) => a.name.localeCompare(b.name));
@@ -27,6 +28,8 @@ export function useAssignee(agents: readonly TaskAgent[] | undefined, isWanted: 
     pickRole,
     /** Whom the task is given to, once an agent is picked and its role is known. */
     grant: agentId === "" || role === null ? null : { agentId, role },
+    isReading: read.status === "loading",
+    readAgain,
     why: read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null,
   };
 }
@@ -49,6 +52,8 @@ export function AssigneeFields({
   role,
   pickAgent,
   pickRole,
+  isReading,
+  readAgain,
   why,
   none,
   isDisabled,
@@ -56,21 +61,23 @@ export function AssigneeFields({
   children,
 }: AssigneeFieldsProps) {
   const id = useId();
+  const agent = useRef<HTMLSelectElement>(null);
   return (
     <>
       <div className="task-assignee">
         <label className="task-field">
           <span>Agent</span>
           <select
+            ref={agent}
             value={agentId}
             disabled={isDisabled}
             aria-describedby={refusal}
             onChange={(event) => pickAgent(event.target.value)}
           >
             <option value="">{none}</option>
-            {offered.map((agent) => (
-              <option key={agent.id} value={agent.id}>
-                {agent.name}
+            {offered.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
               </option>
             ))}
           </select>
@@ -83,7 +90,7 @@ export function AssigneeFields({
             aria-describedby={why === null ? refusal : id}
             onChange={(event) => pickRole(event.target.value)}
           >
-            {role === null && <option value="">Not read yet</option>}
+            {role === null && <option value="">{isReading ? "Reading…" : "Not read yet"}</option>}
             {roles.map(({ key, title }) => (
               <option key={key} value={key}>
                 {title}
@@ -94,6 +101,19 @@ export function AssigneeFields({
         {children}
       </div>
       <Problem id={id} why={why} />
+      {why !== null && (
+        <Button
+          size="sm"
+          isDisabled={isDisabled}
+          onPress={() => {
+            // The button goes as the roles are read, and their own field is off until they are.
+            agent.current?.focus();
+            readAgain();
+          }}
+        >
+          Read the roles again
+        </Button>
+      )}
     </>
   );
 }

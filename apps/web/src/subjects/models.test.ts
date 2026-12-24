@@ -21,15 +21,21 @@ async function askEach(replies: Promise<unknown>[], ...harnesses: HarnessId[]) {
   const root = createRoot(document.createElement("div"));
   roots.push(root);
   const seen: ReturnType<typeof useModelLists>[] = [];
-  const Probe = () => {
-    seen.push(useModelLists());
+  const Probe = ({ isWanted }: { isWanted: boolean }) => {
+    seen.push(useModelLists(isWanted));
     return null;
   };
-  act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
-  for (const harness of harnesses) await act(async () => seen.at(-1)?.ask(harness));
+  const want = (isWanted: boolean) =>
+    act(() => root.render(createElement(fake.Provide, null, createElement(Probe, { isWanted }))));
+  want(true);
+  const ask = (harness: HarnessId) => act(async () => seen.at(-1)?.ask(harness));
+  for (const harness of harnesses) await ask(harness);
   return {
+    want,
+    ask,
     of: (harness: HarnessId) => seen.at(-1)?.of(harness),
-    asked: fake.sent.flatMap((s) => (s.type === "get" ? s.path : [])),
+    reads: fake.reads,
+    asked: () => fake.sent.flatMap((s) => (s.type === "get" ? s.path : [])),
   };
 }
 
@@ -51,7 +57,33 @@ describe("useModelLists", () => {
   it("asks a harness once, while it is being asked and once it has answered", async () => {
     const replies = [new Promise(() => undefined), Promise.resolve({ models: [] })];
     const lists = await askEach(replies, "claude-code", "codex", "claude-code", "codex");
-    expect(lists.asked).toEqual([CLAUDE, CODEX]);
+    expect(lists.asked()).toEqual([CLAUDE, CODEX]);
+  });
+
+  it("stops its reads once its screen is left", async () => {
+    const { reads } = await askEach([new Promise(() => undefined)], "codex");
+    const before = reads.map((read) => read?.signal?.aborted);
+    act(() => roots.pop()?.unmount());
+    expect([before, reads.map((read) => read?.signal?.aborted)]).toEqual([[false], [true]]);
+  });
+
+  it("stops what it reads while not wanted, and asks for that alone again", async () => {
+    const answered = () => Promise.resolve({ models: [model("opus")] });
+    const lists = await askEach(
+      [new Promise(() => undefined), answered(), answered()],
+      "claude-code",
+      "codex",
+    );
+    lists.want(false);
+    const stopped = lists.reads.map((read) => read?.signal?.aborted);
+    lists.want(true);
+    await lists.ask("claude-code");
+    await lists.ask("codex");
+    expect([stopped, lists.asked(), lists.of("claude-code")]).toEqual([
+      [true, false],
+      [CLAUDE, CODEX, CLAUDE],
+      { status: "ready", models: [model("opus")] },
+    ]);
   });
 
   it("says why a harness can't list its models, and asks it again", async () => {

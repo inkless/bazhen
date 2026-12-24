@@ -11,7 +11,7 @@ import {
   WATCH_MS,
   createClient,
 } from "./client.ts";
-import { ProblemError, UNREACHABLE } from "./http.ts";
+import { ProblemError, TOO_BUSY, UNREACHABLE } from "./http.ts";
 import { PAGE, fakePage, healthOf } from "./page.fixture.ts";
 
 /** The codes a socket closes with: the daemon going away, and a connection that failed. */
@@ -21,6 +21,13 @@ const FAILED = 1006;
 function unpaired(): Response {
   return Response.json({ error: "unpaired", message: "pair this browser" }, { status: 401 });
 }
+
+/** What the daemon answers when it couldn't tell in time who asks. */
+const tooLate = () =>
+  Response.json(
+    { error: "unavailable", message: "it wasn't read in time" },
+    { status: 503, headers: { "retry-after": "1" } },
+  );
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -34,7 +41,192 @@ async function problemOf(promise: Promise<unknown>) {
   }
 }
 
+/** Gives each of `answers` in turn. */
+const inTurn = (answers: (Response | Promise<Response>)[]) => async () => {
+  const answer = answers.shift();
+  if (answer === undefined) throw new Error("no answer");
+  return answer;
+};
+
+/** Moves `fake`'s clock on by `ms`, letting what each timer asks be answered before the next. */
+async function pass(fake: ReturnType<typeof fakePage>, ms: number) {
+  await settle();
+  for (let passed = 0; passed < ms; passed += 250) {
+    fake.advance(250);
+    await settle();
+  }
+}
+
+/** A client whose `/v1/a` answers each of `answers` in turn, the last one ever after, and when it was asked. */
+function reader(...answers: ((fake: ReturnType<typeof fakePage>) => Response)[]) {
+  const fake = fakePage();
+  const start = fake.env.now();
+  const askedAt: number[] = [];
+  fake.page.routes.set("/v1/a", () => {
+    askedAt.push(fake.env.now() - start);
+    const answer = answers.length > 1 ? answers.shift() : answers[0];
+    if (answer === undefined) throw new Error("no answer");
+    return answer(fake);
+  });
+  return { fake, client: createClient(fake.env), askedAt };
+}
+
+/** What a read rejects with while nothing answers, and when each try started, with `random` as the chance. */
+const triedAt = async (random: number) => {
+  const fake = fakePage();
+  fake.page.random = random;
+  const start = fake.env.now();
+  const tried: number[] = [];
+  const client = createClient({
+    ...fake.env,
+    fetch: () => {
+      tried.push(fake.env.now() - start);
+      return Promise.reject(new TypeError("fetch failed"));
+    },
+  });
+  const problem = problemOf(client.get("/v1/a", HealthStatus));
+  await pass(fake, 10_000);
+  return [await problem, tried];
+};
+
+describe("a read", () => {
+  it("is tried again no sooner than it says, and gives the answer it then gets", async () => {
+    const { fake, client, askedAt } = reader(tooLate, tooLate, () => Response.json("ok"));
+    const read = client.get("/v1/a", HealthStatus);
+    await pass(fake, 10_000);
+    expect([await read, askedAt]).toEqual(["ok", [0, 1_000, 2_000]]);
+  });
+
+  it("fails in words for a person once the last try there is time for is refused too", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    fake.page.random = 1;
+    const problem = problemOf(client.get("/v1/a", HealthStatus));
+    await pass(fake, 30_000);
+    expect([await problem, askedAt]).toEqual([
+      { code: "unavailable", message: TOO_BUSY, retryable: true },
+      [0, 1_250, 2_500, 4_750],
+    ]);
+  });
+
+  it("starts no try past 8 s, however long each refusal takes", async () => {
+    const { fake, client, askedAt } = reader((page) => {
+      page.sleep(2_000);
+      return tooLate();
+    });
+    const problem = problemOf(client.get("/v1/a", HealthStatus));
+    await pass(fake, 30_000);
+    expect([await problem, askedAt]).toEqual([
+      expect.objectContaining({ message: TOO_BUSY }),
+      [0, 3_000, 6_000],
+    ]);
+  });
+
+  it("is asked once of a daemon that doesn't say to try later, and keeps its words", async () => {
+    const { fake, client, askedAt } = reader(() =>
+      Response.json({ error: "unavailable", message: "it exited with 1" }, { status: 503 }),
+    );
+    const problem = problemOf(client.get("/v1/a", HealthStatus));
+    await pass(fake, 10_000);
+    expect([await problem, askedAt]).toEqual([
+      expect.objectContaining({ message: "it exited with 1" }),
+      [0],
+    ]);
+  });
+
+  it("is asked once if it is asked to be, though told to try again", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    const problem = problemOf(client.get("/v1/a", HealthStatus, { once: true }));
+    await pass(fake, 10_000);
+    expect([await problem, askedAt]).toEqual([expect.objectContaining({ message: TOO_BUSY }), [0]]);
+  });
+
+  it("is tried again after growing pauses, each longer by chance, while nothing answers", async () => {
+    expect([await triedAt(0), await triedAt(1)]).toEqual([
+      [UNREACHABLE, [0, 500, 1_500, 3_500, 7_500]],
+      [UNREACHABLE, [0, 750, 2_000, 4_250]],
+    ]);
+  });
+
+  it("is tried again while the daemon can't be reached, as when it restarts", async () => {
+    const fake = fakePage();
+    const read = createClient(fake.env).get("/v1/a", HealthStatus);
+    await pass(fake, 1_000);
+    fake.page.routes.set("/v1/a", () => Response.json("ok"));
+    await pass(fake, 1_000);
+    expect(await read).toBe("ok");
+  });
+
+  it("is asked no more once its signal aborts between tries, and rejects with its reason", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    const leaving = new AbortController();
+    const problem = problemOf(client.get("/v1/a", HealthStatus, { signal: leaving.signal }));
+    await settle();
+    const waiting = fake.timers();
+    leaving.abort("left");
+    const got = await problem;
+    const left = fake.timers();
+    await pass(fake, 10_000);
+    expect({ got, waiting, left, askedAt }).toEqual({
+      got: "left",
+      waiting: 1,
+      left: 0,
+      askedAt: [0],
+    });
+  });
+
+  it.each([1, 5])(
+    "is given up at once when its signal aborts during try %i of 5, as no failure of the daemon's",
+    async (last) => {
+      const fake = fakePage();
+      const hanging = Promise.withResolvers<Response>();
+      const answers = [...Array.from({ length: last - 1 }, tooLate), hanging.promise];
+      const leaving = new AbortController();
+      leaving.signal.addEventListener("abort", () => hanging.reject(new TypeError("aborted")));
+      const client = createClient({
+        ...fake.env,
+        fetch: inTurn(answers),
+      });
+      const problem = problemOf(client.get("/v1/a", HealthStatus, { signal: leaving.signal }));
+      await pass(fake, 8_000);
+      const left = answers.length;
+      leaving.abort("left");
+      expect([left, await problem, fake.timers()]).toEqual([0, "left", 0]);
+    },
+  );
+
+  it("is asked no more once the client stops", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    client.start();
+    const problem = problemOf(client.get("/v1/a", HealthStatus));
+    await settle();
+    client.stop();
+    const timers = fake.timers();
+    await problem;
+    await pass(fake, 10_000);
+    expect([timers, askedAt]).toEqual([0, [0]]);
+  });
+});
+
 describe("createClient's requests", () => {
+  it("sends an action once, and keeps the daemon's words when it says to try again", async () => {
+    const { fake, client, askedAt } = reader(tooLate);
+    const problem = problemOf(client.act("/v1/a", {}, "key", HealthStatus));
+    await pass(fake, 10_000);
+    expect([await problem, askedAt]).toEqual([
+      { code: "unavailable", message: "it wasn't read in time", retryable: true },
+      [0],
+    ]);
+  });
+
+  it("asks the daemon's health once as its socket opens, even if told to try again", async () => {
+    const fake = fakePage(tooLate);
+    const client = createClient(fake.env);
+    client.start();
+    fake.last().events.open();
+    await pass(fake, 10_000);
+    expect(fake.requests.map(({ path }) => path)).toEqual(["/v1/health"]);
+  });
+
   it("reads a body through its schema, and turns each failure into a problem", async () => {
     const fake = fakePage();
     fake.page.routes.set("/v1/a", () => Response.json("ok"));
@@ -44,13 +236,15 @@ describe("createClient's requests", () => {
     fake.page.routes.set("/v1/c", () => Response.json("sideways"));
     const client = createClient(fake.env);
     expect(await client.get("/v1/a", HealthStatus)).toBe("ok");
-    expect(
-      await Promise.all([
-        problemOf(client.get("/v1/b", HealthStatus)),
-        problemOf(client.get("/v1/c", HealthStatus)),
-        problemOf(client.get("/v1/nowhere", HealthStatus)),
-      ]),
-    ).toEqual([
+    const problems = Promise.all([
+      problemOf(client.get("/v1/b", HealthStatus)),
+      problemOf(client.get("/v1/c", HealthStatus)),
+      problemOf(client.get("/v1/nowhere", HealthStatus)),
+    ]);
+    await pass(fake, 10_000);
+    // Only the daemon that can't be reached is asked again.
+    expect(fake.requests.filter(({ path }) => path !== "/v1/nowhere")).toHaveLength(3);
+    expect(await problems).toEqual([
       { code: "not_found", message: "no such agent", retryable: false },
       {
         code: null,

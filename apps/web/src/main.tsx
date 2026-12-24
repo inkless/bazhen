@@ -23,6 +23,7 @@ const browserEnv = (): ClientEnv => ({
     return { send: (data) => socket.send(data), close: () => socket.close() };
   },
   now: () => Date.now(),
+  random: () => Math.random(),
   setTimeout: (run, ms) => window.setTimeout(run, ms),
   clearTimeout: (timer) => window.clearTimeout(timer),
   visible: () => document.visibilityState === "visible",

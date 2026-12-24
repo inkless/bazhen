@@ -275,7 +275,7 @@ const PROJECT_ROLE = "worker";
  * choice again once a project is.
  */
 function useRoleChoice(isOpen: boolean, isSolo: boolean) {
-  const read = useRoles(isOpen);
+  const { read, readAgain } = useRoles(isOpen);
   const [picked, pick] = useState<string | null>(null);
   const roles = [...(read.status === "ready" ? read.roles : []), PLAIN].map((role) => ({
     ...role,
@@ -287,7 +287,8 @@ function useRoleChoice(isOpen: boolean, isSolo: boolean) {
   const why = read.status === "failed" ? `Couldn't read the roles: ${failureOf(read.error)}` : null;
   /** Whether the person picked it, and it isn't the project's own. */
   const isPicked = role !== null && role.key === picked;
-  return { roles, role, isPicked, why, pick };
+  const isReading = read.status === "loading";
+  return { roles, role, isPicked, isReading, why, pick, readAgain };
 }
 
 interface RoleFieldProps extends ReturnType<typeof useRoleChoice> {
@@ -325,7 +326,8 @@ function useCheckedInView(key: string | undefined, isPicked: boolean) {
   return ref;
 }
 
-function RoleField({ id, roles, role, isPicked, why, pick, isDisabled }: RoleFieldProps) {
+function RoleField({ id, isDisabled, ...choice }: RoleFieldProps) {
+  const { roles, role, isPicked, isReading, why, pick, readAgain } = choice;
   const list = useCheckedInView(role?.key, isPicked);
   const off = roles.filter(({ isOff }) => isOff).map(({ title }) => title);
   return (
@@ -360,7 +362,25 @@ function RoleField({ id, roles, role, isPicked, why, pick, isDisabled }: RoleFie
           ))}
         </div>
       </fieldset>
+      {isReading && (
+        <p className="start-agent-hint" role="status">
+          Reading the roles…
+        </p>
+      )}
       <Problem id={`${id}-problem`} why={why} />
+      {why !== null && (
+        <Button
+          size="sm"
+          isDisabled={isDisabled}
+          onPress={() => {
+            // The button goes as the roles are read, so focus goes to the ones there are.
+            list.current?.querySelector<HTMLElement>("input:not([disabled])")?.focus();
+            readAgain();
+          }}
+        >
+          Read the roles again
+        </Button>
+      )}
     </>
   );
 }
@@ -377,7 +397,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const [pickedMode, setPickedMode] = useState<PermissionMode | null>(null);
   /** The mode picked where the harness offers it, and none where it doesn't. */
   const mode = pickedMode !== null && modeName(harness, pickedMode) ? pickedMode : null;
-  const models = useModelLists();
+  const models = useModelLists(isOpen);
   const [pickedModel, setPickedModel] = useState<PickedModel | null>(null);
   /** Each harness has models of its own, so one picked holds for its own alone. */
   const model = pickedModel?.of === harness ? pickedModel.model : null;
@@ -407,7 +427,7 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const savedProjects = (saved.status === "loading" ? undefined : saved.data) ?? [];
   const choices = choicesOf(projects, savedProjects);
   const [first] = useState(() => choiceOf(choices, startsIn));
-  const project = useProjectChoice(first);
+  const project = useProjectChoice(first, isOpen);
   const [newName, setNewName] = useState("");
   const [newNameProblem, setNewNameProblem] = useState<string | null>(null);
   const standOn = (one: SavedProject) =>

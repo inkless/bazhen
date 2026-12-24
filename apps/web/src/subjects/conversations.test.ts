@@ -70,6 +70,13 @@ describe("useLastConversation", () => {
     );
   });
 
+  it("stops the read of a folder left for another", async () => {
+    const { draw, fake } = mount(() => new Promise(() => undefined));
+    await draw("~/lark");
+    await draw("~/wren");
+    expect(fake.reads.map((read) => read?.signal?.aborted)).toEqual([true, false]);
+  });
+
   it("asks for the folder typed last alone, once it has stood", async () => {
     const { asked } = await ask(() => ({ sessions: [] }), "", "~/l", "~/my lark");
     expect(asked).toEqual(["/v1/harnesses/codex/sessions?cwd=~%2Fmy%20lark"]);

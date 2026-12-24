@@ -205,6 +205,20 @@ function codexStarts(
   for (const { sub } of asked) act(() => fake.view(sub, { fields, lists: { ...lists, agents } }));
 }
 
+const never = () => new Promise(() => undefined);
+
+/** The paths of the reads it has stopped. */
+const stopped = ({ sent, reads }: ReturnType<typeof open>["fake"]) =>
+  sent
+    .flatMap((s) => (s.type === "get" ? [s.path] : []))
+    .filter((_, i) => reads[i]?.signal?.aborted);
+
+const cardPath = (n: number) => `/v1/views/agent?id=${encodeURIComponent(wireId("agent", n))}`;
+
+/** What the dialog says of the roles while it reads them. */
+const rolesWait = () =>
+  document.querySelector('.start-agent-roles ~ .start-agent-hint[role="status"]')?.textContent;
+
 /** What the dialog says its start waits on. */
 const waitsOn = () => document.querySelector('.start-agent-wait[role="status"]')?.textContent;
 
@@ -1047,6 +1061,77 @@ describe("StartAgent", () => {
       1,
       ["/v1/agents"],
     ]);
+  });
+
+  it("starts an agent of none at once while it is still reading the roles, and says it is", async () => {
+    const { launches } = open(
+      () => STARTED,
+      noAnswer,
+      () => new Promise(() => undefined),
+    );
+    await press("Solo");
+    const said = rolesWait();
+    type("Directory", "~/src/lark");
+    await press("Start");
+    expect([said, launches().map((l) => l.path)]).toEqual(["Reading the roles…", ["/v1/agents"]]);
+  });
+
+  it("reads the roles again once they couldn't be read, when asked to", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const answers = [
+      refused("unavailable", "Bazhen is too busy to answer right now."),
+      late.promise,
+    ];
+    open(
+      () => STARTED,
+      noAnswer,
+      () => answers.shift(),
+    );
+    await press("Solo");
+    const failed = [alerts(), rolesWait()];
+    await press("Read the roles again");
+    const again = [alerts(), rolesWait(), button("Read the roles again")];
+    const focused = document.activeElement?.closest(".start-agent-role")?.textContent;
+    await act(async () => late.resolve(ROLES));
+    expect([failed, again, focused, roles().map(({ value }) => value), rolesWait()]).toEqual([
+      [["Couldn't read the roles: Bazhen is too busy to answer right now."], undefined],
+      [[], "Reading the roles…", undefined],
+      expect.stringContaining("Plain"),
+      ["lead", "worker", ""],
+      undefined,
+    ]);
+  });
+
+  it("stops each read as it closes, and an agent's project as another is chosen", async () => {
+    const { fake } = open(() => STARTED, never, never);
+    await press("More");
+    fleet(fake, [
+      ["lark", [1]],
+      ["wren", [2]],
+    ]);
+    await choose("lark");
+    await choose("wren");
+    const before = stopped(fake);
+    await press("Cancel");
+    expect([before, stopped(fake)]).toEqual([
+      [cardPath(1)],
+      ["/v1/roles", "/v1/harnesses/claude-code/models", cardPath(1), cardPath(2)],
+    ]);
+  });
+
+  it("keeps the role picked while the roles were being read, once they are", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const { fake } = open(
+      () => STARTED,
+      () => card("lark"),
+      () => late.promise,
+    );
+    fleet(fake, [["lark", [1]]]);
+    await choose("lark");
+    const before = role();
+    pickRole("");
+    await act(async () => late.resolve(ROLES));
+    expect([before, roles().length, role()]).toEqual([undefined, 3, ""]);
   });
 
   it("starts an agent at the room the page last gave a terminal, a try again under its key", async () => {

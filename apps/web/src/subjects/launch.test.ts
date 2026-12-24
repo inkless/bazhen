@@ -30,7 +30,7 @@ function mount<In, Out>(use: (input: In) => Out, reply: () => unknown) {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   };
   const posted = () => fake.sent.filter((s) => s.type === "act");
-  return { draw, seen, posted };
+  return { draw, seen, posted, reads: fake.reads };
 }
 
 const failed = (code: string | null) => ({ problem: { code, message: "no" } });
@@ -46,6 +46,15 @@ describe("useLaunchActions", () => {
       id,
       [{ type: "act", path: "/v1/agents", body: asked, key: "key-a" }],
     ]);
+  });
+});
+
+describe("a new agent's name", () => {
+  it("is asked for once, as the word that it started waits on it", async () => {
+    const page = mount(useLaunchActions, () => Promise.reject(new Error("too busy")));
+    await page.draw(undefined);
+    const failure = await page.seen[0]?.nameOf(wireId("agent", 4)).catch(String);
+    expect([failure, page.reads]).toEqual(["Error: too busy", [{ once: true }]]);
   });
 });
 

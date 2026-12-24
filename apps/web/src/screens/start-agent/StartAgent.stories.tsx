@@ -1,4 +1,4 @@
-import { Overlaid, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { Overlaid, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
 import { projectsBody } from "../../shell/projects.fixture.ts";
@@ -98,8 +98,8 @@ function Pressed({ selectors, children }: { selectors: string; children: ReactNo
   return children;
 }
 
-const Opened = ({ serve }: Pick<FakeAppProps, "serve">) => (
-  <FakeApp answer={answer} {...(serve === undefined ? {} : { serve })}>
+const Opened = ({ serve, answer: answered = answer }: Pick<FakeAppProps, "serve" | "answer">) => (
+  <FakeApp answer={answered} {...(serve === undefined ? {} : { serve })}>
     <ProjectsProvider>
       <Overlaid>
         <StartAgent isOpen onOpenChange={() => undefined} onStarted={() => undefined} />
@@ -118,6 +118,22 @@ const serveFolders: NonNullable<FakeAppProps["serve"]> = ({ view }) => {
 
 /** With folders used lately, which it offers under Directory. */
 export const Recent = () => <Opened serve={serveFolders} />;
+
+/** While the roles are read: Plain can be started meanwhile. */
+export const RolesReading = () => (
+  <Opened answer={(path) => (path === "/v1/roles" ? new Promise(() => undefined) : answer(path))} />
+);
+
+const BUSY = Object.assign(new Error("too busy"), {
+  problem: { code: "unavailable", message: "Bazhen is too busy to answer right now." },
+});
+
+/** Once the roles couldn't be read, with a button that reads them again. */
+export const RolesFailed = () => (
+  <ShownOnce selector=".start-agent-problem">
+    <Opened answer={(path) => (path === "/v1/roles" ? Promise.reject(BUSY) : answer(path))} />
+  </ShownOnce>
+);
 
 /** With More unfolded, over a folder that has a past conversation. */
 export const More = () => (
