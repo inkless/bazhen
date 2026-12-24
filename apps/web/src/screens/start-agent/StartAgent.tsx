@@ -305,8 +305,11 @@ function showChecked(list: HTMLElement) {
   const row = list.querySelector(":checked")?.closest("label");
   if (row == null) return;
   const [shown, wanted] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
-  if (wanted.top < shown.top) list.scrollTop -= shown.top - wanted.top;
-  else if (wanted.bottom > shown.bottom) list.scrollTop += wanted.bottom - shown.bottom;
+  // Its edge is seen whole with the room above and below it that it has at its side.
+  const room = wanted.left - shown.left;
+  const [above, below] = [shown.top + room - wanted.top, wanted.bottom + room - shown.bottom];
+  if (above > 0) list.scrollTop -= above;
+  else if (below > 0) list.scrollTop += below;
 }
 
 /** The role list's ref, which keeps the role of `key` in view as it is chosen and as the list shrinks. */
