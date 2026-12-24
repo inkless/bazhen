@@ -387,6 +387,7 @@ impl<S: Source> Follower<S> {
             hooks.reports.forget(&agent);
             hooks.forget_lines(&agent);
             hooks.forget_asks(&agent);
+            self.shared.reminders.forget(&agent);
         }
     }
 

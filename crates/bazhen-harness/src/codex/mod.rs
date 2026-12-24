@@ -260,6 +260,7 @@ impl Codex {
             }
         } else if let Some(usage) = signals::read_token_usage(method, params) {
             out.push(t.spent(&thread, &usage));
+            out.extend(usage.filled().map(|fact| on(&thread, fact)));
         } else if let Some(turn) = signals::read_turn(method, params) {
             if turn.started {
                 if let Some(id) = turn.id {
@@ -504,6 +505,15 @@ impl Harness for Codex {
         channel: &'a dyn ChannelPort,
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
         Box::pin(self.starts.instruct(request, session, channel))
+    }
+
+    fn remind<'a>(
+        &'a self,
+        text: &'a str,
+        session: &'a str,
+        channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(launch::remind(text, session, channel))
     }
 
     /// The server keeps every thread, so any the agent was bound to can be resumed.

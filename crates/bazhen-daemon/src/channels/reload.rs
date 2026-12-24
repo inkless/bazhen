@@ -15,6 +15,8 @@ use tokio_util::task::TaskTracker;
 
 use crate::channel::rpc::Rpc;
 use crate::hooks::channel::served_on;
+use crate::layer::MemoryMoment;
+use crate::reminders::{self, Due, Over};
 use crate::routes::Shared;
 
 /// The wait before a clock's first try.
@@ -107,11 +109,40 @@ impl Clocks {
     }
 
     /// `agent`'s session, `session`, was compacted, as `on` told: it is given its instructions
-    /// again there.
+    /// again there, and then what it is to be reminded of.
     pub(super) fn instruct(&self, shared: &Shared, agent: AgentId, session: SessionKey, on: Rpc) {
         let (shared, harness) = (shared.clone(), self.harness);
         self.tracker.spawn(async move {
             super::instruct::give(&shared, harness, &agent, &session.0, &on).await;
+            let over = Over::Server {
+                harness,
+                session: &session.0,
+                on: &on,
+            };
+            reminders::remind(&shared, &agent, MemoryMoment::Shortened, over).await;
+        });
+    }
+
+    /// Does what is `due`, by a reading of `agent`'s memory on `session` as `on` told it.
+    pub(super) fn filled(
+        &self,
+        shared: &Shared,
+        agent: AgentId,
+        session: SessionKey,
+        on: Rpc,
+        due: Due,
+    ) {
+        if due == Due::Nothing {
+            return;
+        }
+        let (shared, harness) = (shared.clone(), self.harness);
+        self.tracker.spawn(async move {
+            let over = Over::Server {
+                harness,
+                session: &session.0,
+                on: &on,
+            };
+            reminders::answer(&shared, &agent, due, over).await;
         });
     }
 }

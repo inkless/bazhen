@@ -327,7 +327,17 @@ async fn inbound(
             .iter()
             .any(|keyed| matches!(keyed.fact, Observed::Compacted { .. }))
     {
+        shared.reminders.shortened(agent);
         clocks.instruct(shared, agent.clone(), session.clone(), on.clone());
+    }
+    if let (Some(session), Some(agent)) = (&session, &agent) {
+        for keyed in &ingested.observed {
+            if let Observed::Filled { tokens, window } = keyed.fact {
+                let reminders = &shared.reminders;
+                let due = reminders.reading(agent, &session.0, tokens, window);
+                clocks.filled(shared, agent.clone(), session.clone(), on.clone(), due);
+            }
+        }
     }
     let routed = session.as_ref().map(|session| (session, agent.as_ref()));
     let holds = matches!(ingested.reply, Reply::Hold(Held::Approval { .. }));

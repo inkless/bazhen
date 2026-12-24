@@ -2174,6 +2174,152 @@ fn gives_the_agent_its_instructions_again_each_time_its_thread_is_compacted() {
     assert_eq!(given, (told_on(STUB_SESSION), told_on(STUB_SESSION), true));
 }
 
+/// The server says the latest call left `tokens` in the context of `thread`, whose model's window
+/// takes `window`.
+async fn filled(server: &mut Server, thread: &str, tokens: u64, window: u64) {
+    let spent = json!({
+        "cacheWriteInputTokens": 0, "cachedInputTokens": 0, "inputTokens": tokens,
+        "outputTokens": 0, "reasoningOutputTokens": 0, "totalTokens": tokens,
+    });
+    let usage = json!({ "last": spent, "modelContextWindow": window, "total": spent });
+    let told = json!({ "threadId": thread, "turnId": "t1", "tokenUsage": usage });
+    say(server, notification("thread/tokenUsage/updated", &told)).await;
+}
+
+/// The fixture's agent reminded of its memory, nearly full at 100 tokens.
+fn reminded_fixture() -> Fixture {
+    let mut f = fixture();
+    f.shared = f
+        .shared
+        .clone()
+        .with_reminders(crate::testing::reminders(100));
+    f
+}
+
+#[test]
+fn reminds_the_agent_on_its_thread_as_it_fills_up_and_after_its_instructions_once_compacted() {
+    let f = reminded_fixture();
+    let said = crate::shells::tests::Said::default();
+    let logging = said.logging();
+    let on = |words: &str| (json!(STUB_SESSION), words.to_owned());
+    let (given, quiet) = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for tokens in [99, 100, 101] {
+            filled(&mut server, STUB_SESSION, tokens, 1000).await;
+        }
+        let nearly = instructed(&mut server).await;
+        compacted(&mut server, STUB_SESSION).await;
+        let first = instructed(&mut server).await;
+        let shortened = instructed(&mut server).await;
+        for tokens in [10, 100] {
+            filled(&mut server, STUB_SESSION, tokens, 1000).await;
+        }
+        let again = instructed(&mut server).await;
+        let given = [nearly, first, shortened, again];
+        (given, hears_nothing(&mut server, QUIET).await)
+    });
+    drop(logging);
+    assert_eq!(
+        (given, quiet),
+        (
+            [
+                on("write it down"),
+                told_on(STUB_SESSION),
+                on("read it again"),
+                on("write it down"),
+            ],
+            true
+        )
+    );
+    let text = said.text();
+    let sent = |what: &str| format!("agent {}'s memory {what}", f.agent);
+    assert_eq!(
+        (
+            text.contains(&sent("is nearly full: sent it nearly.md")),
+            text.contains(&sent("was shortened: sent it shortened.md")),
+            text.contains("write it down") || text.contains("read it again"),
+        ),
+        (true, true, false),
+        "{text}"
+    );
+}
+
+#[test]
+fn reminds_no_agent_on_a_thread_it_left_while_it_was_given_its_instructions_there() {
+    let f = reminded_fixture();
+    let runtime = runtime();
+    let (mut server, asked) = runtime.block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        compacted(&mut server, STUB_SESSION).await;
+        let asked = bounded(heard(&mut server)).await;
+        (server, asked)
+    });
+    f.set("external_ref = json_set(external_ref, '$.id', 't-moved')");
+    let quiet = runtime.block_on(async {
+        say(&mut server, json!({ "id": asked["id"], "result": {} })).await;
+        hears_nothing(&mut server, QUIET).await
+    });
+    assert_eq!(
+        (asked["method"].as_str(), quiet),
+        (Some("thread/inject_items"), true)
+    );
+}
+
+#[test]
+fn logs_that_an_agent_wasnt_reminded_and_never_the_words_or_the_servers() {
+    let f = reminded_fixture();
+    let said = crate::shells::tests::Said::default();
+    let logging = said.logging();
+    runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for tokens in [10, 100] {
+            filled(&mut server, STUB_SESSION, tokens, 1000).await;
+        }
+        let asked = bounded(heard(&mut server)).await;
+        let error = json!({ "code": -32602, "message": format!("can't take {}", asked["params"]) });
+        say(&mut server, json!({ "id": asked["id"], "error": error })).await;
+        within_wait(Duration::from_secs(2), || {
+            said.text().contains("wasn't reminded")
+        })
+        .await;
+    });
+    drop(logging);
+    let text = said.text();
+    assert_eq!(
+        (
+            text.contains("is nearly full, and it wasn't reminded: the server refused it"),
+            text.contains("write it down"),
+            text.contains("can't take")
+        ),
+        (true, false, false),
+        "{text}"
+    );
+}
+
+#[test]
+fn logs_once_that_an_agents_window_ends_before_the_size_it_would_be_reminded_at() {
+    let f = reminded_fixture();
+    let said = crate::shells::tests::Said::default();
+    let logging = said.logging();
+    let quiet = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for tokens in [10, 20, 90] {
+            filled(&mut server, STUB_SESSION, tokens, 90).await;
+        }
+        let never = "is never sent nearly.md: its model's window of 90 tokens ends before \
+                     memory.remind_at, 100";
+        within_wait(Duration::from_secs(2), || said.text().contains(never)).await;
+        hears_nothing(&mut server, QUIET).await
+    });
+    drop(logging);
+    let text = said.text();
+    assert_eq!(
+        (text.matches("is never sent nearly.md").count(), quiet),
+        (1, true),
+        "{text}"
+    );
+}
+
 #[test]
 fn gives_an_agent_launched_with_no_instructions_none_when_its_thread_is_compacted() {
     let f = fixture();

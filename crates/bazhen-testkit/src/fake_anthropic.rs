@@ -11,6 +11,9 @@
 //!   `ToolSearch` that loads it, as Claude Code defers the tool.
 //! - Anything else: a short text reply.
 //!
+//! With `[[fake:holds:<tokens>]]` beside any of these, the reply says its request held that many
+//! tokens, rather than 10.
+//!
 //! Every Messages request is kept, so a test can check what the model was sent.
 
 use std::sync::Mutex;
@@ -18,7 +21,7 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use crate::Error;
-use crate::fake_http::{Reply, Server, keep, markers, next_id};
+use crate::fake_http::{Reply, Server, held, keep, markers, next_id};
 
 /// The question `[[fake:ask]]` asks.
 pub const FAKE_QUESTION: &str = "Which database should it use?";
@@ -78,10 +81,11 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
     if text_of(latest).contains("[[fake:error]]") {
         return api_error("fake error");
     }
+    let held = held(&text_of(latest)).unwrap_or(10);
     let reply = if request.get("stream").and_then(Value::as_bool) == Some(true) {
-        streamed(&request, &answer(&request))
+        streamed(&request, &answer(&request), held)
     } else {
-        whole(&request, &answer(&request))
+        whole(&request, &answer(&request), held)
     };
     reply.slowed_by(&text_of(latest))
 }
@@ -242,7 +246,7 @@ fn stop_reason(answer: &Answer) -> &'static str {
 }
 
 /// `answer` as one JSON message, for a request that asked for no stream.
-fn whole(request: &Value, answer: &Answer) -> Reply {
+fn whole(request: &Value, answer: &Answer, held: u64) -> Reply {
     let content = match answer {
         Answer::Tool { name, input } => {
             json!([{ "type": "tool_use", "id": next_id("toolu"), "name": name, "input": input }])
@@ -259,14 +263,14 @@ fn whole(request: &Value, answer: &Answer) -> Reply {
             "content": content,
             "stop_reason": stop_reason(answer),
             "stop_sequence": null,
-            "usage": { "input_tokens": 10, "output_tokens": 5 },
+            "usage": { "input_tokens": held, "output_tokens": 5 },
         }),
     )
 }
 
 /// `answer` as the stream of events the API sends: one content block, its input or text in one
 /// delta.
-fn streamed(request: &Value, answer: &Answer) -> Reply {
+fn streamed(request: &Value, answer: &Answer, held: u64) -> Reply {
     let (block, delta) = match answer {
         Answer::Tool { name, input } => (
             json!({ "type": "tool_use", "id": next_id("toolu"), "name": name, "input": {} }),
@@ -288,7 +292,7 @@ fn streamed(request: &Value, answer: &Answer) -> Reply {
                 "content": [],
                 "stop_reason": null,
                 "stop_sequence": null,
-                "usage": { "input_tokens": 10, "output_tokens": 1 },
+                "usage": { "input_tokens": held, "output_tokens": 1 },
             },
         }),
         json!({ "type": "content_block_start", "index": 0, "content_block": block }),
@@ -467,6 +471,20 @@ mod tests {
                 body("[[fake:slow:+5]]"),
                 "{not json".to_owned()
             ]
+        );
+    }
+
+    #[test]
+    fn says_its_request_held_the_tokens_a_holds_marker_names_streamed_or_whole() {
+        let held = |text: &str, stream: bool| {
+            let body = json!({ "stream": stream, "messages": [user(&json!(text))] }).to_string();
+            let reply = reply_to("/v1/messages", body.as_bytes(), &Mutex::default());
+            [10, 40_000].map(|n| reply.body.contains(&format!("\"input_tokens\":{n},")))
+        };
+        let marked = "hi [[fake:holds:40000]]";
+        assert_eq!(
+            [held(marked, true), held(marked, false), held("hi", true)],
+            [[false, true], [false, true], [true, false]]
         );
     }
 

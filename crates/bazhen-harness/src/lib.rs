@@ -112,6 +112,22 @@ pub trait Harness: Send + Sync {
     ) -> BoxFuture<'a, Result<(), ChannelError>> {
         Box::pin(std::future::ready(Ok(())))
     }
+    /// Puts `text` on `session`, which its server has loaded, for the model to read at its next
+    /// request and not as the user's words. A session at rest makes no request for it; a turn under
+    /// way may make one more. Only a harness whose
+    /// server tells how full its sessions are, or that one was compacted, is asked to.
+    ///
+    /// # Errors
+    ///
+    /// The request's.
+    fn remind<'a>(
+        &'a self,
+        _text: &'a str,
+        _session: &'a str,
+        _channel: &'a dyn ChannelPort,
+    ) -> BoxFuture<'a, Result<(), ChannelError>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
     /// Whether [`Harness::resume`] would find the session, by what its reports said of it. A
     /// harness whose `resume` gives none answers `false`: this is all a client is told of whether
     /// starting the agent again resumes it.

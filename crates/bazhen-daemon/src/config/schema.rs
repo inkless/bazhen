@@ -350,6 +350,25 @@ fn swap_max(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
+/// A count of tokens: digits, with `k` for thousands.
+fn token_count(value: &DeValue<'_>, path: &str) -> Checked<u64> {
+    let text = string(value, path, |_| None)?;
+    let (digits, unit) = text
+        .strip_suffix('k')
+        .map_or((text.as_str(), 1), |digits| (digits, 1000));
+    Some(digits)
+        .filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|digits| digits.parse::<u64>().ok()?.checked_mul(unit))
+        .filter(|&tokens| tokens > 0)
+        .map_or_else(
+            || {
+                let why = "must be a number of tokens above 0, such as 260k";
+                issue(path, format!("{text} {why}"))
+            },
+            Ok,
+        )
+}
+
 /// Keys `bazhen terminals attach` detaches on, which it reads from the file itself.
 fn detach_keys(value: &DeValue<'_>, path: &str) -> Checked<String> {
     string(value, path, |text| {
@@ -552,6 +571,10 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         out.retype_last_command = shells.field("retype_last_command", boolean)?;
         shells.strict(&["retype_last_command"])?;
     }
+    if let Some(memory) = top.table("memory")? {
+        out.remind_at = memory.field("remind_at", token_count)?;
+        memory.strict(&["remind_at"])?;
+    }
     if let Some(agents) = top.table("agents")? {
         out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS))?;
         out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None))?;
@@ -618,6 +641,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         "notebook",
         "notifications",
         "shells",
+        "memory",
         "agents",
         "terminals",
         "attach",

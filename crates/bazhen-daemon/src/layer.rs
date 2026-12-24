@@ -105,6 +105,10 @@ pub struct Layer {
     /// as it is given. At most one layer gives it, or the daemon refuses to start; with none, an
     /// agent is sent the sender's words alone, each line quoted.
     pub mail: Option<fn(&Path) -> WordMail>,
+    /// Given the config folder, what an agent is reminded of at a moment of its memory, which the
+    /// core sends as it is given and never reads. At most one layer gives it, or the daemon
+    /// refuses to start; with none, no agent is reminded of anything.
+    pub reminds: Option<fn(&Path) -> Reminds>,
     /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
@@ -153,6 +157,7 @@ impl Layer {
             start: |_, _, _| {},
             told: None,
             mail: None,
+            reminds: None,
             on_close: None,
             at_start: None,
             views: &[],
@@ -415,6 +420,73 @@ impl Told {
 impl fmt::Debug for Told {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Told").finish_non_exhaustive()
+    }
+}
+
+/// A moment of an agent's memory at which it may be reminded of something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemoryMoment {
+    /// It filled up to `memory.remind_at`.
+    NearlyFull,
+    /// Its harness shortened it.
+    Shortened,
+}
+
+/// What an agent is reminded of, and what the daemon's log calls it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Reminder {
+    pub text: String,
+    pub name: &'static str,
+}
+
+/// Its text is the user's own: it shows how long that is.
+impl fmt::Debug for Reminder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reminder")
+            .field("name", &self.name)
+            .field("text", &self.text.len())
+            .finish()
+    }
+}
+
+/// What gives an agent's reminder at a moment of its memory, given its labels, or none. Taking it
+/// may read files, so the core takes it off the async threads, once per moment.
+#[derive(Clone)]
+pub struct Reminds(Arc<Reminding>);
+
+/// The reminder, given an agent's labels and the moment.
+type Reminding =
+    dyn Fn(&BTreeMap<LabelWord, LabelWord>, MemoryMoment) -> Option<Reminder> + Send + Sync;
+
+impl Reminds {
+    pub fn new(
+        now: impl Fn(&BTreeMap<LabelWord, LabelWord>, MemoryMoment) -> Option<Reminder>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        Self(Arc::new(now))
+    }
+
+    /// No reminder, for a daemon no layer gives one.
+    pub(crate) fn nothing() -> Self {
+        Self::new(|_, _| None)
+    }
+
+    /// The reminder in force now at `moment`, for an agent labelled `labels`.
+    #[must_use]
+    pub fn now(
+        &self,
+        labels: &BTreeMap<LabelWord, LabelWord>,
+        moment: MemoryMoment,
+    ) -> Option<Reminder> {
+        (self.0)(labels, moment)
+    }
+}
+
+impl fmt::Debug for Reminds {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reminds").finish_non_exhaustive()
     }
 }
 
@@ -1830,6 +1902,19 @@ pub(crate) fn mail(layers: &[Layer], config: &Path) -> Result<Option<WordMail>, 
         .map(|word| word.map(|word| word(config)))
 }
 
+/// What an agent is reminded of, from the config folder `config`, for the one of `layers` that
+/// gives it, if one does.
+///
+/// # Errors
+///
+/// A line naming the first two layers that both give it.
+pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>, String> {
+    given_by_one(layers, "what an agent is reminded of", |layer| {
+        layer.reminds
+    })
+    .map(|reminds| reminds.map(|reminds| reminds(config)))
+}
+
 /// What `given` reads from the one of `layers` that gives `what`, if one does.
 fn given_by_one<T>(
     layers: &[Layer],
@@ -2538,6 +2623,43 @@ mod tests {
                 Ok(Some("/config".to_owned())),
                 Err(
                     "layers a and c both give what an agent is told, which one layer gives"
+                        .to_owned()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn reminds_agents_from_the_config_folder_through_the_one_layer_that_gives_it() {
+        fn giving(config: &Path) -> Reminds {
+            let text = config.display().to_string();
+            Reminds::new(move |_, _| {
+                let text = text.clone();
+                Some(Reminder { text, name: "a.md" })
+            })
+        }
+        const fn layer(name: &'static str, gives: bool) -> Layer {
+            Layer {
+                reminds: if gives { Some(giving) } else { None },
+                ..Layer::named(name)
+            }
+        }
+        let read = |layers: &[Layer]| {
+            let given = reminds(layers, Path::new("/config"))?;
+            let given = given.and_then(|r| r.now(&BTreeMap::new(), MemoryMoment::Shortened));
+            Ok(given.map(|reminder| reminder.text))
+        };
+        assert_eq!(
+            [
+                read(&[layer("a", false)]),
+                read(&[layer("a", false), layer("b", true)]),
+                read(&[layer("a", true), layer("b", false), layer("c", true)]),
+            ],
+            [
+                Ok(None),
+                Ok(Some("/config".to_owned())),
+                Err(
+                    "layers a and c both give what an agent is reminded of, which one layer gives"
                         .to_owned()
                 ),
             ]

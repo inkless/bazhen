@@ -567,6 +567,58 @@ fn tells_the_waiter_a_session_start_ran_it_which_waits_idle_unless_it_only_compa
     );
 }
 
+/// How full a status line with this `context_window` says its context is.
+fn filled_in(context: &str) -> Vec<Observed> {
+    let line = format!(r#"{{"context_window":{{{context}}}}}"#);
+    let mut said = facts(&ingest("statusline", &line));
+    said.retain(|fact| !matches!(fact, Observed::Usage { .. }));
+    said
+}
+
+#[test]
+fn reads_the_tokens_the_context_holds_whether_the_share_is_of_the_window_or_of_the_size_to_compact_at()
+ {
+    // 260,000 tokens of a window of a million, in a session that compacts at 400,000.
+    let line = |share: u32| {
+        filled_in(&format!(
+            r#""total_input_tokens":260000,"total_output_tokens":12,"context_window_size":1000000,
+            "used_percentage":{share},"remaining_percentage":{},"current_usage":{{"input_tokens":10000,
+            "output_tokens":12,"cache_creation_input_tokens":50000,"cache_read_input_tokens":200000}}"#,
+            100 - share
+        ))
+    };
+    let filled = vec![Observed::Filled {
+        tokens: 260_000,
+        window: Some(1_000_000),
+    }];
+    let (before_2_1_336, since) = (line(26), line(65));
+    assert_eq!((before_2_1_336, since), (filled.clone(), filled));
+}
+
+#[test]
+fn tells_nothing_of_how_full_the_context_is_from_a_status_line_with_no_count_or_none_yet() {
+    let window = r#""context_window_size":1000000"#;
+    assert_eq!(
+        [
+            filled_in(&format!(r#""total_input_tokens":0,{window}"#)),
+            filled_in(&format!(
+                r#""total_input_tokens":null,{window},"used_percentage":26"#
+            )),
+            filled_in(&format!(r#"{window},"used_percentage":26"#)),
+            filled_in(r#""total_input_tokens":7"#),
+        ],
+        [
+            vec![],
+            vec![],
+            vec![],
+            vec![Observed::Filled {
+                tokens: 7,
+                window: None
+            }],
+        ]
+    );
+}
+
 #[test]
 fn reads_the_model_context_and_each_usage_limit_from_a_status_lines_input() {
     let line = r#"{"model":{"display_name":"Opus 5.5"},"context_window":{"context_window_size":1000000,"used_percentage":12.5},

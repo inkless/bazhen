@@ -238,6 +238,11 @@ pub(crate) fn markers<'a>(text: &'a str, kind: &str) -> Vec<&'a str> {
     found
 }
 
+/// How many tokens the latest `[[fake:holds:<tokens>]]` in `text` has the context hold.
+pub(crate) fn held(text: &str) -> Option<u64> {
+    markers(text, "holds").last()?.parse().ok()
+}
+
 /// A fresh id, unique in this process, for a message, a response or a tool call.
 pub(crate) fn next_id(prefix: &str) -> String {
     static IDS: AtomicU64 = AtomicU64::new(0);

@@ -52,7 +52,7 @@ struct Fixture {
     handed: StdMutex<tokio::sync::mpsc::UnboundedReceiver<crate::mail::Queued>>,
     agent: AgentId,
     runtime: tokio::runtime::Runtime,
-    _dir: TempDir,
+    dir: TempDir,
     thread: Option<Thread>,
 }
 
@@ -127,7 +127,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         handed: StdMutex::new(handed),
         agent: launched.agent_id,
         runtime,
-        _dir: dir,
+        dir,
         thread: Some(thread),
     }
 }
@@ -609,6 +609,62 @@ fn requeues_what_a_new_session_cant_see_and_keeps_what_a_compaction_keeps() {
             3,
         )
     );
+}
+
+/// A status line of `session` whose context holds `percent` of a window of 1000 tokens.
+fn status_line(session: &str, tokens: u64) -> Value {
+    json!({
+        "session_id": session, "model": { "display_name": "Opus" },
+        "context_window": { "total_input_tokens": tokens, "context_window_size": 1000 },
+    })
+}
+
+#[test]
+fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened() {
+    let mut f = fixture(long());
+    f.shared = f
+        .shared
+        .clone()
+        .with_reminders(crate::testing::reminders(260));
+    let bodies = || {
+        let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
+        let mut read = mail
+            .prepare("SELECT body, composed FROM mailbox ORDER BY rowid")
+            .unwrap();
+        let rows = read.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        rows.unwrap()
+            .collect::<rusqlite::Result<Vec<(String, Option<bool>)>>>()
+            .unwrap()
+    };
+    f.post("UserPromptSubmit", &prompt("go", "p-1"));
+    // Another session's would start the count over, and the agent's own next one call for nothing.
+    for (session, tokens) in [("session-1", 259), ("session-9", 260)] {
+        f.post("statusline", &status_line(session, tokens));
+    }
+    let before = bodies().len();
+    for tokens in [260, 270] {
+        f.post("statusline", &status_line("session-1", tokens));
+    }
+    let nearly = bodies();
+    let folded = f.post("PostToolUse", &tool_done("p-1"));
+    let started = f.answered(f.hold(&session_start("compact")));
+    let one = |words: &str| (words.to_owned(), Some(true));
+    assert_eq!(
+        (
+            before,
+            nearly,
+            folded.stdout.contains("write it down"),
+            bodies()
+        ),
+        (
+            0,
+            vec![one("write it down")],
+            true,
+            vec![one("write it down"), one("read it again")]
+        )
+    );
+    let started = started.unwrap();
+    assert!(started.stderr.contains("read it again"), "{started:?}");
 }
 
 #[test]

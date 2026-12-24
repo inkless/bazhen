@@ -111,6 +111,9 @@ desktop = true # show what needs you on this machine's desktop while no dashboar
 [shells]
 retype_last_command = false # keep each shell's last line to type back; see docs/shell-integration.md
 
+[memory]
+remind_at = "260k" # when an agent's memory is nearly full, in tokens; none unless set; see below
+
 [runtime]
 default = "holder" # the only runtime: "tmux" is refused when the config is read
 
@@ -606,6 +609,39 @@ can't hold a literal `{{`. A file with a placeholder its set doesn't have, or a 
 none, is reported and skipped, and the copy read before, or Bazhen's own, stands; one that leaves a
 placeholder out is used as written, and `bazhen roles` notes it. Agents can ask for the roles too,
 so a problem names its file, its line and what kind of problem it is, never what the file says.
+
+An agent launched in a role can also be reminded of something as its memory runs out, in your own
+words, from two files in `~/.config/bazhen/reminders/`. Bazhen ships neither, and sends nothing for
+one that is missing or blank:
+
+- `nearly-full.md` is sent once the agent's context holds `remind_at` tokens, as `[memory]` in
+  `config.toml` sets it, and again only after its memory was shortened and filled up once more.
+  With no `remind_at` it is never sent
+- `shortened.md` is sent each time its harness has shortened its memory, by itself or because you
+  asked it to
+
+For example, `nearly-full.md`:
+
+```markdown
+Your memory is nearly full and will soon be shortened. Run `bazhen tasks list`, and for each task
+you are on leave what the next reader needs, naming the task:
+`bazhen tasks note <task> "<what is done, what is next, what you learned>" --handoff`
+```
+
+and `shortened.md`:
+
+```markdown
+Your memory was just shortened. Before you go on, run `bazhen tasks list`, then
+`bazhen tasks show <task>` for each task you are on, and read its brief and its notes again.
+```
+
+Each is sent as it is written, up to 8,000 characters, and takes effect at its next use. Claude
+Code gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its
+next request to the model and which is no message of yours: Codex's own screen doesn't show it. The daemon's log says which agent was
+sent which file and when, and why one couldn't be, never what the file says. `remind_at` is a size,
+not a share of the model's window: an agent whose window is smaller never gets `nearly-full.md`,
+and the log says so once it first reports its size. An agent already past `remind_at` when the
+daemon starts isn't sent it until its memory has been shortened and filled up again.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
 and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a request to

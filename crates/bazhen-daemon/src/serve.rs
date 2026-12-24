@@ -807,34 +807,32 @@ pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result
     let mail = layer::mail(layers, config)
         .map_err(refused)?
         .unwrap_or_else(crate::mail::unworded);
+    let reminds = layer::reminds(layers, config)
+        .map_err(refused)?
+        .unwrap_or_else(layer::Reminds::nothing);
     let views = crate::views::Views::of(store, layers).map_err(refused)?;
-    Ok((routes, open, agents, (waits, views), told, mail))
+    let words = (told, mail, reminds);
+    Ok((routes, open, agents, (waits, views), words))
 }
 
 /// What the layers bring the daemon's listeners: their routes and those an agent may call, the
-/// agents they launch through, the kinds of wait and the views they serve, what an agent is told
-/// and what words agents' mail to each other.
-type Layered = (
-    Routes,
-    layer::AgentOpen,
-    Launcher,
-    Served,
-    layer::Told,
-    layer::WordMail,
-);
+/// agents they launch through, the kinds of wait and the views they serve, and the words they give.
+type Layered = (Routes, layer::AgentOpen, Launcher, Served, Words);
+
+/// What an agent is told, what words agents' mail to each other, and what an agent is reminded of.
+type Words = (layer::Told, layer::WordMail, layer::Reminds);
 
 /// The kinds of wait the layers serve, and the views, the core's with theirs.
 type Served = (layer::WaitKinds, crate::views::Views);
 
 /// What every route of the daemon shares, with what the layers bring it: the routes an agent may
-/// call, the kinds of wait and the views they serve, what an agent is told and what words agents'
-/// mail to each other.
+/// call, the kinds of wait and the views they serve, and the words they give.
 fn shared(
     startup: &Startup,
     serving: &Serving,
     store: &Writer,
     stop: &Stop,
-    (open, (waits, views), told, mail): (layer::AgentOpen, Served, layer::Told, layer::WordMail),
+    (open, (waits, views), (told, mail, reminds)): (layer::AgentOpen, Served, Words),
 ) -> Shared {
     Shared::new(
         bazhen_protocol::id::protocol_id(),
@@ -844,6 +842,10 @@ fn shared(
     .with_external_origins(startup.external_origins.clone())
     .with_told(told)
     .with_mail(mail)
+    .with_reminders(crate::reminders::Reminders::new(
+        startup.settings.config.remind_at,
+        reminds,
+    ))
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
@@ -858,7 +860,7 @@ async fn listen(
     startup: &Startup,
     serving: Serving,
     store: Writer,
-    (layered, open, launcher, waits, told, mail): Layered,
+    (layered, open, launcher, waits, words): Layered,
     runner: Option<Runner>,
     http: TcpListener,
 ) -> Result<Reason, Refused> {
@@ -866,7 +868,7 @@ async fn listen(
     let hurry = CancellationToken::new();
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
-    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, told, mail));
+    let mut shared = shared(startup, &serving, &store, &stop, (open, waits, words));
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
