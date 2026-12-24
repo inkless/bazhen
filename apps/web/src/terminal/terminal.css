@@ -215,13 +215,71 @@
   text-overflow: ellipsis;
 }
 
-/* The head says it, wherever there is one. */
+/* The head says it, but in a compact window. */
 [data-terminal] .terminal-size > .terminal-size-driven {
   display: none;
 }
 
 [data-terminal] .terminal-size > .button {
   flex: none;
+}
+
+/* A compact window gives the status row's height to the program. What the person has to know or
+   can press floats at the top instead, over the older lines, and only when it is true; at the foot
+   while the cursor is at the top. The row keeps its place in the page at no height, before the well
+   or after it. */
+@media (width < 600px), (height < 500px) {
+  .terminal > :is(.terminal-well, .key-bar),
+  [data-terminal] .terminal-status[data-cursor-high] {
+    order: 1;
+  }
+
+  [data-terminal] .terminal-status {
+    position: relative;
+    z-index: 1;
+    height: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  [data-terminal] .terminal-status > p,
+  [data-terminal] .terminal-size > span:not(.terminal-size-driven),
+  [data-terminal] .terminal-head-driven {
+    display: none;
+  }
+
+  [data-terminal] .terminal-size {
+    position: absolute;
+    top: var(--space-12);
+    right: calc(var(--space-12) + var(--edge-right));
+    max-width: calc(100% - 2 * var(--space-12) - var(--edge-left) - var(--edge-right));
+    padding: 0;
+    --edge-right: inherit;
+    --edge-left: inherit;
+    /* A swipe over the words scrolls what is under them. */
+    pointer-events: none;
+  }
+
+  [data-terminal] .terminal-status[data-cursor-high] > .terminal-size {
+    top: auto;
+    bottom: var(--space-12);
+  }
+
+  [data-terminal] .terminal-size > .terminal-size-driven {
+    display: block;
+    padding: var(--space-4) var(--space-10);
+    border: var(--stroke-hairline) solid var(--color-terminal-line-strong);
+    border-radius: var(--radius-m);
+    background: var(--color-terminal-raised);
+    color: var(--color-terminal-text);
+  }
+
+  [data-terminal] .terminal-size > .button {
+    border-color: var(--color-terminal-line-strong);
+    background: var(--color-terminal-raised);
+    color: var(--color-terminal-text);
+    pointer-events: auto;
+  }
 }
 
 [data-terminal] .key-bar {

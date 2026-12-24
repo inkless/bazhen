@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { appPage, daemonHome, expect, test } from "./page.ts";
+import { appPage, daemonHome, expect, startAgent, test, uniqueName } from "./page.ts";
 import { launchProbe } from "./probe.ts";
 
 test("the new app's page draws the shell's frame: the rail, the centre and Details", async ({
@@ -142,12 +142,12 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
   });
 }
 
-test("a compact window's Details fills its tab in the screen's place, and scrolls inside itself", async ({
+test("a compact window's Details fills the screen's place over the tabs, and scrolls inside itself", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${appPage()}/agents/a`);
-  await page.getByRole("tab", { name: "Details" }).click();
+  await page.goto(appPage(`/agents/${await startAgent(page, uniqueName("details"))}`));
+  await page.getByRole("button", { name: "Details" }).click();
   const details = page.getByRole("complementary", { name: "Details" });
   await expect(details).toBeVisible();
   await expect(page.getByRole("main")).toHaveCount(0);
@@ -160,7 +160,10 @@ test("a compact window's Details fills its tab in the screen's place, and scroll
     const body = document.querySelector(".bz-shell-details-body");
     const doc = document.documentElement;
     return {
-      below: Math.round(window.innerHeight - body.getBoundingClientRect().bottom),
+      below: Math.round(
+        document.querySelector('[role="tablist"]').getBoundingClientRect().top -
+          body.getBoundingClientRect().bottom,
+      ),
       scrolls: body.scrollHeight > body.clientHeight,
       page: doc.scrollHeight - doc.clientHeight,
     };

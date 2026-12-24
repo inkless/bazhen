@@ -244,9 +244,24 @@
   max-inline-size: 60%;
 }
 
-/* A phone on its side has no height for both, and the agent's tab has its lamp and name. The head
-   is still read out, as `.visually-hidden` is, for the page's heading. */
-@media (height < 500px) {
+.agent-tabs .tab-bar .tab:only-child {
+  max-inline-size: 100%;
+}
+
+[data-terminal] .agent-tabs-word {
+  flex: none;
+  color: var(--color-terminal-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+/* A compact window has height for one line over a terminal, and the agent's tab has its lamp and
+   name. The head is still read out, as `.visually-hidden` is, for the page's heading. */
+@media (width < 600px), (height < 500px) {
+  .agent-tabs[data-terminal] .tab-bar {
+    min-block-size: var(--terminal-head-height);
+  }
+
   .agent-tabs[data-terminal] .terminal-head {
     position: absolute;
     inline-size: 1px;
@@ -255,14 +270,6 @@
     border: 0;
     overflow: hidden;
     clip-path: inset(50%);
-  }
-
-  .agent-tabs[data-terminal] .terminal-head-driven {
-    display: none;
-  }
-
-  .agent-tabs[data-terminal] .terminal-size > .terminal-size-driven {
-    display: inline;
   }
 }
 

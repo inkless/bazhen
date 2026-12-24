@@ -882,6 +882,17 @@ pre {
   outline: none;
 }
 
+.tabs[data-orientation="vertical"] {
+  display: flex;
+}
+
+.tabs[data-orientation="vertical"] > .tab-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  border-block-end: 0;
+  border-inline-end: var(--stroke-hairline) solid var(--color-border-strong);
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

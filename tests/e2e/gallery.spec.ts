@@ -1236,12 +1236,15 @@ test("a swipe sends a full-screen program with the mouse a wheel report for each
   browser,
 }) => {
   const { context, page, cdp } = await touchStory(browser, "reduce", "terminal--driving");
+  // In the page but not drawn, as a phone has no status row.
   const following = page.getByText("Following new output");
-  await expect(following).toBeVisible();
+  await expect(following).toHaveCount(1);
   await takesTheMouse(page);
   // The program may have scrolled back, which the page can't tell.
   await expect(following).toHaveCount(0);
-  const rows = Number(/×(\d+)/.exec(await page.locator(".terminal-size").innerText())?.[1]);
+  const rows = Number(
+    /×(\d+)/.exec((await page.locator(".terminal-size").textContent()) ?? "")?.[1],
+  );
   const screen = await page.locator(".xterm-screen").boundingBox();
   const moved = Math.floor(150 / ((screen?.height ?? 0) / rows));
   await flick(page, cdp);

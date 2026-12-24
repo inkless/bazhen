@@ -338,8 +338,10 @@ decides which regions show and how. At every size but compact a top bar runs ove
 project switcher and the ways to Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
 has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks and Settings. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
-opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time under
-tabs, an agent's terminal and its Details a segment each. The shell hands each screen the class it
+opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time over
+tabs at its foot, or beside them on a phone on its side. There the shell hands the screen what opens
+its Details, through `DetailsContext`, for the screen to draw on its terminal's one line; Details
+then takes the screen's place until its Close. The shell hands each screen the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are
 tabs, by the room the agent's screen is given (`docs/standards/ui.md`). Screens get the space
 they're given; a component still uses CSS media and container queries to draw itself at a size. The
@@ -349,8 +351,7 @@ the screen. A screen fills the rest (`flex: 1; min-height: 0`) and scrolls its o
 pane of its own, so its head and the banner stay in view. The pane is the shell's `ScrollPane`, one
 per screen: a labelled region that takes focus, as Page Down and Space scroll only what holds focus
 or contains it. A screen that doesn't fill the centre, such as an empty state, scrolls with it. A
-compact window's tab fills the frame under the tabs the same way, and so does the segment shown,
-the screen or its Details.
+compact window's tab fills the frame beside the tabs the same way, and so do Details there.
 
 **Focus, keys and overlays.** `shell/` owns the app's key registry (`shell/keys/`), names the regions (top bar, rail,
 centre, Details, dock, toasts) as landmarks F6 moves between, and mounts one overlay root and the

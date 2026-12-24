@@ -2,7 +2,8 @@ import type { TuiTheme } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
-import type { ReactNode } from "react";
+import { type ReactNode, use } from "react";
+import { DetailsButton, DetailsContext } from "../../shell/DetailsButton.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { ShellPane } from "../shells/ShellPane.tsx";
 import type { AgentSummary } from "./agent.ts";
@@ -46,12 +47,22 @@ export function AgentTabs({
     shells.map(({ id, label, foreground }) => ({ id, label: foreground?.command ?? label })),
   );
   const shown = shells.find(({ id }) => id === picked);
+  // Its line is a compact window's only one: it says all, and opens Details.
+  const isOnlyLine = use(DetailsContext) !== null;
+  const isAlone = isOnlyLine && shells.length === 0 && unlisted === 0;
   const { lamp, word } = lampOf({ ...agent, startPhase: agent.starting?.phase ?? null });
   const own = (
     <>
       <Lamp state={lamp} />
       <span className="tab-label">{agent.name}</span>
-      <span className="visually-hidden">{`, ${word}`}</span>
+      {isAlone ? (
+        <>
+          <span className="visually-hidden">, </span>
+          <span className="agent-tabs-word">{word}</span>
+        </>
+      ) : (
+        <span className="visually-hidden">{`, ${word}`}</span>
+      )}
     </>
   );
   return (
@@ -82,13 +93,14 @@ export function AgentTabs({
               <Button
                 size="sm"
                 variant="quiet"
-                aria-label="New shell here"
+                {...(isAlone ? {} : { "aria-label": "New shell here" })}
                 isPending={opening}
                 onPress={onNew}
               >
-                +
+                {isAlone ? "+ Shell" : "+"}
               </Button>
             )}
+            <DetailsButton />
           </>
         }
       >

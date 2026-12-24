@@ -71,13 +71,15 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
 
   const { status, grid, notice, follow, sight, ctrl } = state;
   const driven = drivenWords(status, grid);
+  // Without the grid, whose every change would be read out again.
+  const driver = drivenWords(status, null);
   const words = wellWords(status);
   const place = followWords(status, follow);
   const size = gridWords(status, grid, sight);
   return (
     <section aria-label={label} className="terminal" data-terminal={theme}>
       {head?.(driven)}
-      <LiveStatus text={words ?? driven ?? ""} />
+      <LiveStatus text={words ?? driver ?? ""} />
       <div
         ref={well}
         className="terminal-well"
@@ -114,7 +116,11 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
           </div>
         )}
       </div>
-      <div className="terminal-status" data-following={follow.following}>
+      <div
+        className="terminal-status"
+        data-following={follow.following}
+        data-cursor-high={sight.high || undefined}
+      >
         {place !== null && <p>{place}</p>}
         <span className="terminal-size">
           {sight.byHand && (
@@ -122,7 +128,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
               Follow the cursor
             </Button>
           )}
-          {driven !== null && <span className="terminal-size-driven">{driven}</span>}
+          {driver !== null && <span className="terminal-size-driven">{driver}</span>}
           {size !== null && <span>{size}</span>}
         </span>
       </div>

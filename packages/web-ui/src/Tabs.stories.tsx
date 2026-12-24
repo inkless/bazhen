@@ -20,6 +20,22 @@ export const Selected = () => {
   );
 };
 
+/** Tabs one under another, for a window with no height for a row of them. */
+export const Vertical = () => {
+  const [selected, setSelected] = useState<string>("fleet");
+  return (
+    <Tabs
+      label="Views"
+      items={ITEMS}
+      selected={selected}
+      onSelect={setSelected}
+      orientation="vertical"
+    >
+      <p>The {selected} panel.</p>
+    </Tabs>
+  );
+};
+
 /** Tabs that close, their labels too long for the row, with controls after them. */
 export const Closable = () => {
   const [items, setItems] = useState(() =>

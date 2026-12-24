@@ -3,6 +3,7 @@ import {
   type AppViewport,
   followViewport,
   SETTLE_MS,
+  hasSideTabs,
   sizeClass,
   TYPING_HELD_MS,
 } from "./viewport.ts";
@@ -204,5 +205,24 @@ describe("the size class", () => {
 
   it("is compact under 500 tall, however wide", () => {
     expect([499, 500].map((height) => sizeClass(1280, height))).toEqual(["compact", "large"]);
+  });
+});
+
+describe("a compact window's tabs", () => {
+  it("are at the side on a phone on its side, not in a narrow window or over a soft keyboard", () => {
+    const windows = [
+      [844, 390],
+      [568, 320],
+      [390, 844],
+      [390, 380],
+      [590, 900],
+    ] as const;
+    expect(windows.map(([width, height]) => hasSideTabs(width, height))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });

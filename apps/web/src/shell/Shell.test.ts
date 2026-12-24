@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { type ReactNode, act, createElement } from "react";
+import { Fragment, type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
+import { DetailsButton } from "./DetailsButton.tsx";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { useRailHead } from "./RailLists.tsx";
 import { RAIL_STOP } from "./rail-stop.ts";
@@ -27,6 +28,12 @@ const everywhere = (screen: Screen): Screens => ({
 });
 
 const SCREENS = everywhere({ centre: named, details: named });
+
+/** Screens that draw the way to their Details, as a terminal's line does. */
+const OPENS_DETAILS = everywhere({
+  centre: (route) => createElement(Fragment, null, named(route), createElement(DetailsButton)),
+  details: named,
+});
 
 /** Screens with no Details of their own. */
 const PLAIN = everywhere({ centre: named });
@@ -467,43 +474,64 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const { container, centre } = openShell("/tasks");
     expect([regions(container), centre()]).toEqual([
-      [
-        "div:Regions",
-        "div:Needs you",
-        "div:Fleet",
-        "div:Tasks",
-        "div:Screen and Details",
-        "div:Tasks",
-        "div:Details",
-        "main:",
-      ],
+      ["div:Regions", "div:Needs you", "div:Fleet", "div:Tasks", "main:"],
       expect.stringContaining('{"name":"tasks"}'),
     ]);
   });
 
-  it("switches a compact window between an agent's terminal and its Details", () => {
+  it("opens an agent's Details in place of its terminal when compact, and Close brings that back", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a");
-    const segments = () => [
-      [...container.querySelectorAll('.segmented [role="tab"]')].map(said),
+    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    const seen = () => [
       [...container.querySelectorAll("main, aside")].map((e) => e.tagName),
+      said(document.activeElement),
     ];
-    const shown = [segments()];
-    act(() => press(container, '.segmented [role="tab"]', "Details"));
-    shown.push(segments());
-    act(() => press(container, '.segmented [role="tab"]', "Terminal"));
-    shown.push(segments());
+    act(() => press(container, "main button", "Details"));
+    const shown = [seen()];
+    act(() => press(container, "aside button", "Close"));
+    shown.push(seen());
     expect(shown).toEqual([
-      [["Terminal", "Details"], ["MAIN"]],
-      [["Terminal", "Details"], ["ASIDE"]],
-      [["Terminal", "Details"], ["MAIN"]],
+      [["ASIDE"], "Close"],
+      [["MAIN"], "Details"],
     ]);
+  });
+
+  it("puts focus in the screen as Details closes over one that no longer opens it", () => {
+    resize(390, 844);
+    let button: ReactNode = createElement(DetailsButton);
+    const { container } = openShell(
+      "/agents/a",
+      everywhere({ centre: () => button, details: named }),
+    );
+    act(() => press(container, "main button", "Details"));
+    button = createElement("i");
+    act(() => press(container, "aside button", "Close"));
+    expect(document.activeElement?.tagName).toBe("MAIN");
+  });
+
+  it("offers a compact window's Details only from a screen that has them", () => {
+    resize(390, 844);
+    const plain = everywhere({ centre: () => createElement(DetailsButton) });
+    expect(
+      [OPENS_DETAILS, plain].map(
+        (screens) => openShell("/tasks", screens).container.querySelectorAll("main button").length,
+      ),
+    ).toEqual([1, 0]);
+  });
+
+  it("leaves Details to the shell's own button at every size but compact", () => {
+    resize(1280, 800);
+    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    const counts = [container.querySelectorAll("main button").length];
+    act(() => resize(390, 844));
+    counts.push(container.querySelectorAll("main button").length);
+    expect(counts).toEqual([0, 1]);
   });
 
   it("shows an agent's terminal again after its Details, a move away and a move back", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a");
-    act(() => press(container, '.segmented [role="tab"]', "Details"));
+    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    act(() => press(container, "main button", "Details"));
     const shown = [container.querySelector("aside") !== null];
     act(() => navigate({ name: "agent", id: "b" }));
     act(() => navigate({ name: "agent", id: "a" }));
@@ -513,12 +541,47 @@ describe("the shell's layout", () => {
 
   it("opens no sheet when a compact window showing Details grows", () => {
     resize(390, 844);
-    const { container } = openShell("/agents/a");
-    act(() => press(container, '.segmented [role="tab"]', "Details"));
+    const { container } = openShell("/agents/a", OPENS_DETAILS);
+    act(() => press(container, "main button", "Details"));
     const shown = [container.querySelector("aside") !== null];
     act(() => resize(1000, 800));
     shown.push(document.querySelector("aside") !== null);
     expect(shown).toEqual([true, false]);
+  });
+
+  it("counts what needs the person on a compact window's tab, on every screen, and no nothing", () => {
+    resize(390, 844);
+    const { container, fake } = openShell("/agents/a");
+    const count = (openCount: number) => {
+      const opened = fake.sent
+        .filter((s) => s.type === "open")
+        .filter((s) => s.view === "needs_you");
+      const body = {
+        fields: { closedCount: 0, openCount, openings: [] },
+        lists: { open: [], closed: [] },
+      };
+      for (const { sub } of opened) act(() => fake.view(sub, body));
+      return container.querySelector('[role="tab"]')?.textContent;
+    };
+    const seen = [count(2)];
+    act(() => navigate({ name: "settings" }));
+    seen.push(count(3), count(0));
+    expect(seen).toEqual(["Needs you 2", "Needs you 3", "Needs you"]);
+  });
+
+  it("has a compact window's tabs at its side on a phone turned on its side, the screen kept", () => {
+    resize(390, 844);
+    const { container } = openShell("/agents/a");
+    const seen = () =>
+      container.querySelector('[role="tablist"]')?.getAttribute("aria-orientation");
+    const screen = container.querySelector("main");
+    const sides = [seen()];
+    act(() => resize(844, 390));
+    sides.push(seen());
+    expect([sides, container.querySelector("main") === screen]).toEqual([
+      ["horizontal", "vertical"],
+      true,
+    ]);
   });
 
   it("keeps the fleet's drawer closed after a move away and a move back", () => {
@@ -586,7 +649,7 @@ describe("the shell's layout", () => {
     seen.push(regions(container).length);
     act(() => resize(1280, 400));
     seen.push(regions(container).length);
-    expect(seen).toEqual([3, 8, 8]);
+    expect(seen).toEqual([3, 5, 5]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
+import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { TerminalHead } from "../terminal-head/TerminalHead.tsx";
 import type { OpenShell } from "./notice.ts";
@@ -26,6 +27,7 @@ export function ShellScreen({ shell, ...pane }: ShellScreenProps) {
       name={shell.label}
       subtitle={`${whose} · ${shell.cwd}`}
       driven={driven}
+      action={<DetailsButton />}
     />
   );
   return <ShellPane {...pane} shell={shell} head={head} />;

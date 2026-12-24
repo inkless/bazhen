@@ -1,6 +1,6 @@
 import type { Terminal } from "@xterm/xterm";
 import type { GridSize } from "../client/terminal-stream.ts";
-import { type Cell, panned, watchedFont } from "./watching.ts";
+import { type Cell, isUnderTopWords, panned, watchedFont } from "./watching.ts";
 
 /** How much of a grid that may be another view's this one shows. */
 export interface Sight {
@@ -10,9 +10,11 @@ export interface Sight {
   readonly clipped: boolean;
   /** Panned by the person, so no longer after the cursor. */
   readonly byHand: boolean;
+  /** The cursor is at the top of what shows, where words float over a small window's terminal. */
+  readonly high: boolean;
 }
 
-export const WHOLE: Sight = { scaled: false, clipped: false, byHand: false };
+export const WHOLE: Sight = { scaled: false, clipped: false, byHand: false, high: false };
 
 /** The strip xterm.js's fit keeps for its scrollbar, in px. */
 const SCROLLBAR_PX = 14;
@@ -65,12 +67,23 @@ export function attachSight(
   const pans = () => watched !== null && overflows(host);
   /** Where the person panned to, which the browser forgets of a box off the page. */
   let hand = { left: 0, top: 0 };
+  const isHigh = () => {
+    const { cursorY, viewportY, baseY } = term.buffer.active;
+    if (watched === null || viewportY < baseY) return false;
+    const y = screen.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    return isUnderTopWords(y + cursorY * cell().height, host.clientHeight, last.high);
+  };
   const look = () => {
     if (host.clientWidth === 0) return;
     const clipped = overflows(host);
     if (watched === null || !clipped) byHand = false;
-    const now = { scaled: term.options.fontSize !== font, clipped, byHand };
-    if (now.scaled === last.scaled && now.clipped === last.clipped && now.byHand === last.byHand) {
+    const now = { scaled: term.options.fontSize !== font, clipped, byHand, high: isHigh() };
+    if (
+      now.scaled === last.scaled &&
+      now.clipped === last.clipped &&
+      now.byHand === last.byHand &&
+      now.high === last.high
+    ) {
       return;
     }
     last = now;
@@ -90,6 +103,7 @@ export function attachSight(
     const down = { at: host.scrollTop, shows: host.clientHeight };
     host.scrollLeft = panned(across, x - BESIDE_PX, x + width + BESIDE_PX);
     host.scrollTop = panned(down, y - BESIDE_PX, y + height + BESIDE_PX);
+    look();
   };
   const draw = () => {
     const { width } = inside(host, term);
