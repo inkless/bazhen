@@ -108,27 +108,36 @@ fn whole(problem: String) -> KeysResponse {
     }
 }
 
+/// The TOML table `bytes` hold, or why they hold none, quoting nothing of them.
+pub(crate) fn toml_table(bytes: &[u8]) -> Result<DeTable<'_>, String> {
+    let text = std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned())?;
+    let (table, errors) = DeTable::parse_recoverable(text);
+    match errors.first() {
+        None => Ok(table.into_inner()),
+        // toml's own message quotes the line, which may be a terminal's text.
+        Some(err) => {
+            let line = err.span().map_or(1, |span| {
+                text.bytes()
+                    .take(span.start)
+                    .filter(|&b| b == b'\n')
+                    .count()
+                    + 1
+            });
+            Err(format!("it isn't valid TOML, at line {line}"))
+        }
+    }
+}
+
 /// The bindings `bytes` hold, each entry that can't be used skipped and named.
 pub fn parse_keys(bytes: &[u8]) -> KeysResponse {
-    let Ok(text) = std::str::from_utf8(bytes) else {
-        return whole("it isn't UTF-8".to_owned());
+    let table = match toml_table(bytes) {
+        Ok(table) => table,
+        Err(problem) => return whole(problem),
     };
-    let (table, errors) = DeTable::parse_recoverable(text);
-    if let Some(err) = errors.first() {
-        // toml's own message quotes the line, which may be a terminal's text.
-        let line = err.span().map_or(1, |span| {
-            text.bytes()
-                .take(span.start)
-                .filter(|&b| b == b'\n')
-                .count()
-                + 1
-        });
-        return whole(format!("it isn't valid TOML, at line {line}"));
-    }
     let mut problems = Vec::new();
     let mut app = Vec::new();
     let mut terminal = Vec::new();
-    for (name, value) in table.get_ref() {
+    for (name, value) in &table {
         let name = name.get_ref().as_ref();
         match (name, value.get_ref()) {
             ("app", DeValue::Table(entries)) => app = app_keys(entries, &mut problems),
@@ -346,7 +355,7 @@ fn terminal_text(value: &DeValue<'_>) -> Result<Option<String>, String> {
 
 /// `table.name` as a problem shows it: quoted unless it is a bare TOML key, and by its length
 /// when it is long.
-fn shown(table: Option<&str>, name: &str) -> String {
+pub(crate) fn shown(table: Option<&str>, name: &str) -> String {
     let name = if name.len() > SHOWN_KEY_MAX {
         format!("<a key of {} bytes>", name.len())
     } else if !name.is_empty()
