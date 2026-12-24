@@ -154,6 +154,22 @@ fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_f
     );
 }
 
+#[test]
+fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
+    assert_eq!(
+        [
+            sample("notify", Some(ORIGIN)),
+            sample("notify", None),
+            sample("backup", Some(ORIGIN)),
+        ],
+        [
+            format!("Bazhen\nThis is a test alert\n{ORIGIN}/needs-you\n"),
+            "Bazhen\nThis is a test alert\n\n".to_owned(),
+            String::new(),
+        ]
+    );
+}
+
 /// What records what it is told and when, each time waiting for a permit when `held`, and ending
 /// as `outcomes` says, then `Sent`.
 #[derive(Default)]

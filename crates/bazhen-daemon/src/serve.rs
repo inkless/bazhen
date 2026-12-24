@@ -744,6 +744,7 @@ async fn run_on(
                 folder: Path::new(&startup.paths.data).join("programs"),
                 uid: startup.uid,
                 env: commands.env().clone(),
+                origin: startup.external_origins.first().cloned(),
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },

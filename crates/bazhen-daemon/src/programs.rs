@@ -87,6 +87,8 @@ pub(crate) struct World {
     pub(crate) uid: u32,
     /// The environment captured for agents, of which a program is given [`KEPT`].
     pub(crate) env: Env,
+    /// The first of the outside addresses, which a link a program is given leads to.
+    pub(crate) origin: Option<String>,
     pub(crate) tracker: TaskTracker,
     pub(crate) stop: CancellationToken,
 }
@@ -417,8 +419,9 @@ impl Programs {
             .map_err(of_the_store)
     }
 
-    /// Runs the confirmed copy of `name` once with no input, unless it is running. The run is a
-    /// task of its own, so a phone that goes away doesn't end it, and the daemon's stop does.
+    /// Runs the confirmed copy of `name` once, unless it is running: the alert with a sample on its
+    /// stdin, any other with no input. The run is a task of its own, so a phone that goes away
+    /// doesn't end it, and the daemon's stop does.
     pub(crate) async fn try_now(
         self: &Arc<Self>,
         store: &Writer,
@@ -428,13 +431,14 @@ impl Programs {
             .turn(&name)
             .try_lock_owned()
             .map_err(|_| ProgramError::Running(name.clone()))?;
+        let input = crate::alert::sample(&name, self.world.origin.as_deref());
         let (programs, store) = (Arc::clone(self), store.clone());
         self.world
             .tracker
             .spawn(async move {
                 let _turn = turn;
                 tokio::select! {
-                    ran = programs.run(&store, name, &[]) => ran,
+                    ran = programs.run(&store, name, input.as_bytes()) => ran,
                     () = programs.world.stop.cancelled() => Err(ProgramError::Stopping),
                 }
             })
