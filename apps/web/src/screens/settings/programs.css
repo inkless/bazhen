@@ -127,6 +127,20 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * Every character in the order the file holds it: a browser would reorder what stands between two
+ * right-to-left letters. Each block needs the rule itself, as it isn't inherited.
+ */
+.program-text,
+.program-line,
+.program-line > :last-child,
+.program-sheet dd,
+.program-sheet > p,
+.programs code {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
 /* Long lines wrap, so nothing hides off the side. */
 .program-text {
   box-sizing: border-box;

@@ -107,6 +107,23 @@ describe("the programs in Settings", () => {
     ]);
   });
 
+  it("keeps a failed stop in sight when a try under way then ends well", async () => {
+    const { promise, resolve } = Promise.withResolvers<unknown>();
+    const answers = new Map<string, () => unknown>([
+      ["/v1/programs/notify/try", () => promise],
+      ["/v1/programs/notify/stop", () => Promise.reject(refused("internal", "the disk is full"))],
+    ]);
+    await open(programsBody([confirmed]), (path) => answers.get(path)?.());
+    await press("Try, notify");
+    await press("Stop, notify");
+    resolve({ exitCode: 0, problem: null, stdout: "", stderr: "" });
+    await settle();
+    expect([alerts(), document.querySelector('[role="status"]')?.textContent]).toEqual([
+      ["It wasn't stopped: the disk is full"],
+      "It ran and ended well.",
+    ]);
+  });
+
   it("lets a browser that may not act only read, and asks it to pair", async () => {
     const body = programsBody([programRow(), { ...confirmed, id: "find" }], [], { mayAct: false });
     await open(body);

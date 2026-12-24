@@ -89,3 +89,25 @@ export const Changed = () => (
 export const Confirmed = () => (
   <Open offer={programOffer({ now: programText(SHORT), confirmed: programText(SHORT) })} />
 );
+
+/** What was confirmed was altered since, so there is nothing to compare with. */
+export const Altered = () => <Open offer={programOffer({ altered: true })} />;
+
+/** Two right-to-left letters, which a browser would reorder what stands between. */
+const [ALEF, BET] = ["\u05d0", "\u05d1"];
+const mixed = (from: string, to: string) =>
+  `#!/opt/${ALEF}/1/2/${BET}\ncp "${ALEF}/${from}/${to}/${BET}" 34\n`;
+
+const RIGHT_TO_LEFT = programOffer({
+  now: { ...programText(mixed("12", "56")), file: `~/${ALEF}/1/2/${BET}` },
+});
+
+/** Drawn letter by letter as the file holds it, wherever it holds right-to-left letters. */
+export const RightToLeft = () => <Open offer={RIGHT_TO_LEFT} />;
+
+/** The same in the changes, line by line. */
+export const RightToLeftChanged = () => (
+  <Open
+    offer={{ ...RIGHT_TO_LEFT, confirmed: { ...RIGHT_TO_LEFT.now, text: mixed("56", "12") } }}
+  />
+);

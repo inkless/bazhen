@@ -54,11 +54,9 @@ export function Programs() {
   );
 }
 
-/** What was last pressed on a program, and what came of it. */
-type Act =
-  | { readonly kind: "stop" | "try"; readonly state: "pending" }
-  | { readonly kind: "stop" | "try"; readonly state: "refused"; readonly why: string }
-  | { readonly kind: "try"; readonly state: "ran"; readonly ran: TryProgramResponse };
+/** What came of the last Try, and of the last Stop. */
+type Tried = "pending" | { readonly why: string } | { readonly ran: TryProgramResponse };
+type Stopping = "pending" | { readonly why: string };
 
 interface ProgramProps {
   readonly program: ProgramRow;
@@ -70,26 +68,30 @@ interface ProgramProps {
 function Program({ program, mayAct, heading }: ProgramProps) {
   const actions = useProgramActions();
   const [isOpen, setOpen] = useState(false);
-  const [act, setAct] = useState<Act | null>(null);
+  const [run, setRun] = useState<Tried | null>(null);
+  const [stopping, setStopping] = useState<Stopping | null>(null);
   const { id: name, file, timeLimitSeconds } = program;
   const { said, read, runs } = standing(program);
+  const ran = run !== null && run !== "pending" && "ran" in run ? run.ran : null;
 
-  const start = (kind: Act["kind"], run: () => Promise<Act | null>) => {
-    setAct({ kind, state: "pending" });
-    run().then(setAct, (error: unknown) => {
-      setAct({ kind, state: "refused", why: messageOf(error) });
-    });
+  const stop = () => {
+    setStopping("pending");
+    actions.stop(name).then(
+      () => {
+        setStopping(null);
+        heading.current?.focus();
+      },
+      (error: unknown) => setStopping({ why: `It wasn't stopped: ${messageOf(error)}` }),
+    );
   };
-  const stop = () =>
-    start("stop", async () => {
-      await actions.stop(name);
-      heading.current?.focus();
-      return null;
-    });
-  const tryNow = () =>
-    start("try", async () => ({ kind: "try", state: "ran", ran: await actions.tryNow(name) }));
+  const tryNow = () => {
+    setRun("pending");
+    actions.tryNow(name).then(
+      (answer) => setRun({ ran: answer }),
+      (error: unknown) => setRun({ why: messageOf(error) }),
+    );
+  };
 
-  const pending = act?.state === "pending" ? act.kind : null;
   return (
     <li className="program" data-waits={waits(program)}>
       <h3>{name}</h3>
@@ -114,32 +116,39 @@ function Program({ program, mayAct, heading }: ProgramProps) {
           <>
             <Button
               aria-label={`Try, ${name}`}
-              isPending={pending === "try"}
-              isDisabled={pending === "stop"}
+              isPending={run === "pending"}
+              isDisabled={stopping === "pending"}
               onPress={tryNow}
             >
               Try
             </Button>
-            <Button aria-label={`Stop, ${name}`} isPending={pending === "stop"} onPress={stop}>
+            <Button aria-label={`Stop, ${name}`} isPending={stopping === "pending"} onPress={stop}>
               Stop
             </Button>
           </>
         )}
       </div>
-      {act?.state === "refused" && (
-        <p role="alert" className="settings-problem">
-          {act.why}
-        </p>
-      )}
-      <div role="status">{act?.state === "ran" && <p>{tried(act.ran)}</p>}</div>
-      {act?.state === "ran" && (
+      <Refused by={stopping} />
+      <Refused by={run} />
+      <div role="status">{ran !== null && <p>{tried(ran)}</p>}</div>
+      {ran !== null && (
         <>
-          <Output label="Output" text={act.ran.stdout} />
-          <Output label="Errors" text={act.ran.stderr} />
+          <Output label="Output" text={ran.stdout} />
+          <Output label="Errors" text={ran.stderr} />
         </>
       )}
       <ProgramSheet name={name} mayAct={mayAct} isOpen={isOpen} onOpenChange={setOpen} />
     </li>
+  );
+}
+
+/** Why a Try or a Stop didn't happen, if it was refused. */
+function Refused({ by }: { by: Tried | Stopping | null }) {
+  if (by === null || by === "pending" || !("why" in by)) return null;
+  return (
+    <p role="alert" className="settings-problem">
+      {by.why}
+    </p>
   );
 }
 
