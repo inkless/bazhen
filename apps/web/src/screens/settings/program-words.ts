@@ -1,0 +1,62 @@
+import type { ProgramRow } from "../../subjects/programs.ts";
+
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** `at` in the browser's own language and time zone. */
+export const when = (at: string) => new Intl.DateTimeFormat(undefined, WHEN).format(new Date(at));
+
+/** What runs a script, by its `#!` line: `env` looks it up when it is a bare name. */
+function interpreterOf(text: string): string {
+  const [program = "", ...rest] = (text.split("\n", 1)[0] ?? "").slice(2).trim().split(/\s+/);
+  if (!program.endsWith("/env")) return program;
+  return rest.find((word) => !word.startsWith("-") && !word.includes("=")) ?? program;
+}
+
+/** What confirming the script `text` leaves out: what runs it. */
+export function covered(text: string): string {
+  const by = interpreterOf(text);
+  const found = by.includes("/") ? "" : " is found through PATH and";
+  return `You confirm only this script. ${by}, which runs it,${found} can change without Bazhen asking you again.`;
+}
+
+/** Where a program stands, and what the person can do about it. */
+export interface Standing {
+  readonly said: string;
+  /** What the button that shows its text says; null when there is nothing to show. */
+  readonly read: string | null;
+  /** Whether something confirmed runs under its name, to try or to stop. */
+  readonly runs: boolean;
+}
+
+export function standing({ state, problem, confirmation }: ProgramRow): Standing {
+  const runs = confirmation !== null;
+  const words: Record<ProgramRow["state"], Omit<Standing, "runs">> = {
+    unconfirmed: {
+      said: "Waiting for you. It doesn't run until you confirm it.",
+      read: "Read and confirm",
+    },
+    stopped: {
+      said: "Stopped. It doesn't run until you confirm it again.",
+      read: "Read and confirm",
+    },
+    confirmed: {
+      said: runs
+        ? `Confirmed on ${confirmation.deviceName}, ${when(confirmation.at)}.`
+        : "Confirmed.",
+      read: "Read",
+    },
+    changed: {
+      said: "Its text, path or time limit changed since you confirmed it. What you confirmed still runs.",
+      read: "Read the change",
+    },
+    unusable: {
+      said: `Can't be confirmed: ${problem ?? "it can't be read"}.${runs ? " What you confirmed still runs." : ""}`,
+      read: null,
+    },
+    unnamed: {
+      said: "No longer named in config.toml. What you confirmed can still run, also if it's named again, until you stop it.",
+      read: null,
+    },
+  };
+  return { ...words[state], runs };
+}

@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import type { ProgramRow } from "../../subjects/programs.ts";
+import { covered, standing } from "./program-words.ts";
+
+const CONFIRMATION = {
+  at: "2026-12-23T10:00:00.000Z",
+  deviceId: "dev_0",
+  deviceName: "Phone",
+  devicePairedAt: "2026-12-20T10:00:00.000Z",
+};
+
+const row = (more: Partial<ProgramRow>): ProgramRow => ({
+  id: "notify",
+  state: "unconfirmed",
+  problem: null,
+  file: "~/alert.sh",
+  timeLimitSeconds: 10,
+  confirmation: null,
+  ...more,
+});
+
+const PATH =
+  "You confirm only this script. python3, which runs it, is found through PATH and can change without Bazhen asking you again.";
+
+describe("covered", () => {
+  it.each([
+    ["#!/usr/bin/env python3\nprint()", PATH],
+    ["#! /usr/bin/env -S LANG=C python3 -u\n", PATH],
+    [
+      "#!/bin/sh\n",
+      "You confirm only this script. /bin/sh, which runs it, can change without Bazhen asking you again.",
+    ],
+    [
+      "#!/usr/bin/env /opt/py\n",
+      "You confirm only this script. /opt/py, which runs it, can change without Bazhen asking you again.",
+    ],
+  ])("names what runs %j, and says how it is found", (text, said) => {
+    expect(covered(text)).toBe(said);
+  });
+});
+
+describe("standing", () => {
+  it("says a new or stopped program doesn't run, and offers to confirm it alone", () => {
+    expect([standing(row({})), standing(row({ state: "stopped" }))]).toEqual([
+      {
+        said: "Waiting for you. It doesn't run until you confirm it.",
+        read: "Read and confirm",
+        runs: false,
+      },
+      {
+        said: "Stopped. It doesn't run until you confirm it again.",
+        read: "Read and confirm",
+        runs: false,
+      },
+    ]);
+  });
+
+  it("says a changed program still runs as it was confirmed", () => {
+    expect(standing(row({ state: "changed", confirmation: CONFIRMATION }))).toEqual({
+      said: "Its text, path or time limit changed since you confirmed it. What you confirmed still runs.",
+      read: "Read the change",
+      runs: true,
+    });
+  });
+
+  it("says why a program can't be confirmed, and whether an earlier one runs", () => {
+    const broken = { state: "unusable", problem: "it isn't UTF-8 text" } as const;
+    expect([
+      standing(row(broken)),
+      standing(row({ ...broken, confirmation: CONFIRMATION })),
+    ]).toEqual([
+      { said: "Can't be confirmed: it isn't UTF-8 text.", read: null, runs: false },
+      {
+        said: "Can't be confirmed: it isn't UTF-8 text. What you confirmed still runs.",
+        read: null,
+        runs: true,
+      },
+    ]);
+  });
+
+  it("says a program config.toml no longer names can run until it is stopped", () => {
+    expect(standing(row({ state: "unnamed", confirmation: CONFIRMATION }))).toEqual({
+      said: "No longer named in config.toml. What you confirmed can still run, also if it's named again, until you stop it.",
+      read: null,
+      runs: true,
+    });
+  });
+
+  it("says which device confirmed a program", () => {
+    const { said, read, runs } = standing(row({ state: "confirmed", confirmation: CONFIRMATION }));
+    expect([said.startsWith("Confirmed on Phone, "), said.includes("2026"), read, runs]).toEqual([
+      true,
+      true,
+      "Read",
+      true,
+    ]);
+  });
+});
