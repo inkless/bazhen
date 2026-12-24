@@ -47,7 +47,9 @@ pub const AGENT_TOOLS: [AgentTool; 18] = [
 ];
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
-/// acceptEdits) gets every one, and so does a launch that names no mode: the tools reach only the
+/// acceptEdits) gets every one. So does a launch that names no mode, even where the user's own
+/// Codex setting only reads and never asks: `tasks_delegate` then has a new agent started unasked,
+/// on its own tool's defaults, in the same directory or below. The tools themselves reach only the
 /// daemon, whatever the user's own Codex setting lets the thread do. A mode that only reads
 /// (readOnly, plan) gets those a read-only thread is.
 pub fn tools_for(mode: Option<PermissionMode>) -> impl Iterator<Item = &'static AgentTool> {
@@ -76,6 +78,14 @@ mod tests {
         assert_eq!(names(Some(PermissionMode::Ask)), all);
         assert_eq!(names(Some(PermissionMode::Auto)), all);
         assert_eq!(names(None), all);
+        for mode in PermissionMode::ALL {
+            // No wildcard, so a mode added later doesn't compile here until its row is picked.
+            let every = match mode {
+                PermissionMode::Ask | PermissionMode::AcceptEdits | PermissionMode::Auto => true,
+                PermissionMode::Plan | PermissionMode::ReadOnly => false,
+            };
+            assert_eq!(names(Some(mode)) == all, every, "{mode:?}");
+        }
     }
 
     #[test]
