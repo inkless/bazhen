@@ -16,7 +16,8 @@ struct Fixture {
 const SCRIPT: &str = "#!/bin/sh\necho one\n";
 
 impl Fixture {
-    /// `[programs.notify]` naming `~/bin/alert.sh`, which holds `text`, run in `env`.
+    /// `[programs.notify]` and `[programs.other]` naming `~/bin/alert.sh`, which holds `text`, run in
+    /// `env`.
     fn new(name: &str, text: &str, seconds: u32, env: &[(&str, &str)]) -> Self {
         let dir = TempDir::new(name);
         let home = dir.path().join("home");
