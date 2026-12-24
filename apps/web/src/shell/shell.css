@@ -353,8 +353,8 @@ body {
   min-height: 0;
 }
 
-/* The tabs come first in the page and are drawn at its foot, or at its side in a window with no
-   height for them, as a short one on a laptop is. They clear the edge they are at for what they show. */
+/* The tabs come first in the page and are drawn at its foot, whose edge they clear for what they
+   show. */
 .bz-shell[data-size="compact"] > .tabs > .tab-list {
   display: grid;
   flex: none;
@@ -369,30 +369,6 @@ body {
 
 :root:not([data-typing]) .bz-shell[data-size="compact"] > .tabs > .tab-panel {
   --edge-bottom: 0px;
-}
-
-.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"] {
-  flex-direction: row;
-}
-
-.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"] > .tab-list {
-  box-sizing: border-box;
-  grid-auto-flow: row;
-  grid-auto-rows: 1fr;
-  order: 0;
-  inline-size: calc(72px + var(--edge-left));
-  padding: var(--space-4) var(--space-4) max(var(--space-4), var(--edge-bottom))
-    calc(var(--space-4) + var(--edge-left));
-  border-block: 0;
-  border-inline-end: var(--stroke-hairline) solid var(--color-border-strong);
-}
-
-:root:not([data-typing])
-  .bz-shell[data-size="compact"]
-  > .tabs[data-orientation="vertical"]
-  > .tab-panel {
-  --edge-bottom: inherit;
-  --edge-left: 0px;
 }
 
 .bz-shell[data-size="compact"] > .tabs > .tab-panel {
@@ -437,16 +413,8 @@ body {
 }
 
 /* Over the tabs, which a toast would cover for as long as it is up. */
-:root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="horizontal"])
-  .toasts {
+:root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs) .toasts {
   bottom: calc(64px + var(--edge-bottom));
-}
-
-@media (width < 600px) {
-  :root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"])
-    .toasts {
-    left: calc(72px + var(--space-12) + var(--edge-left));
-  }
 }
 
 /* Forced colours drop the count's fill, so a border keeps it a pill. */

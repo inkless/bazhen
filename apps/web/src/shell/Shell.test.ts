@@ -569,21 +569,6 @@ describe("the shell's layout", () => {
     expect(seen).toEqual(["Needs you 2", "Needs you 3", "Needs you"]);
   });
 
-  it("has a compact window's tabs at its side once it is short and wide, the screen kept", () => {
-    resize(390, 844);
-    const { container } = openShell("/agents/a");
-    const seen = () =>
-      container.querySelector('[role="tablist"]')?.getAttribute("aria-orientation");
-    const screen = container.querySelector("main");
-    const sides = [seen()];
-    act(() => resize(844, 390));
-    sides.push(seen());
-    expect([sides, container.querySelector("main") === screen]).toEqual([
-      ["horizontal", "vertical"],
-      true,
-    ]);
-  });
-
   it("keeps the fleet's drawer closed after a move away and a move back", () => {
     resize(700, 800);
     const { container } = openShell("/agents/a");

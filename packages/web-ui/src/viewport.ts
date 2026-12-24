@@ -137,13 +137,6 @@ export const SIZE_CLASS_FROM = { medium: 600, expanded: 840, large: 1200 } as co
 /** Under this height, in CSS pixels, a window is `compact` whatever its width. */
 export const COMPACT_UNDER_HEIGHT = 500;
 
-/** From this width, in CSS pixels, a window too short for tabs at its foot has them at its side. */
-const SIDE_TABS_FROM_WIDTH = 500;
-
-/** Whether a compact window `width` by `height` CSS pixels, short and wide, has its tabs at the side. */
-export const hasSideTabs = (width: number, height: number): boolean =>
-  height < COMPACT_UNDER_HEIGHT && width >= SIDE_TABS_FROM_WIDTH;
-
 /** The size class of a window `width` by `height` CSS pixels. */
 export function sizeClass(width: number, height: number): SizeClass {
   if (width < SIZE_CLASS_FROM.medium || height < COMPACT_UNDER_HEIGHT) return "compact";

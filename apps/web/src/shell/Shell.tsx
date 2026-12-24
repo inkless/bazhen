@@ -46,7 +46,7 @@ import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
-import { useSideTabs, useSizeClass } from "./size.ts";
+import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -517,7 +517,6 @@ function Frame({
     flushSync(() => setInDetails(false));
     (detailsDoor.current ?? centreRef.current)?.focus();
   };
-  const sideTabs = useSideTabs();
   const onHome = route?.name === "needs-you";
   const tab = picked ?? (onHome ? "needs-you" : "screen");
   useEffect(() => {
@@ -688,7 +687,6 @@ function Frame({
           items={items}
           selected={tab}
           onSelect={(id) => isTab(id) && setPicked(id)}
-          orientation={sideTabs ? "vertical" : "horizontal"}
         >
           {tab === "fleet" ? (
             <Landmark

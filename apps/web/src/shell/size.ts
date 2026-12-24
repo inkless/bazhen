@@ -1,4 +1,4 @@
-import { hasSideTabs, type SizeClass, sizeClass } from "@bazhen/web-ui/viewport.ts";
+import { type SizeClass, sizeClass } from "@bazhen/web-ui/viewport.ts";
 import { useSyncExternalStore } from "react";
 
 export { SIZE_CLASS_FROM } from "@bazhen/web-ui/viewport.ts";
@@ -16,7 +16,3 @@ const current = (): SizeClass => sizeClass(window.innerWidth, window.innerHeight
  * alone reads it, and decides which regions show and how; a screen takes the space it is given.
  */
 export const useSizeClass = (): SizeClass => useSyncExternalStore(subscribe, current);
-
-/** Whether a compact window has its tabs at the side, as a short, wide one does. */
-export const useSideTabs = (): boolean =>
-  useSyncExternalStore(subscribe, () => hasSideTabs(window.innerWidth, window.innerHeight));

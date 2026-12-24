@@ -160,6 +160,28 @@ test("a phone's Fleet has Tasks and Settings one tap away beside the project, ov
   }
 });
 
+test("a laptop window under 500px tall has every tab and the ways to the rest in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 450 });
+  const agentId = await startAgent(page, uniqueName("low"));
+  await page.goto(appPage(`/agents/${agentId}`));
+  const regions = page.getByRole("tablist", { name: "Regions" }).getByRole("tab");
+  await expect(regions).toHaveCount(3);
+  for (const tab of await regions.all()) await expect(tab).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Details" }).click();
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await page.getByRole("tab", { name: "Fleet" }).click();
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  for (const name of ["Tasks", "Settings"]) {
+    await expect(rail.getByRole("link", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await regions.last().click();
+  await expect(page.locator(".terminal-well .xterm-screen")).toBeInViewport({ ratio: 1 });
+});
+
 test("a phone's agent line has no gap under its title, and opens from a tap anywhere on it", async ({
   browser,
   page,
