@@ -312,11 +312,11 @@ describe("the shell's top bar", () => {
     expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
   });
 
-  it("leaves Tasks and Settings in a compact window's Fleet tab, with no bar to hold it", () => {
+  it("has Tasks and Settings over a compact window's agents, and Needs you in its tab alone", () => {
     resize(390, 844);
     const { container } = openShell("/settings");
     act(() => press(container, '[role="tab"]', "Fleet"));
-    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Tasks", "Settings"]);
+    expect(controls(".bz-shell-rail")).toEqual(["Tasks", "Settings"]);
   });
 
   it("stays when the rail is hidden", () => {

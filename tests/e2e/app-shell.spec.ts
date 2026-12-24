@@ -142,6 +142,24 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
   });
 }
 
+test("a phone's Fleet has Tasks and Settings one tap away beside the project, over the agents", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startAgent(page, uniqueName("ways"));
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  for (const name of ["Tasks", "Settings"]) {
+    await page.goto(appPage("/needs-you"));
+    await page.getByRole("tab", { name: "Fleet" }).click();
+    await expect(rail.getByRole("link", { name: /Needs you/ })).toHaveCount(0);
+    const project = await rail.getByRole("button", { name: /^Project: / }).boundingBox();
+    const way = rail.getByRole("link", { name, exact: true });
+    expect(await way.boundingBox()).toMatchObject({ y: project?.y, width: 44, height: 44 });
+    await way.click();
+    await expect(page.getByRole("main").getByRole("heading", { level: 1, name })).toBeVisible();
+  }
+});
+
 test("a compact window's Details fills the screen's place over the tabs, and scrolls inside itself", async ({
   page,
 }) => {

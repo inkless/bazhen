@@ -68,7 +68,7 @@
   border-color: transparent;
 }
 
-[data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered]:not(:where(.toggle-button)) {
+[data-terminal] :is(.terminal-head, .tab-bar) .button[data-hovered]:not(:where([data-selected])) {
   background: var(--color-terminal-hover);
 }
 
