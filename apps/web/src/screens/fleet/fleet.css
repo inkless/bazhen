@@ -101,8 +101,6 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  /* The line is what a finger presses, so the button needs no height of its own. */
-  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -110,6 +108,13 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+/* The line is what a finger presses, so the button needs no height of its own. */
+@media (pointer: coarse) {
+  .agent-line-open {
+    min-height: 0;
+  }
 }
 
 .agent-line-open:focus-visible {

@@ -166,8 +166,12 @@ test("a laptop window under 500px tall has every tab and the ways to the rest in
   await page.setViewportSize({ width: 1280, height: 450 });
   const agentId = await startAgent(page, uniqueName("low"));
   await page.goto(appPage(`/agents/${agentId}`));
-  const regions = page.getByRole("tablist", { name: "Regions" }).getByRole("tab");
+  const list = page.getByRole("tablist", { name: "Regions" });
+  const regions = list.getByRole("tab");
   await expect(regions).toHaveCount(3);
+  const foot = await list.boundingBox();
+  expect([foot?.width, (foot?.y ?? 0) + (foot?.height ?? 0)]).toEqual([1280, 450]);
+  expect(foot?.height).toBeLessThanOrEqual(57);
   for (const tab of await regions.all()) await expect(tab).toBeInViewport({ ratio: 1 });
   await page.getByRole("button", { name: "Details" }).click();
   const close = page.getByRole("button", { name: "Close", exact: true });
