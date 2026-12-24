@@ -100,7 +100,7 @@ fn resumes_its_thread_itself_after_a_kill_with_no_tui_and_respawns_on_it_with_th
 /// Has the TUI run `command`, a `/new` or `/fork`, once it has ended the turn `ran_allowed` ran
 /// `last` in, and a first prompt, which saves the thread it starts; returns once the agent is bound
 /// to that thread and the TUI shows it.
-fn switched(
+pub(super) fn switched(
     daemon: &Daemon,
     launched: &LaunchAgentResponse,
     (last, tag): (&str, &str),

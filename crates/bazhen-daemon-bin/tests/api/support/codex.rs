@@ -287,15 +287,33 @@ impl Daemon {
         self.home.join("codex")
     }
 
-    /// Stops the managed app-server a Codex agent started on this home, if one did: it outlives
-    /// its clients, and only its own stop ends it.
+    /// A second Codex home beside the daemon's, on `model`, for a launcher's command to run Codex
+    /// in. Its name is short, as its server's socket is in it.
+    pub(crate) fn wrapped_codex_home(&self, model: &FakeResponses) -> Res<PathBuf> {
+        let dir = self.wrapped_codex_dir();
+        codex_home(&dir, &self.work())?;
+        select_server_package(&dir)?;
+        write_config(&dir, &self.work(), model.url())?;
+        Ok(dir)
+    }
+
+    fn wrapped_codex_dir(&self) -> PathBuf {
+        self.home.join("wcodex")
+    }
+
+    /// Stops the managed app-servers Codex agents started on this daemon's Codex homes, if any
+    /// did: one outlives its clients, and only its own stop ends it.
     pub(super) fn stop_codex(&self) -> Res<()> {
-        if self
-            .codex_dir()
-            .join("app-server-daemon/daemon.pid")
-            .exists()
-        {
-            self.codex(&[], &["app-server", "daemon", "stop"])
+        let stopped = self.stop_codex_in(&self.codex_dir());
+        self.stop_codex_in(&self.wrapped_codex_dir())?;
+        stopped
+    }
+
+    /// The same, for the Codex home `dir` alone.
+    pub(crate) fn stop_codex_in(&self, dir: &Path) -> Res<()> {
+        if dir.join("app-server-daemon/daemon.pid").exists() {
+            let home = dir.display().to_string();
+            self.codex(&[("CODEX_HOME", &home)], &["app-server", "daemon", "stop"])
         } else {
             Ok(())
         }

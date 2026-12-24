@@ -12,14 +12,16 @@
 //! land where its last reply did (`Driver::serve`).
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bazhen_harness::{
-    Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Install, Keyed, RunPort, Session,
+    Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Endpoint, Install, Keyed,
+    RunPort, Session,
 };
+use bazhen_protocol::agents::StartDetail;
 use futures_util::FutureExt as _;
 use serde_json::Value;
 use tokio::sync::{Mutex, MutexGuard, Notify, mpsc, watch};
@@ -40,6 +42,11 @@ const STABLE: Duration = Duration::from_secs(30);
 pub const START_TIMEOUT: Duration = Duration::from_secs(60);
 /// How many servers a request is tried on when each is draining as it arrives.
 const DRAINING_ATTEMPTS: u32 = 3;
+/// Why a server that isn't started by itself can't be reached.
+const NOT_RUNNING: &str = "its server isn't running: launching or respawning an agent through its \
+     launcher starts it";
+/// Why a launch failed whose server was started, and didn't stay up.
+const WENT_AWAY: &str = "its server went away again as soon as it was started";
 
 /// The wait before the connection after next, after one that failed, or that lived `lived`: it
 /// doubles up to a minute, so a server that accepts and drops at once isn't dialled every second,
@@ -67,6 +74,16 @@ pub enum Event {
     Reloaded(Vec<Keyed>),
     /// A connection that passed its handshake ended.
     Disconnected(Vec<Keyed>),
+    /// The server can't be reached, and nothing starts it but a launch: what holds of each bound
+    /// session until one does. Told once until a connection is up again.
+    Unserved(Vec<Keyed>),
+}
+
+/// Where a server whose address only its start says was last reached, kept over the daemon's own
+/// restarts.
+pub trait Kept: Send + Sync {
+    fn read(&self) -> Option<String>;
+    fn write(&self, address: &str);
 }
 
 /// What the channel needs of the daemon.
@@ -75,6 +92,11 @@ pub struct Options {
     /// The agents bound to the harness's sessions, each picked up on every new connection.
     pub bound: Box<dyn Fn() -> Vec<Bound> + Send + Sync>,
     pub run: Arc<dyn RunPort>,
+    /// For a server that a launcher's command starts, which may ask a person to log in: it is
+    /// started only for [`Channel::connect_to_launch`], and once by itself when one that was up is
+    /// gone from under its agents.
+    /// None for one started whenever nothing listens.
+    pub kept: Option<Box<dyn Kept>>,
     /// The daemon's queue, which the channel waits on when it is full.
     pub events: mpsc::Sender<Event>,
     /// Called as what [`Channel::installing`] says changes.
@@ -89,6 +111,24 @@ struct Link {
     up: Option<Rpc>,
     failures: u64,
     failed: Option<ChannelError>,
+    /// Whether a launch waits for a try, which may then start a server that isn't always started,
+    /// until one that could start it fails or a connection is up.
+    launching: bool,
+    /// How many of the failures were of a try that could start the server.
+    unstarted: u64,
+}
+
+impl Link {
+    /// Fails every launch that waits for a start, and lets no later try start the server for them.
+    fn launches_fail(&mut self, error: ChannelError) {
+        self.unstarted += 1;
+        self.launching = false;
+        self.failed = Some(error);
+    }
+
+    fn is_up(&self) -> bool {
+        self.up.as_ref().is_some_and(Rpc::open)
+    }
 }
 
 struct Shared {
@@ -99,13 +139,13 @@ struct Shared {
     wanted: Notify,
     /// Each session picked up again, as it is asked and as it ends.
     reloads: mpsc::UnboundedSender<Reload>,
-    installing: std::sync::Mutex<Option<String>>,
+    installing: std::sync::Mutex<Option<StartDetail>>,
     installing_changed: Box<dyn Fn() + Send + Sync>,
     stop: CancellationToken,
 }
 
 impl Shared {
-    fn installing(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+    fn installing(&self) -> std::sync::MutexGuard<'_, Option<StartDetail>> {
         self.installing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -116,8 +156,11 @@ impl Shared {
 struct Installing<'a>(&'a Shared);
 
 impl<'a> Installing<'a> {
-    fn begin(shared: &'a Shared, doing: &str) -> Self {
-        *shared.installing() = Some(doing.to_owned());
+    fn begin(shared: &'a Shared, install: &Install) -> Self {
+        *shared.installing() = Some(StartDetail {
+            phase: install.phase,
+            doing: install.doing.clone(),
+        });
         (shared.installing_changed)();
         Self(shared)
     }
@@ -346,10 +389,13 @@ fn closed() -> ChannelError {
 impl Channel {
     /// Starts the channel's task under `tasks`. It connects at once if any agent is bound.
     pub fn start(options: Options, tasks: &TaskTracker, stop: CancellationToken) -> Self {
-        let endpoint = options.session.endpoint();
+        let mut session = options.session;
+        if let Some(address) = options.kept.as_ref().and_then(|kept| kept.read()) {
+            session.kept(&address);
+        }
         let (reloads, reloaded) = mpsc::unbounded_channel();
         let shared = Arc::new(Shared {
-            session: Mutex::new(options.session),
+            session: Mutex::new(session),
             bound: options.bound,
             link: watch::Sender::new(Link::default()),
             wanted: Notify::new(),
@@ -360,9 +406,7 @@ impl Channel {
         });
         let driver = Driver {
             shared: Arc::clone(&shared),
-            socket: PathBuf::from(endpoint.address),
-            start: endpoint.start,
-            install: endpoint.install,
+            kept: options.kept,
             run: options.run,
             events: options.events,
             first: options.first_retry,
@@ -372,25 +416,44 @@ impl Channel {
         Self { shared }
     }
 
+    /// Connects for a launch, which alone may start a server that isn't always started.
+    ///
+    /// # Errors
+    ///
+    /// Why no server could be reached or started, after one try that could start it.
+    pub(crate) async fn connect_to_launch(&self) -> Result<(), ChannelError> {
+        let before = self.shared.link.borrow().unstarted;
+        // Asked each time none is up: a try that began before this may not have started the
+        // server, and one that was up can be gone before this saw it. Not once it has failed.
+        let ask = || {
+            self.shared.link.send_if_modified(|link| {
+                link.launching |= !link.is_up() && link.unstarted == before;
+                false
+            });
+        };
+        self.connected_since(|link| link.unstarted > before, ask)
+            .await
+            .map(|_| ())
+    }
+
     /// Connects now if any agent is bound and no connection is up, so its approvals reach the
     /// inbox without waiting for a request.
     pub fn keep_connected(&self) {
-        let up = self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open);
-        if !up && !(self.shared.bound)().is_empty() {
+        if !self.shared.link.borrow().is_up() && !(self.shared.bound)().is_empty() {
             self.shared.wanted.notify_one();
         }
     }
 
     /// What the harness's start command installs now, as [`Install::doing`] words it, while a
     /// start that installs first runs.
-    pub(crate) fn installing(&self) -> Option<String> {
+    pub(crate) fn installing(&self) -> Option<StartDetail> {
         self.shared.installing().clone()
     }
 
     /// Whether a connection is up.
     #[cfg(test)]
     pub(crate) fn up(&self) -> bool {
-        self.shared.link.borrow().up.as_ref().is_some_and(Rpc::open)
+        self.shared.link.borrow().is_up()
     }
 
     /// The connection up now, if one is: a request on it fails at once once it drops, rather
@@ -461,15 +524,26 @@ impl Channel {
     /// The connection that is up, or the next one made, which a connection that can't be made
     /// fails.
     async fn connected(&self) -> Result<Rpc, ChannelError> {
+        let before = self.shared.link.borrow().failures;
+        self.connected_since(|link| link.failures > before, || ())
+            .await
+    }
+
+    /// The same, but failed only once what the channel says has `failed` it, and `ask`ing for more
+    /// than a connection each time none is up.
+    async fn connected_since(
+        &self,
+        failed: impl Fn(&Link) -> bool,
+        ask: impl Fn(),
+    ) -> Result<Rpc, ChannelError> {
         let mut link = self.shared.link.subscribe();
-        let failures = link.borrow().failures;
         loop {
             {
                 let now = link.borrow_and_update();
                 if let Some(up) = now.up.as_ref().filter(|up| up.open()) {
                     return Ok(up.clone());
                 }
-                if now.failures > failures {
+                if failed(&now) {
                     return Err(now.failed.clone().unwrap_or_else(closed));
                 }
             }
@@ -479,6 +553,7 @@ impl Channel {
             // Asked again on every change that shows none up: a connection that came and went
             // before this request looked took its ask with it, and with no agent bound nothing
             // else would make the next.
+            ask();
             self.shared.wanted.notify_one();
             if link.changed().await.is_err() {
                 return Err(closed());
@@ -525,13 +600,19 @@ impl ChannelPort for Channel {
 /// The channel's task.
 struct Driver {
     shared: Arc<Shared>,
-    socket: PathBuf,
-    start: Vec<String>,
-    install: Option<Install>,
+    kept: Option<Box<dyn Kept>>,
     run: Arc<dyn RunPort>,
     events: mpsc::Sender<Event>,
     first: Duration,
     tasks: TaskTracker,
+}
+
+/// A connection that passed its handshake.
+struct Opened {
+    on: Rpc,
+    inbox: rpc::Inbox,
+    /// Cancelled to end it.
+    ending: CancellationToken,
 }
 
 impl Driver {
@@ -539,6 +620,20 @@ impl Driver {
         let stop = self.shared.stop.clone();
         let mut retry = self.first;
         let mut wait = Duration::ZERO;
+        // One whose address only its start says is started only for a launch, or when it was lost.
+        let always = self
+            .shared
+            .session
+            .lock()
+            .await
+            .endpoint()
+            .through
+            .is_none();
+        // Whether the server that was up is gone from under its agents, and may be started for that.
+        let mut lost = false;
+        // Whether the last start was for that, and has yet to hold: it isn't followed by another.
+        let mut alone = false;
+        let mut told = false;
         loop {
             let bound = !(self.shared.bound)().is_empty();
             tokio::select! {
@@ -547,28 +642,59 @@ impl Driver {
                 () = self.shared.wanted.notified() => {}
                 () = tokio::time::sleep(wait), if bound => {}
             }
+            let launching = self.shared.link.borrow().launching;
+            let may_start = always || launching || lost;
+            // One start is for all that asked for it.
+            lost = false;
+            let mut ran = false;
             let opened = tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
-                opened = self.open() => opened,
+                opened = self.open(may_start, &mut ran) => opened,
             };
+            alone = !launching && (alone || ran);
             let lived = match opened {
-                Ok((on, inbox, ending)) => {
-                    let served = self.serve(on, inbox, ending, &mut reloads).await;
-                    Some(served.elapsed())
+                Ok(Opened { on, inbox, ending }) => {
+                    told = false;
+                    let lived = self.serve(on, inbox, ending, &mut reloads).await.elapsed();
+                    if ran && !always && lived < STABLE {
+                        // A launch that waits is told, as the command isn't run again for it.
+                        self.shared.link.send_modify(|link| {
+                            link.launches_fail(ChannelError {
+                                kind: ChannelErrorKind::Failed,
+                                message: WENT_AWAY.to_owned(),
+                            });
+                        });
+                    }
+                    alone &= lived < STABLE;
+                    lost = !alone && !(self.shared.bound)().is_empty();
+                    Some(lived)
                 }
                 Err(error) => {
+                    let address = self.shared.session.lock().await.endpoint().address;
                     tracing::warn!(
                         "bazhen: can't connect to {}: {}",
-                        self.socket.display(),
+                        address.as_deref().unwrap_or("a server not started yet"),
                         error.message
                     );
                     // What asked while it was tried is told of the failure: the next try waits.
                     let _ = self.shared.wanted.notified().now_or_never();
                     self.shared.link.send_modify(|link| {
                         link.failures += 1;
-                        link.failed = Some(error);
+                        // A launch that asked while it ran is told of it too: the command isn't
+                        // run again for each.
+                        if may_start {
+                            link.launches_fail(error);
+                        } else {
+                            link.failed = Some(error);
+                        }
                     });
+                    let bound = (self.shared.bound)();
+                    let asked = self.shared.link.borrow().launching;
+                    if !always && !told && !asked && !bound.is_empty() {
+                        let facts = self.shared.session.lock().await.unserved(&bound);
+                        told = self.tell(Event::Unserved(facts)).await;
+                    }
                     None
                 }
             };
@@ -578,24 +704,46 @@ impl Driver {
         self.shared.link.send_modify(|link| {
             link.up = None;
             link.failures += 1;
-            link.failed = Some(closed());
+            link.launches_fail(closed());
         });
     }
 
-    /// A connection that passed its handshake, starting the server first where nothing listens.
-    async fn open(&self) -> Result<(Rpc, rpc::Inbox, CancellationToken), ChannelError> {
+    /// A connection that passed its handshake, starting the server first where nothing listens, if
+    /// it `may_start` it: `ran` once the command that does is.
+    async fn open(&self, may_start: bool, ran: &mut bool) -> Result<Opened, ChannelError> {
         let ending = self.shared.stop.child_token();
-        let (on, inbox) = match rpc::connect(&self.socket, &self.tasks, ending.clone()).await {
-            Err(error) if error.absent => {
-                self.start_server().await?;
-                rpc::connect(&self.socket, &self.tasks, ending.clone()).await?
+        let endpoint = self.shared.session.lock().await.endpoint();
+        let connected = match &endpoint.address {
+            Some(address) => {
+                match rpc::connect(Path::new(address), &self.tasks, ending.clone()).await {
+                    Err(error) if error.absent => None,
+                    connected => Some(connected?),
+                }
             }
-            connected => connected?,
+            None => None,
+        };
+        let (on, inbox) = if let Some(connected) = connected {
+            connected
+        } else if !may_start {
+            return Err(ChannelError {
+                kind: ChannelErrorKind::Failed,
+                message: NOT_RUNNING.to_owned(),
+            });
+        } else {
+            *ran = true;
+            let address = self.start_server(&endpoint).await?;
+            rpc::connect(Path::new(&address), &self.tasks, ending.clone()).await?
         };
         // A handshake that fails drops the connection's every handle, which ends it.
-        let version = self.shared.session.lock().await.handshake(&on).await?;
+        let mut session = self.shared.session.lock().await;
+        let version = session.handshake(&on).await?;
+        let reached = session.endpoint().address;
+        drop(session);
+        if let (Some(kept), Some(address)) = (&self.kept, &reached) {
+            kept.write(address);
+        }
         self.tell(Event::Version(version)).await;
-        Ok((on, inbox, ending))
+        Ok(Opened { on, inbox, ending })
     }
 
     /// Tells the daemon `event`, unless the channel stops first; false when it did, or when
@@ -610,42 +758,72 @@ impl Driver {
 
     /// The install the next start makes first, if it has yet to be made. A path that can't be read
     /// is no sign of one.
-    async fn pending_install(&self) -> Option<&Install> {
-        let install = self.install.as_ref()?;
+    async fn pending_install(endpoint: &Endpoint) -> Option<&Install> {
+        let install = endpoint.install.as_ref()?;
+        let Some(done) = &install.done else {
+            return Some(install);
+        };
         // The link itself: a harness installs nothing over a broken one.
-        let found = tokio::fs::symlink_metadata(&install.done).await;
+        let found = tokio::fs::symlink_metadata(done).await;
         found
             .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
             .then_some(install)
     }
 
-    async fn start_server(&self) -> Result<(), ChannelError> {
-        let command = self.start.join(" ");
-        let install = self.pending_install().await;
+    /// Runs the command that starts the server: where it listens then.
+    async fn start_server(&self, endpoint: &Endpoint) -> Result<String, ChannelError> {
+        // An agent may read this: a launcher's command, and what that prints, are a person's.
+        let command = match &endpoint.through {
+            Some(launcher) => format!("the command of the launcher {launcher}"),
+            None => format!("`{}`", endpoint.start.join(" ")),
+        };
+        let install = Self::pending_install(endpoint).await;
         let (limit, during) = match install {
             Some(install) => {
                 tracing::info!(
-                    "bazhen: `{command}` is {}, which may take up to {:?}",
+                    "bazhen: {command} is {}, which may take up to {:?}",
                     install.doing,
                     install.within
                 );
-                (install.within, format!(" while {}", install.doing))
+                // A launcher's is named already.
+                let during = match endpoint.through {
+                    Some(_) => String::new(),
+                    None => format!(" while {}", install.doing),
+                };
+                (install.within, during)
             }
             None => (START_TIMEOUT, String::new()),
         };
-        let _installing = install.map(|install| Installing::begin(&self.shared, &install.doing));
+        let _installing = install.map(|install| Installing::begin(&self.shared, install));
+        let hint = endpoint
+            .through
+            .as_ref()
+            .map_or_else(String::new, |launcher| {
+                format!(". Run the command of {launcher} in a terminal to see why")
+            });
         let failed = |why: &str| ChannelError {
             kind: ChannelErrorKind::Failed,
-            message: format!("`{command}` didn't start the server{during}: {why}"),
+            message: format!("{command} didn't start the server{during}: {why}{hint}"),
         };
         let output = self
             .run
-            .run(&self.start, limit)
+            .run(&endpoint.start, limit)
             .await
             .map_err(|error| failed(&error.message))?;
         let why = match (output.code, output.stderr.trim()) {
-            (Some(0), _) => return Ok(()),
-            (_, stderr) if !stderr.is_empty() => stderr.to_owned(),
+            (Some(0), _) => {
+                let mut session = self.shared.session.lock().await;
+                let read = session.started(&output.stdout);
+                read.map_err(|why| failed(&why))?;
+                return session
+                    .endpoint()
+                    .address
+                    .ok_or_else(|| failed("it didn't say where the server is"));
+            }
+            (_, stderr) if !stderr.is_empty() && endpoint.through.is_none() => stderr.to_owned(),
+            (Some(code), stderr) if !stderr.is_empty() => {
+                format!("it exited {code} with {} bytes on stderr", stderr.len())
+            }
             (Some(code), _) => format!("it exited {code}"),
             (None, _) => "a signal ended it".to_owned(),
         };
@@ -718,9 +896,11 @@ impl Driver {
             if !on.open() {
                 return picked_up;
             }
-            self.shared
-                .link
-                .send_modify(|link| link.up = Some(on.clone()));
+            self.shared.link.send_modify(|link| {
+                link.up = Some(on.clone());
+                // One that asked meanwhile needs no start: the server is up.
+                link.launching = false;
+            });
             // A request that asked for a connection while this one was made has it.
             let _ = self.shared.wanted.notified().now_or_never();
             // Ended under the lock, so a session picked up again is told after it.
@@ -839,8 +1019,9 @@ mod tests {
         AgentId, Endpoint, Followed, Gate, HarnessActivity, Install, Key, LaunchRequest, Observed,
         Output, Reloaded, RunError, SessionKey,
     };
-    use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
+    use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind, StartPhase};
     use bazhen_protocol::ids::EnvironmentId;
+    use bazhen_protocol::names::LauncherName;
     use futures_util::StreamExt as _;
     use serde_json::json;
     use std::collections::VecDeque;
@@ -861,7 +1042,9 @@ mod tests {
     /// A harness's session as the channel drives it: `initialize` names the version, and each
     /// bound session is picked up with a `resume`, which finds it idle when its reply says so.
     struct Fake {
-        socket: String,
+        /// None until a start prints it, or it was kept.
+        socket: Option<String>,
+        through: Option<LauncherName>,
         install: Option<Install>,
     }
 
@@ -870,8 +1053,22 @@ mod tests {
             Endpoint {
                 address: self.socket.clone(),
                 start: START.map(str::to_owned).to_vec(),
+                through: self.through.clone(),
                 install: self.install.clone(),
             }
+        }
+
+        fn started(&mut self, stdout: &str) -> Result<(), String> {
+            if stdout.starts_with('/') {
+                self.socket = Some(stdout.to_owned());
+            } else if self.socket.is_none() {
+                return Err("it printed no path".to_owned());
+            }
+            Ok(())
+        }
+
+        fn kept(&mut self, address: &str) {
+            self.socket = Some(address.to_owned());
         }
 
         fn handshake<'a>(
@@ -933,6 +1130,10 @@ mod tests {
             _channel: &'a dyn ChannelPort,
         ) -> BoxFuture<'a, Followed> {
             Box::pin(async { Followed::Pending })
+        }
+
+        fn unserved(&self, bound: &[Bound]) -> Vec<Keyed> {
+            bound.iter().map(|agent| idle(&agent.session.id)).collect()
         }
 
         fn may_follow_to(&self, _candidate: &str, _announced: &SessionKey) -> bool {
@@ -1032,6 +1233,7 @@ mod tests {
         Connected(Vec<Keyed>),
         Reloaded(Vec<Keyed>),
         Disconnected(Vec<Keyed>),
+        Unserved(Vec<Keyed>),
     }
 
     struct Rig {
@@ -1056,6 +1258,7 @@ mod tests {
                 Event::Connected(facts) => Told::Connected(facts),
                 Event::Reloaded(facts) => Told::Reloaded(facts),
                 Event::Disconnected(facts) => Told::Disconnected(facts),
+                Event::Unserved(facts) => Told::Unserved(facts),
             }
         }
 
@@ -1097,6 +1300,59 @@ mod tests {
         capacity: usize,
         install: Option<Install>,
     ) -> Rig {
+        let session = Fake {
+            socket: Some(socket(dir).display().to_string()),
+            through: None,
+            install,
+        };
+        rig_on(session, bound, then, capacity, None)
+    }
+
+    /// Where a launcher's server was last reached, as the daemon keeps it.
+    #[derive(Clone, Default)]
+    struct Memory(Arc<std::sync::Mutex<Option<String>>>);
+
+    impl Memory {
+        fn of(address: &Path) -> Self {
+            let address = address.display().to_string();
+            Self(Arc::new(std::sync::Mutex::new(Some(address))))
+        }
+    }
+
+    impl Kept for Memory {
+        fn read(&self) -> Option<String> {
+            self.0.lock().unwrap().clone()
+        }
+
+        fn write(&self, address: &str) {
+            *self.0.lock().unwrap() = Some(address.to_owned());
+        }
+    }
+
+    /// A channel to the server a launcher's command starts, known only as `kept` has it.
+    fn rig_launched(bound: Vec<Bound>, then: Box<Then>, kept: &Memory) -> Rig {
+        let session = Fake {
+            socket: None,
+            through: LauncherName::parse("gateway"),
+            install: None,
+        };
+        let kept = Box::new(kept.clone());
+        rig_on(
+            session,
+            Box::new(move || bound.clone()),
+            then,
+            64,
+            Some(kept),
+        )
+    }
+
+    fn rig_on(
+        session: Fake,
+        bound: Box<dyn Fn() -> Vec<Bound> + Send + Sync>,
+        then: Box<Then>,
+        capacity: usize,
+        kept: Option<Box<dyn Kept>>,
+    ) -> Rig {
         let (sender, events) = mpsc::channel(capacity);
         let starts = Arc::new(Starts {
             ran: std::sync::Mutex::default(),
@@ -1108,12 +1364,10 @@ mod tests {
         let stop = CancellationToken::new();
         let tasks = TaskTracker::new();
         let options = Options {
-            session: Box::new(Fake {
-                socket: socket(dir).display().to_string(),
-                install,
-            }),
+            session: Box::new(session),
             bound,
             run: Arc::clone(&starts) as Arc<dyn RunPort>,
+            kept,
             events: sender,
             installing_changed: Box::new(move || {
                 counted.fetch_add(1, Ordering::Relaxed);
@@ -1221,6 +1475,347 @@ mod tests {
         }));
     }
 
+    /// A start that brings a server up at `dir`'s socket and prints where it is, and each listener
+    /// it made.
+    fn starting(dir: &TempDir) -> (Box<Then>, mpsc::UnboundedReceiver<UnixListener>) {
+        let (sender, started) = mpsc::unbounded_channel();
+        let path = socket(dir);
+        let then: Box<Then> = Box::new(move || {
+            sender.send(UnixListener::bind(&path).unwrap()).unwrap();
+            Ok(Output {
+                stdout: path.display().to_string(),
+                ..exited(Some(0), "")
+            })
+        });
+        (then, started)
+    }
+
+    fn not_running() -> ChannelError {
+        ChannelError {
+            kind: ChannelErrorKind::Failed,
+            message: NOT_RUNNING.to_owned(),
+        }
+    }
+
+    #[test]
+    fn starts_a_launchers_server_for_a_launch_and_never_for_a_request_or_by_itself() {
+        let dir = TempDir::new("channel-launch");
+        paused().block_on(within(LIMIT * 2, async {
+            let (then, mut started) = starting(&dir);
+            let kept = Memory::default();
+            let rig = rig_launched(vec![bound("one")], then, &kept);
+            let asked = rig.channel.request("work", json!({})).await;
+            tokio::time::sleep(LIMIT).await;
+            assert_eq!((asked, rig.ran()), (Err(not_running()), vec![]));
+            let server = async {
+                let listener = started.recv().await.unwrap();
+                let mut server = accepted(&listener).await;
+                handshake(&mut server, None).await;
+                answer(&mut server, "resume", json!({})).await;
+                server
+            };
+            let (launched, _server) = tokio::join!(rig.channel.connect_to_launch(), server);
+            assert_eq!(
+                (launched, rig.ran().len(), kept.read()),
+                (Ok(()), 1, Some(socket(&dir).display().to_string()))
+            );
+        }));
+    }
+
+    #[test]
+    fn joins_a_launchers_server_where_it_was_last_reached_and_runs_nothing() {
+        let dir = TempDir::new("channel-kept");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let mut rig = rig_launched(
+                vec![bound("one")],
+                never_started(),
+                &Memory::of(&socket(&dir)),
+            );
+            let mut server = accepted(&listener).await;
+            handshake(&mut server, Some("1.0")).await;
+            assert_eq!(
+                (rig.told().await, rig.ran()),
+                (Told::Version(Some("1.0".to_owned())), vec![])
+            );
+        }));
+    }
+
+    #[test]
+    fn starts_a_launchers_server_that_went_away_once_then_says_it_is_gone() {
+        let dir = TempDir::new("channel-lost");
+        paused().block_on(within(LIMIT * 2, async {
+            let listener = listen(&dir);
+            let mut rig = rig_launched(
+                vec![bound("one")],
+                never_started(),
+                &Memory::of(&socket(&dir)),
+            );
+            let mut server = accepted(&listener).await;
+            handshake(&mut server, None).await;
+            answer(&mut server, "resume", json!({})).await;
+            rig.told().await;
+            rig.told().await;
+            drop(listener);
+            std::fs::remove_file(socket(&dir)).unwrap();
+            drop(server);
+            tokio::time::sleep(LIMIT).await;
+            let asked = rig.channel.request("work", json!({})).await;
+            assert_eq!((rig.ran().len(), asked), (1, Err(not_running())));
+            let gone = [
+                Told::Disconnected(vec![ended()]),
+                Told::Unserved(vec![idle("one")]),
+            ];
+            assert_eq!(told_until_quiet(&mut rig).await, gone, "told once");
+        }));
+    }
+
+    /// Which `config.toml` names, but whose address the daemon has nowhere to keep.
+    #[test]
+    fn starts_no_launchers_server_by_itself_where_its_address_cant_be_kept() {
+        paused().block_on(within(LIMIT * 2, async {
+            let session = Fake {
+                socket: None,
+                through: LauncherName::parse("gateway"),
+                install: None,
+            };
+            let one = Box::new(|| vec![bound("one")]);
+            let rig = rig_on(session, one, never_started(), 64, None);
+            tokio::time::sleep(LIMIT).await;
+            let asked = rig.channel.request("work", json!({})).await;
+            assert_eq!((asked, rig.ran()), (Err(not_running()), vec![]));
+        }));
+    }
+
+    #[test]
+    fn starts_a_launchers_server_that_keeps_going_away_once_by_itself() {
+        let dir = TempDir::new("channel-flapping");
+        paused().block_on(within(LIMIT * 10, async {
+            let (then, mut started) = starting(&dir);
+            let rig = rig_launched(vec![bound("one")], then, &Memory::default());
+            let going_away = async {
+                loop {
+                    let listener = started.recv().await.unwrap();
+                    let mut server = accepted(&listener).await;
+                    handshake(&mut server, None).await;
+                    answer(&mut server, "resume", json!({})).await;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    std::fs::remove_file(socket(&dir)).unwrap();
+                }
+            };
+            let launch = async {
+                let launched = rig.channel.connect_to_launch().await;
+                tokio::time::sleep(LIMIT * 5).await;
+                (launched, rig.ran().len())
+            };
+            let ran = tokio::select! {
+                ran = launch => ran,
+                () = going_away => return,
+            };
+            assert_eq!(ran, (Ok(()), 2), "for the launch, then once by itself");
+        }));
+    }
+
+    #[test]
+    fn a_launch_whose_server_goes_away_before_it_took_up_its_agents_is_told_so() {
+        let dir = TempDir::new("channel-short-lived");
+        paused().block_on(within(LIMIT * 10, async {
+            let (then, mut started) = starting(&dir);
+            let rig = rig_launched(vec![bound("one")], then, &Memory::default());
+            let going_away = async {
+                loop {
+                    let listener = started.recv().await.unwrap();
+                    let mut server = accepted(&listener).await;
+                    handshake(&mut server, None).await;
+                    std::fs::remove_file(socket(&dir)).unwrap();
+                }
+            };
+            let launch = async {
+                let launched = tokio::time::timeout(LIMIT, rig.channel.connect_to_launch()).await;
+                tokio::time::sleep(LIMIT).await;
+                (launched.ok(), rig.ran().len())
+            };
+            let ran = tokio::select! {
+                ran = launch => ran,
+                () = going_away => return,
+            };
+            let why = ChannelError {
+                kind: ChannelErrorKind::Failed,
+                message: WENT_AWAY.to_owned(),
+            };
+            assert_eq!(
+                ran,
+                (Some(Err(why)), 2),
+                "for the launch, then once by itself"
+            );
+        }));
+    }
+
+    /// A launcher's server that was up is gone, as `rig`'s kept address said where it was.
+    async fn lost(dir: &TempDir, then: Box<Then>) -> Rig {
+        let listener = listen(dir);
+        let mut rig = rig_launched(vec![bound("one")], then, &Memory::of(&socket(dir)));
+        let mut server = accepted(&listener).await;
+        handshake(&mut server, None).await;
+        answer(&mut server, "resume", json!({})).await;
+        assert_eq!(rig.told().await, Told::Version(None));
+        assert_eq!(rig.told().await, Told::Connected(vec![resumed("one")]));
+        std::fs::remove_file(socket(dir)).unwrap();
+        rig
+    }
+
+    #[test]
+    fn a_launch_right_after_the_server_went_away_makes_its_one_start() {
+        let dir = TempDir::new("channel-lost-launch");
+        paused().block_on(within(LIMIT * 2, async {
+            let mut rig = lost(&dir, never_started()).await;
+            assert_eq!(rig.told().await, Told::Disconnected(vec![ended()]));
+            let launched = rig.channel.connect_to_launch().await;
+            tokio::time::sleep(LIMIT).await;
+            assert_eq!((launched.is_err(), rig.ran().len()), (true, 1));
+        }));
+    }
+
+    #[test]
+    fn a_start_by_itself_reached_only_later_is_still_its_one_start() {
+        let dir = TempDir::new("channel-slow");
+        paused().block_on(within(LIMIT * 3, async {
+            let said: Box<Then> = Box::new(|| Ok(exited(Some(0), "")));
+            let rig = lost(&dir, said).await;
+            while rig.ran().is_empty() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            let listener = listen(&dir);
+            let mut server = accepted(&listener).await;
+            handshake(&mut server, None).await;
+            answer(&mut server, "resume", json!({})).await;
+            drop(listener);
+            std::fs::remove_file(socket(&dir)).unwrap();
+            drop(server);
+            tokio::time::sleep(LIMIT).await;
+            assert_eq!(rig.ran().len(), 1);
+        }));
+    }
+
+    #[test]
+    fn a_launch_that_comes_while_anothers_start_fails_is_told_so_and_runs_none_again() {
+        paused().block_on(within(LIMIT, async {
+            let said: Box<Then> = Box::new(|| Ok(exited(Some(3), "")));
+            let rig = rig_launched(vec![], said, &Memory::default());
+            assert_eq!(rig.starts.ends.forget_permits(1), 1);
+            let meanwhile = async {
+                while rig.ran().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                let second = rig.channel.connect_to_launch();
+                let ends = async {
+                    tokio::task::yield_now().await;
+                    rig.starts.ends.add_permits(1);
+                };
+                tokio::join!(second, ends).0
+            };
+            let (first, second) = tokio::join!(rig.channel.connect_to_launch(), meanwhile);
+            assert_eq!((first.is_err(), rig.ran().len()), (true, 1));
+            assert_eq!(first, second);
+        }));
+    }
+
+    #[test]
+    fn starts_no_launchers_server_that_went_away_from_no_agent() {
+        let dir = TempDir::new("channel-unneeded");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let rig = rig_launched(vec![], never_started(), &Memory::of(&socket(&dir)));
+            let serve = async {
+                let mut server = accepted(&listener).await;
+                handshake(&mut server, None).await;
+                answer(&mut server, "work", json!("ok")).await;
+                server
+            };
+            let (done, server) = tokio::join!(rig.channel.request("work", json!({})), serve);
+            drop(listener);
+            std::fs::remove_file(socket(&dir)).unwrap();
+            drop(server);
+            while rig.channel.up() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            let asked = rig.channel.request("work", json!({})).await;
+            assert_eq!(
+                (done, asked, rig.ran()),
+                (Ok(json!("ok")), Err(not_running()), vec![])
+            );
+        }));
+    }
+
+    #[test]
+    fn a_launch_that_comes_while_a_try_that_cant_start_the_server_fails_has_the_next_start_it() {
+        let dir = TempDir::new("channel-meanwhile");
+        paused().block_on(within(LIMIT, async {
+            let listener = listen(&dir);
+            let rig = rig_launched(
+                vec![bound("one")],
+                never_started(),
+                &Memory::of(&socket(&dir)),
+            );
+            let server = accepted(&listener).await;
+            let leave = async {
+                tokio::task::yield_now().await;
+                drop(listener);
+                std::fs::remove_file(socket(&dir)).unwrap();
+                drop(server);
+            };
+            let (launched, ()) = tokio::join!(rig.channel.connect_to_launch(), leave);
+            let why = launched.unwrap_err().message;
+            assert!(why.contains("no such command"), "{why}");
+            assert_eq!(rig.ran().len(), 1);
+        }));
+    }
+
+    #[test]
+    fn a_launch_fails_with_why_its_server_cant_be_reached_whatever_fails() {
+        let dir = TempDir::new("channel-refused");
+        paused().block_on(within(LIMIT, async {
+            // One that is up and refuses the handshake: no start is tried, and none is waited for.
+            let listener = listen(&dir);
+            let up = rig_launched(vec![], never_started(), &Memory::of(&socket(&dir)));
+            let refuse = async {
+                let mut server = accepted(&listener).await;
+                let refusal = json!({ "error": { "code": -32600, "message": "not you" } });
+                reply(&mut server, "initialize", refusal).await;
+            };
+            let (refused, ()) = tokio::join!(up.channel.connect_to_launch(), refuse);
+            // One whose start prints no address.
+            let kept = Memory::default();
+            let said: Box<Then> = Box::new(|| Ok(exited(Some(0), "")));
+            let silent = rig_launched(vec![], said, &kept);
+            let unread = silent.channel.connect_to_launch().await;
+            let words = |failed: Result<(), ChannelError>| failed.unwrap_err().message;
+            let (refused, unread) = (words(refused), words(unread));
+            assert!(refused.contains("not you"), "{refused}");
+            assert!(unread.contains("it printed no path"), "{unread}");
+            assert_eq!(
+                (up.ran().len(), silent.ran().len(), kept.read()),
+                (0, 1, None)
+            );
+        }));
+    }
+
+    /// An agent reads why its launch of another failed, and what the user's command says when it
+    /// fails can hold a secret.
+    #[test]
+    fn a_launchers_failed_start_names_the_launcher_and_neither_its_command_nor_what_it_said() {
+        paused().block_on(within(LIMIT, async {
+            let said: Box<Then> = Box::new(|| Ok(exited(Some(3), "token s3cret\n")));
+            let rig = rig_launched(vec![], said, &Memory::default());
+            let failed = rig.channel.connect_to_launch().await.unwrap_err();
+            assert_eq!(
+                failed.message,
+                "the command of the launcher gateway didn't start the server: it exited 3 with \
+                 12 bytes on stderr. Run the command of gateway in a terminal to see why"
+            );
+        }));
+    }
+
     #[test]
     fn fails_a_request_with_why_the_server_couldnt_be_started() {
         let dir = TempDir::new("channel-unstarted");
@@ -1266,8 +1861,9 @@ mod tests {
     ) -> [(Duration, String); 2] {
         let done = dir.path().join("current");
         let install = Install {
-            done: done.display().to_string(),
+            done: Some(done.display().to_string()),
             within: Duration::from_secs(600),
+            phase: StartPhase::Installing,
             doing: "unpacking it".to_owned(),
         };
         let then = Box::new(|| Ok(exited(Some(1), "no room")));
@@ -1316,8 +1912,9 @@ mod tests {
     /// request came to, once the command runs.
     async fn installing(dir: &TempDir, then: Box<Then>) -> (Rig, JoinHandle<bool>) {
         let install = Install {
-            done: dir.path().join("current").display().to_string(),
+            done: Some(dir.path().join("current").display().to_string()),
             within: Duration::from_secs(600),
+            phase: StartPhase::Installing,
             doing: "unpacking it".to_owned(),
         };
         let rig = rig_installing(dir, Box::new(Vec::new), then, 64, Some(install));
@@ -1340,8 +1937,16 @@ mod tests {
         asked
     }
 
+    /// What is told of a start that unpacks its server first.
+    fn unpacking() -> StartDetail {
+        StartDetail {
+            phase: StartPhase::Installing,
+            doing: "unpacking it".to_owned(),
+        }
+    }
+
     /// What the channel says it installs, and how often it said that changed.
-    fn told_installing(rig: &Rig) -> (Option<String>, usize) {
+    fn told_installing(rig: &Rig) -> (Option<StartDetail>, usize) {
         (
             rig.channel.installing(),
             rig.changes.load(Ordering::Relaxed),
@@ -1360,7 +1965,7 @@ mod tests {
                 assert!(!asked.await.unwrap(), "no server listens");
                 assert_eq!(
                     (during, told_installing(&rig)),
-                    ((Some("unpacking it".to_owned()), 1), (None, 2)),
+                    ((Some(unpacking()), 1), (None, 2)),
                     "exit {code}"
                 );
             }
@@ -1377,7 +1982,7 @@ mod tests {
             assert!(!asked.await.unwrap());
             assert_eq!(
                 (during, told_installing(&rig)),
-                ((Some("unpacking it".to_owned()), 1), (None, 2))
+                ((Some(unpacking()), 1), (None, 2))
             );
         }));
     }
@@ -2122,7 +2727,8 @@ mod tests {
             // connection being made and the request looking.
             let shared = Arc::new(Shared {
                 session: Mutex::new(Box::new(Fake {
-                    socket: String::new(),
+                    socket: None,
+                    through: None,
                     install: None,
                 })),
                 bound: Box::new(Vec::new),

@@ -15,6 +15,7 @@ mod codex_helpers;
 mod codex_holder;
 #[cfg(target_os = "linux")]
 mod codex_launch;
+mod codex_launchers;
 mod codex_modes;
 mod codex_past;
 mod codex_threads;

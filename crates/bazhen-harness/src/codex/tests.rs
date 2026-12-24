@@ -192,13 +192,17 @@ const REMOTE: &str = "unix:///home/u/.codex/app-server-control/app-server-contro
 
 pub(super) const HOME: &str = "/home/u/.codex";
 
+fn home() -> Home {
+    Home::new(HOME.to_owned(), Arc::new(|_| None))
+}
+
 pub(super) fn harness() -> Codex {
     let starts = launch::Starts {
-        remote: REMOTE.to_owned(),
+        home: home(),
         socket: None,
         cli: None,
     };
-    Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
+    Codex::on(starts)
 }
 
 pub(super) fn agent() -> AgentId {
@@ -1497,7 +1501,8 @@ proptest! {
     }
 }
 
-/// An app-server that answers each request as `answers` names, and records what it was sent.
+/// An app-server that answers each request as `answers` names, or fails it where that is why, and
+/// records what it was sent.
 struct Server {
     answers: Value,
     sent: Mutex<Vec<Value>>,
@@ -1526,10 +1531,12 @@ impl ChannelPort for Server {
             .lock()
             .unwrap()
             .push(json!({ "method": method, "params": params }));
-        let answer = self.answers.get(method).cloned().ok_or(ChannelError {
-            kind: ChannelErrorKind::Refused,
-            message: format!("no {method}"),
-        });
+        let fails = |kind, message| Err(ChannelError { kind, message });
+        let answer = match self.answers.get(method).cloned() {
+            Some(Value::String(why)) => fails(ChannelErrorKind::Failed, why),
+            Some(answer) => Ok(answer),
+            None => fails(ChannelErrorKind::Refused, format!("no {method}")),
+        };
         Box::pin(std::future::ready(answer))
     }
 
@@ -1659,11 +1666,11 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
     for case in cases {
         let name = &case["name"];
         let starts = launch::Starts {
-            remote: REMOTE.to_owned(),
+            home: home(),
             socket: case["socket"].as_str().map(str::to_owned),
             cli: None,
         };
-        let codex = Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)));
+        let codex = Codex::on(starts);
         let request = launch_request(&case["options"]);
         let server = Server::new(case["answers"].clone());
         let launched = started(ready(codex.launch(&request, Some(&server))));
@@ -1984,11 +1991,11 @@ fn reads_an_answer_it_cant_make_out_as_unread() {
 #[test]
 fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
     let starts = launch::Starts {
-        remote: REMOTE.to_owned(),
+        home: home(),
         socket: Some("/run/b.sock".to_owned()),
         cli: None,
     };
-    let codex = Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)));
+    let codex = Codex::on(starts);
     let request = launch_request(&json!({}));
     let mut answers = fixture("starts.json")[0]["answers"].clone();
     let read = policy_read(
@@ -2133,6 +2140,26 @@ fn sends_only_the_approval_policies_and_sandboxes_the_pinned_codex_takes() {
     );
 }
 
+/// Codex takes a server outside its own home for another machine's, and opens what `/new` starts
+/// in that server's folder unless told another.
+#[test]
+fn a_launchers_agent_starts_its_next_threads_in_its_own_folder() {
+    let started = |codex: &Codex| {
+        let request = launch_request(&json!({}));
+        let server = Server::new(fixture("starts.json")[0]["answers"].clone());
+        let spec = ready(codex.launch(&request, Some(&server))).unwrap();
+        let told = spec.argv.iter().position(|arg| arg == "--cd");
+        told.and_then(|at| spec.argv.get(at + 1).cloned())
+    };
+    let gateway = through_gateway();
+    let socket = launch::control_socket("/w/codex");
+    gateway.session().unwrap().kept(&socket);
+    assert_eq!(
+        [started(&harness()), started(&gateway)],
+        [None, Some("/work".to_owned())]
+    );
+}
+
 #[test]
 fn a_launch_that_names_no_model_or_mode_leaves_codexs_own() {
     let codex = harness();
@@ -2252,20 +2279,20 @@ fn a_server_that_refuses_a_launchs_request_refuses_the_launch() {
 }
 
 /// `codex`, answering each run as `exits` says in turn, and recording what it was run with.
-struct Cli {
+pub(super) struct Cli {
     exits: Mutex<VecDeque<Result<Output, RunError>>>,
     ran: Mutex<Vec<Vec<String>>>,
 }
 
 impl Cli {
-    fn new(exits: impl IntoIterator<Item = Result<Output, RunError>>) -> Self {
+    pub(super) fn new(exits: impl IntoIterator<Item = Result<Output, RunError>>) -> Self {
         Self {
             exits: Mutex::new(exits.into_iter().collect()),
             ran: Mutex::default(),
         }
     }
 
-    fn ran(&self) -> Vec<Vec<String>> {
+    pub(super) fn ran(&self) -> Vec<Vec<String>> {
         self.ran.lock().unwrap().clone()
     }
 }
@@ -2293,7 +2320,7 @@ impl PushPort for Cli {
     }
 }
 
-fn exited(code: Option<i32>, stderr: &str) -> Output {
+pub(super) fn exited(code: Option<i32>, stderr: &str) -> Output {
     Output {
         code,
         stdout: String::new(),
@@ -2316,6 +2343,20 @@ fn push(cli: &Cli, session: Option<&SessionRef>) -> Pushed {
         session,
     };
     ready(harness().push(&mail, cli))
+}
+
+/// The same message for the agent on `thread` of `codex`.
+fn push_to(codex: &Codex, port: &dyn PushPort, thread: &str) -> Pushed {
+    let session = SessionRef {
+        kind: ExternalRefKind::CodexThread,
+        id: thread.to_owned(),
+    };
+    let mail = Outgoing {
+        message_id: "msg_0190000000007000800000000000001",
+        body: "Hello",
+        session: Some(&session),
+    };
+    ready(codex.push(&mail, port))
 }
 
 fn thread_ref() -> SessionRef {
@@ -2343,6 +2384,97 @@ fn mail_the_server_doesnt_take_waits_in_the_codex_home_for_one_to_come_up() {
         Pushed::Accepted { offline: true }
     );
     assert_eq!(cli.ran(), [queued(Some(REMOTE)), queued(None)]);
+}
+
+/// The same commands, with a connection to the agent's server up.
+struct Connected(Cli, Server);
+
+impl RunPort for Connected {
+    fn run<'a>(
+        &'a self,
+        argv: &'a [String],
+        timeout: std::time::Duration,
+    ) -> BoxFuture<'a, Result<Output, RunError>> {
+        self.0.run(argv, timeout)
+    }
+}
+
+impl PushPort for Connected {
+    fn channel(&self) -> Option<&dyn ChannelPort> {
+        Some(&self.1)
+    }
+}
+
+/// Codex on the server that the launcher `gateway`'s command starts, for a user whose own Codex
+/// home is [`HOME`], which `/link` is a link to.
+pub(super) fn through_gateway() -> Codex {
+    let command = ["wrap", "--fast"].map(str::to_owned).to_vec();
+    let name = bazhen_protocol::names::LauncherName::parse("gateway").unwrap();
+    let real_path: Arc<crate::Lookup> = Arc::new(|path| (path == "/link").then(|| HOME.to_owned()));
+    Codex::on(launch::Starts {
+        home: Home::through(name, command, HOME.to_owned(), real_path),
+        socket: Some("/run/bazhen.sock".to_owned()),
+        cli: None,
+    })
+}
+
+/// Queued with no server named, it would wait in the user's own Codex home, where no server of a
+/// launcher's agent ever looks.
+#[test]
+fn mail_a_launchers_server_doesnt_take_is_queued_nowhere_else() {
+    let codex = through_gateway();
+    let socket = launch::control_socket("/w/codex");
+    codex.session().unwrap().kept(&socket);
+    let down = Cli::new([]);
+    let waits = push_to(&codex, &down, THREAD);
+    let has = Server::new(json!({ "thread/read": {} }));
+    let outcomes = [Ok(exited(Some(1), "no server\n")), Ok(exited(Some(0), ""))];
+    let up = Connected(Cli::new(outcomes), has);
+    let refused = push_to(&codex, &up, THREAD);
+    let remote = format!("unix://{socket}");
+    let detail = format!("codex queue to {remote} exited 1 with 9 bytes on stderr");
+    assert_eq!(
+        (waits, down.ran(), refused, up.0.ran()),
+        (
+            Pushed::NotNow,
+            vec![],
+            Pushed::Failed { detail },
+            vec![queued(Some(&remote))]
+        )
+    );
+}
+
+/// A launcher whose command changed can reach a server on another account, which never had the
+/// agents started before.
+#[test]
+fn a_launchers_agent_gets_mail_only_through_a_server_that_has_its_thread() {
+    let codex = through_gateway();
+    let socket = launch::control_socket("/w/codex");
+    codex.session().unwrap().kept(&socket);
+    let answers = [
+        json!({ "thread/read": {} }),
+        json!({}),
+        json!({ "thread/read": "timed out" }),
+    ];
+    let pushed = answers.map(|answers| {
+        let up = Connected(Cli::new([Ok(exited(Some(0), ""))]), Server::new(answers));
+        let pushed = push_to(&codex, &up, THREAD);
+        let asked = json!({ "threadId": THREAD, "includeTurns": false });
+        assert_eq!(
+            up.1.sent(),
+            json!([{ "method": "thread/read", "params": asked }])
+        );
+        (pushed, up.0.ran().len())
+    });
+    let detail = "no word of the thread from its server: timed out".to_owned();
+    assert_eq!(
+        pushed,
+        [
+            (Pushed::Accepted { offline: false }, 1),
+            (Pushed::NotNow, 0),
+            (Pushed::Failed { detail }, 0),
+        ]
+    );
 }
 
 #[test]
@@ -2438,22 +2570,23 @@ fn codex_is_on_the_server_in_the_users_codex_home_and_its_threads_reach_the_daem
         agent_cli: None,
     };
     let starts = |codex_home| Codex::new(&deps(codex_home)).starts;
+    let own = starts(None);
     assert_eq!(
-        starts(None),
-        launch::Starts {
-            remote: REMOTE.to_owned(),
-            socket: Some("/run/bazhen.sock".to_owned()),
-            cli: None,
-        }
+        (own.home.remote(), own.socket, own.cli),
+        (
+            Ok(REMOTE.to_owned()),
+            Some("/run/bazhen.sock".to_owned()),
+            None
+        )
     );
     assert_eq!(
-        starts(Some("/srv/codex")).remote,
-        "unix:///srv/codex/app-server-control/app-server-control.sock"
+        starts(Some("/srv/codex")).home.remote().as_deref(),
+        Ok("unix:///srv/codex/app-server-control/app-server-control.sock")
     );
     // As the CLI the agents run takes it, an empty one is no fallback.
     assert_eq!(
-        starts(Some("")).remote,
-        "unix:///app-server-control/app-server-control.sock"
+        starts(Some("")).home.remote().as_deref(),
+        Ok("unix:///app-server-control/app-server-control.sock")
     );
 }
 
@@ -2609,11 +2742,11 @@ fn started_with(codex: &Codex, request: &LaunchRequest) -> (Value, Vec<String>) 
 /// A Codex on the daemon's socket, with `cli` to serve its agents' tools.
 fn serving(cli: Option<&str>) -> Codex {
     let starts = launch::Starts {
-        remote: REMOTE.to_owned(),
+        home: home(),
         socket: Some("/run/b.sock".to_owned()),
         cli: cli.map(str::to_owned),
     };
-    Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
+    Codex::on(starts)
 }
 
 /// The keys of `config` that set up an MCP server.
@@ -2860,11 +2993,11 @@ fn a_thread_gets_no_server_without_a_bazhen_to_run_an_agent_or_a_socket() {
     };
     let no_socket = {
         let starts = launch::Starts {
-            remote: REMOTE.to_owned(),
+            home: home(),
             socket: None,
             cli: Some("/opt/bazhen/bin/bazhen".to_owned()),
         };
-        Codex::on(starts, Home::new(HOME.to_owned(), Arc::new(|_| None)))
+        Codex::on(starts)
     };
     let cases = [
         ("no bazhen", serving(None), &with_agent),

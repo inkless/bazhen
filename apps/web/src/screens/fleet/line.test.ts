@@ -50,6 +50,14 @@ describe("lampOf", () => {
     ]);
   });
 
+  it("shows an agent whose launcher starts its server as starting", () => {
+    const line = { state: "starting", activity: null, needsYou: false } as const;
+    expect(lampOf({ ...line, startPhase: "launching" })).toEqual({
+      lamp: "starting",
+      word: "starting",
+    });
+  });
+
   it("shows a starting agent as installing while its start is, unless it needs you", () => {
     const line = { activity: null, startPhase: "installing" } as const;
     expect([

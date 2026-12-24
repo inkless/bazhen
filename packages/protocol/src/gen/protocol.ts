@@ -543,7 +543,7 @@ export type Skipped = z.infer<typeof Skipped>;
 export const SocketConnections = z.object({ most: z.number().int().min(1).max(9007199254740991), openFiles: z.number().int().min(0).max(9007199254740991).nullable(), serves: z.number().int().min(1).max(9007199254740991) });
 export type SocketConnections = z.infer<typeof SocketConnections>;
 
-export const StartPhase = z.enum(["installing"]);
+export const StartPhase = z.enum(["installing", "launching"]);
 export type StartPhase = z.infer<typeof StartPhase>;
 
 export const StopResponse = z.object({});

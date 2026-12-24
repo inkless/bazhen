@@ -22,6 +22,7 @@ mod text;
 pub use bazhen_core::server::ServerId;
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
+pub use bazhen_protocol::names::LauncherName;
 pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
@@ -37,7 +38,7 @@ pub use report::{
     Reply, Report, SentMessage, SessionKey, Settled, ToolKey,
 };
 
-use bazhen_protocol::agents::{ActivityValue, ExternalRef};
+use bazhen_protocol::agents::{ActivityValue, ExternalRef, StartPhase};
 use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::Value;
@@ -370,6 +371,18 @@ pub trait PushPort: RunPort {
 pub trait Session: Send {
     /// Where its server listens, and how to start it.
     fn endpoint(&self) -> Endpoint;
+    /// The command [`Endpoint::start`] names ran to its end and printed `stdout`: for a server
+    /// whose address only that says, [`Session::endpoint`] has it from now on.
+    ///
+    /// # Errors
+    ///
+    /// In words that quote none of `stdout`, why no address could be read from it.
+    fn started(&mut self, _stdout: &str) -> Result<(), String> {
+        Ok(())
+    }
+    /// `address` is where the server listened when the daemon last reached it, for one whose
+    /// address only its start says.
+    fn kept(&mut self, _address: &str) {}
     /// What the daemon says first on each connection, before anything else is sent: the server's
     /// version, none when the server names none, or why the server can't be used.
     ///
@@ -425,6 +438,11 @@ pub trait Session: Send {
     ) -> BoxFuture<'a, Result<(), ChannelError>>;
     /// The connection went down.
     fn disconnected(&mut self) -> Vec<Keyed>;
+    /// The server can't be reached, and nothing starts it but a launch: what holds of each
+    /// `bound` session until one does.
+    fn unserved(&self, _bound: &[Bound]) -> Vec<Keyed> {
+        Vec::new()
+    }
     /// One try at moving an agent to the session its terminal's title names. Between one reply
     /// and its next request, or its return, it does only synchronous work: the daemon holds what
     /// the server sends after a reply until the next request or the end, so an await there
@@ -451,19 +469,27 @@ pub trait Session: Send {
 /// Where a harness's server listens, and the command that starts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
-    pub address: String,
+    /// None until the server's start has said it, for one whose address only that says.
+    pub address: Option<String>,
     pub start: Vec<String>,
+    /// The launcher `start` is the command of, which only a person may be shown; none for the
+    /// harness's own command.
+    pub through: Option<LauncherName>,
     /// What `start` installs before the server's first start, for a harness whose command does.
     pub install: Option<Install>,
 }
 
-/// An install that a harness's start command makes before it starts the server, once.
+/// What a harness's start command does before the server runs, once: an install, or whatever a
+/// launcher's command does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Install {
-    /// The path that is there, if only as a broken link, once nothing is left to install.
-    pub done: String,
+    /// The path that is there, if only as a broken link, once nothing is left to install; none
+    /// while only the start can say where it is.
+    pub done: Option<String>,
     /// How long a start that installs first may take, the server's own start included.
     pub within: Duration,
+    /// What a start waits on meanwhile.
+    pub phase: StartPhase,
     /// What it is doing, as it follows "while".
     pub doing: String,
 }
@@ -633,6 +659,20 @@ pub fn codex_on(deps: &HarnessDeps) -> Box<dyn Harness> {
     Box::new(codex::Codex::new(deps))
 }
 
+/// `harness` on the server that the launcher `name`'s `command` starts, for its agents alone; none
+/// for a harness that runs no server, which is the same through any launcher.
+pub fn through(
+    deps: &HarnessDeps,
+    harness: HarnessId,
+    name: LauncherName,
+    command: Vec<String>,
+) -> Option<Box<dyn Harness>> {
+    match harness {
+        HarnessId::ClaudeCode => None,
+        HarnessId::Codex => Some(Box::new(codex::Codex::through(deps, name, command))),
+    }
+}
+
 /// The harnesses this build serves, each on its own server.
 pub fn production(deps: HarnessDeps) -> Harnesses {
     let codex = codex_on(&deps);
@@ -653,8 +693,6 @@ pub fn compiled(deps: HarnessDeps) -> Harnesses {
 
 #[cfg(test)]
 mod tests {
-    use bazhen_protocol::names::LauncherName;
-
     use super::*;
     use crate::redaction::hides_the_secret;
 

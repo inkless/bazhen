@@ -126,7 +126,7 @@ file = "~/bin/notify" # absolute, or under your home as ~/
 time_limit_seconds = 10 # 1 to 120; 10 unless you say
 
 [launchers.gateway] # a name of yours to start a harness by; see below
-tool = "claude-code" # the only harness a launcher starts
+tool = "claude-code" # the harness it starts: this or "codex"
 command = ["my-wrapper", "claude"] # the program and its first arguments
 models = ["opus"] # optional: models the app offers for it
 
@@ -150,9 +150,33 @@ worked, and again after its entry changes. A respawn or relaunch of yours counts
 worked. It runs the entry as it is now, after showing you its command if you haven't started it as
 it is, and a start of yours is refused if the entry isn't as you were shown it. An agent running
 through a launcher that starts others with a plain `--launch claude-code` gets Claude Code by
-itself: it names the launcher with `--launcher` to use it. An agent started through a launcher
-doesn't report its cost or how full its memory is, and isn't given Bazhen's light or dark theme.
-Bazhen checks the entry, not the program it names: whoever can change that file changes what runs.
+itself: it names the launcher with `--launcher` to use it. A Claude Code agent started through a
+launcher doesn't report its cost or how full its memory is, and isn't given Bazhen's light or dark
+theme. Bazhen checks the entry, not the program it names: whoever can change that file changes what
+runs.
+
+With `tool = "codex"`, the command starts only Codex's server, which holds the sign-in and talks to
+the model; Bazhen starts Codex's screen itself, with the `codex` on your `PATH`, joined to that
+server. Bazhen runs `command` followed by `app-server daemon start`, with no terminal and nothing to
+type into it. The command must:
+
+- set `CODEX_HOME` to a folder other than your own Codex home (one inside it is fine), so that its
+  agents' server and account are apart from your other Codex agents'
+- pass those words on to Codex, and its exit code back
+- print nothing of its own on stdout (stderr is fine)
+- end once the server is up: within a minute, or three the first time
+
+Bazhen can't show it asking you to sign in, and Codex may install its server first, so run the
+command once in a terminal before you first launch through it. Name it by its full path if only your
+login shell finds it.
+
+Bazhen runs the command when you or an agent you allowed launches or respawns an agent through it
+and the server isn't up, and once by itself if the server goes away while agents are on it. If the
+server goes away again soon, its agents' activity says so: respawn one, or launch another through
+the launcher, to start it again. A restart of the daemon joins the server that is running. Mail to an agent waits while its server is
+down, and while the launcher leads to a server that doesn't have the agent's conversation, as after
+you change `command`. If the command fails, the launch says so without quoting it, so run it in a
+terminal to see why. A past session can't be picked up through such a launcher.
 
 `bazhen terminals attach` uses the local terminal grid. The first view to open a terminal sizes it;
 after that it takes the size of the view last typed in or, in the web app, last focused or clicked,

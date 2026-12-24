@@ -423,6 +423,89 @@
     }
   },
   {
+    "name": "example 2",
+    "wire": {
+      "fields": {
+        "endedCount": 12,
+        "liveCount": 12
+      },
+      "lists": {
+        "groups": [
+          {
+            "id": "grp_3f2a9c1d5e7b8a60",
+            "environmentId": "env_019000000000700080000000000000e1",
+            "project": "bazhen",
+            "agentIds": [
+              "agent_019000000000700080000000000000a0",
+              "agent_019000000000700080000000000000a1",
+              "agent_019000000000700080000000000000a2",
+              "agent_019000000000700080000000000000a3",
+              "agent_019000000000700080000000000000a4",
+              "agent_019000000000700080000000000000a5",
+              "agent_019000000000700080000000000000a6",
+              "agent_019000000000700080000000000000a7",
+              "agent_019000000000700080000000000000a8"
+            ]
+          }
+        ],
+        "agents": [
+          {
+            "id": "agent_019000000000700080000000000000a0",
+            "label": "dev",
+            "name": "dev",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": "working",
+            "needsYou": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": "launching",
+            "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "labels": {
+              "role": "worker"
+            }
+          }
+        ],
+        "ended": [
+          {
+            "id": "agent_019000000000700080000000000000b0",
+            "label": "dev",
+            "name": "dev",
+            "project": "bazhen",
+            "harness": "claude-code",
+            "state": "starting",
+            "activity": "working",
+            "needsYou": true,
+            "shells": {
+              "total": 0,
+              "busy": 0
+            },
+            "startPhase": "launching",
+            "startOverdueAt": "2026-12-14T10:00:04.000Z",
+            "headline": {
+              "text": "Fleet view: builder and tests",
+              "at": "2026-12-14T10:00:00.000Z"
+            },
+            "stateChangedAt": "2026-12-14T09:58:00.000Z",
+            "contextUsedPercent": 41.5,
+            "labels": {
+              "role": "worker"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "fields": {

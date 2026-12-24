@@ -27,7 +27,7 @@ import { type SavedProject, useProjectActions, useSavedProjects } from "../../su
 import { refusalOf } from "../../subjects/refusal.ts";
 import { useRoles } from "../../subjects/roles.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
-import { harnessName } from "../agent/agent.ts";
+import { harnessName, MAY_WAIT_FOR_SIGN_IN } from "../agent/agent.ts";
 import { CommandOf } from "../agent/LauncherWords.tsx";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
@@ -47,23 +47,20 @@ import {
 } from "./start-with.ts";
 import "./start-agent.css";
 
-/** What a start waits on in each phase, for the harness of the name given. */
-const WAITS_ON: Readonly<Record<StartPhase, (harness: string) => string>> = {
-  installing: (harness) =>
-    `${harness} is installing first. That happens once, and can take a few minutes.`,
-};
-
 /**
- * What a start on `harness` waits on now, if anything is worth saying. Its own agent isn't known
- * until it is answered, but every start on a harness waits on the same install, except through a
- * launcher, which brings its own.
+ * What a start waits on now, if anything is worth saying. Its own agent isn't known until it is
+ * answered, but every start on a harness waits on the same install, except through a launcher,
+ * whose command starts a server of its own.
  */
 function waitOf(projects: readonly Project[], { harness, launcher }: StartWith): string | null {
-  if (launcher !== null) return null;
-  const phase = projects
+  const through: StartPhase = launcher === null ? "installing" : "launching";
+  const waits = projects
     .flatMap(({ agents }) => agents)
-    .find((agent) => agent.harness === harness && agent.startPhase !== null)?.startPhase;
-  return phase == null ? null : WAITS_ON[phase](harnessName(harness));
+    .some((agent) => agent.harness === harness && agent.startPhase === through);
+  if (!waits) return null;
+  return launcher === null
+    ? `${harnessName(harness)} is installing first. That happens once, and can take a few minutes.`
+    : `Starting ${harnessName(harness)} through ${launcher.name}. ${MAY_WAIT_FOR_SIGN_IN}`;
 }
 
 /** Says that `picked` is dropped, as `harness` lacks it: Default may ask less than it did. */

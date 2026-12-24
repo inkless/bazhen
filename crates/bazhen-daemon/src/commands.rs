@@ -36,26 +36,26 @@ impl Commands {
         &self.env
     }
 
-    /// `argv`'s program, and the command it is in this environment.
-    fn command<'a>(&self, argv: &'a [String]) -> Result<(&'a str, Command), RunError> {
+    /// The command `argv` is in this environment.
+    fn command(&self, argv: &[String]) -> Result<Command, RunError> {
         let Some((program, rest)) = argv.split_first() else {
             return Err(refused("no command was named".to_owned()));
         };
         let mut command = Command::new(program);
         command.args(rest).env_clear().envs(&self.env);
-        Ok((program, command))
+        Ok(command)
     }
 }
 
-/// What `program`'s run, given `timeout`, printed, or why it has no answer.
+/// What a run given `timeout` printed, or why it has no answer. It names no program: a launcher's
+/// is the user's own, and what is said of its start names the launcher.
 fn output(
-    program: &str,
     timeout: Duration,
     ran: Result<Ran, bazhen_host_guard::Error>,
 ) -> Result<Output, RunError> {
     let ran = ran.map_err(|err| {
         refused(format!(
-            "{program} ran past its {timeout:?}, and its group couldn't be ended: {err}"
+            "it ran past its {timeout:?}, and its group couldn't be ended: {err}"
         ))
     })?;
     let (stdout, stderr) = ran.text();
@@ -65,9 +65,9 @@ fn output(
             stdout,
             stderr,
         }),
-        Ended::TimedOut => Err(refused(format!("{program} didn't end within {timeout:?}"))),
-        Ended::Unstarted(err) => Err(refused(format!("{program} couldn't start: {err}"))),
-        Ended::Unwaited(err) => Err(refused(format!("{program} couldn't be waited for: {err}"))),
+        Ended::TimedOut => Err(refused(format!("it didn't end within {timeout:?}"))),
+        Ended::Unstarted(err) => Err(refused(format!("it couldn't start: {err}"))),
+        Ended::Unwaited(err) => Err(refused(format!("it couldn't be waited for: {err}"))),
     }
 }
 
@@ -82,8 +82,8 @@ impl RunPort for Commands {
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
         Box::pin(async move {
-            let (program, command) = self.command(argv)?;
-            output(program, timeout, run_kept(command, timeout).await)
+            let command = self.command(argv)?;
+            output(timeout, run_kept(command, timeout).await)
         })
     }
 
@@ -95,7 +95,7 @@ impl RunPort for Commands {
         timeout: Duration,
     ) -> BoxFuture<'a, Result<Output, RunError>> {
         Box::pin(async move {
-            let (program, command) = self.command(argv)?;
+            let command = self.command(argv)?;
             let ran = run_fed(command, input.as_bytes(), keep, timeout).await;
             if let Ok(Ran {
                 ended: Ended::Exited(_),
@@ -103,9 +103,9 @@ impl RunPort for Commands {
                 ..
             }) = ran
             {
-                return Err(refused(format!("{program} printed more than {keep} bytes")));
+                return Err(refused(format!("it printed more than {keep} bytes")));
             }
-            output(program, timeout, ran)
+            output(timeout, ran)
         })
     }
 }
@@ -169,7 +169,7 @@ mod tests {
                     stdout: "four".to_owned(),
                     stderr: String::new(),
                 }),
-                Err(refused("cat printed more than 3 bytes".to_owned())),
+                Err(refused("it printed more than 3 bytes".to_owned())),
             ]
         );
     }
@@ -180,9 +180,9 @@ mod tests {
         let rt = runtime();
         let missing = rt.block_on(run.run(&argv(&["/nonexistent/codex", "--version"]), LONG));
         assert!(
-            missing.as_ref().is_err_and(|err| err
-                .message
-                .starts_with("/nonexistent/codex couldn't start: ")),
+            missing
+                .as_ref()
+                .is_err_and(|err| err.message.starts_with("it couldn't start: ")),
             "{missing:?}"
         );
         assert_eq!(
@@ -197,9 +197,6 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         let run = commands(&[("PATH", "/usr/bin:/bin")]);
         let ran = runtime().block_on(run.run(&argv(&["sleep", "30"]), Duration::from_millis(200)));
-        assert_eq!(
-            ran,
-            Err(refused("sleep didn't end within 200ms".to_owned()))
-        );
+        assert_eq!(ran, Err(refused("it didn't end within 200ms".to_owned())));
     }
 }

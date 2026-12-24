@@ -235,11 +235,24 @@ async fn spec_of(
     past: Option<&PastSessionId>,
     channel: Option<&Channel>,
 ) -> Result<LaunchSpec, LaunchError> {
+    reach_through(request, channel).await?;
     let port = channel.map(|c| c as &dyn ChannelPort);
     match past {
         Some(past) => harness.fork(request, past.as_str(), port).await,
         None => harness.launch(request, port).await,
     }
+}
+
+/// Brings up the server of the launcher `request` goes through, where its harness runs one: only a
+/// launch or a respawn may, a person having started that launcher as it is now.
+async fn reach_through(
+    request: &LaunchRequest,
+    channel: Option<&Channel>,
+) -> Result<(), LaunchError> {
+    if let (Some(_), Some(channel)) = (&request.launcher, channel) {
+        channel.connect_to_launch().await?;
+    }
+    Ok(())
 }
 
 /// The session a start gave, as `environment` keeps it.
@@ -426,6 +439,23 @@ fn check_launch_limits(
         )));
     }
     Ok(())
+}
+
+/// Refuses to pick up `past` on the server of a launcher: past sessions are listed from the
+/// harness's own, which knows none of another's.
+fn check_past(
+    harness: &dyn Harness,
+    server: &ServerId,
+    past: Option<&PastSessionId>,
+) -> Result<(), AgentError> {
+    let (Some(launcher), Some(_), Some(_)) = (&server.launcher, past, harness.session()) else {
+        return Ok(());
+    };
+    Err(AgentError::Invalid(format!(
+        "a past session can't be picked up through the launcher {launcher}, whose {} keeps \
+         sessions of its own: launch it without the launcher, or through it without a session",
+        server.harness.as_str()
+    )))
 }
 
 /// Holds what the checks before the write settled for a launch by `by`: that it is in `by`'s
@@ -1022,6 +1052,7 @@ impl Agents {
         let found = found.map_err(AgentError::Invalid)?;
         let server = ServerId::of(req.harness, req.launcher.clone());
         let harness = self.harness_at(&server)?;
+        check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
         let cwd = self.launch_folder(req, by).await?;
         let project = project_of(req.project.as_ref(), &cwd);
@@ -1724,7 +1755,8 @@ pub(crate) mod tests {
     use crate::budget::tests::{Machine, roomy};
     use crate::terminals::fake::Fake;
     use crate::testing::stub_harness::{
-        STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, production_for_test, pull,
+        STUB_ARGV, STUB_FORKED, STUB_SESSION, StubHarness, codex_through_for_test,
+        production_for_test, pull,
     };
     use crate::testing::{TempDir, runtime};
 
@@ -2680,6 +2712,35 @@ pub(crate) mod tests {
         assert_eq!(
             other,
             AgentError::Invalid("the launcher gateway starts codex, not claude-code".to_owned())
+        );
+    }
+
+    /// The list it would be looked up in is the harness's own server's.
+    #[test]
+    fn refuses_a_past_session_through_a_launcher_with_a_server_of_its_own_recording_nothing() {
+        let server = ServerId::of(HarnessId::Codex, LauncherName::parse("gateway"));
+        let f = setup_with(Setup {
+            harnesses: production_for_test().and(server, codex_through_for_test("gateway")),
+            launchers: Launchers::one("gateway", HarnessId::Codex, &["wrapper"]),
+            ..Setup::default()
+        });
+        let asked = LaunchAgentRequest {
+            harness: HarnessId::Codex,
+            session: PastSessionId::parse("019a8f40-0000-7000-8000-000000000003"),
+            ..through_gateway("k-1")
+        };
+        let refused = runtime().block_on(f.launch(asked)).unwrap_err();
+        assert_eq!(
+            (refused, f.types()),
+            (
+                AgentError::Invalid(
+                    "a past session can't be picked up through the launcher gateway, whose codex \
+                     keeps sessions of its own: launch it without the launcher, or through it \
+                     without a session"
+                        .to_owned()
+                ),
+                Vec::<String>::new()
+            )
         );
     }
 

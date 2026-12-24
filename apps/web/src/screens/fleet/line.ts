@@ -43,6 +43,7 @@ const BY_STATE: Readonly<Record<Exclude<LineState, "running">, Lamped>> = {
 
 const BY_PHASE: Readonly<Record<StartPhase, Lamped>> = {
   installing: { lamp: "starting", word: "installing" },
+  launching: { lamp: "starting", word: "starting" },
 };
 
 const NEEDS_YOU: Lamped = { lamp: "needs-you", word: "needs you" };

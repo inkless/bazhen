@@ -9,6 +9,7 @@ mod models;
 mod policy;
 mod session;
 mod signals;
+mod started;
 #[cfg(test)]
 mod tests;
 mod threads;
@@ -21,15 +22,17 @@ use crate::js::Js;
 use crate::{
     ActivitySource, AgentId, AgentRef, Answer, BoxFuture, Capabilities, ChannelError, ChannelPort,
     Delivery, Evidence, Gate, Harness, HarnessActivity, HarnessDeps, HarnessDoctor, Held,
-    IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LimitStop, Listen,
-    MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort, Pushed, ReadySource,
-    Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey, Settled, ToolKey, Why,
+    IngestContext, Ingested, Key, Keyed, LaunchError, LaunchRequest, LaunchSpec, LauncherFile,
+    LimitStop, Listen, MailRefusal, Model, Observed, Outgoing, PastSession, Pending, PushPort,
+    Pushed, ReadySource, Reply, Report, Resolution, RunPort, ServerCall, Session, SessionKey,
+    Settled, ToolKey, Why,
 };
 use approvals::Asking;
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
 use bazhen_protocol::agents::{ActivityValue, ExternalRef};
 use bazhen_protocol::mail::ApprovalFiles;
+use bazhen_protocol::names::LauncherName;
 use bazhen_protocol::shells::TuiTheme;
 use session::{CodexSession, Home, Move};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -177,6 +180,12 @@ fn facts(observed: Vec<Keyed>) -> Ingested {
     }
 }
 
+/// The user's own Codex home. An empty `CODEX_HOME` is taken as it is, as the CLI the agents run
+/// takes it.
+fn users_home(deps: &HarnessDeps) -> String {
+    (deps.user_env)("CODEX_HOME").unwrap_or_else(|| format!("{}/.codex", deps.home))
+}
+
 /// The state, never held across an await. A panic while it was held left it as it was.
 fn lock(threads: &Mutex<Threads>) -> MutexGuard<'_, Threads> {
     threads.lock().unwrap_or_else(PoisonError::into_inner)
@@ -185,7 +194,6 @@ fn lock(threads: &Mutex<Threads>) -> MutexGuard<'_, Threads> {
 /// Codex's adapter.
 pub(crate) struct Codex {
     starts: launch::Starts,
-    home: Home,
     /// Shared with its session, which picks each thread up again on every connection.
     threads: Arc<Mutex<Threads>>,
 }
@@ -200,21 +208,32 @@ impl Codex {
     /// Codex in the user's own Codex home, `CODEX_HOME` or `~/.codex`, on the app-server it manages
     /// there. Its threads reach the daemon on its socket.
     pub(crate) fn new(deps: &HarnessDeps) -> Self {
-        // An empty `CODEX_HOME` is taken as it is, as the CLI the agents run takes it.
-        let codex_home =
-            (deps.user_env)("CODEX_HOME").unwrap_or_else(|| format!("{}/.codex", deps.home));
-        let starts = launch::Starts {
-            remote: launch::app_server_address(&codex_home),
-            socket: Some(deps.daemon_socket.clone()),
-            cli: deps.agent_cli.clone(),
-        };
-        Self::on(starts, Home::new(codex_home, Arc::clone(&deps.real_path)))
+        Self::at(
+            deps,
+            Home::new(users_home(deps), Arc::clone(&deps.real_path)),
+        )
     }
 
-    fn on(starts: launch::Starts, home: Home) -> Self {
+    /// Codex on the server that the launcher `name`'s `command` starts, in the home it gives it.
+    pub(crate) fn through(deps: &HarnessDeps, name: LauncherName, command: Vec<String>) -> Self {
+        let real_path = Arc::clone(&deps.real_path);
+        Self::at(
+            deps,
+            Home::through(name, command, users_home(deps), real_path),
+        )
+    }
+
+    fn at(deps: &HarnessDeps, home: Home) -> Self {
+        Self::on(launch::Starts {
+            home,
+            socket: Some(deps.daemon_socket.clone()),
+            cli: deps.agent_cli.clone(),
+        })
+    }
+
+    fn on(starts: launch::Starts) -> Self {
         Self {
             starts,
-            home,
             threads: Arc::default(),
         }
     }
@@ -603,6 +622,11 @@ impl Harness for Codex {
     }
 
     /// Codex's one sign it is up is the title, and a build that ignores the setting never gives it.
+    /// None are needed: its command starts only the server, and the daemon the TUI on it.
+    fn launcher_files(&self) -> Option<Vec<LauncherFile>> {
+        Some(Vec::new())
+    }
+
     fn not_ready_hint(&self) -> Option<&'static str> {
         Some(NOT_READY_HINT)
     }
@@ -658,7 +682,6 @@ impl Harness for Codex {
 
     fn session(&self) -> Option<Box<dyn Session>> {
         Some(Box::new(CodexSession::new(
-            self.home.clone(),
             self.starts.clone(),
             Arc::clone(&self.threads),
         )))

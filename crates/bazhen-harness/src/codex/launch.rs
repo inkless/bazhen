@@ -4,16 +4,17 @@
 
 use super::mail::{message_text, queue_args};
 use super::policy::{self, Admission};
+use super::session::Home;
 use super::threads::{
     Setting, compact_config, read_past_threads, thread_config, toml_string, tools_config,
 };
 use super::wire::{field, string};
 use crate::js::Js;
 use crate::{
-    ChannelError, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec, Outgoing,
-    PAST_SESSIONS_MAX, PastSession, Pushed, RunPort, SessionRef,
+    ChannelError, ChannelErrorKind, ChannelPort, Install, LaunchError, LaunchRequest, LaunchSpec,
+    Outgoing, PAST_SESSIONS_MAX, PastSession, PushPort, Pushed, SessionRef,
 };
-use bazhen_protocol::agents::{ExternalRefKind, PermissionMode};
+use bazhen_protocol::agents::{ExternalRefKind, PermissionMode, StartPhase};
 use bazhen_protocol::ids::AgentId;
 use bazhen_protocol::shells::TuiTheme;
 use serde_json::{Map, Value, json};
@@ -25,18 +26,36 @@ const QUEUE_TIMEOUT: Duration = Duration::from_secs(60);
 /// a disk at 3.4 MB/s does in this.
 const INSTALL_WITHIN: Duration = Duration::from_secs(600);
 
+/// How long a launcher's first start may take. Shorter than an install of Codex's own, as it can't
+/// be stopped, and one that waits for a sign-in never ends: nobody sees it ask. An install it cuts
+/// off is made again from the start by the next one, or by the command run in a terminal.
+const LAUNCHER_WITHIN: Duration = Duration::from_mins(3);
+
 /// The socket Codex's app-server listens on for the Codex home `codex_home`.
 pub(super) fn control_socket(codex_home: &str) -> String {
     format!("{codex_home}/app-server-control/app-server-control.sock")
 }
 
-/// What starting Codex's app-server first installs in the Codex home `codex_home`: a copy of the
-/// CLI's whole package, which it links here last.
-pub(super) fn server_install(codex_home: &str) -> Install {
-    Install {
-        done: format!("{codex_home}/packages/app-server-daemon/current"),
-        within: INSTALL_WITHIN,
-        doing: "installing Codex's server into its home".to_owned(),
+/// What starting Codex's app-server first installs in `home`: a copy of the CLI's whole package,
+/// which it links here last. A launcher's home may not be known yet, and its command may do more
+/// than that, such as wait for a sign-in.
+pub(super) fn server_install(home: &Home) -> Install {
+    let done = home
+        .path()
+        .map(|home| format!("{home}/packages/app-server-daemon/current"));
+    match home.launcher() {
+        None => Install {
+            done,
+            within: INSTALL_WITHIN,
+            phase: StartPhase::Installing,
+            doing: "installing Codex's server into its home".to_owned(),
+        },
+        Some(name) => Install {
+            done,
+            within: LAUNCHER_WITHIN,
+            phase: StartPhase::Launching,
+            doing: format!("starting Codex through {name}"),
+        },
     }
 }
 
@@ -262,10 +281,10 @@ fn thread_of(result: &Value) -> Result<String, LaunchError> {
 }
 
 /// What Codex is started with on every launch: the app-server it joins, and this daemon's socket.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub(super) struct Starts {
-    /// The app-server, as `--remote` reaches it.
-    pub(super) remote: String,
+    /// The home of the app-server its TUIs and its mail reach.
+    pub(super) home: Home,
     pub(super) socket: Option<String>,
     /// The `bazhen` its threads run as their tool server; none, and they are given none.
     pub(super) cli: Option<String>,
@@ -342,7 +361,7 @@ impl Starts {
         // The thread keeps the item, so the instructions outlive a resume, as a flag would not. A
         // compaction drops it, and the daemon then has it put back.
         self.bind(request, &thread, channel).await?;
-        Ok(self.tui(&thread, request, &config))
+        self.tui(&thread, request, &config)
     }
 
     /// A copy of the past thread `session` for the agent, with the item that binds it, and the TUI
@@ -370,7 +389,7 @@ impl Starts {
             )));
         }
         self.bind(request, &thread, channel).await?;
-        Ok(self.tui(&thread, request, &config))
+        self.tui(&thread, request, &config)
     }
 
     /// Puts the item that binds `thread`, just started, to its agent on it. One that can't be fails
@@ -453,7 +472,7 @@ impl Starts {
             let items = [superseding(request.instructions.as_deref())];
             inject(&thread, &items, channel).await?;
         }
-        Ok(self.tui(&thread, request, &config))
+        self.tui(&thread, request, &config)
     }
 
     fn tui(
@@ -461,14 +480,15 @@ impl Starts {
         thread: &str,
         request: &LaunchRequest,
         config: &[(&'static str, Setting)],
-    ) -> LaunchSpec {
+    ) -> Result<LaunchSpec, LaunchError> {
+        let remote = self.home.remote().map_err(LaunchError::Unavailable)?;
         let mut argv = [
             "codex",
             "resume",
             thread,
             // Without it the TUI picks a server of its own.
             "--remote",
-            &self.remote,
+            &remote,
             // The TUI keeps its terminal's title set to the thread it shows, through /new and
             // /resume.
             "-c",
@@ -477,11 +497,16 @@ impl Starts {
         .map(str::to_owned)
         .to_vec();
         argv.extend(config_flags(config));
+        if !self.home.is_own() {
+            // Codex takes a server in another home than its own for one on another machine, and
+            // opens each thread `/new` starts in that server's folder unless told this one.
+            argv.extend(["--cd".to_owned(), request.cwd.clone()]);
+        }
         if let Some(theme) = request.theme {
             argv.push("-c".to_owned());
             argv.push(format!("tui.theme={}", toml_string(syntax_theme(theme))));
         }
-        LaunchSpec {
+        Ok(LaunchSpec {
             argv,
             env: Vec::new(),
             theme: request.theme,
@@ -489,19 +514,44 @@ impl Starts {
                 kind: ExternalRefKind::CodexThread,
                 id: thread.to_owned(),
             }),
-        }
+        })
     }
 
     /// Stores one message in Codex: on the app-server, which wakes an idle thread and otherwise
     /// waits for the turn boundary, else in the Codex home, which holds it until a server comes
-    /// up. Either way it waits there as queued, and is delivered once a turn takes it.
-    pub(super) async fn push(&self, mail: &Outgoing<'_>, run: &dyn RunPort) -> Pushed {
+    /// up. Either way it waits there as queued, and is delivered once a turn takes it. Only the
+    /// user's own Codex home is tried so: a `codex` run here reaches no launcher's, and would
+    /// leave the message where no server of the agent's ever looks. Mail for a launcher's agent
+    /// waits in the daemon's own queue instead, which it reads again on every new connection, until
+    /// the server that is up has the agent's thread: the launcher's command can have changed since
+    /// the agent started, and reach a server in another home, on another account.
+    pub(super) async fn push(&self, mail: &Outgoing<'_>, run: &dyn PushPort) -> Pushed {
         let Some(session) = mail.session else {
             return Pushed::NotNow;
         };
+        if !self.home.is_own() {
+            let Some(channel) = run.channel() else {
+                return Pushed::NotNow;
+            };
+            let thread = json!({ "threadId": session.id, "includeTurns": false });
+            match channel.request("thread/read", thread).await {
+                Ok(_) => {}
+                Err(error) if error.kind == ChannelErrorKind::Refused => return Pushed::NotNow,
+                Err(error) => {
+                    let detail =
+                        format!("no word of the thread from its server: {}", error.message);
+                    return Pushed::Failed { detail };
+                }
+            }
+        }
         let text = message_text(mail.message_id, mail.body);
         let mut failures = Vec::new();
-        for remote in [Some(self.remote.as_str()), None] {
+        let remote = match self.home.remote() {
+            Ok(remote) => remote,
+            Err(detail) => return Pushed::Failed { detail },
+        };
+        let own = self.home.is_own().then_some(None);
+        for remote in std::iter::once(Some(remote.as_str())).chain(own) {
             let mut argv = vec!["codex".to_owned()];
             argv.extend(queue_args(&session.id, &text, remote));
             let to = remote.unwrap_or("the Codex home");
