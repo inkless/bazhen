@@ -1234,7 +1234,7 @@ fn new_role<'b>(
 
 mod delegate;
 mod escalate;
-mod reopen;
+pub(crate) mod reopen;
 
 use delegate::delegate;
 use escalate::escalate;

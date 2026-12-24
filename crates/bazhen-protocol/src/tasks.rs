@@ -348,53 +348,6 @@ impl std::fmt::Debug for FinishTaskRequest {
     }
 }
 
-/// `POST /v1/tasks/:id/reopen`: a finished task opened again and given back.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ReopenTaskRequest", rename_all = "camelCase")]
-pub struct ReopenTaskRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-    /// Whom to give it to. Without it, the agent that was on it last.
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "AgentRef"))]
-    pub agent_id: Option<AgentRef>,
-    /// What to change, kept as a note on the task too.
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskNoteText"))]
-    pub note: Option<String>,
-}
-
-/// A note is text an agent may have written: it shows only how long it is.
-impl std::fmt::Debug for ReopenTaskRequest {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReopenTaskRequest")
-            .field("idempotency_key", &self.idempotency_key)
-            .field("agent_id", &self.agent_id)
-            .field("note", &self.note.as_ref().map(String::len))
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "ReopenTaskResponse", rename_all = "camelCase")]
-pub struct ReopenTaskResponse {
-    pub assignment_id: AssignmentId,
-    /// The role it was given in, which the request doesn't say.
-    pub role: Role,
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
-    pub event_ids: Vec<u64>,
-}
-
 /// `POST /v1/tasks/:id/notes`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -607,8 +560,6 @@ crate::object::objects!(
     AssignTaskResponse,
     UnassignTaskRequest,
     FinishTaskRequest,
-    ReopenTaskRequest,
-    ReopenTaskResponse,
     AddTaskNoteRequest,
     TaskCommandResponse,
     Launch,

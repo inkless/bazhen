@@ -4,6 +4,7 @@ use super::delegate::{TaskRow, delegate_as, delegating, led, subtask, tasks};
 use super::*;
 use bazhen_protocol::tasks::{AssignmentState, TaskState};
 
+use crate::ReopenTaskRequest;
 use crate::task_mail::{Opened, opened_mail, owner_opened_mail};
 
 /// Asks, as `caller`, that `task` be opened again as `body` says, over the key `key`.
@@ -298,6 +299,43 @@ fn gives_a_task_held_under_a_role_s_former_name_under_the_name_it_has_now() {
     let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(answer.0, 200, "{}", answer.1);
     assert_eq!(on(&f, &task), [(f.to.clone(), "lead".to_owned(), None)]);
+}
+
+#[test]
+fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_it() {
+    let read = |body: &Value| edge::<ReopenTaskRequest>(body.to_string().as_bytes());
+    let taken = |body: &Value| read(body).map(|req| serde_json::to_value(req).unwrap());
+    let reopen = |note: &str| json!({ "idempotencyKey": "k", "agentId": "dev-27", "note": note });
+    let longest = "\u{1f600}".repeat(1000);
+    assert_eq!(
+        [
+            taken(&json!({ "idempotencyKey": "k" })).unwrap(),
+            taken(&reopen(" use the new flag\n ")).unwrap(),
+            taken(&reopen(&longest)).unwrap(),
+        ],
+        [
+            json!({ "idempotencyKey": "k" }),
+            reopen("use the new flag"),
+            reopen(&longest),
+        ]
+    );
+    for broken in [
+        reopen("  "),
+        reopen(&format!("{longest}a")),
+        reopen("a\u{202e}b"),
+        json!({ "idempotencyKey": "" }),
+        json!({ "idempotencyKey": "layer:k" }),
+        json!({ "idempotencyKey": "k", "note": null }),
+        json!({ "idempotencyKey": "k", "agentId": null }),
+        json!(["k", "dev-27", "note"]),
+    ] {
+        assert!(read(&broken).is_err(), "{broken}");
+    }
+    let shown = format!("{:?}", read(&reopen("export TOKEN=s3cret")).unwrap());
+    assert!(
+        shown.contains("note: Some(19)") && !shown.contains("s3cret"),
+        "{shown}"
+    );
 }
 
 #[test]

@@ -169,7 +169,7 @@ fn reopen_gives_the_task_named_to_an_agent_with_what_to_change_or_leaves_both_to
 -> Res<()> {
     let s = Scene::new()?;
     let route = format!("POST /v1/tasks/{TASK}/reopen");
-    s.daemon.answer::<tasks::ReopenTaskResponse>(
+    s.daemon.answer::<Value>(
         &route,
         json!({ "assignmentId": ASGN, "role": "reviewer", "eventIds": [3] }),
     )?;

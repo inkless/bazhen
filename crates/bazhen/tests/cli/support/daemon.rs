@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use bazhen::bazhen_protocol::{agents, daemon, events, mail, notices, shells, tasks, waits, wire};
 use rustix::event::{PollFd, PollFlags, poll};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Res, fixtures};
@@ -712,6 +712,17 @@ mod projects {
     }
 }
 
+/// A task to open again, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Reopen {
+    idempotency_key: String,
+    #[serde(default)]
+    agent_id: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
 /// Each command's request body, by the type the daemon reads it as; `*` is one path segment. A
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
@@ -723,7 +734,7 @@ const REQUESTS: &[(&str, Check)] = &[
         is::<tasks::UnassignTaskRequest>,
     ),
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
-    ("POST /v1/tasks/*/reopen", is::<tasks::ReopenTaskRequest>),
+    ("POST /v1/tasks/*/reopen", is::<Reopen>),
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
     (
         "POST /v1/tasks/*/messages",

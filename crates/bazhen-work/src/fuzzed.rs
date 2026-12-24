@@ -30,6 +30,14 @@ pub fn asked(body: &[u8]) -> serde_json::Result<Option<Asked>> {
     }))
 }
 
+/// The note `body` gives with a task to open again, read as `POST /v1/tasks/{id}/reopen` reads
+/// it: `None` for a body the route refuses, or one without a note.
+pub fn note_reopening(body: &[u8]) -> Option<String> {
+    bazhen_protocol::edge::edge::<crate::ReopenTaskRequest>(body)
+        .ok()?
+        .note
+}
+
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

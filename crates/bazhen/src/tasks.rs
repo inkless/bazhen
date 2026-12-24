@@ -11,7 +11,7 @@ use bazhen_client::Regular;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{MessageId, is_id};
+use bazhen_protocol::ids::{AssignmentId, MessageId, is_id};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
@@ -21,10 +21,11 @@ use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, ReopenTaskRequest,
-    ReopenTaskResponse, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, TaskCommandResponse,
+    TaskDetail, TaskOutcome, UnassignTaskRequest,
 };
 use bazhen_protocol::text::task_note_text;
+use serde::{Deserialize, Serialize};
 
 use crate::Exit;
 use crate::args::Parsed;
@@ -101,6 +102,25 @@ fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
+
+/// A finished task to open again. The message and its answer are the work layer's, which this
+/// client can't build, so each is written here as it goes on the wire.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Reopen {
+    idempotency_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_id: Option<AgentRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Reopened {
+    assignment_id: AssignmentId,
+    role: Role,
+}
 
 /// Runs the verb the command line names, and says how it went, with `usage_text` under a usage
 /// mistake.
@@ -873,9 +893,9 @@ impl Verb<'_> {
             None => None,
             Some(note) => Some(task_note_text(note).or_else(|e| usage(e.to_string()))?),
         };
-        let r: ReopenTaskResponse = self.daemon.post(
+        let r: Reopened = self.daemon.post(
             &format!("/v1/tasks/{task}/reopen"),
-            &ReopenTaskRequest {
+            &Reopen {
                 idempotency_key: key()?,
                 agent_id,
                 note,

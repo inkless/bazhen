@@ -60,8 +60,8 @@ use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamS
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, ReopenTaskRequest, ReopenTaskResponse,
-    TaskCommandResponse, TaskDetail, UnassignTaskRequest,
+    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
+    UnassignTaskRequest,
 };
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
@@ -178,8 +178,6 @@ const MESSAGES: &[Message] = &[
     message("ReopenNeedResponse", read::<ReopenNeedResponse>),
     message("RenameAgentRequest", read::<RenameAgentRequest>),
     message("RenameShellRequest", at_edge::<RenameShellRequest>),
-    message("ReopenTaskRequest", at_edge::<ReopenTaskRequest>),
-    message("ReopenTaskResponse", read::<ReopenTaskResponse>),
     message("ReplyAttentionRequest", at_edge::<ReplyAttentionRequest>),
     message("ReplyAttentionResponse", read::<ReplyAttentionResponse>),
     message("ResendAttentionRequest", at_edge::<ResendAttentionRequest>),

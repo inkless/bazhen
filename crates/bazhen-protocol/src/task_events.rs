@@ -31,8 +31,8 @@ impl std::fmt::Debug for TaskFinished {
 /// what they said to change. The assignment that gives it back is an event of its own.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "TaskReopened", rename_all = "camelCase")]
-pub struct TaskReopened {
+#[serde(remote = "OpenedAgain", rename_all = "camelCase")]
+pub struct OpenedAgain {
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AgentId>")
@@ -48,9 +48,9 @@ pub struct TaskReopened {
 }
 
 /// A note is text an agent may have written: it shows only how long it is.
-impl std::fmt::Debug for TaskReopened {
+impl std::fmt::Debug for OpenedAgain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TaskReopened")
+        f.debug_struct("OpenedAgain")
             .field("owner_agent_id", &self.owner_agent_id)
             .field("delegated_from", &self.delegated_from)
             .field("note", &self.note.as_ref().map(String::len))
@@ -144,7 +144,7 @@ pub struct AssignmentEnded {
 
 crate::object::objects!(
     TaskFinished,
-    TaskReopened,
+    OpenedAgain,
     TaskOwnerChanged,
     TaskNoted,
     AssignmentGranted,
@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn a_reopened_task_shows_how_long_what_to_change_is_but_never_the_text() {
-        let value: TaskReopened = serde_json::from_str(
+        let value: OpenedAgain = serde_json::from_str(
             r#"{"ownerAgentId": null, "delegatedFrom": null, "note": "export TOKEN=s3cret"}"#,
         )
         .unwrap();

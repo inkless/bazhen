@@ -172,6 +172,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/stream/said.rs::read" = "stream_frame"
 "crates/bazhen-work/src/tasks.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::note_reopening" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked_of_projects" = "projects"
 "crates/bazhen-daemon/src/files.rs::below" = "files_path"
 "crates/bazhen-hook/src/shell_report.rs::report_body" = "shell_report"
@@ -463,10 +464,10 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   hands its body to edge::edge for FinishTaskRequest, which the protocol's edge target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/reopen.rs::reopen" = """\
-  hands its body to edge::edge for ReopenTaskRequest, which the protocol's edge target fuzzes; \
+  hands its body to edge::edge for ReopenTaskRequest, which the work layer's tasks target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/reopen.rs::reopened" = """\
-  reopen's body, handed to edge::edge for ReopenTaskRequest, which the protocol's edge target fuzzes; \
+  reopen's body, handed to edge::edge for ReopenTaskRequest, which the work layer's tasks target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/escalate.rs::escalate" = """\
   hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads \

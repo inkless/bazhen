@@ -8,14 +8,15 @@ use axum::response::Response;
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate, check_reopen};
 use bazhen_daemon::layer::{Caller, LayerTx, PathId, RouteCore, Undelivered};
-use bazhen_protocol::edge::edge;
+use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
-use bazhen_protocol::names::Role;
-use bazhen_protocol::task_events::TaskReopened;
-use bazhen_protocol::tasks::{ReopenTaskRequest, ReopenTaskResponse, Task};
+use bazhen_protocol::names::{AgentRef, Role};
+use bazhen_protocol::task_events::OpenedAgain;
+use bazhen_protocol::tasks::Task;
+use bazhen_protocol::text::task_note_text;
 use bazhen_store::Gated;
 use bazhen_work_config::Snapshot;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::delegate::check_hands_down;
 use super::{
@@ -27,6 +28,73 @@ use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::reopen_task;
 use crate::task_mail::{Agent, named, owner_opened_mail};
 use crate::telling::{Tell, reachable, tell};
+
+/// `POST /v1/tasks/{id}/reopen`: a finished task opened again and given back.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReopenTaskRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    /// Whom to give it to. Without it, the agent that was on it last.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub agent_id: Option<AgentRef>,
+    /// What to change, kept as a note on the task too.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub note: Option<String>,
+}
+
+/// A note is text an agent may have written: it shows only how long it is.
+impl std::fmt::Debug for ReopenTaskRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReopenTaskRequest")
+            .field("idempotency_key", &self.idempotency_key)
+            .field("agent_id", &self.agent_id)
+            .field("note", &self.note.as_ref().map(String::len))
+            .finish()
+    }
+}
+
+impl EdgeCheck for ReopenTaskRequest {
+    fn checked(mut self) -> Result<Self, Refused> {
+        if !is_key(&self.idempotency_key) {
+            return Err(Refused(KEY_RULE.to_owned()));
+        }
+        if let Some(note) = &self.note {
+            let note = task_note_text(note).map_err(|refused| Refused(refused.to_string()))?;
+            self.note = Some(note);
+        }
+        Ok(self)
+    }
+}
+
+/// What it answers: the assignment that gives the task back, and the role it was given in, which
+/// the request doesn't say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReopenTaskResponse {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(
+            schema_with = "crate::views::id_schema::<bazhen_protocol::ids::kind::Assignment>"
+        )
+    )]
+    pub assignment_id: AssignmentId,
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub role: Role,
+    pub event_ids: Vec<u64>,
+}
 
 /// What the verb's key is kept for: the agent as resolved, and none when the request names none.
 #[derive(Serialize)]
@@ -136,7 +204,7 @@ impl Opening<'_> {
             tx,
             self.task,
             self.caller,
-            TaskReopened {
+            OpenedAgain {
                 owner_agent_id: giver.owner.clone(),
                 delegated_from: giver.from,
                 note: self.note.map(str::to_owned),

@@ -79,7 +79,7 @@ pub struct AssignmentsLists {
 /// feature turns on only schemars, not the protocol's, which no feature may forward to, so a
 /// build of the layer alone with every feature has no schema of the protocol's ids to derive.
 #[cfg(feature = "schema")]
-fn id_schema<K: Kind>(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(crate) fn id_schema<K: Kind>(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "string",
         "pattern": format!("^{}_{}$", K::PREFIX, bazhen_protocol::ids::ID_BODY_PATTERN),

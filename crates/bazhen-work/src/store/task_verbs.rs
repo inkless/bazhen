@@ -6,8 +6,8 @@ use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentEndedReason, AssignmentGranted, TaskFinished, TaskNoted,
-    TaskOwnerChanged, TaskReopened,
+    AssignmentEnded, AssignmentEndedReason, AssignmentGranted, OpenedAgain, TaskFinished,
+    TaskNoted, TaskOwnerChanged,
 };
 use bazhen_protocol::tasks::{TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
@@ -220,7 +220,7 @@ pub(crate) fn reopen_task(
     tx: &LayerTx<'_>,
     task: &TaskId,
     by: Option<&AgentId>,
-    reopened: TaskReopened,
+    reopened: OpenedAgain,
 ) -> Result<u64, AppendError> {
     change_task(tx, task.as_str(), by, &TaskChange::Reopened(reopened))
 }

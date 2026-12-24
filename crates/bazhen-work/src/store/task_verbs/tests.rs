@@ -379,8 +379,8 @@ fn standing(held: &Held) -> Standing {
     })
 }
 
-fn reopened(owner: Option<u8>, from: Option<u8>, note: Option<&str>) -> TaskReopened {
-    TaskReopened {
+fn reopened(owner: Option<u8>, from: Option<u8>, note: Option<&str>) -> OpenedAgain {
+    OpenedAgain {
         owner_agent_id: owner.map(agent),
         delegated_from: from.map(asgn),
         note: note.map(str::to_owned),

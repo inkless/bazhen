@@ -17,7 +17,6 @@ fn routes() -> Vec<(&'static str, String)> {
         ("BroadcastMessageRequest", format!("{TASK_PATH}/messages")),
         ("UnassignTaskRequest", format!("{TASK_PATH}/unassign")),
         ("FinishTaskRequest", format!("{TASK_PATH}/finish")),
-        ("ReopenTaskRequest", format!("{TASK_PATH}/reopen")),
         ("DelegateTaskRequest", "/v1/tasks/delegate".to_owned()),
         ("EscalateRequest", "/v1/escalations".to_owned()),
         ("WaitRequest", "/v1/waits".to_owned()),

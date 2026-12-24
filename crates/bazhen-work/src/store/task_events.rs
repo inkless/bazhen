@@ -9,7 +9,7 @@ use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentGranted, TaskFinished, TaskNoted, TaskOwnerChanged, TaskReopened,
+    AssignmentEnded, AssignmentGranted, OpenedAgain, TaskFinished, TaskNoted, TaskOwnerChanged,
 };
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
 use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
@@ -21,7 +21,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum TaskChange {
     Finished(TaskFinished),
-    Reopened(TaskReopened),
+    Reopened(OpenedAgain),
     OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
 }
