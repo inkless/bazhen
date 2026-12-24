@@ -1,0 +1,37 @@
+name: Install apt packages, leaving a slow mirror
+description: >-
+  Downloads the packages under a time limit and, when that fails, drops the runner image's first
+  mirror (priority 1 in apt's mirror list, whichever cloud's it is) and downloads again from the
+  others with no limit, so a slow mirror costs the limit and not the job. The limit covers the
+  download alone: dpkg installs from what was fetched and is never interrupted. Needs apt's lists,
+  from apt-update.
+inputs:
+  packages:
+    description: The packages, separated by spaces.
+    required: true
+  options:
+    description: More options for apt-get install.
+  limit:
+    description: Seconds the first download gets.
+    default: "90"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        OPTIONS: ${{ inputs.options }}
+        LIMIT: ${{ inputs.limit }}
+      run: |
+        mirrors=/etc/apt/apt-mirrors.txt
+        read -ra wanted <<<"$OPTIONS $PACKAGES"
+        fetch=(apt-get install -y --download-only "${wanted[@]}")
+        if ! sudo timeout --kill-after=10 "$LIMIT" "${fetch[@]}"; then
+          echo "::warning::apt's download failed or took over ${LIMIT}s; trying the other mirrors"
+          if grep -v 'priority:1$' "$mirrors" | grep -q '^http'; then
+            sudo sed -i '/priority:1$/d' "$mirrors"
+          fi
+          cat "$mirrors"
+          sudo "${fetch[@]}"
+        fi
+        sudo apt-get install -y --no-download "${wanted[@]}"
