@@ -102,6 +102,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         handing,
         on_close: crate::layer::OnCloses::default(),
         launch_limits: crate::config::LaunchLimits::default(),
+        shorten_at: None,
     }));
     let launched = runtime
         .block_on(agents.launch(&LaunchAgentRequest {

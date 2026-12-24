@@ -113,6 +113,7 @@ retype_last_command = false # keep each shell's last line to type back; see docs
 
 [memory]
 remind_at = "260k" # when an agent's memory is nearly full, in tokens; none unless set; see below
+shorten_at = "400k" # when an agent's memory is shortened, in tokens; the harness's own unless set
 
 [runtime]
 default = "holder" # the only runtime: "tmux" is refused when the config is read
@@ -615,8 +616,8 @@ words, from two files in `~/.config/bazhen/reminders/`. Bazhen ships neither, an
 one that is missing or blank:
 
 - `nearly-full.md` is sent once the agent's context holds `remind_at` tokens, as `[memory]` in
-  `config.toml` sets it, and again only after its memory was shortened and filled up once more.
-  With no `remind_at` it is never sent
+  `config.toml` sets it, and again only after its memory was shortened, or it began a new
+  conversation, and filled up once more. With no `remind_at` it is never sent
 - `shortened.md` is sent each time its harness has shortened its memory, by itself or because you
   asked it to
 
@@ -635,13 +636,22 @@ Your memory was just shortened. Before you go on, run `bazhen tasks list`, then
 `bazhen tasks show <task>` for each task you are on, and read its brief and its notes again.
 ```
 
-Each is sent as it is written, up to 8,000 characters, and takes effect at its next use. Claude
-Code gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its
-next request to the model and which is no message of yours: Codex's own screen doesn't show it. The daemon's log says which agent was
-sent which file and when, and why one couldn't be, never what the file says. `remind_at` is a size,
-not a share of the model's window: an agent whose window is smaller never gets `nearly-full.md`,
-and the log says so once it first reports its size. An agent already past `remind_at` when the
-daemon starts isn't sent it until its memory has been shortened and filled up again.
+Each is sent as it is written, up to 8,000 characters, and takes effect at its next use. Claude Code
+gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its next
+request to the model and which is no message of yours: Codex's own screen doesn't show it. The
+daemon's log says which agent was sent which file and when, and why one couldn't be, never what the
+file says. `remind_at` is a size, not a share of the model's window: an agent whose window is
+smaller never gets `nearly-full.md`, and the log says so once it first reports its size. An agent
+already past `remind_at` when the daemon starts isn't sent it until then either.
+
+`shorten_at`, beside it, is when an agent's harness shortens its memory, from 100k to 10000k. It is
+one size for every agent, in a role or not, whose launch names none: `--compact-window` wins over
+it. It counts from the next launch. An agent keeps the size it was launched with, also when it is
+started again. The daemon refuses to start on a `remind_at` that isn't below `shorten_at`, as
+`nearly-full.md` would never be sent. An agent launched with a `--compact-window` of its own at or
+below `remind_at` never gets it either. Leave room between the two sizes: a harness may shorten the
+memory some tens of thousands of tokens before the size it is given, and the agent needs some to act
+on the reminder.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
 and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a request to

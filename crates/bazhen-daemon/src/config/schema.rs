@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use bazhen_protocol::agents::COMPACT_WINDOW_TOKENS;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::programs::{
     PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX, is_program_name,
@@ -369,6 +370,38 @@ fn token_count(value: &DeValue<'_>, path: &str) -> Checked<u64> {
         )
 }
 
+/// A size a launch may have its harness compact at.
+fn compact_window(value: &DeValue<'_>, path: &str) -> Checked<u32> {
+    let tokens = token_count(value, path)?;
+    u32::try_from(tokens)
+        .ok()
+        .filter(|tokens| COMPACT_WINDOW_TOKENS.contains(tokens))
+        .map_or_else(
+            || {
+                let (least, most) = (COMPACT_WINDOW_TOKENS.start(), COMPACT_WINDOW_TOKENS.end());
+                let why = format!("must be from {least} to {most} tokens, not {tokens}");
+                issue(path, why)
+            },
+            Ok,
+        )
+}
+
+/// The `[memory]` table: `remind_at` and `shorten_at`, the first refused where an agent's memory is
+/// shortened before it reaches that.
+fn memory_sizes(memory: &Table<'_, '_>) -> Checked<(Option<u64>, Option<u32>)> {
+    let remind_at = memory.field("remind_at", token_count)?;
+    let shorten_at = memory.field("shorten_at", compact_window)?;
+    memory.strict(&["remind_at", "shorten_at"])?;
+    match (remind_at, shorten_at) {
+        (Some(remind), Some(shorten)) if remind >= u64::from(shorten) => {
+            let why = "or no agent is ever reminded that its memory is nearly full";
+            let sizes = format!("{remind} tokens must be below memory.shorten_at, {shorten}");
+            issue("memory.remind_at", format!("{sizes}, {why}"))
+        }
+        sizes => Ok(sizes),
+    }
+}
+
 /// Keys `bazhen terminals attach` detaches on, which it reads from the file itself.
 fn detach_keys(value: &DeValue<'_>, path: &str) -> Checked<String> {
     string(value, path, |text| {
@@ -547,6 +580,27 @@ pub(super) fn file_config(root: &DeTable<'_>) -> Result<FileConfig, String> {
     read(&top).map_err(|issue| issue.to_string())
 }
 
+/// Reads the `[agents]` table into `out`.
+fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) -> Checked<()> {
+    out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS))?;
+    out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None))?;
+    out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None))?;
+    out.start_deadline_seconds =
+        agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None))?;
+    if let Some(env) = agents.table("env")? {
+        out.env_deny = env.field("deny", env_rules)?;
+        out.env_passthrough = env.field("passthrough", env_rules)?;
+        env.strict(&["deny", "passthrough"])?;
+    }
+    agents.strict(&[
+        "shell",
+        "max_launched",
+        "max_launch_depth",
+        "start_deadline_seconds",
+        "env",
+    ])
+}
+
 fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
     if top.get("bank").is_some() {
         return issue(
@@ -572,27 +626,10 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         shells.strict(&["retype_last_command"])?;
     }
     if let Some(memory) = top.table("memory")? {
-        out.remind_at = memory.field("remind_at", token_count)?;
-        memory.strict(&["remind_at"])?;
+        (out.remind_at, out.shorten_at) = memory_sizes(&memory)?;
     }
     if let Some(agents) = top.table("agents")? {
-        out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS))?;
-        out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None))?;
-        out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None))?;
-        out.start_deadline_seconds =
-            agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None))?;
-        if let Some(env) = agents.table("env")? {
-            out.env_deny = env.field("deny", env_rules)?;
-            out.env_passthrough = env.field("passthrough", env_rules)?;
-            env.strict(&["deny", "passthrough"])?;
-        }
-        agents.strict(&[
-            "shell",
-            "max_launched",
-            "max_launch_depth",
-            "start_deadline_seconds",
-            "env",
-        ])?;
+        agents_table(&agents, &mut out)?;
     }
     if let Some(terminals) = top.table("terminals")? {
         out.max_open = terminals.field("max_open", |v, p| int(v, p, 1, None))?;

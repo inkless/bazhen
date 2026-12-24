@@ -181,6 +181,7 @@ impl Daemon {
             handing,
             on_close,
             launch_limits: limits,
+            shorten_at: None,
         }));
         let runtime = try_paused()?;
         let launch = |key: &str| -> Result<AgentId, Failed> {

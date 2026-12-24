@@ -60,6 +60,9 @@ pub struct Config {
     /// `memory.remind_at`: how many tokens an agent's context holds when it is nearly full. None,
     /// and no agent is reminded then.
     pub remind_at: Option<u64>,
+    /// `memory.shorten_at`: the size a launch that names none has its harness compact at. None,
+    /// and the harness decides.
+    pub shorten_at: Option<u32>,
     pub pairing: PairingMode,
     /// Whether every browser must pair, on loopback too. With an external origin it always must,
     /// since a proxy in front can present any request as loopback's.
@@ -171,6 +174,8 @@ pub struct FileConfig {
     pub retype_last_command: Option<bool>,
     /// `memory.remind_at`, in tokens.
     pub remind_at: Option<u64>,
+    /// `memory.shorten_at`, in tokens.
+    pub shorten_at: Option<u32>,
     /// `agents.shell`.
     pub shell: Option<Shell>,
     /// `agents.max_launched`.
@@ -348,6 +353,7 @@ pub fn resolve_config(
         desktop_notifications: file.desktop_notifications.unwrap_or(true),
         retype_last_command: file.retype_last_command.unwrap_or(false),
         remind_at: file.remind_at,
+        shorten_at: file.shorten_at,
         launch_limits: LaunchLimits {
             max_launched: file.max_launched.unwrap_or(DEFAULT_MAX_LAUNCHED),
             max_depth: file.max_launch_depth.unwrap_or(DEFAULT_MAX_LAUNCH_DEPTH),
@@ -900,9 +906,52 @@ mod tests {
             ]
         );
         let unset = resolve_config(&FileConfig::default(), NO_ENV).unwrap();
-        let other = parse_config("/c/config.toml", b"[memory]\nshorten_at = \"400k\"\n");
         assert_eq!(unset.remind_at, None);
-        assert!(other.unwrap_err().0.contains("shorten_at"));
+    }
+
+    #[test]
+    fn reads_the_size_to_shorten_at_and_refuses_one_no_launch_may_name_or_no_reminder_comes_before()
+    {
+        let read = |lines: &str| {
+            let file = format!("[memory]\n{lines}\n");
+            let file = parse_config("/c/config.toml", file.as_bytes())?;
+            Ok(resolve_config(&file, NO_ENV)?.shorten_at)
+        };
+        let refused = |why: &str| Err(InvalidConfig(format!("/c/config.toml: memory.{why}")));
+        let beyond = |tokens: &str| {
+            refused(&format!(
+                "shorten_at: must be from 100000 to 10000000 tokens, not {tokens}"
+            ))
+        };
+        let late = |remind: &str| {
+            refused(&format!(
+                "remind_at: {remind} tokens must be below memory.shorten_at, 400000, or no agent is ever reminded that its memory is nearly full"
+            ))
+        };
+        assert_eq!(
+            [
+                read(""),
+                read("shorten_at = \"100k\""),
+                read("shorten_at = \"10000000\""),
+                read("shorten_at = \"99999\""),
+                read("shorten_at = \"10000001\""),
+                read("shorten_at = \"4295067296\""),
+                read("shorten_at = \"400k\"\nremind_at = \"399999\""),
+                read("shorten_at = \"400k\"\nremind_at = \"400k\""),
+                read("remind_at = \"500k\"\nshorten_at = \"400k\""),
+            ],
+            [
+                Ok(None),
+                Ok(Some(100_000)),
+                Ok(Some(10_000_000)),
+                beyond("99999"),
+                beyond("10000001"),
+                beyond("4295067296"),
+                Ok(Some(400_000)),
+                late("400000"),
+                late("500000"),
+            ]
+        );
     }
 
     #[test]

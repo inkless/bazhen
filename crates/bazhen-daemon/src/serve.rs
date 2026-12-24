@@ -467,6 +467,7 @@ async fn shells(
         handing,
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
         launch_limits: startup.settings.config.launch_limits,
+        shorten_at: startup.settings.config.shorten_at,
     }));
     let shells = Shells::new(ShellsDeps {
         turns,
