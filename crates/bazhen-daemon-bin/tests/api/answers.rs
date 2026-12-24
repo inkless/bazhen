@@ -117,13 +117,18 @@ fn hears_of_a_dismissal_and_its_undo(
         // Stopped to wait, so only mail that wakes it reaches the model.
         daemon.doing_becomes(agent, ActivityValue::Idle, TURN)?;
         let did = daemon.call("POST", &path, Some(&json!({ "idempotencyKey": path })))?;
-        if did.status != 200 {
-            return Err(format!("{path} answered {}: {}", did.status, did.text()).into());
-        }
-        *heard = wait_within(words, WAKES, || {
-            Ok(requests().iter().any(|request| request.contains(words)))
-        })
-        .is_ok();
+        // It answers the event that did it, then the one that queued the mail: with no mail there is
+        // nothing to wait for, and falsify would end a test that waited.
+        let recorded: serde_json::Value = did.json()?;
+        let mailed = recorded
+            .get("eventIds")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|ids| ids.len() > 1);
+        *heard = mailed
+            && wait_within(words, WAKES, || {
+                Ok(requests().iter().any(|request| request.contains(words)))
+            })
+            .is_ok();
     }
     Ok(heard)
 }
