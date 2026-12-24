@@ -446,8 +446,6 @@ impl Starts {
             // Without it the TUI picks a server of its own.
             "--remote",
             &self.remote,
-            // Keeps the transcript in the terminal's scrollback.
-            "--no-alt-screen",
             // The TUI keeps its terminal's title set to the thread it shows, through /new and
             // /resume.
             "-c",

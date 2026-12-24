@@ -96,3 +96,29 @@ fn starts_bound_to_its_thread_in_the_theme_its_launch_names_with_plugins_off_kno
          Codex installed on the new home"
     );
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn starts_full_screen_or_inline_as_the_users_codex_config_says() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        // Set first and then taken out: a Codex that has run may have written a `[tui]` of its own,
+        // and a second one is an error.
+        let never = "alternate_screen = \"never\"\n";
+        daemon.edit_codex_config(|config| format!("{config}\n[tui]\n{never}"))?;
+        let inline = daemon.launch_codex("codex-never", None)?;
+        daemon.edit_codex_config(|config| config.replace(never, ""))?;
+        let by_default = daemon.launch_codex("codex-default", None)?;
+        Ok((
+            daemon.on_alternate_screen(&terminal(&by_default)?)?,
+            daemon.on_alternate_screen(&terminal(&inline)?)?,
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (true, false),
+        "on the alternate screen by default, on the normal one where the config says never"
+    );
+}

@@ -1376,12 +1376,27 @@ const TOLD_THEY_ARE_GONE: &str = "changed with no instructions";
 const GONE: &str = "Your instructions have changed. The ones this thread was given earlier no \
     longer apply, and none replace them.";
 
+/// The flag every recorded launch and resume has and the Rust adapter leaves out on purpose, so
+/// that Codex's own `tui.alternate_screen` decides.
+const INLINE: &str = "--no-alt-screen";
+
+/// Takes `INLINE` out of the command in `want`: how many of them it had.
+fn without_inline(want: &mut Value) -> usize {
+    let Some(argv) = want.pointer_mut("/spec/argv").and_then(Value::as_array_mut) else {
+        return 0;
+    };
+    let had = argv.len();
+    argv.retain(|arg| arg != INLINE);
+    had - argv.len()
+}
+
 #[test]
 fn launches_and_resumes_as_the_typescript_adapter_did() {
     let cases = fixture("starts.json");
     let cases = cases.as_array().unwrap();
     assert_eq!(cases.len(), 11);
     let mut diverged = 0;
+    let mut inline = 0;
     for case in cases {
         let name = &case["name"];
         let starts = launch::Starts {
@@ -1395,6 +1410,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let launched = started(ready(codex.launch(&request, Some(&server))));
         let mut want = case["launch"].clone();
         let requests = want.as_object_mut().unwrap().remove("requests").unwrap();
+        inline += without_inline(&mut want);
         assert_eq!(
             after_config_read(&case["socket"], &server),
             requests,
@@ -1412,6 +1428,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         let resumed = started(ready(resumed));
         let mut want = case["resume"].clone();
         let mut requests = want.as_object_mut().unwrap().remove("requests").unwrap();
+        inline += without_inline(&mut want);
         if name == TOLD_THEY_ARE_GONE {
             requests.as_array_mut().unwrap().push(json!({
                 "method": "thread/inject_items",
@@ -1430,7 +1447,7 @@ fn launches_and_resumes_as_the_typescript_adapter_did() {
         );
         assert_eq!(resumed, want, "{name} resume");
     }
-    assert_eq!(diverged, 1);
+    assert_eq!((diverged, inline), (1, 20));
 }
 
 /// A `config/read` answer whose policy is `policy`, each of whose `paths` came from a layer of kind
