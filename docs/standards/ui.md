@@ -12,7 +12,7 @@ How the app is put together (its layers, state, routes, the host and the desktop
 | The bundled fonts in `design/fonts/` are the files their pinned release holds, byte for byte     | `make check` (hashes), `make fonts-verify` (upstream)                           |
 | Every text/background pair the UI draws meets WCAG 2.2 AA, in every theme                        | `make test` (`packages/web-ui/src/token-sheet.test.ts`)                         |
 | A new pair of foreground and background is added to that test                                    | review                                                                          |
-| What marks a selected, current or checked state is 3:1 against what is around it, in every theme | `make check` (`scripts/selection-marks.ts`)                                     |
+| What is selected, current or on is drawn by the shared edge or fill                              | `make check` (`scripts/selection-marks.ts`)                                     |
 | Screens take interactive widgets from `packages/web-ui/src/`, never from `react-aria-components` | `make lint` (`onlyThrough` in `scripts/lint-config.ts`, `bazhen/static-import`) |
 | Every component `packages/web-ui/src/` exports is the `component` of a story                     | `make check` (`scripts/check-standards.ts`)                                     |
 | A width query breaks at a size class's width, in px                                              | `make check` (`scripts/check-standards.ts`)                                     |
@@ -301,17 +301,16 @@ tap on a phone.
 
 What is selected, current or on is blue, and what the pointer is over is a faint grey:
 
-- A row, a tab or a link in a list is `surface.selected` with an `accent` edge all round, an inset
-  shadow of `stroke.selection`. The tint alone is too close to what is around it to be the mark.
+- A row, a tab or a link in a list is `surface.selected` with `box-shadow: var(--selection-edge)`,
+  the `accent` all round. The tint alone is too close to what is around it to be the mark.
 - A segmented control's choice, a pressed `ToggleButton` and the top bar's link to the page shown
-  are the `accent` fill.
-- In a terminal, whose theme may not be the page's, the edge and the fill are
-  `color.terminal.tone.accent`, on `color.terminal.raised` for a tab.
+  are `background: var(--selection-fill)`, the `accent`.
+- In a terminal, whose theme may not be the page's, both are `color.terminal.tone.accent`, and a
+  tab is `color.terminal.raised`.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
   its edge, and with the focus on it a double one, whose outer line is the ring.
 
-A new selected state goes in `SELECTED` in `scripts/selection-marks.ts`, with the surfaces it is
-drawn on.
+A new button or switch that is filled when on goes in `FILLED` in `scripts/selection-marks.ts`.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
   vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,

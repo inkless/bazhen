@@ -5,8 +5,10 @@
   --key-bar-height: calc(var(--size-hit-min) + 2 * var(--space-6) + var(--stroke-hairline));
 }
 
-/* The page may be in the other theme, so what is focused here takes the terminal's text colour. */
+/* The page may be in the other theme, so what is selected or focused here takes the terminal's. */
 [data-terminal] {
+  --selection-edge: inset 0 0 0 var(--stroke-selection) var(--color-terminal-tone-accent);
+  --selection-fill: var(--color-terminal-tone-accent);
   --color-focus-ring: var(--color-terminal-bright);
 }
 
@@ -265,7 +267,7 @@
 
 [data-terminal] .key-bar .button[data-selected] {
   border-color: var(--color-terminal-tone-accent);
-  background: var(--color-terminal-tone-accent);
+  background: var(--selection-fill);
   color: var(--color-terminal-bg);
 }
 

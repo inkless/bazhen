@@ -174,7 +174,7 @@
 }
 
 .start-agent-projects li > button[aria-current] {
-  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-accent);
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
 }
 
@@ -262,7 +262,7 @@
 }
 
 .start-agent-role:has(:checked) {
-  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-accent);
+  box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
 }
 

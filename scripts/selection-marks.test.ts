@@ -1,64 +1,62 @@
 import { describe, expect, it } from "vitest";
 import { selectionFailures } from "./selection-marks.ts";
 
-const RAIL = ["color-surface-rail"];
-const failing = (css: string, selected: Record<string, string[]>) =>
-  selectionFailures({ "a.css": css }, selected).length;
-const drawn = (body: string, grounds = RAIL) =>
-  failing(`.row[data-selected] { ${body} }`, { ".row[data-selected]": grounds });
+const failing = (css: string, filled: string[] = []) =>
+  selectionFailures({ "a.css": css }, filled).length;
 
-const edge = (token: string) => `box-shadow: inset 0 0 0 1.5px var(--${token});`;
+const EDGE = "box-shadow: var(--selection-edge);";
+const FILL = "background: var(--selection-fill);";
+const ROW = ".row[data-selected]";
+const TINT = "background: var(--color-surface-selected);";
 
 describe("selectionFailures", () => {
-  it("fails a state marked only by a surface shade, and names it", () => {
-    const css = ".row[data-selected] { background: var(--color-surface-selected); }";
-    expect(selectionFailures({ "a.css": css }, { ".row[data-selected]": RAIL })).toEqual([
-      expect.stringMatching(/^a\.css: what `\.row\[data-selected\]` draws is 1\.\d+:1/),
+  it("passes a row with the shared edge, over any tint, and a control in FILLED with the fill", () => {
+    expect(failing(`${ROW} { ${TINT} ${EDGE} }`)).toBe(0);
+    expect(failing(`.switch[data-selected] { ${FILL} }`, [".switch[data-selected]"])).toBe(0);
+  });
+
+  it("fails a tint, a bar on one side or an edge of its own, and names the state", () => {
+    const bar = "border-inline-start: 3px solid var(--color-accent);";
+    const own = "box-shadow: inset 0 0 0 2px var(--color-accent);";
+    expect(selectionFailures({ "a.css": `${ROW} { ${TINT} }` }, [])).toEqual([
+      expect.stringMatching(/^a\.css: `\.row\[data-selected\]` is a selected state/),
     ]);
+    expect(failing(`${ROW} { ${TINT} ${bar} }`)).toBe(1);
+    expect(failing(`${ROW} { ${TINT} ${own} }`)).toBe(1);
   });
 
-  it("passes the accent as an edge round a surface shade, or as the fill", () => {
-    expect(drawn(`background: var(--color-surface-selected); ${edge("color-accent")}`)).toBe(0);
-    expect(drawn("background: var(--color-accent);")).toBe(0);
+  it("fails a row that is filled, and a control in FILLED that is edged", () => {
+    expect(failing(`${ROW} { ${FILL} }`)).toBe(1);
+    expect(failing(`${ROW} { ${EDGE} }`, [ROW])).toBe(1);
   });
 
-  it("fails an edge that is lost in the state's own fill", () => {
-    expect(drawn(edge("color-accent"), ["color-bg"])).toBe(0);
-    const fill = "background: var(--color-border);";
-    expect(drawn(`${edge("color-accent")} ${fill}`, ["color-bg"])).toBe(1);
+  it("fails a mark that only forced colours or the pointer draws, or that the pointer takes off", () => {
+    expect(failing(`${ROW} { ${TINT} } ${ROW}[data-hovered] { ${EDGE} }`)).toBe(1);
+    const forced = `@media (forced-colors: active) { ${ROW} { ${EDGE} } }`;
+    expect(failing(`${ROW} { ${TINT} } ${forced}`)).toBe(1);
+    expect(failing(`${ROW} { ${EDGE} } ${ROW}:hover { box-shadow: none; }`)).toBe(1);
   });
 
-  it("fails the page's accent in a terminal, which may be in the other theme", () => {
-    expect(drawn(edge("color-accent"), ["color-terminal-head"])).toBe(1);
-    expect(drawn(edge("color-terminal-tone-accent"), ["color-terminal-head"])).toBe(0);
-    // 3.08:1 on a dark terminal and 2.51:1 on a light one.
-    expect(drawn(edge("color-tone-attention-solid"), ["color-terminal-head"])).toBe(1);
+  it("asks nothing more of a rule that only narrows a marked state, but a state needs its mark", () => {
+    const off = `${ROW}[data-disabled] { opacity: 0.45; }`;
+    expect(failing(`${ROW} { ${EDGE} } ${off} ${ROW}:hover { ${TINT} }`)).toBe(0);
+    expect(failing(off)).toBe(1);
+    expect(failing(`${ROW} { color: var(--color-text); }`)).toBe(1);
   });
 
-  it("counts no mark that only forced colours or the pointer draws", () => {
-    const accent = "{ background: var(--color-accent); }";
-    const faint = ".row[data-selected] { background: var(--color-surface-selected); }";
-    const table = { ".row[data-selected]": RAIL };
-    expect(failing(`${faint} .row[data-selected][data-hovered] ${accent}`, table)).toBe(1);
-    expect(
-      failing(`${faint} @media (forced-colors: active) { .row[data-selected] ${accent} }`, table),
-    ).toBe(1);
+  it("asks nothing of what isn't selected, or of what sits inside a selected thing", () => {
+    expect(failing(`.row:not([data-selected]) { ${TINT} }`)).toBe(0);
+    expect(failing(`.row:not(:has([aria-current="page"])) { ${TINT} }`)).toBe(0);
+    expect(failing(`.row[aria-selected="false"] { ${TINT} }`)).toBe(0);
+    expect(failing(`.row[aria-current="page"] .chip { ${TINT} }`)).toBe(0);
   });
 
-  it("asks for a state the table lacks, each of a list's, but not for what sits inside one", () => {
-    const fill = "{ background: var(--color-accent); }";
-    expect(failing(`.a[aria-current="page"], .b:has(:checked) ${fill}`, {})).toBe(2);
-    expect(failing(`.a[aria-current="page"] .chip ${fill}`, {})).toBe(0);
+  it("asks for each state of a list, one a row holds, and Go to's focused option", () => {
+    expect(failing(`.a[aria-current="page"], .b:has(:checked) { ${TINT} }`)).toBe(2);
+    expect(failing(`.command-palette-item[data-focused] { ${TINT} }`)).toBe(1);
   });
 
-  it("judges a state only the table says is one, as a list's focused option", () => {
-    const table = { ".option[data-focused]": RAIL };
-    const css = ".option[data-focused] { background: var(--color-surface-selected); }";
-    expect(failing(css, table)).toBe(1);
-    expect(failing(css, {})).toBe(0);
-  });
-
-  it("names a state in the table that no stylesheet draws", () => {
-    expect(failing(".a { color: var(--color-text); }", { ".gone[data-selected]": RAIL })).toBe(1);
+  it("names a control in FILLED that no stylesheet draws", () => {
+    expect(failing(`.a { ${TINT} }`, [".gone[data-selected]"])).toBe(1);
   });
 });

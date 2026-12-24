@@ -207,7 +207,7 @@
 
 [data-terminal] .tab[data-selected],
 [data-terminal] .tab[data-selected][data-hovered] {
-  box-shadow: inset 0 0 0 var(--stroke-selection) var(--color-terminal-tone-accent);
+  box-shadow: var(--selection-edge);
   background: var(--color-terminal-raised);
   color: var(--color-terminal-bright);
 }
@@ -304,6 +304,19 @@
 
 [data-terminal] .shells-button .toggle-button[data-selected] {
   border-color: var(--color-terminal-tone-accent);
-  background: var(--color-terminal-tone-accent);
+  background: var(--selection-fill);
   color: var(--color-terminal-bg);
+}
+
+/* As tall as its bar for a finger, a tab has no room round it: the ring lies within its edge. */
+@media (pointer: coarse) {
+  [data-terminal] .tab-bar .tab[data-focus-visible] {
+    outline-offset: calc(-1 * (var(--focus-ring-width) + var(--focus-ring-offset)));
+  }
+}
+
+@media (pointer: coarse) and (forced-colors: active) {
+  [data-terminal] .tab-bar .tab[data-selected][data-focus-visible] {
+    outline-offset: calc(-3 * var(--focus-ring-width));
+  }
 }
