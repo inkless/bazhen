@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
+import { closableAgents, closeAgents } from "./daemons.ts";
 import { appPage, daemonHome, expect, post, screen, test, uniqueName } from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
@@ -230,3 +231,64 @@ test("Name and the chosen role show as the start dialog opens, on a laptop and a
   });
   expect(end).toEqual({ scrolled: true, below: 16 });
 });
+
+/** Closes every agent of the run's daemon, those that other specs left open too. */
+async function closeAllAgents(): Promise<void> {
+  const home = daemonHome();
+  await closeAgents(home, await closableAgents(home));
+  await expect.poll(() => closableAgents(home)).toEqual([]);
+}
+
+for (const { device, size } of [
+  { device: "a laptop", size: { width: 1280, height: 800 } },
+  { device: "a phone", size: { width: 390, height: 844 } },
+]) {
+  test(`with no agent running, a new project gets a Lead, and is listed once that has closed, on ${device}`, async ({
+    page,
+  }) => {
+    await closeAllAgents();
+    const project = uniqueName("Lark");
+    const folder = join(workDir(), project);
+    mkdirSync(folder);
+    await page.setViewportSize(size);
+    const dialog = page.getByRole("dialog", { name: "Start an agent" });
+    const openForm = async () => {
+      await page.goto(appPage("/needs-you"));
+      if (device === "a phone") await page.getByRole("tab", { name: "Fleet" }).click();
+      await page.getByRole("button", { name: "Start an agent" }).click();
+    };
+
+    await openForm();
+    const chosen = dialog.getByRole("button", { name: /^Project:/ });
+    await chosen.click();
+    await dialog.getByRole("button", { name: /^New project/ }).click();
+    const name = dialog.getByRole("textbox", { name: "Project name" });
+    await expect(name).toBeFocused();
+    await page.keyboard.type(project);
+    const directory = dialog.getByRole("textbox", { name: "Directory" });
+    await directory.fill(`${folder}/no-such-folder`);
+    await name.focus();
+    await expect(directory).toHaveAccessibleDescription(/does not exist/);
+    await directory.fill(folder);
+    await dialog.getByText("Lead", { exact: true }).click();
+    await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeChecked();
+    await dialog.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/agents\/agent_[0-9a-f]+$/);
+    const started: unknown = await (await page.request.get("/v1/state")).json();
+    expect(Reflect.get(Object(started), "agents")).toContainEqual(
+      expect.objectContaining({ project, cwd: folder, labels: { role: "lead" } }),
+    );
+
+    await closeAllAgents();
+    await openForm();
+    await chosen.click();
+    await dialog
+      .getByRole("listitem")
+      .getByRole("button", { name: `${project} No agents running` })
+      .click();
+    await expect(chosen).toContainText(project);
+    await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
+  });
+}
