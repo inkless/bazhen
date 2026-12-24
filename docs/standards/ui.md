@@ -222,7 +222,7 @@ that didn't ask gets arrow keys if it is a shell's; an agent's gets nothing, as 
 prompts (`apps/web/src/terminal/wheel.ts`). None of them takes the terminal over. A quick swipe
 glides on after the finger lifts, except under reduced motion, until the next key or touch. Its
 reports then go in bursts with a pause between, as Claude Code scrolls further for each report that
-follows another within 40 ms. A terminal scrolled back holds its place, its status row says so, and
+follows another within 40 ms. A terminal scrolled back holds its place, its status row says so where the window has one, and
 a button counts the lines that came in and goes back to live. On the alternate screen the row says
 nothing of the place, as the program may have scrolled back itself.
 

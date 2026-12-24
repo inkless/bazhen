@@ -1,6 +1,7 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { DetailsButton } from "../../shell/DetailsButton.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { useAgent } from "../../subjects/agent.ts";
 import type { SizeClass } from "../../shell/Shell.tsx";
@@ -25,7 +26,7 @@ export function AgentScreen({ id, size, now }: AgentScreenProps) {
   if (problem !== null && isMissing(problem.code)) {
     return (
       <EmptyState title="There's no such agent.">
-        <RouteLink to={{ name: "needs-you" }}>Go to Needs you</RouteLink>
+        <RouteLink to={{ name: "needs-you" }}>Go to Needs you</RouteLink> <DetailsButton />
       </EmptyState>
     );
   }

@@ -312,7 +312,8 @@ body {
     calc(var(--space-8) + var(--edge-bottom)) calc(var(--space-8) + var(--edge-left));
 }
 
-/* A compact window's tabs fill the frame, and the region a tab shows fills the rest beside them, so a screen there scrolls inside itself as it does beside the rail. */
+/* A compact window's tabs fill the frame, and the region a tab shows fills the rest beside them,
+   so a screen there scrolls inside itself as it does beside the rail. */
 .bz-shell[data-size="compact"] > .tabs,
 .bz-shell[data-size="compact"] .tab-panel {
   display: flex;
@@ -350,7 +351,6 @@ body {
 }
 
 .bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"] {
-  flex: 1;
   flex-direction: row;
 }
 
@@ -419,6 +419,20 @@ body {
 :root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="horizontal"])
   .toasts {
   bottom: calc(64px + var(--edge-bottom));
+}
+
+@media (width < 600px) {
+  :root:not([data-typing]):has(.bz-shell[data-size="compact"] > .tabs[data-orientation="vertical"])
+    .toasts {
+    left: calc(72px + var(--space-12) + var(--edge-left));
+  }
+}
+
+/* Forced colours drop the count's fill, so a border keeps it a pill. */
+@media (forced-colors: active) {
+  .bz-shell-tab-count {
+    border: var(--stroke-hairline) solid CanvasText;
+  }
 }
 
 /* Typing into a terminal with the soft keyboard up, what is left of a compact window is the

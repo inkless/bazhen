@@ -1,5 +1,7 @@
 import { LAMP_STATES } from "@bazhen/web-ui/tone.ts";
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { createRef } from "react";
+import { DetailsButton, DetailsContext } from "../../shell/DetailsButton.tsx";
 import { TerminalHead } from "./TerminalHead.tsx";
 
 export default { title: "Terminal head", component: TerminalHead } satisfies StoryMeta;
@@ -18,6 +20,24 @@ export const Lamps = () =>
         />
       ))}
     </div>
+  ));
+
+const DOOR = { open: () => undefined, button: createRef<HTMLButtonElement>() };
+
+/** A phone's way to a shell's Details, over a terminal in each theme, whatever the page's. */
+export const WithDetails = () =>
+  (["dark", "light"] as const).map((theme) => (
+    <DetailsContext key={theme} value={DOOR}>
+      <div data-terminal={theme}>
+        <TerminalHead
+          lamp="working"
+          word="running"
+          name="web"
+          subtitle="Standalone shell · /home/dev/src/larkspur"
+          action={<DetailsButton />}
+        />
+      </div>
+    </DetailsContext>
   ));
 
 /** A name and a folder too long for the strip, which another view drives. */

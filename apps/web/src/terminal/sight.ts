@@ -67,13 +67,20 @@ export function attachSight(
   const pans = () => watched !== null && overflows(host);
   /** Where the person panned to, which the browser forgets of a box off the page. */
   let hand = { left: 0, top: 0 };
+  const isLive = () => term.buffer.active.viewportY >= term.buffer.active.baseY;
+  /** Whether it was, when last looked at: a resize brings a view back to live with no scroll. */
+  let live = true;
   const isHigh = () => {
-    const { cursorY, viewportY, baseY } = term.buffer.active;
-    if (watched === null || viewportY < baseY) return false;
+    if (watched === null || !live) return false;
     const y = screen.getBoundingClientRect().top - host.getBoundingClientRect().top;
-    return isUnderTopWords(y + cursorY * cell().height, host.clientHeight, last.high);
+    return isUnderTopWords(
+      y + term.buffer.active.cursorY * cell().height,
+      host.clientHeight,
+      last.high,
+    );
   };
   const look = () => {
+    live = isLive();
     if (host.clientWidth === 0) return;
     const clipped = overflows(host);
     if (watched === null || !clipped) byHand = false;
@@ -91,9 +98,9 @@ export function attachSight(
   };
   const toCursor = () => {
     look();
-    const { cursorX, cursorY, viewportY, baseY } = term.buffer.active;
+    const { cursorX, cursorY } = term.buffer.active;
     if (host.clientWidth === 0) return;
-    if (watched === null || byHand || !last.clipped || viewportY < baseY) return;
+    if (watched === null || byHand || !last.clipped || !live) return;
     const { width, height } = cell();
     const grid = screen.getBoundingClientRect();
     const box = host.getBoundingClientRect();
@@ -115,7 +122,11 @@ export function attachSight(
     if (term.options.fontSize !== size) term.options.fontSize = size;
     toCursor();
   };
-  const watches = [term.onWriteParsed(toCursor), term.onResize(toCursor)];
+  /** It fires for each line of output too, so this measures only as the view leaves live or is back. */
+  const scrolled = () => {
+    if (live !== isLive()) look();
+  };
+  const watches = [term.onWriteParsed(toCursor), term.onResize(toCursor), term.onScroll(scrolled)];
   const resized = new ResizeObserver(toCursor);
   resized.observe(screen);
   return {

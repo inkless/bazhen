@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, createRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { DetailsContext } from "../../shell/DetailsButton.tsx";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentScreen } from "./AgentScreen.tsx";
 import { agentBody, wireCard, wireId } from "./agent.fixture.ts";
@@ -32,6 +33,16 @@ describe("AgentScreen", () => {
       ]).toEqual(["There's no such agent.", "/needs-you"]);
     },
   );
+
+  it("keeps the way to the Details of an agent that has gone, where the screen has one", () => {
+    const page = mount();
+    const value = { open: () => undefined, button: createRef<HTMLButtonElement>() };
+    const agent = createElement(AgentScreen, { id: wireId("agent", 1), size: "compact" });
+    page.render(createElement(DetailsContext, { value }, agent));
+    const { gen } = page.fake.opened(1);
+    act(() => page.fake.tell({ type: "gone", sub: 1, gen, reason: "not_found" }));
+    expect(page.element.querySelector(".empty-state button")?.textContent).toBe("Details");
+  });
 
   it("says what an open item makes of the agent, and what it waits for", () => {
     const { fake, text, heading } = screen();

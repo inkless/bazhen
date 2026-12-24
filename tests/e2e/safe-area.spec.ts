@@ -341,14 +341,17 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
     await expect.poll(() => drawnOutside(page, insets)).toEqual([]);
     const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await toast.boundingBox();
-    // Its own gap is 12px, or 20px from 600px wide, where it sits at the right.
-    const gap = width < 600 ? 12 : 20;
-    expect(Math.round(height - (box?.y ?? 0) - (box?.height ?? 0))).toBe(
-      Math.max(gap, insets.bottom),
-    );
-    if (width >= 600) {
+    const under = Math.round(height - (box?.y ?? 0) - (box?.height ?? 0));
+    if (width < 600) {
+      // Over the tabs, which clear the edge themselves.
+      expect(under).toBe(64 + insets.bottom);
+      const tabs = await page.getByRole("tablist", { name: "Regions" }).boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
+    } else {
+      // From 600px wide it sits at the right, with a gap of its own of 20px.
+      expect(under).toBe(Math.max(20, insets.bottom));
       expect(Math.round(width - (box?.x ?? 0) - (box?.width ?? 0))).toBe(
-        Math.max(gap, insets.right),
+        Math.max(20, insets.right),
       );
     }
     await page.context().close();
