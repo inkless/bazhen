@@ -1,6 +1,6 @@
 //! Paired devices and the notices they open: a device paired opens its notice in the same
 //! transaction, a revocation is flushed to disk and closes the device's open notices, and only the
-//! owner on this machine dismisses one.
+//! owner on this machine dismisses one, but for the kinds [`device_dismisses`] names.
 
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use bazhen_protocol::events::{DevicePaired, NoticeClosed, NoticeOpened};
 use bazhen_protocol::ids::{DeviceId, NoticeId};
 use bazhen_protocol::notices::{
     DEVICE_PAIRED, Device, DismissNoticeResponse, NoticeCloseReason, NoticeCloser, NoticeDevice,
+    device_dismisses,
 };
 use bazhen_protocol::time::timestamp_ms;
 use rusqlite::OptionalExtension;
@@ -298,7 +299,7 @@ impl Store {
     }
 
     /// Dismisses an open notice for the owner on this machine, or answers what its key was first
-    /// answered. A paired device dismisses none.
+    /// answered. A paired device dismisses only the kinds [`device_dismisses`] names.
     ///
     /// # Errors
     ///
@@ -310,19 +311,23 @@ impl Store {
         self.once(&dismissal.key, &dismissal.request_text()?, |w| {
             let not_open = || DismissError::NotOpen(dismissal.notice.clone());
             let notice = NoticeId::parse(&dismissal.notice).ok_or_else(not_open)?;
-            let open = w
+            let kind: String = w
                 .connection()
-                .prepare("SELECT 1 FROM notices WHERE id = ? AND state = 'open'")?
-                .exists([notice.as_str()])?;
-            if !open {
-                return Err(not_open());
-            }
-            let by = match dismissal.by {
+                .query_row(
+                    "SELECT kind FROM notices WHERE id = ? AND state = 'open'",
+                    [notice.as_str()],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .ok_or_else(not_open)?;
+            let by = match &dismissal.by {
                 Viewer::OwnerSocket => NoticeCloser::OwnerSocket,
                 Viewer::OwnerLoopback => NoticeCloser::OwnerLoopback,
+                Viewer::Device(_) if device_dismisses(&kind) => NoticeCloser::PairedDevice,
                 Viewer::Device(_) => return Err(DismissError::ByDevice(dismissal.notice.clone())),
             };
             let from_device = match (&dismissal.by, &dismissal.from_device) {
+                (Viewer::Device(device), _) => Some(device.clone()),
                 (Viewer::OwnerSocket, Some(device))
                     if Reads(w.connection()).paired_ever(device.as_str())? =>
                 {

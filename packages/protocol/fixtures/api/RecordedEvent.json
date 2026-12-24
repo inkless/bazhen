@@ -3794,6 +3794,23 @@
     }
   },
   {
+    "name": ".(type=notice.closed).payload.by = \"paired-device\"",
+    "wire": {
+      "type": "notice.closed",
+      "payload": {
+        "reason": "dismissed",
+        "by": "paired-device"
+      }
+    },
+    "parsed": {
+      "type": "notice.closed",
+      "payload": {
+        "by": "paired-device",
+        "reason": "dismissed"
+      }
+    }
+  },
+  {
     "name": ".(type=notice.closed).payload.by = \"revoke\"",
     "wire": {
       "type": "notice.closed",

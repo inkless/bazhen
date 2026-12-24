@@ -129,6 +129,9 @@ export type CompactedSign = z.infer<typeof CompactedSign>;
 export const ConfigFile = z.object({ found: z.boolean(), path: z.string() });
 export type ConfigFile = z.infer<typeof ConfigFile>;
 
+export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
+export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
+
 export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string() });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
@@ -345,7 +348,7 @@ export type NoticeAction = z.infer<typeof NoticeAction>;
 export const NoticeCloseReason = z.enum(["dismissed", "revoked"]);
 export type NoticeCloseReason = z.infer<typeof NoticeCloseReason>;
 
-export const NoticeCloser = z.enum(["owner-socket", "owner-loopback", "revoke"]);
+export const NoticeCloser = z.enum(["owner-socket", "owner-loopback", "paired-device", "revoke"]);
 export type NoticeCloser = z.infer<typeof NoticeCloser>;
 
 export const NoticeDevice = z.object({ address: z.string().nullable(), id: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), name: z.string(), origin: z.string() });
@@ -389,6 +392,18 @@ export type PeerReader = z.infer<typeof PeerReader>;
 
 export const PermissionMode = z.enum(["ask", "acceptEdits", "plan", "auto", "readOnly"]);
 export type PermissionMode = z.infer<typeof PermissionMode>;
+
+export const ProgramState = z.enum(["unconfirmed", "confirmed", "changed", "unnamed", "unusable", "stopped"]);
+export type ProgramState = z.infer<typeof ProgramState>;
+
+export const ProgramText = z.object({ file: z.string(), text: z.string(), timeLimitSeconds: z.number().int().min(0).max(4294967295) });
+export type ProgramText = z.infer<typeof ProgramText>;
+
+export const ProgramsArgs = z.object({});
+export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
+
+export const ProgramsFields = z.object({ problem: z.string().nullable() });
+export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), projectId: z.string() });
 export type ProjectCommandResponse = z.infer<typeof ProjectCommandResponse>;
@@ -587,6 +602,9 @@ export type Tone = z.infer<typeof Tone>;
 
 export const ToolCalls = z.enum(["marked", "unmarked", "unread"]);
 export type ToolCalls = z.infer<typeof ToolCalls>;
+
+export const TryProgramResponse = z.object({ exitCode: z.number().int().min(-2147483648).max(2147483647).nullable(), problem: z.string().nullable(), stderr: z.string(), stdout: z.string() });
+export type TryProgramResponse = z.infer<typeof TryProgramResponse>;
 
 export const TuiTheme = z.enum(["light", "dark"]);
 export type TuiTheme = z.infer<typeof TuiTheme>;
@@ -816,6 +834,15 @@ export type PairingCodeResponse = z.infer<typeof PairingCodeResponse>;
 export const PastSession = z.object({ heldBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: PastSessionId, title: z.string().nullable(), updatedAt: Timestamp });
 export type PastSession = z.infer<typeof PastSession>;
 
+export const ProgramChangeRow = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp, file: z.string(), id: z.string(), name: z.string(), stopped: z.boolean() });
+export type ProgramChangeRow = z.infer<typeof ProgramChangeRow>;
+
+export const ProgramConfirmation = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp });
+export type ProgramConfirmation = z.infer<typeof ProgramConfirmation>;
+
+export const ProgramOffer = z.object({ confirmed: ProgramText.nullable(), digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")), name: z.string(), now: ProgramText });
+export type ProgramOffer = z.infer<typeof ProgramOffer>;
+
 export const ProjectsLists = z.object({ projects: z.array(ProjectRow).max(500) });
 export type ProjectsLists = z.infer<typeof ProjectsLists>;
 
@@ -984,6 +1011,9 @@ export type NeedRow = z.infer<typeof NeedRow>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
+export const ProgramRow = z.object({ confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
+export type ProgramRow = z.infer<typeof ProgramRow>;
+
 export const ProjectsView = z.object({ fields: ProjectsFields, lists: ProjectsLists });
 export type ProjectsView = z.infer<typeof ProjectsView>;
 
@@ -1050,6 +1080,9 @@ export type FleetAgents = z.infer<typeof FleetAgents>;
 export const NeedsYouLists = z.object({ closed: z.array(NeedRow), open: z.array(NeedRow) });
 export type NeedsYouLists = z.infer<typeof NeedsYouLists>;
 
+export const ProgramsLists = z.object({ changes: z.array(ProgramChangeRow).max(20), programs: z.array(ProgramRow) });
+export type ProgramsLists = z.infer<typeof ProgramsLists>;
+
 export const RecentFoldersView = z.object({ fields: RecentFoldersFields, lists: RecentFoldersLists });
 export type RecentFoldersView = z.infer<typeof RecentFoldersView>;
 
@@ -1082,6 +1115,9 @@ export type EventFrame = z.infer<typeof EventFrame>;
 
 export const NeedsYouView = z.object({ fields: NeedsYouFields, lists: NeedsYouLists });
 export type NeedsYouView = z.infer<typeof NeedsYouView>;
+
+export const ProgramsView = z.object({ fields: ProgramsFields, lists: ProgramsLists });
+export type ProgramsView = z.infer<typeof ProgramsView>;
 
 export const ShellPage = z.object({ fields: ShellPageFields, lists: ShellPageLists });
 export type ShellPage = z.infer<typeof ShellPage>;

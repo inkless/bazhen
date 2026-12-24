@@ -295,6 +295,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ConfigFile.json"),
     ),
     (
+        "ConfirmProgramRequest.json",
+        include_str!("../../../../packages/protocol/schema/ConfirmProgramRequest.json"),
+    ),
+    (
         "Containment.json",
         include_str!("../../../../packages/protocol/schema/Containment.json"),
     ),
@@ -919,6 +923,46 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PermissionMode.json"),
     ),
     (
+        "ProgramChangeRow.json",
+        include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
+    ),
+    (
+        "ProgramConfirmation.json",
+        include_str!("../../../../packages/protocol/schema/ProgramConfirmation.json"),
+    ),
+    (
+        "ProgramOffer.json",
+        include_str!("../../../../packages/protocol/schema/ProgramOffer.json"),
+    ),
+    (
+        "ProgramRow.json",
+        include_str!("../../../../packages/protocol/schema/ProgramRow.json"),
+    ),
+    (
+        "ProgramState.json",
+        include_str!("../../../../packages/protocol/schema/ProgramState.json"),
+    ),
+    (
+        "ProgramText.json",
+        include_str!("../../../../packages/protocol/schema/ProgramText.json"),
+    ),
+    (
+        "ProgramsArgs.json",
+        include_str!("../../../../packages/protocol/schema/ProgramsArgs.json"),
+    ),
+    (
+        "ProgramsFields.json",
+        include_str!("../../../../packages/protocol/schema/ProgramsFields.json"),
+    ),
+    (
+        "ProgramsLists.json",
+        include_str!("../../../../packages/protocol/schema/ProgramsLists.json"),
+    ),
+    (
+        "ProgramsView.json",
+        include_str!("../../../../packages/protocol/schema/ProgramsView.json"),
+    ),
+    (
         "ProjectCommandResponse.json",
         include_str!("../../../../packages/protocol/schema/ProjectCommandResponse.json"),
     ),
@@ -1365,6 +1409,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ToolCalls.json",
         include_str!("../../../../packages/protocol/schema/ToolCalls.json"),
+    ),
+    (
+        "TryProgramResponse.json",
+        include_str!("../../../../packages/protocol/schema/TryProgramResponse.json"),
     ),
     (
         "TuiTheme.json",

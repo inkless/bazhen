@@ -4508,6 +4508,7 @@
                       "enum": [
                         "owner-socket",
                         "owner-loopback",
+                        "paired-device",
                         "revoke"
                       ],
                       "type": "string"

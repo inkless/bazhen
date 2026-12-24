@@ -5,14 +5,18 @@
 use std::fmt;
 
 use bazhen_protocol::detach_keys::DetachKeys;
+use bazhen_protocol::programs::{
+    PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX, is_program_name,
+};
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
 use toml::value::Datetime;
 
 use super::{
-    FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, PairingMode, Shell,
-    sizes,
+    FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
+    NamedPrograms, PairingMode, Shell, sizes,
 };
+use crate::programs::{hidden, holds_hidden};
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
 /// either direction, as the TypeScript daemon read it.
@@ -359,6 +363,82 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
+const PROGRAMS: &str = "programs";
+
+/// The longest path a program's entry may name, in bytes.
+const PROGRAM_FILE_MAX: usize = 1024;
+
+/// `[programs]`, whatever it holds: an entry that can't be used is kept with why.
+fn programs(value: &DeValue<'_>) -> NamedPrograms {
+    let DeValue::Table(entries) = value else {
+        return NamedPrograms {
+            problem: Some("programs is a table: write [programs.<name>]".to_owned()),
+            ..NamedPrograms::default()
+        };
+    };
+    let mut named: std::collections::BTreeMap<_, _> = entries
+        .iter()
+        .filter(|(name, _)| is_program_name(name.get_ref()))
+        .map(|(name, entry)| (name.get_ref().to_string(), program(entry.get_ref())))
+        .collect();
+    let misnamed = entries.len() - named.len();
+    let problems: Vec<String> = [
+        (misnamed > 0).then(|| format!(
+            "{misnamed} of its names can't be used: a name is 1 to {PROGRAM_NAME_MAX} of a-z, 0-9 and -"
+        )),
+        (named.len() > PROGRAMS_MAX).then(|| format!(
+            "it names {} programs, and only the first {PROGRAMS_MAX} by name are read",
+            named.len()
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let problem = (!problems.is_empty()).then(|| problems.join("; "));
+    while named.len() > PROGRAMS_MAX {
+        named.pop_last();
+    }
+    NamedPrograms { named, problem }
+}
+
+fn program(entry: &DeValue<'_>) -> Result<NamedProgram, String> {
+    let DeValue::Table(entry) = entry else {
+        return Err("it is a table, with file and time_limit_seconds".to_owned());
+    };
+    if entry
+        .keys()
+        .any(|key| !["file", "time_limit_seconds"].contains(&key.get_ref().as_ref()))
+    {
+        return Err("it takes file and time_limit_seconds alone".to_owned());
+    }
+    let file = match entry.get("file").map(toml::Spanned::get_ref) {
+        Some(DeValue::String(file))
+            if (file.starts_with('/') || file.starts_with("~/"))
+                && file.len() <= PROGRAM_FILE_MAX
+                && std::path::Path::new(file.as_ref()).file_name().is_some() =>
+        {
+            if let Some(c) = file.chars().find(|&c| hidden(c)) {
+                return Err(format!("its file {}", holds_hidden(c)));
+            }
+            file.to_string()
+        }
+        _ => return Err("its file is a path that starts with / or ~/".to_owned()),
+    };
+    let time_limit_seconds = match entry.get("time_limit_seconds").map(toml::Spanned::get_ref) {
+        None => PROGRAM_SECONDS_DEFAULT,
+        Some(value) => number(value)
+            .and_then(|n| bounded(n, 1, Some(i64::from(PROGRAM_SECONDS_MAX))).ok())
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| {
+                format!("its time_limit_seconds is a whole number from 1 to {PROGRAM_SECONDS_MAX}")
+            })?,
+    };
+    Ok(NamedProgram {
+        file,
+        time_limit_seconds,
+    })
+}
+
 /// A key JavaScript lists before the rest, in numeric order: an array index.
 fn array_index(key: &str) -> Option<u64> {
     let canonical =
@@ -432,7 +512,13 @@ impl<'a, 'i> Table<'a, 'i> {
 
 /// What `root`, a parsed file, says, or the message for the first thing wrong with it.
 pub(super) fn file_config(root: &DeTable<'_>) -> Result<FileConfig, String> {
-    if let Some(why) = root.values().find_map(|value| unreadable(value.get_ref())) {
+    let strict = root
+        .iter()
+        .filter(|(key, _)| key.get_ref().as_ref() != PROGRAMS);
+    if let Some(why) = strict
+        .map(|(_, value)| value)
+        .find_map(|value| unreadable(value.get_ref()))
+    {
         return Err(format!("Invalid TOML document: {why}"));
     }
     let top = Table {
@@ -526,6 +612,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
             "listen",
         ])?;
     }
+    out.programs = top.get(PROGRAMS).map_or_default(programs);
     top.strict(&[
         "daemon",
         "notebook",
@@ -536,6 +623,7 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         "attach",
         "runtime",
         "web",
+        PROGRAMS,
     ])?;
     Ok(out)
 }

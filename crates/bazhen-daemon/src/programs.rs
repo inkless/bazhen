@@ -1,0 +1,568 @@
+//! The programs the human names in `config.toml` and confirms from a paired device. What runs is
+//! the daemon's own copy of the text a device confirmed: an edit to the file, or to `config.toml`,
+//! waits to be confirmed, and the copy confirmed before runs until then.
+//!
+//! A copy is held to its confirmed text before each run and written again where it differs. It
+//! runs under no shell, in few of the user's variables, in a process group of its own that is
+//! killed once it outlives the time limit confirmed with it.
+
+use std::collections::BTreeMap;
+use std::fs::Permissions;
+use std::io::{ErrorKind, Write as _};
+use std::os::unix::fs::{
+    DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
+};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use bazhen_client::{Unread, errno_name, read_regular};
+use bazhen_host_guard::{Ended, OUTPUT_MAX, Ran, run_fed};
+use bazhen_protocol::ids::DeviceId;
+use bazhen_protocol::programs::{PROGRAM_TEXT_MAX, ProgramOffer, ProgramText, TryProgramResponse};
+use bazhen_store::Confirmation;
+use tokio::process::Command;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::config::{NamedProgram, NamedPrograms};
+use crate::devices::{sha256_hex, unprintable};
+use crate::env::Env;
+use crate::private_dir::ensure_private_dir;
+use crate::writer::Writer;
+
+/// What a program is given of the user's environment. One that needs a secret reads its own file.
+const KEPT: [&str; 8] = [
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "TZ", "TMPDIR",
+];
+const KEPT_PREFIXES: [&str; 2] = ["LC_", "XDG_"];
+
+/// How long a copy that can't start for being open to write is left before it is tried again: a
+/// process the daemon starts holds what the daemon has open until it runs its own program.
+const BUSY: Duration = Duration::from_millis(200);
+
+/// Why a program wasn't offered, confirmed, stopped or run.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ProgramError {
+    #[error("config.toml names no program {0}")]
+    Unknown(String),
+    #[error("{name} can't be confirmed: {why}")]
+    Unusable { name: String, why: String },
+    #[error("{0} has changed since it was shown: read it again")]
+    Changed(String),
+    #[error("no program {0} is confirmed")]
+    NotConfirmed(String),
+    #[error("what was confirmed of {0} was changed in the daemon's database: confirm it again")]
+    Altered(String),
+    #[error("only a paired device can do this: pair this browser first")]
+    NotPaired,
+    #[error("{0} is running already")]
+    Running(String),
+    #[error("the daemon is stopping")]
+    Stopping,
+    #[error("{0}")]
+    Internal(String),
+}
+
+fn internal(err: impl std::fmt::Display) -> ProgramError {
+    ProgramError::Internal(err.to_string())
+}
+
+fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
+    match err {
+        bazhen_store::ProgramError::NotConfirmed(name) => ProgramError::NotConfirmed(name),
+        // Revoked since the gate let it through.
+        bazhen_store::ProgramError::NotPaired(_) => ProgramError::NotPaired,
+        err => internal(err),
+    }
+}
+
+/// Where the daemon keeps and runs programs.
+#[derive(Clone, Default)]
+pub(crate) struct World {
+    /// The user's home, which `~/` in a program's path is.
+    pub(crate) home: PathBuf,
+    /// The folder the copies are kept in.
+    pub(crate) folder: PathBuf,
+    pub(crate) uid: u32,
+    /// The environment captured for agents, of which a program is given [`KEPT`].
+    pub(crate) env: Env,
+    pub(crate) tracker: TaskTracker,
+    pub(crate) stop: CancellationToken,
+}
+
+/// A confirmed program's copy, alone in its folder, and whether it had to be written just now.
+struct Copied {
+    path: PathBuf,
+    folder: PathBuf,
+    written: bool,
+}
+
+/// A file as it was last read for the view: its signature, and its text's hash or why it can't be
+/// confirmed.
+type LastRead = (String, Result<String, String>);
+
+#[derive(Default)]
+pub(crate) struct Programs {
+    named: NamedPrograms,
+    world: World,
+    read: Mutex<BTreeMap<String, LastRead>>,
+    /// Held while a copy is written.
+    writing: Mutex<()>,
+    /// Each name's turn to run: one run of each at a time.
+    turns: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+/// By the names it holds: the environment may hold a secret of the user's.
+impl std::fmt::Debug for Programs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Programs")
+            .field("named", &self.named.named.keys().collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a device confirms of `name`: every byte that decides what runs. No name or path holds a
+/// NUL, so no two read alike.
+fn digest(name: &str, of: &ProgramText) -> String {
+    sha256_hex(&format!(
+        "{name}\0{}\0{}\0{}",
+        of.file, of.time_limit_seconds, of.text
+    ))
+}
+
+fn text_of(confirmed: Confirmation) -> ProgramText {
+    ProgramText {
+        file: confirmed.file,
+        time_limit_seconds: confirmed.time_limit_seconds,
+        text: confirmed.text,
+    }
+}
+
+/// Whether `c` would show nothing, or an odd space, to the person who reads a program or its path: a
+/// script may hold it as a name or a word.
+pub(crate) fn hidden(c: char) -> bool {
+    unprintable(c)
+        || (c.is_whitespace() && !c.is_ascii())
+        // A blank braille cell, then `\p{Default_Ignorable_Code_Point}`, as of Unicode 16.
+        || matches!(c as u32,
+            0x2800 | 0xad | 0x34f | 0x61c | 0x115f..=0x1160 | 0x17b4..=0x17b5 | 0x180b..=0x180f
+            | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0x3164 | 0xfe00..=0xfe0f
+            | 0xfeff | 0xffa0 | 0xfff0..=0xfff8 | 0x1bca0..=0x1bca3 | 0x1d173..=0x1d17a
+            | 0xe0000..=0xe0fff)
+}
+
+/// Why what holds the hidden `c` can't be used.
+pub(crate) fn holds_hidden(c: char) -> String {
+    format!(
+        "holds a character that doesn't show: U+{:04X}",
+        u32::from(c)
+    )
+}
+
+/// The text of the program at `path`, or why it can't be confirmed: a person must be able to read
+/// all of what runs.
+fn read_program(path: &Path) -> Result<String, String> {
+    let bytes = read_regular(path, PROGRAM_TEXT_MAX as u64).map_err(|unread| match unread {
+        Unread::NotAFile => "it isn't a regular file".to_owned(),
+        Unread::TooLarge { max } => format!("it is over {max} bytes"),
+        Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
+    })?;
+    let text = String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".to_owned())?;
+    if !text.starts_with("#!") {
+        return Err("it doesn't start with #! and what runs it".to_owned());
+    }
+    let found = (1..)
+        .zip(text.split('\n'))
+        .find_map(|(at, line): (u32, _)| {
+            Some((at, line.chars().find(|&c| hidden(c) && c != '\t')?))
+        });
+    match found {
+        Some((at, c)) => Err(format!("line {at} {}", holds_hidden(c))),
+        None => Ok(text),
+    }
+}
+
+/// What tells that the file at `path` may have changed: by its change time, which an edit that sets
+/// the modification time back still moves.
+fn signature(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(meta) => format!(
+            "{}:{}:{}:{}:{}",
+            meta.dev(),
+            meta.ino(),
+            meta.len(),
+            meta.ctime(),
+            meta.ctime_nsec()
+        ),
+        Err(err) => format!("error:{}", errno_name(&err)),
+    }
+}
+
+/// Removes what is at `path`, with the folders in it that can't be written.
+fn clear(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err),
+        Ok(meta) if meta.is_dir() => {
+            std::fs::set_permissions(path, Permissions::from_mode(0o700))?;
+            for entry in std::fs::read_dir(path)? {
+                clear(&entry?.path())?;
+            }
+            std::fs::remove_dir(path)
+        }
+        Ok(_) => std::fs::remove_file(path),
+    }
+}
+
+/// How a run `ran`, given `limit`, ended.
+fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryProgramResponse {
+    let past = format!("it didn't end within {} seconds", limit.as_secs());
+    let ran = match ran {
+        Ok(ran) => ran,
+        Err(err) => {
+            return TryProgramResponse {
+                exit_code: None,
+                problem: Some(format!("{past}, and couldn't be ended: {err}")),
+                stdout: String::new(),
+                stderr: String::new(),
+            };
+        }
+    };
+    let (stdout, stderr) = ran.text();
+    let (exit_code, problem) = match ran.ended {
+        Ended::Exited(status) => match status.code() {
+            Some(code) => (Some(code), None),
+            None => (None, Some("a signal ended it".to_owned())),
+        },
+        Ended::TimedOut => (None, Some(past)),
+        Ended::Unstarted(err) => (
+            None,
+            Some(format!("it couldn't start: {}", errno_name(&err))),
+        ),
+        Ended::Unwaited(err) => (
+            None,
+            Some(format!("it couldn't be waited for: {}", errno_name(&err))),
+        ),
+    };
+    TryProgramResponse {
+        exit_code,
+        problem,
+        stdout,
+        stderr,
+    }
+}
+
+impl Programs {
+    pub(crate) fn new(named: NamedPrograms, mut world: World) -> Self {
+        world.env.retain(|name, _| {
+            name.to_str().is_some_and(|name| {
+                KEPT.contains(&name) || KEPT_PREFIXES.iter().any(|kept| name.starts_with(kept))
+            })
+        });
+        Self {
+            named,
+            world,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn named(&self) -> &NamedPrograms {
+        &self.named
+    }
+
+    fn path_of(&self, file: &str) -> PathBuf {
+        match file.strip_prefix("~/") {
+            Some(under) => self.world.home.join(under),
+            None => PathBuf::from(file),
+        }
+    }
+
+    /// The hash of the text `program` holds now, or why it can't be confirmed; the file is read
+    /// again only if it changed.
+    pub(crate) fn sha256_now(&self, name: &str, program: &NamedProgram) -> Result<String, String> {
+        let path = self.path_of(&program.file);
+        let signature = signature(&path);
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((seen, now)) = read.get(name)
+            && *seen == signature
+        {
+            return now.clone();
+        }
+        let now = read_program(&path).map(|text| sha256_hex(&text));
+        read.insert(name.to_owned(), (signature, now.clone()));
+        now
+    }
+
+    /// The program `name` as it is now, its file read afresh.
+    fn now(&self, name: &str) -> Result<ProgramText, ProgramError> {
+        let unusable = |why: String| ProgramError::Unusable {
+            name: name.to_owned(),
+            why,
+        };
+        let program = self
+            .named
+            .named
+            .get(name)
+            .ok_or_else(|| ProgramError::Unknown(name.to_owned()))?
+            .as_ref()
+            .map_err(|why| unusable(why.clone()))?;
+        Ok(ProgramText {
+            file: program.file.clone(),
+            time_limit_seconds: program.time_limit_seconds,
+            text: read_program(&self.path_of(&program.file)).map_err(unusable)?,
+        })
+    }
+
+    /// Runs `work`, which blocks, off the runtime.
+    async fn blocking<T: Send + 'static>(
+        self: &Arc<Self>,
+        work: impl FnOnce(&Self) -> Result<T, ProgramError> + Send + 'static,
+    ) -> Result<T, ProgramError> {
+        let programs = Arc::clone(self);
+        tokio::task::spawn_blocking(move || work(&programs))
+            .await
+            .map_err(|err| internal(crate::joined::said(&err)))?
+    }
+
+    /// What runs as `name`, if anything does.
+    async fn in_force(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+    ) -> Result<Option<Confirmation>, ProgramError> {
+        let store = store.clone();
+        self.blocking(move |_| {
+            let reader = store.reader().map_err(internal)?;
+            reader.reads().program_in_force(&name).map_err(internal)
+        })
+        .await
+    }
+
+    /// What confirming `name` now would confirm, beside what runs until then.
+    pub(crate) async fn offer(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+    ) -> Result<ProgramOffer, ProgramError> {
+        let confirmed = self.in_force(store, name.clone()).await?.map(text_of);
+        self.blocking(move |programs| {
+            let now = programs.now(&name)?;
+            Ok(ProgramOffer {
+                digest: digest(&name, &now),
+                name,
+                now,
+                confirmed,
+            })
+        })
+        .await
+    }
+
+    /// Confirms `name` from `device`, if it is still what the offer of `shown` showed. The bytes
+    /// held to it are the ones copied and recorded: the file is read once.
+    pub(crate) async fn confirm(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+        shown: String,
+        device: DeviceId,
+    ) -> Result<(), ProgramError> {
+        let confirmed = self
+            .blocking(move |programs| {
+                let now = programs.now(&name)?;
+                if digest(&name, &now) != shown {
+                    return Err(ProgramError::Changed(name));
+                }
+                let confirmed = Confirmation {
+                    name,
+                    file: now.file,
+                    time_limit_seconds: now.time_limit_seconds,
+                    sha256: sha256_hex(&now.text),
+                    text: now.text,
+                };
+                // Before the row, so no row is ever without its copy.
+                programs.copy(&confirmed)?;
+                Ok(confirmed)
+            })
+            .await?;
+        store
+            .run(move |store| store.confirm_program(&confirmed, &device))
+            .await
+            .map_err(internal)?
+            .map_err(of_the_store)
+    }
+
+    /// Starts `name` no more until it is confirmed again. A run under way ends within its limit.
+    pub(crate) async fn stop(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+        device: DeviceId,
+    ) -> Result<(), ProgramError> {
+        store
+            .run(move |store| store.stop_program(&name, &device))
+            .await
+            .map_err(internal)?
+            .map_err(of_the_store)
+    }
+
+    /// Runs the confirmed copy of `name` once with no input, unless it is running. The run is a
+    /// task of its own, so a phone that goes away doesn't end it, and the daemon's stop does.
+    pub(crate) async fn try_now(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+    ) -> Result<TryProgramResponse, ProgramError> {
+        let turn = Arc::clone(
+            self.turns
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(name.clone())
+                .or_default(),
+        )
+        .try_lock_owned()
+        .map_err(|_| ProgramError::Running(name.clone()))?;
+        let (programs, store) = (Arc::clone(self), store.clone());
+        self.world
+            .tracker
+            .spawn(async move {
+                let _turn = turn;
+                tokio::select! {
+                    ran = programs.run(&store, name, &[]) => ran,
+                    () = programs.world.stop.cancelled() => Err(ProgramError::Stopping),
+                }
+            })
+            .await
+            .map_err(|err| internal(crate::joined::ended(&err)))?
+    }
+
+    /// Runs the confirmed copy of `name` with `input` on its stdin.
+    async fn run(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: String,
+        input: &[u8],
+    ) -> Result<TryProgramResponse, ProgramError> {
+        let confirmed = self
+            .in_force(store, name.clone())
+            .await?
+            .ok_or(ProgramError::NotConfirmed(name))?;
+        let limit = Duration::from_secs(confirmed.time_limit_seconds.into());
+        let copy = self.ready(store, confirmed.clone()).await?;
+        let start = || {
+            let mut command = Command::new(&copy.path);
+            command
+                .env_clear()
+                .envs(&self.world.env)
+                .current_dir(&copy.folder);
+            run_fed(command, input, OUTPUT_MAX, limit)
+        };
+        let mut ran = start().await;
+        if matches!(&ran, Ok(Ran { ended: Ended::Unstarted(err), .. })
+            if err.kind() == ErrorKind::ExecutableFileBusy)
+        {
+            tokio::time::sleep(BUSY).await;
+            self.ready(store, confirmed).await?;
+            ran = start().await;
+        }
+        Ok(answer(limit, ran))
+    }
+
+    /// The copy of what was `confirmed`, if that is whole and still in force once the copy is
+    /// ready: a stop that came meanwhile holds.
+    async fn ready(
+        self: &Arc<Self>,
+        store: &Writer,
+        confirmed: Confirmation,
+    ) -> Result<Copied, ProgramError> {
+        if sha256_hex(&confirmed.text) != confirmed.sha256 {
+            return Err(ProgramError::Altered(confirmed.name));
+        }
+        let (name, meant) = (confirmed.name.clone(), confirmed.clone());
+        let copy = self
+            .blocking(move |programs| {
+                let copy = programs.copy(&confirmed)?;
+                if copy.written {
+                    tracing::warn!(
+                        "bazhen: the copy of the program {} was gone or changed, and was written \
+                         again as it was confirmed",
+                        confirmed.name
+                    );
+                }
+                Ok(copy)
+            })
+            .await?;
+        match self.in_force(store, name.clone()).await? {
+            Some(now) if now == meant => Ok(copy),
+            Some(_) => Err(ProgramError::Changed(name)),
+            None => Err(ProgramError::NotConfirmed(name)),
+        }
+    }
+
+    /// The copy of what was `confirmed`, written unless it is there and holds the confirmed text.
+    fn copy(&self, confirmed: &Confirmation) -> Result<Copied, ProgramError> {
+        let folder = self
+            .world
+            .folder
+            .join(digest(&confirmed.name, &text_of(confirmed.clone())));
+        // The copy keeps the file's name: an interpreter may choose by its extension.
+        let name = Path::new(&confirmed.file)
+            .file_name()
+            .ok_or_else(|| internal("a confirmed program's path names no file"))?;
+        let path = folder.join(name);
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.holds(&folder, &path, &confirmed.text) {
+            return Ok(Copied {
+                path,
+                folder,
+                written: false,
+            });
+        }
+        ensure_private_dir(&self.world.folder, self.world.uid).map_err(internal)?;
+        write_copy(&folder, &path, &confirmed.text)
+            .map_err(|err| internal(format!("can't copy {}: {err}", confirmed.name)))?;
+        if !self.holds(&folder, &path, &confirmed.text) {
+            return Err(internal(format!(
+                "the copy of {} isn't what was confirmed",
+                confirmed.name
+            )));
+        }
+        Ok(Copied {
+            path,
+            folder,
+            written: true,
+        })
+    }
+
+    /// Whether `copy` is `text`, alone in `folder`, and neither can be written.
+    fn holds(&self, folder: &Path, copy: &Path, text: &str) -> bool {
+        let kept = |path: &Path, is: fn(&std::fs::Metadata) -> bool| {
+            std::fs::symlink_metadata(path).is_ok_and(|meta| {
+                is(&meta) && meta.uid() == self.world.uid && meta.mode() & 0o7777 == 0o500
+            })
+        };
+        kept(folder, std::fs::Metadata::is_dir)
+            && kept(copy, std::fs::Metadata::is_file)
+            && std::fs::read_dir(folder).is_ok_and(|entries| entries.count() == 1)
+            && read_regular(copy, PROGRAM_TEXT_MAX as u64)
+                .is_ok_and(|bytes| bytes == text.as_bytes())
+    }
+}
+
+/// Puts `text` at `copy`, alone in `folder`, in place of whatever is there. A crash midway leaves
+/// a folder that doesn't hold up, which the next run writes again.
+fn write_copy(folder: &Path, copy: &Path, text: &str) -> std::io::Result<()> {
+    clear(folder)?;
+    std::fs::DirBuilder::new().mode(0o700).create(folder)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o500)
+        .open(copy)?;
+    file.write_all(text.as_bytes())?;
+    file.set_permissions(Permissions::from_mode(0o500))?;
+    std::fs::set_permissions(folder, Permissions::from_mode(0o500))
+}
+
+#[cfg(test)]
+mod tests;

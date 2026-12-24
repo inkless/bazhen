@@ -320,6 +320,42 @@ fn shows_a_device_an_approval_as_the_owner_but_no_action_on_a_notice() {
 }
 
 #[test]
+fn a_device_may_dismiss_a_programs_notice_and_a_closed_one_says_where() {
+    let f = Fixture::new("program-notice");
+    let device = f.device(1, "phone");
+    let confirmed = f.notice(1, "program_confirmed", None, 1);
+    let stopped = f.notice(2, "program_stopped", None, 2);
+    let view = f.view(ViewerClass::Device, 0).unwrap();
+    let drawn = |id: &str| {
+        let row = row(&view.lists.open, id);
+        (row.label.clone(), row.tone, row.actions.clone())
+    };
+    let dismiss = vec![AttentionAction::Dismiss];
+    assert_eq!(
+        [drawn(&confirmed), drawn(&stopped)],
+        [
+            (
+                "Program confirmed".to_owned(),
+                Tone::Caution,
+                dismiss.clone()
+            ),
+            ("Program stopped".to_owned(), Tone::Caution, dismiss),
+        ]
+    );
+    f.close_notice(&confirmed, "dismissed", Some(&device), 3);
+    f.store
+        .db
+        .execute("UPDATE notices SET closed_by = 'paired-device'", ())
+        .unwrap();
+    assert_eq!(
+        row(&f.owner(20).lists.closed, &confirmed)
+            .close_text
+            .as_deref(),
+        Some("dismissed on a paired device")
+    );
+}
+
+#[test]
 fn names_and_draws_a_layer_kind_as_its_layer_declares_and_one_nobody_declares_by_its_name() {
     let f = Fixture::new("layer");
     let agent = f.agent(1, Some("lead"), "running");

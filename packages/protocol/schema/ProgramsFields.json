@@ -1,0 +1,16 @@
+{
+  "$id": "ProgramsFields",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "problem"
+  ],
+  "type": "object"
+}

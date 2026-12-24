@@ -31,6 +31,7 @@ use crate::layer::{self, Launcher, Layer, Routes};
 use crate::lock::{Claim, Lock, claim};
 use crate::private_dir::ensure_private_dir;
 use crate::probe::{probe, silence};
+use crate::programs::Programs;
 use crate::routes::{self, Gate, Reason, Shared, Stop};
 use crate::runner::{self, Runner};
 use crate::shells::integration::{Integration, install_shell_integration};
@@ -733,7 +734,18 @@ async fn run_on(
         .with_runs(crate::doctor::Runs::new(
             Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
         ))
-        .with_web(bundle);
+        .with_web(bundle)
+        .with_programs(Programs::new(
+            startup.settings.config.programs.clone(),
+            crate::programs::World {
+                home: PathBuf::from(&startup.home),
+                folder: Path::new(&startup.paths.data).join("programs"),
+                uid: startup.uid,
+                env: commands.env().clone(),
+                tracker: tracker.clone(),
+                stop: stop.clone(),
+            },
+        ));
     // Where a file can't be opened without following a link, none is served.
     match bazhen_fs_trust::beneath_supported() {
         Ok(()) => {

@@ -141,7 +141,12 @@ pub(crate) fn well_formed(token: &str) -> bool {
 
 /// What the store keeps of a token.
 pub(crate) fn hash_token(token: &str) -> String {
-    Sha256::digest(token.as_bytes())
+    sha256_hex(token)
+}
+
+/// `text`'s SHA-256, in lowercase hex.
+pub(crate) fn sha256_hex(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
         .iter()
         .fold(String::with_capacity(64), |mut hex, b| {
             let _ = write!(hex, "{b:02x}");
@@ -184,7 +189,7 @@ pub(crate) fn device_name(requested: Option<&str>) -> String {
 }
 
 /// `\p{Cc}`, `\p{Cf}`, `\p{Zl}` and `\p{Zp}`.
-fn unprintable(c: char) -> bool {
+pub(crate) fn unprintable(c: char) -> bool {
     control_or_format(c) || matches!(c, '\u{2028}' | '\u{2029}')
 }
 

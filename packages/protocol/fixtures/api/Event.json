@@ -6505,6 +6505,39 @@
     }
   },
   {
+    "name": ".(type=notice.closed).payload.by = \"paired-device\"",
+    "wire": {
+      "id": 5400,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "notice.closed",
+      "entityType": "notice",
+      "entityId": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "reason": "revoked",
+        "by": "paired-device",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d"
+      }
+    },
+    "parsed": {
+      "id": 5400,
+      "ts": "2026-11-16T12:00:00.000Z",
+      "type": "notice.closed",
+      "entityType": "notice",
+      "entityId": "ntc_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "by": "paired-device",
+        "fromDevice": "dev_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+        "reason": "revoked"
+      }
+    }
+  },
+  {
     "name": ".(type=notice.closed).payload.by = \"revoke\"",
     "wire": {
       "id": 5400,

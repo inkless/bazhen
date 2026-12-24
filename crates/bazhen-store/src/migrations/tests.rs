@@ -649,3 +649,29 @@ fn keeps_each_agents_role_as_its_label_and_its_prompt_once_the_core_drops_its_ow
         ]
     );
 }
+
+#[test]
+fn keeps_who_confirmed_a_program_as_the_device_was_named_then() {
+    crate::fixture::upgrades_through("2026-12-24-program-confirmations");
+    let dir = crate::testing::TempDir::new("program-confirmations");
+    let path = dir.db("bazhen.db");
+    drop(crate::Store::open(&path).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, secure)
+           VALUES ('dev_1', 'Phone', 'h', 't1', 't1', 1);
+         INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+           device_id, device_name, device_paired_at)
+           VALUES ('notify', '/f', 10, 's', 'x', 't2', 'dev_1', 'Phone', 't1');
+         UPDATE devices SET name = 'Renamed';",
+    )
+    .unwrap();
+    let kept: (String, String) = db
+        .query_row(
+            "SELECT device_name, text FROM program_confirmations",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, ("Phone".to_owned(), "x".to_owned()));
+}

@@ -42,6 +42,7 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -61,9 +62,9 @@ use bazhen_protocol::text::{
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, RecentFoldersArgs, RecentFoldersView, ReopenNeedRequest, ReopenNeedResponse,
-    ShellArgs, ShellListArgs, ShellListView, ShellPage, ViewClientFrame, ViewResponse,
-    ViewServerFrame,
+    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
+    ViewClientFrame, ViewResponse, ViewServerFrame,
 };
 use bazhen_protocol::waits::{AgentCondition, ShellCondition, WaitRequest, WaitResponse};
 use bazhen_protocol::wire;
@@ -392,6 +393,12 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips::<DismissAttentionResponse>,
     ),
     (
+        "ConfirmProgramRequest",
+        round_trips_at_edge::<ConfirmProgramRequest>,
+    ),
+    ("ProgramOffer", round_trips::<ProgramOffer>),
+    ("TryProgramResponse", round_trips::<TryProgramResponse>),
+    (
         "DismissNoticeRequest",
         round_trips_at_edge::<DismissNoticeRequest>,
     ),
@@ -498,6 +505,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AgentListView", round_trips::<AgentListView>),
     ("KeysArgs", round_trips::<KeysArgs>),
     ("KeysView", round_trips::<KeysView>),
+    ("ProgramsArgs", round_trips::<ProgramsArgs>),
+    ("ProgramsView", round_trips::<ProgramsView>),
     ("RecentFoldersArgs", round_trips::<RecentFoldersArgs>),
     ("RecentFoldersView", round_trips::<RecentFoldersView>),
     ("ShellArgs", round_trips::<ShellArgs>),

@@ -34,6 +34,7 @@ mod lifecycle;
 mod mail;
 mod models;
 mod pairing;
+mod programs;
 mod prompt;
 mod readiness;
 mod readiness_codex;

@@ -2183,6 +2183,16 @@
     }
   },
   {
+    "name": ".(type=notice.closed).payload.by = \"paired-device\"",
+    "wire": {
+      "type": "notice.closed",
+      "payload": {
+        "reason": "dismissed",
+        "by": "paired-device"
+      }
+    }
+  },
+  {
     "name": ".(type=notice.closed).payload.by = \"revoke\"",
     "wire": {
       "type": "notice.closed",

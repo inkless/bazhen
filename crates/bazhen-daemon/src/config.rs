@@ -1,7 +1,7 @@
 //! Where everything lives and how the daemon is configured, as the TypeScript daemon read it: each
 //! setting from the environment, then `config.toml`, then the default. The file is strict: a key
 //! it doesn't know, or a value it doesn't take, refuses to start, naming the file and the key, with
-//! the words the TypeScript daemon used. `packages/protocol/fixtures/config/` holds what that
+//! the words the TypeScript daemon used; only `[programs]` doesn't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
 //! daemon made of each case, and this one is held to it.
 
 pub(crate) mod js;
@@ -10,6 +10,8 @@ mod sizes;
 
 #[cfg(test)]
 mod fixture;
+
+use std::collections::BTreeMap;
 
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_protocol::stream::HISTORY_LINES;
@@ -67,6 +69,25 @@ pub struct Config {
     /// `terminals.history_lines`: the history each new terminal keeps.
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
+    pub programs: NamedPrograms,
+}
+
+/// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
+/// refuses to start: a program the human confirmed runs on whatever an edit here says, so an edit
+/// mustn't take the daemon down either.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NamedPrograms {
+    /// Each name, with its program or why its entry can't be used.
+    pub named: BTreeMap<String, Result<NamedProgram, String>>,
+    pub problem: Option<String>,
+}
+
+/// A program as its entry names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedProgram {
+    /// As written: absolute, or under the user's home as `~/`.
+    pub file: String,
+    pub time_limit_seconds: u32,
 }
 
 /// `agents.env`: the variables kept from agents, and those let through.
@@ -175,6 +196,8 @@ pub struct FileConfig {
     pub pairing: Option<PairingMode>,
     /// `web.listen`.
     pub listen: Option<Listen>,
+    /// `[programs]`.
+    pub programs: NamedPrograms,
 }
 
 /// A configuration the daemon can't start with; the message names the file or variable, and the
@@ -348,6 +371,7 @@ pub fn resolve_config(
         external_origins: origins.origins,
         external_origins_from: origins.from,
         allow_insecure_origins: origins.allow_insecure,
+        programs: file.programs.clone(),
     })
 }
 
@@ -491,7 +515,10 @@ impl OriginsFrom {
 mod tests {
     use bazhen_client::paths::{self, Inputs};
 
-    use super::{FileConfig, InvalidConfig, load_settings, parse_config, resolve_config};
+    use super::{
+        FileConfig, InvalidConfig, NamedProgram, NamedPrograms, load_settings, parse_config,
+        resolve_config,
+    };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
     struct TempDir(std::path::PathBuf);
@@ -701,6 +728,133 @@ mod tests {
             ]
         );
         assert!(parse_config("/c/config.toml", b"[runtime]\ndefault = \"holder\"\n").is_ok());
+    }
+
+    #[test]
+    fn a_program_is_a_file_with_a_time_limit_ten_seconds_unless_it_says() {
+        let file = b"[programs.notify]\nfile = \"~/bin/alert\"\n
+            [programs.find-box]\nfile = \"/srv/find\"\ntime_limit_seconds = 120\n";
+        let config = resolve_config(&parse_config("/c/config.toml", file).unwrap(), NO_ENV);
+        let program = |file: &str, time_limit_seconds| {
+            Ok(NamedProgram {
+                file: file.to_owned(),
+                time_limit_seconds,
+            })
+        };
+        assert_eq!(
+            config.unwrap().programs,
+            NamedPrograms {
+                named: [
+                    ("find-box".to_owned(), program("/srv/find", 120)),
+                    ("notify".to_owned(), program("~/bin/alert", 10)),
+                ]
+                .into(),
+                problem: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_program_that_cant_be_used_says_why_and_the_rest_of_the_file_still_holds() {
+        for (entry, why) in [
+            ("7", "it is a table, with file and time_limit_seconds"),
+            ("{}", "its file is a path that starts with / or ~/"),
+            (
+                "{ file = 7 }",
+                "its file is a path that starts with / or ~/",
+            ),
+            (
+                "{ file = \"bin/x\" }",
+                "its file is a path that starts with / or ~/",
+            ),
+            (
+                "{ file = \"/a\\u202Eb\" }",
+                "its file holds a character that doesn't show: U+202E",
+            ),
+            (
+                "{ file = \"/a\\u3164b\" }",
+                "its file holds a character that doesn't show: U+3164",
+            ),
+            (
+                "{ file = \"/a\\uFE0Fb\" }",
+                "its file holds a character that doesn't show: U+FE0F",
+            ),
+            (
+                "{ file = \"/a\\u00A0b\" }",
+                "its file holds a character that doesn't show: U+00A0",
+            ),
+            (
+                "{ file = \"/a\\tb\" }",
+                "its file holds a character that doesn't show: U+0009",
+            ),
+            (
+                "{ file = \"/a\", args = [] }",
+                "it takes file and time_limit_seconds alone",
+            ),
+            (
+                "{ file = \"/a\", time_limit_seconds = 0 }",
+                "its time_limit_seconds is a whole number from 1 to 120",
+            ),
+            (
+                "{ file = \"/a\", time_limit_seconds = 121 }",
+                "its time_limit_seconds is a whole number from 1 to 120",
+            ),
+            (
+                "{ file = \"/a\", time_limit_seconds = 99999999999999999999 }",
+                "its time_limit_seconds is a whole number from 1 to 120",
+            ),
+        ] {
+            let text = format!(
+                "daemon.port = 7901\n[programs]\nbad = {entry}\ngood = {{ file = \"/g\" }}\n"
+            );
+            let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
+            assert_eq!(read.port, Some(7901), "{entry}");
+            assert_eq!(read.programs.named["bad"], Err(why.to_owned()), "{entry}");
+            assert!(read.programs.named["good"].is_ok(), "{entry}");
+        }
+    }
+
+    #[test]
+    fn a_programs_table_that_cant_all_be_used_says_so_and_refuses_nothing() {
+        let named = |count: usize| {
+            let names: Vec<_> = (0..count)
+                .map(|n| format!("p{n:02} = {{ file = \"/p\" }}"))
+                .collect();
+            format!("[programs]\n{}\n", names.join("\n"))
+        };
+        for (text, kept, problem) in [
+            (
+                "programs = 7\n".to_owned(),
+                0,
+                Some("programs is a table: write [programs.<name>]"),
+            ),
+            (
+                "[programs.Notify]\nfile = \"/a\"\n[programs.ok]\nfile = \"/a\"\n".to_owned(),
+                1,
+                Some("1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -"),
+            ),
+            (named(16), 16, None),
+            (
+                named(17),
+                16,
+                Some("it names 17 programs, and only the first 16 by name are read"),
+            ),
+            (
+                format!("{}Bad = {{ file = \"/p\" }}\n", named(17)),
+                16,
+                Some(
+                    "1 of its names can't be used: a name is 1 to 32 of a-z, 0-9 and -; it names \
+                     17 programs, and only the first 16 by name are read",
+                ),
+            ),
+        ] {
+            let read = parse_config("/c/config.toml", text.as_bytes()).unwrap();
+            assert_eq!(
+                (read.programs.named.len(), read.programs.problem.as_deref()),
+                (kept, problem),
+                "{text}"
+            );
+        }
     }
 
     #[test]

@@ -91,6 +91,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("WaitRequest", "/v1/waits", false),
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
+    ("ConfirmProgramRequest", "/v1/programs/notify/confirm", true),
 ];
 
 fn route(message: &str) -> Option<(&'static str, bool)> {
@@ -105,7 +106,7 @@ fn router(http: bool) -> Router {
     if http {
         let gate = Gate {
             allow: guard::allowlists(7900, &[], &[]),
-            pairing_required: true,
+            pairing_required: false,
         };
         crate::testing::on_an_empty_store(|writer| {
             crate::testing::connected(http_router(shared(writer), gate))

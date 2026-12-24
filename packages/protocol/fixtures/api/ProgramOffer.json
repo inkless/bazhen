@@ -1,0 +1,135 @@
+[
+  {
+    "name": "never confirmed",
+    "wire": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": null
+    },
+    "parsed": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": null
+    }
+  },
+  {
+    "name": "a change",
+    "wire": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 20,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": {
+        "file": "/srv/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\n"
+      }
+    },
+    "parsed": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 20,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": {
+        "file": "/srv/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\n"
+      }
+    }
+  },
+  {
+    "name": "never confirmed, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "confirmed": null,
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": null
+    }
+  },
+  {
+    "name": "a change, with a field no version defines in each of its objects",
+    "wire": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 20,
+        "text": "#!/bin/sh\ncat\n",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "confirmed": {
+        "file": "/srv/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\n",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "name": "notify",
+      "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "now": {
+        "file": "~/bin/alert",
+        "timeLimitSeconds": 20,
+        "text": "#!/bin/sh\ncat\n"
+      },
+      "confirmed": {
+        "file": "/srv/alert",
+        "timeLimitSeconds": 10,
+        "text": "#!/bin/sh\n"
+      }
+    }
+  }
+]

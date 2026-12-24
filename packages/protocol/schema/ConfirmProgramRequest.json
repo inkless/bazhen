@@ -1,0 +1,14 @@
+{
+  "$id": "ConfirmProgramRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "digest"
+  ],
+  "type": "object"
+}
