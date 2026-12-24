@@ -35,6 +35,15 @@ pub struct ProgramsFields {
     /// Whether the viewer may confirm, stop and try a program, as only a paired device may.
     #[serde(default)]
     pub may_act: bool,
+    /// Whom a permission request is asked of now, in words, with a list confirmed or with none.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub asked: Option<String>,
+    /// Where the list that can change that is, or would be: `answers.toml`, whose row is among the
+    /// programs once there is one.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub asked_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,11 +111,6 @@ pub struct ProgramRow {
     /// until the program is confirmed again.
     #[serde(default)]
     pub altered: bool,
-    /// What holds now, in words, where the row is the list of who is asked, `answers.toml`; none
-    /// for a program.
-    #[serde(default)]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
-    pub means: Option<String>,
 }
 
 /// When a program was confirmed, and on which device.

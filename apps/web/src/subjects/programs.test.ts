@@ -29,7 +29,6 @@ const row = (id: string, state: ProgramState): ProgramRow => ({
   timeLimitSeconds: 10,
   confirmation: null,
   altered: false,
-  means: null,
 });
 
 const CHANGE = {
@@ -44,7 +43,12 @@ const CHANGE = {
 };
 
 const BODY: ViewBody = {
-  fields: { problem: "programs isn't a table", mayAct: true },
+  fields: {
+    problem: "programs isn't a table",
+    mayAct: true,
+    asked: "You are asked until you answer.",
+    askedFile: "~/answers.toml",
+  },
   lists: { programs: [{ ...row("notify", "changed") }], changes: [CHANGE] },
 };
 
@@ -78,6 +82,8 @@ describe("usePrograms", () => {
         data: {
           problem: "programs isn't a table",
           mayAct: true,
+          asked: "You are asked until you answer.",
+          askedFile: "~/answers.toml",
           programs: [row("notify", "changed")],
           changes: [CHANGE],
         },

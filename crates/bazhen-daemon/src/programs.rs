@@ -344,20 +344,24 @@ impl Programs {
                 "projects/{project}/{ANSWERS_FILE}: a project can't have its own yet"
             )));
         }
-        let path = config.join(ANSWERS_FILE);
-        is_there(&path).then(|| {
-            let Some(path) = path.to_str() else {
-                return Err("its path isn't UTF-8".to_owned());
-            };
-            let home = self.world.home.to_str().filter(|home| !home.is_empty());
-            let under = home
-                .and_then(|home| path.strip_prefix(home))
-                .and_then(|under| under.strip_prefix('/'));
+        is_there(&config.join(ANSWERS_FILE)).then(|| {
+            let file = self.list_file();
             Ok(NamedProgram {
-                file: under.map_or_else(|| path.to_owned(), |under| format!("~/{under}")),
+                file: file.ok_or_else(|| "its path isn't UTF-8".to_owned())?,
                 time_limit_seconds: 0,
             })
         })
+    }
+
+    /// The path of `answers.toml`, whether or not it is there, under the user's home as `~/`.
+    pub(crate) fn list_file(&self) -> Option<String> {
+        let path = self.world.config.as_ref()?.join(ANSWERS_FILE);
+        let path = path.to_str()?;
+        let home = self.world.home.to_str().filter(|home| !home.is_empty());
+        let under = home
+            .and_then(|home| path.strip_prefix(home))
+            .and_then(|under| under.strip_prefix('/'));
+        Some(under.map_or_else(|| path.to_owned(), |under| format!("~/{under}")))
     }
 
     fn path_of(&self, file: &str) -> PathBuf {

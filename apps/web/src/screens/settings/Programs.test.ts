@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
 import {
+  ASKED,
   CONFIRMATION,
   changeRow,
   listRow,
@@ -90,10 +91,11 @@ describe("the programs in Settings", () => {
 
   it("draws the list of who is asked apart from the programs, with what holds now and no Try", async () => {
     const list = listRow({ state: "changed", confirmation: CONFIRMATION });
-    await open(programsBody([list, confirmed], [changeRow({ name: "answers.toml" }), changeRow()]));
+    const changes = [changeRow({ name: "answers.toml" }), changeRow()];
+    await open(programsBody([list, confirmed], changes, { asked: ASKED }));
     const sections = [...document.querySelectorAll("section")].map((section) => [
       section.querySelector("h2")?.textContent,
-      section.textContent?.includes("Now: You are asked. After 30 minutes the answer is no."),
+      section.textContent?.includes(ASKED),
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
       [...section.querySelectorAll("summary")].map((s) => s.textContent?.split(" ")[0]),
     ]);
@@ -105,6 +107,19 @@ describe("the programs in Settings", () => {
         ["answers.toml"],
       ],
       ["Programs", false, ["Read, notify", "Try, notify", "Stop, notify"], ["notify"]],
+    ]);
+  });
+
+  it("says who is asked and which file changes that, where there is no such file yet", async () => {
+    await open(programsBody([], [], { asked: ASKED }));
+    const said = [...document.querySelectorAll("p")].map((el) => el.textContent);
+    expect([said, buttons()]).toEqual([
+      [
+        "What happens when an agent asks for permission.",
+        ASKED,
+        "To change it, write ~/.config/bazhen/answers.toml, then confirm it here. Bazhen's README says how.",
+      ],
+      [],
     ]);
   });
 

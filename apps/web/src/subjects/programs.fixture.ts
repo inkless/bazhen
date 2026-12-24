@@ -18,17 +18,15 @@ export const programRow = (more: Partial<ProgramRow> = {}): ProgramRow => ({
   timeLimitSeconds: 10,
   confirmation: null,
   altered: false,
-  means: null,
   ...more,
 });
 
-/** The list of who is asked, with what holds now. */
+/** The list of who is asked. */
 export const listRow = (more: Partial<ProgramRow> = {}): ProgramRow =>
   programRow({
     id: "answers.toml",
     file: "~/.config/bazhen/answers.toml",
     timeLimitSeconds: null,
-    means: "You are asked. After 30 minutes the answer is no.",
     ...more,
   });
 
@@ -65,13 +63,20 @@ export const programOffer = (more: Partial<ProgramOffer> = {}): ProgramOffer => 
   ...more,
 });
 
+/** Who is asked with no list confirmed. */
+export const ASKED = "You are asked. After 30 minutes the answer is no.";
+
 /** The view of `programs`, as the daemon serves it. */
 export const programsBody = (
   programs: readonly ProgramRow[],
   changes: readonly ProgramChangeRow[] = [],
-  { problem = null, mayAct = true }: { problem?: string | null; mayAct?: boolean } = {},
+  {
+    problem = null,
+    mayAct = true,
+    asked = null,
+  }: { problem?: string | null; mayAct?: boolean; asked?: string | null } = {},
 ) => ({
-  fields: { problem, mayAct },
+  fields: { problem, mayAct, asked, askedFile: "~/.config/bazhen/answers.toml" },
   lists: { programs: programs.map((row) => ({ ...row })), changes: changes.map((c) => ({ ...c })) },
 });
 

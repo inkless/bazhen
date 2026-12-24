@@ -18,7 +18,6 @@ const row = (more: Partial<ProgramRow>): ProgramRow => ({
   timeLimitSeconds: 10,
   confirmation: null,
   altered: false,
-  means: null,
   ...more,
 });
 

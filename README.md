@@ -386,8 +386,8 @@ done about it now:
 
 ## Who is asked
 
-An agent's permission request is asked of you, and after 30 minutes the answer is no. To change
-that, write `~/.config/bazhen/answers.toml`:
+An agent's permission request is asked of you, and after 30 minutes the answer is no. Settings
+always says what holds now. To change it, write `~/.config/bazhen/answers.toml`:
 
 ```toml
 [permissions]

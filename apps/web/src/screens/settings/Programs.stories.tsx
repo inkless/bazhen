@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FakeApp, type FakeAppProps } from "../app.fixture.tsx";
 import { Programs } from "./Programs.tsx";
 import {
+  ASKED,
   CONFIRMATION,
   changeRow,
   listRow,
@@ -67,19 +68,27 @@ export const WhoIsAsked = () => (
     body={programsBody(
       [listRow({ state: "changed", confirmation: CONFIRMATION }), CONFIRMED],
       [changeRow({ name: "answers.toml" })],
+      { asked: "You are asked. After 2 hours the answer is no." },
     )}
   />
 );
 
+/** Who is asked with no file: what holds, and which file changes it. */
+export const NoList = () => <Served body={programsBody([], [], { asked: ASKED })} />;
+
 /** A list that can't be used, by its key. */
 export const WrongList = () => (
   <Served
-    body={programsBody([
-      listRow({
-        state: "unusable",
-        problem: 'permissions.ask[0]: only "me", "me for 30m" and "no" can be listed yet',
-      }),
-    ])}
+    body={programsBody(
+      [
+        listRow({
+          state: "unusable",
+          problem: 'permissions.ask[0]: only "me", "me for 30m" and "no" can be listed yet',
+        }),
+      ],
+      [],
+      { asked: ASKED },
+    )}
   />
 );
 

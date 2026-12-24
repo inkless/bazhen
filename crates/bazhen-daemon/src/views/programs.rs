@@ -47,7 +47,6 @@ fn view(
                 time_limit_seconds: Some(change.time_limit_seconds),
                 confirmation: in_force(Some(change))?,
                 altered: false,
-                means: None,
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
@@ -58,7 +57,6 @@ fn view(
         row.altered = held.as_ref().is_some_and(is_altered);
         if row.id == ANSWERS_FILE {
             row.time_limit_seconds = None;
-            row.means = Some(asks_by(held.as_ref()).in_words());
         }
     }
     let changes = reads
@@ -70,6 +68,8 @@ fn view(
         fields: ProgramsFields {
             problem: programs.problem().cloned(),
             may_act: viewer == ViewerClass::Device,
+            asked: Some(asks_by(reads.program_in_force(ANSWERS_FILE)?.as_ref()).in_words()),
+            asked_file: programs.list_file(),
         },
         lists: ProgramsLists {
             programs: rows,
@@ -112,7 +112,6 @@ fn named_row(
         time_limit_seconds: entry.map(|program| program.time_limit_seconds),
         confirmation: in_force(newest)?,
         altered: false,
-        means: None,
     })
 }
 

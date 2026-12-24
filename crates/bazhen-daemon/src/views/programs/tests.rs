@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bazhen_protocol::views::{
-    ProgramConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsView,
+    ProgramConfirmation, ProgramPart, ProgramRow, ProgramState, ProgramsFields, ProgramsView,
 };
 use bazhen_store::{Confirmation, NewDevice, Store, ViewerClass};
 
@@ -155,7 +155,6 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 time_limit_seconds: None,
                 confirmation: None,
                 altered: false,
-                means: None,
             }),
             Some(ProgramRow {
                 id: "lost".to_owned(),
@@ -166,7 +165,6 @@ fn says_of_each_program_whether_it_waits_to_be_confirmed_and_whether_a_copy_runs
                 time_limit_seconds: Some(10),
                 confirmation: confirmed("lost"),
                 altered: false,
-                means: None,
             }),
         ]
     );
@@ -325,7 +323,7 @@ fn says_which_programs_confirmed_text_isnt_the_one_its_hash_was_recorded_of() {
 }
 
 #[test]
-fn says_of_the_list_what_holds_now_and_shows_no_list_that_was_never_there() {
+fn says_who_is_asked_now_and_where_to_change_it_with_a_list_and_with_none() {
     const LIST: &str = "[permissions]\nask = [\"me\"]\n";
     let confirmed = Confirmation {
         name: ANSWERS_FILE.to_owned(),
@@ -340,13 +338,18 @@ fn says_of_the_list_what_holds_now_and_shows_no_list_that_was_never_there() {
                 store.confirm_program(&confirmed, phone).unwrap();
             }
         });
-        view.lists.programs.into_iter().next().map(|row| {
+        let row = view.lists.programs.into_iter().next().map(|row| {
             assert_eq!(
                 (row.id.as_str(), row.time_limit_seconds),
                 (ANSWERS_FILE, None)
             );
-            (row.state, row.means.unwrap_or_default(), row.problem)
-        })
+            (row.state, row.problem)
+        });
+        let ProgramsFields {
+            asked, asked_file, ..
+        } = view.fields;
+        assert_eq!(asked_file.as_deref(), Some("~/answers.toml"));
+        (asked.unwrap_or_default(), row)
     };
     let [default, no_limit] = [
         "You are asked. After 30 minutes the answer is no.",
@@ -364,12 +367,12 @@ fn says_of_the_list_what_holds_now_and_shows_no_list_that_was_never_there() {
             row(None, true),
         ],
         [
-            None,
-            Some((ProgramState::Unconfirmed, default, None)),
-            Some((ProgramState::Confirmed, no_limit.clone(), None)),
-            Some((ProgramState::Changed, no_limit.clone(), None)),
-            Some((ProgramState::Unusable, no_limit.clone(), wrong)),
-            Some((ProgramState::Unnamed, no_limit, None)),
+            (default.clone(), None),
+            (default, Some((ProgramState::Unconfirmed, None))),
+            (no_limit.clone(), Some((ProgramState::Confirmed, None))),
+            (no_limit.clone(), Some((ProgramState::Changed, None))),
+            (no_limit.clone(), Some((ProgramState::Unusable, wrong))),
+            (no_limit, Some((ProgramState::Unnamed, None))),
         ]
     );
 }

@@ -15,16 +15,23 @@ import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
 import { messageOf, standing, tried, when } from "./program-words.ts";
 import "./programs.css";
 
-const NONE = { problem: null, mayAct: true, programs: [], changes: [] };
+const NONE = {
+  problem: null,
+  mayAct: true,
+  asked: null,
+  askedFile: null,
+  programs: [],
+  changes: [],
+};
 
 /**
- * The list of who is asked and the programs the person lets Bazhen run, each drawn once there is
- * one or one was ever confirmed.
+ * Who is asked, which always holds and so always stands, and the programs the person lets Bazhen
+ * run, drawn once one is named or was ever confirmed.
  */
 export function Programs() {
   const read = usePrograms();
   if (read.status === "loading") return null;
-  const { problem, mayAct, programs, changes } = read.data ?? NONE;
+  const { problem, mayAct, asked, askedFile, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
   const list = programs.find(({ id }) => id === LIST);
   return (
@@ -32,8 +39,9 @@ export function Programs() {
       <Confirmed
         id="asked"
         title="Who is asked"
-        about="What happens when an agent asks for permission, as answers.toml says once you confirm it."
-        holds={list?.means ?? null}
+        about="What happens when an agent asks for permission."
+        asked={asked}
+        askedFile={askedFile}
         mayAct={mayAct}
         asksToPair={!mayAct}
         rows={list === undefined ? [] : [list]}
@@ -58,8 +66,9 @@ interface ConfirmedProps {
   readonly id: string;
   readonly title: string;
   readonly about: string;
-  /** What holds now, in words, whatever waits to be confirmed. */
-  readonly holds?: string | null;
+  /** Who is asked now, in words, whatever waits to be confirmed, and the file that changes it. */
+  readonly asked?: string | null;
+  readonly askedFile?: string | null;
   readonly failed?: string | null;
   readonly problem?: string | null;
   readonly mayAct: boolean;
@@ -74,7 +83,8 @@ function Confirmed({
   id,
   title,
   about,
-  holds = null,
+  asked = null,
+  askedFile = null,
   failed = null,
   problem = null,
   mayAct,
@@ -83,16 +93,21 @@ function Confirmed({
   changes,
 }: ConfirmedProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  if (failed === null && problem === null && rows.length === 0 && changes.length === 0) {
-    return null;
-  }
+  const isEmpty = rows.length === 0 && changes.length === 0;
+  if (failed === null && problem === null && asked === null && isEmpty) return null;
   return (
     <section className="programs" aria-labelledby={`${id}-heading`}>
       <h2 ref={heading} id={`${id}-heading`} tabIndex={-1}>
         {title}
       </h2>
       <p>{about}</p>
-      {holds !== null && <p className="program-said">Now: {holds}</p>}
+      {asked !== null && <p className="program-said">{asked}</p>}
+      {askedFile !== null && (
+        <p>
+          To change it, write <code>{askedFile}</code>, then confirm it here. Bazhen&apos;s README
+          says how.
+        </p>
+      )}
       {failed !== null && (
         <p role="alert" className="settings-problem">
           Your programs can&apos;t be shown: {failed}

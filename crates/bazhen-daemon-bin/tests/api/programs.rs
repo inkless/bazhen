@@ -360,21 +360,30 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
     );
 }
 
-/// What the `programs` view says of the list of who is asked: its state, and what holds.
-fn list(daemon: &Daemon) -> Res<Vec<(String, String)>> {
+/// Who the `programs` view says is asked now, and the state of the list that says so, if any.
+fn asked(daemon: &Daemon) -> Res<(String, Option<String>)> {
     let read: ViewResponse = daemon
         .call("GET", "/v1/views/programs", None::<&()>)?
         .json()?;
-    let rows = read.body.lists().get("programs").into_iter().flatten();
-    Ok(rows
-        .map(|row| {
-            let text = |field: &str| row.get(field).and_then(|value| value.as_str());
-            (
-                text("state").unwrap_or_default().to_owned(),
-                text("means").unwrap_or_default().to_owned(),
-            )
-        })
-        .collect())
+    let asked = read
+        .body
+        .fields()
+        .get("asked")
+        .and_then(|asked| asked.as_str());
+    let row = read
+        .body
+        .lists()
+        .get("programs")
+        .into_iter()
+        .flatten()
+        .next();
+    let state = row
+        .and_then(|row| row.get("state"))
+        .and_then(|state| state.as_str());
+    Ok((
+        asked.unwrap_or_default().to_owned(),
+        state.map(str::to_owned),
+    ))
 }
 
 #[test]
@@ -383,9 +392,9 @@ fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Re
     bazhen_test_signal::require_sandbox()?;
     let (mut daemon, phone) = named("")?;
     let file = daemon.home.join("config/answers.toml");
-    let none = list(&daemon)?;
+    let none = asked(&daemon)?;
     fs::write(&file, "[permissions]\nask = [\"me for 2h\", \"no\"]\n")?;
-    let waiting = list(&daemon)?;
+    let waiting = asked(&daemon)?;
     let get = |daemon: &Daemon| ask_of(daemon, &phone, "GET", "answers.toml/offer", None::<&()>);
     let offer: ProgramOffer = get(&daemon)?.json()?;
     let body = ConfirmProgramRequest {
@@ -394,7 +403,7 @@ fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Re
     let confirmed = ask_of(&daemon, &phone, "POST", "answers.toml/confirm", Some(&body))?.status;
     fs::write(&file, "[permissions]\nask = [\"no\"]\n")?;
     started_again(&mut daemon, "")?;
-    let wrong = (get(&daemon)?.status, list(&daemon)?);
+    let wrong = (get(&daemon)?.status, asked(&daemon)?);
     let post = |verb: &str| -> Res<u16> {
         let path = format!("answers.toml/{verb}");
         Ok(ask_of(&daemon, &phone, "POST", &path, None::<&()>)?.status)
@@ -402,16 +411,15 @@ fn a_list_a_phone_confirmed_holds_after_a_crash_until_the_phone_stops_it() -> Re
     let (tried, stopped) = (post("try")?, post("stop")?);
     let half_an_hour = "You are asked. After 30 minutes the answer is no.";
     let two_hours = "You are asked. After 2 hours the answer is no.";
-    assert_eq!(
-        (none, waiting),
-        (vec![], vec![state("unconfirmed", half_an_hour)])
-    );
+    let says = |asked: &str, state: Option<&str>| (asked.to_owned(), state.map(str::to_owned));
+    assert_eq!(none, says(half_an_hour, None));
+    assert_eq!(waiting, says(half_an_hour, Some("unconfirmed")));
     assert_eq!(
         (offer.now.means.as_deref(), confirmed),
         (Some(two_hours), 204)
     );
-    assert_eq!(wrong, (409, vec![state("unusable", two_hours)]));
+    assert_eq!(wrong, (409, says(two_hours, Some("unusable"))));
     assert_eq!((tried, stopped), (409, 204));
-    assert_eq!(list(&daemon)?, [state("unusable", half_an_hour)]);
+    assert_eq!(asked(&daemon)?, says(half_an_hour, Some("unusable")));
     Ok(())
 }

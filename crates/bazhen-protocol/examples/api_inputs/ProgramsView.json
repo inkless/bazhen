@@ -4,7 +4,9 @@
     "wire": {
       "fields": {
         "problem": null,
-        "mayAct": true
+        "mayAct": true,
+        "asked": "You are asked. After 30 minutes the answer is no.",
+        "askedFile": "~/.config/bazhen/answers.toml"
       },
       "lists": {
         "programs": [
@@ -14,8 +16,7 @@
             "problem": null,
             "file": "~/bin/a",
             "timeLimitSeconds": 10,
-            "confirmation": null,
-            "means": null
+            "confirmation": null
           },
           {
             "id": "b",
@@ -80,8 +81,7 @@
             "problem": null,
             "file": "~/.config/bazhen/answers.toml",
             "timeLimitSeconds": null,
-            "confirmation": null,
-            "means": "You are asked. After 30 minutes the answer is no."
+            "confirmation": null
           }
         ],
         "changes": [
@@ -113,7 +113,9 @@
     "name": "nothing named",
     "wire": {
       "fields": {
-        "problem": "programs is a table: write [programs.<name>]"
+        "problem": "programs is a table: write [programs.<name>]",
+        "asked": null,
+        "askedFile": null
       },
       "lists": {
         "programs": [],

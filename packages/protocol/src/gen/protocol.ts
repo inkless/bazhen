@@ -414,7 +414,7 @@ export type ProgramText = z.infer<typeof ProgramText>;
 export const ProgramsArgs = z.object({});
 export type ProgramsArgs = z.infer<typeof ProgramsArgs>;
 
-export const ProgramsFields = z.object({ mayAct: z.boolean().default(false), problem: z.string().nullable() });
+export const ProgramsFields = z.object({ asked: z.string().nullable().default(null), askedFile: z.string().nullable().default(null), mayAct: z.boolean().default(false), problem: z.string().nullable() });
 export type ProgramsFields = z.infer<typeof ProgramsFields>;
 
 export const ProjectCommandResponse = z.object({ eventIds: z.array(z.number().int().min(0).max(9007199254740991)), folder: z.string(), name: z.string(), projectId: z.string() });
@@ -1038,7 +1038,7 @@ export type NeedRow = z.infer<typeof NeedRow>;
 export const PastSessionsResponse = z.object({ sessions: z.array(PastSession) });
 export type PastSessionsResponse = z.infer<typeof PastSessionsResponse>;
 
-export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), means: z.string().nullable().default(null), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
+export const ProgramRow = z.object({ altered: z.boolean().default(false), changed: z.array(ProgramPart).default([]), confirmation: ProgramConfirmation.nullable(), file: z.string().nullable(), id: z.string(), problem: z.string().nullable(), state: ProgramState, timeLimitSeconds: z.number().int().min(0).max(4294967295).nullable() });
 export type ProgramRow = z.infer<typeof ProgramRow>;
 
 export const ProjectsView = z.object({ fields: ProjectsFields, lists: ProjectsLists });
