@@ -1228,10 +1228,10 @@ test("a glide pans a grid larger than the view in every frame, though its progra
   await context.close();
 });
 
-/** The driving story on a Mac, and its mouse over the terminal's cells. */
-async function macStory(page: Page) {
+/** The driving story on `platform`, a Mac unless told otherwise, and its mouse over the cells. */
+async function mouseStory(page: Page, platform = "MacIntel") {
   await page.addInitScript(
-    "Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })",
+    `Object.defineProperty(navigator, 'platform', { get: () => '${platform}' })`,
   );
   await drawn(page, "terminal--driving", "dark");
   const at = async (col: number, row: number) => {
@@ -1244,6 +1244,8 @@ async function macStory(page: Page) {
     ] as const;
   };
   return {
+    /** Moves to the start of a cell, with no button held unless one already is. */
+    move: async (...cell: readonly [number, number]) => page.mouse.move(...(await at(...cell))),
     /** Presses at the start of one cell and lets go at the start of another, or of the same. */
     drag: async (from: readonly [number, number], to = from) => {
       await page.mouse.move(...(await at(...from)));
@@ -1262,7 +1264,7 @@ async function macStory(page: Page) {
 test("on a Mac, Option-drag selects a full-screen program's text though it has the mouse, and Option-click sends it no arrows", async ({
   page,
 }) => {
-  const { drag, copied } = await macStory(page);
+  const { drag, copied } = await mouseStory(page);
   await takesTheMouse(page);
   await read(page, "globalThis.storyPrints('\\r\\n\\n\\n\\n')");
   await expect.poll(() => terminalScreen(page)).toMatch(/^two words/);
@@ -1278,10 +1280,40 @@ test("on a Mac, Option-drag selects a full-screen program's text though it has t
   expect(await sentInStory(page)).toBe(sent);
 });
 
+for (const { on, platform, key } of [
+  { on: "a Mac, Option-drag", platform: "MacIntel", key: "Alt" },
+  { on: "Linux, Shift-drag", platform: "Linux x86_64", key: "Shift" },
+]) {
+  test(`on ${on}'s selection stays as the mouse moves over a program that asks for every move, until a click`, async ({
+    page,
+  }) => {
+    const { drag, move, copied } = await mouseStory(page, platform);
+    await takesTheMouse(page);
+    await read(page, "globalThis.storyPrints('\\x1b[?1003h\\r\\n\\n\\n\\n')");
+    await expect.poll(() => terminalScreen(page)).toMatch(/^two words/);
+    const moves = async () => String(await sentInStory(page)).split("\u001b[<35;").length - 1;
+    await move(12, 3);
+    await expect.poll(moves).toBeGreaterThan(0);
+    await page.keyboard.down(key);
+    await drag([0, 0], [9, 0]);
+    await page.keyboard.up(key);
+    expect(await copied()).toBe("two words");
+    const passed = await moves();
+    await move(14, 3);
+    await move(16, 2);
+    expect(await copied()).toBe("two words");
+    expect(await moves()).toBe(passed);
+    await drag([3, 2]);
+    expect(await copied()).toBe("");
+    await move(18, 3);
+    await expect.poll(moves).toBeGreaterThan(passed);
+  });
+}
+
 test("on a Mac, Option-drag selects a block at a shell's prompt, and Option-click moves its cursor", async ({
   page,
 }) => {
-  const { drag, copied } = await macStory(page);
+  const { drag, copied } = await mouseStory(page);
   // A program that had the mouse and gave it back.
   await takesTheMouse(page);
   await read(

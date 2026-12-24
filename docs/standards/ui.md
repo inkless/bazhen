@@ -225,7 +225,9 @@ a button counts the lines that came in and goes back to live. On the alternate s
 nothing of the place, as the program may have scrolled back itself.
 
 While a program has the mouse, a drag is the program's. Shift-drag selects text in the page instead,
-or Option-drag on a Mac, where xterm.js ignores Shift; Option-click then sends no arrow keys.
+or Option-drag on a Mac, where xterm.js ignores Shift; Option-click then sends no arrow keys. While
+text is selected, the program isn't told of the pointer's moves, as xterm.js would clear the
+selection for each.
 
 On a touch screen nothing can be selected in the terminal itself. Copy text, in the key bar while the
 soft keyboard is down, opens its text as it was at the press in a sheet, as the page's own text

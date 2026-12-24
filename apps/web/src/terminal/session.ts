@@ -116,6 +116,7 @@ export function openSession(
   measureWidths(term);
   term.open(host);
   notAFormField(term);
+  keepSelection(term);
   let dropRenderer = loadRenderer(term);
   swallowAnswered(term.parser);
   const screen = host.querySelector<HTMLElement>(".xterm-screen") ?? host;
@@ -424,6 +425,18 @@ function notAFormField(term: Xterm): void {
   field.autocapitalize = "none";
   field.setAttribute("autocorrect", "off");
   field.spellcheck = false;
+}
+
+/**
+ * Keeps selected text selected while the pointer moves over a program that asks for every move:
+ * xterm.js takes a move it reports for typing, which clears the selection. The program gets none
+ * until the selection has gone. On the element xterm.js reports from, before it listens there
+ * itself, so its links, which listen further in, still follow the pointer.
+ */
+function keepSelection(term: Xterm): void {
+  term.element?.addEventListener("mousemove", (event) => {
+    if (event.buttons === 0 && term.hasSelection()) event.stopImmediatePropagation();
+  });
 }
 
 /**
