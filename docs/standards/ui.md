@@ -352,6 +352,8 @@ A new button or switch that is filled when on goes in `FILLED` in `scripts/selec
 - `SearchField` for a field that narrows a list as it is typed in, its label required (drawn, or
   only read out where a heading beside it already says it). Escape clears it, and an Escape in it
   empty goes on to what holds it, such as a sheet that closes.
+- `TextArea` for lines of text a person writes, such as an answer to an agent: its label above it,
+  as wide as what holds it, dragged taller by hand. Enter starts a line. A button beside it sends.
 - `ToggleButton` for a button that stays pressed until pressed again, such as the key bar's
   sticky Ctrl.
 - `Kbd` for a key or chord, written as key maps write them (`mod+k`): glyphs on Apple's

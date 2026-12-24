@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type KeyboardEvent, act, createElement } from "react";
+import { type KeyboardEvent, act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { NeedRow } from "../../subjects/needs-you.ts";
@@ -21,8 +21,13 @@ type ScreenProps = {
   hook?: (early: (id: string) => boolean) => void;
 };
 
-function Screen({ open = [], onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
-  const kept = useKeptFocus(rest.loading === true ? undefined : open, NO_TITLES, ACTING);
+const NONE: readonly NeedRow[] = [];
+const rowsOf = (open: readonly NeedRow[]) => open.map((row) => ({ row, ended: false }));
+
+function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
+  const [drawn, setDrawn] = useState({ open, rows: rowsOf(open) });
+  if (drawn.open !== open) setDrawn({ open, rows: rowsOf(open) });
+  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TITLES, ACTING);
   hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(

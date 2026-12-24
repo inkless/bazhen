@@ -129,6 +129,12 @@ here.
   or a second window gets its own, fed from fixtures, with no daemon; its `dispose()` closes the
   app's views. Nothing holds server state at module level.
 
+**Words half typed to an agent** are UI state that outlives its screen: `store/drafts.ts` keeps them
+by item, in the page's memory alone, so no storage and no log sees them, until they are sent or
+discarded, the daemon refuses this browser, or ten minutes after the item is dismissed. A card in Needs
+you that closes under them stays until the person is done, as focus passing to the next card would
+let the letters still being typed answer it.
+
 **Changes go through actions, not optimism.** A control calls an action; the action posts through
 `client/` with an idempotency key; the control shows pending until the change arrives in its view.
 A refusal comes back as a toast. Only an inline rename or a drag writes a pending overlay, dropped

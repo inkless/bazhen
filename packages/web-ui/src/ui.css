@@ -343,6 +343,34 @@ pre {
   visibility: hidden;
 }
 
+.text-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.text-area-label {
+  color: var(--color-text-secondary);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.text-area-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--size-control);
+  padding: var(--space-10) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-m);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--typography-field);
+  letter-spacing: var(--typography-field-letter-spacing);
+  resize: vertical;
+}
+
 /* The mockup's track, the rail's colour. The chosen segment is the accent fill rather than the
    mockup's raised thumb, which in dark is 1.07:1 on the track. */
 .segmented {

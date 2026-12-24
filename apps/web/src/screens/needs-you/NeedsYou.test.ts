@@ -44,10 +44,31 @@ function screen(answer?: (path: string) => unknown) {
 /** The label of the button pending in `row`, if one is. */
 const pendingIn = (row: Element) => row.querySelector("button[data-pending]")?.textContent;
 
-/** Types `value` into the textarea of `row`, as a person would. */
-function typeInto(row: Element, value: string) {
+/** The key of each action `sent`. */
+const keysSent = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
+  sent.flatMap((s) => (s.type === "act" ? [s.key] : []));
+
+/** The reply's box of `row`. */
+function fieldOf(row: Element) {
   const field = row.querySelector("textarea");
   if (field === null) throw new Error("no reply field");
+  return field;
+}
+
+/** An agent's question to the person, which offers a reply and a dismissal. */
+const question = (id: string, over: Parameters<typeof needRow>[1] = {}) =>
+  needRow(id, { kind: "escalation", label: "Question", actions: ["reply", "dismiss"], ...over });
+
+/** An approval, which a stray letter would answer. */
+const approval = (id: string) => needRow(id, { actions: ["allow", "deny"] });
+
+/** The daemon's own no, in its words. */
+const saysNo = (message: string) =>
+  Object.assign(new Error(message), { problem: { code: "conflict", message } });
+
+/** Types `value` into the textarea of `row`, as a person would. */
+function typeInto(row: Element, value: string) {
+  const field = fieldOf(row);
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
       field,
@@ -99,14 +120,28 @@ const posted = (sent: ReturnType<typeof screen>["fake"]["sent"]) =>
 const refused = () => ({ refused: true });
 
 /** Presses `button` as a finger, pen or mouse does; `.click()` is a screen reader's press. */
-async function point(button: Element, pointerType = "mouse") {
+async function point(
+  button: Element,
+  pointerType = "mouse",
+  whileDown = () => {},
+  afterUp = () => {},
+) {
   const init = { bubbles: true, cancelable: true, button: 0, detail: 1, pointerType };
   const contact = { pointerId: 1, width: 1, height: 1 };
   await act(async () => {
     button.dispatchEvent(
       new PointerEvent("pointerdown", { ...init, ...contact, pressure: 0.5, buttons: 1 }),
     );
+  });
+  // Drawn between the two, as in a browser.
+  act(whileDown);
+  await act(async () => {
     button.dispatchEvent(new PointerEvent("pointerup", { ...init, ...contact }));
+    // The rest of a tap comes in a task of its own.
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  act(afterUp);
+  await act(async () => {
     button.dispatchEvent(new PointerEvent("click", init));
   });
 }
@@ -334,20 +369,24 @@ describe("NeedsYouScreen", () => {
     expect(posted(fake.sent)).toEqual([["/v1/attention/b/answer", { decision: "allow" }]]);
   });
 
-  it("puts focus in the reply's field by R, where the keys only type, and back on the row on Cancel", async () => {
+  it("opens a message to the agent of a row that isn't a question by R, and goes back to the row on Cancel", async () => {
     const { fake, sub, row, press } = screen();
-    const asked = needRow("a", { kind: "question", actions: ["reply", "dismiss"] });
-    act(() => fake.view(sub(1), needsBody([asked])));
+    const actions = ["reply" as const, "dismiss" as const];
+    const failed = needRow("a", { kind: "failed", agentLabel: "lark-3", actions });
+    act(() => fake.view(sub(1), needsBody([failed])));
     act(() => row("a").focus());
     pressKey("r");
-    const field = document.activeElement?.tagName;
+    const field = document.activeElement === fieldOf(row("a"));
+    const name = fieldOf(row("a")).labels[0]?.textContent;
     await act(async () => void pressKey("d"));
     await press("Cancel");
-    expect([field, posted(fake.sent), document.activeElement === row("a")]).toEqual([
-      "TEXTAREA",
+    expect([field, name, posted(fake.sent), document.activeElement === row("a")]).toEqual([
+      true,
+      "Your message to lark-3",
       [],
       true,
     ]);
+    expect(row("a").querySelector("textarea")).toBeNull();
   });
 
   it("carries on by J from the row that followed, as the one its button answered closes", () => {
@@ -662,9 +701,8 @@ describe("NeedsYouScreen", () => {
     act(() =>
       fake.view(sub(1), needsBody([needRow("a", { kind: "question", actions: ["reply"] })])),
     );
-    await press("Reply");
     typeInto(row("a"), "yes, go on");
-    await press("Send reply");
+    await press("Send");
     expect(posted(fake.sent)).toEqual([["/v1/attention/a/reply", { body: "yes, go on" }]]);
   });
 
@@ -674,21 +712,18 @@ describe("NeedsYouScreen", () => {
     expect(text("[data-need] .need-note")).toEqual(["Answer it in the agent's terminal."]);
   });
 
-  it("draws no row of actions where a row has none to offer, or its one gave way to the reply", async () => {
-    const { fake, sub, text, press } = screen();
+  it("draws no row of actions where a row has none to offer", () => {
+    const { fake, sub, text } = screen();
     act(() =>
       fake.view(
         sub(1),
         needsBody([
           needRow("a", { agentId: null, answersInTerminal: true }),
-          needRow("b", { agentId: null, kind: "question", actions: ["reply"] }),
           needRow("c", { agentId: null, actions: ["allow"] }),
         ]),
       ),
     );
-    const before = text("[data-need] .need-actions");
-    await press("Reply");
-    expect([before, text("[data-need] .need-actions")]).toEqual([["Reply", "Allow"], ["Allow"]]);
+    expect(text("[data-need] .need-actions")).toEqual(["Allow"]);
   });
 
   it("shows what an approval asks to run, after the tool that runs it", () => {
@@ -896,6 +931,376 @@ describe("NeedsYouScreen", () => {
       1,
       false,
     ]);
+  });
+});
+
+/** A screen showing `rows`, with the box of the first focused and `words` typed in it. */
+function typing(
+  rows: ReturnType<typeof needRow>[],
+  words: string,
+  answer?: (path: string) => unknown,
+) {
+  const page = screen(answer);
+  act(() => page.fake.view(page.sub(1), needsBody(rows)));
+  const first = page.row(rows[0]?.id ?? "");
+  act(() => fieldOf(first).focus());
+  typeInto(first, words);
+  return { ...page, field: fieldOf(first) };
+}
+
+const CLOSED_ELSEWHERE =
+  "This was closed or answered elsewhere, so your words weren't sent. Copy them if you still need them.";
+
+describe("a question's reply", () => {
+  it("shows its box from the start, named for its agent, and takes no focus", () => {
+    const { fake, sub, row } = screen();
+    const rows = [
+      question("a", { agentLabel: "lark-3" }),
+      question("b", { kind: "question", agentLabel: null, agentId: null }),
+      needRow("c", { kind: "failed", actions: ["reply", "dismiss"] }),
+    ];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    const labels = ["a", "b"].map((id) => fieldOf(row(id)).labels[0]?.textContent);
+    expect([labels, row("c").querySelector("textarea"), document.activeElement]).toEqual([
+      ["Your answer to lark-3", "Your answer"],
+      null,
+      document.body,
+    ]);
+  });
+
+  it("has one row of buttons under its box: Send first, then the terminal and Dismiss", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a")])));
+    const drawn = [...row("a").querySelectorAll("textarea, button")];
+    expect(drawn[0]).toBe(fieldOf(row("a")));
+    expect(drawn.slice(1).map((b) => b.textContent)).toEqual(["Send", "Open terminal", "Dismiss"]);
+    expect(row("a").querySelectorAll(".need-actions")).toHaveLength(1);
+  });
+
+  it("leaves J and K to go from card to card past its box, and types them in it", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a"), question("b"), approval("c")])));
+    act(() => row("a").focus());
+    const steps = [pressKey("j"), pressKey("j"), pressKey("k")];
+    act(() => fieldOf(row("b")).focus());
+    pressKey("j");
+    expect([steps, document.activeElement === fieldOf(row("b"))]).toEqual([["b", "c", "b"], true]);
+  });
+
+  it("goes into its box by R, and back to its card by Escape with the words kept", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a")])));
+    act(() => row("a").focus());
+    pressKey("r");
+    const entered = document.activeElement === fieldOf(row("a"));
+    typeInto(row("a"), "main");
+    pressKey("Escape", { isComposing: true });
+    const composing = document.activeElement === fieldOf(row("a"));
+    pressKey("Escape");
+    expect([entered, composing, document.activeElement === row("a")]).toEqual([true, true, true]);
+    expect(fieldOf(row("a")).value).toBe("main");
+  });
+
+  it("keeps each question's words apart, over an update of the cards", () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([question("a"), question("b")])));
+    typeInto(row("a"), "main");
+    typeInto(row("b"), "both");
+    const update = [approval("new"), question("a", { summary: "Which one?" }), question("b")];
+    act(() => fake.view(sub(1), needsBody(update)));
+    expect(["a", "b"].map((id) => fieldOf(row(id)).value)).toEqual(["main", "both"]);
+  });
+
+  it("keeps the words as the person leaves the page and comes back", () => {
+    const { fake, sub, row, render } = typing([question("a")], "main");
+    render(null);
+    render(createElement(NeedsYouScreen, { now: 0 }));
+    act(() => fake.view(sub(2), needsBody([question("a")])));
+    expect(fieldOf(row("a")).value).toBe("main");
+  });
+
+  it("shows words left on a page whose question closed meanwhile", () => {
+    const { fake, sub, row, render } = typing([question("a")], "main");
+    render(null);
+    render(createElement(NeedsYouScreen, { now: 0 }));
+    act(() => fake.view(sub(2), needsBody([])));
+    expect([fieldOf(row("a")).value, row("a").textContent]).toEqual([
+      "main",
+      expect.stringContaining(CLOSED_ELSEWHERE),
+    ]);
+  });
+
+  it("lets its card go as it is dismissed here, and has the words again once that is undone", async () => {
+    const { fake, sub, row, press, element } = typing([question("a")], "main");
+    await press("Dismiss");
+    act(() => fake.view(sub(1), needsBody([])));
+    const gone = element.querySelector("[data-need]");
+    act(() => fake.view(sub(1), needsBody([question("a")])));
+    expect([gone, fieldOf(row("a")).value]).toEqual([null, "main"]);
+  });
+
+  it("lets its card go as its answer lands, and focus go on to the next", async () => {
+    const { fake, sub, row, element } = typing([question("a"), question("b")], "main");
+    act(() => buttonIn(row("a"), "Send").focus());
+    await act(async () => buttonIn(row("a"), "Send").click());
+    act(() => fake.view(sub(1), needsBody([question("b")])));
+    expect([
+      posted(fake.sent),
+      element.querySelector('[data-need="a"]'),
+      document.activeElement === row("b"),
+    ]).toEqual([[["/v1/attention/a/reply", { body: "main" }]], null, true]);
+  });
+
+  it("stays as it closes with its answer on the way, and keeps the words if that is refused", async () => {
+    let refuse: (() => void) | undefined;
+    const held = () =>
+      new Promise((_, fail) => {
+        refuse = () => fail(saysNo("That is closed."));
+      });
+    const { fake, sub, row, press } = typing([question("a")], "main", held);
+    await press("Send");
+    act(() => fake.view(sub(1), needsBody([])));
+    const flying = [pendingIn(row("a")), row("a").textContent?.includes(CLOSED_ELSEWHERE)];
+    await act(async () => refuse?.());
+    expect([flying, fieldOf(row("a")).value]).toEqual([["Send", false], "main"]);
+    expect(row("a").textContent).toContain(CLOSED_ELSEWHERE);
+  });
+
+  it("says it isn't known whether an answer arrived, where no word came back, until one does", async () => {
+    const replies = [answered, () => Promise.reject(new Error("offline"))];
+    const lost = (path: string) => replies.pop()?.(path);
+    const { fake, sub, row, press, element } = typing([question("a")], "main", lost);
+    await press("Send");
+    act(() => fake.view(sub(1), needsBody([])));
+    const doubt = row("a").querySelector(".need-over")?.textContent;
+    const toast = refusals().join();
+    await press("Try again", document);
+    expect([doubt, toast]).toEqual([
+      "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
+      expect.stringMatching(
+        /^It isn't known whether your answer reached api\..*Try again sends the words you sent/,
+      ),
+    ]);
+    expect(keysSent(fake.sent)).toEqual(["key-1", "key-1"]);
+    act(() => row("a").focus());
+    expect(element.querySelector('[data-need="a"]')).toBeNull();
+  });
+
+  it("stays under a person back in its box as their dismissal lands, and goes as they leave", async () => {
+    let land: (() => void) | undefined;
+    const slow = (path: string) =>
+      new Promise((resolve) => {
+        land = () => resolve(answered(path));
+      });
+    const { fake, sub, row, press, field, element } = typing([question("a")], "main", slow);
+    await press("Dismiss");
+    act(() => field.focus());
+    await act(async () => land?.());
+    act(() => fake.view(sub(1), needsBody([])));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    const stayed = document.activeElement === field;
+    pressKey("Escape");
+    expect([said, stayed, element.querySelector("[data-need]")]).toEqual([
+      "You dismissed this, so your words weren't sent. Copy them if you still need them.",
+      true,
+      null,
+    ]);
+  });
+
+  it.each([
+    ["takes focus", (button: HTMLElement) => button.focus()],
+    ["takes no focus, as in some browsers", (_: HTMLElement, field: HTMLElement) => field.blur()],
+  ])(
+    "opens the terminal of a closed card with an empty box by a press that %s",
+    async (_, move) => {
+      const id = wireId("agent", 1);
+      const { fake, sub, row, field } = typing([question("a", { agentId: id })], "");
+      act(() => fake.view(sub(1), needsBody([])));
+      const button = buttonIn(row("a"), "Open terminal");
+      await point(button, "mouse", () => move(button, field));
+      expect(window.location.pathname + window.location.hash).toContain(id);
+    },
+  );
+
+  it("opens the terminal of a closed card with an empty box by a tap that takes focus once it lifts", async () => {
+    const id = wireId("agent", 1);
+    const { fake, sub, row, field } = typing([question("a", { agentId: id })], "");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(
+      buttonIn(row("a"), "Open terminal"),
+      "touch",
+      () => {},
+      () => field.blur(),
+    );
+    expect(window.location.pathname + window.location.hash).toContain(id);
+  });
+
+  it("keeps a closed card with an empty box as Tab goes from its box to its button", () => {
+    const { fake, sub, row } = typing([question("a"), approval("b")], "");
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    const button = buttonIn(row("a"), "Open terminal");
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+    expect(row("a").contains(button)).toBe(true);
+  });
+
+  it("keeps no card for an empty box the person was in as they left the page", () => {
+    const { fake, sub, element, render } = typing([question("a")], "");
+    render(null);
+    render(createElement(NeedsYouScreen, { now: 0 }));
+    act(() => fake.view(sub(2), needsBody([])));
+    expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("lets a closed card with an empty box go once a press on it ends off its buttons", async () => {
+    const { fake, sub, row, field, element } = typing([question("a")], "");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(row("a"), "mouse", () => field.blur());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("keeps focus on its card as it closes under a Dismiss, its agent taking no messages", () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([question("a", { actions: ["dismiss"] })])));
+    act(() => buttonIn(row("a"), "Dismiss").focus());
+    act(() => fake.view(sub(1), needsBody([])));
+    expect(document.activeElement).toBe(row("a"));
+  });
+
+  it("stays as its agent is called when it closes, not as when its words were begun", () => {
+    const { fake, sub, row } = typing([question("a", { agentLabel: "api" })], "main");
+    act(() => fake.view(sub(1), needsBody([question("a", { agentLabel: "lark-3" })])));
+    act(() => fake.view(sub(1), needsBody([])));
+    expect(fieldOf(row("a")).labels[0]?.textContent).toBe("Your answer to lark-3");
+  });
+
+  it("dismisses nothing by D on its Send", async () => {
+    const { fake, row } = typing([question("a")], "main");
+    act(() => buttonIn(row("a"), "Send").focus());
+    await act(async () => void pressKey("d"));
+    expect(posted(fake.sent)).toEqual([]);
+  });
+
+  it("says its answer was sent, to a person back in its box as it closes", async () => {
+    const { fake, sub, row, press, field, element } = typing(
+      [question("a"), approval("b")],
+      "main",
+    );
+    await press("Send");
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    await act(async () => void pressKey("a"));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    const stayed = document.activeElement === field;
+    pressKey("Escape");
+    expect([said, stayed, element.querySelector('[data-need="a"]')]).toEqual([
+      "Your reply was sent.",
+      true,
+      null,
+    ]);
+    expect(posted(fake.sent)).toHaveLength(1);
+  });
+
+  it("keeps the words to copy as its agent stops taking messages, and only offers to dismiss", () => {
+    const { fake, sub, row, field } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([question("a", { actions: ["dismiss"] })])));
+    expect([
+      field.value,
+      document.activeElement === field,
+      row("a").querySelector(".need-over")?.textContent,
+      [...row("a").querySelectorAll("button")].map((b) => b.textContent),
+    ]).toEqual([
+      "main",
+      true,
+      "This agent takes no messages now, so your words can't be sent. Copy them if you still need them.",
+      ["Copy", "Open terminal", "Dismiss"],
+    ]);
+  });
+
+  it("sends nothing by a tap on a card that has just moved", async () => {
+    const { fake, sub, row } = screen();
+    act(() => fake.view(sub(1), needsBody([approval("a"), question("b")])));
+    typeInto(row("b"), "main");
+    act(() => fake.view(sub(1), needsBody([question("b")])));
+    await point(buttonIn(row("b"), "Send"), "touch");
+    expect(posted(fake.sent)).toEqual([]);
+  });
+
+  it.each([
+    ["words in it", "y"],
+    ["nothing in it yet", ""],
+  ])("answers no other card by letters typed as its own closes, with %s", async (_, words) => {
+    const { fake, sub, row, field } = typing([question("a"), approval("b")], words);
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    for (const key of ["e", "s", ",", " ", "a", "d", "j", "d", "r", "a"]) {
+      await act(async () => void pressKey(key));
+    }
+    expect([posted(fake.sent), document.activeElement === field]).toEqual([[], true]);
+    expect(row("a").contains(field)).toBe(true);
+  });
+
+  it("answers no other card by an input method's keys as its own closes under them", async () => {
+    const { fake, sub, field } = typing([question("a"), approval("b")], "");
+    act(
+      () => void field.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })),
+    );
+    await act(async () => void pressKey("d", { isComposing: true }));
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    await act(async () => void pressKey("a", { isComposing: true }));
+    await act(async () => void pressKey("a", { keyCode: 229 }));
+    act(() => void field.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })));
+    for (const key of ["a", "d"]) await act(async () => void pressKey(key));
+    expect([posted(fake.sent), document.activeElement === field]).toEqual([[], true]);
+  });
+
+  it("says its card closed elsewhere, and offers the words to copy or discard, not to send", async () => {
+    const { fake, sub, row, press, host, element } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([])));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    const offered = [...row("a").querySelectorAll("button")].map((b) => b.textContent);
+    await press("Copy");
+    await press("Discard");
+    expect([said, offered, host.copied]).toEqual([
+      CLOSED_ELSEWHERE,
+      ["Copy", "Open terminal", "Discard"],
+      ["main"],
+    ]);
+    expect(element.querySelector("[data-need]")).toBeNull();
+  });
+
+  it("discards no words by a tap as their card closes under it", async () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([])));
+    await point(buttonIn(row("a"), "Discard"), "touch");
+    expect(fieldOf(row("a")).value).toBe("main");
+  });
+
+  it("lets a closed card with an empty box go as focus leaves the box", () => {
+    const { fake, sub, row, element } = typing([question("a"), approval("b")], "");
+    act(() => fake.view(sub(1), needsBody([approval("b")])));
+    const said = row("a").querySelector(".need-over")?.textContent;
+    pressKey("Escape");
+    expect([said, element.querySelector('[data-need="a"]')]).toEqual([
+      "This was closed or answered elsewhere.",
+      null,
+    ]);
+    expect(document.activeElement).toBe(row("b"));
+  });
+
+  it("still offers to send from a card that left a list too long to show whole", () => {
+    const { fake, sub, row } = typing([question("a")], "main");
+    act(() => fake.view(sub(1), needsBody([approval("b")], [], 0, 2)));
+    expect(buttonIn(row("a"), "Send")).toBeDefined();
+    expect(row("a").querySelector(".need-over")).toBeNull();
+  });
+
+  it("keeps its card's place as it closes among others", () => {
+    const { fake, sub, row, element } = screen();
+    act(() => fake.view(sub(1), needsBody([approval("a"), question("b"), approval("c")])));
+    typeInto(row("b"), "main");
+    act(() => fake.view(sub(1), needsBody([approval("a"), approval("c")])));
+    const drawn = [...element.querySelectorAll<HTMLElement>("[data-need]")];
+    expect(drawn.map((card) => card.dataset["need"])).toEqual(["a", "b", "c"]);
   });
 });
 

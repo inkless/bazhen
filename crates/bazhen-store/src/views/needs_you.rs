@@ -395,7 +395,7 @@ fn item_kind<'k>(kind: &'k AttentionKind, kinds: &Kinds) -> (Urgency, &'k str, T
         AttentionKind::StuckStarting => (Urgency::HoldsUp, "Not started", Tone::Caution),
         AttentionKind::Failed => (Urgency::Failed, "Failed", Tone::Danger),
         AttentionKind::Undeliverable => (Urgency::Failed, "Not delivered", Tone::Danger),
-        AttentionKind::Escalation => (Urgency::Rest, "Escalation", Tone::Neutral),
+        AttentionKind::Escalation => (Urgency::Rest, "Question", Tone::Attention),
         AttentionKind::TaskDone => (Urgency::Rest, "Task done", Tone::Neutral),
         AttentionKind::Unknown(name) => match kinds.attention(name) {
             Some(spec) => (Urgency::Rest, spec.label, spec.tone),

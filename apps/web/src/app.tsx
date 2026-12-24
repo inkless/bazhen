@@ -26,6 +26,7 @@ import {
 import { type Screens, Shell } from "./shell/Shell.tsx";
 import { createCloseTimes } from "./store/close-times.ts";
 import { createDock } from "./store/dock.ts";
+import { createDrafts } from "./store/drafts.ts";
 import { createShellTries } from "./store/shell-tries.ts";
 import { createConnection } from "./store/connection.ts";
 import { type Stores, StoresContext } from "./store/hooks.ts";
@@ -121,6 +122,7 @@ export function createApp(client: Client, host: Host, streams: StreamEnv): App {
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock(host.storage),
+    drafts: createDrafts(client, (run, ms) => void window.setTimeout(run, ms)),
     log,
   };
   const Root = ({ children }: { children?: ReactNode }) => {

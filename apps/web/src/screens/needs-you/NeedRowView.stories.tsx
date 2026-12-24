@@ -1,5 +1,7 @@
 import type { NeedRow } from "@bazhen/protocol/web";
 import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
+import { type ReactNode, useEffect } from "react";
+import { useDraft } from "../../subjects/needs-you.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { DEVICE, NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
@@ -37,6 +39,20 @@ const QUESTION = needRow("question", {
   summary: "Which branch should I rebase onto, main or release/2.4?",
 });
 
+/** What an agent's question to the person has, but for whose it is and what it asks. */
+const ASKED = {
+  kind: "escalation",
+  label: "Question",
+  actions: ["reply", "dismiss"],
+} satisfies Partial<NeedRow>;
+
+/** Its children, once `words` are in the box of `row`. */
+function Written({ row, words, children }: { row: NeedRow; words: string; children: ReactNode }) {
+  const { draft, drafts } = useDraft(row.id);
+  useEffect(() => drafts.write(row, words), [drafts, row, words]);
+  return draft === undefined ? null : children;
+}
+
 /** Rows as the screen lists them, each answering its actions as `answer` says, its task by its id. */
 function Rows({
   rows,
@@ -51,7 +67,14 @@ function Rows({
     <FakeApp answer={answer}>
       <ul className="needs-list">
         {rows.map((row) => (
-          <NeedRowView key={row.id} row={row} task={tasks[row.id]} now={NOW} early={still} />
+          <NeedRowView
+            key={row.id}
+            row={row}
+            ended={false}
+            task={tasks[row.id]}
+            now={NOW}
+            early={still}
+          />
         ))}
       </ul>
     </FakeApp>
@@ -211,11 +234,57 @@ export const Refused = () => <RefusedRow answer={refusal("The approval was alrea
 /** Allow refused with no words the daemon gave: the toast's own alone. */
 export const RefusedWithoutWords = () => <RefusedRow answer={() => ({ unexpected: true })} />;
 
-/** Reply pressed: the reply's field, empty. */
+/** Reply pressed on a message the agent never got: its box, and the row's other actions after. */
 export const Replying = () => (
-  <Pressed names={["Reply"]}>
-    <Rows rows={[QUESTION]} />
+  <Pressed names={["Reply with new text"]}>
+    <Rows
+      rows={[
+        needRow("undelivered", {
+          kind: "undeliverable",
+          label: "Not delivered",
+          tone: "danger",
+          actions: ["reply", "resend", "dismiss"],
+          summary: "Pause after the tests pass",
+        }),
+      ]}
+    />
   </Pressed>
+);
+
+/** Questions an agent asked, each with its own box from the start, one with a long name. */
+export const Questions = () => (
+  <Rows
+    rows={[
+      needRow("escalation", {
+        ...ASKED,
+        ...agentOf("lark-3", "lark"),
+        summary:
+          "Two windows changed the same line. Keep the newer one, or keep both and mark them?",
+      }),
+      needRow("long-name", {
+        ...ASKED,
+        ...agentOf("n".repeat(64), "lark"),
+        summary: "May I delete the old build folder?",
+      }),
+    ]}
+  />
+);
+
+const ENDED = needRow("ended", {
+  ...ASKED,
+  ...agentOf("lark-3", "lark"),
+  summary: "Keep the newer one, or keep both and mark them?",
+});
+
+/** A question answered elsewhere while the person was still writing. */
+export const EndedUnderWords = () => (
+  <FakeApp answer={answered}>
+    <Written row={ENDED} words="Keep both, and mark the one from the other window.">
+      <ul className="needs-list">
+        <NeedRowView row={ENDED} ended task={undefined} now={NOW} early={still} />
+      </ul>
+    </Written>
+  </FakeApp>
 );
 
 /** Closed rows, each with how it closed, and an undo on the one dismissed. */
@@ -237,7 +306,7 @@ export const Closed = () => (
         needRow("dismissed", {
           ...agentOf("lead"),
           kind: "escalation",
-          label: "Escalation",
+          label: "Question",
           tone: "neutral",
           summary: "Should the migration wait for the release?",
           closeText: "dismissed",

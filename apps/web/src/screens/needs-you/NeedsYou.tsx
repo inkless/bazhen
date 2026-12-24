@@ -11,6 +11,7 @@ import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
 import { ClosedRowView, NeedRowView, ROW_KEYS } from "./NeedRowView.tsx";
+import { useDrawnRows } from "./drawn-rows.ts";
 import { useKeptFocus } from "./kept-focus.ts";
 import "./needs-you.css";
 
@@ -46,6 +47,7 @@ function NotifyControl() {
 /**
  * The Needs you screen: the open items and notices in the daemon's order, with how many more there
  * are than it shows, and the latest closed on request. J, K and the arrows move among the open ones.
+ * One that closes under words the person hasn't sent stays among them until they are done with it.
  * `now` pins the clock its waits are counted from.
  */
 export function NeedsYouScreen({ now }: { now?: number }) {
@@ -54,7 +56,8 @@ export function NeedsYouScreen({ now }: { now?: number }) {
   const shown = useShown(needs);
   const titles = useTaskTitles(needs);
   const clock = useClock(TICK_MS, now);
-  const kept = useKeptFocus(shown?.open, titles, ROW_KEYS);
+  const drawn = useDrawnRows(shown);
+  const kept = useKeptFocus(drawn, titles, ROW_KEYS);
 
   return (
     <section
@@ -77,18 +80,19 @@ export function NeedsYouScreen({ now }: { now?: number }) {
       <ScrollPane label="Open and closed needs">
         <div className="needs-you-body">
           {needs.status === "error" && <ErrorState message={needs.error.message} />}
-          {shown === undefined ? (
+          {shown === undefined || drawn === undefined ? (
             needs.status === "loading" && <Skeleton label="Loading what needs you" />
           ) : (
             <>
-              {shown.openCount === 0 ? (
+              {shown.openCount === 0 && drawn.length === 0 ? (
                 <EmptyState title="Nothing needs you." />
               ) : (
                 <ul className="needs-list" aria-label="Open">
-                  {shown.open.map((row) => (
+                  {drawn.map(({ row, ended }) => (
                     <NeedRowView
                       key={row.id}
                       row={row}
+                      ended={ended}
                       task={row.agentId === null ? undefined : titles.get(row.agentId)}
                       now={clock}
                       early={kept.early}

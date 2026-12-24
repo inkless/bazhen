@@ -3,6 +3,7 @@ import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/clie
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
+import { createDrafts } from "./drafts.ts";
 import type { Stores } from "./hooks.ts";
 import { createShellTries } from "./shell-tries.ts";
 import { createViewStores } from "./views.ts";
@@ -130,6 +131,7 @@ export function fakeStores(
     closeTimes: createCloseTimes(),
     shellTries: createShellTries(),
     dock: createDock({ read: () => null, write: () => undefined }),
+    drafts: createDrafts(client, (run, ms) => void globalThis.setTimeout(run, ms)),
     startTheme: null,
     log,
   };

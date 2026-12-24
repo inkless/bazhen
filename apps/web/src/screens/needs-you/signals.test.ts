@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
-import type { NeedRow } from "../../subjects/needs-you.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DISMISSED_MS, type NeedRow } from "../../subjects/needs-you.ts";
 import { NOTICE, mounted, needRow as aRow, needsBody } from "./needs.fixture.ts";
 import { NEEDS_YOU_ROUTE, NeedsYouSignals } from "./signals.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  vi.useRealTimers();
+});
 
 /** The signals over a fake client and host, the page hidden unless `shown`. */
 function signals(shown = false) {
@@ -138,6 +141,19 @@ describe("NeedsYouSignals", () => {
     showAt(2, [needRow("b", { agentLabel: "there already" })]);
     showAt(3, [needRow("b"), needRow("c", { agentLabel: "new" })]);
     expect(told(host)).toEqual([["new", "Approval: needs you"]]);
+  });
+
+  it("keeps the words of a dismissed item that is open again, whatever screen is open", () => {
+    vi.useFakeTimers();
+    const { fake, show } = signals();
+    const { drafts } = fake.stores;
+    for (const row of rows("a", "b")) {
+      drafts.write(row, "main");
+      drafts.dismiss(row.id);
+    }
+    show([[]], [rows("a")]);
+    vi.advanceTimersByTime(DISMISSED_MS);
+    expect([drafts.of("a")?.text, drafts.of("b")]).toEqual(["main", undefined]);
   });
 
   it("clears the badge when it goes", () => {

@@ -697,6 +697,39 @@ for (const [long, story] of [
   });
 }
 
+for (const size of SIZES) {
+  test(`a question's reply is as wide as its card's inside and named for its agent, ${String(size.width)} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    await page.goto("/gallery.html?frame=need-row--questions&scheme=light");
+    const cards = page.locator("[data-need]");
+    await expect(cards).toHaveCount(2);
+    // The box's left and right edges against those of the card's inside, in whole pixels.
+    const gaps = await cards.evaluateAll((all) =>
+      all.map((card) => {
+        const box = card.querySelector("textarea")?.getBoundingClientRect();
+        const { left, right } = card.getBoundingClientRect();
+        const style = card.ownerDocument.defaultView?.getComputedStyle(card);
+        if (box === undefined || style === undefined) return ["no box"];
+        const { paddingLeft, paddingRight, borderLeftWidth, borderRightWidth } = style;
+        return [
+          Math.round(box.left - left - parseFloat(paddingLeft) - parseFloat(borderLeftWidth)),
+          Math.round(right - box.right - parseFloat(paddingRight) - parseFloat(borderRightWidth)),
+        ];
+      }),
+    );
+    expect(gaps).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+    await expect(cards.first().getByRole("textbox")).toHaveAccessibleName("Your answer to lark-3");
+    expect(await read(page, "document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(
+      size.width,
+    );
+  });
+}
+
 test("a sheet is named by its heading, and its close button and Escape close it", async ({
   page,
 }) => {
