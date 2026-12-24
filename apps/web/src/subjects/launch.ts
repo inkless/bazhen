@@ -122,10 +122,10 @@ export function useLaunchActions(): LaunchActions {
 }
 
 /**
- * Whether a launch that failed with `error` may have started its agent all the same: no answer
- * came, or the daemon couldn't tell. Asked again under the same key, it can't start a second.
+ * Whether a launch, or a project's save, that failed with `error` may have been done all the same:
+ * no answer came, or the daemon couldn't tell. Asked again under the same key, it isn't done twice.
  */
-export function mayHaveStarted(error: unknown): boolean {
+export function mayBeDone(error: unknown): boolean {
   const { code } = refusalOf(error);
   return code === null || code === undefined || code === "unavailable";
 }
@@ -161,17 +161,28 @@ export function useRoles(isWanted: boolean): Roles {
 /** How long a folder is left as it is before its default name is asked for. */
 const SETTLE_MS = 300;
 
-/**
- * What an agent started in `cwd` and `project`, with no name would be called, once
- * both have stood for `settleMs`; null until then, and for a folder the daemon gives no name for.
- */
-export function useDefaultName(
+/** What the daemon says of a start before it is asked for. */
+export interface StartPreview {
+  /** What an agent given no name would be called; null until that is known. */
+  readonly name: string | null;
+  /** Why no agent can start in the folder, as the daemon refused it; null if none is known. */
+  readonly refusal: unknown;
+}
+
+const NO_PREVIEW: StartPreview = { name: null, refusal: null };
+
+/** The preview of a start in `cwd` and `project`, once both have stood for `settleMs`. */
+export function useStartPreview(
   cwd: string,
   project: NameOrNone | undefined,
   settleMs = SETTLE_MS,
-): string | null {
+): StartPreview {
   const { client } = useStores();
-  const [answer, setAnswer] = useState<{ asked: string; name: string } | null>(null);
+  const [answer, setAnswer] = useState<{
+    cwd: string;
+    asked: string;
+    preview: StartPreview;
+  } | null>(null);
   const asked = JSON.stringify([cwd, project]);
   useEffect(() => {
     if (cwd === "") return undefined;
@@ -186,10 +197,13 @@ export function useDefaultName(
         )
         .then(
           ({ name }) => {
-            if (current) setAnswer({ asked, name });
+            if (current) setAnswer({ cwd, asked, preview: { name, refusal: null } });
           },
-          // Start says what is wrong with the folder; a hint that can't be given is left out.
-          () => undefined,
+          (error: unknown) => {
+            // Any other failure says nothing of the folder, and Start says it if it lasts.
+            if (!current || refusalOf(error).code !== "invalid_request") return;
+            setAnswer({ cwd, asked, preview: { name: null, refusal: error } });
+          },
         );
     }, settleMs);
     return () => {
@@ -197,5 +211,7 @@ export function useDefaultName(
       clearTimeout(timer);
     };
   }, [client, cwd, project, asked, settleMs]);
-  return answer?.asked === asked ? answer.name : null;
+  if (answer?.asked === asked) return answer.preview;
+  // A folder refused stays so in another project, though the name is asked for again.
+  return answer?.cwd === cwd ? { name: null, refusal: answer.preview.refusal } : NO_PREVIEW;
 }

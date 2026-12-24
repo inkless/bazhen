@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import type { StartPhase } from "@bazhen/protocol/web";
-import { act, createElement, useState } from "react";
+import { act, createElement, Fragment, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireCard, wireId } from "../agent/agent.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { ProjectsProvider } from "../../shell/project.tsx";
+import { type Project, ProjectsProvider, useProjects } from "../../shell/project.tsx";
 import { type Groups, projectsBody } from "../../shell/projects.fixture.ts";
 import { keepLastRoom } from "../../terminal/last-room.ts";
 import { StreamsContext } from "../../terminal/streams.ts";
@@ -25,22 +25,38 @@ const STARTED = { agentId: ID, terminalId: null, eventIds: [] };
 const refused = (code: string | null, message: string) =>
   Promise.reject(Object.assign(new Error(message), { problem: { code, message } }));
 
-/** The dialog, open, and a button that opens it again. */
-function Page() {
+/** The dialog, open, and two buttons that open it again: on no project, and on the current one. */
+function Opened() {
   const [isOpen, setOpen] = useState(true);
-  const again = createElement("button", { type: "button", onClick: () => setOpen(true) }, "Again");
+  const { current } = useProjects();
+  const [project, setProject] = useState<Project | undefined>();
+  const opener = (label: string, on: Project | undefined) => {
+    const onClick = () => {
+      setProject(on);
+      setOpen(true);
+    };
+    return createElement("button", { type: "button", onClick }, label);
+  };
   const dialog = createElement(StartAgent, {
     isOpen,
+    project,
     onOpenChange: setOpen,
     onStarted: (go) => {
       setOpen(false);
       go();
     },
   });
-  return createElement(ProjectsProvider, null, again, dialog);
+  return createElement(
+    Fragment,
+    null,
+    opener("Again", undefined),
+    opener("Beside", current),
+    dialog,
+  );
 }
+const Page = () => createElement(ProjectsProvider, null, createElement(Opened));
 
-const noAnswer = () => refused("invalid_request", "");
+const noAnswer = () => refused("unavailable", "");
 
 const roleOf = (key: string, title: string, needs: string[] = []) => ({
   key,
@@ -130,6 +146,47 @@ const dialogs = () => document.querySelectorAll("[role=dialog]").length;
 function fleet(fake: ReturnType<typeof open>["fake"], groups: Groups) {
   const asked = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of asked) act(() => fake.view(sub, projectsBody(groups)));
+}
+
+const MADE = {
+  projectId: wireId("proj", 9),
+  name: "Lark",
+  folder: "/home/ana/lark",
+  eventIds: [1],
+};
+/** Answers a project's save with `made`, or what it makes, and nothing else. */
+const saving = (made: unknown) => (path: string) => {
+  if (path !== "/v1/projects") return noAnswer();
+  return typeof made === "function" ? made() : made;
+};
+/** The projects it asked to save. */
+const saves = (fake: ReturnType<typeof open>["fake"]) =>
+  fake.sent.flatMap((s) => (s.type === "act" && s.path === "/v1/projects" ? [s] : []));
+/** Chooses New project, and names it and its folder. */
+async function fillNew(name: string, folder: string) {
+  await choose("New project");
+  type("Project name", name);
+  type("Directory", folder);
+}
+/** Refuses the folder of a start to come, and answers nothing else. */
+const wrongFolder = (path: string) =>
+  path.endsWith("/default-name") ? refused("invalid_request", "/lark does not exist") : noAnswer();
+const leave = (label: string) =>
+  act(() => field(label)?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+
+/** Answers the view of the saved projects with `names`, each in a folder of its name. */
+function saved(fake: ReturnType<typeof open>["fake"], ...names: string[]) {
+  const projects = names.map((name, i) => ({
+    id: wireId("proj", i),
+    name,
+    folder: `/saved/${name}`,
+    createdAt: "2026-12-20T10:00:00.000Z",
+    groupId: `grp_${name}`,
+  }));
+  const asked = fake.sent
+    .filter((s) => s.type === "open")
+    .filter((s) => s.view === "work.projects");
+  for (const { sub } of asked) act(() => fake.view(sub, { fields: {}, lists: { projects } }));
 }
 
 /**
@@ -472,11 +529,17 @@ describe("StartAgent", () => {
     type("Directory", "~/src/lrk");
     type("Name", "wren");
     const seen = [];
+    const focused = [];
     for (let i = 0; i < 3; i++) {
       await press("Start");
       seen.push([wrong("Directory"), wrong("Name")]);
+      focused.push(
+        ["Directory", "Name"].filter((label) => field(label) === document.activeElement),
+      );
+      button("Start")?.focus();
     }
     const fine = ["false", null];
+    expect(focused).toEqual([["Directory"], ["Name"], []]);
     expect(seen).toEqual([
       [["true", "~/src/lrk does not exist"], fine],
       [fine, ["true", "another agent is named wren"]],
@@ -504,6 +567,20 @@ describe("StartAgent", () => {
       .filter((s) => s.type === "act")
       .filter((s) => s.path === "/v1/agents/default-name");
     expect(asked.map((s) => s.body)).toEqual([{ cwd: "~/src/lark", project: { none: true } }]);
+  });
+
+  it("shows the roles above a project's own from the top, where they fit with it", async () => {
+    const { resize, scrolled } = layRoles(100);
+    const { fake } = open(() => STARTED);
+    saved(fake, "lark");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    // The roles read since it opened make the list taller, which the page would say.
+    resize(100);
+    const solo = scrolled();
+    await choose("lark");
+    const fits = scrolled();
+    resize(60);
+    expect({ solo, fits, short: scrolled() }).toEqual({ solo: 50, fits: 0, short: 40 });
   });
 
   it("keeps the chosen role in view as the role list shrinks and as another is chosen", async () => {
@@ -1054,9 +1131,280 @@ describe("StartAgent", () => {
     ]);
     expect(offered).toEqual([
       ["Solo No project: pick a directory", null],
-      ["fern 1 agent running", null],
+      ["New project Name it and pick its folder", null],
+      ["fern 1 agent", null],
       [expect.stringMatching(/^lark No live agent/), "true"],
     ]);
+  });
+
+  it("starts in a saved project no agent is in, in its folder, as a Worker", async () => {
+    const { fake, launches } = open(() => STARTED);
+    saved(fake, "lark");
+    await choose("lark");
+    const where = document.querySelector(".start-agent-where")?.textContent;
+    await press("Start");
+    expect([where, launches()]).toEqual([
+      expect.stringContaining("Starts in /saved/lark"),
+      [
+        expect.objectContaining({
+          path: "/v1/roles/worker/agents",
+          body: { harness: "claude-code", cwd: "/saved/lark", project: "lark" },
+        }),
+      ],
+    ]);
+  });
+
+  it("starts in a saved project's own folder, though its agents are in others", async () => {
+    const { fake, launches } = open(() => STARTED, cardAt("lark"));
+    fleet(fake, [["lark", [1, 2]]]);
+    saved(fake, "lark");
+    await choose("lark");
+    await press("Start");
+    expect(launches().map((l) => l.body)).toEqual([
+      expect.objectContaining({ cwd: "/saved/lark", project: "lark" }),
+    ]);
+  });
+
+  it("opens on the project it is given, read as one chosen is, with Solo still to choose", async () => {
+    const { fake, launches } = open(
+      () => STARTED,
+      () => card("lark"),
+    );
+    fleet(fake, [["lark", [1]]]);
+    await press("Cancel");
+    await press("Beside");
+    const opened = button("Project: ")?.textContent;
+    await press("Start");
+    await press("Beside");
+    await choose("Solo");
+    expect([opened, launches().map((l) => l.body), button("Project: ")?.textContent]).toEqual([
+      "Project: lark",
+      [{ harness: "claude-code", cwd: "/src/lark", project: "lark" }].map((body) =>
+        expect.objectContaining(body),
+      ),
+      "Project: Solo · no project",
+    ]);
+  });
+
+  it("saves a new project, then starts in it, as a Worker", async () => {
+    const { fake, launches } = open(() => STARTED, saving(MADE));
+    await fillNew("  Lark ", "~/lark");
+    await press("Start");
+    expect([saves(fake).map((s) => s.body), launches()]).toEqual([
+      [{ name: "Lark", folder: "~/lark" }],
+      [
+        expect.objectContaining({
+          path: "/v1/roles/worker/agents",
+          body: { harness: "claude-code", cwd: "~/lark", project: "Lark" },
+        }),
+      ],
+    ]);
+  });
+
+  it("can't start a new project with no name", async () => {
+    open(() => STARTED);
+    await fillNew(" ", "~/lark");
+    expect(button("Start")?.disabled).toBe(true);
+  });
+
+  it("asks nothing for a new project named as one in the list, in any case, and says so", async () => {
+    const { fake, launches } = open(() => STARTED, saving(MADE));
+    saved(fake, "Lark");
+    await fillNew("lark", "~/lark");
+    await press("Start");
+    expect([wrong("Project name"), saves(fake), launches()]).toEqual([
+      ["true", "Lark is already in the list."],
+      [],
+      [],
+    ]);
+  });
+
+  it("asks nothing when Start is pressed with fields wrong, and goes to the first of them", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { fake, launches } = open(() => STARTED, wrongFolder);
+    saved(fake, "Lark");
+    await fillNew("lark", "/lark");
+    type("Name", "two words");
+    void leave("Directory");
+    await settle();
+    const labels = ["Project name", "Directory", "Name"];
+    const focused = () => labels.filter((label) => field(label) === document.activeElement);
+    await press("Start");
+    const first = [alerts().length, focused()];
+    type("Project name", "wren");
+    await press("Start");
+    expect([first, focused(), saves(fake), launches()]).toEqual([
+      [3, ["Project name"]],
+      ["Directory"],
+      [],
+      [],
+    ]);
+  });
+
+  it("says a new project's name is taken once its field is left, and not while it is typed", async () => {
+    const { fake } = open(() => STARTED);
+    saved(fake, "Lark");
+    await fillNew("lark", "~/lark");
+    const typing = alerts();
+    void leave("Project name");
+    expect([typing, wrong("Project name")]).toEqual([[], ["true", "Lark is already in the list."]]);
+  });
+
+  it.each([
+    ["conflict", "there is a project named Lark already", "Project name"],
+    ["invalid_request", "folder: /lark does not exist", "Directory"],
+  ])("says a save refused as %s on its field, and starts nothing", async (code, why, label) => {
+    const { launches } = open(
+      () => STARTED,
+      saving(() => refused(code, why)),
+    );
+    await fillNew("lark", "/lark");
+    await press("Start");
+    expect([wrong(label), alerts(), launches()]).toEqual([["true", why], [why], []]);
+  });
+
+  it("stands on the project saved when its agent doesn't start, and only starts again", async () => {
+    const replies = [() => refused("launch_failed", "no claude"), () => STARTED];
+    const { fake, launches } = open(() => replies.shift()?.(), saving(MADE));
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    const said = [
+      alerts(),
+      button("Project: ")?.textContent,
+      document.querySelector(".start-agent-where")?.textContent,
+      document.activeElement?.textContent,
+    ];
+    await press("Start");
+    const [first, again] = launches();
+    expect([said, saves(fake).length, again]).toEqual([
+      [
+        ["Saved Lark, but its agent didn't start: no claude"],
+        "Project: Lark",
+        expect.stringContaining("Starts in ~/lark"),
+        "Start",
+      ],
+      1,
+      { ...first, key: again?.key },
+    ]);
+  });
+
+  it("says a new project's agent may have started where that isn't known, and asks for the same one", async () => {
+    const { fake, launches } = open(() => refused(null, "no answer"), saving(MADE));
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    const said = alerts();
+    saved(fake, "Lark");
+    await press("Start");
+    const [first, again] = launches();
+    expect([said, again, saves(fake).length]).toEqual([
+      [
+        expect.stringMatching(
+          /^Saved Lark\. Its agent may have started: .* second one\. no answer$/,
+        ),
+      ],
+      first,
+      1,
+    ]);
+  });
+
+  it("stands on a new project once the list has it, though its save wasn't answered", async () => {
+    const { fake, launches } = open(
+      () => STARTED,
+      saving(() => refused(null, "no answer")),
+    );
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    const before = alerts();
+    saved(fake, "Lark");
+    const after = [alerts(), button("Project: ")?.textContent, document.activeElement?.textContent];
+    await press("Start");
+    expect([before, after, saves(fake).length, launches().map((l) => l.body)]).toEqual([
+      ["no answer"],
+      [
+        ["Saved Lark, but its agent isn't started yet. Press Start to start it."],
+        "Project: Lark",
+        "Start",
+      ],
+      1,
+      [expect.objectContaining({ cwd: "/saved/Lark", project: "Lark" })],
+    ]);
+  });
+
+  it("says a project was saved after all, once another name is typed for it", async () => {
+    const { fake } = open(
+      () => STARTED,
+      saving(() => refused(null, "no answer")),
+    );
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    type("Project name", "Wren");
+    saved(fake, "Lark");
+    expect([
+      button("Project: ")?.textContent,
+      document.querySelector(".start-agent [role=status]")?.textContent,
+    ]).toEqual(["Project: New project", "Lark was saved, and is in the list."]);
+  });
+
+  it("doesn't call a new project's name taken while it is being saved and started", async () => {
+    const { fake } = open(() => new Promise(() => undefined), saving(MADE));
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    saved(fake, "Lark");
+    void leave("Project name");
+    expect(alerts()).toEqual([]);
+  });
+
+  it("leaves someone who went elsewhere during a new project's save where they are", async () => {
+    const save = Promise.withResolvers<typeof MADE>();
+    open(
+      () => STARTED,
+      saving(() => save.promise),
+    );
+    await fillNew("Lark", "~/lark");
+    await press("Start");
+    window.history.replaceState(null, "", "/tasks");
+    save.resolve(MADE);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect([window.location.pathname, dialogs()]).toEqual(["/tasks", 0]);
+  });
+
+  it("gives an unanswered save the same key when tried again unchanged, and another its own", async () => {
+    const { fake } = open(
+      () => STARTED,
+      saving(() => refused(null, "")),
+    );
+    await fillNew("lark", "~/lark");
+    await press("Start");
+    await press("Start");
+    type("Project name", "wren");
+    await press("Start");
+    const [first, again, other] = saves(fake).map((s) => s.key);
+    expect([again === first, other === first]).toEqual([true, false]);
+  });
+
+  it("says a folder is wrong once Directory is left, before any start", async () => {
+    vi.useFakeTimers();
+    const { launches } = open(() => STARTED, wrongFolder);
+    // The dialog takes focus as it opens, which leaves the field too.
+    await settle();
+    type("Directory", "/lark");
+    await settle();
+    const typing = alerts();
+    void leave("Directory");
+    expect([typing, wrong("Directory"), launches()]).toEqual([
+      [],
+      ["true", "/lark does not exist"],
+      [],
+    ]);
+  });
+
+  it("says at once that a saved project's folder has gone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const { fake } = open(() => STARTED, wrongFolder);
+    saved(fake, "lark");
+    await choose("lark");
+    await settle();
+    expect(alerts()).toEqual(["/lark does not exist"]);
   });
 
   it("offers a project its own agents' folders, the last started in first, each once", async () => {
@@ -1093,12 +1441,14 @@ describe("StartAgent", () => {
     ]);
   });
 
-  it("follows the folders last used only while Solo is chosen", async () => {
+  it("follows the folders last used for Solo and a new project, not for one with agents", async () => {
     const { fake } = open(() => STARTED, cardAt("lark"));
     fleet(fake, [["lark", [1, 2]]]);
     const solo = following(fake);
     await choose("lark");
-    expect([solo, following(fake)]).toEqual([1, 0]);
+    const live = following(fake);
+    await choose("New project");
+    expect([solo, live, following(fake)]).toEqual([1, 0, 1]);
   });
 
   it("starts from an empty form each time it opens", async () => {
