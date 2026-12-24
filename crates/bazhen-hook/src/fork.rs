@@ -21,7 +21,7 @@ use std::io;
 use rustix::process::{Pid, setpgid};
 use rustix::stdio::{dup2_stderr, dup2_stdin, dup2_stdout};
 
-use crate::trace::step;
+use crate::trace::{cant_leave, step};
 
 /// Which side of the fork a caller is on.
 #[derive(Debug, PartialEq, Eq)]
@@ -57,8 +57,8 @@ pub(crate) fn detach() -> Option<Forked> {
                 step("the copy left the shell");
                 Some(Forked::Child)
             }
-            Err(err) => {
-                step(format_args!("the copy can't leave the shell: {err}"));
+            Err((call, err)) => {
+                step(cant_leave(call, &err));
                 exit_now(0)
             }
         },
@@ -86,12 +86,16 @@ pub(crate) fn exit_now(code: i32) -> ! {
 }
 
 /// Puts the copy in a process group of its own and points its stdio at `/dev/null`.
-fn on_its_own() -> io::Result<()> {
-    setpgid(None, None)?;
-    let null = File::options().read(true).write(true).open("/dev/null")?;
-    dup2_stdin(&null)?;
-    dup2_stdout(&null)?;
-    dup2_stderr(&null)?;
+fn on_its_own() -> Result<(), (&'static str, io::Error)> {
+    setpgid(None, None).map_err(|err| ("setpgid", err.into()))?;
+    let null = File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/null")
+        .map_err(|err| ("open /dev/null", err))?;
+    dup2_stdin(&null).map_err(|err| ("dup2 stdin", err.into()))?;
+    dup2_stdout(&null).map_err(|err| ("dup2 stdout", err.into()))?;
+    dup2_stderr(&null).map_err(|err| ("dup2 stderr", err.into()))?;
     Ok(())
 }
 
