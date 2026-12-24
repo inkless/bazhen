@@ -39,18 +39,18 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const keyMap = use(KeyMapContext);
   const well = useRef<HTMLDivElement>(null);
   const view = useRef<TerminalView>(null);
-  const look = useRef({ kind, theme, keyMap, settings });
-  const [state, setState] = useState(OPENING);
   const hasBar = useWantsKeyBar();
+  const look = useRef({ kind, theme, keyMap, settings, holdsToPaste: hasBar });
+  const [state, setState] = useState(OPENING);
   // Kept once the sheet closes, as it slides off with its text still in it.
   const [taken, setTaken] = useState<BufferText | null>(null);
   const [isTextOpen, setTextOpen] = useState(false);
 
   // In place: opening the stream again would give up the lease and lose the scrollback.
   useEffect(() => {
-    look.current = { kind, theme, keyMap, settings };
+    look.current = { kind, theme, keyMap, settings, holdsToPaste: hasBar };
     view.current?.look(look.current);
-  }, [kind, theme, keyMap, settings]);
+  }, [kind, theme, keyMap, settings, hasBar]);
 
   // Before the page is painted, so a terminal shown again is there from the first frame.
   useLayoutEffect(() => {

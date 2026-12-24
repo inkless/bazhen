@@ -33,6 +33,8 @@ export interface Look {
   readonly theme: TuiTheme;
   readonly keyMap: KeyMap;
   readonly settings: TerminalSettings;
+  /** Whether the device has a long press, which then pastes on the cursor's line. */
+  readonly holdsToPaste: boolean;
 }
 
 /** What to show, and how. */
@@ -101,6 +103,7 @@ function openView(
           settings: now.settings,
           lateFont: inTime ? null : font.settled,
           guardsClose,
+          holdsToPaste: now.holdsToPaste,
         },
         {
           status(status) {
@@ -124,10 +127,11 @@ function openView(
       return () => void watchers.delete(changed);
     },
     look(next) {
-      const { theme, settings } = now;
+      const { theme, settings, holdsToPaste } = now;
       now = next;
       if (next.theme !== theme) session?.paint(next.theme);
       if (next.settings !== settings) session?.use(next.settings);
+      if (next.holdsToPaste !== holdsToPaste) session?.holdToPaste(next.holdsToPaste);
     },
     session: () => session,
     show(parent) {

@@ -236,6 +236,12 @@ soft keyboard is down, opens its text as it was at the press in a sheet, as the 
 (`apps/web/src/terminal/buffer-text.ts`): rows the terminal wrapped are one line again, and a
 full-screen program's is only what is on its screen.
 
+A long press on the cursor's line there opens the phone's own menu, with Paste in it: xterm.js's
+input, which a phone would otherwise find nowhere, lies over that line unseen, 44px high
+(`apps/web/src/terminal/hold-to-paste.ts`). The press focuses the terminal and takes it over, as a
+tap does, and sends the program nothing of the mouse. A tap on it clicks the row it was on. While the
+page's scrollback is scrolled back, and on a device with only a mouse, the input stays out of reach.
+
 A terminal another view drives keeps that view's grid. One too wide is drawn in a smaller font, down
 to 10px, and one still too large is panned after the cursor (`apps/web/src/terminal/sight.ts`);
 the wheel or a swipe pans it by hand, which stops that until "Follow the cursor". One smaller than

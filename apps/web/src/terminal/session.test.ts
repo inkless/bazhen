@@ -86,6 +86,7 @@ const open = (env: StreamEnv, host: HTMLElement, settings: TerminalSettings = BU
       settings,
       lateFont: null,
       guardsClose: false,
+      holdsToPaste: false,
     },
     EVENTS,
   );
