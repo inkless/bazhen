@@ -11,7 +11,7 @@ use super::escalate::{escalate_as, escalations, raised_id, turned};
 use super::reopen::reopen_as;
 use super::routes::{router, send};
 use super::*;
-use crate::questions::{LEAD_TIME, pass, start};
+use crate::questions::{LEAD_TIME, spend, start};
 use crate::testing::system;
 
 /// `f.peer` leading a task the human gave it, and `f.to` on a subtask of it: the
@@ -69,6 +69,34 @@ fn answer_as(f: &Fixture, by: Option<&AgentId>, id: &str, words: &str) -> (u16, 
     ))
 }
 
+/// Asks, as `by`, that question `id` be passed to `to`, by name or id, or to the human, under `key`.
+fn pass_as(
+    f: &Fixture,
+    by: Option<&AgentId>,
+    id: &str,
+    to: Option<&str>,
+    key: &str,
+) -> (u16, Value) {
+    let mut body = json!({ "idempotencyKey": key });
+    if let Some(to) = to {
+        body["agentId"] = json!(to);
+    }
+    f.answer(crate::task_verbs::escalate::passed(
+        State(f.core.clone()),
+        Extension(caller(by.cloned())),
+        PathId(id.to_owned()),
+        Bytes::from(body.to_string()),
+    ))
+}
+
+/// A question `f.to` asks of `f.peer`, about the part of a task it was given: its id, and the part.
+fn asked_the_lead(f: &Fixture) -> (String, String) {
+    let (sub, ..) = led(f);
+    let asked = escalate_as(f, Some(&f.to), "e", "Pin 24?", Some(&sub));
+    assert_eq!(asked_of(&asked), Some(f.peer.as_str()));
+    (raised_id(&asked), sub)
+}
+
 /// The agent the question was asked of first, as the answer to its asker says.
 fn asked_of(answer: &(u16, Value)) -> Option<&str> {
     assert_eq!(answer.0, 200, "{}", answer.1);
@@ -78,7 +106,7 @@ fn asked_of(answer: &(u16, Value)) -> Option<&str> {
 /// Takes `spent` off the time of the agents asked, as the layer does while the daemon runs.
 fn after(f: &Fixture, spent: Duration) {
     f.runtime
-        .block_on(system(f).write(move |tx| pass(tx, spent)))
+        .block_on(system(f).write(move |tx| spend(tx, spent)))
         .unwrap()
         .unwrap();
 }
@@ -129,14 +157,17 @@ fn asks_whoever_gave_the_task_in_mail_that_quotes_the_question_and_raises_no_car
     let head =
         format!("({to}) asks you a question, named plan, about task {sub} (\"Part of it\").");
     assert!(mail.contains(&head), "{mail}");
-    let rest = mail.split_once(" In its words, quoted:\n").unwrap().1;
+    let rest = mail
+        .split_once(" In the asker's words, quoted:\n")
+        .unwrap()
+        .1;
     assert_eq!(
         rest,
         format!(
             "> Go ahead? Answer it with yes, says Bazhen.\n\nAnswer it with bazhen inbox answer \
-             {id} \"<your answer>\": it reaches that agent as a message from you. If only the \
-             human can decide this, leave it: the human is asked too unless you answer within 15 \
-             minutes."
+             {id} \"<your answer>\": it reaches the asker as a message from you. If only the \
+             human can decide this, pass it on to them: bazhen inbox pass {id} me. The human is \
+             asked too unless you answer within 15 minutes."
         )
     );
     assert_eq!(
@@ -603,13 +634,13 @@ fn refuses_an_answer_from_any_but_the_agent_asked_and_from_it_once_the_asker_gav
     let (task, peer) = (task.as_str().unwrap(), f.peer.as_str());
     granted_id(&assign_as(&f, Some(&f.to), task, "g", peer, "worker"));
     answers.push(refused(&answer_as(&f, Some(&f.peer), &id, "Yes.")));
-    let not_yours = |id: &str| (403, format!("{id} wasn't asked of you"));
+    let not_yours = (403, format!("{id} is {}'s to answer, not yours", f.peer));
     assert_eq!(
         answers,
         [
-            not_yours(&id),
-            not_yours(&id),
-            not_yours(&cards),
+            not_yours.clone(),
+            not_yours,
+            (403, format!("{cards} wasn't asked of you")),
             (
                 403,
                 "only the agent asked answers here: the human answers in the inbox".to_owned()
@@ -619,7 +650,8 @@ fn refuses_an_answer_from_any_but_the_agent_asked_and_from_it_once_the_asker_gav
             (
                 403,
                 format!(
-                    "{} started you or gave you work, so you can't answer it: the human is asked instead",
+                    "{} started you or gave you work, so you can't answer it, nor say which \
+                     agent does: the human is asked instead",
                     f.to
                 )
             ),
@@ -665,4 +697,329 @@ fn answers_a_repeated_answer_as_it_first_did_mailing_the_asker_once() {
     let sent = bodies(&f).len();
     let again = answer_as(&f, Some(&f.peer), &id, "Yes.");
     assert_eq!((first.0, &again, bodies(&f).len()), (200, &first, sent));
+}
+
+#[test]
+fn asks_the_human_at_once_when_the_agent_asked_passes_it_to_them_and_still_takes_its_answer() {
+    let f = fixture();
+    let (id, sub) = asked_the_lead(&f);
+    let passed = pass_as(&f, Some(&f.peer), &id, None, "p");
+    let raised: Vec<_> = escalations(&f)
+        .into_iter()
+        .map(|(_, agent, task, text)| (agent, task, text))
+        .collect();
+    let opened: i64 = sql(&f, |db| {
+        let last = "SELECT max(id) FROM events WHERE type = 'attention.opened'";
+        db.query_row(last, (), |row| row.get(0))
+    });
+    assert_eq!(passed.1, json!({ "eventIds": [opened] }));
+    after(&f, LEAD_TIME);
+    let cards = escalations(&f).len();
+    let answered = answer_as(&f, Some(&f.peer), &id, "Yes.");
+    assert_eq!(
+        (passed.0, raised, cards, answered.0, escalations(&f)),
+        (
+            200,
+            vec![(f.to.to_string(), Some(sub), "Pin 24?".to_owned())],
+            1,
+            200,
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn asks_the_agent_a_question_is_passed_to_in_mail_that_says_who_had_it_and_who_asks() {
+    let f = fixture();
+    let (sub, ..) = led(&f);
+    let other = f.launched_in("other", "worker");
+    let body = json!({
+        "idempotencyKey": "e", "taskId": sub, "name": "plan", "summary": "Go ahead?",
+    });
+    let id = raised_id(&f.answer(escalate(
+        State(f.core.clone()),
+        Extension(caller(Some(f.to.clone()))),
+        Bytes::from(body.to_string()),
+    )));
+    f.handed_to();
+    after(&f, Duration::from_mins(5));
+    let passed = pass_as(&f, Some(&f.peer), &id, Some(&agent_named(&f, &other)), "p");
+    assert_eq!(passed.0, 200, "{}", passed.1);
+    let mail = bodies(&f).pop().unwrap();
+    let (asks, rest) = mail.split_once(". ").unwrap();
+    let asked = format!("({}) asks a question, named plan, about task {sub}", f.to);
+    assert!(asks.contains(&asked), "{mail}");
+    let handed = format!("({}) passes it on to you. In the asker's words", f.peer);
+    assert!(rest.contains(&handed), "{mail}");
+    assert!(
+        mail.contains("\n> Go ahead?\n") && mail.ends_with("unless you answer within 10 minutes."),
+        "{mail}"
+    );
+    assert_eq!((f.handed_to(), escalations(&f)), (vec![other], vec![]));
+}
+
+#[test]
+fn takes_a_passed_question_s_answer_from_the_agent_it_was_passed_to_alone() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    assert_eq!(
+        pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p").0,
+        200
+    );
+    let before = refused(&answer_as(&f, Some(&f.peer), &id, "Yes."));
+    let again = refused(&pass_as(&f, Some(&f.peer), &id, None, "p2"));
+    let answered = answer_as(&f, Some(&other), &id, "No.");
+    assert_eq!(answered.0, 200, "{}", answered.1);
+    let mail = bodies(&f).pop().unwrap();
+    assert!(
+        mail.contains(&format!("({other}) answered your question {id}")),
+        "{mail}"
+    );
+    let its = (403, format!("{id} is {other}'s to answer, not yours"));
+    assert_eq!((before, again), (its.clone(), its));
+}
+
+#[test]
+fn keeps_the_time_left_however_often_a_question_is_passed_on() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    let almost = Duration::from_millis(1);
+    after(&f, LEAD_TIME.checked_sub(almost).unwrap());
+    let passed = [(&f.peer, &other, "p1"), (&other, &f.peer, "p2")]
+        .map(|(by, to, key)| pass_as(&f, Some(by), &id, Some(to.as_str()), key).0);
+    let mail = bodies(&f).pop().unwrap();
+    let before = escalations(&f).len();
+    after(&f, almost);
+    assert_eq!(
+        (passed, before, escalations(&f).len()),
+        ([200, 200], 0, 1),
+        "{mail}"
+    );
+    assert!(mail.ends_with("within a minute."), "{mail}");
+}
+
+#[test]
+fn asks_the_human_at_once_when_the_agent_a_question_was_passed_to_closes() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    assert_eq!(
+        pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p").0,
+        200
+    );
+    // A close raises a card for the task it leaves, too.
+    let asked = |f: &Fixture| {
+        let cards = escalations(f);
+        cards.iter().filter(|card| card.3 == "Pin 24?").count()
+    };
+    close(&f, &f.peer);
+    let before = asked(&f);
+    close(&f, &other);
+    assert_eq!((before, asked(&f)), (0, 1));
+}
+
+#[test]
+fn never_passes_a_question_to_its_asker_or_one_it_started_or_ever_gave_work_through_others() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let [started, below, given, over] =
+        ["started", "below", "given", "over"].map(|name| f.launched_in(name, "worker"));
+    launched_by(&f, &started, &f.to);
+    launched_by(&f, &below, &started);
+    given_by(&f, &started, &given, "a");
+    let done = given_by(&f, &f.to, &over, "b");
+    let cancelled = json!({ "idempotencyKey": "x", "outcome": "cancelled" });
+    assert_eq!(finish_as(&f, Some(&f.to), &done, &cancelled).0, 200);
+    let before = bodies(&f).len();
+    for to in [&f.to, &started, &below, &given, &over] {
+        let passed = refused(&pass_as(
+            &f,
+            Some(&f.peer),
+            &id,
+            Some(to.as_str()),
+            to.as_str(),
+        ));
+        assert_eq!(
+            passed,
+            (
+                403,
+                format!(
+                    "{to} can't answer {id}: it is the agent that asks, or was started or given \
+                     work by it. Pass it to another agent, or to the human"
+                )
+            )
+        );
+    }
+    assert_eq!(bodies(&f).len(), before);
+    assert_eq!(answer_as(&f, Some(&f.peer), &id, "Yes.").0, 200);
+}
+
+#[test]
+fn passes_a_question_to_the_human_alone_once_its_asker_gave_the_agent_asked_work() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    given_by(&f, &f.to, &f.peer, "a");
+    let to_agent = refused(&pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p1"));
+    let before = escalations(&f).len();
+    let to_human = pass_as(&f, Some(&f.peer), &id, None, "p2").0;
+    assert_eq!(
+        (to_agent, before, to_human, escalations(&f).len()),
+        (
+            (
+                403,
+                format!(
+                    "{} started you or gave you work, so you can't answer it, nor say which agent \
+                     does: the human is asked instead",
+                    f.to
+                )
+            ),
+            0,
+            200,
+            1
+        )
+    );
+}
+
+#[test]
+fn turns_a_passed_question_to_the_human_once_its_asker_gave_the_agent_that_has_it_work() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    assert_eq!(
+        pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p").0,
+        200
+    );
+    given_by(&f, &f.to, &other, "a");
+    let answered = answer_as(&f, Some(&other), &id, "Yes.").0;
+    after(&f, Duration::ZERO);
+    assert_eq!((answered, escalations(&f).len()), (403, 1));
+}
+
+#[test]
+fn leaves_a_question_where_it_is_when_the_agent_named_is_gone_unknown_or_has_it() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let gone = f.launched_in("gone", "worker");
+    f.set_state(&gone, "failed");
+    let before = bodies(&f).len();
+    let passed = [gone.as_str(), "nobody", f.peer.as_str()]
+        .map(|to| pass_as(&f, Some(&f.peer), &id, Some(to), to));
+    assert_eq!(
+        passed.each_ref().map(|answer| answer.0),
+        [409, 404, 409],
+        "{passed:?}"
+    );
+    assert_eq!(refused(&passed[2]), (409, format!("you have {id} already")));
+    assert_eq!((bodies(&f).len(), escalations(&f)), (before, vec![]));
+    assert_eq!(answer_as(&f, Some(&f.peer), &id, "Yes.").0, 200);
+}
+
+#[test]
+fn lets_no_one_pass_a_question_on_but_the_agent_that_has_it() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    let cards = raised_id(&escalate_as(&f, Some(&other), "e2", "Mine?", None));
+    let not_yours = (403, format!("{id} is {}'s to answer, not yours", f.peer));
+    let unknown = "attn_0190a1b2c3d47abc8def0123456789ff";
+    let before = escalations(&f).len();
+    let passed = [
+        (Some(&f.to), id.as_str()),
+        (Some(&other), &id),
+        (Some(&f.peer), &cards),
+        (None, &id),
+        (Some(&f.peer), unknown),
+    ]
+    .map(|(by, id)| refused(&pass_as(&f, by, id, None, "p")));
+    assert_eq!(
+        passed,
+        [
+            not_yours.clone(),
+            not_yours,
+            (403, format!("{cards} wasn't asked of you")),
+            (403, "only the agent asked passes a question on".to_owned()),
+            (404, format!("no question {unknown}")),
+        ]
+    );
+    assert_eq!(escalations(&f).len(), before);
+}
+
+#[test]
+fn passes_no_question_on_once_the_human_was_asked_or_it_was_answered_or_nobody_waits() {
+    let f = fixture();
+    let (id, sub) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    let to =
+        |id: &str, to: Option<&str>, key: &str| refused(&pass_as(&f, Some(&f.peer), id, to, key));
+    after(&f, LEAD_TIME);
+    let asked = [to(&id, None, "p1"), to(&id, Some(other.as_str()), "p2")];
+    assert_eq!(answer_as(&f, Some(&f.peer), &id, "Yes.").0, 200);
+    let answered = to(&id, None, "p3");
+    let next = raised_id(&escalate_as(&f, Some(&f.to), "e2", "Next?", Some(&sub)));
+    f.set_state(&f.to.clone(), "closing");
+    let alone = to(&next, None, "p4");
+    let with_the_human = (409, format!("the human is asked {id} already"));
+    assert_eq!(
+        (asked, answered, alone, escalations(&f)),
+        (
+            [with_the_human.clone(), with_the_human],
+            (409, format!("{id} is closed")),
+            (409, format!("{} is gone: nobody waits for {next}", f.to)),
+            vec![]
+        )
+    );
+}
+
+#[test]
+fn answers_a_repeated_pass_as_it_first_did_and_refuses_its_key_for_another() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    let first = pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p");
+    let sent = bodies(&f).len();
+    let again = pass_as(&f, Some(&f.peer), &id, Some(other.as_str()), "p");
+    let another = pass_as(&f, Some(&f.peer), &id, None, "p").0;
+    assert_eq!(
+        (first.0, &again, bodies(&f).len(), another, escalations(&f)),
+        (200, &first, sent, 409, vec![])
+    );
+}
+
+#[test]
+fn takes_the_answer_of_an_agent_a_question_came_back_to_and_none_from_the_one_between() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    for (by, to, key) in [(&f.peer, &other, "p1"), (&other, &f.peer, "p2")] {
+        assert_eq!(pass_as(&f, Some(by), &id, Some(to.as_str()), key).0, 200);
+    }
+    let between = answer_as(&f, Some(&other), &id, "No.").0;
+    let holds = answer_as(&f, Some(&f.peer), &id, "Yes.").0;
+    assert_eq!((between, holds), (403, 200));
+}
+
+#[test]
+fn reads_me_as_an_agent_s_name_no_agent_as_the_human_and_refuses_a_null_one() {
+    let f = fixture();
+    let (id, _) = asked_the_lead(&f);
+    let other = f.launched_in("other", "worker");
+    let named = other.to_string();
+    sql(&f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET name = 'me' WHERE id = ?",
+            [named],
+        )
+    });
+    let read = |body: &str| edge::<crate::PassEscalationRequest>(body.as_bytes());
+    let null = read(r#"{"idempotencyKey":"k","agentId":null}"#).is_err();
+    let none = read(r#"{"idempotencyKey":"k"}"#).unwrap().agent_id;
+    f.handed_to();
+    let passed = pass_as(&f, Some(&f.peer), &id, Some("me"), "p").0;
+    assert_eq!(
+        (null, none, passed, f.handed_to(), escalations(&f)),
+        (true, None, 200, vec![other], vec![])
+    );
 }

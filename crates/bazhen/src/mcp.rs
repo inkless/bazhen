@@ -193,7 +193,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -402,6 +402,26 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
                 "the question's id, as its message gives it",
             ),
             word("text", Text, true, "your answer"),
+        ],
+        &[],
+    ),
+    (
+        "inbox_pass",
+        "Pass a question another agent asked you to the human, or to an agent, which answers it \
+             instead of you.",
+        &[
+            word(
+                "question",
+                Text,
+                true,
+                "the question's id, as its message gives it",
+            ),
+            word(
+                "to",
+                Text,
+                true,
+                "me for the human, or an agent's name or id; an agent named me by its id",
+            ),
         ],
         &[],
     ),

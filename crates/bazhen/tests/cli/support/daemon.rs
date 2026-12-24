@@ -719,6 +719,15 @@ struct Answering {
     body: String,
 }
 
+/// A question passed on, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Passing {
+    idempotency_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_id: Option<String>,
+}
+
 /// A task to open again, as the work layer reads it.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -768,6 +777,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
     ("POST /v1/escalations/*/answer", is::<Answering>),
+    ("POST /v1/escalations/*/pass", is::<Passing>),
     ("POST /v1/messages/wait", is::<mail::WaitMessagesRequest>),
     ("POST /v1/waits", is::<waits::WaitRequest>),
     ("POST /v1/daemon/env", is::<daemon::EnvRefreshRequest>),

@@ -183,6 +183,13 @@ const VERBS: &[(&[&str], Set)] = &[
         )?;
         Ok(())
     }),
+    (&["inbox", "pass", "attn_1", "me"], |d| {
+        d.answer::<tasks::TaskCommandResponse>(
+            "POST /v1/escalations/attn_1/pass",
+            json!({ "eventIds": [] }),
+        )?;
+        Ok(())
+    }),
     (
         &["tasks", "delegate", OTHER, "--title", "t", "--brief", "b"],
         |d| created(d, "POST /v1/tasks/delegate"),

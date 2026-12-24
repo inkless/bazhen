@@ -1,5 +1,6 @@
 //! `POST /v1/escalations`: an agent's question or problem, asked of whoever gave it its task or put
-//! in the human's inbox; and `POST /v1/escalations/:id/answer`, an agent's answer to one.
+//! in the human's inbox; `POST /v1/escalations/:id/answer`, an agent's answer to one; and
+//! `POST /v1/escalations/:id/pass`, which passes one on.
 
 use axum::Extension;
 use axum::body::Bytes;
@@ -12,6 +13,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, message_body};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionKind;
+use bazhen_protocol::names::AgentRef;
 use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse, TaskCommandResponse, TaskState};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
@@ -260,6 +262,91 @@ async fn answer_to(
             once_in(tx, &req.idempotency_key, &kept, || {
                 check_caller(tx, Some(&by))?;
                 let event_ids = questions::answer(tx, &id, &by, &req.body)?;
+                Ok(TaskCommandResponse { event_ids })
+            })
+        })
+        .await?
+}
+
+/// `POST /v1/escalations/{id}/pass`: the agent asked passes the question on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct PassEscalationRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    /// The agent to pass it to. Without it, the human.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub agent_id: Option<AgentRef>,
+}
+
+impl EdgeCheck for PassEscalationRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        if !is_key(&self.idempotency_key) {
+            return Err(Refused(KEY_RULE.to_owned()));
+        }
+        Ok(self)
+    }
+}
+
+/// A question passed on as it is kept under its key: the agent as resolved, and none for the human.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeptPass<'a> {
+    caller: &'a str,
+    question: &'a str,
+    passed_to: Option<&'a str>,
+}
+
+/// `POST /v1/escalations/:id/pass`: the agent a question was asked of passes it to another agent,
+/// named by its name or id, or to the human.
+pub(crate) async fn passed(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(id): PathId,
+    body: Bytes,
+) -> Response {
+    answer(pass_to(&core, &caller, id, &body).await)
+}
+
+async fn pass_to(
+    core: &RouteCore,
+    caller: &Caller,
+    id: String,
+    body: &[u8],
+) -> Result<TaskCommandResponse, Granting> {
+    let req =
+        edge::<PassEscalationRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
+    let Some(by) = caller.agent().cloned() else {
+        return Err(refused(
+            Refusal::Forbidden,
+            "only the agent asked passes a question on",
+        ));
+    };
+    core.acting_for(caller)
+        .write(move |tx| {
+            let to = match &req.agent_id {
+                Some(reference) => {
+                    let agent = tx.reads().resolve_agent(reference.as_str())?;
+                    let agent = agent.as_deref().and_then(AgentId::parse);
+                    Some(agent.ok_or_else(|| Undelivered::unnamed(reference.as_str()))?)
+                }
+                None => None,
+            };
+            let kept = serde_json::to_string(&KeptPass {
+                caller: by.as_str(),
+                question: &id,
+                passed_to: to.as_ref().map(AgentId::as_str),
+            })?;
+            once_in(tx, &req.idempotency_key, &kept, || {
+                check_caller(tx, Some(&by))?;
+                let event_ids =
+                    questions::pass_on(tx, &id, &by, to.as_ref(), &req.idempotency_key)?;
                 Ok(TaskCommandResponse { event_ids })
             })
         })

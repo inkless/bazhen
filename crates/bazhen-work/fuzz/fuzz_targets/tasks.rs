@@ -1,6 +1,6 @@
 #![no_main]
 
-use bazhen_work::fuzzed::{answering, asked, note_reopening};
+use bazhen_work::fuzzed::{answering, asked, note_reopening, passing};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a body POST /v1/tasks could be sent: reading them never panics, and a task
@@ -21,5 +21,9 @@ fuzz_target!(|bytes: &[u8]| {
     }
     if let Some(text) = answering(bytes) {
         assert!((1..=20_000).contains(&text.chars().count()));
+    }
+    if let Some(agent) = passing(bytes) {
+        assert!(!agent.is_empty());
+        assert_eq!(agent.trim(), agent);
     }
 });

@@ -633,6 +633,7 @@ a task mails it the brief and the commands to answer with:
 | `bazhen agents send <agent> <text> --reply`                                   | Inside an agent: send, then wait for that agent's reply                                   |
 | `bazhen inbox escalate <question> [--name …] [--task …]`                      | Inside an agent: ask whoever gave it the task, an agent first and then you                |
 | `bazhen inbox answer <question> <text>`                                       | Inside an agent: answer a question another agent asked it                                 |
+| `bazhen inbox pass <question> <agent>\|me`                                    | Inside an agent: pass a question it was asked to another agent, or to you                 |
 | `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
 | `bazhen tasks delegate --launch <harness> [--launcher …] [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
 
@@ -645,7 +646,11 @@ An agent's question goes to whoever gave it the task. When that is another agent
 question as mail and has 15 minutes to answer; then, or as soon as that agent closes, the question
 shows in your inbox too, and the first answer counts. It goes to you at once when you gave the task,
 when the agent is on several tasks and names none, or when the one to ask is the agent itself, one
-it started or one it ever gave work, directly or through others.
+it started or one it ever gave work, directly or through others. The agent asked can also pass the
+question on. With `me` it reaches you at once, and that agent may still answer. With another agent,
+that one answers instead, in the time that was left; never the asker, nor one it started or ever gave
+work. An agent the asker gave work since can pass the question only to you. `me` always means you
+here: an agent of that name is given by its id.
 
 An agent whose turn is over is woken by its mail: the answer to a question it escalated, word that
 you dismissed that question or opened it again, another agent's message, or a note it sends itself.
@@ -658,7 +663,7 @@ always does, as it must run outside the sandbox, and in `readOnly` it can't set 
 of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`, `agents wait`,
-every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer` and `bazhen roles` without a permission
+every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`, `inbox pass` and `bazhen roles` without a permission
 prompt: the settings it starts with allow them, beside your own, and the daemon decides what each
 agent may do with them. Other `bazhen` commands still ask, the other `agents` verbs among them, and so
 does one given a file to read (`--file`, `--brief-file`). That prompt is a match on the command's

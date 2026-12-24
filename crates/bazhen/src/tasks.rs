@@ -102,6 +102,7 @@ fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
 const ANSWER_OPTIONS: [&str; 2] = ["home", "port"];
+const PASS_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
 
 /// A finished task to open again. The message and its answer are the work layer's, which this
@@ -122,6 +123,16 @@ struct Reopen {
 struct Answering {
     idempotency_key: String,
     body: String,
+}
+
+/// A question passed on, to the human where it names no agent, the work layer's message as
+/// [`Reopen`] is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Passing {
+    idempotency_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent_id: Option<AgentRef>,
 }
 
 #[derive(Deserialize)]
@@ -443,6 +454,7 @@ impl Verb<'_> {
             "rename" => self.rename(),
             "escalate" => self.escalate(),
             "answer" => self.answer(),
+            "pass" => self.pass(),
             "send" => self.send(out),
             "delegate" => self.delegate(out),
             _ => self.task(out),
@@ -507,6 +519,39 @@ impl Verb<'_> {
             CALL,
         )?;
         Ok(format!("answered {}", printable(id)).into())
+    }
+
+    fn pass(&self) -> Step<Answer> {
+        // An option dropped unsaid would leave a reason given with it unread.
+        if let Some(other) = self.p.given().find(|o| !PASS_OPTIONS.contains(o)) {
+            return usage(format!("inbox pass takes no --{other}"));
+        }
+        let id = need(self.word(1), "the question to pass on")?;
+        let to = need(
+            self.word(2),
+            "whom to pass it to: an agent, or me for the human",
+        )?;
+        if let Some(extra) = self.word(3) {
+            return usage(format!("inbox pass takes no {extra}"));
+        }
+        // The word for the human before any agent's name, which are taken whatever their case.
+        let agent_id = if to.eq_ignore_ascii_case("me") {
+            None
+        } else {
+            Some(agent_ref(Some(to), "the agent")?)
+        };
+        let whom = agent_id
+            .as_ref()
+            .map_or_else(|| "the human".to_owned(), ToString::to_string);
+        let _: TaskCommandResponse = self.daemon.post(
+            &format!("/v1/escalations/{}/pass", encode_uri_component(id)),
+            &Passing {
+                idempotency_key: key()?,
+                agent_id,
+            },
+            CALL,
+        )?;
+        Ok(format!("passed {} to {whom}", printable(id)).into())
     }
 
     /// The milliseconds `--wait` waits, from `--timeout`; none without `--wait`.
