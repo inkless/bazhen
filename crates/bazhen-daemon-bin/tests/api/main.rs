@@ -35,6 +35,7 @@ mod launchers;
 mod lifecycle;
 mod mail;
 mod models;
+mod notes;
 mod pairing;
 mod programs;
 mod prompt;

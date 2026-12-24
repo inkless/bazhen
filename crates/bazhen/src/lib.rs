@@ -98,7 +98,8 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
 exits 0 once the agent has the message in a prompt (a turn cut short may still get it again), 4
 if it bounced, and 5 if it is still on its way when the timeout (60 s unless given) runs out.
 send --reply, from inside an agent, waits instead for the agent's reply, and prints who replied
-and the reply's id; the reply arrives as mail.
+and the reply's id; the reply arrives as mail. An agent may send to itself, as a note for later,
+but not with --wait or --reply.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, and --compact-window sets the tokens of context the

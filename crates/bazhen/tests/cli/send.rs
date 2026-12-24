@@ -9,7 +9,7 @@ use std::process::Command;
 use bazhen::bazhen_protocol::{agents, mail, tasks};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK, snapshot};
+use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK, agent, snapshot};
 use crate::support::{KEY, Ran, Res, Scene, masked};
 
 const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
@@ -103,6 +103,7 @@ fn agents_send_sends_the_words_as_one_message_or_a_files_text_and_says_what_it_s
 #[test]
 fn agents_send_says_the_agent_by_the_name_it_was_given() -> Res<()> {
     let s = Scene::new()?;
+    s.daemon.takes_agent_in(AGENT, &s.dir)?;
     takes_message(&s, "dev-27")?;
     waited(&s, &[(MSG, OTHER, "seen")])?;
     let plain = send(&s, &["dev-27", "hi"])?;
@@ -122,6 +123,87 @@ fn agents_send_says_the_agent_by_the_name_it_was_given() -> Res<()> {
             },
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn agents_send_takes_a_message_to_oneself_but_refuses_to_wait_on_one_saying_why() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon
+        .takes(Some(AGENT))?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [
+                agent(OTHER, "dev-27", json!({ "state": "closed" })),
+                agent(AGENT, "dev-27", json!({})),
+            ] })),
+        )?;
+    let wait = "you can't --wait on a message to yourself: it reaches you as your turn goes on, \
+                which waiting holds up; send it without --wait";
+    let reply = "you can't wait for a --reply to a message to yourself: only you could give it; \
+                 send it without --reply";
+    for (to, option, says) in [
+        (AGENT, "--wait", wait),
+        ("DEV-27", "--wait", wait),
+        (AGENT, "--reply", reply),
+        ("DEV-27", "--reply", reply),
+    ] {
+        let ran = send(&s, &[to, "check the build", option])?;
+        assert_eq!(
+            (ran.code, ran.stderr.lines().next()),
+            (2, Some(says)),
+            "{to} {option}"
+        );
+    }
+    let routes = s.daemon.routes();
+    assert!(
+        routes.iter().all(|r| !r.contains("/messages")),
+        "{routes:?}"
+    );
+
+    takes_message(&s, AGENT)?;
+    let alone = send(&s, &[AGENT, "check the build"])?;
+    assert_eq!(
+        (alone.code, alone.stdout),
+        (0, format!("sent {MSG} to {AGENT}\n"))
+    );
+    Ok(())
+}
+
+#[test]
+fn wait_sends_as_ever_where_the_daemon_cant_say_whose_call_it_is_or_whom_the_name_is() -> Res<()> {
+    let refused = json!({ "error": "unavailable", "message": "stopping" });
+    let unknown: fn(&Scene, &Value) -> Res<()> = |_, _| Ok(());
+    let no_caller: fn(&Scene, &Value) -> Res<()> = |s, refused| {
+        s.daemon.fail("GET /v1/caller", 503, refused.clone())?;
+        Ok(())
+    };
+    let no_state: fn(&Scene, &Value) -> Res<()> = |s, refused| {
+        s.daemon
+            .takes(Some(AGENT))?
+            .fail("GET /v1/state", 503, refused.clone())?;
+        Ok(())
+    };
+    for (case, set) in [
+        ("a daemon without the call", unknown),
+        ("a refused caller", no_caller),
+        ("a refused state", no_state),
+    ] {
+        let s = Scene::new()?;
+        s.daemon.answer::<mail::SendMessageResponse>(
+            &to_agent("dev-27"),
+            json!({ "messageId": MSG, "eventIds": [1] }),
+        )?;
+        waited(&s, &[(MSG, OTHER, "seen")])?;
+        set(&s, &refused)?;
+        let ran = send(&s, &["dev-27", "hi", "--wait"])?;
+        assert_eq!(
+            (ran.code, ran.stdout),
+            (0, format!("{MSG} to dev-27: seen\n")),
+            "{case}: {}",
+            ran.stderr
+        );
+    }
     Ok(())
 }
 

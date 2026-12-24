@@ -232,20 +232,58 @@ fn refuses_a_body_the_note_rule_refuses_without_using_its_key_up() {
 }
 
 #[test]
-fn refuses_an_agents_mail_to_itself_or_from_a_closed_agent() {
+fn gives_an_agents_note_to_itself_to_it_alone_though_an_ended_agent_held_its_name() {
     let f = fixture(pull());
-    let to_itself = f.send(Some(&f.peer), &f.peer, "k-1", "hi");
+    f.set_state(&f.to.clone(), "closed");
+    let (ended, sender) = (f.to.clone(), f.peer.clone());
+    let write = f.shared.store.run(move |store| {
+        store.write(|w| {
+            w.connection().execute(
+                "UPDATE agent_sessions
+                 SET name = (SELECT name FROM agent_sessions WHERE id = ?) WHERE id = ?",
+                (ended.as_str(), sender.as_str()),
+            )?;
+            Ok::<_, bazhen_store::AppendError>(())
+        })
+    });
+    f.runtime.block_on(write).unwrap().unwrap();
+    let reader = f.shared.store.reader().unwrap();
+    let name_of = |id: &AgentId| reader.reads().sender(id.as_str()).unwrap().unwrap().name;
+    assert_eq!(name_of(&f.peer), name_of(&f.to));
+
+    let (status, _) = f.send_to(
+        Some(&f.peer),
+        &name_of(&f.peer),
+        "k",
+        "check the build\nthen tell ada",
+    );
+    assert_eq!(
+        (status, f.mail()),
+        (
+            200,
+            vec![(
+                "mailbox.queued".to_owned(),
+                json!({
+                    "agentId": f.peer,
+                    "from": f.peer,
+                    "body": "A note you left yourself:\n\n> check the build\n> then tell ada",
+                    "words": "check the build\nthen tell ada",
+                })
+            )]
+        )
+    );
+}
+
+#[test]
+fn refuses_mail_from_a_closed_agent() {
+    let f = fixture(pull());
     f.set_state(&f.peer.clone(), "lost");
     let closed = f.send(Some(&f.peer), &f.to, "k-3", "hi");
     assert_eq!(
+        (closed.0, closed.1["message"].clone(), f.mail()),
         (
-            (to_itself.0, to_itself.1["error"].clone()),
-            (closed.0, closed.1["message"].clone()),
-            f.mail(),
-        ),
-        (
-            (403, json!("forbidden")),
-            (404, json!(format!("no agent {} that is open", f.peer))),
+            404,
+            json!(format!("no agent {} that is open", f.peer)),
             vec![],
         )
     );

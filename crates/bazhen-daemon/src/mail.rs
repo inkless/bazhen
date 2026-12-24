@@ -258,7 +258,7 @@ pub(crate) async fn messages(State(shared): State<Shared>, PathId(reference): Pa
     }
 }
 
-/// `POST /v1/agents/:id/messages`: the human sends as Bazhen, an agent as itself to another. The
+/// `POST /v1/agents/:id/messages`: the human sends as Bazhen, an agent as itself. The
 /// path names the agent by its id or its live name, resolved before the key is replayed.
 pub(crate) async fn send(
     State(shared): State<Shared>,
@@ -359,7 +359,7 @@ pub(crate) struct Wording {
     pub(crate) wording: MailWording,
 }
 
-/// The send, as the human's, or as the agent `from`'s to another.
+/// The send, as the human's, or as the agent `from`'s.
 fn sent(
     store: &mut Store,
     agents: &Agents,
@@ -399,8 +399,8 @@ fn sent(
 }
 
 /// An agent's own message `said` to `agent`, in a write under `key`, as an agent's send is: worded
-/// by `wording` from the sender and its words, and once per key, the queued message under a key of
-/// its own derived from it (`tasks.send`).
+/// by `wording` from the sender and its words, or as a note where it sends to itself, and once per
+/// key, the queued message under a key of its own derived from it (`tasks.send`).
 ///
 /// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of mail too long
 /// or of an agent that takes no mail now or is gone among them, comes before the message is
@@ -433,20 +433,21 @@ pub(crate) fn send_in(
     if !open {
         return Err(Sending::NoAgent(format!("no agent {caller} that is open")));
     }
-    if caller == agent {
-        return Err(Sending::ToSelf);
-    }
-    let sender = reads
-        .sender(caller.as_str())?
-        .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
-    let text = wording.word(&PeerMail {
-        from: caller,
-        name: &sender.name,
-        harness: &sender.harness,
-        cwd: &sender.cwd,
-        to: said.to,
-        body: said.body,
-    });
+    let text = if caller == agent {
+        format!("A note you left yourself:\n\n{}", quote_note(said.body))
+    } else {
+        let sender = reads
+            .sender(caller.as_str())?
+            .ok_or_else(|| Sending::NoAgent(format!("no agent {caller}")))?;
+        wording.word(&PeerMail {
+            from: caller,
+            name: &sender.name,
+            harness: &sender.harness,
+            cwd: &sender.cwd,
+            to: said.to,
+            body: said.body,
+        })
+    };
     let sent_key = format!("{key}:sent");
     let kept = kept(agent, &text, Some(caller), None)?;
     let response = if let Some(prior) = w.replay(&sent_key, &kept)? {

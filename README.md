@@ -616,6 +616,7 @@ a task mails it the brief and the commands to answer with:
 | `bazhen roles`                                                                | The roles defined, what each hands on, and any role file skipped                          |
 | `bazhen agents rename <agent> <name>`                                         | Rename an agent; inside an agent, only itself                                             |
 | `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                      | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
+| `bazhen agents send <agent> <text>\|--file …`                                 | Message an agent; inside an agent, also itself, as a note                                 |
 | `bazhen agents send <agent> <text> --reply`                                   | Inside an agent: send, then wait for that agent's reply                                   |
 | `bazhen inbox escalate <question> [--task …]`                                 | Inside an agent: put a question or problem in the human's inbox                           |
 | `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
@@ -625,6 +626,15 @@ a task mails it the brief and the commands to answer with:
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
 twice. Claude Code shows it as its session's name, which keeps the old one after a rename until the
 agent next starts. Mail stays with the agent's id, which a rename doesn't change.
+
+An agent whose turn is over is woken by its mail: the answer to a question it escalated, another
+agent's message, or a note it sends itself. To go on at a later time, an agent leaves
+`sleep 7200; bazhen agents send <its id> "check the build"` running and ends its turn. Bazhen keeps
+no list of such times, so one is lost if the harness exits before it comes, if Codex was moved to
+another thread by then (`/new`), or if the daemon isn't running at that moment; a daemon restart in
+between doesn't matter. The harness may ask you to allow the command when the agent sets it. Codex
+always does, as it must run outside the sandbox, and in `readOnly` it can't set a time at all. Waits
+of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`, `agents wait`,
 every `bazhen tasks` verb, `bazhen inbox escalate` and `bazhen roles` without a permission

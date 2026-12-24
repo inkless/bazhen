@@ -79,16 +79,16 @@ fn reply_to(path: &str, body: &[u8], requests: &Mutex<Vec<String>>) -> Reply {
         .get("input")
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
-    let user = items
+    let (since, user) = items
         .iter()
-        .rev()
-        .find(|i| i.get("role").and_then(Value::as_str) == Some("user"))
-        .map_or_else(String::new, text_of);
+        .enumerate()
+        .rfind(|(_, i)| i.get("role").and_then(Value::as_str) == Some("user"))
+        .map_or_else(Default::default, |(at, i)| (at, text_of(i)));
+    // Codex may put items of its own after a call's output.
     let output = if items
-        .last()
-        .and_then(|i| i.get("type"))
-        .and_then(Value::as_str)
-        == Some("function_call_output")
+        .iter()
+        .skip(since)
+        .any(|i| i.get("type").and_then(Value::as_str) == Some("function_call_output"))
     {
         message("done")
     } else if let Some(command) = markers(&user, "shell").first() {
@@ -364,6 +364,13 @@ mod tests {
         );
         let ran = json!([user("[[fake:shell:touch x]]"), { "type": "function_call_output", "output": "ok" }]);
         let (done, _) = answered(&ran, &json!([]));
+        assert_eq!(done.pointer("/content/0/text"), Some(&json!("done")));
+        let followed = json!([
+            user("[[fake:shell:touch x]]"),
+            { "type": "function_call_output", "output": "ok" },
+            { "role": "developer", "content": "a note of Codex's" },
+        ]);
+        let (done, _) = answered(&followed, &json!([]));
         assert_eq!(done.pointer("/content/0/text"), Some(&json!("done")));
     }
 
