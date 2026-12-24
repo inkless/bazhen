@@ -38,7 +38,7 @@ export const closeLater = (id: string) => void opened.push(id);
 /** Opens a shell over the API, standalone in a folder or an agent's, and answers its id. */
 export async function openShell(
   page: Page,
-  where: { cwd: string } | { linkedAgentId: string },
+  where: ({ cwd: string } | { linkedAgentId: string }) & { theme?: "dark" | "light" },
 ): Promise<string> {
   const id = String(Reflect.get(await post(page, "/v1/shells", where), "terminalId"));
   closeLater(id);

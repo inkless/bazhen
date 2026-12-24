@@ -43,13 +43,13 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-/* On a compact window it heads the rail, across it, and as tall as a finger needs. */
-.bz-shell-rail > .project-switcher > .button {
+/* On a compact window it heads the rail, as wide as the ways beside it leave, and as tall as a finger needs. */
+.bz-shell-rail-ways > .project-switcher > .button {
   inline-size: 100%;
   min-block-size: 44px;
 }
 
-.bz-shell-rail > .project-switcher .project-switcher-name {
+.bz-shell-rail-ways > .project-switcher .project-switcher-name {
   flex: 1;
   max-inline-size: none;
   text-align: start;

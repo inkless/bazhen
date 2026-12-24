@@ -312,11 +312,11 @@ describe("the shell's top bar", () => {
     expect(controls(".bz-shell-rail header")).toEqual(["Keys"]);
   });
 
-  it("leaves Tasks and Settings in a compact window's Fleet tab, with no bar to hold it", () => {
+  it("has Tasks and Settings over a compact window's agents, and Needs you in its tab alone", () => {
     resize(390, 844);
     const { container } = openShell("/settings");
     act(() => press(container, '[role="tab"]', "Fleet"));
-    expect(controls(".bz-shell-rail")).toEqual(["Needs you", "Tasks", "Settings"]);
+    expect(controls(".bz-shell-rail")).toEqual(["Tasks", "Settings"]);
   });
 
   it("stays when the rail is hidden", () => {
@@ -581,21 +581,6 @@ describe("the shell's layout", () => {
     act(() => navigate({ name: "settings" }));
     seen.push(count(3), count(0));
     expect(seen).toEqual(["Needs you 2", "Needs you 3", "Needs you"]);
-  });
-
-  it("has a compact window's tabs at its side on a phone turned on its side, the screen kept", () => {
-    resize(390, 844);
-    const { container } = openShell("/agents/a");
-    const seen = () =>
-      container.querySelector('[role="tablist"]')?.getAttribute("aria-orientation");
-    const screen = container.querySelector("main");
-    const sides = [seen()];
-    act(() => resize(844, 390));
-    sides.push(seen());
-    expect([sides, container.querySelector("main") === screen]).toEqual([
-      ["horizontal", "vertical"],
-      true,
-    ]);
   });
 
   it("keeps the fleet's drawer closed after a move away and a move back", () => {

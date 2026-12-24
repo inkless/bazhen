@@ -46,7 +46,7 @@ import { railStopIn } from "./rail-stop.ts";
 import { navigate, RouteLink, useMove, usePath, useRoute } from "./router.tsx";
 import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
-import { useSideTabs, useSizeClass } from "./size.ts";
+import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
@@ -150,33 +150,13 @@ function useHintFor() {
   };
 }
 
-/**
- * What the rail holds: the way to Needs you, with its count; `projects` and `tasks`, the
- * switcher and the ways to Tasks and Settings where no top bar has them; and the app's `lists`, which scroll,
- * `head` in the first one's head.
- */
-function RailBody({
-  lists,
-  projects,
-  tasks,
-  head,
-}: {
-  lists: ReactNode;
-  projects?: ReactNode;
-  tasks?: ReactNode;
-  head?: ReactNode;
-}) {
-  return (
-    <>
-      {projects}
-      <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
-        Needs you <NeedsYouCount />
-      </RouteLink>
-      {tasks}
-      <RailLists head={head}>{lists}</RailLists>
-    </>
-  );
-}
+/** A way to `to`, its icon alone on screen and its name to a reader. */
+const IconLink = ({ to }: { to: "tasks" | "settings" }) => (
+  <RouteLink to={{ name: to }} className="bz-shell-icon-link">
+    <span className="visually-hidden">{TITLES[to]}</span>
+    <Icon name={TAB_ICONS[to]} />
+  </RouteLink>
+);
 
 /** The mockup's mark: a square of squares, its centre open and one lit. */
 function Mark() {
@@ -237,10 +217,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
       <Button ref={keys} icon="keyboard" {...hintFor("shortcuts")} onPress={openKeys}>
         Keys
       </Button>
-      <RouteLink to={{ name: "settings" }} className="bz-shell-top-settings">
-        <span className="visually-hidden">Settings</span>
-        <Icon name="settings" />
-      </RouteLink>
+      <IconLink to="settings" />
     </Landmark>
   );
 }
@@ -541,7 +518,6 @@ function Frame({
     flushSync(() => setInDetails(false));
     (detailsDoor.current ?? centreRef.current)?.focus();
   };
-  const sideTabs = useSideTabs();
   const onHome = route?.name === "needs-you";
   const tab = picked ?? (onHome ? "needs-you" : "screen");
   useEffect(() => {
@@ -712,7 +688,6 @@ function Frame({
           items={items}
           selected={tab}
           onSelect={(id) => isTab(id) && setPicked(id)}
-          orientation={sideTabs ? "vertical" : "horizontal"}
         >
           {tab === "fleet" ? (
             <Landmark
@@ -723,21 +698,16 @@ function Frame({
               tabIndex={-1}
               className="bz-shell-rail"
             >
-              <RailBody
-                lists={rail}
+              <div className="bz-shell-rail-ways">
+                <ProjectSwitcher opensAgent={false} />
+                <IconLink to="tasks" />
+                <IconLink to="settings" />
+              </div>
+              <RailLists
                 head={startButton && <span className="bz-shell-rail-keys">{startButton}</span>}
-                projects={<ProjectSwitcher opensAgent={false} />}
-                tasks={
-                  <>
-                    <RouteLink to={{ name: "tasks" }} className="bz-shell-rail-link">
-                      Tasks
-                    </RouteLink>
-                    <RouteLink to={{ name: "settings" }} className="bz-shell-rail-link">
-                      Settings
-                    </RouteLink>
-                  </>
-                }
-              />
+              >
+                {rail}
+              </RailLists>
             </Landmark>
           ) : tab === "screen" && hasDetails && inDetails ? (
             <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
@@ -787,8 +757,10 @@ function Frame({
       tabIndex={-1}
       className="bz-shell-rail"
     >
-      <RailBody
-        lists={rail}
+      <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
+        Needs you <NeedsYouCount />
+      </RouteLink>
+      <RailLists
         head={
           (startButton || railInDrawer) && (
             <span className="bz-shell-rail-keys">
@@ -801,7 +773,9 @@ function Frame({
             </span>
           )
         }
-      />
+      >
+        {rail}
+      </RailLists>
     </Landmark>
   );
   return (

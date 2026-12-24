@@ -86,7 +86,7 @@ const PADDED_ONCE = [
     region: "the centre",
     at: ".bz-shell-centre",
     on: DEVICES[1],
-    edges: ["right", "bottom", "left"],
+    edges: ["right", "left"],
   },
   { region: "a sheet", at: ".sheet", on: DEVICES[1], edges: ["right", "bottom", "left"] },
 ] as const;
@@ -114,7 +114,7 @@ for (const { region, at, on, edges } of PADDED_ONCE) {
   });
 }
 
-/** Whether a terminal's surface, or the app's tabs where they are at the foot, is drawn at a point. */
+/** Whether a terminal's surface, or the app's tabs, is drawn at a point. */
 const isGroundAt = (page: Page, x: number, y: number) =>
   page.evaluate<boolean>(
     `document.elementFromPoint(${x}, ${y})
@@ -124,8 +124,6 @@ const isGroundAt = (page: Page, x: number, y: number) =>
 for (const { name, options, insets } of [
   DEVICES[0],
   { ...DEVICES[0], name: "a phone with no home bar", insets: { ...IPHONE, top: 24, bottom: 0 } },
-  DEVICES[1],
-  { ...DEVICES[1], name: "a phone on its side with no home bar", insets: NO_INSETS },
 ]) {
   test(`the app's tabs are each a finger's size, and apart from the terminal's keys, on ${name}`, async ({
     browser,
@@ -149,16 +147,11 @@ for (const { name, options, insets } of [
       expect(bottom).toBeLessThanOrEqual(height - insets.bottom);
     }
     const [list] = await boxes('[aria-label="Regions"]');
-    const taken =
-      width > height
-        ? (list?.right ?? width) - insets.left
-        : height - (list?.y ?? 0) - insets.bottom;
-    expect(taken).toBeLessThanOrEqual(width > height ? 72 : 56);
+    expect(height - (list?.y ?? 0) - insets.bottom).toBeLessThanOrEqual(56);
     const keys = await boxes('[aria-label="Terminal keys"] button');
-    /** The room between a key and a tab, across or down, whichever they are apart by. */
     const gaps = keys
       .filter((key) => key.right > key.x)
-      .flatMap((key) => tabs.map((tab) => Math.max(tab.y - key.bottom, key.x - tab.right)));
+      .flatMap((key) => tabs.map((tab) => tab.y - key.bottom));
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10);
     await page.context().close();
   });
@@ -342,14 +335,12 @@ for (const { name, options, insets } of DEVICES.slice(0, 2)) {
     const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
     const box = await toast.boundingBox();
     const under = Math.round(height - (box?.y ?? 0) - (box?.height ?? 0));
-    if (width < 600) {
-      // Over the tabs, which clear the edge themselves.
-      expect(under).toBe(64 + insets.bottom);
-      const tabs = await page.getByRole("tablist", { name: "Regions" }).boundingBox();
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
-    } else {
-      // From 600px wide it sits at the right, with a gap of its own of 20px.
-      expect(under).toBe(Math.max(20, insets.bottom));
+    // Over the tabs, which clear the edge themselves.
+    expect(under).toBe(64 + insets.bottom);
+    const tabs = await page.getByRole("tablist", { name: "Regions" }).boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
+    if (width >= 600) {
+      // From there it sits at the right, with a gap of its own of 20px.
       expect(Math.round(width - (box?.x ?? 0) - (box?.width ?? 0))).toBe(
         Math.max(20, insets.right),
       );

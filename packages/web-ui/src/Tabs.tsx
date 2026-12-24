@@ -19,8 +19,6 @@ export interface TabsProps {
   /** The selected tab; one that is no tab's, as with none at all, selects nothing. */
   selected: string;
   onSelect: (id: string) => void;
-  /** `vertical` for tabs drawn one under another, which the up and down arrows then move between. */
-  orientation?: "horizontal" | "vertical";
   /** A press of a tab, by a pointer or Enter, the selected one too: to go to what it shows. */
   onOpen?: ((id: string) => void) | undefined;
   /** Closes a tab, by its × or by Delete on it. Without it, tabs don't close. */
@@ -51,7 +49,6 @@ export function Tabs({
   items,
   selected,
   onSelect,
-  orientation = "horizontal",
   onOpen,
   onClose,
   actions,
@@ -104,7 +101,6 @@ export function Tabs({
   return (
     <AriaTabs
       className="tabs"
-      orientation={orientation}
       selectedKey={selected}
       onSelectionChange={(key: Key) => onSelect(String(key))}
     >

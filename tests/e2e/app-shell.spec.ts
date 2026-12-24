@@ -142,6 +142,74 @@ for (const { size, width, height, ...shown } of LAYOUTS) {
   });
 }
 
+test("a phone's Fleet has Tasks and Settings one tap away beside the project, over the agents", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startAgent(page, uniqueName("ways"));
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  for (const name of ["Tasks", "Settings"]) {
+    await page.goto(appPage("/needs-you"));
+    await page.getByRole("tab", { name: "Fleet" }).click();
+    await expect(rail.getByRole("link", { name: /Needs you/ })).toHaveCount(0);
+    const project = await rail.getByRole("button", { name: /^Project: / }).boundingBox();
+    const way = rail.getByRole("link", { name, exact: true });
+    expect(await way.boundingBox()).toMatchObject({ y: project?.y, width: 44, height: 44 });
+    await way.click();
+    await expect(page.getByRole("main").getByRole("heading", { level: 1, name })).toBeVisible();
+  }
+});
+
+test("a laptop window under 500px tall has every tab and the ways to the rest in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 450 });
+  const agentId = await startAgent(page, uniqueName("low"));
+  await page.goto(appPage(`/agents/${agentId}`));
+  const list = page.getByRole("tablist", { name: "Regions" });
+  const regions = list.getByRole("tab");
+  await expect(regions).toHaveCount(3);
+  const foot = await list.boundingBox();
+  expect([foot?.width, (foot?.y ?? 0) + (foot?.height ?? 0)]).toEqual([1280, 450]);
+  expect(foot?.height).toBeLessThanOrEqual(57);
+  for (const tab of await regions.all()) await expect(tab).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Details" }).click();
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
+  await page.getByRole("tab", { name: "Fleet" }).click();
+  const rail = page.getByRole("navigation", { name: "Rail" });
+  for (const name of ["Tasks", "Settings"]) {
+    await expect(rail.getByRole("link", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await regions.last().click();
+  await expect(page.locator(".terminal-well .xterm-screen")).toBeInViewport({ ratio: 1 });
+});
+
+test("a phone's agent line has no gap under its title, and opens from a tap anywhere on it", async ({
+  browser,
+  page,
+}) => {
+  const agentId = await startAgent(page, uniqueName("snug"));
+  const context = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const phone = await context.newPage();
+  await phone.goto(appPage("/needs-you"));
+  await phone.getByRole("tab", { name: "Fleet" }).tap();
+  const line = phone.locator(`[data-agent="${agentId}"]`);
+  const top = async (part: string) => (await line.locator(part).boundingBox())?.y ?? NaN;
+  await expect(line.locator(".agent-line-foot")).toBeVisible();
+  expect((await top(".agent-line-foot")) - (await top(".agent-line-title"))).toBeLessThan(30);
+  const height = (await line.boundingBox())?.height ?? 0;
+  expect(height).toBeGreaterThanOrEqual(44);
+  await line.tap({ position: { x: 40, y: height - 3 } });
+  await expect(phone).toHaveURL(new RegExp(`/agents/${agentId}$`));
+  await context.close();
+});
+
 test("a compact window's Details fills the screen's place over the tabs, and scrolls inside itself", async ({
   page,
 }) => {

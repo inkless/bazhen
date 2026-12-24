@@ -336,10 +336,10 @@ wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there.
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
 decides which regions show and how. At every size but compact a top bar runs over them, with the
 project switcher and the ways to Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
-has a Keys button too, and compact's Fleet tab has the switcher and links to Tasks and Settings. Large sets the rail, the centre and Details side by side, and
+has a Keys button too, and compact's Fleet tab has the switcher, with links to Tasks and Settings beside it. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
 opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time over
-tabs at its foot, or beside them on a phone on its side. There the shell hands the screen what opens
+tabs at its foot. There the shell hands the screen what opens
 its Details, through `DetailsContext`, for the screen to draw on its terminal's one line; Details
 then takes the screen's place until its Close. The shell hands each screen the class it
 is drawn in, as an agent's shells are tabs when compact; at any other size they sit in a dock, or are

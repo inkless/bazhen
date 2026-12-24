@@ -619,13 +619,14 @@ below the fold. So:
   React Aria's modals and popovers prevent it themselves.
 - Under 600px wide, or 500px tall (the `compact` size class, `packages/web-ui/src/viewport.ts`), the
   app shows one thing at a time: Needs you, with the count of what waits on it, the fleet, or the
-  screen opened from them, each a tab. The tabs are first in the page and drawn at its foot, or down
-  its side in a window under 500px tall and at least 500px wide, as a phone on its side is. An
+  screen opened from them, each a tab. The tabs are first in the page and drawn at its foot. An
   agent's terminal and its shells are tabs too.
+- A phone is designed for and checked upright only. On its side it gets the layout of a window that
+  size: everything can be reached, but the space isn't tuned for it.
 - There, a terminal is what the space is for. Over it sits one line 48px tall: the agent and its
   shells as tabs, or a shell's name, then the button that opens Details in the screen's place. Under
   it sit only its key bar and the app's tabs, which take at most 56px and the home indicator's
-  height, or 72px at the side. No status row is drawn. Who else drives the terminal, Follow the
+  height. No status row is drawn. Who else drives the terminal, Follow the
   cursor and Back to live float over its older lines, only when true: they resize nothing, and the
   first two leave the top for the foot while the cursor's line is there.
 - Between a key and one of the app's tabs is at least 10px that answers to neither, so a finger

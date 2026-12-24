@@ -16,7 +16,7 @@ import { closeOpenedShells, input, openShell, run, shell, size } from "./shell-p
 import { resizesSent, rowsToSpare, softKeyboard } from "./soft-keyboard.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
-// view without scrolling anything, on a phone and an iPad either way up and on a desktop.
+// view without scrolling anything, on a phone, an iPad either way up and a desktop.
 
 const phone = (width: number, height: number): BrowserContextOptions => ({
   hasTouch: true,
@@ -34,7 +34,6 @@ const PHONE = { above: 48, cap: 0, chrome: 42 };
 
 const SCREENS = [
   { name: "an iPhone upright", options: phone(390, 844), ...PHONE },
-  { name: "an iPhone on its side", options: phone(844, 390), ...PHONE },
   { name: "an iPad upright", options: phone(820, 1180), ...ROOMY },
   { name: "an iPad on its side", options: phone(1180, 820), ...ROOMY },
   { name: "a desktop", options: { viewport: { width: 1280, height: 800 } }, ...ROOMY },
@@ -42,6 +41,11 @@ const SCREENS = [
     name: "a short, wide desktop",
     options: { viewport: { width: 1280, height: 560 } },
     ...ROOMY,
+  },
+  {
+    name: "a laptop window under 500px tall",
+    options: { viewport: { width: 1280, height: 450 } },
+    ...PHONE,
   },
 ] as const;
 
@@ -71,12 +75,14 @@ const overflow = (page: Page) =>
     };
   })()`);
 
-/** The terminal's screen, and what shows of the window for it: all of it above the key bar. */
+/** The terminal's screen, and what shows of the window for it: all above the key bar and tabs. */
 async function placed(page: Page) {
   const window = page.viewportSize() ?? { width: 0, height: 0 };
   const box = await well(page).boundingBox();
   const bar = (await keyBar(page).count()) === 0 ? null : await keyBar(page).boundingBox();
-  const bottom = Math.min(window.height, bar?.y ?? window.height);
+  const tabs = page.getByRole("tablist", { name: "Regions" });
+  const foot = (await tabs.count()) === 0 ? null : await tabs.boundingBox();
+  const bottom = Math.min(window.height, bar?.y ?? window.height, foot?.y ?? window.height);
   if (box === null) return { inView: false, height: 0, visible: bottom };
   return {
     inView:
@@ -119,51 +125,46 @@ const floated = (page: Page) =>
     return { words: across(words), line: [Math.round(input.top), Math.round(input.top) + 16] };
   })()`);
 
-for (const [name, options] of [
-  ["upright", phone(390, 844)],
-  ["on its side", phone(844, 390)],
-] as const) {
-  test(`a phone ${name} says over its agent's terminal that another window drives it, clear of the cursor's line`, async ({
-    browser,
-    page,
-  }) => {
-    const agent = uniqueName("driven");
-    const agentId = await startAgent(page, agent);
-    const watching = await newPage(browser, options);
-    const said = watching.locator(".terminal-size-driven");
-    await watching.goto(appPage(`/agents/${agentId}`));
-    await input(watching).focus();
-    await watching.keyboard.type("x");
-    await expect(size(watching)).toContainText("this window");
-    // The head takes no room, yet a screen reader still finds the page's heading in it.
-    await expect(watching.getByRole("heading", { level: 1, name: agent })).toBeAttached();
-    expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
-      width: 1,
-      height: 1,
-    });
-    await expect(said).toHaveCount(0);
-
-    await page.goto(appPage(`/agents/${agentId}`));
-    await input(page).focus();
-    await page.keyboard.type("y");
-    await expect(size(page)).toContainText("this window");
-    await expect(said).toBeVisible();
-    await expect(said).toHaveText(/^Driven from [^·]+$/);
-    await expect(said).toBeInViewport({ ratio: 1 });
-    await expect
-      .poll(async () => {
-        const { words, line } = await floated(watching);
-        return Number(words[1]) <= Number(line[0]) || Number(words[0]) >= Number(line[1]);
-      })
-      .toBe(true);
-    await watching.getByRole("button", { name: "Details" }).tap();
-    await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
-    await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
-    await watching.getByRole("button", { name: "Close", exact: true }).tap();
-    await expect(watching.getByRole("button", { name: "Details" })).toBeFocused();
-    await watching.context().close();
+test("a phone says over its agent's terminal that another window drives it, clear of the cursor's line", async ({
+  browser,
+  page,
+}) => {
+  const agent = uniqueName("driven");
+  const agentId = await startAgent(page, agent);
+  const watching = await newPage(browser, phone(390, 844));
+  const said = watching.locator(".terminal-size-driven");
+  await watching.goto(appPage(`/agents/${agentId}`));
+  await input(watching).focus();
+  await watching.keyboard.type("x");
+  await expect(size(watching)).toContainText("this window");
+  // The head takes no room, yet a screen reader still finds the page's heading in it.
+  await expect(watching.getByRole("heading", { level: 1, name: agent })).toBeAttached();
+  expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
+    width: 1,
+    height: 1,
   });
-}
+  await expect(said).toHaveCount(0);
+
+  await page.goto(appPage(`/agents/${agentId}`));
+  await input(page).focus();
+  await page.keyboard.type("y");
+  await expect(size(page)).toContainText("this window");
+  await expect(said).toBeVisible();
+  await expect(said).toHaveText(/^Driven from [^·]+$/);
+  await expect(said).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const { words, line } = await floated(watching);
+      return Number(words[1]) <= Number(line[0]) || Number(words[0]) >= Number(line[1]);
+    })
+    .toBe(true);
+  await watching.getByRole("button", { name: "Details" }).tap();
+  await expect(watching.getByRole("term").filter({ hasText: "Role" })).toBeInViewport();
+  await expect(watching.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await watching.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(watching.getByRole("button", { name: "Details" })).toBeFocused();
+  await watching.context().close();
+});
 
 test("the words over a phone's terminal leave its top while the cursor's line is there", async ({
   browser,
@@ -171,7 +172,7 @@ test("the words over a phone's terminal leave its top while the cursor's line is
 }) => {
   const id = await shell(page);
   await run(page, "clear");
-  const watching = await newPage(browser, phone(844, 390));
+  const watching = await newPage(browser, phone(390, 844));
   await watching.goto(appPage(`/shells/${id}`));
   const words = watching.locator(".terminal-size-driven");
   await expect(words).toBeInViewport({ ratio: 1 });
@@ -448,59 +449,53 @@ test("a 40-character name fits a phone, on the agent's page, in the fleet and on
   await page.context().close();
 });
 
-for (const { name, options } of SCREENS.slice(0, 2)) {
-  test(`a terminal is resized once for the soft keyboard, to above it, on ${name}`, async ({
-    browser,
-  }) => {
-    const page = await newPage(browser, options);
-    await softKeyboard(page);
-    const sent = resizesSent(page);
-    const id = await shell(page);
-    // Nothing for iOS to offer to fill, correct or capitalise in what the terminal types through.
-    for (const [attribute, value] of [
-      ["autocomplete", "off"],
-      ["autocapitalize", "none"],
-      ["autocorrect", "off"],
-      ["spellcheck", "false"],
-    ] as const) {
-      await expect(input(page)).toHaveAttribute(attribute, value);
-    }
-    // The dot is in the output alone, so the command as typed can't pass for it.
-    await run(page, "clear; seq -f %g. 1 200");
-    await expect.poll(() => screen(page, id)).toMatch(/^200\.\s*$/m);
-    await expect(size(page)).toContainText("this window");
-    const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-    // Half of a phone on its side: 40% takes only what hiding the page's bars gives back, so the
-    // terminal would keep its rows and be sent no resize to count.
-    const covered = Math.round(height * (width > height ? 0.5 : 0.4));
-    const fleet = page.getByRole("tab", { name: "Fleet" });
-    /** How many resizes `change` sends, until the tabs are shown or not and the grid fills its room. */
-    const resizesFor = async (change: () => Promise<unknown>, tabs: boolean) => {
-      const since = sent.length;
-      await change();
-      await expect.poll(() => sent.length).toBeGreaterThan(since);
-      await expect(fleet).toBeVisible({ visible: tabs });
-      await expect.poll(() => rowsToSpare(page)).toBe(0);
-      return sent.length - since;
-    };
-    expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`), false)).toBe(1);
-    const bar = await keyBar(page).boundingBox();
-    expect(Math.round((bar?.y ?? 0) + (bar?.height ?? height))).toBeLessThanOrEqual(
-      height - covered,
-    );
-    // The last row, which the prompt is on, shows above the key bar.
-    expect((await placed(page)).inView).toBe(true);
-    expect(await overflow(page)).toEqual({ down: 0, across: 0 });
+test("a terminal is resized once for the soft keyboard, to above it, on a phone", async ({
+  browser,
+}) => {
+  const page = await newPage(browser, phone(390, 844));
+  await softKeyboard(page);
+  const sent = resizesSent(page);
+  const id = await shell(page);
+  // Nothing for iOS to offer to fill, correct or capitalise in what the terminal types through.
+  for (const [attribute, value] of [
+    ["autocomplete", "off"],
+    ["autocapitalize", "none"],
+    ["autocorrect", "off"],
+    ["spellcheck", "false"],
+  ] as const) {
+    await expect(input(page)).toHaveAttribute(attribute, value);
+  }
+  // The dot is in the output alone, so the command as typed can't pass for it.
+  await run(page, "clear; seq -f %g. 1 200");
+  await expect.poll(() => screen(page, id)).toMatch(/^200\.\s*$/m);
+  await expect(size(page)).toContainText("this window");
+  const { height } = page.viewportSize() ?? { height: 0 };
+  const covered = Math.round(height * 0.4);
+  const fleet = page.getByRole("tab", { name: "Fleet" });
+  /** How many resizes `change` sends, until the tabs are shown or not and the grid fills its room. */
+  const resizesFor = async (change: () => Promise<unknown>, tabs: boolean) => {
+    const since = sent.length;
+    await change();
+    await expect.poll(() => sent.length).toBeGreaterThan(since);
+    await expect(fleet).toBeVisible({ visible: tabs });
+    await expect.poll(() => rowsToSpare(page)).toBe(0);
+    return sent.length - since;
+  };
+  expect(await resizesFor(() => page.evaluate(`bazhenKeyboard(${covered})`), false)).toBe(1);
+  const bar = await keyBar(page).boundingBox();
+  expect(Math.round((bar?.y ?? 0) + (bar?.height ?? height))).toBeLessThanOrEqual(height - covered);
+  // The last row, which the prompt is on, shows above the key bar.
+  expect((await placed(page)).inView).toBe(true);
+  expect(await overflow(page)).toEqual({ down: 0, across: 0 });
 
-    // As iOS closes it: the terminal loses focus first, then the keyboard animates away.
-    const closing = async () => {
-      await page.evaluate("document.activeElement.blur()");
-      await page.evaluate("bazhenKeyboard(0)");
-    };
-    expect(await resizesFor(closing, true)).toBe(1);
-    await page.context().close();
-  });
-}
+  // As iOS closes it: the terminal loses focus first, then the keyboard animates away.
+  const closing = async () => {
+    await page.evaluate("document.activeElement.blur()");
+    await page.evaluate("bazhenKeyboard(0)");
+  };
+  expect(await resizesFor(closing, true)).toBe(1);
+  await page.context().close();
+});
 
 test("the soft keyboard leaves a phone's agent only its terminal and keys: no tabs, and no status row", async ({
   browser,
