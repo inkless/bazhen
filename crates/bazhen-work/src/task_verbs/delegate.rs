@@ -16,7 +16,7 @@ use bazhen_daemon::layer::{
 use bazhen_protocol::agents::{AgentState, PermissionMode};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
-use bazhen_protocol::names::Role;
+use bazhen_protocol::names::{NameOrNone, Role};
 use bazhen_protocol::tasks::{
     CreateTaskResponse, DelegateTaskRequest, Launch as Launching, TaskDetail, TaskState,
 };
@@ -169,7 +169,12 @@ async fn launch_and_delegate(
             })
             .await??
     };
-    let Prepared { by, cwd, mode } = match prepared {
+    let Prepared {
+        by,
+        cwd,
+        project,
+        mode,
+    } = match prepared {
         Ok(prepared) => prepared,
         Err(prior) => return Ok(prior),
     };
@@ -177,7 +182,7 @@ async fn launch_and_delegate(
         idempotency_key: format!("delegate:{}", req.idempotency_key),
         harness: launch.harness,
         cwd,
-        project: None,
+        project: Some(project),
         name: launch.name.clone(),
         theme: None,
         cols: None,
@@ -193,6 +198,7 @@ async fn launch_and_delegate(
         by: Some(by.clone()),
     };
     let (key, again) = (req.idempotency_key.clone(), kept.clone());
+    let delegator = by.clone();
     let launched = acting
         .launch(agent, move |tx, agent| {
             once_in(tx, &req.idempotency_key, &kept, || {
@@ -220,8 +226,10 @@ async fn launch_and_delegate(
             .write(move |tx| replayed(tx, &key, &again))
             .await??
             .ok_or_else(|| Granting::Internal("a repeated launch left no delegation".to_owned())),
-        // The agent it names was undone with its launch.
-        Err(LaunchError::Also(Granting::AgentNeeds(_, unmet))) => Err(Granting::LaunchNeeds(unmet)),
+        // The agent it names was undone with its launch, and lacks only what its delegator does.
+        Err(LaunchError::Also(Granting::AgentNeeds(_, unmet))) => {
+            Err(Granting::AgentNeeds(delegator, unmet))
+        }
         Err(LaunchError::Also(err)) => Err(err),
         Err(LaunchError::Refused(err)) => Err(Granting::Launch(err)),
         Err(LaunchError::Unavailable) => Err(Granting::NoTerminals),
@@ -288,8 +296,11 @@ fn prepare(
         notes: Vec::new(),
     };
     brief_of(gated, &subtask, &req.role, book, (Some(by), Some(by)), None)?;
-    let delegator = gated.reads().launched_with(by.as_str())?;
-    let mode = delegator.as_ref().and_then(|d| d.permission_mode);
+    let delegator = gated
+        .reads()
+        .launched_with(by.as_str())?
+        .ok_or_else(|| Undelivered::unnamed(by.as_str()))?;
+    let mode = delegator.permission_mode;
     if let Some(mode) = mode
         && !mode.fits(launch.harness)
     {
@@ -301,23 +312,24 @@ fn prepare(
         ))
         .into());
     }
-    let cwd = match (&launch.cwd, delegator) {
-        (Some(cwd), _) => cwd.clone(),
-        (None, Some(delegator)) => delegator.cwd,
-        (None, None) => return Err(Undelivered::unnamed(by.as_str()).into()),
-    };
     Ok(Prepared {
         by: by.clone(),
-        cwd,
+        cwd: launch.cwd.clone().unwrap_or(delegator.cwd),
+        project: if delegator.project.is_empty() {
+            NameOrNone::None
+        } else {
+            NameOrNone::Name(delegator.project)
+        },
         mode,
     })
 }
 
-/// Whom a launching delegation is by, the directory its agent is launched in, and the permission
-/// mode it is launched in: the delegator's own, so no agent widens what it may do by delegating.
+/// Whom a launching delegation is by, and what its agent is launched in: its directory, and the
+/// delegator's own project and permission mode, so no agent widens what it may do by delegating.
 struct Prepared {
     by: AgentId,
     cwd: String,
+    project: NameOrNone,
     mode: Option<PermissionMode>,
 }
 
