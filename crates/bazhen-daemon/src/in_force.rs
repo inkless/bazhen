@@ -18,7 +18,10 @@ use bazhen_protocol::daemon::ApplyConfigResponse;
 use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
-use crate::config::{Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings, notebook_of};
+use crate::config::{
+    Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings, notebook_of,
+};
+use crate::keep::Rule;
 use crate::launchers::Launchers;
 use crate::routes::{Shared, internal};
 
@@ -34,6 +37,8 @@ pub(crate) struct InForce {
     /// The size a launch that names none has its harness compact at.
     pub(crate) shorten_at: Option<u32>,
     pub(crate) desktop_notifications: bool,
+    /// `[[keep]]`: which files' old versions are kept. None, and the layers' own rules hold.
+    pub(crate) keep: Option<Arc<[Rule]>>,
 }
 
 impl InForce {
@@ -45,6 +50,7 @@ impl InForce {
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
+            keep: config.keep.clone().map(Arc::from),
         }
     }
 
@@ -57,6 +63,7 @@ impl InForce {
                 "notifications.desktop",
                 self.desktop_notifications != before.desktop_notifications,
             ),
+            ("keep", self.keep != before.keep),
         ];
         let (now, was) = (&self.programs.named, &before.programs.named);
         let programs: BTreeSet<_> = now.keys().chain(was.keys()).collect();
@@ -99,6 +106,15 @@ impl Live {
 
     pub(crate) fn replace(&self, now: InForce) {
         *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(now);
+    }
+
+    /// The rules old versions are kept by, asked for at each look: the config file's as they are
+    /// then, or `shipped` where it has none.
+    pub(crate) fn keeping(self, shipped: Arc<[Rule]>) -> impl Fn() -> Arc<[Rule]> {
+        move || {
+            let now = self.now();
+            Arc::clone(now.keep.as_ref().unwrap_or(&shipped))
+        }
     }
 }
 
@@ -234,6 +250,7 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         notebook: _,
         // In force at once.
         desktop_notifications: _,
+        keep: _,
         remind_at: _,
         shorten_at: _,
         programs: _,

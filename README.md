@@ -86,11 +86,11 @@ mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
 a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
-`[notifications]`, `[programs]` and the launchers for Claude Code count at once, and it names what
-else changed, which counts after a restart. With a mistake in the file nothing changes, and it names
-each as `config check` does, in words that can quote a wrong size or address. A script you confirmed
-goes on running as it was until you confirm the change or press Stop in Settings, and a launcher for
-Claude Code that changed starts nothing until you start it yourself.
+`[notifications]`, `[[keep]]`, `[programs]` and the launchers for Claude Code count at once, and it
+names what else changed, which counts after a restart. With a mistake in the file nothing changes,
+and it names each as `config check` does, in words that can quote a wrong size or address. A script
+you confirmed goes on running as it was until you confirm the change or press Stop in Settings, and
+a launcher for Claude Code that changed starts nothing until you start it yourself.
 
 ```toml
 [daemon]
@@ -691,7 +691,8 @@ can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep 
 The files are looked through once a minute, and a version is kept once it is five minutes old: one
 written over sooner isn't. A file over 1 MiB isn't kept, nor is a version that would take its day's
 file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders. A changed
-rule takes effect when the daemon starts again, and one that can't be used stops it from starting.
+rule takes effect with `bazhen config apply`, or when the daemon starts again; one that can't be used
+is refused, and stops the daemon from starting.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 
@@ -1004,9 +1005,9 @@ Each is sent as it is written, up to 8,000 characters, and takes effect at its n
 gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its next
 request to the model and which is no message of yours: Codex's own screen doesn't show it. The
 daemon's log says which agent was sent which reminder and when, and why one couldn't be, never what
-it says. An agent already past `remind_at` when the daemon starts isn't sent `nearly-full.md` until
-its memory was shortened and filled up again. A Claude Code agent started through a launcher of yours
-doesn't say how full it is, so it gets only `shortened.md`.
+it says. An agent already past `remind_at` when the daemon starts, or when you apply a new one,
+isn't sent `nearly-full.md` until its memory was shortened and filled up again. A Claude Code agent
+started through a launcher of yours doesn't say how full it is, so it gets only `shortened.md`.
 
 `remind_at` is a share from 1% to 99%, 70% unless you set it, or a number of tokens. A share is of the
 size the agent's memory is shortened at, or of its model's window where that is smaller or no size is

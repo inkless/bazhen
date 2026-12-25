@@ -12,7 +12,8 @@ use bazhen_host_guard::Kept;
 use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
-use crate::in_force::Live;
+use crate::in_force::{InForce, Live};
+use crate::keep::Rule;
 use crate::retention;
 use crate::writer::{self, Writer};
 use tokio::net::{TcpListener, UnixListener};
@@ -879,6 +880,22 @@ fn shared(
     .with_agent_open(open)
 }
 
+/// The settings in force in a daemon that runs no terminals, so starts nothing through a launcher.
+fn without_terminals(startup: &Startup) -> Live {
+    Live::new(InForce::of(
+        &startup.settings.config,
+        startup.settings.config_file.found,
+        crate::launchers::Launchers::default(),
+    ))
+}
+
+/// What answers the rules old versions are kept by, or why a layer's own can't be used.
+fn keeping(startup: &Startup, live: Live) -> Result<impl Fn() -> Arc<[Rule]> + use<>, Refused> {
+    let shipped = layer::keep(startup.layers)
+        .map_err(|why| Refused::Said(format!("bazhen won't start: {why}")))?;
+    Ok(live.keeping(shipped.into()))
+}
+
 /// Serves the socket and loopback HTTP, on `http`, with the layers' `layered` routes, until a stop,
 /// then drains them, and says why it stopped. With `runner`, it runs shells on its terminals, and
 /// ends the runtime's watches at the drain, and the layers launch agents on them.
@@ -897,7 +914,8 @@ async fn listen(
     let on_items = layer::OnItems::of(&store, startup.layers).map_err(Refused::Said)?;
     let live = runner
         .as_ref()
-        .map_or_else(Live::default, |runner| runner.live.clone());
+        .map_or_else(|| without_terminals(startup), |runner| runner.live.clone());
+    let rules = keeping(startup, live.clone())?;
     let brought = (open, waits, words);
     let mut shared =
         shared(startup, &serving, &store, &stop, brought, live).with_on_items(on_items);
@@ -920,12 +938,6 @@ async fn listen(
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
-    let rules: Arc<[crate::keep::Rule]> = match &startup.settings.config.keep {
-        Some(rules) => rules.clone(),
-        None => layer::keep(startup.layers)
-            .map_err(|why| Refused::Said(format!("bazhen won't start: {why}")))?,
-    }
-    .into();
     let gate = gate(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
     let web = match shared.web.clone() {
@@ -967,7 +979,7 @@ async fn listen(
     tracker.spawn(crate::keep::every_minute(
         token.clone(),
         PathBuf::from(&startup.paths.notebook),
-        move || Arc::clone(&rules),
+        rules,
     ));
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());
@@ -1132,7 +1144,6 @@ fn heard(stop: &Stop, hurry: &CancellationToken, reason: Reason) {
 
 #[cfg(test)]
 mod tests {
-    use crate::in_force::InForce;
     use std::os::unix::fs::PermissionsExt as _;
     use std::time::Instant;
 

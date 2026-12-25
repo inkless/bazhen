@@ -186,6 +186,29 @@ fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
     );
 }
 
+#[test]
+fn keeps_old_versions_by_the_rules_applied_and_by_the_layers_own_where_the_file_has_none() {
+    const MINE: &str = "[[keep]]\nfiles = \"a.md\"\nto = \"mine/{date}.md\"\nwhen = \"daily\"\n";
+    let home = Home::started_on("apply-keep", "");
+    let rule = |to: &str| Rule::new("a.md", to, crate::keep::When::Daily).unwrap();
+    let shipped = rule("shipped/{date}.md");
+    let rules = home.applier.live.clone().keeping([shipped.clone()].into());
+    let mut kept_by = vec![rules().to_vec()];
+    let changed: &[&str] = &["keep"];
+    for (toml, applied) in [
+        (MINE, changed),
+        (MINE, &[]),
+        ("keep = []\n", changed),
+        ("", changed),
+    ] {
+        assert_eq!(home.applying(toml), answer(applied, &[]), "{toml}");
+        kept_by.push(rules().to_vec());
+    }
+    let mine = || vec![rule("mine/{date}.md")];
+    let shipped = || vec![shipped.clone()];
+    assert_eq!(kept_by, [shipped(), mine(), mine(), vec![], shipped()]);
+}
+
 /// A pipe never ends, and a read of one would hold up every apply after it, and the daemon's stop.
 #[test]
 fn refuses_a_file_that_isnt_one_at_once() {

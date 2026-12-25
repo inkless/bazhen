@@ -2340,10 +2340,11 @@ fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened
         }
         let early = !hears_nothing(&mut server, QUIET).await;
         filled(&mut server, STUB_SESSION, 140, 1000).await;
-        (early, instructed(&mut server).await)
+        let nearly = tokio::time::timeout(Duration::from_secs(2), instructed(&mut server)).await;
+        (early, nearly.ok())
     });
     let told = (json!(STUB_SESSION), "write it down".to_owned());
-    assert_eq!((early, nearly), (false, told));
+    assert_eq!((early, nearly), (false, Some(told)));
 }
 
 #[test]
