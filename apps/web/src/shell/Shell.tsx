@@ -49,7 +49,6 @@ import { HOME, pathOf, type Route, type RouteName } from "./routes.ts";
 import { scrollPaneIn } from "./ScrollPane.tsx";
 import { useSizeClass } from "./size.ts";
 import { useSettingsProblemsToast } from "./settings-problems.ts";
-import { StartAgentContext } from "./start-agent.ts";
 import { ToastsProvider } from "./toasts.tsx";
 
 export type { SizeClass };
@@ -477,11 +476,8 @@ function Frame({
   const [startOpen, setStartOpen] = useState(false);
   const { current } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
-  /** The page stays once the agent has started, as the screen that asked still needs it. */
-  const [startStays, setStartStays] = useState(false);
-  const openStart = (project: Project | undefined, stays = false) => {
+  const openStart = (project: Project | undefined) => {
     setStartIn(project);
-    setStartStays(stays);
     setStartOpen(true);
   };
   const railRef = useRef<HTMLElement>(null);
@@ -568,10 +564,6 @@ function Frame({
       (() => openByKey(() => openStart(undefined), compact ? centreRef : goToButton, back)),
   );
   const leaveStart = (go: () => void) => {
-    if (startStays) {
-      setStartOpen(false);
-      return;
-    }
     flushSync(() => {
       setStartOpen(false);
       go();
@@ -623,9 +615,7 @@ function Frame({
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      <StartAgentContext value={StartAgent ? () => openStart(current, true) : null}>
-        {screens[route.name].centre(route, size)}
-      </StartAgentContext>
+      screens[route.name].centre(route, size)
     );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />

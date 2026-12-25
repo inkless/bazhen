@@ -209,13 +209,6 @@ a.task-row-title::after {
   }
 }
 
-/* Over the title's link, which covers the row. */
-.task-row-act {
-  position: relative;
-  grid-row: 1 / span 2;
-  grid-column: 2;
-}
-
 /* How a task ended, over the rest of its page. */
 .task-result {
   display: flex;
@@ -304,6 +297,11 @@ a.task-row-title::after {
   margin-inline-start: auto;
 }
 
+.task-why code {
+  font: var(--typography-code);
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
 .task-why {
   margin: var(--space-8) var(--space-4) 0;
   color: var(--color-text-muted);
@@ -315,27 +313,6 @@ a.task-row-title::after {
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-}
-
-.task-assign {
-  gap: var(--space-8);
-  margin: var(--space-12) var(--space-4) 0;
-}
-
-.task-assignee {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-8) var(--space-12);
-}
-
-.task-assignee > .task-field {
-  flex: 1 1 9rem;
-  min-inline-size: 0;
-}
-
-.task-assign .task-assignee > .task-field {
-  max-inline-size: 18rem;
 }
 
 .task-field {
@@ -350,25 +327,17 @@ a.task-row-title::after {
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.task-field :is(input, select, textarea) {
+.task-field textarea {
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: var(--size-control);
+  padding: var(--space-8);
+  resize: vertical;
   border: var(--stroke-hairline) solid var(--color-border-strong);
   border-radius: var(--radius-xs);
   background: var(--color-bg);
   color: var(--color-text);
   font: var(--typography-field);
   letter-spacing: var(--typography-field-letter-spacing);
-}
-
-.task-field select {
-  padding-inline: var(--space-6);
-}
-
-.task-field textarea {
-  padding: var(--space-8);
-  resize: vertical;
 }
 
 .task-hint {

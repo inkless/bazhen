@@ -3,7 +3,6 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { useTasks } from "../../subjects/tasks.ts";
 import { useClock } from "../live.ts";
-import { NewTask } from "./NewTask.tsx";
 import { TaskBoard } from "./TaskBoard.tsx";
 
 /** How often the rows' ages move on. */
@@ -18,16 +17,15 @@ export function TasksScreen({ now }: { now?: number }) {
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
   const agents = fleet.status === "loading" ? undefined : fleet.data?.agents;
-  const action = <NewTask agents={agents} />;
   if (tasks.status === "loading" || fleet.status === "loading") {
     return (
-      <TaskBoard now={clock} action={action}>
+      <TaskBoard now={clock}>
         <Skeleton label="Loading the tasks" />
       </TaskBoard>
     );
   }
   return (
-    <TaskBoard tasks={tasks.data} agents={agents} now={clock} action={action}>
+    <TaskBoard tasks={tasks.data} agents={agents} now={clock}>
       {tasks.status === "error" && (
         <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
       )}

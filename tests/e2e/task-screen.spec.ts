@@ -41,7 +41,7 @@ test("opens an ended task again with the agent last on it, saying what should ch
   const task = page.getByRole("article", { name: title });
   await task.getByRole("button", { name: "Open again" }).click();
   const form = page.getByRole("dialog", { name: "Open again" });
-  await expect(form.getByLabel("Send to")).toHaveValue(agentId);
+  await expect(form.getByText(`It goes to ${name}, last on it.`)).toBeVisible();
   await form.getByLabel("What should change?").fill("Make it rhyme.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(form).toHaveCount(0);

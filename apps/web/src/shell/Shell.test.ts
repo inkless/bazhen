@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Button, type ButtonProps } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
-import { Fragment, type ReactNode, act, createElement, use } from "react";
+import { Fragment, type ReactNode, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -14,7 +14,6 @@ import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
 import { type Screen, type Screens, Shell, type ShellProps, type Starting } from "./Shell.tsx";
-import { StartAgentContext } from "./start-agent.ts";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
@@ -29,15 +28,6 @@ const everywhere = (screen: Screen): Screens => ({
 });
 
 const SCREENS = everywhere({ centre: named, details: named });
-
-/** A button that starts an agent, off where nothing does. */
-const Asks = () => {
-  const start = use(StartAgentContext);
-  const props = { className: "asks", disabled: start === null, onClick: () => start?.() };
-  return createElement("button", props, "New one");
-};
-
-const ASKING = everywhere({ centre: () => createElement(Asks) });
 
 /** Screens that draw the way to their Details, as a terminal's line does. */
 const OPENS_DETAILS = everywhere({
@@ -440,32 +430,6 @@ describe("starting an agent from the shell", () => {
       document.querySelector("[role=dialog]"),
       document.activeElement?.tagName,
     ]).toEqual(["/tasks", null, "MAIN"]);
-  });
-});
-
-describe("starting an agent from a screen", () => {
-  it.each([1280, 390])("leaves the screen as it was once started, %i px wide", async (width) => {
-    resize(width, 844);
-    const { container } = openShell("/settings", ASKING, undefined, RealDialog);
-    const asks = container.querySelector<HTMLElement>(".asks");
-    act(() => {
-      asks?.focus();
-      asks?.click();
-    });
-    const before = document.querySelectorAll("[role=dialog]").length;
-    act(() => press(document.body, "[role=dialog] button", "Go"));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect([
-      before,
-      window.location.pathname,
-      document.querySelector("[role=dialog]"),
-      document.activeElement === asks,
-    ]).toEqual([1, "/settings", null, true]);
-  });
-
-  it("offers a screen no way to start one where the shell has none", () => {
-    const { container } = openShell("/settings", ASKING);
-    expect(container.querySelector<HTMLButtonElement>(".asks")?.disabled).toBe(true);
   });
 });
 

@@ -6,7 +6,7 @@ import { NOW, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { isOff, taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
-import { holderRow, taskBody, readTask } from "./tasks.fixture.ts";
+import { holderRow, pastRow, taskBody, readTask } from "./tasks.fixture.ts";
 
 const { mount, unmount } = mounted();
 afterEach(unmount);
@@ -37,8 +37,7 @@ function screen() {
 const TOO_LARGE = "this view is too large for the daemon to send";
 
 /** Whether each thing that can be done to the task is off; undefined for one not offered. */
-const acts = () =>
-  ["Mark done…", "Cancel task…", "Unassign lark-1", "Send", "Open again"].map(isOff);
+const acts = () => ["Cancel task…", "Open again"].map(isOff);
 
 describe("TaskScreen", () => {
   it("draws nothing of the task until the agents on it can be named", () => {
@@ -78,14 +77,19 @@ describe("TaskScreen", () => {
 
   it("offers what can be done to an open task or an ended one only while it can be read", () => {
     const { fake, task, fleet } = screen();
-    const none = [undefined, undefined, undefined, undefined, undefined];
     act(() => fake.view(fleet, FLEET));
     act(() => fake.view(task, TASK));
-    expect(acts()).toEqual([false, false, false, true, undefined]);
+    expect(acts()).toEqual([false, undefined]);
     act(() => fake.gone(task, "too_large"));
-    expect(acts()).toEqual(none);
-    act(() => fake.view(task, taskBody(readTask({ card: { state: "done" } })), 2));
-    expect(acts()).toEqual([undefined, undefined, undefined, undefined, false]);
+    expect(acts()).toEqual([undefined, undefined]);
+    act(() =>
+      fake.view(
+        task,
+        taskBody(readTask({ card: { state: "done" }, past: [pastRow(1, "task_finished")] })),
+        2,
+      ),
+    );
+    expect(acts()).toEqual([undefined, false]);
   });
 
   it("says it can't read a task of a shape this build doesn't know", () => {

@@ -3,8 +3,8 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 
 /** What the daemon answers a task's action that it takes. */
 export function taken(path: string) {
-  const assignmentId = /\/(assign|reopen)$/.test(path) ? wireId("asgn", 9) : null;
-  return { eventIds: [], assignmentId, taskId: wireId("task", 4), role: "worker" };
+  const assignmentId = path.endsWith("/reopen") ? wireId("asgn", 9) : null;
+  return { eventIds: [], assignmentId, role: "worker" };
 }
 
 type Refusal = readonly [code: string | null, message: string];
@@ -35,7 +35,10 @@ export const isOff = (label: string) => {
 
 /** The words that describe `element`, such as a field or a button. */
 export const saidOf = (element: Element | undefined) =>
-  document.getElementById(element?.getAttribute("aria-describedby") ?? "")?.textContent;
+  (element?.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ");
 
 /** Lets what was asked settle. */
 export const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -48,19 +51,13 @@ export async function press(label: string) {
   await settle();
 }
 
-type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-
-export function field(label: string): Field {
+export function field(label: string): HTMLTextAreaElement {
   const found = [...document.querySelectorAll(".task-field")]
     .find((l) => l.querySelector("span")?.textContent === label)
-    ?.querySelector<Field>("input, select, textarea");
+    ?.querySelector("textarea");
   if (found == null) throw new Error(`no field "${label}"`);
   return found;
 }
-
-/** What the select `label` names offers. */
-export const optionsOf = (label: string) =>
-  [...field(label).querySelectorAll("option")].map((option) => option.textContent);
 
 /** Gives the field `label` names `value`, as React hears it. */
 export function fill(label: string, value: string) {
@@ -68,7 +65,6 @@ export function fill(label: string, value: string) {
   act(() => {
     // Past React's own setter on the element, which would hide the change from it.
     Reflect.set(Object.getPrototypeOf(element), "value", value, element);
-    const type = element instanceof HTMLSelectElement ? "change" : "input";
-    element.dispatchEvent(new Event(type, { bubbles: true }));
+    element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }

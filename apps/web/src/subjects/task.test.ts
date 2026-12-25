@@ -142,16 +142,12 @@ describe("useTask", () => {
 });
 
 describe("useTaskActions", () => {
-  /** What the daemon answers each path. */
-  const ANSWERS = new Map<string, object>([
-    ["/v1/tasks", { assignmentId: null, eventIds: [], taskId: wireId("task", 4) }],
-    [`/v1/tasks/${ID}/assign`, { assignmentId: wireId("asgn", 1), eventIds: [] }],
-  ]);
-
-  const answer = (path: string) => ANSWERS.get(path) ?? { eventIds: [] };
-
-  it("posts each action to the task's own path under the key given, and gives a new task's id", async () => {
-    const fake = fakeSubjects(answer);
+  it("posts each action to the task's own path under the key given", async () => {
+    const fake = fakeSubjects(() => ({
+      eventIds: [],
+      assignmentId: wireId("asgn", 1),
+      role: "worker",
+    }));
     const seen: TaskActions[] = [];
     const root = createRoot(document.createElement("div"));
     roots.push(root);
@@ -161,28 +157,22 @@ describe("useTaskActions", () => {
     };
     act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
     const actions = seen[0];
-    const asked = { title: "Sync", brief: "One." };
-    const to = { agentId: wireId("agent", 1), role: "worker" };
-    expect(await actions?.create(asked, "a")).toBe(wireId("task", 4));
-    await actions?.assign(ID, to, "b");
-    await actions?.unassign(ID, wireId("asgn", 1), "c");
-    await actions?.finish(ID, "done", false, "d");
-    await actions?.finish(ID, "cancelled", true, "e");
+    await actions?.cancel(ID, false, "a");
+    await actions?.cancel(ID, true, "b");
+    await actions?.reopen(ID, { agentId: wireId("agent", 1), note: "Rhyme it." }, "c");
     expect(fake.sent).toEqual([
-      { type: "act", path: "/v1/tasks", body: asked, key: "a" },
-      { type: "act", path: `/v1/tasks/${ID}/assign`, body: to, key: "b" },
-      {
-        type: "act",
-        path: `/v1/tasks/${ID}/unassign`,
-        body: { assignmentId: wireId("asgn", 1) },
-        key: "c",
-      },
-      { type: "act", path: `/v1/tasks/${ID}/finish`, body: { outcome: "done" }, key: "d" },
+      { type: "act", path: `/v1/tasks/${ID}/finish`, body: { outcome: "cancelled" }, key: "a" },
       {
         type: "act",
         path: `/v1/tasks/${ID}/finish`,
         body: { outcome: "cancelled", cascade: true },
-        key: "e",
+        key: "b",
+      },
+      {
+        type: "act",
+        path: `/v1/tasks/${ID}/reopen`,
+        body: { agentId: wireId("agent", 1), note: "Rhyme it." },
+        key: "c",
       },
     ]);
   });
