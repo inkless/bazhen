@@ -958,9 +958,8 @@ agent, and `color` gives that icon one of `purple`, `pink` or `cyan`. The built-
 noted by `bazhen roles`, and the role is used without it.
 
 What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
-agent Bazhen launches is told, with its project's folder at `{{folder}}`; `role.md`, what one
-launched in a role starts with, from `{{fleet}}`, `{{title}}` and `{{prompt}}`; and `role-mail.md`,
-what one given a role it wasn't launched in is sent, from `{{task}}`, `{{title}}` and `{{prompt}}`.
+agent Bazhen launches is told, with its project's folder at `{{folder}}`; and `role.md`, what one
+launched in a role starts with, from `{{fleet}}`, `{{title}}` and `{{prompt}}`.
 Each replaces Bazhen's own and takes effect at its next use. A placeholder is `{{name}}`, from its
 file's set, and there is no escape: a prompt can't hold a literal `{{`. A file with a placeholder
 its set doesn't have, or a `{{` that opens none, is reported and skipped, and the copy read before,

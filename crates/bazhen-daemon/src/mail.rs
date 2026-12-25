@@ -185,25 +185,20 @@ struct KeptSend<'a> {
     words: Option<&'a str>,
 }
 
-/// The request an agent's send is kept for, a direct one as the TypeScript daemon kept it: `to`
-/// only for a broadcast's.
+/// The request an agent's send is kept for, as the TypeScript daemon kept it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptPeerSend<'a> {
     caller: &'a str,
     agent_id: &'a str,
     body: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    to: Option<&'a str>,
 }
 
-/// What an agent says to another: who says it, its words, and for a broadcast whom else it says
-/// them to, as Bazhen names them.
+/// What an agent says to another: who says it, and its words.
 #[derive(Clone, Copy)]
 pub(crate) struct Said<'a> {
     pub(crate) caller: &'a AgentId,
     pub(crate) body: &'a str,
-    pub(crate) to: Option<&'a str>,
 }
 
 /// What an agent says is mail: it shows only how long it is.
@@ -212,7 +207,6 @@ impl std::fmt::Debug for Said<'_> {
         f.debug_struct("Said")
             .field("caller", &self.caller)
             .field("body", &self.body.len())
-            .field("to", &self.to)
             .finish()
     }
 }
@@ -387,7 +381,6 @@ fn sent(
                 Said {
                     caller: &from.caller,
                     body: &req.body,
-                    to: None,
                 },
                 &mut fresh,
             )
@@ -405,8 +398,7 @@ fn sent(
 ///
 /// It writes nothing before it can't fail for `agent`: each refusal, `queue`'s of mail too long
 /// or of an agent that takes no mail now or is gone among them, comes before the message is
-/// queued and before either key is answered. So a broadcast can pass over an agent this refuses
-/// and go on in the same write.
+/// queued and before either key is answered.
 pub(crate) fn send_in(
     w: &StoreWriter<'_>,
     harnesses: &Harnesses,
@@ -421,7 +413,6 @@ pub(crate) fn send_in(
         caller: caller.as_str(),
         agent_id: agent.as_str(),
         body: said.body,
-        to: said.to,
     })
     .map_err(OnceError::from)?;
     if let Some(prior) = w.replay(key, &peer_kept)? {
@@ -445,7 +436,6 @@ pub(crate) fn send_in(
             name: &sender.name,
             harness: &sender.harness,
             cwd: &sender.cwd,
-            to: said.to,
             body: said.body,
         })
     };

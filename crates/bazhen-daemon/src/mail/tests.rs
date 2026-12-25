@@ -165,7 +165,6 @@ fn sends_an_agents_words_alone_each_line_quoted_where_no_layer_words_its_mail() 
             name: "ada",
             harness: "codex",
             cwd: "/w",
-            to: Some("to two"),
             body,
         })
     };
@@ -805,7 +804,6 @@ fn what_an_agent_says_shows_how_long_it_is_but_never_the_body() {
     let said = Said {
         caller: &caller,
         body: "export TOKEN=s3cret",
-        to: Some("lead"),
     };
-    crate::redaction::hides_the_secret(&said, &["body: 19", "\"lead\""]);
+    crate::redaction::hides_the_secret(&said, &["body: 19"]);
 }

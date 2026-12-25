@@ -28,10 +28,9 @@ fn word(mail: &crate::layer::PeerMail<'_>) -> String {
     } else {
         format!("{} ({from}, {}, {cwd})", mail.name, mail.harness)
     };
-    let to = mail.to.map_or_else(String::new, |to| format!(" {to}"));
     format!(
         "From {sender}. If it needs an answer: bazhen agents send {from} \"<answer>\"\n\n\
-         Its message{to}, each line quoted:\n{}",
+         Its message, each line quoted:\n{}",
         quote_note(mail.body)
     )
 }

@@ -18,7 +18,6 @@ pub(crate) fn word(config: &Path) -> WordMail {
                 name: mail.name,
                 harness: mail.harness,
                 cwd: mail.cwd,
-                to: mail.to,
                 body: mail.body,
             })
         })
@@ -54,14 +53,13 @@ mod tests {
             name: "ada",
             harness: "codex",
             cwd: "/w",
-            to: Some("to two"),
             body: "hi",
         };
         let own = word.now().word(&mail);
         std::fs::create_dir_all(config.join("prompts")).unwrap();
         std::fs::write(
             config.join("prompts/agent-mail.md"),
-            "{{sender}}{{to}}: {{message}}\n",
+            "{{sender}}: {{message}}\n",
         )
         .unwrap();
         let taken = word.now();
@@ -80,9 +78,9 @@ mod tests {
             ),
             (
                 true,
-                format!("ada ({from}, codex, \"/w\") to two: > hi"),
+                format!("ada ({from}, codex, \"/w\"): > hi"),
                 format!("> hi, said ada ({from}, codex, \"/w\")"),
-                format!("ada ({from}, codex, \"/w\") to two: > hi"),
+                format!("ada ({from}, codex, \"/w\"): > hi"),
             )
         );
     }
