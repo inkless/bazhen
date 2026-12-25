@@ -25,6 +25,7 @@ use bazhen_protocol::events::typed::{TypedEvent, TypedEventFrame, TypedRecordedE
 use bazhen_protocol::events::{
     ClientEventFrame, Event, EventFrame, EventStreamQuery, sent_kinds, typed,
 };
+use bazhen_protocol::folders::FolderFiles;
 use bazhen_protocol::ids::{MessageId, TaskId, is_id};
 use bazhen_protocol::input::{has_keystrokes, without_replies};
 use bazhen_protocol::keys::KeysResponse;
@@ -501,6 +502,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("StreamServerFrame", round_trips::<StreamServerFrame>),
     ("TaskCommandResponse", round_trips::<TaskCommandResponse>),
     ("TaskDetail", round_trips::<TaskDetail>),
+    ("FolderFiles", round_trips::<FolderFiles>),
     (
         "UnlinkShellRequest",
         round_trips_at_edge::<UnlinkShellRequest>,

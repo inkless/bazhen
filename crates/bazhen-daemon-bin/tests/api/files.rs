@@ -6,6 +6,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use bazhen_protocol::folders::FolderFiles;
+use bazhen_protocol::tasks::TaskDetail;
+
 use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const SANDBOX: &str = "sandbox; default-src 'none'; frame-ancestors 'none'";
@@ -144,6 +147,39 @@ fn serves_nothing_from_a_folder_others_may_write_and_leaves_its_mode_as_configur
         (refused.status, refused.text().contains("PLAN"), mode),
         (403, false, 0o777)
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lists_a_task_s_files_to_the_human_alone_at_addresses_that_open_those_very_files() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (daemon, _root) = serving(0o755).unwrap();
+    let given = daemon.started("task", "claude-code", "worker").unwrap();
+    let shown = get(&daemon, &format!("/v1/tasks/{}", given.task)).unwrap();
+    let folder = PathBuf::from(shown.json::<TaskDetail>().unwrap().folder.unwrap());
+    fs::create_dir(folder.join("sub")).unwrap();
+    let names = ["plan.md", "a b#c%2ed?.md", "sub/é.html"];
+    for name in names {
+        fs::write(folder.join(name), name).unwrap();
+    }
+    let path = format!("/v1/tasks/{}/files", given.task);
+    let listed: FolderFiles = get(&daemon, &path).unwrap().json().unwrap();
+    let opened: Vec<_> = listed
+        .files
+        .iter()
+        .map(|file| {
+            let read = get(&daemon, &format!("/v1/files/{}", file.address)).unwrap();
+            let sandboxed = read.header("content-security-policy") == Some(SANDBOX);
+            (file.path.as_str(), read.status, read.text(), sandboxed)
+        })
+        .collect();
+    let token = daemon.token_of(given.id()).unwrap();
+    let as_agent = [("bazhen-agent-token", token.as_str())];
+    let refused = daemon
+        .call_with("GET", &path, &as_agent, None::<&()>)
+        .unwrap();
+    assert_eq!(opened, names.map(|name| (name, 200, name.to_owned(), true)));
+    assert_eq!((listed.more, refused.status), (false, 403));
 }
 
 /// The folders beside `notes/`'s files that hold a copy with `text` in it.

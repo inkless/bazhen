@@ -3,7 +3,7 @@
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
-use super::routes::started;
+use super::routes::{router, send, started};
 use super::start::start_as;
 use super::*;
 
@@ -108,12 +108,47 @@ fn gives_no_task_whose_folder_can_t_be_made_and_makes_none_where_a_link_leads() 
         (
             409,
             format!(
-                "task T-1's folder can't be made: {} is a link or a file",
-                project.join("tasks").display()
+                "task T-1's folder can't be made: a part of {} is a link or a file",
+                project.join("tasks/T-1").display()
             )
         )
     );
     assert_eq!((started(&f), bodies(&f).len()), before);
     assert_eq!(f.detail(&task).folder, None);
     assert_eq!(std::fs::read_dir(&beyond).unwrap().count(), 0);
+}
+
+#[test]
+fn lists_a_task_s_files_to_the_human_alone_the_plan_first_and_none_before_it_has_a_folder() {
+    let f = fixture();
+    let task = made(&f, "c1", "b");
+    let http = router(&f, true);
+    let list = |id: &str| send(&f, &http, "GET", &format!("/v1/tasks/{id}/files"), None);
+    assert_eq!(list(&task), (200, json!({ "files": [], "more": false })));
+    assert_eq!(
+        assign_as(&f, None, &task, "a1", f.to.as_str(), "worker").0,
+        200
+    );
+    let folder = PathBuf::from(f.detail(&task).folder.unwrap());
+    for name in ["a b.md", "handoff.md", "notes.md", "plan.md"] {
+        std::fs::write(folder.join(name), "x").unwrap();
+    }
+    let (status, listed) = list("t-1");
+    let files = listed["files"].as_array().unwrap();
+    let column = |key: &str| -> Vec<&str> {
+        files
+            .iter()
+            .map(|file| file[key].as_str().unwrap())
+            .collect()
+    };
+    assert_eq!(
+        (status, column("path"), column("address")[3]),
+        (
+            200,
+            vec!["plan.md", "notes.md", "handoff.md", "a b.md"],
+            "projects/repo/tasks/T-1/a%20b.md"
+        )
+    );
+    assert_eq!(list("T-9").0, 404);
+    assert!(!AGENT_OPEN.iter().any(|(_, path)| path.ends_with("/files")));
 }

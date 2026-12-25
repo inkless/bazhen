@@ -9,6 +9,7 @@ pub mod daemon;
 pub mod detach_keys;
 pub mod edge;
 pub mod events;
+pub mod folders;
 pub mod id;
 pub mod ids;
 pub mod input;

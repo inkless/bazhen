@@ -35,6 +35,7 @@ mod keep;
 pub mod keys;
 mod launchers;
 pub mod layer;
+mod listing;
 mod lock;
 mod log;
 mod mail;

@@ -1,6 +1,8 @@
 //! The task verbs' routes: each body held to the protocol at the edge, then the verb run once per
 //! key in one of the layer's writes, which checks the caller may.
 
+use std::path::PathBuf;
+
 use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -32,7 +34,7 @@ use bazhen_work_config::Snapshot;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::notebook::of_task;
+use crate::notebook::{TOLD, of_task};
 use crate::roles::{NeedUnmet, check_needs, undefined};
 use crate::store::short_ids::task_named;
 use crate::store::task_events::project_given;
@@ -56,6 +58,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             post(crate::tasks::create_task).with_state(core.clone()),
         )
         .both("/tasks/{id}", get(show).with_state(core.clone()))
+        .both("/tasks/{id}/files", get(files).with_state(core.clone()))
         .both("/tasks/{id}/notes", post(note).with_state(core.clone()))
         .both("/tasks/{id}/start", post(start).with_state(core.clone()))
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
@@ -98,7 +101,8 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch in a role, which is the human's,
-/// as the core's launch is, and the projects, which are the human's to make.
+/// as the core's launch is, the projects, which are the human's to make, and the list of a task's
+/// files, which an agent reads on the disk.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
@@ -179,6 +183,13 @@ fn no_task(id: &str) -> Response {
     )
 }
 
+/// The project `task` is in, empty for none, and where its folder is below that of its agents.
+fn place_of(task: &TaskDetail) -> (&str, PathBuf) {
+    let project = task.project.as_deref().unwrap_or_default();
+    let below = of_task(project, &called(task.short_id.as_ref(), &task.id));
+    (project, below)
+}
+
 /// The task in full, with its folder where that is there.
 fn task_shown(
     gated: &Gated<'_>,
@@ -187,8 +198,7 @@ fn task_shown(
 ) -> Result<Option<TaskDetail>, TaskReadError> {
     let mut detail = TaskReads(gated).task_detail(task)?;
     if let Some(task) = &mut detail {
-        let project = task.project.as_deref().unwrap_or_default();
-        let below = of_task(project, &called(task.short_id.as_ref(), &task.id));
+        let (project, below) = place_of(task);
         task.folder = folders.there(project, &below);
     }
     Ok(detail)
@@ -213,6 +223,40 @@ pub(crate) async fn show(State(core): State<RouteCore>, PathId(id): PathId) -> R
         Ok(Ok(Ok(Some(detail)))) => axum::Json(detail).into_response(),
         Ok(Ok(Ok(None))) => no_task(&id),
         Ok(Ok(Err(err))) => internal(&err),
+        Ok(Err(err)) => internal(&err),
+        Err(err) => internal(&err),
+    }
+}
+
+/// `GET /v1/tasks/:id/files`: what the task's folder holds, to the human.
+pub(crate) async fn files(State(core): State<RouteCore>, PathId(id): PathId) -> Response {
+    let Some(named) = Named::parse(&id) else {
+        return no_task(&id);
+    };
+    let read = core
+        .read(move |gated| {
+            let Some(task) = task_named(gated, &named)? else {
+                return Ok(Ok(None));
+            };
+            Ok(TaskReads(gated).task_detail(&task))
+        })
+        .await;
+    let task = match read {
+        Ok(Ok(Ok(Some(task)))) => task,
+        Ok(Ok(Ok(None))) => return no_task(&id),
+        Ok(Ok(Err(err))) => return internal(&err),
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
+    };
+    let folders = core.folders();
+    let listed = core
+        .blocking(move || {
+            let (project, below) = place_of(&task);
+            folders.files(project, &below, &TOLD)
+        })
+        .await;
+    match listed {
+        Ok(Ok(files)) => axum::Json(files).into_response(),
         Ok(Err(err)) => internal(&err),
         Err(err) => internal(&err),
     }

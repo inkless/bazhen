@@ -753,7 +753,8 @@ async fn run_on(
                 stop: stop.clone(),
             },
         ));
-    // Where a file can't be opened without following a link, none is served.
+    // Where a file can't be opened without following a link, none is served, and `brought` gives
+    // no agent a folder.
     match bazhen_fs_trust::beneath_supported() {
         Ok(()) => {
             shared = shared.with_files(crate::files::Tree::new(
@@ -763,8 +764,8 @@ async fn run_on(
             ));
         }
         Err(err) => tracing::warn!(
-            "bazhen: files: none is served, as this system can't open one without following a \
-             link: {err}"
+            "bazhen: files: none is served and no agent gets a folder, as this system can't open \
+             one without following a link: {err}"
         ),
     }
     if let Some(notifier) = notifier {
@@ -824,7 +825,8 @@ pub(crate) fn brought(
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::asked(layers).map_err(refused)?;
-    let folders = layer::folders(layers, served).map_err(refused)?;
+    let folders = layer::folders(layers, served, bazhen_fs_trust::beneath_supported().is_ok())
+        .map_err(refused)?;
     let views = crate::views::Views::of(store, layers).map_err(refused)?;
     let words = (told, mail, reminds, folders);
     Ok((routes, open, agents, (waits, views), words))
