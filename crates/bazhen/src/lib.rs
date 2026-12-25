@@ -129,6 +129,8 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
   bazhen tasks set <task> [--waits-on <task>,<task>|none] [--later|--now]
+  bazhen tasks link <task> <address> [--name <name>] [--labels <label>[:<tone>],…|none]
+  bazhen tasks link <task> <address> --remove
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 <role> is one of the roles bazhen roles lists. start launches a new agent for an open task nobody is
@@ -142,8 +144,11 @@ done or cancelled task again, with the note as what to change, and gives it back
 that one is still there and on no other task, else leaves nobody on it; only the human or the task's
 owner may. set says what the task waits for, in place of what was said before, and with --later puts
 it off until --now or until an agent is given it; it holds nothing back, and only whoever may start
-the task may. wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent
-on it closed or failed to start, and 5 if the timeout runs out, as agents wait.";
+the task may. link puts an address on the task, such as a pull request's, with a name and labels
+people see beside it, all its labels in place of those before; Bazhen tells no one of them. <tone>
+is neutral, accent, positive, caution, attention or danger. wait exits 0 once the task is done, 1 if
+it is cancelled, or open with the last agent on it closed or failed to start, and 5 if the timeout
+runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--name <name>] [--task <task>]
@@ -295,7 +300,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
             None
             | Some(
                 "list" | "show" | "create" | "start" | "done" | "cancel" | "reopen" | "set"
-                | "note",
+                | "link" | "note",
             ),
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("wait")) => (Wait(waits::Noun::Task), 1),

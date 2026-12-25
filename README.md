@@ -491,8 +491,9 @@ list means. Bazhen notices a new or changed file within half a minute, without a
 ## Programs you confirm
 
 Bazhen can run a script of yours by name, as you, but only one whose text you have read and
-confirmed on a paired device. Try, in Settings, starts any of them; the one named `notify` also runs
-when something needs you, as "An alert on your phone" says.
+confirmed on a paired device. Try, in Settings, starts any of them. Bazhen itself runs two: `notify`
+when something needs you, as "An alert on your phone" says; and `links` every few minutes, as
+"What a task's links show" says.
 
 1. Name it in `config.toml`, as `[programs.notify]` above does, and press Reload in Settings.
    The script is a UTF-8 text file of at most 64 KiB that starts
@@ -570,6 +571,61 @@ you can read: what you confirm is shown in Settings.
   last one ended.
 - **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open,
   so one request may alert you twice.
+
+### What a task's links show
+
+A task can link to a pull request, a ticket or any other address. Each link has an address and, if you
+like, a name and up to 5 labels: a few words each, in a tone. You and the agents on the task set them
+with `bazhen tasks link`, and a program of yours named `links` can keep them up to date. Bazhen only
+shows them: it reads nothing at an address, gives no label a meaning, and tells no agent of one. An
+agent that wants to follow a pull request does so itself.
+
+```toml
+[programs.links]
+file = "~/bin/links"
+time_limit_seconds = 60 # it asks about many links in one run
+```
+
+Every 5 minutes, and within a minute of a link being added, the program is given on its stdin the links
+as they stand, one a line as JSON and at most 100 a run:
+
+```text
+{"id":"link_…","address":"https://…/pull/431","name":"#431","labels":[{"text":"p1","tone":"neutral"}]}
+```
+
+For each it knows, it prints a line with the link's `id` and what changes, `name`, `labels` or both:
+
+```text
+{"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p1"}]}
+```
+
+`labels` are all the link's labels from then on, so print again those you want kept. A name and a label
+are 1 to 40 characters. A tone is `neutral`, `accent`, `positive`, `caution`, `attention` or `danger`,
+and `neutral` if not given. A task's row shows the first label of each of its first 3 links; its page
+shows them all.
+
+[`docs/examples/links-github.sh`](docs/examples/links-github.sh) does this for GitHub pull requests,
+through `gh` and `jq`. Copy it, and change what it says to your liking.
+
+- **One script can call another**, so yours can answer for your tickets and leave pull requests to the
+  example. Name each by its full path. What it calls isn't part of what you confirm:
+
+  ```sh
+  #!/bin/sh
+  links=$(cat)
+  printf '%s\n' "$links" | "$HOME/bin/links-github.sh"
+  printf '%s\n' "$links" | "$HOME/bin/links-tickets"
+  ```
+
+- **To test it**, run it in a terminal with a link on its stdin:
+  `echo '{"id":"link_1","address":"https://…"}' | ~/bin/links`. **Try**, in Settings, gives it none.
+- **The last to say something wins.** What you or an agent say about a link lasts until the program
+  next answers for it. A link it doesn't answer for stays as it was.
+- **If it stops answering** for a link it answered for before, the link keeps its labels, and after
+  15 minutes the task's page says when it was last read.
+- **A line it can't use**, such as one with a longer label, is skipped. The daemon's log gives its number,
+  and says how a run that failed ended; the lines of such a run still count.
+- Links of a finished task are read for 24 hours more.
 
 ## The approver
 
@@ -814,6 +870,7 @@ never given another task: send it a message, or start a new agent on the new wor
 | `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it                                                                                        |
 | `bazhen tasks reopen <task> [--note …]`                                            | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
 | `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`             | Say what it waits for, or put it off; it can still be given out                                  |
+| `bazhen tasks link <task> <address> [--name …] [--labels …]`                       | Put a pull request or any address on it, with labels people see; `--remove` takes it off         |
 | `bazhen tasks wait <task> done`                                                    | Wait until the task is done                                                                      |
 | `bazhen agents list [--json]`                                                      | The agents running, by name and id                                                               |
 | `bazhen agents whoami`                                                             | Inside an agent: its name, id, tasks, and whom it reports to on each                             |

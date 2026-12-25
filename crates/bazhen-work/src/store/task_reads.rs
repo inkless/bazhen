@@ -10,7 +10,7 @@ use bazhen_core::task::{ActiveAssignment, TaskView};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::{ShortId, called};
-use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskState};
+use bazhen_protocol::tasks::{Assignment, Link, Task, TaskDetail, TaskState};
 use serde::Deserialize;
 
 use bazhen_store::Gated;
@@ -55,6 +55,11 @@ pub(crate) const LAST_ON: &str = "SELECT a.agent_session_id AS agent,
     ORDER BY standing, CASE standing WHEN 0 THEN givenOnIt END,
       CASE standing WHEN 0 THEN a.created_event_id ELSE a.updated_event_id END DESC
     LIMIT 1";
+
+/// A row of `task_links` as the protocol's [`Link`], in JSON.
+pub(crate) const LINK: &str = "json_patch(
+    json_object('id', id, 'address', address, 'name', name, 'labels', json(labels)),
+    json_object('notReadSince', not_read_since))";
 
 /// A task read that failed.
 #[derive(Debug, thiserror::Error)]
@@ -227,6 +232,15 @@ impl TaskReads<'_, '_> {
                 delegated_from: row.delegated_from.as_deref().and_then(AssignmentId::parse),
             })
             .collect())
+    }
+
+    /// Task `task`'s links, in the order they were added.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
+    pub(crate) fn links(self, task: &TaskId) -> Result<Vec<Link>, TaskReadError> {
+        links(self.0, task.as_str())
     }
 
     /// Task `task`, as mail names it; `None` for no such task.
@@ -528,7 +542,19 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
         )?,
         put_off: row.put_off,
         folder: None,
+        links: links(db, id)?,
     }))
+}
+
+/// The links on the task `id`, in the order they were added.
+fn links(db: &Gated<'_>, id: &str) -> Result<Vec<Link>, TaskReadError> {
+    let read: Vec<String> = db.query_map(
+        &format!("SELECT {LINK} FROM task_links WHERE task_id = ? ORDER BY created_event_id"),
+        [id],
+        |row| row.get(0),
+    )?;
+    let links = read.iter().map(|link| serde_json::from_str(link));
+    Ok(links.collect::<Result<_, _>>()?)
 }
 
 /// A column that holds a boolean as 0 or 1.

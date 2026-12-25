@@ -12,6 +12,7 @@ use bazhen_protocol::short_ids::ShortId;
 use bazhen_protocol::tasks::TaskOutcome;
 use serde::{Deserialize, Serialize};
 
+use super::links::{LinkChip, chips, links_of};
 use super::{TITLE_MAX_BYTES, fitting, id_at, short_id_at};
 
 /// The view of the tasks.
@@ -38,10 +39,10 @@ pub const FINISHED_SHOWN: usize = 60;
 
 /// What each list's rows may take, as JSON writes them, so long rows in one leave the others
 /// theirs: together what a view may hold, less what is around the rows.
-const HELD_MAX_BYTES: usize = 38 * 1024;
-const AVAILABLE_MAX_BYTES: usize = 46 * 1024;
-const PUT_OFF_MAX_BYTES: usize = 22 * 1024;
-const FINISHED_MAX_BYTES: usize = 20 * 1024;
+const HELD_MAX_BYTES: usize = 39 * 1024;
+const AVAILABLE_MAX_BYTES: usize = 40 * 1024;
+const PUT_OFF_MAX_BYTES: usize = 31 * 1024;
+const FINISHED_MAX_BYTES: usize = 17 * 1024;
 const _: () = assert!(
     HELD_MAX_BYTES + AVAILABLE_MAX_BYTES + PUT_OFF_MAX_BYTES + FINISHED_MAX_BYTES + 1024
         <= VIEW_BUDGET_BYTES
@@ -132,6 +133,11 @@ pub struct HeldTaskRow {
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
+    /// The first of its links.
+    #[cfg_attr(feature = "schema", schemars(length(max = super::LINKS_SHOWN)))]
+    pub links: Vec<LinkChip>,
+    /// How many links it has.
+    pub link_count: u64,
 }
 
 /// An agent holding a task, in a role.
@@ -176,6 +182,11 @@ pub struct AvailableTaskRow {
     pub waits_on: Vec<TaskWait>,
     /// How many open tasks it waits for.
     pub waits_on_count: u64,
+    /// The first of its links.
+    #[cfg_attr(feature = "schema", schemars(length(max = super::LINKS_SHOWN)))]
+    pub links: Vec<LinkChip>,
+    /// How many links it has.
+    pub link_count: u64,
 }
 
 /// An open task another waits for.
@@ -239,6 +250,11 @@ pub struct FinishedTaskRow {
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
+    /// The first of its links.
+    #[cfg_attr(feature = "schema", schemars(length(max = super::LINKS_SHOWN)))]
+    pub links: Vec<LinkChip>,
+    /// How many links it has.
+    pub link_count: u64,
 }
 
 /// A project's name, or null: required, as an `Option`'s own schema isn't.
@@ -325,8 +341,20 @@ const OLDEST_FIRST: &str = "t.created_event_id, t.id";
 /// The tasks finished after the time it is bound to.
 const FINISHED: &str = "t.state IN ('done', 'cancelled') AND t.finished_at > ?";
 
+const NEWEST_FINISHED: &str = "t.finished_at DESC, t.updated_event_id DESC, t.id";
+
 /// How far back a task may have finished and still be listed.
 const FINISHED_WITHIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
+
+/// The time a task must have finished after to be listed now.
+pub(crate) fn finished_since() -> String {
+    format!("{:.3}", jiff::Timestamp::now() - FINISHED_WITHIN)
+}
+
+/// The ids of the first tasks `which` picks, in `order`: as many as it is bound to.
+fn picked(which: &str, order: &str) -> String {
+    format!("SELECT t.id FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?")
+}
 
 /// The held tasks shown, read as one row an assignment.
 fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
@@ -336,9 +364,9 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
                     t.short_prefix, t.short_number, p.short_prefix, p.short_number, a.id
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
                LEFT JOIN tasks p ON p.id = t.parent_task_id
-              WHERE t.id IN (SELECT t.id FROM tasks t WHERE {HELD}
-                              ORDER BY t.created_event_id, t.id LIMIT ?)
-              ORDER BY t.created_event_id, t.id, a.created_event_id, a.id"
+              WHERE t.id IN ({})
+              ORDER BY t.created_event_id, t.id, a.created_event_id, a.id",
+            picked(HELD, OLDEST_FIRST)
         ),
         [limit(HELD_SHOWN)],
         |row| {
@@ -360,6 +388,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             ))
         },
     )?;
+    let mut links = links_of(gated, &picked(HELD, OLDEST_FIRST), [limit(HELD_SHOWN)])?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
     for (id, title, (holder, held_since), (parent_task_id, project), (short_id, parent_short_id)) in
         assignments
@@ -371,6 +400,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             }
             continue;
         }
+        let (links, link_count) = chips(links.remove(&id));
         rows.push(HeldTaskRow {
             id,
             short_id,
@@ -381,6 +411,8 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             parent_task_id,
             parent_short_id,
             project,
+            links,
+            link_count,
         });
     }
     Ok(rows)
@@ -400,6 +432,7 @@ fn unheld(
     shown: usize,
 ) -> rusqlite::Result<Vec<AvailableTaskRow>> {
     let mut waits = waits(gated, which, order, shown)?;
+    let mut links = links_of(gated, &picked(which, order), [limit(shown)])?;
     gated.query_map(
         &format!(
             "SELECT t.id, t.title, t.owner_agent_id, t.project, t.short_prefix, t.short_number
@@ -410,6 +443,7 @@ fn unheld(
             let id: TaskId = id_at(row, 0)?;
             let owner: Option<String> = row.get(2)?;
             let (waits_on, waits_on_count) = waits.remove(&id).unwrap_or_default();
+            let (links, link_count) = chips(links.remove(&id));
             Ok(AvailableTaskRow {
                 created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                 id,
@@ -419,6 +453,8 @@ fn unheld(
                 project: project_at(row, 3)?,
                 waits_on,
                 waits_on_count,
+                links,
+                link_count,
             })
         },
     )
@@ -435,8 +471,9 @@ fn waits(
         &format!(
             "SELECT w.task_id, t.id, t.title, {HELD}, t.put_off, t.short_prefix, t.short_number
                FROM task_waits w JOIN tasks t ON t.id = w.waits_on AND t.state = 'open'
-              WHERE w.task_id IN (SELECT t.id FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?)
-              ORDER BY w.task_id, w.place"
+              WHERE w.task_id IN ({})
+              ORDER BY w.task_id, w.place",
+            picked(which, order)
         ),
         [limit(shown)],
         |row| {
@@ -463,17 +500,23 @@ fn waits(
 }
 
 fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<FinishedTaskRow>> {
+    let mut links = links_of(
+        gated,
+        &picked(FINISHED, NEWEST_FINISHED),
+        (after, limit(FINISHED_SHOWN)),
+    )?;
     gated.query_map(
         &format!(
             "SELECT t.id, t.title, t.state, t.finished_at, t.project, t.short_prefix, t.short_number
-               FROM tasks t WHERE {FINISHED}
-              ORDER BY t.finished_at DESC, t.updated_event_id DESC, t.id LIMIT ?"
+               FROM tasks t WHERE {FINISHED} ORDER BY {NEWEST_FINISHED} LIMIT ?"
         ),
         (after, limit(FINISHED_SHOWN)),
         |row| {
             let state: String = row.get(2)?;
+            let id: TaskId = id_at(row, 0)?;
+            let (links, link_count) = chips(links.remove(&id));
             Ok(FinishedTaskRow {
-                id: id_at(row, 0)?,
+                id,
                 short_id: short_id_at(row, 5)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 outcome: TaskOutcome::ALL
@@ -482,6 +525,8 @@ fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<Finis
                     .ok_or_else(|| unreadable(2, "not an outcome"))?,
                 finished_at: row.get(3)?,
                 project: project_at(row, 4)?,
+                links,
+                link_count,
             })
         },
     )
@@ -491,7 +536,7 @@ fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<Finis
 fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::Value>, ViewError> {
     // Read once, so a task at the edge is both counted and listed, or neither. Written as the store
     // writes a time, so the two compare as text.
-    let after = format!("{:.3}", jiff::Timestamp::now() - FINISHED_WITHIN);
+    let after = finished_since();
     let view = TasksView {
         fields: TasksFields {
             held_count: count(gated, HELD, ())?,

@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
-use crate::ids::{AgentId, AssignmentId, AttentionId, TaskId};
+use crate::ids::{AgentId, AssignmentId, AttentionId, LinkId, TaskId};
 use crate::names::{LauncherName, Role};
 use crate::short_ids::ShortId;
 use crate::text::trim;
+use crate::views::Tone;
 
 /// Whether `title` is one a task is stored with: trimmed, and as long as the edge holds a title
 /// to, in code points. A brief is held to [`crate::edge::is_task_brief`].
@@ -243,6 +244,9 @@ pub struct TaskDetail {
     /// Whether it is put off until someone takes it up again.
     #[serde(default)]
     pub put_off: bool,
+    /// Its links, in the order they were added.
+    #[serde(default)]
+    pub links: Vec<Link>,
 }
 
 /// A brief and a note are text agents are told and write: each shows only how long it is.
@@ -265,6 +269,66 @@ impl std::fmt::Debug for TaskDetail {
             .field("folder", &self.folder)
             .field("waits_on", &self.waits_on)
             .field("put_off", &self.put_off)
+            .field("links", &self.links)
+            .finish()
+    }
+}
+
+/// An address on a task, and what was last said about it. It is also the payload of
+/// `task.linked`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "Link")]
+pub struct Link {
+    pub id: LinkId,
+    /// An `http` or `https` address, which a task has once.
+    pub address: String,
+    /// What it is called; null, and it is shown by its address.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub name: Option<String>,
+    /// What is said about it. Bazhen shows them, and gives none a meaning.
+    pub labels: Vec<LinkLabel>,
+    /// When the human's links script last answered for it, once that is too long ago to trust what
+    /// it says; absent otherwise.
+    #[serde(
+        rename = "notReadSince",
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
+    pub not_read_since: Option<String>,
+}
+
+/// A few words about a link, and the tone they are drawn in.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "LinkLabel")]
+pub struct LinkLabel {
+    pub text: String,
+    pub tone: Tone,
+}
+
+/// An address may hold a token, and the rest is text an agent wrote: each shows only how long it
+/// is.
+impl std::fmt::Debug for Link {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Link")
+            .field("id", &self.id)
+            .field("address", &self.address.len())
+            .field("name", &self.name.as_ref().map(String::len))
+            .field("labels", &self.labels)
+            .field("not_read_since", &self.not_read_since)
+            .finish()
+    }
+}
+
+/// As for a [`Link`].
+impl std::fmt::Debug for LinkLabel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinkLabel")
+            .field("text", &self.text.len())
+            .field("tone", &self.tone)
             .finish()
     }
 }
@@ -524,6 +588,8 @@ crate::object::objects!(
     Assignment,
     TaskNote,
     TaskDetail,
+    Link,
+    LinkLabel,
     CreateTaskRequest,
     CreateTaskResponse,
     FinishTaskRequest,
@@ -625,6 +691,20 @@ mod tests {
         )
         .unwrap();
         hides_the_secret(&value, &["note: Some(19)", "Done"]);
+    }
+
+    #[test]
+    fn a_link_shows_how_long_its_address_and_words_are_but_never_them() {
+        let value: Link = serde_json::from_str(
+            r#"{"id": "link_0190a1b2c3d47abc8def0123456789a1",
+                "address": "https://a.example/?t=s3cret", "name": "s3cret",
+                "labels": [{"text": "a s3cret", "tone": "danger"}]}"#,
+        )
+        .unwrap();
+        hides_the_secret(
+            &value,
+            &["address: 27", "name: Some(6)", "text: 8", "Danger"],
+        );
     }
 
     #[test]

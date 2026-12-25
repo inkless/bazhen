@@ -772,6 +772,20 @@ struct Setting {
     put_off: Option<bool>,
 }
 
+/// A link on a task and what is said of it, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Linking {
+    idempotency_key: String,
+    address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    labels: Option<Vec<tasks::LinkLabel>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remove: Option<bool>,
+}
+
 /// Each command's request body, by the type the daemon reads it as; `*` is one path segment. A
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
@@ -780,6 +794,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
     ("POST /v1/tasks/*/reopen", is::<Reopen>),
     ("POST /v1/tasks/*/set", is::<Setting>),
+    ("POST /v1/tasks/*/link", is::<Linking>),
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
     ("POST /v1/agents/*/messages", is::<mail::SendMessageRequest>),
     ("POST /v1/agents/*/rename", is::<agents::RenameAgentRequest>),

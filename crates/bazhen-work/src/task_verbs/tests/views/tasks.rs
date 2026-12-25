@@ -2,14 +2,16 @@
 
 use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
+use super::super::link::link_as;
 use super::super::routes::{router, send};
 use super::super::set::set_as;
 use super::super::subtasks::{led, part_given, subtask};
 use super::super::*;
 use super::longest_short_ids;
+use crate::LINK_WORDS_MAX_CHARS;
 use crate::views::{
-    AVAILABLE_SHOWN, FINISHED_SHOWN, HELD_SHOWN, HOLDERS_SHOWN, PUT_OFF_SHOWN, TITLE_MAX_BYTES,
-    WAITS_SHOWN,
+    AVAILABLE_SHOWN, FINISHED_SHOWN, HELD_SHOWN, HOLDERS_SHOWN, LINKS_SHOWN, PUT_OFF_SHOWN,
+    TITLE_MAX_BYTES, WAITS_SHOWN,
 };
 
 fn tasks(f: &Fixture) -> (u16, Value) {
@@ -89,6 +91,8 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                         "heldSince": view["lists"]["held"][0]["heldSince"],
                         "parentShortId": null,
                         "project": "repo",
+                        "links": [],
+                        "linkCount": 0,
                     }],
                     "available": [
                         {
@@ -100,6 +104,8 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                             "project": null,
                             "waitsOn": [],
                             "waitsOnCount": 0,
+                            "links": [],
+                            "linkCount": 0,
                         },
                         {
                             "id": once,
@@ -110,6 +116,8 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                             "project": "repo",
                             "waitsOn": [],
                             "waitsOnCount": 0,
+                            "links": [],
+                            "linkCount": 0,
                         },
                     ],
                     "putOff": [],
@@ -283,6 +291,21 @@ fn fills_each_list(f: &Fixture, long: bool) -> [usize; 4] {
                         &task,
                         format!("agent_{id}"),
                         "r".repeat(if long { 32 } else { 6 }),
+                    ),
+                )?;
+            }
+            let words = "\u{1f600}".repeat(LINK_WORDS_MAX_CHARS);
+            for link in 0..if long { LINKS_SHOWN + 1 } else { 0 } {
+                db.execute(
+                    "INSERT INTO task_links (id, task_id, address, name, labels,
+                       created_event_id, updated_event_id)
+                     VALUES (?, ?, ?, ?, ?, 1, 1)",
+                    (
+                        format!("link_{}", body(n * 10 + link)),
+                        &task,
+                        format!("https://code.example/{link}"),
+                        &words,
+                        json!([{ "text": words, "tone": "attention" }]).to_string(),
                     ),
                 )?;
             }
@@ -462,6 +485,63 @@ fn names_the_first_three_open_tasks_one_waits_for_and_how_each_stands_and_counts
             ]),
             &json!(4)
         )
+    );
+}
+
+#[test]
+fn shows_the_first_three_links_of_each_task_by_name_and_first_label_and_counts_them_all() {
+    let f = fixture();
+    let [held, free, off, done] = ["a", "b", "c", "d"].map(|key| made(&f, key, "b"));
+    given(&f, &held, "h", &f.to, "worker");
+    let long = "https://code.example/lark/tree/main/a/long/way/down/431";
+    for (n, (task, body)) in [
+        (&held, json!({ "address": long })),
+        (
+            &held,
+            json!({ "address": "https://code.example/2", "name": "#2",
+                "labels": [{ "text": "CI failing", "tone": "danger" }, { "text": "p1" }] }),
+        ),
+        (
+            &held,
+            json!({ "address": "https://code.example/3", "labels": [{ "text": "draft" }] }),
+        ),
+        (
+            &held,
+            json!({ "address": "https://code.example/4", "name": "fourth" }),
+        ),
+        (&free, json!({ "address": "http://code.example/lark" })),
+        (&off, json!({ "address": "https://code.example/5" })),
+        (&done, json!({ "address": "https://code.example/6" })),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let answer = link_as(&f, None, task, &format!("l{n}"), &body);
+        assert_eq!(answer.0, 200, "{}", answer.1);
+    }
+    put_off(&f, &off);
+    finished_as(&f, &done, "f", "done");
+    let view = tasks(&f).1;
+    let row = |list: &str| {
+        let row = &view["lists"][list][0];
+        (row["links"].clone(), row["linkCount"].clone())
+    };
+    let bare = |name: &str| (json!([{ "name": name, "label": null }]), json!(1));
+    assert_eq!(
+        LISTS.map(row),
+        [
+            (
+                json!([
+                    { "name": "code.example/lark/t…/a/long/way/down/431", "label": null },
+                    { "name": "#2", "label": { "text": "CI failing", "tone": "danger" } },
+                    { "name": "code.example/3", "label": { "text": "draft", "tone": "neutral" } },
+                ]),
+                json!(4)
+            ),
+            bare("code.example/lark"),
+            bare("code.example/5"),
+            bare("code.example/6"),
+        ]
     );
 }
 

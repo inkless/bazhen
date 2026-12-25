@@ -11,6 +11,7 @@ mod daemon;
 mod earlier_notes;
 mod events;
 pub mod fuzzed;
+mod link_script;
 mod mail;
 mod migrations;
 mod names_made;
@@ -39,19 +40,22 @@ pub use projects::{
     Project, ProjectCommandResponse, ProjectId,
 };
 pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
+pub use task_verbs::link::{
+    LINK_ADDRESS_MAX_CHARS, LINK_LABELS_MAX, LINK_WORDS_MAX_CHARS, LINKS_MAX, LinkTaskRequest,
+};
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
 pub use task_verbs::set::{SetTaskRequest, WAITS_ON_MAX};
 pub use task_verbs::start::StartTaskRequest;
 pub use views::{
     ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
     AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES,
-    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, NOTE_MAX_BYTES,
-    OpenBelowRow, PREFIX, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs, PrefixFields,
-    PrefixLists, PrefixView, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
-    SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS, TITLE_MAX_BYTES, TaskArgs,
-    TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskNoteRow, TaskPage, TaskPageFields,
-    TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs, TasksFields, TasksLists,
-    TasksView, WAITS_SHOWN,
+    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, LINKS_SHOWN, LinkChip,
+    NOTE_MAX_BYTES, OpenBelowRow, PREFIX, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN, PrefixArgs,
+    PrefixFields, PrefixLists, PrefixView, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists,
+    ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS, TITLE_MAX_BYTES,
+    TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskLinkRow, TaskNoteRow,
+    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs,
+    TasksFields, TasksLists, TasksView, WAITS_SHOWN,
 };
 
 use bazhen_daemon::layer::Layer;
@@ -81,6 +85,17 @@ fn on_close(
     Ok(event_ids)
 }
 
+/// Starts what the layer does beside the daemon: it counts what is left to the agents asked a
+/// question, and asks the human's links script.
+fn start(
+    core: bazhen_daemon::layer::WorkCore,
+    stop: tokio_util::sync::CancellationToken,
+    tracker: &tokio_util::task::TaskTracker,
+) {
+    questions::start(core.clone(), stop.clone(), tracker);
+    link_script::start(core, stop, tracker);
+}
+
 /// The work layer, as the daemon's binary hands it to the core.
 #[must_use]
 pub const fn layer() -> Layer {
@@ -94,7 +109,7 @@ pub const fn layer() -> Layer {
         on_close: Some(on_close),
         on_attention: Some(attention::on_attention),
         at_start: Some(at_start),
-        start: questions::start,
+        start,
         asked: Some(questions::LISTS),
         routes: task_verbs::routes,
         agent_open: task_verbs::AGENT_OPEN,

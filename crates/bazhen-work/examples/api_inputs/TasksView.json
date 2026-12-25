@@ -23,7 +23,31 @@
             ],
             "holderCount": 4,
             "heldSince": "2026-12-22T11:29:29.000Z",
-            "project": "lark"
+            "project": "lark",
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
@@ -39,7 +63,28 @@
             "heldSince": "2026-12-22T11:29:29.000Z",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "parentShortId": "LK-1",
-            "project": null
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "available": [
@@ -51,7 +96,31 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "project": null,
             "waitsOn": [],
-            "waitsOnCount": 0
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
@@ -80,7 +149,28 @@
                 "stands": "put_off"
               }
             ],
-            "waitsOnCount": 4
+            "waitsOnCount": 4,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "putOff": [
@@ -92,7 +182,31 @@
             "createdAt": "2026-12-22T11:29:28.000Z",
             "project": "lark",
             "waitsOn": [],
-            "waitsOnCount": 0
+            "waitsOnCount": 0,
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
@@ -121,7 +235,28 @@
                 "stands": "put_off"
               }
             ],
-            "waitsOnCount": 3
+            "waitsOnCount": 3,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "finished": [
@@ -131,7 +266,31 @@
             "title": "Bump the version",
             "outcome": "done",
             "finishedAt": "2026-12-22T11:40:00.000Z",
-            "project": "lark"
+            "project": "lark",
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger"
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution"
+                }
+              },
+              {
+                "name": "#433",
+                "label": {
+                  "text": "ready to merge",
+                  "tone": "attention"
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
@@ -139,7 +298,28 @@
             "title": "Try the other way",
             "outcome": "cancelled",
             "finishedAt": "2026-12-22T11:30:00.000Z",
-            "project": null
+            "project": null,
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent"
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive"
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null
+              }
+            ],
+            "linkCount": 3
           }
         ]
       }
@@ -195,7 +375,49 @@
             "project": "lark",
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
           }
         ],
         "available": [
@@ -210,7 +432,49 @@
             "waitsOnCount": 0,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
@@ -251,7 +515,43 @@
             "waitsOnCount": 4,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "putOff": [
@@ -266,7 +566,49 @@
             "waitsOnCount": 0,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
@@ -307,7 +649,43 @@
             "waitsOnCount": 3,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "finished": [
@@ -320,7 +698,49 @@
             "project": "lark",
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#431",
+                "label": {
+                  "text": "CI failing",
+                  "tone": "danger",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#432",
+                "label": {
+                  "text": "changes asked for",
+                  "tone": "caution",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#437",
+                "label": {
+                  "text": "draft",
+                  "tone": "neutral",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 4
           },
           {
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
@@ -331,7 +751,43 @@
             "project": null,
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "links": [
+              {
+                "name": "#434",
+                "label": {
+                  "text": "CI running",
+                  "tone": "accent",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "#435",
+                "label": {
+                  "text": "merged",
+                  "tone": "positive",
+                  "fieldFromANewerDaemon": {
+                    "any": [1]
+                  }
+                },
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              },
+              {
+                "name": "github.com/lark/lark/pull/436",
+                "label": null,
+                "fieldFromANewerDaemon": {
+                  "any": [1]
+                }
+              }
+            ],
+            "linkCount": 3
           }
         ],
         "fieldFromANewerDaemon": {

@@ -1,6 +1,10 @@
 //! What the layer's fuzz targets drive, as values of their own: the crate's decoders read into
 //! types it keeps to itself.
 
+use bazhen_protocol::ids::LinkId;
+
+use crate::task_verbs::link::GivenLabel;
+
 /// A task a `POST /v1/tasks` body asks for, as the route takes it.
 #[derive(Debug)]
 pub struct Asked {
@@ -52,6 +56,26 @@ pub fn waiting_for(body: &[u8]) -> Option<Vec<String>> {
     let set = bazhen_protocol::edge::edge::<crate::SetTaskRequest>(body).ok()?;
     let waits_on = set.waits_on?;
     Some(waits_on.iter().map(ToString::to_string).collect())
+}
+
+/// The address `body` links a task to, and the words it says of it, its name and its labels: read as
+/// `POST /v1/tasks/{id}/link` reads it. `None` for a body the route refuses.
+pub fn linking(body: &[u8]) -> Option<(String, Vec<String>)> {
+    let link = bazhen_protocol::edge::edge::<crate::LinkTaskRequest>(body).ok()?;
+    Some((link.address, words(link.name, link.labels)))
+}
+
+/// The words each answer says, read as what the links script prints of a link: its id, then `rest`.
+pub fn answered(rest: &str) -> Vec<Vec<String>> {
+    let id = LinkId::mint(1, [7; 16]);
+    let (said, _) = crate::link_script::answers(&format!("{{\"id\": \"{id}\", {rest}"), &[&id]);
+    let answers = said.into_values();
+    answers.map(|it| words(it.name, it.labels)).collect()
+}
+
+fn words(name: Option<String>, labels: Option<Vec<GivenLabel>>) -> Vec<String> {
+    let labels = labels.into_iter().flatten().map(|label| label.text);
+    name.into_iter().chain(labels).collect()
 }
 
 /// The answer `body` gives to a question, read as `POST /v1/escalations/{id}/answer` reads it:

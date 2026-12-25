@@ -185,6 +185,14 @@ pub mod kind {
         const PREFIX: &'static str = "task";
     }
 
+    /// Ids that start `link_`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Link {}
+
+    impl Kind for Link {
+        const PREFIX: &'static str = "link";
+    }
+
     /// Ids that start `asgn_`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub enum Assignment {}
@@ -247,6 +255,7 @@ pub type AgentId = Id<kind::Agent>;
 pub type EnvironmentId = Id<kind::Environment>;
 pub type TerminalId = Id<kind::Terminal>;
 pub type TaskId = Id<kind::Task>;
+pub type LinkId = Id<kind::Link>;
 pub type AssignmentId = Id<kind::Assignment>;
 pub type AttentionId = Id<kind::Attention>;
 pub type MessageId = Id<kind::Message>;

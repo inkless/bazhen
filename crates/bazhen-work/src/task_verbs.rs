@@ -64,6 +64,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
         .both("/tasks/{id}/reopen", post(reopen).with_state(core.clone()))
         .both("/tasks/{id}/set", post(set).with_state(core.clone()))
+        .both("/tasks/{id}/link", post(link).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
             "/escalations/{id}/answer",
@@ -111,6 +112,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/finish"),
     ("POST", "/tasks/{id}/reopen"),
     ("POST", "/tasks/{id}/set"),
+    ("POST", "/tasks/{id}/link"),
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/answer"),
     ("POST", "/escalations/{id}/pass"),
@@ -1069,11 +1071,13 @@ pub(crate) fn name_of(gated: &Gated<'_>, agent: Option<&AgentId>) -> rusqlite::R
 }
 
 pub(crate) mod escalate;
+pub(crate) mod link;
 pub(crate) mod reopen;
 pub(crate) mod set;
 pub(crate) mod start;
 
 use escalate::escalate;
+use link::link;
 use reopen::reopen;
 use set::set;
 use start::{Starting, What, start};

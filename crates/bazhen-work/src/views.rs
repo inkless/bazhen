@@ -6,11 +6,13 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use bazhen_protocol::short_ids::ShortId;
 use serde::{Deserialize, Serialize};
 
+mod links;
 mod prefix;
 mod projects;
 mod task;
 mod tasks;
 
+pub use links::{LINKS_SHOWN, LinkChip, TaskLinkRow};
 pub use prefix::{PREFIX, PrefixArgs, PrefixFields, PrefixLists, PrefixView};
 pub use projects::{
     PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
@@ -20,6 +22,7 @@ pub use task::{
     TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TaskArgs, TaskCard, TaskHolderRow, TaskNoteRow,
     TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
 };
+pub(crate) use tasks::finished_since;
 pub use tasks::{
     AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,
     HeldTaskRow, PUT_OFF_SHOWN, TASKS, TaskHolder, TaskStands, TaskWait, TasksArgs, TasksFields,

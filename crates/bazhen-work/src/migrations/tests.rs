@@ -759,3 +759,8 @@ fn keeps_aside_each_name_live_agents_run_under_with_each_folder_and_the_first_ag
         .map(|row| row.map(|column| Some(column.to_owned())))
     );
 }
+
+#[test]
+fn upgrades_through_the_links_on_a_task() {
+    upgrades_through("2026-12-25-task-links");
+}

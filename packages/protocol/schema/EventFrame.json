@@ -5306,6 +5306,142 @@
                   "type": "string"
                 },
                 "entityType": {
+                  "const": "task",
+                  "type": "string"
+                },
+                "id": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "payload": {
+                  "properties": {
+                    "id": {
+                      "pattern": "^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "task.linked",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "ts",
+                "type",
+                "entityType",
+                "entityId",
+                "actor",
+                "causationId",
+                "correlationId",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "causationId": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "correlationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entityId": {
+                  "type": "string"
+                },
+                "entityType": {
+                  "const": "task",
+                  "type": "string"
+                },
+                "id": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "payload": {
+                  "properties": {
+                    "id": {
+                      "pattern": "^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "ts": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "task.unlinked",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "ts",
+                "type",
+                "entityType",
+                "entityId",
+                "actor",
+                "causationId",
+                "correlationId",
+                "payload"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "actor": {
+                  "type": "string"
+                },
+                "causationId": {
+                  "anyOf": [
+                    {
+                      "maximum": 9007199254740991,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "correlationId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entityId": {
+                  "type": "string"
+                },
+                "entityType": {
                   "const": "assignment",
                   "type": "string"
                 },

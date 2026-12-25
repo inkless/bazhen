@@ -1,18 +1,18 @@
 //! The task and assignment events after `task.created`, as the TypeScript store projected them: a
-//! task finished, opened again, moved up to another owner or noted, and an assignment granted or ended. Ending
-//! one ends every assignment granted under it, however deep. Each is checked against the work
-//! layer's rows, appended as the layer's event, then projected on those rows under its id, all in
-//! the write's transaction.
+//! task finished, opened again, moved up to another owner, noted, set or linked, and an assignment
+//! granted or ended. Ending one ends every assignment granted under it, however deep. Each is checked
+//! against the work layer's rows, appended as the layer's event, then projected on those rows under its
+//! id, all in the write's transaction.
 
 use bazhen_core::task;
 use bazhen_daemon::layer::LayerTx;
 use bazhen_protocol::ids::{AgentId, Id, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
-    AssignmentEnded, AssignmentGranted, OpenedAgain, TaskFinished, TaskNoted, TaskOwnerChanged,
-    WaitsSet,
+    AssignmentEnded, AssignmentGranted, LinkRemoved, OpenedAgain, TaskFinished, TaskNoted,
+    TaskOwnerChanged, WaitsSet,
 };
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
+use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, Link, TaskState};
 use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
@@ -29,6 +29,8 @@ pub(crate) enum TaskChange {
     OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
     Set(WaitsSet),
+    Linked(Link),
+    Unlinked(LinkRemoved),
 }
 
 /// A change to an assignment.
@@ -46,6 +48,8 @@ impl TaskChange {
             Self::OwnerChanged(_) => "task.owner_changed",
             Self::Noted(_) => "task.noted",
             Self::Set(_) => "task.set",
+            Self::Linked(_) => "task.linked",
+            Self::Unlinked(_) => "task.unlinked",
         }
     }
 
@@ -56,6 +60,8 @@ impl TaskChange {
             Self::OwnerChanged(p) => fields(p),
             Self::Noted(p) => fields(p),
             Self::Set(p) => fields(p),
+            Self::Linked(p) => fields(p),
+            Self::Unlinked(p) => fields(p),
         }
     }
 }
@@ -241,7 +247,11 @@ pub(crate) fn change_task(
     let to = match change {
         TaskChange::Finished(p) => task::next(was, p.outcome),
         TaskChange::Reopened(_) => task::reopen(was),
-        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) | TaskChange::Set(_) => Ok(was),
+        TaskChange::OwnerChanged(_)
+        | TaskChange::Noted(_)
+        | TaskChange::Set(_)
+        | TaskChange::Linked(_)
+        | TaskChange::Unlinked(_) => Ok(was),
     }
     .map_err(|e| refuse(e.to_string()))?;
     let recorded = tx.append(&LayerEvent {
@@ -291,28 +301,7 @@ pub(crate) fn change_task(
                 ),
             ],
         )?,
-        TaskChange::Finished(p) => {
-            update(
-                tx,
-                event,
-                "tasks",
-                id,
-                &[
-                    ("state", text(to.as_str())),
-                    ("note", optional(p.note.as_deref())),
-                    ("finished_at", text(recorded.ts.as_str())),
-                    ("put_off", Value::Integer(0)),
-                ],
-            )?;
-            end_assignments(
-                tx,
-                event,
-                "task_id",
-                id,
-                AssignmentEndReason::TaskFinished.as_str(),
-            )?;
-            end_descendants(tx, event)?;
-        }
+        TaskChange::Finished(p) => finish(tx, &recorded, id, to, p)?,
         TaskChange::Noted(p) => {
             add_note(tx, &recorded, id, author, (p.role.as_ref(), &p.text))?;
             if let Some(author) = author {
@@ -320,6 +309,10 @@ pub(crate) fn change_task(
             }
         }
         TaskChange::Set(p) => set_waits(tx, event, id, p)?,
+        TaskChange::Linked(p) => set_link(tx, event, id, p)?,
+        TaskChange::Unlinked(p) => {
+            tx.execute("DELETE FROM task_links WHERE id = ?", [p.id.as_str()])?;
+        }
     }
     Ok(event)
 }
@@ -340,6 +333,55 @@ fn set_waits(tx: &LayerTx<'_>, event: u64, id: &str, set: &WaitsSet) -> Result<(
             (id, place, on.as_str()),
         )?;
     }
+    Ok(())
+}
+
+/// Finishes the task `id` as `to`, and ends every assignment of it with all granted under each.
+fn finish(
+    gated: &Gated<'_>,
+    recorded: &Recorded,
+    id: &str,
+    to: TaskState,
+    finished: &TaskFinished,
+) -> Result<(), AppendError> {
+    let event = recorded.id;
+    update(
+        gated,
+        event,
+        "tasks",
+        id,
+        &[
+            ("state", text(to.as_str())),
+            ("note", optional(finished.note.as_deref())),
+            ("finished_at", text(recorded.ts.as_str())),
+            ("put_off", Value::Integer(0)),
+        ],
+    )?;
+    let why = AssignmentEndReason::TaskFinished.as_str();
+    end_assignments(gated, event, "task_id", id, why)?;
+    end_descendants(gated, event)
+}
+
+/// Keeps `link` on the task `id`, in place of what it said before.
+fn set_link(gated: &Gated<'_>, event: u64, id: &str, link: &Link) -> Result<(), AppendError> {
+    gated.execute(
+        "INSERT INTO task_links (id, task_id, address, name, labels,
+           created_event_id, updated_event_id, not_read_since)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, labels = excluded.labels,
+           updated_event_id = excluded.updated_event_id,
+           not_read_since = excluded.not_read_since,
+           read_ms = CASE WHEN excluded.not_read_since IS NULL THEN NULL ELSE read_ms END",
+        (
+            link.id.as_str(),
+            id,
+            &link.address,
+            link.name.as_deref(),
+            serde_json::to_string(&link.labels)?,
+            int(event)?,
+            link.not_read_since.as_deref(),
+        ),
+    )?;
     Ok(())
 }
 

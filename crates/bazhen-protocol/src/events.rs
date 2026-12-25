@@ -273,6 +273,8 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
     ),
     of_work("task.noted", "task", &["role"]),
     of_work("task.set", "task", &["waitsOn", "putOff"]),
+    of_work("task.linked", "task", &["id"]),
+    of_work("task.unlinked", "task", &["id"]),
     of_work(
         "assignment.granted",
         "assignment",

@@ -553,6 +553,17 @@ pub enum Tone {
     Danger,
 }
 
+impl Tone {
+    pub const ALL: [Self; 6] = [
+        Self::Neutral,
+        Self::Accent,
+        Self::Positive,
+        Self::Caution,
+        Self::Attention,
+        Self::Danger,
+    ];
+}
+
 /// The `needs_you` view's args.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -18,6 +18,8 @@ mod closed;
 mod edge;
 mod escalate;
 mod folders;
+mod link;
+mod link_script;
 mod projects;
 mod question_lists;
 mod questions;

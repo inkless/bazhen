@@ -795,6 +795,22 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/LaunchersResponse.json"),
     ),
     (
+        "Link.json",
+        include_str!("../../../../packages/protocol/schema/Link.json"),
+    ),
+    (
+        "LinkChip.json",
+        include_str!("../../../../packages/protocol/schema/LinkChip.json"),
+    ),
+    (
+        "LinkLabel.json",
+        include_str!("../../../../packages/protocol/schema/LinkLabel.json"),
+    ),
+    (
+        "LinkTaskRequest.json",
+        include_str!("../../../../packages/protocol/schema/LinkTaskRequest.json"),
+    ),
+    (
         "ListedLauncher.json",
         include_str!("../../../../packages/protocol/schema/ListedLauncher.json"),
     ),
@@ -1417,6 +1433,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TaskHolderRow.json",
         include_str!("../../../../packages/protocol/schema/TaskHolderRow.json"),
+    ),
+    (
+        "TaskLinkRow.json",
+        include_str!("../../../../packages/protocol/schema/TaskLinkRow.json"),
     ),
     (
         "TaskNote.json",

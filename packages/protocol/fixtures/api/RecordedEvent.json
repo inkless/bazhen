@@ -1742,6 +1742,171 @@
     }
   },
   {
+    "name": "a link with a name and labels",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "address": "https://github.com/lark/lark/pull/431",
+        "name": "#431",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger"
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution"
+          },
+          {
+            "text": "p1",
+            "tone": "neutral"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/431",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger"
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution"
+          },
+          {
+            "text": "p1",
+            "tone": "neutral"
+          }
+        ],
+        "name": "#431"
+      }
+    }
+  },
+  {
+    "name": "a link with labels in the other tones",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "address": "https://github.com/lark/lark/pull/432",
+        "name": null,
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention"
+          },
+          {
+            "text": "approved",
+            "tone": "positive"
+          },
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/432",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention"
+          },
+          {
+            "text": "approved",
+            "tone": "positive"
+          },
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "name": null
+      }
+    }
+  },
+  {
+    "name": "a link with nothing said of it",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "name": null,
+        "labels": []
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/433",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "labels": [],
+        "name": null
+      }
+    }
+  },
+  {
+    "name": "a link the script no longer answers for",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "address": "https://github.com/lark/lark/pull/434",
+        "name": "#434",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "notReadSince": "2026-12-24T11:40:00.000Z"
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/434",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "name": "#434",
+        "notReadSince": "2026-12-24T11:40:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "a link taken off its task",
+    "wire": {
+      "type": "task.unlinked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433"
+      }
+    },
+    "parsed": {
+      "type": "task.unlinked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/433",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
+      }
+    }
+  },
+  {
     "name": "example 87",
     "wire": {
       "type": "task.noted",
@@ -6770,6 +6935,256 @@
       "payload": {
         "putOff": false,
         "waitsOn": []
+      }
+    }
+  },
+  {
+    "name": "a link with a name and labels, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "address": "https://github.com/lark/lark/pull/431",
+        "name": "#431",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "p1",
+            "tone": "neutral",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/431",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d01",
+        "labels": [
+          {
+            "text": "CI failing",
+            "tone": "danger"
+          },
+          {
+            "text": "changes asked for",
+            "tone": "caution"
+          },
+          {
+            "text": "p1",
+            "tone": "neutral"
+          }
+        ],
+        "name": "#431"
+      }
+    }
+  },
+  {
+    "name": "a link with labels in the other tones, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "address": "https://github.com/lark/lark/pull/432",
+        "name": null,
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "approved",
+            "tone": "positive",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "text": "CI running",
+            "tone": "accent",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/432",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d02",
+        "labels": [
+          {
+            "text": "ready to merge",
+            "tone": "attention"
+          },
+          {
+            "text": "approved",
+            "tone": "positive"
+          },
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "name": null
+      }
+    }
+  },
+  {
+    "name": "a link with nothing said of it, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "name": null,
+        "labels": [],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/433",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "labels": [],
+        "name": null
+      }
+    }
+  },
+  {
+    "name": "a link the script no longer answers for, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.linked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "address": "https://github.com/lark/lark/pull/434",
+        "name": "#434",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "notReadSince": "2026-12-24T11:40:00.000Z",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.linked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/434",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d04",
+        "labels": [
+          {
+            "text": "CI running",
+            "tone": "accent"
+          }
+        ],
+        "name": "#434",
+        "notReadSince": "2026-12-24T11:40:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "a link taken off its task, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.unlinked",
+      "payload": {
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03",
+        "address": "https://github.com/lark/lark/pull/433",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.unlinked",
+      "payload": {
+        "address": "https://github.com/lark/lark/pull/433",
+        "id": "link_0190c3b2a1d47a3b8c1d2e3f4a5b6d03"
       }
     }
   },

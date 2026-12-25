@@ -1,0 +1,44 @@
+{
+  "$id": "LinkChip",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "label": {
+      "anyOf": [
+        {
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "tone": {
+              "enum": [
+                "neutral",
+                "accent",
+                "positive",
+                "caution",
+                "attention",
+                "danger"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "tone"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "label"
+  ],
+  "type": "object"
+}

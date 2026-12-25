@@ -22,9 +22,10 @@ use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
-    FinishTaskRequest, Launch, TaskCommandResponse, TaskDetail, TaskOutcome,
+    FinishTaskRequest, Launch, LinkLabel, TaskCommandResponse, TaskDetail, TaskOutcome,
 };
 use bazhen_protocol::text::task_note_text;
+use bazhen_protocol::views::Tone;
 use serde::{Deserialize, Serialize};
 
 use crate::Exit;
@@ -139,6 +140,20 @@ struct Setting {
     waits_on: Option<Vec<Named<kind::Task>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     put_off: Option<bool>,
+}
+
+/// A link on a task and what is said of it, the work layer's message as [`Reopen`] is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Linking<'a> {
+    idempotency_key: String,
+    address: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    labels: Option<Vec<LinkLabel>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remove: Option<bool>,
 }
 
 /// An answer to a question another agent asked, the work layer's message as [`Reopen`] is.
@@ -419,6 +434,7 @@ impl Verb<'_> {
         let name = self.word(0).unwrap_or_default();
         let sub = self.word(1);
         let sets = name == "tasks" && sub == Some("set");
+        let links = name == "tasks" && sub == Some("link");
         let sends = name == "send";
         if !sends && self.has("file") {
             return usage("--file is for agents send; a brief takes --brief-file");
@@ -443,6 +459,8 @@ impl Verb<'_> {
             ("waits-on", sets, "tasks set"),
             ("later", sets, "tasks set"),
             ("now", sets, "tasks set"),
+            ("labels", links, "tasks link"),
+            ("remove", links, "tasks link"),
         ] {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
@@ -890,6 +908,7 @@ impl Verb<'_> {
             }
             Some("reopen") => self.reopen(),
             Some("set") => self.set(),
+            Some("link") => self.link(),
             Some("note") => self.note(),
             _ => {
                 let me = if self.has("all") { None } else { self.me()? };
@@ -998,6 +1017,29 @@ impl Verb<'_> {
         Ok(said.join("\n").into())
     }
 
+    fn link(&self) -> Step<Answer> {
+        let task = need(self.word(2), "the task")?;
+        let address = need(self.word(3), "the address")?;
+        let (name, labels) = (self.value("name"), self.value("labels").map(labels_of));
+        let remove = self.has("remove");
+        if remove && (name.is_some() || labels.is_some()) {
+            return usage("--remove takes the link off: give nothing else with it");
+        }
+        let _: TaskCommandResponse = self.daemon.post(
+            &format!("/v1/tasks/{task}/link"),
+            &Linking {
+                idempotency_key: key()?,
+                address,
+                name,
+                labels,
+                remove: remove.then_some(true),
+            },
+            CALL,
+        )?;
+        let verb = if remove { "no longer links" } else { "links" };
+        Ok(format!("{task} {verb} {}", printable(address)).into())
+    }
+
     /// The one task the asking agent is assigned, read from the state.
     fn own_task(&self) -> Step<String> {
         let Some(me) = self.me()? else {
@@ -1065,4 +1107,24 @@ fn resolve(dir: &str) -> String {
     let cwd = std::env::current_dir()
         .map_or_else(|_| "/".to_owned(), |c| c.to_string_lossy().into_owned());
     normalize(&format!("{cwd}/{dir}"))
+}
+
+/// The labels `list` names, commas between them, or none for `none`: each its words, then `:` and
+/// its tone if that is one of the app's. The daemon holds each to the rules.
+fn labels_of(list: &str) -> Vec<LinkLabel> {
+    if list == "none" {
+        return Vec::new();
+    }
+    let label = |given: &str| {
+        let toned = given.rsplit_once(':').and_then(|(text, tone)| {
+            let tone = serde_json::from_value(tone.trim().into()).ok()?;
+            Some((text, tone))
+        });
+        let (text, tone) = toned.unwrap_or((given, Tone::Neutral));
+        LinkLabel {
+            text: text.trim().to_owned(),
+            tone,
+        }
+    };
+    list.split(',').map(label).collect()
 }
