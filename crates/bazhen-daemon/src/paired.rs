@@ -58,14 +58,14 @@ pub(crate) enum Viewer {
 
 /// The paired device a request is from, for a route that takes no one else, as what only the human
 /// may decide: a program that runs as them can call loopback and the socket, but holds no device's
-/// cookie. Only the gate finds one, so a layer has one only from such a request.
+/// cookie.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PairedDevice(pub(crate) DeviceId);
+pub(crate) struct PairedDevice(pub(crate) DeviceId);
 
 /// Why a request has no [`PairedDevice`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("only a paired device can do this: pair this browser first")]
-pub struct NotPaired;
+pub(crate) struct NotPaired;
 
 impl IntoResponse for NotPaired {
     fn into_response(self) -> Response {

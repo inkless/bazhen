@@ -2,7 +2,6 @@
 //! binary through `bazhen_daemon::layer`. It brings nothing yet; its tables, events, routes and
 //! work move here from the core a step at a time.
 
-mod asked;
 mod attention;
 #[cfg(test)]
 mod commute;
@@ -32,7 +31,6 @@ mod telling;
 mod testing;
 mod views;
 
-pub use asked::{AskedFirst, ChooseAskedRequest, PROJECT_MAX_CHARS};
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project,
@@ -42,15 +40,14 @@ pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
 pub use task_verbs::set::{SetTaskRequest, WAITS_ON_MAX};
 pub use views::{
-    ASKED, ASKED_SHOWN, ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AskedArgs, AskedFields,
-    AskedLists, AskedRow, AskedView, AssignmentsArgs, AssignmentsFields, AssignmentsLists,
-    AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, FINISHED_SHOWN,
-    FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, NOTE_MAX_BYTES, OpenBelowRow,
-    PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields,
-    ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES, TASKS,
-    TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow, TaskCard, TaskHolder, TaskHolderRow, TaskNoteRow,
-    TaskPage, TaskPageFields, TaskPageLists, TaskPastRow, TaskStands, TaskWait, TasksArgs,
-    TasksFields, TasksLists, TasksView, WAITS_SHOWN,
+    ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
+    AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES,
+    FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN, HeldTaskRow, NOTE_MAX_BYTES,
+    OpenBelowRow, PROJECTS, PROJECTS_SHOWN, PUT_OFF_SHOWN, ProjectRow, ProjectsArgs,
+    ProjectsFields, ProjectsLists, ProjectsView, SubtaskRow, TASK, TASK_ROWS_SHOWN,
+    TASK_TITLE_MAX_BYTES, TASKS, TITLE_MAX_BYTES, TaskArgs, TaskAssignmentRow, TaskCard,
+    TaskHolder, TaskHolderRow, TaskNoteRow, TaskPage, TaskPageFields, TaskPageLists, TaskPastRow,
+    TaskStands, TaskWait, TasksArgs, TasksFields, TasksLists, TasksView, WAITS_SHOWN,
 };
 
 use bazhen_daemon::layer::Layer;

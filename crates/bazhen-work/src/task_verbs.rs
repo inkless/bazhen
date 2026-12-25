@@ -79,10 +79,6 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             "/escalations/{id}/pass",
             post(escalate::passed).with_state(core.clone()),
         )
-        .both(
-            "/questions/asked",
-            post(crate::asked::choose).with_state(core.clone()),
-        )
         .both("/roles", get(crate::roles::roles).with_state(core.clone()))
         .both(
             "/roles/{id}/agents",
@@ -107,8 +103,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
 }
 
 /// What of [`routes`] an agent may call: all of it but a launch in a role, which is the human's,
-/// as the core's launch is, the projects, which are the human's to make, and who is asked first,
-/// which is a paired device's to choose.
+/// as the core's launch is, and the projects, which are the human's to make.
 pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
@@ -426,7 +421,7 @@ pub(crate) fn granting(err: Granting) -> Response {
 }
 
 /// The verb's answer, or its refusal.
-pub(crate) fn answer<R: Serialize>(answered: Result<R, Granting>) -> Response {
+fn answer<R: Serialize>(answered: Result<R, Granting>) -> Response {
     match answered {
         Ok(response) => axum::Json(response).into_response(),
         Err(err) => granting(err),

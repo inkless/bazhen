@@ -581,3 +581,49 @@ fn puts_each_task_there_is_in_its_maker_s_project_its_parent_s_or_its_first_agen
 fn upgrades_through_tasks_short_ids() {
     upgrades_through("2026-12-25-task-short-ids");
 }
+
+#[test]
+fn upgrades_through_the_end_of_who_is_asked_first() {
+    upgrades_through("2026-12-25-asked-first-dropped");
+}
+
+#[test]
+fn drops_who_the_human_chose_to_be_asked_first_and_leaves_each_question_as_it_is() {
+    let name = "2026-12-25-asked-first-dropped";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    let dir = TempDir::try_new("asked-first-dropped").unwrap();
+    let path = dir.path().join("bazhen.db");
+    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO asked_first (project, name, first) VALUES
+           ('lark', 'plan', 'human'), ('fern', 'plan', 'agent');
+         INSERT INTO questions (id, agent_id, task_id, name, text, asked_at, lead_id, left_ms,
+             attention_id)
+           VALUES
+           ('att_agents', 'agent_a', 'task_a', 'plan', 'Ship it?', '2026-12-25T10:00:00.000Z', 'agent_l',
+             60000, NULL),
+           ('att_humans', 'agent_a', 'task_a', 'plan', 'Pin it?', '2026-12-25T10:00:00.000Z', 'agent_l',
+             NULL, 'att_card');
+         INSERT INTO question_turns (question_id, behind, who, time_ms) VALUES
+           ('att_agents', 0, 'ann', 1000);",
+    )
+    .unwrap();
+    let kept = |db: &Connection| {
+        [
+            "SELECT id, agent_id, task_id, name, text, asked_at, lead_id, CAST(left_ms AS TEXT),
+               attention_id, answer, ended_at FROM questions ORDER BY id",
+            "SELECT question_id, CAST(behind AS TEXT), who, CAST(time_ms AS TEXT)
+             FROM question_turns",
+        ]
+        .map(|sql| rows(db, sql))
+    };
+    let before = kept(&db);
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let there = "SELECT name FROM sqlite_master WHERE name = 'asked_first'";
+    assert_eq!(rows(&db, there), Vec::<Vec<Option<String>>>::new());
+    assert_eq!(before.each_ref().map(Vec::len), [2, 1]);
+    assert_eq!(kept(&db), before);
+}
