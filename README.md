@@ -560,7 +560,8 @@ macOS and Linux both follow XDG (`~/.config/bazhen`, `~/.local/share/bazhen`, â€
 lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 0700.
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
 `BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
-(`~/.local/share/bazhen/notebook`). `BAZHEN_PORT` overrides the daemon's port.
+(`~/.local/share/bazhen/notebook`); an agent may read and write in its project's folder there,
+`projects/<name>/`. `BAZHEN_PORT` overrides the daemon's port.
 `BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
 loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and
 never as a Host. `make dev` and `make daemon-dev` set it to 7901, where `make web-app-dev` serves

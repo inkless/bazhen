@@ -1511,6 +1511,61 @@ fn a_start_through_a_launcher_keeps_its_choices_but_says_it_draws_for_no_theme()
     assert_eq!(spec.theme, None);
 }
 
+#[test]
+fn a_launch_adds_its_folder_in_its_settings_and_never_by_the_flag_that_loads_from_it() {
+    let harness = ClaudeCode::new(deps(&[], None));
+    let request = LaunchRequest {
+        folder: Some("/n/larkspur".to_owned()),
+        ..LaunchRequest::default()
+    };
+    let argv = argv_of(ready(harness.launch(&request, None)));
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&argv[at + 1]).unwrap();
+    assert_eq!(
+        settings["permissions"]["additionalDirectories"],
+        serde_json::json!(["/n/larkspur"])
+    );
+    assert!(!argv.iter().any(|a| a.contains("--add-dir")), "{argv:?}");
+}
+
+/// The rules for the folder `folder` that a start through a launcher gives, after those every
+/// start gives.
+fn folder_rules_given(folder: &str) -> Option<String> {
+    let request = LaunchRequest {
+        folder: Some(folder.to_owned()),
+        ..through_a_launcher()
+    };
+    let argv = argv_of(ready(
+        ClaudeCode::new(deps(&[], None)).launch(&request, None),
+    ));
+    let at = argv.iter().position(|a| a == LAUNCHER_ARGS[2]).unwrap();
+    argv[at + 1]
+        .strip_prefix(LAUNCHER_ARGS[3])
+        .map(str::to_owned)
+}
+
+#[test]
+fn a_launch_through_a_launcher_lets_its_agent_read_and_write_in_its_folder_by_rules() {
+    assert_eq!(
+        folder_rules_given("/a, b/x").as_deref(),
+        Some(",Read(//a, b/x/**),Edit(//a, b/x/**)")
+    );
+}
+
+#[test]
+fn through_a_launcher_a_folder_whose_path_a_rule_would_misread_gets_none() {
+    for folder in [
+        "/n*/x",
+        "/n?/x",
+        "/n[1]/x",
+        "/n{a,b}/x",
+        "/n (old) b/x",
+        "/n\\/x",
+    ] {
+        assert_eq!(folder_rules_given(folder).as_deref(), Some(""), "{folder}");
+    }
+}
+
 /// A launcher's plugin and `--settings` hold one set of hooks, but for the plugin's one that asks
 /// about a verb that reads a file, which the settings say as a permission.
 #[test]

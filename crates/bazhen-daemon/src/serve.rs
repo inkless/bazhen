@@ -457,6 +457,7 @@ async fn shells(
         socket: startup.paths.socket.clone(),
         tracker: tracker.clone(),
         told: shared.told.clone(),
+        folders: shared.folders.clone(),
         harnesses: Arc::new(runner.harnesses),
         launchers: runner.launchers,
         hook_built: runner.hook.is_some(),
@@ -797,12 +798,18 @@ async fn bind_http(startup: &Startup) -> Result<TcpListener, Refused> {
 /// before anything starts or binds, and the agents their handles launch through, which the daemon
 /// sets once it runs them.
 fn layered(startup: &Startup, store: &Writer) -> Result<Layered, Refused> {
-    brought(startup.layers, store, Path::new(&startup.paths.config))
+    let [config, served] = [&startup.paths.config, &startup.paths.notebook].map(Path::new);
+    brought(startup.layers, store, config, served)
 }
 
-/// What `layers` bring the daemon over `store`, their configuration under `config`, or why it
-/// won't start: what a start does with them once its store is open.
-pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result<Layered, Refused> {
+/// What `layers` bring the daemon over `store`, their configuration under `config` and the files it
+/// serves under `served`, or why it won't start: what a start does with them once its store is open.
+pub(crate) fn brought(
+    layers: &[Layer],
+    store: &Writer,
+    config: &Path,
+    served: &Path,
+) -> Result<Layered, Refused> {
     let agents = Launcher::default();
     let refused = |clash: String| Refused::Said(format!("bazhen won't start: {clash}"));
     let (routes, open) = layer::routes(store, layers, &agents, config).map_err(refused)?;
@@ -817,17 +824,19 @@ pub(crate) fn brought(layers: &[Layer], store: &Writer, config: &Path) -> Result
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::asked(layers).map_err(refused)?;
+    let folders = layer::folders(layers, served).map_err(refused)?;
     let views = crate::views::Views::of(store, layers).map_err(refused)?;
-    let words = (told, mail, reminds);
+    let words = (told, mail, reminds, folders);
     Ok((routes, open, agents, (waits, views), words))
 }
 
 /// What the layers bring the daemon's listeners: their routes and those an agent may call, the
-/// agents they launch through, the kinds of wait and the views they serve, and the words they give.
+/// agents they launch through, the kinds of wait and the views they serve, and what they give agents.
 type Layered = (Routes, layer::AgentOpen, Launcher, Served, Words);
 
-/// What an agent is told, what words agents' mail to each other, and what an agent is reminded of.
-type Words = (layer::Told, layer::WordMail, layer::Reminds);
+/// What an agent is told, what words agents' mail to each other, what an agent is reminded of, and
+/// the folder it may use beyond its own.
+type Words = (layer::Told, layer::WordMail, layer::Reminds, layer::Folders);
 
 /// The kinds of wait the layers serve, and the views, the core's with theirs.
 type Served = (layer::WaitKinds, crate::views::Views);
@@ -839,7 +848,7 @@ fn shared(
     serving: &Serving,
     store: &Writer,
     stop: &Stop,
-    (open, (waits, views), (told, mail, reminds)): (layer::AgentOpen, Served, Words),
+    (open, (waits, views), (told, mail, reminds, folders)): (layer::AgentOpen, Served, Words),
 ) -> Shared {
     Shared::new(
         bazhen_protocol::id::protocol_id(),
@@ -848,6 +857,7 @@ fn shared(
     )
     .with_external_origins(startup.external_origins.clone())
     .with_told(told)
+    .with_folders(folders)
     .with_mail(mail)
     .with_reminders(crate::reminders::Reminders::new(
         startup.settings.config.remind_at,

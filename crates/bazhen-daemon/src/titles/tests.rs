@@ -103,6 +103,7 @@ fn agents_over(
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
+        folders: crate::layer::Folders::default(),
         harnesses: Arc::new(harnesses),
         launchers: Arc::new(crate::launchers::Launchers::none()),
         hook_built: true,

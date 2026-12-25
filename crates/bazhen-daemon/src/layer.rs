@@ -17,7 +17,7 @@ use std::convert::Infallible;
 use std::fmt;
 use std::ops::Deref;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use axum::Router;
@@ -117,6 +117,9 @@ pub struct Layer {
     /// core sends as it is given and never reads. At most one layer gives it, or the daemon
     /// refuses to start; with none, no agent is reminded of anything.
     pub reminds: Option<fn(&Path) -> Reminds>,
+    /// The folder an agent may use beyond the one it is launched in. At most one layer gives it, or
+    /// the daemon refuses to start; with none, an agent is given no other.
+    pub folder: Option<FolderOf>,
     /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
@@ -186,6 +189,7 @@ impl Layer {
             told: None,
             mail: None,
             reminds: None,
+            folder: None,
             on_close: None,
             on_attention: None,
             at_start: None,
@@ -433,6 +437,63 @@ pub struct LayerState {
 
 /// A layer's rows of the sections of `/v1/state` it fills, by section.
 pub type StateRows = BTreeMap<&'static str, Vec<JsonObject>>;
+
+/// A folder, given the one whose files the daemon serves and an agent's project, empty for an agent
+/// in none ([`Layer::folder`]).
+pub type FolderOf = fn(&Path, &str) -> PathBuf;
+
+/// The folder each agent may use beyond the one it is launched in, as the layer that gives one
+/// names it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Folders(Option<(FolderOf, PathBuf)>);
+
+impl Folders {
+    /// The folder of an agent in `project`, made if it isn't there. One it can't be given is said in
+    /// the daemon's log, and its agent goes without: it can still do its work.
+    pub(crate) fn of(&self, project: &str) -> Option<String> {
+        let (of, served) = self.0.as_ref()?;
+        made(*of, served, project)
+            .inspect_err(|err| {
+                tracing::warn!(
+                    "bazhen: an agent of project {project:?} goes without a folder: {err}"
+                );
+            })
+            .ok()
+    }
+}
+
+/// The folder `of` names under `served`, made if it isn't there. `served` may be a link, as the user
+/// may keep it elsewhere, but no part below it: whoever can write there could point one anywhere. So
+/// each part is checked before anything is made in it.
+fn made(of: FolderOf, served: &Path, project: &str) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind};
+    std::fs::create_dir_all(served)?;
+    let served = served.canonicalize()?;
+    let folder = of(&served, project);
+    let below = folder.strip_prefix(&served).map_err(Error::other)?;
+    let mut at = served.clone();
+    for part in below.components() {
+        at.push(part);
+        match std::fs::create_dir(&at) {
+            Err(err) if err.kind() != ErrorKind::AlreadyExists => return Err(err),
+            _ => {}
+        }
+        if !at.symlink_metadata()?.is_dir() {
+            return Err(Error::other(format!(
+                "{} is a link or a file",
+                at.display()
+            )));
+        }
+    }
+    // A disk may take capitals and small letters for the same, as macOS's does.
+    if at.canonicalize()? != at {
+        let taken = format!("{} is there in other capitals", at.display());
+        return Err(Error::other(taken));
+    }
+    at.into_os_string()
+        .into_string()
+        .map_err(|_| Error::other("its path isn't UTF-8"))
+}
 
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
@@ -2043,6 +2104,17 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
     .map(|reminds| reminds.map(|reminds| reminds(config)))
 }
 
+/// The folders agents may use beyond their own, from `served`, the folder whose files the daemon
+/// serves, for the one of `layers` that names them, if one does.
+///
+/// # Errors
+///
+/// A line naming the first two layers that both give it.
+pub(crate) fn folders(layers: &[Layer], served: &Path) -> Result<Folders, String> {
+    given_by_one(layers, "an agent's folder", |layer| layer.folder)
+        .map(|of| Folders(of.map(|of| (of, served.to_owned()))))
+}
+
 /// The table of `answers.toml` the one of `layers` that gives it reads.
 ///
 /// # Errors
@@ -2843,6 +2915,33 @@ mod tests {
                         .to_owned()
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn projects_that_differ_only_in_capitals_never_share_a_folder() {
+        let served = crate::testing::TempDir::new("served");
+        let layer = Layer {
+            folder: Some(|served, project| served.join(project)),
+            ..Layer::named("work")
+        };
+        let folders = folders(&[layer], served.path()).unwrap();
+        let given = ["Larkspur", "larkspur"].map(|project| folders.of(project).is_some());
+        let one_on_this_disk = served.path().join("LARKSPUR").exists();
+        assert_eq!(given, [true, !one_on_this_disk]);
+    }
+
+    #[test]
+    fn refuses_two_layers_that_both_name_the_agents_folder() {
+        const fn layer(name: &'static str) -> Layer {
+            Layer {
+                folder: Some(|served, project| served.join(project)),
+                ..Layer::named(name)
+            }
+        }
+        assert_eq!(
+            folders(&[layer("a"), layer("b")], Path::new("/served")).map(drop),
+            Err("layers a and b both give an agent's folder, which one layer gives".to_owned())
         );
     }
 

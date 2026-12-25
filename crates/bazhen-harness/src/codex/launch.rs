@@ -76,6 +76,7 @@ pub(super) fn resume_params(
     params.insert("threadId".to_owned(), json!(thread));
     params.insert("excludeTurns".to_owned(), json!(true));
     config_field(&config(starts, request, admission), &mut params);
+    folders_field(request, &mut params);
     Value::Object(params)
 }
 
@@ -240,6 +241,17 @@ fn config_field(config: &[(&'static str, Setting)], params: &mut Map<String, Val
     params.insert("config".to_owned(), Value::Object(config));
 }
 
+/// The folders `request`'s agent works in, as a thread request's field, where it is given one beyond
+/// its own. The thread's sandbox writes in them and in those the user's config lists, and the thread
+/// keeps them when it is loaded again. Not a setting in `config`: a list there replaces the user's,
+/// and a TUI on a server exits when given one.
+fn folders_field(request: &LaunchRequest, params: &mut Map<String, Value>) {
+    if let Some(folder) = &request.folder {
+        let folders = json!([request.cwd, folder]);
+        params.insert("runtimeWorkspaceRoots".to_owned(), folders);
+    }
+}
+
 /// `config` as `-c key=value` flags, as a TUI sends them with each thread it loads.
 fn config_flags(config: &[(&'static str, Setting)]) -> impl Iterator<Item = String> {
     config.iter().flat_map(|(key, value)| {
@@ -354,6 +366,7 @@ impl Starts {
         let mut params = Map::new();
         params.insert("cwd".to_owned(), json!(request.cwd));
         config_field(&config, &mut params);
+        folders_field(request, &mut params);
         let started = channel
             .request("thread/start", Value::Object(params))
             .await?;
@@ -379,6 +392,7 @@ impl Starts {
         params.insert("cwd".to_owned(), json!(request.cwd));
         params.insert("excludeTurns".to_owned(), json!(true));
         config_field(&config, &mut params);
+        folders_field(request, &mut params);
         let forked = channel
             .request("thread/fork", Value::Object(params))
             .await?;

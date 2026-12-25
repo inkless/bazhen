@@ -14,6 +14,7 @@ mod events;
 pub mod fuzzed;
 mod mail;
 mod migrations;
+mod notebook;
 mod projects;
 mod questions;
 mod reminders;
@@ -94,6 +95,7 @@ pub const fn layer() -> Layer {
         told: Some(roles::told),
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
+        folder: Some(notebook::folder),
         waits: task_wait::WAITS,
         views: views::VIEWS,
         state: Some(state::STATE),

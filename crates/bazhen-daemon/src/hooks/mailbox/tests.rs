@@ -92,6 +92,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
+        folders: crate::layer::Folders::default(),
         harnesses: Arc::new(production_for_test()),
         launchers: Arc::new(crate::launchers::Launchers::none()),
         hook_built: true,

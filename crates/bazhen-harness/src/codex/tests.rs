@@ -1583,6 +1583,7 @@ pub(super) fn launch_request(options: &Value) -> LaunchRequest {
         permission_mode: None,
         agent: None,
         launcher: None,
+        folder: None,
     }
 }
 
@@ -2039,6 +2040,51 @@ fn a_thread_on_the_daemons_socket_keeps_it_through_the_users_include_only() {
         list
     );
     assert!(spec.argv.iter().any(|a| a == flag), "{:?}", spec.argv);
+}
+
+/// The folders named by the thread request of each start of an agent in `/work` given `folder`: a
+/// new thread, a copy of a past one, and its own again.
+fn folders_named(folder: Option<&str>) -> [Value; 3] {
+    let codex = harness();
+    let request = LaunchRequest {
+        folder: folder.map(str::to_owned),
+        ..launch_request(&json!({}))
+    };
+    let answered = |thread: &str| json!({ "thread": { "id": thread } });
+    let server = Server::new(json!({
+        "thread/start": answered("new"),
+        "thread/fork": answered("copy"),
+        "thread/resume": answered("own"),
+        "thread/inject_items": {},
+    }));
+    let own = ExternalRef {
+        environment_id: EnvironmentId::parse("env_0190a1b2c3d47abc8def0123456789ab").unwrap(),
+        kind: ExternalRefKind::CodexThread,
+        id: "own".to_owned(),
+    };
+    for spec in [
+        ready(codex.launch(&request, Some(&server))),
+        ready(codex.fork(&request, "past", Some(&server))),
+        ready(codex.resume(&request, &own, Some(&server)).unwrap()),
+    ] {
+        let argv = spec.unwrap().argv;
+        assert!(!argv.iter().any(|a| a.contains("larkspur")), "{argv:?}");
+    }
+    let sent = server.sent();
+    ["thread/start", "thread/fork", "thread/resume"].map(|method| {
+        let sent = sent.as_array().unwrap();
+        let request = sent.iter().find(|m| m["method"] == method).unwrap();
+        request["params"]["runtimeWorkspaceRoots"].clone()
+    })
+}
+
+#[test]
+fn a_thread_works_in_its_launch_s_folder_too_however_it_starts_and_its_tui_is_not_told() {
+    assert_eq!(
+        folders_named(Some("/n/larkspur")),
+        [(); 3].map(|()| json!(["/work", "/n/larkspur"]))
+    );
+    assert_eq!(folders_named(None), [(); 3].map(|()| Value::Null));
 }
 
 #[test]

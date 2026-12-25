@@ -118,6 +118,8 @@ pub(crate) struct Shared {
     pub(crate) streams: Option<crate::stream::route::Streams>,
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
+    /// The folder each agent may use beyond its own.
+    pub(crate) folders: crate::layer::Folders,
     /// What words one agent's message to another, as the layer that gives it words it.
     pub(crate) mail: crate::layer::WordMail,
     /// The layers' hooks on the items they raise.
@@ -172,6 +174,7 @@ impl Shared {
             files: None,
             streams: None,
             told: crate::layer::Told::nothing(),
+            folders: crate::layer::Folders::default(),
             mail: crate::mail::unworded(),
             on_items: crate::layer::OnItems::default(),
             reminders: Arc::default(),
@@ -218,6 +221,12 @@ impl Shared {
     /// The same, telling an agent launched with no prompt of its own what `told` words.
     pub(crate) fn with_told(mut self, told: crate::layer::Told) -> Self {
         self.told = told;
+        self
+    }
+
+    /// The same, giving each agent the folder `folders` names beyond its own.
+    pub(crate) fn with_folders(mut self, folders: crate::layer::Folders) -> Self {
+        self.folders = folders;
         self
     }
 

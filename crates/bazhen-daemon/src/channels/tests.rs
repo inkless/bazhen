@@ -100,6 +100,7 @@ fn agents_over(
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
+        folders: crate::layer::Folders::default(),
         harnesses: Arc::new(harnesses),
         launchers: Arc::new(crate::launchers::Launchers::none()),
         hook_built: true,
@@ -1304,6 +1305,7 @@ fn picks_up_each_served_agent_on_its_session_with_what_its_launch_set() {
                 permission_mode: None,
                 agent: Some(f.agent.clone()),
                 launcher: None,
+                folder: None,
             }
         )]
     );
