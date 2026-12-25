@@ -109,6 +109,13 @@ export function since(at: string, now: number): string {
   return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
 
+/** How long ago `at` was, to follow a verb. Nothing for a time it can't read. */
+export function ago(at: string, now: number): string {
+  const passed = since(at, now);
+  if (passed === "") return "";
+  return passed === "now" ? "just now" : `${passed} ago`;
+}
+
 /**
  * How often the ages of `lines` move on, in ms: each second while one of them is counted in
  * seconds, and otherwise as fine as minutes read.

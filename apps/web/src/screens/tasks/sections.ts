@@ -1,4 +1,10 @@
-import type { AgentListRow, HeldTaskRow, TasksFields, TasksLists } from "@bazhen/protocol/web";
+import type {
+  AgentListRow,
+  FinishedTaskRow,
+  HeldTaskRow,
+  TasksFields,
+  TasksLists,
+} from "@bazhen/protocol/web";
 import type { LampState } from "@bazhen/web-ui/tone.ts";
 import { changedAt, lampOf } from "../fleet/line.ts";
 
@@ -22,7 +28,7 @@ export type TaskAgent = Pick<
   | "labels"
 >;
 
-export type SectionId = "working" | "free" | "done";
+export type SectionId = "needs" | "progress" | "available" | "done";
 
 export type BoardRow = {
   id: string;
@@ -35,6 +41,8 @@ export type BoardRow = {
   says: string | null;
   /** The time the row's age is counted from; null when it isn't known. */
   at: string | null;
+  /** How a finished task ended, which its age then follows. */
+  ended?: FinishedTaskRow["outcome"];
   /** The project the task is placed in; null when nothing names one. */
   project: string | null;
   /** The task it is a subtask of, listed or not. */
@@ -47,7 +55,12 @@ export type RowGroup = { row: BoardRow; under: readonly RowGroup[] };
 export type BoardSection = {
   id: SectionId;
   rows: readonly BoardRow[];
-  /** How many tasks of every project its list was read from, of how many there are; null for all. */
+  /** Whether its rows are surely all there are, so that it may say it has none. */
+  isWhole: boolean;
+  /**
+   * How many tasks of every project its list was read from, of how many there are; null for all.
+   * Needs you leaves it to In progress, which is of the same list.
+   */
   cut: { read: number; of: number } | null;
   /** How many of its tasks name no project, so a board of one project leaves them out. */
   unplaced: number;
@@ -88,23 +101,14 @@ function heldRow(
 const cutOf = (read: number, count: number | null) =>
   count !== null && count > read ? { read, of: count } : null;
 
-const needs = (row: BoardRow) => row.lead?.lamp === "needs-you";
-
-const groupNeeds = ({ row, under }: RowGroup): boolean => needs(row) || under.some(groupNeeds);
-
-/**
- * `rows` with each subtask under its parent, where that is among them, and by itself otherwise. The
- * groups that need you, by any row in them, come first.
- */
+/** `rows` with each subtask under its parent, where that is among them, and by itself otherwise. */
 export function groupsOf(rows: readonly BoardRow[]): readonly RowGroup[] {
   const listed = new Set(rows.map(({ id }) => id));
   const byParent = Map.groupBy(rows, ({ parent }) =>
     parent !== undefined && listed.has(parent) ? parent : null,
   );
   const under = (parent: string | null): readonly RowGroup[] =>
-    (byParent.get(parent) ?? [])
-      .map((row) => ({ row, under: under(row.id) }))
-      .toSorted((a, b) => Number(groupNeeds(b)) - Number(groupNeeds(a)));
+    (byParent.get(parent) ?? []).map((row) => ({ row, under: under(row.id) }));
   return under(null);
 }
 
@@ -115,24 +119,38 @@ const section = (
 ): BoardSection => ({
   id,
   rows,
+  isWhole: cut === null,
   cut,
   unplaced: rows.filter((row) => row.project === null).length,
 });
 
 /**
  * The board's sections, in the order they are drawn, of every project. `agents` is undefined while
- * the fleet can't be read.
+ * the fleet can't be read. `isStale` says that either may have changed since it was read.
  */
 export function boardSections(
   tasks: TaskLists,
   agents: readonly TaskAgent[] | undefined,
+  isStale = false,
 ): readonly BoardSection[] {
   const byId = new Map(agents?.map((agent) => [agent.id, agent]));
   const held = tasks.held.map((task) => heldRow(task, byId, agents !== undefined));
+  const heldCut = cutOf(tasks.held.length, tasks.heldCount);
+  const { needs = [], progress = [] } = Object.groupBy(held, ({ lead }) =>
+    lead?.lamp === "needs-you" ? "needs" : "progress",
+  );
+  const waiting = new Set(needs.map(({ id }) => id));
+  const isKnown = ({ id, holders, holderCount }: HeldTaskRow) =>
+    waiting.has(id) ||
+    (holders.length === holderCount && holders.every(({ agentId }) => byId.has(agentId)));
   return [
-    section("working", held, cutOf(tasks.held.length, tasks.heldCount)),
+    {
+      ...section("needs", needs, null),
+      isWhole: !isStale && heldCut === null && tasks.held.every(isKnown),
+    },
+    section("progress", progress, heldCut),
     section(
-      "free",
+      "available",
       tasks.available.map(({ id, title, ownerAgentId, createdAt }) => ({
         id,
         title,
@@ -151,8 +169,9 @@ export function boardSections(
         title,
         who: null,
         lead: null,
-        says: outcome === "cancelled" ? "cancelled" : null,
+        says: null,
         at: finishedAt,
+        ended: outcome,
         project: null,
       })),
       cutOf(tasks.finished.length, tasks.finishedCount),

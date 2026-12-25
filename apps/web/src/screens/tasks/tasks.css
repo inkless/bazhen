@@ -29,6 +29,22 @@
   overflow-wrap: anywhere;
 }
 
+/* On a phone the title has the width to itself, under the way back and what can be done. */
+@media (width < 600px) {
+  .task-page h1 {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .task-page .task-board-head > .task-link {
+    margin-right: auto;
+  }
+
+  .task-page .task-board-head > .task-actions {
+    margin-left: 0;
+  }
+}
+
 /* As many projects as there are, their names as long as they come: the switch wraps in the head. */
 .task-board-head .segmented {
   flex-wrap: wrap;
@@ -84,6 +100,11 @@
   font: var(--typography-caption-bold);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.task-section-count[data-tone="attention"] {
+  background: var(--tone-solid);
+  color: var(--tone-on-solid);
 }
 
 .task-rows {

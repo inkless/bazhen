@@ -53,7 +53,7 @@ export const Full = () => <TaskBoard tasks={TASKS} agents={AGENTS} now={NOW} />;
 /** No task in any section. */
 export const Empty = () => <TaskBoard tasks={taskLists()} agents={[]} now={NOW} />;
 
-/** Subtasks under their parent, two deep, which comes first as one of them needs you. */
+/** Subtasks under their parent, but where one needs you and its parent doesn't. */
 export const Subtasks = () => (
   <TaskBoard
     tasks={taskLists({
@@ -65,7 +65,7 @@ export const Subtasks = () => (
           parentTaskId: "2",
         }),
         titled("Move the sync tables", { ...heldTask("4", ["lark-6"]), parentTaskId: "2" }),
-        titled("Try it on a copy of staging", { ...heldTask("5", ["lark-7"]), parentTaskId: "4" }),
+        titled("Try it on a copy of staging", { ...heldTask("5", ["lark-6"]), parentTaskId: "4" }),
       ],
     })}
     agents={AGENTS}
@@ -129,7 +129,7 @@ export const Loading = () => (
   </TaskBoard>
 );
 
-/** The tasks read, the fleet not: none is known to need you, under what went wrong. */
+/** The tasks read, the fleet not: none can be said to need you, under what went wrong. */
 export const FleetFailed = () => (
   <TaskBoard tasks={TASKS} now={NOW}>
     <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />

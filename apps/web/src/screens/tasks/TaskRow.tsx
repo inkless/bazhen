@@ -1,6 +1,6 @@
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { RouteLink } from "../../shell/router.tsx";
-import { since } from "../fleet/line.ts";
+import { ago, since } from "../fleet/line.ts";
 import type { BoardRow } from "./sections.ts";
 
 export type TaskRowProps = {
@@ -13,8 +13,9 @@ export type TaskRowProps = {
 
 /** One task on the board: a link to it over the whole row, named by who holds it and their state too. */
 export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
-  const { lead, who, says } = row;
-  const under = [withProject ? row.project : null, says].filter((part) => part !== null);
+  const { lead, who, says, ended, at } = row;
+  const end = ended && [ended, at !== null && ago(at, now)].filter(Boolean).join(" ");
+  const under = [withProject && row.project, says, end].filter(Boolean);
   return (
     <div className="task-row" data-task={row.id}>
       <RouteLink
@@ -33,7 +34,7 @@ export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
         )}
         {under.length > 0 && <span className="task-row-says">{under.join(" · ")}</span>}
       </span>
-      {row.at !== null && <span className="task-row-age">{since(row.at, now)}</span>}
+      {at !== null && !ended && <span className="task-row-age">{since(at, now)}</span>}
     </div>
   );
 }

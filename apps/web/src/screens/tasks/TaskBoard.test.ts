@@ -94,7 +94,7 @@ describe("TaskBoard", () => {
     ]);
   });
 
-  it("draws a subtask under its parent, a group that needs you first, each counted", () => {
+  it("draws a subtask under its parent where both need you or neither does, each counted", () => {
     const { element, texts } = board({
       tasks: taskLists({
         held: [
@@ -103,6 +103,7 @@ describe("TaskBoard", () => {
           heldTask("lead", ["lark-1"]),
           { ...heldTask("asks", ["fern-1"]), parentTaskId: "lead" },
           { ...heldTask("deep", ["lark-1"]), parentTaskId: "asks" },
+          { ...heldTask("also", ["fern-1"]), parentTaskId: "asks" },
         ],
       }),
       agents: two.agents,
@@ -111,19 +112,19 @@ describe("TaskBoard", () => {
       list.getAttribute("aria-label"),
       list.closest("li")?.querySelector(TITLE)?.textContent,
     ]);
-    expect([texts(TITLE), under, texts(".task-section-count")[0]]).toEqual([
-      ["Task lead", "Task asks", "Task deep", "Task early", "Task alone"],
+    expect([texts(TITLE), under, texts(".task-section-count").slice(0, 2)]).toEqual([
+      ["Task asks", "Task also", "Task alone", "Task lead", "Task early", "Task deep"],
       [
-        ["Subtasks of Task lead", "Task lead"],
         ["Subtasks of Task asks", "Task asks"],
+        ["Subtasks of Task lead", "Task lead"],
       ],
-      "5",
+      ["2", "4"],
     ]);
   });
 
   it("draws a subtask by itself while its parent isn't among the tasks drawn", () => {
     const { element, texts, pick } = board({
-      ...two,
+      agents: [taskAgent("lark-1"), taskAgent("fern-1", { project: "fern" })],
       tasks: taskLists({
         held: [
           { ...heldTask("lost", ["fern-1"]), parentTaskId: "gone" },
@@ -143,27 +144,85 @@ describe("TaskBoard", () => {
   it("draws every section, and says so where one is empty", () => {
     const { texts } = board({ tasks: taskLists(), agents: [] });
     expect(texts(".task-section-head")).toEqual([
-      "Working0",
-      "No one on it0",
-      "Done0last 24 hours",
+      "Needs you0A person decides next",
+      "In progress0An agent holds it",
+      "Available0",
+      "Done, last 24 hours0",
     ]);
     expect(texts(NOTE)).toEqual([
+      "No task waits on you.",
       "No task is being worked on.",
-      "Every open task has someone on it.",
+      "No task is waiting to start.",
       "Nothing finished in the last 24 hours.",
+    ]);
+  });
+
+  it("draws a count in its section's tone only where there is a task to count", () => {
+    const { element } = board({ ...two, tasks: { ...two.tasks, finished: [] } });
+    const counts = [...element.querySelectorAll<HTMLElement>(".task-section-count")];
+    expect(counts.map((e) => e.dataset.tone)).toEqual([
+      "attention",
+      "accent",
+      "neutral",
+      "neutral",
     ]);
   });
 
   it("says how many tasks a list cut short is of, never that it has none", () => {
     const { texts } = board({ ...two, tasks: { ...two.tasks, heldCount: 140 }, agents: [] });
-    expect(texts(".task-section-count")).toEqual(["2+", "1", "1"]);
-    expect(texts(NOTE)).toEqual(["Only the oldest 2 of 140 were read."]);
+    expect(texts(".task-section-count")).toEqual(["0+", "2+", "1", "1"]);
+    expect(texts(NOTE)).toEqual([
+      "Not every task could be checked.",
+      "Only the oldest 2 of 140 tasks an agent holds were read.",
+    ]);
+  });
+
+  it("says that no task waits on you only when it knows every agent on one, as they are now", () => {
+    const calm = { tasks: taskLists({ held: [heldTask("t", ["lark-1"])] }), agents: two.agents };
+    const said = (props: Partial<TaskBoardProps>) => {
+      const { texts } = board({ ...calm, ...props });
+      const [first] = texts(NOTE);
+      unmount();
+      return first;
+    };
+    const held = (agents: string[], more?: number) =>
+      said({ tasks: taskLists({ held: [heldTask("t", agents, more)] }) });
+    const UNSURE = "Not every task could be checked.";
+    expect(said({})).toBe("No task waits on you.");
+    expect(said({ tasks: taskLists(), agents: undefined })).toBe("No task waits on you.");
+    expect([
+      said({ agents: undefined }),
+      said({ isStale: true }),
+      held(["lark-1", "gone"]),
+      held(["lark-1"], 1),
+    ]).toEqual([UNSURE, UNSURE, UNSURE, UNSURE]);
+  });
+
+  it("keeps focus on a task as it moves to another group, and in the pane once it has gone", () => {
+    const { element, render } = board(two);
+    element.querySelector<HTMLElement>('a[href="/tasks/lark"]')?.focus();
+    render({ ...two, agents: [taskAgent("lark-1", { needsYou: true }), taskAgent("fern-1")] });
+    expect(document.activeElement?.textContent).toBe("Task lark");
+    expect(press("j")).toBe("Task fern");
+    render({ ...two, tasks: taskLists({ available: two.tasks.available }) });
+    expect(document.activeElement).toBe(element.querySelector(".bz-scroll-pane"));
+  });
+
+  it("says how and when a finished task ended, in place of its age", () => {
+    const finished = [finishedTask("a"), finishedTask("b", { outcome: "cancelled" })];
+    const { texts } = board({ tasks: taskLists({ finished }), agents: [] });
+    expect([texts(".task-row-says"), texts(".task-row-age")]).toEqual([
+      ["done 2h ago", "cancelled 2h ago"],
+      [],
+    ]);
   });
 
   it("says a cut list's total is of all projects' tasks while it draws one's", () => {
     const { texts, pick } = board({ ...two, tasks: { ...two.tasks, heldCount: 140 } });
     pick("fern");
-    expect(texts(NOTE)[0]).toBe("Only the oldest 2 of 140 in all projects were read.");
+    expect(texts(NOTE)).toContain(
+      "Only the oldest 2 of 140 tasks an agent holds in all projects were read.",
+    );
   });
 
   it("draws one project's tasks once picked, and says which it leaves out for naming none", () => {
@@ -171,6 +230,7 @@ describe("TaskBoard", () => {
     pick("fern");
     expect(texts(TITLE)).toEqual(["Task fern"]);
     expect(texts(NOTE)).toEqual([
+      "No task is being worked on.",
       "1 with no project is under All projects.",
       "1 with no project is under All projects.",
     ]);
