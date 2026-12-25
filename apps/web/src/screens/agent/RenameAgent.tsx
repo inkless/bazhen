@@ -1,5 +1,5 @@
 import { AgentName, type HarnessId } from "@bazhen/protocol/web";
-import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { type Checked, Rename, RenameForm, type RenameProps } from "../rename/Rename.tsx";
 
 export type RenameAgentProps = Pick<RenameProps<string>, "name" | "onRename"> & {
@@ -25,12 +25,12 @@ const formOf = ({ name, harness, onRename }: RenameAgentProps) => ({
   onRename,
 });
 
-/** An agent's name and its Rename. */
-export function RenameAgent(props: RenameAgentProps) {
+/** What an agent is called, and its Rename. */
+export function RenameAgent({ called, ...props }: RenameAgentProps & { called: string }) {
   return (
     <Rename {...formOf(props)}>
       <span className="agent-name-shown">
-        <AgentLabel label={atName(props.name)} />
+        <AgentLabel label={called} />
       </span>
     </Rename>
   );

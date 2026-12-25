@@ -221,6 +221,17 @@ describe("AgentRoom", () => {
     expect([posts().map(themeOf), first === second]).toEqual([["dark", "light"], false]);
   });
 
+  it("says a shell couldn't be opened for an agent with no name by its project", async () => {
+    const { list } = room([], { answer: () => Promise.reject(new Error("full")) });
+    list([], 0, { ...CARD, name: "" });
+    await press("+ Shell here");
+    const called = `lark (${AGENT.slice(-6)})`;
+    expect([
+      document.querySelector("h1")?.textContent,
+      document.querySelector(".toast")?.textContent?.includes(`for ${called}.`),
+    ]).toEqual([called, true]);
+  });
+
   it("shows the shell a lost one was restarted as", async () => {
     const { list } = room([shell(1), shell(2, { state: "lost", needsRestart: null })]);
     await pick(1);

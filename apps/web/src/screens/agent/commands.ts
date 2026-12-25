@@ -8,13 +8,13 @@ import {
   type ShellRow,
   useAgentActions,
 } from "../../subjects/agent.ts";
-import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
+import { AgentLabel, agentLabel } from "../../subjects/agent-name.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { CloseRequest } from "./CloseAgent.tsx";
 import { useRenameAgent } from "./rename-request.ts";
 
-type Commanded = Pick<AgentCard, "id" | "name" | "state" | "generation">;
+type Commanded = Pick<AgentCard, "id" | "name" | "project" | "state" | "generation">;
 
 /** Where an agent stands: a command that landed has moved it once this changes. */
 const placeOf = ({ state, generation }: Commanded) => `${state}:${generation}`;
@@ -64,8 +64,9 @@ export function useAgentCommands(
       flying.current = true;
       if (said.current !== null) close(said.current);
       said.current = null;
-      const { name, generation } = latest.current.agent;
-      const failed = failedFor(command.label, createElement(AgentLabel, { label: atName(name) }));
+      const { generation } = latest.current.agent;
+      const label = agentLabel(latest.current.agent, false);
+      const failed = failedFor(command.label, createElement(AgentLabel, { label }));
       const from = placeOf(latest.current.agent);
       setSent({ from, state: "flying" });
       command.run(command.key).then(
@@ -124,7 +125,7 @@ export function useAgentCommands(
     pending: sent !== null && (sent.state === "flying" || sent.from === placeOf(agent)),
     closeUnconfirmed: unconfirmed !== null && unconfirmed === agent.generation,
     found: found !== null && found.generation === agent.generation ? standing(found, shells) : [],
-    onRename: (name: string) => rename(agent.id, atName(agent.name), name),
+    onRename: (name: string) => rename(agent.id, agentLabel(agent, false), name),
     onRespawn: (launcher: SeenLauncher) =>
       command("Respawn", (seen, key) => actions.respawn(seen, launcher, key)),
     onRelaunch: (launcher: SeenLauncher, fresh: boolean) =>

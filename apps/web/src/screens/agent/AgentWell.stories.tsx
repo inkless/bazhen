@@ -28,10 +28,10 @@ function Wells({
         }}
       >
         {wells.map((well) => (
-          <div key={`${well.theme} ${well.agent.name}`} style={{ display: "flex" }}>
+          <div key={`${well.theme} ${well.agent.label}`} style={{ display: "flex" }}>
             <AgentWell
               {...well}
-              terminal={opened ? { id: `term_${well.agent.name}`, generation: 1 } : null}
+              terminal={opened ? { id: `term_${well.agent.label}`, generation: 1 } : null}
             />
           </div>
         ))}
@@ -42,10 +42,10 @@ function Wells({
 
 const LAMPS = [
   agentSummary(),
-  agentSummary({ name: "lark-6", needsYou: true }),
-  agentSummary({ name: "lark-7", activity: "done" }),
-  agentSummary({ name: "lark-8", activity: "idle" }),
-  agentSummary({ name: "lark-9", activity: "failed" }),
+  agentSummary({ label: "@lark-6", needsYou: true }),
+  agentSummary({ label: "@lark-7", activity: "done" }),
+  agentSummary({ label: "@lark-8", activity: "idle" }),
+  agentSummary({ label: "@lark-9", activity: "failed" }),
 ];
 
 /** Each lamp a running agent shows over its terminal, in the dark theme. */
@@ -54,16 +54,21 @@ export const Dark = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "d
 /** The same lamps in the light theme. */
 export const Light = () => <Wells wells={LAMPS.map((agent) => ({ agent, theme: "light" }))} />;
 
+/** An agent with no name, called by its project. */
+export const Nameless = () => (
+  <Wells wells={[{ agent: agentSummary({ label: "lark (3f9a2c)" }), theme: "dark" }]} />
+);
+
 /** With no terminal to show, each saying why. */
 export const WithoutTerminal = () => (
   <Wells
     opened={false}
     wells={[
       ...(["starting", "lost", "closed", "failed"] as const).map((state) =>
-        agentSummary({ name: `fern-${state}`, state }),
+        agentSummary({ label: `@fern-${state}`, state }),
       ),
       agentSummary({
-        name: "fern-installing",
+        label: "@fern-installing",
         state: "starting",
         harness: "codex",
         starting: { phase: "installing", doing: "installing Codex's server into its home" },
@@ -85,7 +90,10 @@ export const Long = () => (
         theme: "dark",
       },
       {
-        agent: agentSummary({ name: "conflicts-without-a-reload-or-a-prompt-4", harness: "codex" }),
+        agent: agentSummary({
+          label: "@conflicts-without-a-reload-or-a-prompt-4",
+          harness: "codex",
+        }),
         theme: "light",
       },
     ]}

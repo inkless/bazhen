@@ -13,7 +13,7 @@ export const Asked = () => (
   <Pressed names={["Close…"]}>
     <Overlaid>
       <CloseAgent
-        agent={{ name: "lark-3", state: "running" }}
+        agent={{ label: "@lark-3", state: "running" }}
         shells={SHELLS}
         unlisted={2}
         found={[{ terminalId: "term_far", program: "cargo test" }]}

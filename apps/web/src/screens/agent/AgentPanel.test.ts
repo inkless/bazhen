@@ -212,6 +212,16 @@ describe("AgentPanel", () => {
     ]);
   });
 
+  it("calls an agent with no name by its project, in its facts and as it asks to close it", () => {
+    panel(agentBody({ card: wireCard({ name: "" }) }));
+    press("Close…");
+    const called = `lark (${wireId("agent", 1).slice(-6)})`;
+    expect([
+      document.querySelector(".agent-name-shown")?.textContent,
+      document.querySelector("[role=alertdialog] h2, [role=dialog] h2")?.textContent,
+    ]).toEqual([called, `Close ${called}?`]);
+  });
+
   it("offers no Rename once the agent has ended", () => {
     panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
     expect(named()).toEqual(["Agent messages "]);

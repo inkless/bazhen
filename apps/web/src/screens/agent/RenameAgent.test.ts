@@ -7,8 +7,9 @@ import { clear, draw, press } from "./page.fixture.ts";
 afterEach(clear);
 
 /** What the rename is given for lark-3, with `over` in place of its own. */
-const renaming = (over: Partial<RenameAgentProps> = {}): RenameAgentProps => ({
+const renaming = (over: Partial<RenameAgentProps> = {}): Parameters<typeof RenameAgent>[0] => ({
   name: "lark-3",
+  called: "@lark-3",
   harness: "claude-code",
   onRename: () => Promise.resolve(null),
   ...over,

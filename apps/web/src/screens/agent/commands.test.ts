@@ -15,6 +15,7 @@ const refused = (code: string, message: string, more: object = {}) =>
 
 /** `program` running in the agent's `n`th shell, as a refused close names it. */
 const running = (n: number, program: string) => ({ terminalId: wireId("term", 10 + n), program });
+const away = () => refused("unavailable", "The runtime is away.");
 const NOTHING_CONFIRMED = { keepShells: [], confirmedBusy: [] };
 
 const NO_SHELLS: ShellRow[] = [];
@@ -58,6 +59,23 @@ describe("useAgentCommands", () => {
     const landed = last().pending;
     show({ generation: 4 });
     expect([posts().length, landed, last().pending]).toEqual([1, true, false]);
+  });
+
+  it("says a refusal of an agent with no name by its project", async () => {
+    const { show, last } = commanding(away, away);
+    show({ name: "" });
+    await act(async () => last().onRespawn(null));
+    await act(async () =>
+      last()
+        .onRename("docs")
+        .catch(() => undefined),
+    );
+    const called = `lark (${wireId("agent", 1).slice(-6)})`;
+    expect(
+      ["Respawn", "Rename"].map((asked) =>
+        toasts().some((said) => said.includes(`${asked} didn't go through for ${called}.`)),
+      ),
+    ).toEqual([true, true]);
   });
 
   it("says a refusal, and tries again under the same key", async () => {

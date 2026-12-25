@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { TuiTheme } from "@bazhen/protocol/web";
-import { atName, saidAgent } from "../../subjects/agent-name.tsx";
+import { saidAgent } from "../../subjects/agent-name.tsx";
 import { Terminal } from "../../terminal/Terminal.tsx";
 import { AgentHead, type AgentHeadProps } from "./AgentHead.tsx";
 import { noTerminalYet, withoutTerminal } from "./agent.ts";
@@ -24,7 +24,7 @@ export function AgentWell({ agent, action, theme, terminal }: AgentWellProps) {
         generation={terminal.generation}
         kind="agent"
         theme={theme}
-        label={saidAgent(atName(agent.name))}
+        label={saidAgent(agent.label)}
         head={head}
       />
     );

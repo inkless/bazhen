@@ -1,14 +1,15 @@
 import type { AgentState, HarnessId, StartDetail, StartPhase } from "@bazhen/protocol/web";
+import { agentLabel } from "../../subjects/agent-name.tsx";
 import type { AgentDetail } from "../../subjects/agent.ts";
 import { roleOf } from "../../subjects/roles.ts";
 import type { FleetLine } from "../fleet/line.ts";
 
-/** What the head says of an agent: its lamp's facts, its name, and where and as what it works. */
+/** What the head says of an agent: its lamp's facts, what it is called, and where and as what it works. */
 export type AgentSummary = Pick<FleetLine, "activity" | "needsYou"> & {
   /** The key of the role it was started in; null for none. */
   role: string | null;
   state: AgentState;
-  name: string;
+  label: string;
   /** Null for an agent in no project, which is known by its directory instead. */
   project: string | null;
   cwd: string;
@@ -109,9 +110,9 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
 
 /** What the head says of an agent its view shows. */
 export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
-  const { name, state, project, cwd, harness, launcher, starting } = card;
+  const { state, project, cwd, harness, launcher, starting } = card;
   return {
-    name,
+    label: agentLabel(card, false),
     state,
     role: roleOf(card),
     cwd,
