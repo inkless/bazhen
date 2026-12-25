@@ -812,16 +812,16 @@ pub(crate) fn count_spent(
     }
 }
 
-/// Takes in that a hook on `session` said `agent`'s context holds `tokens` of its model's `window`,
-/// and reminds the agent when that calls for it.
+/// Takes in that a hook on `session` said how many tokens `agent`'s context holds, and of what
+/// window of its model's, and reminds the agent when that calls for it.
 async fn filled_by(
     shared: &Shared,
     agent: &AgentId,
     session: Option<&str>,
-    (tokens, window): (u64, Option<u64>),
+    filled: (u64, Option<u64>),
 ) {
     if let Some(session) = session {
-        let due = shared.reminders.reading(agent, session, tokens, window);
+        let due = reminders::reading(shared, agent, session, filled).await;
         reminders::answer(shared, agent, due, Over::Mail).await;
     }
 }

@@ -33,6 +33,7 @@ use crate::agents::{AgentError, Agents, AgentsDeps, NO_CHANNEL, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::channel::rpc::{REQUEST_TIMEOUT, RequestId};
+use crate::config::RemindAt;
 use crate::hooks::Hooks;
 use crate::hooks::approvals::Responder;
 use crate::routes::{PathId, Stop};
@@ -2293,12 +2294,33 @@ async fn filled(server: &mut Server, thread: &str, tokens: u64, window: u64) {
 
 /// The fixture's agent reminded of its memory, nearly full at 100 tokens.
 fn reminded_fixture() -> Fixture {
+    reminded_at(RemindAt::Tokens(100))
+}
+
+/// The fixture's agent reminded of its memory, nearly full `at`.
+fn reminded_at(at: RemindAt) -> Fixture {
     let mut f = fixture();
     f.shared = f
         .shared
         .clone()
-        .with_reminders(crate::testing::reminders(100));
+        .with_reminders(crate::testing::reminders(at));
     f
+}
+
+#[test]
+fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
+    let f = reminded_at(RemindAt::Percent(70));
+    f.set("compact_window = 200");
+    let nearly = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for tokens in [1, 139] {
+            filled(&mut server, STUB_SESSION, tokens, 1000).await;
+        }
+        assert!(hears_nothing(&mut server, QUIET).await, "reminded early");
+        filled(&mut server, STUB_SESSION, 140, 1000).await;
+        instructed(&mut server).await
+    });
+    assert_eq!(nearly, (json!(STUB_SESSION), "write it down".to_owned()));
 }
 
 #[test]

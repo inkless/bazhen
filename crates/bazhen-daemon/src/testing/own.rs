@@ -248,9 +248,8 @@ pub(crate) async fn seen_unheld(
     seen
 }
 
-/// Reminders that send every agent words of their own at each moment, its memory nearly full at
-/// `at` tokens.
-pub(crate) fn reminders(at: u64) -> crate::reminders::Reminders {
+/// Reminders that send every agent words of their own at each moment, its memory nearly full `at`.
+pub(crate) fn reminders(at: crate::config::RemindAt) -> crate::reminders::Reminders {
     use crate::layer::{MemoryMoment, Reminder, Reminds};
     let words = |_: &_, moment| {
         let (text, name) = match moment {
@@ -260,5 +259,5 @@ pub(crate) fn reminders(at: u64) -> crate::reminders::Reminders {
         let text = text.to_owned();
         Some(Reminder { text, name })
     };
-    crate::reminders::Reminders::new(Some(at), Reminds::new(words))
+    crate::reminders::Reminders::new(at, Reminds::new(words))
 }

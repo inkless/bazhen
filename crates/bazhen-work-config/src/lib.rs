@@ -5,6 +5,7 @@
 
 mod builtin;
 mod reader;
+pub mod reminders;
 pub mod role_file;
 pub mod roles;
 mod snapshot;

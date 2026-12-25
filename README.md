@@ -115,7 +115,7 @@ desktop = true # show what needs you on this machine's desktop while no dashboar
 retype_last_command = false # keep each shell's last line to type back; see docs/shell-integration.md
 
 [memory]
-remind_at = "260k" # when an agent's memory is nearly full, in tokens; none unless set; see below
+remind_at = "70%" # when an agent's memory is nearly full: a share, or tokens as "260k"; see below
 shorten_at = "400k" # when an agent's memory is shortened, in tokens; the harness's own unless set
 
 [[keep]] # keep old versions of a file in the notebook; see "Old versions of files"
@@ -978,48 +978,45 @@ the agents, which Bazhen doesn't enforce. Nothing in them counts as an answer to
 Bazhen keeps the older versions of `standing-decisions.md`, so a wrong change can be seen; see "Old
 versions of files".
 
-An agent launched in a role can also be reminded of something as its memory runs out, in your own
-words, from two files in `~/.config/bazhen/reminders/`. Bazhen ships neither, and sends nothing for
-one that is missing or blank:
+Bazhen also reminds an agent launched in a role as its memory runs out, with two texts it ships:
 
-- `nearly-full.md` is sent once the agent's context holds `remind_at` tokens, as `[memory]` in
+- `nearly-full.md` is sent once the agent's memory is `remind_at` full, as `[memory]` in
   `config.toml` sets it, and again only after its memory was shortened, or it began a new
-  conversation, and filled up once more. With no `remind_at` it is never sent
+  conversation, and filled up once more. Bazhen's asks the agent to write its `handoff.md` anew
 - `shortened.md` is sent each time its harness has shortened its memory, by itself or because you
-  asked it to
+  asked it to. Bazhen's asks the agent to read again its project's `standing-decisions.md` and
+  `playbook.md`, its tasks and its `handoff.md`
 
-For example, `nearly-full.md`:
+A file of yours of the same name in `~/.config/bazhen/reminders/` replaces Bazhen's, and an empty one
+turns that reminder off:
 
-```markdown
-Your memory is nearly full and will soon be shortened. Bring your handoff.md up to date now, for
-each task you are on (`bazhen tasks list`), or in your folder under `leads/` if you lead without a
-task. Write it anew, at most 4,000 characters.
-```
-
-and `shortened.md`:
-
-```markdown
-Your memory was just shortened. Before you go on, read again: `standing-decisions.md` and
-`playbook.md` in your project's folder, the brief of each task you are on (`bazhen tasks list`, then
-`bazhen tasks show <task>`), and your handoff.md.
+```bash
+mkdir -p ~/.config/bazhen/reminders
+touch ~/.config/bazhen/reminders/nearly-full.md ~/.config/bazhen/reminders/shortened.md # both off
 ```
 
 Each is sent as it is written, up to 8,000 characters, and takes effect at its next use. Claude Code
 gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its next
 request to the model and which is no message of yours: Codex's own screen doesn't show it. The
-daemon's log says which agent was sent which file and when, and why one couldn't be, never what the
-file says. `remind_at` is a size, not a share of the model's window: an agent whose window is
-smaller never gets `nearly-full.md`, and the log says so once it first reports its size. An agent
-already past `remind_at` when the daemon starts isn't sent it until then either.
+daemon's log says which agent was sent which reminder and when, and why one couldn't be, never what
+it says. An agent already past `remind_at` when the daemon starts isn't sent `nearly-full.md` until
+its memory was shortened and filled up again. A Claude Code agent started through a launcher of yours
+doesn't say how full it is, so it gets only `shortened.md`.
+
+`remind_at` is a share from 1% to 99%, 70% unless you set it, or a number of tokens. A share is of the
+size the agent's memory is shortened at, or of its model's window where that is smaller or no size is
+set. With a number of tokens, an agent whose window is smaller never gets `nearly-full.md`, and the
+log says so once it first reports its size.
 
 `shorten_at`, beside it, is when an agent's harness shortens its memory, from 100k to 10000k. It is
 one size for every agent, in a role or not, whose launch names none: `--compact-window` wins over
 it. It counts from the next launch. An agent keeps the size it was launched with, also when it is
-started again. The daemon refuses to start on a `remind_at` that isn't below `shorten_at`, as
-`nearly-full.md` would never be sent. An agent launched with a `--compact-window` of its own at or
-below `remind_at` never gets it either. Leave room between the two sizes: a harness may shorten the
+started again. The daemon refuses to start on a `remind_at` in tokens that isn't below `shorten_at`,
+as `nearly-full.md` would never be sent. An agent launched with a `--compact-window` of its own at or
+below that number never gets it either. Leave room between the two sizes: a harness may shorten the
 memory some tens of thousands of tokens before the size it is given, and the agent needs some to act
-on the reminder.
+on the reminder. For agents shortened at a small size, such as 100k, 70% may be too late: set a lower
+`remind_at`, such as `"50%"`.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
 and the role's prompt. `tasks create --launch` and `tasks start` launch in the role the agent has on the task; a request to
