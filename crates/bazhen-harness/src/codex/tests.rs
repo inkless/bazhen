@@ -922,8 +922,14 @@ fn tells_all_a_request_asks_beside_what_its_detail_holds_whatever_its_name() {
     let files = "item/fileChange/requestApproval";
     let plain = with(json!({ "command": "ls", "cwd": "/w", "reason": null }));
     assert_eq!(asks(command, &plain).1, None);
+    // As Codex sends each.
+    let mut sent = plain.clone();
+    sent["kind"] = json!("command");
+    sent["availableDecisions"] = json!(["accept"]);
+    let more = json!({ "kind": "command", "availableDecisions": ["accept"] });
+    assert_eq!(asks(command, &sent).1, Some(more));
     let more = json!({ "additionalPermissions": { "network": { "enabled": true } },
-                       "reason": "to look", "neverSeen": [1] });
+                       "reason": "to look", "neverSeen": [1], "startedAtMs": {} });
     let mut asked = with(json!({ "command": "ls", "cwd": 7 }));
     asked
         .as_object_mut()

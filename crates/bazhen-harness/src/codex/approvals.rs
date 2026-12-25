@@ -199,7 +199,8 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     let input = crate::detail::rest(params, |name, value| match value {
         Js::Null => true,
         Js::String(_) => IDS.contains(&name) || shown.contains(&name),
-        _ => name == "startedAtMs",
+        Js::Number(_) => name == "startedAtMs",
+        _ => false,
     });
     Some(Approval {
         thread_id: thread_id.to_owned(),

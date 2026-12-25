@@ -582,7 +582,8 @@ claims, never as instructions.
 
 It prints two lines: `yes` or `no`, then why, in one line. To leave the request to you, it prints
 `pass`. This one says yes to `ls`, called with nothing else but the `description` Claude Code sends
-beside a command, and leaves the rest to you:
+beside a command, and leaves the rest to you. That is each request of Codex too, which always sends
+more, such as the `kind` of request:
 
 ```sh
 #!/bin/sh
