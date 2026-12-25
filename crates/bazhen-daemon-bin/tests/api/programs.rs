@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
-use bazhen_protocol::agents::StateSnapshot;
+use bazhen_protocol::agents::{ActivityValue, StateSnapshot};
 use bazhen_protocol::notices::NoticeState;
 use bazhen_protocol::programs::{
     ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
@@ -396,6 +396,8 @@ fn the_confirmed_approver_answers_a_request_before_the_human_until_it_is_switche
             serde_json::from_str(&fs::read_to_string(daemon.home.join("asked"))?)?;
         let opened = daemon.open_naming("touch by-script")?.len();
         let off = daemon.call("POST", "/v1/approver", Some(&switch(false)))?;
+        // The stand-in model runs no command from a mail it reads beside a tool's result.
+        daemon.doing_becomes(agent.as_str(), ActivityValue::Idle, UP)?;
         daemon.mail(agent.as_str(), "two", "[[fake:bash:touch by-hand]]")?;
         let item = daemon.open_item_for("touch by-hand")?;
         let ran = daemon.has_file("by-hand");
