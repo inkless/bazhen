@@ -133,7 +133,6 @@ impl Reads<'_> {
             fields: NeedsYouFields {
                 unanswered_at,
                 approver_on: self.approver_on()?,
-                approver_confirmed: self.program_in_force(APPROVER)?.is_some(),
                 // The rules are a file: the daemon says who it is.
                 approver_by: None,
                 approver_problem: None,

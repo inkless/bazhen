@@ -1,8 +1,7 @@
-//! Bazhen's own approver, which answers where the human has no script: Claude Code, asked once for
-//! each request by rules Bazhen ships or the user's `prompts/approver.md`, which replaces them
-//! whole. It can do nothing but answer: it is offered no tool, and no hook, setting or session of
-//! the user's is in the run, only their sign-in and what their organization puts in every run.
-//! However it ends without an answer, the human is asked.
+//! How the approver is asked: Claude Code, once for each request, by rules Bazhen ships or the user's
+//! `prompts/approver.md`, which replaces them whole. It can do nothing but answer: it is offered no
+//! tool, and no hook, setting or session of the user's is in the run, only their sign-in and what
+//! their organization puts in every run. However it ends without an answer, the human is asked.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

@@ -133,8 +133,21 @@ impl Store {
     ///
     /// [`ProgramError`]; no notice is opened then.
     pub fn program_failed(&mut self, name: &str, how: &str) -> Result<bool, ProgramError> {
+        self.fails(&format!("The program {name}"), how)
+    }
+
+    /// The same of the automatic approver: a request came to the human for it.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramError`]; no notice is opened then.
+    pub fn approver_failed(&mut self, how: &str) -> Result<bool, ProgramError> {
+        self.fails("The automatic approver", how)
+    }
+
+    fn fails(&mut self, who: &str, how: &str) -> Result<bool, ProgramError> {
         self.write(|w| {
-            let fails = format!("The program {name} fails: ");
+            let fails = format!("{who} fails: ");
             let told: bool = w.connection().query_row(
                 "SELECT EXISTS (SELECT 1 FROM notices
                  WHERE kind = ? AND state = 'open' AND instr(summary, ?) = 1)",
@@ -571,7 +584,7 @@ mod tests {
         let phone = paired(&mut store, "Phone");
         let first = store.program_failed("notify", "it exited with 7").unwrap();
         let again = store.program_failed("notify", "it exited with 8").unwrap();
-        let other = store.program_failed("approver", "it hung").unwrap();
+        let other = store.approver_failed("it hung").unwrap();
         let notice: String = store
             .db
             .query_row(
@@ -604,7 +617,7 @@ mod tests {
                 (
                     "program_failed".to_owned(),
                     "open".to_owned(),
-                    "The program approver fails: it hung".to_owned()
+                    "The automatic approver fails: it hung".to_owned()
                 ),
                 notice("open", "it exited with 9"),
             ]

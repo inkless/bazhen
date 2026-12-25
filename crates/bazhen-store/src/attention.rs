@@ -370,7 +370,7 @@ impl Writer<'_> {
                 decision,
                 reason_given,
                 because: because.map(|by| by.words.clone()),
-                rules: because.and_then(|by| by.rules.clone()),
+                rules: because.map(|by| by.rules.clone()),
             }),
         })
     }

@@ -5,10 +5,6 @@
     "approverBy": {
       "oneOf": [
         {
-          "const": "script",
-          "type": "string"
-        },
-        {
           "const": "bazhen_rules",
           "type": "string"
         },
@@ -17,10 +13,6 @@
           "type": "string"
         }
       ]
-    },
-    "approverConfirmed": {
-      "default": false,
-      "type": "boolean"
     },
     "approverOn": {
       "default": false,

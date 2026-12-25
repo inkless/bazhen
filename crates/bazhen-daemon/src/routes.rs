@@ -132,7 +132,7 @@ pub(crate) struct Shared {
     pub(crate) programs: Arc<Programs>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
-    /// Bazhen's own approver; none on a daemon that runs no terminals.
+    /// The automatic approver; none on a daemon that runs no terminals.
     pub(crate) own: Option<Arc<crate::approver::Own>>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
@@ -260,7 +260,7 @@ impl Shared {
         self
     }
 
-    /// The same, with Bazhen's own approver.
+    /// The same, with the automatic approver.
     #[must_use]
     pub(crate) fn with_own_approver(mut self, own: crate::approver::Own) -> Self {
         self.own = Some(Arc::new(own));
@@ -743,6 +743,7 @@ fn core_routes(on: On) -> Listed {
         .http_only("/programs/{name}/confirm", post(program_routes::confirm))
         .http_only("/programs/{name}/stop", post(program_routes::stop))
         .http_only("/programs/{name}/try", post(program_routes::try_now))
+        .http_only("/approver/try", post(program_routes::try_approver))
         .both("/approver", post(program_routes::switch_approver))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
@@ -1985,6 +1986,7 @@ mod tests {
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
                 "/config/reload",
+                "/approver/try",
             ]
         );
     }

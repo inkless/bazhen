@@ -7,8 +7,7 @@
         "openings": [43, 41],
         "closedCount": 2,
         "unansweredAt": ["2026-12-14T09:10:00.000Z"],
-        "approverOn": true,
-        "approverConfirmed": true
+        "approverOn": true
       },
       "lists": {
         "open": [
@@ -38,10 +37,7 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "files": {
-                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
-                "total": 3
-              },
+              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
               "cut": ["tool", "command", "path", "cwd", "files"]
             },
             "device": null
@@ -241,10 +237,7 @@
               "command": "cargo test",
               "path": "/home/someone/work/a.rs",
               "cwd": "/home/someone/work",
-              "files": {
-                "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
-                "total": 3
-              },
+              "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
               "cut": ["tool", "command", "path", "cwd", "files"]
             },
             "device": null
@@ -603,24 +596,6 @@
     }
   },
   {
-    "name": "a script answers first",
-    "wire": {
-      "fields": {
-        "openCount": 7,
-        "openings": [43, 41],
-        "closedCount": 2,
-        "unansweredAt": ["2026-12-14T09:10:00.000Z"],
-        "approverOn": true,
-        "approverConfirmed": true,
-        "approverBy": "script"
-      },
-      "lists": {
-        "open": [],
-        "closed": []
-      }
-    }
-  },
-  {
     "name": "Claude Code answers first, by the rules Bazhen ships",
     "wire": {
       "fields": {
@@ -629,7 +604,6 @@
         "closedCount": 2,
         "unansweredAt": ["2026-12-14T09:10:00.000Z"],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "bazhen_rules"
       },
       "lists": {
@@ -647,7 +621,6 @@
         "closedCount": 2,
         "unansweredAt": ["2026-12-14T09:10:00.000Z"],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "user_rules",
         "approverProblem": "prompts/approver.md can't be used: it is empty"
       },

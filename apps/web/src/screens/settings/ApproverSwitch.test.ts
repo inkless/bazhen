@@ -2,13 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  CONFIRMATION,
-  changeRow,
-  programRow,
-  programsBody,
-  refused,
-} from "../../subjects/programs.fixture.ts";
+import { programRow, programsBody, refused } from "../../subjects/programs.fixture.ts";
 import { fakeSubjects } from "../../subjects/subjects.fixture.ts";
 import { Programs } from "./Programs.tsx";
 
@@ -22,27 +16,18 @@ afterEach(() => {
 
 interface Approver {
   readonly on: boolean;
-  readonly confirmed?: boolean;
 }
 
 /** The view of what needs the person, which says how the approver stands. */
-const needsBody = ({ on, confirmed = true }: Approver) => ({
+const needsBody = ({ on }: Approver) => ({
   fields: {
     closedCount: 0,
     openCount: 0,
     openings: [],
     unansweredAt: [],
     approverOn: on,
-    approverConfirmed: confirmed,
   },
   lists: { open: [], closed: [] },
-});
-
-const SCRIPT = programRow({
-  id: "approver",
-  state: "confirmed",
-  file: "~/bin/approver",
-  confirmation: CONFIRMATION,
 });
 
 /**
@@ -50,11 +35,7 @@ const SCRIPT = programRow({
  * `answer`, in a browser `paired` or not.
  */
 async function open(is: Approver, { paired = true, answer = (): unknown => ({}) } = {}) {
-  const { confirmed = true } = is;
-  const rows = confirmed
-    ? [SCRIPT, programRow()]
-    : [{ ...SCRIPT, state: "stopped" as const, confirmation: null }];
-  const programs = programsBody(rows, [changeRow({ name: "approver" })], { mayAct: paired });
+  const programs = programsBody([programRow()], [], { mayAct: paired });
   const fake = fakeSubjects(answer, ({ view }) => ({
     body: view === "programs" ? programs : needsBody(is),
   }));
@@ -115,7 +96,7 @@ const ON = [
 ];
 
 describe("the approver in Settings", () => {
-  it("has its switch and its script in a section of its own, over the other programs", async () => {
+  it("has its switch in a section of its own, over the programs", async () => {
     await open({ on: false });
     const sections = [...document.querySelectorAll("section")].map((section) => [
       section.querySelector("h2")?.textContent,
@@ -123,7 +104,7 @@ describe("the approver in Settings", () => {
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ]);
     expect(sections).toEqual([
-      ["Approver", true, ["Read, approver", "Try, approver", "Stop, approver"]],
+      ["Approver", true, []],
       ["Programs", false, ["Read and confirm, notify"]],
     ]);
   });
@@ -133,21 +114,6 @@ describe("the approver in Settings", () => {
     const before = choices();
     isNow({ on: true });
     expect([before, choices(), described()]).toEqual([OFF, ON, undefined]);
-  });
-
-  it("has no switch while it is off and no script is confirmed, but does once one is", async () => {
-    const { isNow } = await open({ on: false, confirmed: false });
-    const before = group();
-    isNow({ on: false });
-    expect([before, choices()]).toEqual([null, OFF]);
-  });
-
-  it("says that nothing is answered while it is on and no script is confirmed", async () => {
-    await open({ on: true, confirmed: false });
-    expect([choices(), described()]).toEqual([
-      ON,
-      "No script is confirmed, so nothing is answered.",
-    ]);
   });
 
   it("asks the daemon to switch it, and shows the change only once the daemon does", async () => {
@@ -207,13 +173,5 @@ describe("the approver in Settings", () => {
       ["It isn't known whether the approver went off: couldn't reach the daemon"],
       [],
     ]);
-  });
-
-  it("hands focus to its heading as turning it off takes the switch away", async () => {
-    const { isNow } = await open({ on: true, confirmed: false });
-    act(() => radios()[1]?.focus());
-    const held = group()?.contains(document.activeElement);
-    isNow({ on: false, confirmed: false });
-    expect([held, group(), document.activeElement?.textContent]).toEqual([true, null, "Approver"]);
   });
 });

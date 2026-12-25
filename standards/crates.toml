@@ -281,7 +281,7 @@ codex.why = "the doctor reply's field for one harness's block"
   --launch takes"""
 "crates/bazhen-daemon/src/approver/own.rs".names = ["ClaudeCode", "\"Claude", "\"claude"]
 "crates/bazhen-daemon/src/approver/own.rs".why = """\
-  Bazhen's own approver is Claude Code asked once, whatever harness the asking agent runs on: it \
+  the approver is Claude Code asked once, whatever harness the asking agent runs on: it \
   names the launcher's tool, and tells the human what to install when it isn't there"""
 "crates/bazhen-daemon/src/callers.rs".names = [
   "\"Codex",

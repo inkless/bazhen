@@ -229,8 +229,9 @@ pub struct AttentionAnswered {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub because: Option<String>,
-    /// The rules Bazhen's own approver answered by: `bazhen` for those it ships, or the first 12
-    /// hex digits of the SHA-256 of the user's own. Absent for a script's answer or the human's.
+    /// The rules the approver answered by: `bazhen` for those Bazhen ships, or the first 12 hex
+    /// digits of the SHA-256 of the user's own. Absent for the human's answer, and in events from
+    /// when the approver was a script.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub rules: Option<String>,

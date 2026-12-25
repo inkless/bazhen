@@ -11,7 +11,7 @@ use axum::{Extension, Json};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
 use bazhen_protocol::programs::{
-    APPROVER, ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
+    ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
 };
 
 use crate::callers::{Caller, caller_of};
@@ -96,16 +96,29 @@ pub(crate) async fn try_now(
 ) -> Response {
     let tried = async {
         device?;
-        if name == APPROVER
-            && let Some(ran) = crate::approver::try_own(&shared).await
-        {
-            return Ok(ran);
-        }
         shared.programs.try_now(&shared.store, name).await
     };
     match tried.await {
         Ok(ran) => Json(ran).into_response(),
         Err(err) => refusal(&err),
+    }
+}
+
+/// `POST /v1/approver/try`: a real call of the model.
+pub(crate) async fn try_approver(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+) -> Response {
+    if let Err(err) = device {
+        return err.into_response();
+    }
+    match &shared.own {
+        Some(own) => Json(crate::approver::tried(own, &shared.store).await).into_response(),
+        None => fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ErrorCode::Unavailable,
+            "this daemon has no approver",
+        ),
     }
 }
 

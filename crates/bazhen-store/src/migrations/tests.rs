@@ -713,38 +713,36 @@ fn has_the_approver_off_in_a_database_from_before_its_switch() {
 }
 
 #[test]
-fn leaves_on_only_an_approver_with_a_script_confirmed() {
+fn switches_off_an_approver_left_on_from_before_and_forgets_its_script() {
     crate::fixture::upgrades_through("2026-12-25-approver-of-bazhens-own");
     let before = MIGRATIONS
         .iter()
         .position(|m| m.name == "2026-12-25-approver-of-bazhens-own")
         .unwrap();
-    let on_after = |scripts: &[&str]| {
+    let after = |switched: &str| {
         let dir = crate::testing::TempDir::new("approver-own");
         let path = dir.db("bazhen.db");
         drop(crate::Store::open_with(&path, MIGRATIONS.get(..before).unwrap()).unwrap());
         let db = Connection::open(&path).unwrap();
+        db.execute_batch(switched).unwrap();
         db.execute_batch(
             "INSERT INTO devices (id, name, token_hash, paired_at, last_seen_at, secure)
                VALUES ('dev_1', 'Phone', 'h', 't1', 't1', 1);
-             INSERT INTO approver_switch (is_on, at) VALUES (1, 't2');",
+             INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
+                 device_id, device_name, device_paired_at)
+               VALUES ('approver', '/a', 10, 's', 'x', 't3', 'dev_1', 'Phone', 't1'),
+                      ('notify', '/n', 10, 's', 'x', 't3', 'dev_1', 'Phone', 't1');",
         )
         .unwrap();
-        for text in scripts {
-            db.execute_batch(&format!(
-                "INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text,
-                   at, device_id, device_name, device_paired_at)
-                 VALUES ('approver', '/f', 10, 's', {text}, 't3', 'dev_1', 'Phone', 't1');"
-            ))
-            .unwrap();
-        }
         drop(db);
         let store = crate::Store::open(&path).unwrap();
-        store.reads().approver_on().unwrap()
+        let rows = "SELECT count(*) FROM approver_switch";
+        let rows: i64 = store.db.query_row(rows, (), |row| row.get(0)).unwrap();
+        let confirmed = |name| store.reads().program_in_force(name).unwrap().is_some();
+        assert_eq!((confirmed("approver"), confirmed("notify")), (false, true));
+        (store.reads().approver().unwrap(), rows)
     };
-    let (none, stopped, confirmed) = (&[][..], &["'x'", "NULL"][..], &["NULL", "'x'"][..]);
-    assert_eq!(
-        [none, stopped, confirmed].map(on_after),
-        [false, false, true]
-    );
+    let on = "INSERT INTO approver_switch (is_on, at) VALUES (0, 't1'), (1, 't2');";
+    let off = "INSERT INTO approver_switch (is_on, at) VALUES (1, 't1'), (0, 't2');";
+    assert_eq!(["", on, off].map(after), [(None, 0), (None, 3), (None, 2)]);
 }

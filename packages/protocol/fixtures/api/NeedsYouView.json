@@ -12,8 +12,7 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true,
-        "approverConfirmed": true
+        "approverOn": true
       },
       "lists": {
         "open": [
@@ -473,8 +472,7 @@
         "unansweredAt": [
           "2026-12-14T09:10:00.000Z"
         ],
-        "approverOn": true,
-        "approverConfirmed": true
+        "approverOn": true
       },
       "lists": {
         "open": [
@@ -1167,8 +1165,7 @@
         ],
         "closedCount": 2,
         "unansweredAt": [],
-        "approverOn": false,
-        "approverConfirmed": false
+        "approverOn": false
       },
       "lists": {
         "open": [
@@ -1327,49 +1324,6 @@
     }
   },
   {
-    "name": "a script answers first",
-    "wire": {
-      "fields": {
-        "openCount": 7,
-        "openings": [
-          43,
-          41
-        ],
-        "closedCount": 2,
-        "unansweredAt": [
-          "2026-12-14T09:10:00.000Z"
-        ],
-        "approverOn": true,
-        "approverConfirmed": true,
-        "approverBy": "script"
-      },
-      "lists": {
-        "open": [],
-        "closed": []
-      }
-    },
-    "parsed": {
-      "fields": {
-        "openCount": 7,
-        "openings": [
-          43,
-          41
-        ],
-        "closedCount": 2,
-        "unansweredAt": [
-          "2026-12-14T09:10:00.000Z"
-        ],
-        "approverOn": true,
-        "approverConfirmed": true,
-        "approverBy": "script"
-      },
-      "lists": {
-        "open": [],
-        "closed": []
-      }
-    }
-  },
-  {
     "name": "Claude Code answers first, by the rules Bazhen ships",
     "wire": {
       "fields": {
@@ -1383,7 +1337,6 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "bazhen_rules"
       },
       "lists": {
@@ -1403,7 +1356,6 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "bazhen_rules"
       },
       "lists": {
@@ -1426,7 +1378,6 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "user_rules",
         "approverProblem": "prompts/approver.md can't be used: it is empty"
       },
@@ -1447,7 +1398,6 @@
           "2026-12-14T09:10:00.000Z"
         ],
         "approverOn": true,
-        "approverConfirmed": false,
         "approverBy": "user_rules",
         "approverProblem": "prompts/approver.md can't be used: it is empty"
       },

@@ -128,7 +128,7 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "2026-12-25-approver-of-bazhens-own",
-        "leaves_on_only_an_approver_with_a_script_confirmed",
+        "switches_off_an_approver_left_on_from_before_and_forgets_its_script",
     ),
 ];
 

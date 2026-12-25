@@ -5,8 +5,7 @@ import { refusalOf } from "../../subjects/refusal.ts";
 import { messageOf } from "./program-words.ts";
 
 /** What the switch needs said under it, if anything. */
-function noteOf({ isOn, isConfirmed }: ApproverState, mayTurnOn: boolean): string | null {
-  if (isOn && !isConfirmed) return "No script is confirmed, so nothing is answered.";
+function noteOf({ isOn }: ApproverState, mayTurnOn: boolean): string | null {
   if (mayTurnOn) return null;
   return isOn
     ? "Once off, only a paired browser can turn it on again."

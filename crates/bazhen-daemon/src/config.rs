@@ -96,7 +96,7 @@ pub struct Config {
     pub approver: ApproverSettings,
 }
 
-/// `[approver]`: how Bazhen's own approver asks Claude Code, where the human has no script.
+/// `[approver]`: how the automatic approver asks Claude Code.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ApproverSettings {
     /// `approver.model`, by Claude Code's name for it: the approver's own choice when none.

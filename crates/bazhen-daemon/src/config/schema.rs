@@ -9,7 +9,8 @@ use bazhen_protocol::agents::COMPACT_WINDOW_TOKENS;
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use bazhen_protocol::programs::{
-    PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX, is_program_name,
+    APPROVER, PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX,
+    is_program_name,
 };
 use bazhen_protocol::text::is_origin;
 use toml::de::{DeTable, DeValue};
@@ -538,7 +539,12 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     let mut named: std::collections::BTreeMap<_, _> = entries
         .iter()
         .filter(|(name, _)| is_program_name(name.get_ref()))
-        .map(|(name, entry)| (name.get_ref().to_string(), program(entry.get_ref())))
+        .map(|(name, entry)| {
+            (
+                name.get_ref().to_string(),
+                program(name.get_ref(), entry.get_ref()),
+            )
+        })
         .collect();
     let misnamed = entries.len() - named.len();
     let problems: Vec<String> = [
@@ -560,7 +566,14 @@ fn programs(value: &DeValue<'_>) -> NamedPrograms {
     NamedPrograms { named, problem }
 }
 
-fn program(entry: &DeValue<'_>) -> Result<NamedProgram, String> {
+fn program(name: &str, entry: &DeValue<'_>) -> Result<NamedProgram, String> {
+    if name == APPROVER {
+        return Err(
+            "it does nothing now: the automatic approver goes by the rules in \
+                    prompts/approver.md"
+                .to_owned(),
+        );
+    }
     let DeValue::Table(entry) = entry else {
         return Err("it is a table, with file and time_limit_seconds".to_owned());
     };

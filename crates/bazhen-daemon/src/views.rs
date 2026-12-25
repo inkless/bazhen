@@ -346,7 +346,7 @@ pub(crate) fn needs_you(
         .map_err(|_| BuildError::Args)?;
     let mut view = reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?;
     (view.fields.approver_by, view.fields.approver_problem) =
-        crate::approver::shown(reads, inputs.own.as_ref(), &inputs.programs)?;
+        crate::approver::shown(inputs.own.as_ref());
     body_of(&view)
 }
 

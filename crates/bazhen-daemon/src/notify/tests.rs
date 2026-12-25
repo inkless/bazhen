@@ -680,7 +680,7 @@ fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
                     "approver",
                     Some(&bazhen_store::Because {
                         words: "it reads".to_owned(),
-                        rules: None,
+                        rules: "bazhen".to_owned(),
                     }),
                 )?;
             }
