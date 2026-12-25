@@ -1,5 +1,6 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Sheet } from "@bazhen/web-ui/Sheet.tsx";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { RouteLink } from "../../shell/router.tsx";
@@ -8,7 +9,7 @@ import type { Route } from "../../shell/routes.ts";
 import type { FileContent, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
-import { kindOf, mainFiles, sizeOf } from "./files.ts";
+import { kindOf, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Frame } from "./Frame.tsx";
 import { type Heading, readMarkdown } from "./page.ts";
@@ -33,8 +34,8 @@ const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
 /**
  * One file of a task's folder, in the task page's place: the folder's files, the page and its
- * outline side by side, or in a narrow room the page alone, under the files agents write first and
- * a button for its outline.
+ * outline side by side, or in a narrow room the page alone, its name opening the list and a button
+ * its outline.
  */
 export function Reader({ task, list, file, read, now, problem = null }: ReaderProps) {
   const id = useId();
@@ -77,15 +78,22 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
   const headings = page === undefined ? [] : [...page.headings.values()];
   const written = ago(modifiedAt, now);
   return (
-    <article className="reader" aria-labelledby={id}>
+    <article className="reader" aria-label={path}>
       <header className="reader-head">
         <RouteLink to={{ name: "task", id: task.id }} className="reader-back">
           Back<span className="reader-wide"> to the task</span>
         </RouteLink>
         <div className="reader-title">
-          <h1 id={id}>{breaking(path)}</h1>
+          {list.files.length > 1 ? (
+            <h1>
+              <span className="reader-wide">{breaking(path)}</span>
+              <FileChoice taskId={task.id} list={list} path={path} />
+            </h1>
+          ) : (
+            <h1>{breaking(path)}</h1>
+          )}
           <p>
-            <span className="reader-task">{task.name}</span>
+            <span>{task.name}</span>
             <span className="reader-facts">
               {sizeOf(bytes)}
               {written !== "" && ` · written ${written}`}
@@ -99,7 +107,6 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
           </Button>
         )}
       </header>
-      <MainFiles taskId={task.id} list={list} path={path} />
       <div className="reader-room">
         <nav className="reader-files" aria-label="Files of the task">
           <ul>
@@ -182,9 +189,15 @@ const breaking = (path: string) =>
 
 const FileLink = ({ taskId, path }: { taskId: string; path: string }) => (
   <RouteLink to={{ name: "task-file", id: taskId, path }} className="reader-file">
+    <FileLabel path={path} />
+  </RouteLink>
+);
+
+const FileLabel = ({ path }: { path: string }) => (
+  <>
     <FileKind path={path} />
     <span>{breaking(path)}</span>
-  </RouteLink>
+  </>
 );
 
 type OutlineProps = {
@@ -240,26 +253,60 @@ function WhileDrawn({ onGone }: { onGone: () => void }) {
   return null;
 }
 
-/** The files agents write first, and the way to all of them, for a room with no list beside. */
-function MainFiles({ taskId, list, path }: { taskId: string; list: FolderFiles; path: string }) {
-  const count = list.more ? "" : `${list.files.length} `;
-  const shown = mainFiles(list.files);
+/** The file's name in a room with no list beside, which opens the list to choose another from. */
+function FileChoice({ taskId, list, path }: { taskId: string; list: FolderFiles; path: string }) {
+  /** The file it was opened at, so going to another closes it. */
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isOpen = openAt === path;
+  const end = path.lastIndexOf("/") + 1;
   return (
-    <nav className="reader-main" aria-label="Main files">
-      {shown.map((one) => (
-        <RouteLink
-          key={one.path}
-          to={{ name: "task-file", id: taskId, path: one.path }}
-          className="reader-chip"
-        >
-          {one.path}
-        </RouteLink>
-      ))}
-      {list.files.some((one) => one.path !== path) && (
-        <RouteLink to={{ name: "task", id: taskId }} className="reader-chip">
-          {`All ${count}files`}
-        </RouteLink>
-      )}
-    </nav>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="reader-choice reader-narrow"
+        aria-label={`${path}, choose another file`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        onClick={() => {
+          // Not every browser gives a pressed button focus, and closing gives it back to what had it.
+          button.current?.focus();
+          setOpenAt(path);
+        }}
+      >
+        <span className="reader-folder">{path.slice(0, end)}</span>
+        <span className="reader-name">{path.slice(end)}</span>
+        <Icon name="chevron-down" size="sm" />
+      </button>
+      <Sheet
+        title={list.more ? "Files" : `All ${list.files.length} files`}
+        side="bottom"
+        isOpen={isOpen}
+        onOpenChange={(open) => setOpenAt(open ? path : null)}
+      >
+        <div className="reader-files-sheet">
+          <ul>
+            {list.files.map((one) => (
+              <li key={one.path}>
+                {one.path === path ? (
+                  <button
+                    type="button"
+                    className="reader-file"
+                    aria-current="page"
+                    onClick={() => setOpenAt(null)}
+                  >
+                    <FileLabel path={path} />
+                  </button>
+                ) : (
+                  <FileLink taskId={taskId} path={one.path} />
+                )}
+              </li>
+            ))}
+          </ul>
+          {list.more && <p>{MORE}</p>}
+        </div>
+      </Sheet>
+    </>
   );
 }

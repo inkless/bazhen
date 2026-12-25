@@ -353,7 +353,8 @@ there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not 
 agents aren't narrowed by it.
 
 **A task's files.** The task's page lists what its folder holds, and each file opens in the reader
-(`screens/task-files/`), in the centre. Agents write these files, so what one holds is never
+(`screens/task-files/`), in the centre. In a room too narrow for the list beside it, the file's name
+opens the list. Agents write these files, so what one holds is never
 trusted. The reader opens only a path in the task's current list, at the address the list gives, and
 reads at most 1 MiB, or 10 MiB of a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50

@@ -96,6 +96,22 @@ describe("ReaderScreen", () => {
     ]);
   });
 
+  it("offers the task's other files by its name, where there are any", async () => {
+    const answer = holding([fileAt("a/b.txt"), fileAt("c.txt")], { "a/b.txt": "x" });
+    const { element } = await reader("a/b.txt", answer);
+    const button = element.querySelector("h1 button");
+    expect(button?.getAttribute("aria-label")).toBe("a/b.txt, choose another file");
+    expect(element.querySelector("article")?.getAttribute("aria-label")).toBe("a/b.txt");
+    act(() => void button?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    unmount();
+    const alone = await reader("a.txt", holding([fileAt("a.txt")], { "a.txt": "x" }));
+    expect([alone.texts("h1"), alone.element.querySelector("h1 button")]).toEqual([
+      ["a.txt"],
+      null,
+    ]);
+  });
+
   it("draws Markdown with its outline, and any other file as its text", async () => {
     const files = [fileAt("plan.md"), fileAt("page.xml")];
     const text = "# One\n\n## Two\n";

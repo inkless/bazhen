@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, mainFiles, outsideLink, pathFrom, sizeOf } from "./files.ts";
-import { fileAt } from "./task-files.fixture.ts";
+import { kindOf, outsideLink, pathFrom, sizeOf } from "./files.ts";
 
 describe("a task's file", () => {
   it("is of the kind its name ends in, and only Markdown and HTML are drawn", () => {
@@ -43,11 +42,6 @@ describe("a task's file", () => {
       "1.4 MB",
       "5.0 TB",
     ]);
-  });
-
-  it("is offered first when agents are told to write it, but not one of its name further down", () => {
-    const files = ["plan.md", "handoff.md", "a.txt", "old/plan.md"].map((path) => fileAt(path));
-    expect(mainFiles(files).map(({ path }) => path)).toEqual(["plan.md", "handoff.md"]);
   });
 });
 

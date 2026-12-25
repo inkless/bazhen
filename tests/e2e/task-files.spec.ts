@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { appPage, expect, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
@@ -67,6 +67,19 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await finish();
 });
 
+/**
+ * Waits until `sheet` rests at the bottom of a window `height` high. Playwright scrolls to what it
+ * presses, which can push a sheet off as it slides in; a person presses it once it rests.
+ */
+async function toRest(sheet: Locator, height: number) {
+  await expect
+    .poll(async () => {
+      const box = await sheet.boundingBox();
+      return box === null ? Infinity : Math.abs(box.y + box.height - height);
+    })
+    .toBeLessThanOrEqual(1);
+}
+
 test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
@@ -85,23 +98,28 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
 
   await page.getByRole("button", { name: "Outline" }).click();
   const outline = page.getByRole("dialog", { name: "On this page" });
-  // Playwright scrolls to what it presses, which can push a sheet off as it slides in; a person
-  // presses it once it rests.
-  await expect
-    .poll(async () => {
-      const box = await outline.boundingBox();
-      return box === null ? Infinity : Math.abs(box.y + box.height - 844);
-    })
-    .toBeLessThanOrEqual(1);
+  await toRest(outline, 844);
   await outline.getByRole("button", { name: "The end" }).click();
   await expect(outline).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
   await expect(page.getByRole("heading", { name: "The end" })).toBeFocused();
 
-  const main = page.getByRole("navigation", { name: "Main files" });
-  await main.getByRole("link", { name: "handoff.md" }).click();
+  const choose = page.getByRole("button", { name: "plan.md, choose another file" });
+  await choose.click();
+  const files = page.getByRole("dialog", { name: "All 2 files" });
+  await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
+  await toRest(files, 844);
+  await files.getByRole("button", { name: "plan.md" }).click();
+  await expect(files).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
+  await expect(choose).toBeFocused();
+  await choose.click();
+  await toRest(files, 844);
+  await files.getByRole("link", { name: "handoff.md" }).click();
+  await expect(files).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
-  await main.getByRole("link", { name: "All 2 files" }).click();
+  await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });

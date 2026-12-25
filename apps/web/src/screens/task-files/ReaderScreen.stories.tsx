@@ -19,6 +19,7 @@ const FILES = [
   fileAt("shots.md", { bytes: 402 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
   fileAt("files/after.png", { bytes: 40 }),
+  fileAt("files/before-and-after-the-second-try/a-comparison-of-three-carts.md", { bytes: 90 }),
   fileAt("scratch/cart.db", { bytes: 12_288 }),
   fileAt("scratch/run.log", { bytes: 1_468_006, modifiedAt: ago(10_800) }),
   fileAt("scratch/totals.csv", { bytes: 96 }),
@@ -35,6 +36,8 @@ const TEXTS = {
   "files/after.png": PICTURE.slice(0, 40),
   "scratch/cart.db": "SQLite format 3\0",
   "files/compare.html": PAGE,
+  "files/before-and-after-the-second-try/a-comparison-of-three-carts.md":
+    "# Three carts\n\nThe second keeps what was in it.\n",
   "scratch/totals.csv": "payment,before,after\nsettled,0,0\nrefused,0,3\n",
 };
 
@@ -57,6 +60,11 @@ export const MarkdownPictures = () => <Shown path="shots.md" />;
 
 /** HTML with a picture beside it written in, and one that is damaged left out. */
 export const HtmlPictures = () => <Shown path="files/shots.html" />;
+
+/** A name too long for a narrow room, where it is cut. */
+export const LongName = () => (
+  <Shown path="files/before-and-after-the-second-try/a-comparison-of-three-carts.md" />
+);
 
 /** Any other text, as it is; the list may not be whole. */
 export const Text = () => <Shown path="scratch/totals.csv" more />;
