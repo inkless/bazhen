@@ -456,3 +456,36 @@ fn keeps_each_escalation_open_before_the_mark_as_a_question_its_agent_asked() {
 fn upgrades_through_the_questions_table() {
     upgrades_through("2026-12-24-questions");
 }
+
+#[test]
+fn upgrades_through_whom_a_question_is_asked_of_next() {
+    upgrades_through("2026-12-24-question-turns");
+}
+
+#[test]
+fn keeps_each_question_an_agent_has_at_the_upgrade_with_its_time_and_the_human_next() {
+    const ASKED: &str = "attn_0190a7b2c3d47e8f9a0b1c2d3e4f5a66";
+    let name = "2026-12-24-question-turns";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    let dir = TempDir::try_new("question-turns").unwrap();
+    let path = dir.path().join("a.db");
+    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "INSERT INTO questions (id, agent_id, text, asked_at, lead_id, left_ms)
+         VALUES (?, 'asker', 'Pin 24?', '1', 'lead', 60000)",
+        [ASKED],
+    )
+    .unwrap();
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT q.id, q.lead_id, CAST(q.left_ms AS TEXT), t.who
+             FROM questions q LEFT JOIN question_turns t ON t.question_id = q.id
+             WHERE q.attention_id IS NULL AND q.ended_at IS NULL"
+        ),
+        [[Some(ASKED), Some("lead"), Some("60000"), None].map(|s| s.map(str::to_owned))]
+    );
+}

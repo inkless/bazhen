@@ -1,10 +1,12 @@
 //! A question an agent asks of the lead that gave it its part: the lead's answer wakes it, with
-//! nothing in the human's inbox; a question the lead leaves reaches the human; and one it passes on
-//! reaches them at once, or the agent it names.
+//! nothing in the human's inbox; a question the lead leaves reaches the human, or first the agent
+//! they listed after it; and one it passes on reaches them at once, or the agent it names.
 
+use std::fs;
 use std::time::Duration;
 
 use bazhen_protocol::agents::ActivityValue;
+use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 
@@ -166,6 +168,107 @@ fn a_codex_lead_passes_a_question_to_the_human_and_another_to_an_agent_that_answ
         let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
         let agents = [lead.as_str(), worker.as_str(), other.as_str()];
         passes_two_on(&daemon, agents, &|| model.requests())
+    };
+    let went = run();
+    assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
+}
+
+/// Has a paired phone confirm `text` as the daemon's `answers.toml`.
+fn lists(daemon: &Daemon, text: &str) -> Res<()> {
+    fs::write(daemon.home.join("config/answers.toml"), text)?;
+    let url = daemon.url();
+    let phone = daemon.pair_browser("Phone", &url)?;
+    let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+    let path = |verb: &str| format!("/v1/programs/answers.toml/{verb}");
+    let offer: ProgramOffer = daemon
+        .browser("GET", &path("offer"), &headers, None::<&()>)?
+        .json()?;
+    let body = ConfirmProgramRequest {
+        digest: offer.digest,
+    };
+    let confirmed = daemon.browser("POST", &path("confirm"), &headers, Some(&body))?;
+    if confirmed.status == 204 {
+        Ok(())
+    } else {
+        Err(format!(
+            "confirming answered {}: {}",
+            confirmed.status,
+            confirmed.text()
+        )
+        .into())
+    }
+}
+
+/// Whether no agent can take the lists' word `lead` as its name; whether a question whose lead's
+/// time ran out reaches the model of `other`, listed after it, with nothing in the inbox; and
+/// whether that agent's answer reaches the worker's.
+fn asks_the_next(
+    daemon: &mut Daemon,
+    [lead, worker, other]: [&str; 3],
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<[bool; 4]> {
+    let reaches = |words: &str| {
+        wait_within(words, SOON, || {
+            Ok(requests().iter().any(|request| request.contains(words)))
+        })
+        .is_ok()
+    };
+    let renamed = |name: &str, daemon: &Daemon| -> Res<bool> {
+        let ran = daemon.as_agent(other, &["agents", "rename", other, name])?;
+        Ok(ran.code == Some(0))
+    };
+    let refused = !renamed("lead", daemon)?;
+    if !renamed("stand-in", daemon)? {
+        return Err("the stand-in wasn't renamed".into());
+    }
+    let list = "[questions]\nask = [\"lead for 5m\", \"stand-in for 5m\", \"me\"]\n";
+    lists(daemon, list)?;
+    daemon.task("task", lead, "lead")?;
+    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
+    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
+    if delegated.code != Some(0) {
+        return Err(delegated.out().into());
+    }
+    let question = asks(daemon, worker, lead, "Pin 24 or 26?")?;
+    daemon.crash()?;
+    daemon.spend_the_time_to_answer()?;
+    daemon.restart()?;
+    // The lead's own mail says that whoever is listed after it is asked instead.
+    let asked = reaches("The human is asked too unless you answer within 5 minutes.");
+    let quiet = daemon.open_naming("Pin 24 or 26?")?.is_empty();
+    let answer = daemon.as_agent(other, &["inbox", "answer", &question, "Pin 24."])?;
+    let answered = answer.code == Some(0) && reaches(&format!("answered your question {question}"));
+    Ok([refused, asked, quiet, answered])
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_claude_code_agent_listed_after_the_lead_answers_a_question_the_lead_leaves() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let mut run = || {
+        let [lead, worker, other] = ["one", "worker", "other"].map(|key| daemon.launch_up(key));
+        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
+        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        asks_the_next(&mut daemon, agents, &|| model.requests())
+    };
+    let went = run();
+    assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_agent_listed_after_the_lead_answers_a_question_the_lead_leaves() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let mut daemon = Daemon::codex_on(&model, "").unwrap();
+    let mut run = || {
+        let [lead, worker, other] =
+            ["one", "worker", "other"].map(|key| daemon.launch_codex(key, None));
+        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
+        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        asks_the_next(&mut daemon, agents, &|| model.requests())
     };
     let went = run();
     assert_eq!(daemon.explained(went).unwrap(), [true; 4]);

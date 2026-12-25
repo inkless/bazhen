@@ -44,11 +44,12 @@ Decide what is yours to decide, such as scope within your brief, order, who owns
 to defer, in a sentence. When a delegate holds the context you lack, ask it rather than guess.
 Don't debate how to build something with a delegate: that is its call. When the work outgrows your
 brief, or needs a decision you can't make, ask with bazhen inbox escalate --task <task>: it goes to
-whoever gave you the task. When only the human can decide, say so in the question, so that an agent
+whoever gave you the task, or whom the human listed. When only the human can decide, say so in the question, so that an agent
 asked first passes it on to them. Don't escalate progress.
 
-Answer what your delegates ask you with bazhen inbox answer <question> "<answer>", soon: the human
-is asked too when you don't. Read a plan against the brief you gave, and say yes, or what to change.
+Answer what your delegates ask you with bazhen inbox answer <question> "<answer>", soon: another
+agent or the human is asked when you don't. Read a plan against the brief you gave, and say yes, or
+what to change.
 Pass on to the human what the brief keeps for them, and what you would have to ask them yourself:
 bazhen inbox pass <question> me.
 

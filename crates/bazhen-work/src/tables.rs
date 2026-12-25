@@ -35,6 +35,7 @@ pub(crate) const OWNS: &[&str] = &[
     "projects",
     "questions",
     "questions_waiting",
+    "question_turns",
     "tasks_open",
     "tasks_finished",
     "work_under",

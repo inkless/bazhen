@@ -739,6 +739,10 @@ mod tests {
             turns(r#"["lead", "ann for 1h", "me"]"#),
             [turn("lead", None), turn("ann", Some(60))]
         );
+        assert_eq!(
+            turns(r#"["leda32m" ,"codex-leado"]"#),
+            [turn("leda32m", None), turn("codex-leado", None)]
+        );
     }
 
     #[test]

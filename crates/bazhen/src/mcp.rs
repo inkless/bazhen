@@ -377,8 +377,8 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     ),
     (
         "inbox_escalate",
-        "Ask a question of whoever gave you the task: the human, or an agent, and then the human \
-             unless that agent answers in time.",
+        "Ask a question of whoever gave you the task, or the agents the human listed for it; the \
+             human is asked last, unless an agent answers.",
         &[
             word(
                 "question",
