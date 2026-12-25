@@ -8,7 +8,8 @@ import { TerminalText } from "./TerminalText.tsx";
 import { GuardsCloseContext, KeyMapContext, SettingsContext, useStreams } from "./streams.ts";
 import { OPENING, type TerminalView, showTerminal } from "./view.ts";
 import type { TerminalKind } from "./wheel.ts";
-import { drivenWords, followWords, gridWords, liveWords, wellWords } from "./words.ts";
+import { useWellWords } from "./use-well-words.ts";
+import { drivenWords, followWords, gridWords, liveWords } from "./words.ts";
 import "./terminal.css";
 
 export interface TerminalProps {
@@ -76,7 +77,7 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
   const driven = drivenWords(status, grid);
   // Without the grid, whose every change would be read out again.
   const driver = drivenWords(status, null);
-  const words = wellWords(status);
+  const words = useWellWords(status);
   const place = followWords(status, follow);
   const size = gridWords(status, grid, sight);
   return (
