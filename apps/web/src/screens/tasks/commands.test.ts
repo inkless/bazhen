@@ -42,6 +42,16 @@ describe("useTaskCommands", () => {
     expect(isOff("Cancel task…")).toBe(false);
   });
 
+  it("tries one with no answer again under its key, and waits for nothing the page showed before", async () => {
+    const { show, posted } = await open(HELD, refusing("/finish", [null, "no answer"]));
+    await press("Cancel task…");
+    await press("Cancel task");
+    show(ENDED);
+    await press("Try again");
+    expect(posted().map(([, , key]) => key)).toEqual(["key-1", "key-1"]);
+    expect(isOff("Open again")).toBe(false);
+  });
+
   it("tries a cancel with no answer again as it was asked, under its key", async () => {
     const openBelow = [{ id: wireId("task", 2), title: "Task 2" }];
     const { posted } = await open({ ...HELD, openBelow }, refusing("/finish", [null, "no answer"]));
@@ -53,23 +63,16 @@ describe("useTaskCommands", () => {
     expect(posted()).toEqual([asked, asked]);
   });
 
-  it("waits for nothing more when a try again finds the task cancelled already", async () => {
-    const { show, posted } = await open(HELD, refusing("/finish", [null, "no answer"]));
-    await press("Cancel task…");
-    await press("Cancel task");
-    show({ ...ENDED, card: { title: "Sync", state: "cancelled" } });
-    await press("Try again");
-    expect(posted()).toHaveLength(2);
-    expect(isOff("Open again")).toBe(false);
-  });
-
-  it("leaves focus where it was moved to since, as the button that had it goes", async () => {
+  it("moves focus to the pane as the button that has it goes, and leaves it elsewhere", async () => {
     const { show } = await open();
+    act(() => button("Cancel task…")?.focus());
+    show(ENDED);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("The task in full");
+    show(HELD);
     act(() => button("Cancel task…")?.focus());
     const link = document.querySelector<HTMLElement>("a.task-link");
     act(() => link?.focus());
     show(ENDED);
-    expect(button("Cancel task…")).toBeUndefined();
     expect(document.activeElement).toBe(link);
   });
 
@@ -98,11 +101,13 @@ describe("useTaskCommands", () => {
   it("asks anew once the task has run again, though the last try had no answer", async () => {
     const { show, posted } = await open(ENDED, refusing("/reopen", [null, "no answer"]));
     await press("Open again");
+    fill(CHANGE, "Rhyme it.");
     await press("Send");
     show(HELD);
     show({ ...ENDED, past: [pastRow(2, "task_finished"), ...ENDED.past] });
     await press("Open again");
-    expect(alerts()).toEqual([]);
+    expect([alerts(), field(CHANGE).value]).toEqual([[], ""]);
+    fill(CHANGE, "Rhyme it.");
     await press("Send");
     expect(posted().map(([, , key]) => key)).toEqual(["key-1", "key-2"]);
   });
@@ -124,16 +129,7 @@ describe("useTaskCommands", () => {
     expect(saidOf(field(CHANGE))).toBe("It goes to lark-2, last on it.");
   });
 
-  it("asks from an empty form each time it opens", async () => {
-    await open(ENDED);
-    await press("Open again");
-    fill(CHANGE, "Rhyme it.");
-    await press("Cancel");
-    await press("Open again");
-    expect(field(CHANGE).value).toBe("");
-  });
-
-  it("goes back to the last agent to finish its part, before one that was taken off", async () => {
+  it("picks the last agent to finish its part, before one that was taken off", async () => {
     const past = [pastRow(1, "unassigned"), pastRow(2, "completed")];
     const { posted } = await open({ ...ENDED, card: { ...ENDED.card, state: "cancelled" }, past });
     await press("Open again");
@@ -159,7 +155,7 @@ describe("useTaskCommands", () => {
     await press("Open again");
     fill(CHANGE, "Rhyme it.");
     fleet(1);
-    expect(field(CHANGE).value).toBe("Rhyme it.");
+    expect(document.querySelector("textarea")?.value).toBe("Rhyme it.");
   });
 
   it("says in the form why a task can't be opened again, and keeps what was typed", async () => {
