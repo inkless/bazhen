@@ -1,5 +1,4 @@
 import type { AssignmentEndReason, TaskState } from "@bazhen/protocol/web";
-import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
@@ -16,7 +15,7 @@ import type {
 import { lampOf, since } from "../fleet/line.ts";
 import type { TaskCommands } from "./commands.ts";
 import type { TaskAgent } from "./sections.ts";
-import { AssignTask, FinishTask, OpenAgain, WhyNotDone } from "./TaskActs.tsx";
+import { CancelTask, OpenAgain, HowToOpenAgain } from "./TaskActs.tsx";
 import "./tasks.css";
 
 const STATES: Readonly<Record<TaskState, { tone: Tone; label: string }>> = {
@@ -59,8 +58,6 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
   const { subtasks, subtaskCount, notes, noteCount } = task;
   const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const open = card.state === "open";
-  const acts = open ? commands : undefined;
-  const whyNotDone = `${id}-not-done`;
   const focus = useFocusKept();
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
@@ -71,14 +68,14 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
         <h1 id={id}>{card.title}</h1>
         {open && <StatusChip {...STATES[card.state]} />}
         {!open && commands && <OpenAgain task={task} agents={agents} commands={commands} />}
-        {acts && <FinishTask task={task} commands={acts} whyNotDone={whyNotDone} />}
+        {open && commands && <CancelTask task={task} commands={commands} />}
       </header>
       <ScrollPane label="The task in full">
         <div className="task-board-body">
           {children}
           {!open && <Result task={task} agents={byId} now={now} />}
+          {!open && commands && <HowToOpenAgain task={task} agents={agents} />}
           <Facts card={card} agents={byId} now={now} />
-          {acts && <WhyNotDone id={whyNotDone} task={task} />}
           <Section title={askedFor(card)}>
             <p className="task-text">{card.brief}</p>
             {card.briefCut && <Cut what="brief" />}
@@ -91,10 +88,9 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
                 cut={["first", "agents on it"]}
                 empty="No one is on it."
               >
-                {(row) => <Holder row={row} agents={byId} commands={acts} />}
+                {(row) => <Holder row={row} agents={byId} />}
               </Rows>
               {past.length > 0 && <Past past={past} count={pastCount} agents={byId} />}
-              {acts && <AssignTask agents={agents} commands={acts} />}
             </Section>
           )}
           {(subtasks.length > 0 || (subtaskCount ?? 0) > 0) && (
@@ -118,7 +114,7 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
 }
 
 /**
- * Keeps focus on the page as what holds it goes, such as the button that took an agent off: the
+ * Keeps focus on the page as what holds it goes, such as the button that cancelled the task: the
  * scroll pane gets it. Focus that has gone elsewhere is left there.
  */
 function useFocusKept() {
@@ -252,15 +248,11 @@ function Rows<T extends { id: string }>({ rows, count, cut, empty, children }: R
   );
 }
 
-type HolderProps = { row: TaskHolderRow; agents: Agents; commands: TaskCommands | undefined };
-
-/** An agent on the task: the row opens it, and ends in a button that takes it off. */
-function Holder({ row, agents, commands }: HolderProps) {
+/** An agent on the task: the row opens it. */
+function Holder({ row, agents }: { row: TaskHolderRow; agents: Agents }) {
   const agent = agents?.get(row.agentId);
   const name = agent?.name ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
   const state = agent && lampOf(agent);
-  const pending = commands?.pending ?? null;
-  const leaving = pending?.verb === "unassign" && pending.on === row.id;
   return (
     <div className="task-row">
       <RouteLink
@@ -277,19 +269,6 @@ function Holder({ row, agents, commands }: HolderProps) {
         </span>
         {agent?.headline && <span className="task-row-says">{agent.headline.text}</span>}
       </span>
-      {commands && (
-        <span className="task-row-act">
-          <Button
-            size="sm"
-            aria-label={`Unassign ${name}`}
-            isPending={leaving}
-            isDisabled={pending !== null && !leaving}
-            onPress={() => commands.onUnassign(row.id, agent?.name ?? "the agent")}
-          >
-            Unassign
-          </Button>
-        </span>
-      )}
     </div>
   );
 }

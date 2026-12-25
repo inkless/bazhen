@@ -1,39 +1,24 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
+import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type SubmitEvent, useId, useState } from "react";
-import type { Pending, TaskCommands } from "./commands.ts";
+import type { TaskCommands } from "./commands.ts";
 import type { TaskAgent } from "./sections.ts";
-import { SendDialog, useSendDialog } from "./SendDialog.tsx";
-import { Problem, SendTo, useSendTo } from "./SendTo.tsx";
 import type { ReadTask } from "./TaskPage.tsx";
 
 /** How many open tasks are under it, at any depth: never fewer than are listed. */
 const openUnder = ({ openBelow, openBelowCount }: ReadTask): number =>
   Math.max(openBelow.length, openBelowCount ?? 0);
 
-/** Says why the task can't be marked done, while something under it is open. */
-export const WhyNotDone = ({ id, task }: { id: string; task: ReadTask }) =>
-  openUnder(task) > 0 && (
-    <p id={id} className="task-why">
-      Its open subtasks must finish before it can be marked done.
-    </p>
-  );
-
-export type FinishTaskProps = {
-  task: ReadTask;
-  commands: TaskCommands;
-  /** The id of the words that say why it can't be marked done. */
-  whyNotDone: string;
-};
+export type CancelTaskProps = { task: ReadTask; commands: TaskCommands };
 
 /**
- * Ends the task, asking first, as everyone on it comes off it: marks it done, or cancels it with
- * every open task under it. A cancel does what its dialog said as it opened, whatever comes after.
+ * Cancels the task with every open task under it, asking first, as everyone on them is told to
+ * stop. It does what its dialog said as it opened, whatever comes after.
  */
-export function FinishTask({ task, commands, whyNotDone }: FinishTaskProps) {
-  const { pending, onDone, onCancel } = commands;
+export function CancelTask({ task, commands }: CancelTaskProps) {
+  const { isPending, onCancel } = commands;
   const [asked, setAsked] = useState(task);
-  const isHeld = openUnder(task) > 0;
   const { card, openBelow } = asked;
   const under = openUnder(asked);
   const rest = under - openBelow.length;
@@ -41,25 +26,9 @@ export function FinishTask({ task, commands, whyNotDone }: FinishTaskProps) {
   return (
     <div className="task-actions">
       <ConfirmDialog
-        trigger={
-          <Button
-            isPending={pending?.verb === "done"}
-            isDisabled={isHeld || (pending !== null && pending.verb !== "done")}
-            {...(isHeld ? { "aria-describedby": whyNotDone } : {})}
-          >
-            Mark done…
-          </Button>
-        }
-        title="Mark this task done?"
-        isDisabled={isHeld || pending !== null}
-        confirm="Mark done"
-        onConfirm={onDone}
-        message={`\u201c${task.card.title}\u201d ends, and everyone on it comes off it.`}
-      />
-      <ConfirmDialog
         trigger="Cancel task…"
         title="Cancel this task?"
-        isDisabled={pending !== null}
+        isDisabled={isPending}
         confirm={under === 0 ? "Cancel task" : `Cancel task and ${subtasks}`}
         destructive
         onOpen={() => setAsked(task)}
@@ -89,81 +58,145 @@ export function FinishTask({ task, commands, whyNotDone }: FinishTaskProps) {
 /** The longest note opening a task again takes, in bytes: the daemon refuses one longer in those. */
 const NOTE_MAX = 4000;
 
-/** Why the last `verb` was refused, for its own form to say. */
-const refusalOf = ({ refused }: TaskCommands, verb: Pending["verb"]) =>
-  refused?.verb === verb ? refused.why : null;
+type LastOn = { task: ReadTask; agents: readonly TaskAgent[] | undefined };
 
-export type AssignTaskProps = {
-  agents: readonly TaskAgent[] | undefined;
-  commands: TaskCommands;
-};
+/**
+ * The agent an ended task goes back to, if it is still there: the one its end took off it, else the
+ * last to complete its part, else the last on it. An end is the last change to those it takes off,
+ * so a finish that isn't first in `past` is one the task was opened again after.
+ */
+function lastOn({ task, agents }: LastOn): TaskAgent | undefined {
+  const { past } = task;
+  const [latest] = past;
+  const last =
+    latest?.endReason === "task_finished"
+      ? latest
+      : (past.find(({ endReason }) => endReason === "completed") ?? latest);
+  return agents?.find(({ id }) => id === last?.agentId);
+}
 
-/** Puts an agent on the task. A refusal is said under the field, and keeps who was picked. */
-export function AssignTask({ agents, commands }: AssignTaskProps) {
-  const { pending, forgetRefusal, onAssign } = commands;
-  const refused = refusalOf(commands, "assign");
-  const sendTo = useSendTo(agents);
-  const { grant, pick } = sendTo;
-  const id = useId();
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-    if (grant !== null) onAssign(grant, () => pick(""));
-  };
+/** Says how to open an ended task again, once the agent it would go back to has gone. */
+export function HowToOpenAgain({ task, agents }: LastOn) {
+  if (agents === undefined || lastOn({ task, agents }) !== undefined) return null;
+  const gone = task.past.length > 0 ? "The agent last on it has gone. " : "";
   return (
-    <form
-      className="task-form task-assign"
-      aria-label="Send to"
-      onSubmit={submit}
-      onChange={forgetRefusal}
-    >
-      <div className="task-assignee">
-        <SendTo
-          {...sendTo}
-          isDisabled={pending !== null}
-          refusal={refused === null ? undefined : id}
-        />
-        <Button
-          type="submit"
-          isPending={pending?.verb === "assign"}
-          isDisabled={grant === null || (pending !== null && pending.verb !== "assign")}
-        >
-          Send
-        </Button>
-      </div>
-      <Problem id={id} why={refused} />
-    </form>
+    <p className="task-why">
+      {gone}To open it again, run <code>bazhen tasks reopen</code> with <code>--to</code> and an
+      agent's name.
+    </p>
   );
 }
 
-/** Opens an ended task again: with the last agent on it, unless that one has gone or another is picked. */
-export function OpenAgain({ task, agents, commands }: AssignTaskProps & { task: ReadTask }) {
-  const { pending, forgetRefusal, onReopen } = commands;
-  const lastDone = task.past.find(
-    ({ endReason }) => endReason === "task_finished" || endReason === "completed",
-  );
-  const { open, key, dialog } = useSendDialog(forgetRefusal);
+export type OpenAgainDialogProps = {
+  /** The name of the agent it goes to. */
+  to: string;
+  isPending: boolean;
+  /** Why the last send was refused, which leaves the form as it was. */
+  refused: string | null;
+  forgetRefusal: () => void;
+  /** `note` is what was typed, trimmed; it may be empty. */
+  onSend: (note: string) => void;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
+/** Asks what should change in an ended task, and says whom it goes to. */
+export function OpenAgainDialog({
+  to,
+  isPending,
+  refused,
+  forgetRefusal,
+  onSend,
+  isOpen,
+  onOpenChange,
+}: OpenAgainDialogProps) {
+  const id = useId();
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const typed = new FormData(event.currentTarget).get("note");
+    if (!isPending) onSend(typeof typed === "string" ? typed.trim() : "");
+  };
   return (
-    <div className="task-actions">
-      <Button isDisabled={pending !== null} onPress={open}>
-        Open again
-      </Button>
-      <SendDialog
-        key={key}
-        title="Open again"
-        asks="What should change?"
-        isOptional
-        maxLength={NOTE_MAX}
-        first={(lastDone ?? task.past[0])?.agentId}
-        agents={agents}
-        isPending={pending !== null}
-        refused={refusalOf(commands, "reopen")}
-        forgetRefusal={forgetRefusal}
-        onSend={(words, { agentId }, landed) => {
-          const note = words.trim();
-          onReopen({ agentId, ...(note === "" ? {} : { note }) }, landed);
-        }}
-        {...dialog}
-      />
-    </div>
+    <Dialog
+      title="Open again"
+      width="wide"
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      isDismissable={!isPending}
+      headAction={
+        <Button isDisabled={isPending} onPress={() => onOpenChange(false)}>
+          Cancel
+        </Button>
+      }
+      actions={
+        <Button type="submit" form={id} variant="primary" isPending={isPending}>
+          Send
+        </Button>
+      }
+    >
+      <form id={id} className="task-form" onSubmit={submit} onChange={forgetRefusal}>
+        <div className="task-field">
+          <label className="task-field">
+            <span>What should change?</span>
+            <textarea
+              name="note"
+              autoFocus
+              maxLength={NOTE_MAX}
+              readOnly={isPending}
+              aria-describedby={refused === null ? `${id}-hint` : `${id}-refusal ${id}-hint`}
+              rows={5}
+            />
+          </label>
+          <p id={`${id}-hint`} className="task-hint">{`It goes to ${to}, last on it.`}</p>
+        </div>
+        {refused !== null && (
+          <p id={`${id}-refusal`} className="task-problem" role="alert">
+            {refused}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * Opens an ended task again, with the last agent on it, asking what should change. The form stays
+ * open if that agent goes meanwhile, with what was typed.
+ */
+export function OpenAgain({ task, agents, commands }: LastOn & { commands: TaskCommands }) {
+  const { isPending, refused, forgetRefusal, onReopen } = commands;
+  const [isOpen, setOpen] = useState(false);
+  const [asked, setAsked] = useState<TaskAgent>();
+  const last = lastOn({ task, agents });
+  return (
+    <>
+      {last !== undefined && (
+        <div className="task-actions">
+          <Button
+            isDisabled={isPending}
+            onPress={() => {
+              forgetRefusal();
+              setAsked(last);
+              setOpen(true);
+            }}
+          >
+            Open again
+          </Button>
+        </div>
+      )}
+      {asked !== undefined && (
+        <OpenAgainDialog
+          to={asked.name}
+          isPending={isPending}
+          refused={refused}
+          forgetRefusal={forgetRefusal}
+          onSend={(note) =>
+            onReopen({ agentId: asked.id, ...(note === "" ? {} : { note }) }, () => setOpen(false))
+          }
+          isOpen={isOpen}
+          onOpenChange={setOpen}
+        />
+      )}
+    </>
   );
 }

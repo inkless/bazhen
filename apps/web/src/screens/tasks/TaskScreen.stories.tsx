@@ -69,6 +69,20 @@ export const Finished = () => (
   />
 );
 
+/** Cancelled, and the last agent on it has gone: nothing to press. */
+export const LastOneGone = () => (
+  <Shown
+    task={{
+      body: taskBody(
+        readTask({
+          card: { state: "cancelled", finishedAt: ago(600) },
+          past: [pastRow(8, "task_finished")],
+        }),
+      ),
+    }}
+  />
+);
+
 /** Text and lists cut short, and words longer than their line. */
 export const CutShort = () => (
   <Shown
