@@ -18,8 +18,9 @@ use bazhen_harness::{
 use serde_json::Value;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/bazhen-hook.sh");
-/// Writes its arguments down, and fails as `curl` does where nothing listens.
-const CURL: &str = "#!/bin/sh\nprintf '%s ' \"$@\" >\"$ASKED\"\nexit 7\n";
+/// Writes its arguments down, and fails as `curl` does on a reply it refuses, which the script
+/// doesn't ask again after.
+const CURL: &str = "#!/bin/sh\nprintf '%s ' \"$@\" >\"$ASKED\"\nexit 8\n";
 
 /// How long past the daemon's hold the waiter takes the mail held back meanwhile, at the least.
 const WAITER_STAYS: Duration = Duration::from_mins(30);

@@ -1172,3 +1172,240 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
          key then taken"
     );
 }
+
+/// Launches the agents "one" and "two", each asking to run a tool of its own: their items. Each is
+/// prompted at its terminal, since a daemon that starts offers mail still in flight again, and the
+/// agent would ask anew for that.
+fn two_ask(daemon: &Daemon) -> Res<[Attention; 2]> {
+    let ask = |name: &str| -> Res<Attention> {
+        let launched = daemon.launch_up(name)?;
+        daemon.agent_running(launched.agent_id.as_str())?;
+        daemon.prompt(&launched, &format!("[[fake:bash:touch asked-by-{name}]]"))?;
+        opens(daemon, &format!("touch asked-by-{name}"))
+    };
+    Ok([ask("one")?, ask("two")?])
+}
+
+/// Two agents' requests, answered once the daemon `goes` and is back: whether each had an item
+/// open other than its first, whether the first was told why it was denied, and which tools ran,
+/// the second's being allowed.
+fn answered_after(goes: fn(&mut Daemon) -> Res<()>) -> Res<(bool, bool, [bool; 2])> {
+    let model = FakeAnthropic::start()?;
+    let mut daemon = daemon(&model)?;
+    let went = (|| {
+        let before = two_ask(&daemon)?;
+        goes(&mut daemon)?;
+        daemon.restart()?;
+        let one = opens(&daemon, "touch asked-by-one")?;
+        let two = opens(&daemon, "touch asked-by-two")?;
+        let anew = one.id != before[0].id && two.id != before[1].id;
+        daemon.deny_for(&one, DENIED_FOR)?;
+        let told = || model.requests().iter().any(|r| r.contains(DENIED_FOR));
+        wait_within("the denied agent to be told", UP, || Ok(told()))?;
+        let ran = ["one", "two"].map(|name| daemon.in_work(&format!("asked-by-{name}")));
+        let early = ran[1].exists();
+        daemon.answer(&two, "allow-two", "allow")?;
+        wait_within("the allowed tool to run", UP, || Ok(ran[1].exists()))?;
+        Ok((anew, early, ran.map(|file| file.exists())))
+    })();
+    daemon.explained(went)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_again_after_the_daemon_is_killed_and_each_agent_gets_its_own_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    assert_eq!(
+        answered_after(Daemon::crash).unwrap(),
+        (true, false, [false, true]),
+        "a new item each, the second's tool not run by the first's answer, then run once allowed, \
+         and the denied one never"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn asks_again_after_the_daemon_is_stopped_and_each_agent_gets_its_own_answer() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let stops = |daemon: &mut Daemon| {
+        daemon.signal(bazhen_test_signal::Signal::TERM)?;
+        daemon.ended()?;
+        Ok(())
+    };
+    assert_eq!(
+        answered_after(stops).unwrap(),
+        (true, false, [false, true]),
+        "a new item each, the second's tool not run by the first's answer, then run once allowed, \
+         and the denied one never"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_answer_given_as_the_daemon_dies_reaches_its_own_agent_or_is_asked_for_again() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let [one, _] = two_ask(&daemon)?;
+        daemon.answer(&one, "allow-one", "allow")?;
+        daemon.crash()?;
+        daemon.restart()?;
+        opens(&daemon, "touch asked-by-two")?;
+        let ran = ["one", "two"].map(|name| daemon.in_work(&format!("asked-by-{name}")));
+        // The answer reached the client before the daemon died, or it asks again: never neither.
+        let mut asks = false;
+        wait_within("the allowed tool to run, or be asked for again", UP, || {
+            asks = !daemon.open_naming("touch asked-by-one")?.is_empty();
+            Ok(asks || ran[0].exists())
+        })?;
+        let [one_ran, two_ran] = ran.map(|file| file.exists());
+        Ok((asks != one_ran, two_ran))
+    };
+    let went = run();
+    assert_eq!(
+        daemon.explained(went).unwrap(),
+        (true, false),
+        "the allowed tool run or asked for again, not both, and the other agent's never run"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_item_left_over_from_an_outage_runs_nothing_again_and_what_comes_next_brings_the_mail_it_held()
+{
+    bazhen_test_signal::require_sandbox().unwrap();
+    let after = |decision: &str, typed: bool| -> Res<_> {
+        let model = FakeAnthropic::start()?;
+        let mut daemon = daemon(&model)?;
+        let went = (|| {
+            let launched = agent(&daemon)?;
+            let agent = launched.agent_id.to_string();
+            let terminal = terminal(&launched)?;
+            daemon.prompt(&launched, "[[fake:bash:echo once >> ran]]")?;
+            opens(&daemon, "echo once >> ran")?;
+            wait_within("Claude Code's dialog", UP, || {
+                Ok(no_choice(&daemon.screen(&terminal)?).is_some())
+            })?;
+            daemon.crash()?;
+            let asked = model.requests().len();
+            // A key typed as the dialog redraws can be lost, so it goes again while one shows.
+            wait_within("the dialog to take the yes", UP, || {
+                let shown = daemon.holder_shows(&terminal)?.screen().join("\n");
+                let asks = no_choice(&shown).is_some();
+                if asks {
+                    daemon.type_on_holder(&terminal, "1")?;
+                    thread::sleep(Duration::from_secs(1));
+                }
+                Ok(!asks)
+            })?;
+            let ran = daemon.in_work("ran");
+            wait_within("the tool to run", UP, || Ok(ran.exists()))?;
+            wait_within("the model to be told", UP, || {
+                Ok(model.requests().len() > asked)
+            })?;
+            // The turn's last hook asks once, so it must find no daemon.
+            thread::sleep(CLIENT_GONE);
+            daemon.restart()?;
+            let item = opens(&daemon, "echo once >> ran")?;
+            let reached = |text: &str| model.requests().iter().any(|r| r.contains(text));
+            let held = daemon.mail(&agent, "held-back", "The first message.")?;
+            thread::sleep(CLIENT_GONE);
+            let before = reached("The first message.");
+            daemon.answer(&item, "left-over", decision)?;
+            thread::sleep(CLIENT_GONE);
+            let pressed = reached("The first message.");
+            if typed {
+                daemon.prompt(&launched, "Go on, please.")?;
+            } else {
+                let next = daemon.mail(&agent, "next", "The second message.")?;
+                daemon.message_becomes(&next, MailboxState::Delivered, TURN)?;
+            }
+            daemon.message_becomes(&held, MailboxState::Delivered, TURN)?;
+            Ok((before, pressed, std::fs::read_to_string(&ran)?))
+        })();
+        daemon.explained(went)
+    };
+    let expected = || (false, false, "once\n".to_owned());
+    assert_eq!(
+        [("allow", false), ("deny", true)].map(|(decision, typed)| after(decision, typed).unwrap()),
+        [expected(), expected()],
+        "mail held back while the item is open and once it is pressed, then brought by the next \
+         message or a typed prompt, and the tool run by neither button"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_an_item_asked_again_and_answered_in_the_terminal_until_its_turn_ends() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let mut run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let terminal = terminal(&launched)?;
+        // What the tool prints has the model take 20 s over the reply that ends the turn.
+        let slowly = r"printf '[[fake:slow:20000\135\135'";
+        daemon.prompt(&launched, &format!("[[fake:bash:touch ran; {slowly}]]"))?;
+        opens(&daemon, "touch ran")?;
+        daemon.crash()?;
+        daemon.restart()?;
+        let item = opens(&daemon, "touch ran")?;
+        type_while(&daemon, &terminal, || {
+            Ok(no_choice(&daemon.screen(&terminal)?).map(|_| "1".to_owned()))
+        })?;
+        let ran = daemon.in_work("ran");
+        wait_within("the tool to run", UP, || Ok(ran.exists()))?;
+        let meanwhile = item_now(&daemon, &item)?.map(|a| a.state);
+        let mut now = None;
+        wait_within("the item to close", TURN, || {
+            now = item_now(&daemon, &item)?;
+            Ok(now.as_ref().is_none_or(|a| a.state != AttentionState::Open))
+        })?;
+        Ok((meanwhile, now.and_then(|a| a.close_reason)))
+    };
+    let went = run();
+    assert_eq!(
+        daemon.explained(went).unwrap(),
+        (
+            Some(AttentionState::Open),
+            Some(AttentionCloseReason::AnsweredInTui)
+        ),
+        "open while the turn goes on, and closed as answered in the terminal at its end"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn gives_held_mail_once_and_lets_the_tool_finish_when_an_item_asked_again_is_allowed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let mut daemon = daemon(&model).unwrap();
+    let body = "A message for the running turn.";
+    let mut run = || -> Res<_> {
+        let launched = agent(&daemon)?;
+        let agent = launched.agent_id.to_string();
+        let command = "echo begun >> ran; sleep 5; echo ended >> ran";
+        daemon.prompt(&launched, &format!("[[fake:bash:{command}]]"))?;
+        opens(&daemon, command)?;
+        daemon.crash()?;
+        daemon.restart()?;
+        let item = opens(&daemon, command)?;
+        let events = stream(&daemon)?;
+        let mail = daemon.mail(&agent, "held-back", body)?;
+        daemon.answer(&item, "allow-live", "allow")?;
+        daemon.message_becomes(&mail, MailboxState::Delivered, TURN)?;
+        daemon.doing_becomes(&agent, ActivityValue::Idle, TURN)?;
+        let requests = model.requests();
+        let copies = requests.iter().map(|r| r.matches(body).count()).max();
+        let offered_again = requeues(&about(&daemon, &events, &mail)?)?;
+        let ran = std::fs::read_to_string(daemon.in_work("ran"))?;
+        Ok((copies, offered_again, ran))
+    };
+    let went = run();
+    assert_eq!(
+        daemon.explained(went).unwrap(),
+        (Some(1), vec![], "begun\nended\n".to_owned()),
+        "the mail read once and offered once, and the tool run once, to its end"
+    );
+}

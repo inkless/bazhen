@@ -38,9 +38,9 @@ pub const LIMITS: Limits = Limits {
 };
 /// Only a backstop: the harness's own timeout for each hook ends it first.
 const HOOK_DEADLINE: Duration = Duration::from_mins(10);
-/// A permission request waits for a person to answer it. Between the daemon's own hold, which ends
-/// first, and the hook's timeout: the Claude Code harness's `APPROVAL_WAIT_MS` and
-/// `APPROVAL_TIMEOUT_S`.
+/// A permission request waits for a person to answer it, restarts of the daemon included. Between
+/// the daemon's own hold, which ends first unless a restart began it anew, and the hook's timeout:
+/// the Claude Code harness's `APPROVAL_WAIT_MS` and `APPROVAL_TIMEOUT_S`.
 pub const APPROVAL_DEADLINE: Duration = Duration::from_mins(23 * 60 + 30);
 /// The waiter outlives a daemon restart by reconnecting, and gives up before its hook's timeout,
 /// or as soon as nothing can read its reply. An idle agent gets no other until its next turn, so
@@ -113,7 +113,11 @@ fn run() -> Option<i32> {
     let reply = ask(
         |left| post_as(&socket, "/v1/hooks", &request, left, token.as_deref()),
         sleep,
-        event == "wait",
+        match event.as_str() {
+            "wait" => Asks::AFewTimesLate,
+            "PermissionRequest" => Asks::UntilAnswered,
+            _ => Asks::Once,
+        },
         deadline,
     )?;
     io::stdout().write_all(&reply.stdout).ok()?;
@@ -165,9 +169,20 @@ fn hook_ack(agent: &str, offered: &[String]) -> Vec<u8> {
     format!("{{\"agentId\":\"{agent}\",\"offered\":[\"{ids}\"]}}").into_bytes()
 }
 
-/// How long a waiter waits before asking again after each 503 in turn, which the daemon answers
-/// when it couldn't read the caller in time, or hasn't recorded the agent's start yet; past the
-/// last it gives up, so a daemon that never gets there can't keep it asking.
+/// How a hook takes a daemon that doesn't answer it. One that asks again does so until its
+/// deadline while the daemon can't be reached or drops the request, as it does across a restart.
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    Once,
+    /// The waiter: it gives up past the last of `LATE_BACKOFF`, so a daemon that never records its
+    /// agent's start can't keep it asking.
+    AFewTimesLate,
+    /// A permission request: a person still has to answer it, however long the daemon is late.
+    UntilAnswered,
+}
+
+/// How long a hook waits before asking again after each 503 in turn, which the daemon answers
+/// when it couldn't read the caller in time, or hasn't recorded the agent's start yet.
 const LATE_BACKOFF: [Duration; 5] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -176,13 +191,12 @@ const LATE_BACKOFF: [Duration; 5] = [
     Duration::from_secs(16),
 ];
 
-/// A waiter retries until its deadline when the daemon can't be reached or drops the request,
-/// as it does across a restart, and a few times, ever further apart, when it answers 503; any
-/// other hook gives up at once. `post` sends the request within the time it is given.
+/// Asks through `post`, which sends the request within the time it is given, and again as `asks`
+/// says.
 fn ask(
     mut post: impl FnMut(Duration) -> Result<Vec<u8>, Error>,
     mut sleep: impl FnMut(Duration),
-    waiting: bool,
+    asks: Asks,
     within: Duration,
 ) -> Option<Reply> {
     let deadline = Instant::now() + within;
@@ -192,9 +206,13 @@ fn ask(
             .checked_duration_since(Instant::now())
             .filter(|d| !d.is_zero())?;
         let pause = match post(left) {
-            Ok(response) if waiting && is_late(&response) => *late.next()?,
+            Ok(response) if asks != Asks::Once && is_late(&response) => match late.next() {
+                Some(pause) => *pause,
+                None if asks == Asks::UntilAnswered => *LATE_BACKOFF.last()?,
+                None => return None,
+            },
             Ok(response) => return parse_reply(&response),
-            Err(_) if waiting => Duration::from_secs(1),
+            Err(_) if asks != Asks::Once => Duration::from_secs(1),
             Err(_) => return None,
         };
         sleep(pause);
@@ -270,9 +288,9 @@ mod tests {
         format!("HTTP/1.1 {code} X\r\nContent-Length: 0\r\n\r\n").into_bytes()
     }
 
-    /// What `ask` makes of `answers` in turn, as a waiter or not: its reply, how many requests it
-    /// sent and how long it waited between them.
-    fn asked(answers: Vec<Vec<u8>>, waiting: bool) -> (Option<Reply>, usize, Vec<Duration>) {
+    /// What `ask` makes of `answers` in turn: its reply, how many requests it sent and how long it
+    /// waited between them.
+    fn asked(answers: Vec<Vec<u8>>, asks: Asks) -> (Option<Reply>, usize, Vec<Duration>) {
         let mut answers = answers.into_iter();
         let mut sent = 0;
         let mut slept = Vec::new();
@@ -282,7 +300,7 @@ mod tests {
                 answers.next().ok_or(Error::Truncated)
             },
             |pause| slept.push(pause),
-            waiting,
+            asks,
             Duration::from_secs(60),
         );
         (reply, sent, slept)
@@ -291,7 +309,7 @@ mod tests {
     #[test]
     fn a_waiter_asks_again_after_a_503_and_takes_the_reply_that_follows() {
         let reply = framed("2", "", "", b"");
-        let (got, sent, slept) = asked(vec![status("503"), reply.clone()], true);
+        let (got, sent, slept) = asked(vec![status("503"), reply.clone()], Asks::AFewTimesLate);
         assert_eq!(
             (got, sent, slept),
             (parse_reply(&reply), 2, vec![Duration::from_secs(1)])
@@ -300,13 +318,30 @@ mod tests {
 
     #[test]
     fn a_waiter_gives_up_after_five_503s_in_a_row_waiting_longer_before_each() {
-        let (got, sent, slept) = asked(vec![status("503"); 10], true);
+        let (got, sent, slept) = asked(vec![status("503"); 10], Asks::AFewTimesLate);
         assert_eq!((got, sent, slept), (None, 6, LATE_BACKOFF.to_vec()));
     }
 
     #[test]
+    fn a_permission_request_asks_on_past_the_503s_a_waiter_gives_up_after() {
+        let reply = framed("0", "", "", b"");
+        let mut answers = vec![status("503"); 8];
+        answers.push(reply.clone());
+        let (got, sent, slept) = asked(answers, Asks::UntilAnswered);
+        let last = Duration::from_secs(16);
+        assert_eq!(
+            (got, sent, slept),
+            (
+                parse_reply(&reply),
+                9,
+                [&LATE_BACKOFF[..], &[last; 3]].concat()
+            )
+        );
+    }
+
+    #[test]
     fn any_other_hook_takes_a_503_as_its_answer_and_asks_once() {
-        let (got, sent, slept) = asked(vec![status("503"); 2], false);
+        let (got, sent, slept) = asked(vec![status("503"); 2], Asks::Once);
         assert_eq!((got, sent, slept), (None, 1, vec![]));
     }
 
