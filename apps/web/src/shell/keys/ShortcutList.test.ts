@@ -75,3 +75,10 @@ it("draws the chords keys.toml binds in terminals, for the platform shown", () =
   );
   expect(text(".shortcut-row").join("")).not.toContain("s3cret");
 });
+
+it("draws the projects' keys as a range, read out as one", () => {
+  const row = drawn(NOTHING_SERVED)(".shortcut-row").find((text) => text.startsWith("Switch to"));
+  expect(row).toBe(
+    "Switch to project 1 to 9Ctrl+Shift+1Control Shift 1 to Ctrl+Shift+9Control Shift 9",
+  );
+});

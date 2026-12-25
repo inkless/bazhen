@@ -1,10 +1,16 @@
 import type { AppKey } from "@bazhen/protocol/web";
 
+/** The places in the person's order of projects that have a key. */
+export const PROJECT_PLACES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+export type ProjectAction = `project.${(typeof PROJECT_PLACES)[number]}`;
+
 /** What the app does on a key, by the name keys.toml's `[app]` binds it by: those this app has. */
 export type AppAction =
   | "goto"
   | "needs-you"
   | "tasks"
+  | ProjectAction
   | "settings"
   | "fleet.toggle"
   | "details.toggle"
@@ -85,6 +91,15 @@ export const APP_KEY_TABLE: readonly AppKeyRow[] = [
       },
     ],
   },
+  ...PROJECT_PLACES.map((place): AppKeyRow => ({
+    action: `project.${place}`,
+    label: `Switch to project ${place}`,
+    group: "Go",
+    chords: [`mod+${place}`],
+    caveats: [
+      { apple: true, reason: "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9." },
+    ],
+  })),
   { action: "shortcuts", label: "Keyboard shortcuts", group: "Go", chords: ["mod+/", "?"] },
   // No default: browsers keep Mod+N for a new window, so keys.toml may give it one.
   { action: "agent.start", label: "Start an agent", group: "Agent", chords: [] },
@@ -207,6 +222,15 @@ export const LIST_KEY_TABLE: readonly ListKeyRow[] = [
   { id: "need.deny", label: "Deny", group: "In Needs you", chords: ["d"] },
   { id: "need.reply", label: "Reply, or ask for changes", group: "In Needs you", chords: ["r"] },
 ];
+
+export const isProjectAction = (action: string): action is ProjectAction =>
+  PROJECT_PLACES.some((place) => action === `project.${place}`);
+
+/** The action that switches to the project at `place`; undefined for one past those with a key. */
+export function projectActionAt(place: number | undefined): ProjectAction | undefined {
+  const keyed = PROJECT_PLACES.find((one) => one === place);
+  return keyed && `project.${keyed}`;
+}
 
 /** The table's keys, as the daemon serves keys.toml's, so its keys can be laid over them. */
 export const DEFAULT_BINDINGS: readonly AppKey[] = APP_KEY_TABLE.map(({ action, chords }) => ({

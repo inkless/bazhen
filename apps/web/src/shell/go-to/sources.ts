@@ -1,7 +1,7 @@
 import type { AppKey } from "@bazhen/protocol/web";
 import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
-import { APP_KEY_TABLE, type AppAction, chordFor } from "../keys/table.ts";
+import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
 import type { Route } from "../routes.ts";
 
 /** An agent as Go to finds it: the fields of the agents view's row it reads. */
@@ -100,7 +100,11 @@ function projectItems(sources: GoToSources, query: string): PaletteItem[] {
 function actionItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
   return APP_KEY_TABLE.filter(
-    (row) => row.action !== "goto" && sources.actions.has(row.action) && hit(row.label),
+    (row) =>
+      row.action !== "goto" &&
+      !isProjectAction(row.action) &&
+      sources.actions.has(row.action) &&
+      hit(row.label),
   ).map((row) => {
     const chord = chordFor(row.action, sources.bindings);
     return { id: `action:${row.action}`, label: row.label, ...(chord !== undefined && { chord }) };

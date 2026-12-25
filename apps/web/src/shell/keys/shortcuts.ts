@@ -7,17 +7,21 @@ import { browserKeeps } from "./browser.ts";
 import {
   type AppAction,
   APP_KEY_TABLE,
+  isProjectAction,
   KEY_GROUPS,
   type KeyGroup,
   LIST_KEY_TABLE,
   type ListKeyRow,
+  PROJECT_PLACES,
 } from "./table.ts";
 
 /** One action, one of a list's own keys, or a chord a terminal is sent text for, as the shortcut list draws it. */
 export interface ShortcutRow {
-  readonly id: AppAction | ListKeyRow["id"] | `terminal.${string}`;
+  readonly id: AppAction | "projects" | ListKeyRow["id"] | `terminal.${string}`;
   readonly label: string;
   readonly chords: readonly string[];
+  /** The last key of a row that stands for several, each a digit on from the one before. */
+  readonly through?: string;
   /** Why its key needs trying on the platform shown, when it does. */
   readonly caveat?: string;
   /** Why each of its keys that never gets to it doesn't. */
@@ -73,6 +77,27 @@ function appRows(group: KeyGroup, apple: boolean, bindings: readonly AppKey[]): 
   );
 }
 
+/** `rows` with the projects' in one, if each has its default key alone. */
+function withProjectsAsOne(rows: readonly ShortcutRow[]): readonly ShortcutRow[] {
+  const theirs = rows.filter(({ id }) => isProjectAction(id));
+  const areDefaults =
+    theirs.length === PROJECT_PLACES.length &&
+    theirs.every(
+      ({ chords, unreachable: why }, at) =>
+        why.length === 0 && chords.length === 1 && chords[0] === `mod+${PROJECT_PLACES[at]}`,
+    );
+  const [first] = theirs;
+  const last = theirs.at(-1)?.chords[0];
+  if (!areDefaults || first === undefined || last === undefined) return rows;
+  const one: ShortcutRow = {
+    ...first,
+    id: "projects",
+    label: `Switch to project 1 to ${PROJECT_PLACES.length}`,
+    through: last,
+  };
+  return rows.flatMap((row) => (row === first ? one : isProjectAction(row.id) ? [] : row));
+}
+
 /** A group's keys that a list handles itself. */
 function listRows(group: KeyGroup, apple: boolean, bindings: readonly AppKey[]): ShortcutRow[] {
   return LIST_KEY_TABLE.filter((row) => row.group === group).map((row) => ({
@@ -120,6 +145,7 @@ function terminalRows(apple: boolean, bindings: readonly AppKey[], keyMap: KeyMa
  * The tables' rows by group, in their order, a group's app actions before its lists' own keys, as
  * drawn for Apple's keyboards or the others: those whose label or keys, as drawn, hold `filter` (case and spaces
  * aside), and only the groups that keep one. A caveat is about a default key, so it goes with it.
+ * The projects' keys are one row while they are the defaults, unless `filter` is in some of them alone.
  */
 export function shortcutGroups(
   filter: string,
@@ -133,11 +159,18 @@ export function shortcutGroups(
     return [label, ...keys].some((text) => folded(text).includes(wanted));
   };
   return KEY_GROUPS.flatMap((group) => {
-    const rows = [
+    const all = [
       ...appRows(group, apple, bindings),
       ...(group === "In a terminal" ? terminalRows(apple, bindings, keyMap) : []),
       ...listRows(group, apple, bindings),
-    ].filter(holds);
+    ];
+    // One the filter doesn't hold may still stand for a key it does, as "project 3".
+    const rows = withProjectsAsOne(all).flatMap((row) => {
+      if (holds(row)) return [row];
+      return row.id === "projects"
+        ? all.filter((one) => isProjectAction(one.id) && holds(one))
+        : [];
+    });
     return rows.length === 0 ? [] : [{ group, rows }];
   });
 }

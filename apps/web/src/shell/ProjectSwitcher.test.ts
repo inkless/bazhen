@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { HOLD_MS } from "./keys/hold.ts";
 import { ProjectsProvider } from "./project.tsx";
 import { type Groups, projectsBody, type Saved, savedBody } from "./projects.fixture.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
@@ -16,6 +17,7 @@ const roots: Root[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   document.body.replaceChildren();
+  vi.useRealTimers();
   window.history.replaceState(null, "", "/");
 });
 
@@ -29,13 +31,13 @@ const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
 const names = () => rows().map((row) => row.textContent.trim());
 
 /** The switcher over `groups`, agent 2 waiting on the person, on agent 1's page, and what a person does with it. */
-function open(groups = FLEET, opensAgent = true, onNew?: () => void) {
+function open(groups = FLEET, isCompact = false, onNew?: () => void) {
   act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
   const fake = fakeSubjects();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
-  const switcher = createElement(ProjectSwitcher, { opensAgent, onNew });
+  const switcher = createElement(ProjectSwitcher, { isCompact, onNew });
   const projects = createElement(ProjectsProvider, null, switcher);
   const page = createElement(fake.Provide, null, projects);
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
@@ -67,12 +69,43 @@ function open(groups = FLEET, opensAgent = true, onNew?: () => void) {
 /** Focus moves into the dialog, and back out of it, a frame after it opens or closes. */
 const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
+/** Presses Mod with a digit, giving whether it was taken. */
+function mod(digit: number) {
+  const init = { code: `Digit${digit}`, key: String(digit), ctrlKey: true, shiftKey: true };
+  const event = new KeyboardEvent("keydown", { ...init, cancelable: true });
+  act(() => void window.dispatchEvent(event));
+  return event.defaultPrevented;
+}
+
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
+
+/** The key drawn beside each project in the dialog, on a compact window or a wider one. */
+function keysShown(isCompact: boolean) {
+  const { saved, press } = open(FLEET, isCompact);
+  saved([3, "willow"], [1, "lark", "grp_lark"]);
+  press();
+  const keys = rows().map((row) => row.querySelector(".project-key [aria-hidden]")?.textContent);
+  act(() => roots.pop()?.unmount());
+  return keys;
+}
+
+const held = () => document.querySelector(".project-held");
+const heldNames = () =>
+  [...document.querySelectorAll(".project-held .project-row-name")].map((name) => name.textContent);
+
+/** Mod's keys going down or up, and as long after as it takes to be held. */
+const hold = (type: "keydown" | "keyup") =>
+  act(() => {
+    const both = { ctrlKey: true, shiftKey: true };
+    window.dispatchEvent(new KeyboardEvent(type, { key: "Control", ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent(type, { key: "Shift", ...both }));
+    vi.advanceTimersByTime(HOLD_MS);
+  });
 
 describe("the project switcher", () => {
   it("is the way to make the first project once it is known that there is none", () => {
     let asked = 0;
-    const { label, saved, press } = open([], true, () => asked++);
+    const { label, saved, press } = open([], false, () => asked++);
     const before = label();
     saved();
     press();
@@ -87,7 +120,7 @@ describe("the project switcher", () => {
 
   it("closes for the form of a new project, which finds focus on the switcher's button", async () => {
     const seen: unknown[] = [];
-    const { focused, press } = open(FLEET, true, () => seen.push(dialog(), focused()));
+    const { focused, press } = open(FLEET, false, () => seen.push(dialog(), focused()));
     press();
     await frame();
     act(() =>
@@ -105,7 +138,7 @@ describe("the project switcher", () => {
     const listed = names();
     pick("willow");
     expect([listed[0], label(), window.location.pathname]).toEqual([
-      "willow No agents yet",
+      "willow No agents yet Ctrl+Shift+1Control Shift 1",
       "Project: willow 0 agents",
       at(1),
     ]);
@@ -160,7 +193,7 @@ describe("the project switcher", () => {
   });
 
   it("stays on the agent open where a pick opens none", () => {
-    const { label, press, pick } = open(FLEET, false);
+    const { label, press, pick } = open(FLEET, true);
     press();
     pick("Fern");
     expect([label(), window.location.pathname]).toEqual(["Project: Fern 2 agents", at(1)]);
@@ -205,5 +238,35 @@ describe("the project switcher", () => {
     enter();
     press();
     expect(names()).toHaveLength(2);
+  });
+
+  it("shows the key of each saved project's place beside it, and none on a compact window", () => {
+    expect([keysShown(false), keysShown(true)]).toEqual([
+      ["Ctrl+Shift+1", "Ctrl+Shift+2", undefined],
+      [undefined, undefined, undefined],
+    ]);
+  });
+
+  it("picks the project of a key pressed while it is open, whatever is filtered for", () => {
+    const { label, saved, press, filter } = open();
+    saved([1, "lark", "grp_lark"], [2, "Fern", "grp_Fern"]);
+    press();
+    filter("lark");
+    const taken = [mod(3), dialog() === null, mod(2), dialog() === null];
+    expect([...taken, label()]).toEqual([true, false, true, true, "Project: Fern 2 agents"]);
+  });
+
+  it("lists the projects that have a key while Mod is held, to the eye alone", () => {
+    vi.useFakeTimers();
+    const { saved } = open();
+    saved([3, "willow"], [1, "lark", "grp_lark"]);
+    hold("keydown");
+    const seen = [
+      heldNames(),
+      held()?.querySelector("[data-current]")?.firstElementChild?.textContent,
+      held()?.getAttribute("aria-hidden"),
+    ];
+    hold("keyup");
+    expect([...seen, held()]).toEqual([["willow", "lark"], "lark", "true", null]);
   });
 });

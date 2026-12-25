@@ -40,6 +40,7 @@ import { AppKeysProvider, useAppBindings, useAppKey } from "./keys/AppKeys.tsx";
 import { useEscaping } from "./keys/back-to-terminal.ts";
 import { NOTHING_SERVED } from "./keys/bindings.ts";
 import { PageKeys } from "./keys/PageKeys.tsx";
+import { ProjectKeys } from "./keys/ProjectKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
@@ -221,7 +222,7 @@ function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject }: TopBarProps) {
     <Landmark as="header" role="banner" className="bz-shell-top">
       <Mark />
       <span className="bz-shell-name">bazhen</span>
-      <ProjectSwitcher opensAgent onNew={onNewProject} />
+      <ProjectSwitcher isCompact={false} onNew={onNewProject} />
       <NeedsYouLink />
       <TopLink to={{ name: "tasks" }} action="tasks">
         Tasks
@@ -651,6 +652,7 @@ function Frame({
     <>
       {shortcuts}
       <PageKeys show={showScreen} backRef={backToTerminal} />
+      <ProjectKeys opensAgent={!compact} />
       <LiveGoTo
         isOpen={goToOpen}
         onOpenChange={setGoToOpen}
@@ -720,7 +722,7 @@ function Frame({
               className="bz-shell-rail"
             >
               <div className="bz-shell-rail-ways">
-                <ProjectSwitcher opensAgent={false} onNew={openNew} />
+                <ProjectSwitcher isCompact onNew={openNew} />
                 <SettingsLink />
               </div>
               <RailLists {...(starts && { ways: starts })}>{rail}</RailLists>

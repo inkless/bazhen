@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { type Root, createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
+import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { type Projects, ProjectsProvider, useProjects } from "../project.tsx";
+import { projectsBody, savedBody } from "../projects.fixture.ts";
+import { navigate } from "../router.tsx";
+import { AppKeysProvider } from "./AppKeys.tsx";
+import { NOTHING_SERVED } from "./bindings.ts";
+import { ProjectKeys } from "./ProjectKeys.tsx";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const roots: Root[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  window.history.replaceState(null, "", "/");
+});
+
+/** The keys over fern, willow with no agents and lark, saved in that order, and birch, not saved. */
+function open(app: { id: string; chords: string[] }[] = []) {
+  act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
+  const fake = fakeSubjects();
+  const root = createRoot(document.createElement("div"));
+  roots.push(root);
+  const seen: Projects[] = [];
+  const Probe = () => {
+    seen.push(useProjects());
+    return null;
+  };
+  const keys = createElement(ProjectKeys, { opensAgent: true });
+  const projects = createElement(ProjectsProvider, null, keys, createElement(Probe));
+  const served = createElement(
+    AppKeysProvider,
+    { served: { ...NOTHING_SERVED, app } },
+    createElement(fake.Provide, null, projects),
+  );
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, served)));
+  act(() =>
+    fake.view(
+      1,
+      projectsBody([
+        ["birch", [4]],
+        ["fern", [3]],
+        ["lark", [1, 2]],
+      ]),
+    ),
+  );
+  act(() =>
+    fake.view(
+      2,
+      savedBody([
+        [1, "fern", "grp_fern"],
+        [2, "willow"],
+        [3, "lark", "grp_lark"],
+      ]),
+    ),
+  );
+  const press = (digit: number, modifiers = { ctrlKey: true, shiftKey: true }) => {
+    const init = { code: `Digit${digit}`, key: String(digit), cancelable: true, ...modifiers };
+    const event = new KeyboardEvent("keydown", init);
+    act(() => void window.dispatchEvent(event));
+    return [event.defaultPrevented, seen.at(-1)?.current?.name, window.location.pathname];
+  };
+  return press;
+}
+
+const ALT = { ctrlKey: false, shiftKey: false, altKey: true };
+
+const at = (n: number) => `/agents/${wireId("agent", n)}`;
+
+describe("ProjectKeys", () => {
+  it("switches to the saved project at the key's place, as picking it does", () => {
+    const press = open();
+    expect([press(1), press(3)]).toEqual([
+      [true, "fern", at(3)],
+      [true, "lark", at(1)],
+    ]);
+  });
+
+  it("switches to one with no agents, leaving the page as it is", () => {
+    expect(open()(2)).toEqual([true, "willow", at(1)]);
+  });
+
+  it("does nothing at a place no saved project has, and keeps the key from the browser", () => {
+    expect(open()(4)).toEqual([true, "lark", at(1)]);
+  });
+
+  it("answers the key keys.toml gives a place in place of its own", () => {
+    const press = open([{ id: "project.1", chords: ["alt+7"] }]);
+    const own = press(1);
+    expect([own, press(7, ALT)]).toEqual([
+      [false, "lark", at(1)],
+      [true, "fern", at(3)],
+    ]);
+  });
+});
