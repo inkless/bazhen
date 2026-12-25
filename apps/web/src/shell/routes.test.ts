@@ -27,6 +27,9 @@ const anyRoute: Arbitrary<Route> = oneof(
   ).map(([id, names]): Route => ({ name: "task-file", id, path: names.join("/") })),
 );
 
+/** The route of the file whose path, as sent, is `rest` below a task's files. */
+const readFile = (rest: string) => parseRoute(`/tasks/tsk_2/files${rest}`);
+
 describe("the routes", () => {
   it("read each path the app links to as its route", () => {
     expect(
@@ -51,12 +54,13 @@ describe("the routes", () => {
     });
   });
 
-  it("take no path to a file that steps out of the folder, or names none", () => {
-    expect(
-      ["", "/", "/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."].map((rest) =>
-        parseRoute(`/tasks/tsk_2/files${rest}`),
-      ),
-    ).toEqual(Array.from({ length: 8 }, () => undefined));
+  it("take a path to a file only if it names one and never steps out of the folder", () => {
+    expect(["/..a/b", "/a/..."].map(readFile)).toEqual([
+      { name: "task-file", id: "tsk_2", path: "..a/b" },
+      { name: "task-file", id: "tsk_2", path: "a/..." },
+    ]);
+    const refused = ["", "/", "/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."];
+    expect(refused.map(readFile)).toEqual(refused.map(() => undefined));
   });
 
   it("read a path with a trailing slash as the path without it", () => {

@@ -15,12 +15,14 @@ describe("a page to be framed", () => {
   it("has our policy in front of its own, and keeps its words, styles and written-in pictures", () => {
     const { html, page, policy } = drawn(
       `<!doctype html><html lang="nl"><head><meta http-equiv="Content-Security-Policy" content="img-src *">` +
-        `<style>p { color: red }</style></head><body class="b"><p>Hi <img src="data:image/png,x"></p></body></html>`,
+        `<style>p { color: red }</style></head><body class="b"><p>Hi <img src="data:image/png,x"></p>` +
+        `<svg><image href="data:image/png,y"/></svg></body></html>`,
     );
     expect(html.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy"')).toBe(true);
     expect(policy).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:");
     expect(page.querySelector("style")?.textContent).toBe("p { color: red }");
     expect(page.querySelector("p")?.innerHTML).toBe('Hi <img src="data:image/png,x">');
+    expect(page.querySelector("image")?.getAttribute("href")).toBe("data:image/png,y");
   });
 
   it("has nothing left that loads or opens an address, but keeps links to places in it", () => {
