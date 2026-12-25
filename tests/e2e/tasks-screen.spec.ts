@@ -16,6 +16,14 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   const available = page.getByRole("region", { name: "Available" });
   await expect(available).toContainText(title);
 
+  await act(`/v1/tasks/${taskId}/set`, { putOff: true });
+  await expect(available).not.toContainText(title);
+  await available.getByRole("button", { name: /more in the backlog$/ }).click();
+  await available.getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await page.goBack();
+  await expect(available).toContainText(title);
+
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
   const held = page.getByRole("main").getByRole("link", { name: `${title}, ${name}, ` });
   await expect(held).toBeVisible();

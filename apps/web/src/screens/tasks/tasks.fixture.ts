@@ -10,7 +10,7 @@ import { ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
 import type { ReadTask } from "./TaskPage.tsx";
 
-/** A running agent at work in `lark`, or what `over` makes of it. */
+/** A running agent at work, or what `over` makes of it. */
 export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent => ({
   id,
   name: id,
@@ -20,7 +20,6 @@ export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent 
   headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
   startPhase: null,
   stateChangedAt: ago(240),
-  project: "lark",
   labels: {},
   ...over,
 });
@@ -31,7 +30,7 @@ export const heldTask = (id: string, agents: readonly string[], more = 0): HeldT
   title: `Task ${id}`,
   holders: agents.map((agentId) => ({ agentId, role: "worker" })),
   holderCount: agents.length + more,
-  project: null,
+  project: "lark",
 });
 
 export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) => ({

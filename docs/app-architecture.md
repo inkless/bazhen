@@ -335,8 +335,9 @@ and the switcher (`useProjects()`). Opening a live agent makes its project curre
 one picked after stays picked; otherwise it is the one this device had last, or the fleet's first.
 It stays current though the fleet's order changes or its agents end. The device keeps its id alone,
 through the host's storage (`host/device-storage.ts`), but not a first one shown only as the last
-may be among live agents that weren't read. Ended agents and the Tasks screen aren't
-narrowed by it.
+may be among live agents that weren't read. The Tasks screen starts in it, until the person picks
+there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
+agents aren't narrowed by it.
 
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.

@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
 import { NOW } from "../fleet/fleet.fixture.ts";
+import { BoardChoicesProvider } from "./choices.tsx";
 import { TasksScreen } from "./TasksScreen.tsx";
 import { availableTask, heldTask, taskAgent } from "./tasks.fixture.ts";
 
@@ -25,6 +29,7 @@ const TASKS = {
 const AGENT = {
   ...taskAgent(LARK, { name: "lark-1", needsYou: true }),
   label: "lark-1",
+  project: "lark",
   harness: "claude-code",
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
@@ -41,21 +46,29 @@ const TOO_LARGE = "this view is too large for the daemon to send";
 const FLEET_FAILED = `Can't read the fleet: ${TOO_LARGE}`;
 const TASKS_FAILED = "Can't read the tasks: this daemon has no such view; it may be another build";
 
+const SCREEN = createElement(TasksScreen, { now: NOW });
+
 /** The screen over a fake client; `subOf` is the subscription it reads a view by. */
 function screen() {
   const fake = fakeSubjects();
   const element = document.createElement("div");
   document.body.append(element);
   const root = createRoot(element);
-  act(() =>
-    root.render(createElement(fake.Provide, null, createElement(TasksScreen, { now: NOW }))),
-  );
+  const { host } = fakeHost();
+  /** Draws the screen, or a page with none in its place. */
+  const draw = (centre: ReactNode) => {
+    const kept = createElement(BoardChoicesProvider, null, centre);
+    const projects = createElement(ProjectsProvider, null, kept);
+    const page = createElement(HostContext, { value: host }, projects);
+    act(() => root.render(createElement(fake.Provide, null, page)));
+  };
+  draw(SCREEN);
   unmount = () => {
     act(() => root.unmount());
     element.remove();
   };
   const subOf = (view: string) => {
-    const open = fake.sent.find((sent) => sent.type === "open" && sent.view === view);
+    const open = fake.sent.findLast((sent) => sent.type === "open" && sent.view === view);
     if (open?.type !== "open") throw new Error(`${view} wasn't opened`);
     return open.sub;
   };
@@ -67,8 +80,25 @@ function screen() {
     ]);
   const errors = () => [...element.querySelectorAll("[role=alert]")].map((e) => e.textContent);
   const notes = () => [...element.querySelectorAll(".task-section > p")].map((e) => e.textContent);
-  return { fake, subOf, drawn, errors, notes };
+  return { element, fake, draw, subOf, drawn, errors, notes };
 }
+
+/** The titles the screen opens with while its one agent, and so the rail, is in `project`. */
+const startIn = (project: string) => {
+  const { fake, subOf, drawn } = screen();
+  const fern = { ...availableTask(wireId("task", 2)), title: "Import", project: "fern" };
+  const groups = [{ id: "one", environmentId: wireId("env", 1), project, agentIds: [LARK] }];
+  act(() =>
+    fake.view(subOf("work.tasks"), {
+      ...TASKS,
+      lists: { ...TASKS.lists, available: [fern] },
+    }),
+  );
+  act(() => fake.view(subOf("agents"), { ...FLEET, lists: { ...FLEET.lists, groups } }));
+  const titles = drawn().flatMap(([, ...tasks]) => tasks);
+  unmount();
+  return titles;
+};
 
 describe("TasksScreen", () => {
   it("draws no task until it has both the tasks and the fleet, then each where it stands", () => {
@@ -80,6 +110,42 @@ describe("TasksScreen", () => {
       [["Needs you", "Sync"], ["In progress"], ["Available", "Import"], ["Done, last 24 hours"]],
       [],
     ]);
+  });
+
+  it("starts in the rail's project, and in all of them where the rail's agents are in none", () => {
+    expect([startIn("lark"), startIn("fern"), startIn("")]).toEqual([
+      ["Sync"],
+      ["Import"],
+      ["Sync", "Import"],
+    ]);
+  });
+
+  it("keeps the project picked and the backlog shown while a task's page takes its place", () => {
+    const { element, fake, draw, subOf } = screen();
+    const later = availableTask(wireId("task", 3), { title: "Later", project: "fern" });
+    const send = () =>
+      act(() => {
+        fake.view(subOf("work.tasks"), {
+          fields: { ...TASKS.fields, putOffCount: 1 },
+          lists: { ...TASKS.lists, putOff: [later] },
+        });
+        fake.view(subOf("agents"), FLEET);
+      });
+    const backlog = () => element.querySelector<HTMLElement>(".task-section button");
+    const seen = () => [
+      element.querySelector("label:has(:checked)")?.textContent,
+      backlog()?.textContent,
+    ];
+    send();
+    const labels = [...element.querySelectorAll("label")];
+    act(() => labels.find((label) => label.textContent === "fern")?.click());
+    act(() => backlog()?.click());
+    expect(seen()).toEqual(["fern", "Hide the backlog"]);
+    draw(null);
+    expect(element.querySelector(".task-board")).toBeNull();
+    draw(SCREEN);
+    send();
+    expect(seen()).toEqual(["fern", "Hide the backlog"]);
   });
 
   it("still draws the tasks when the fleet can't be had, and says so", () => {

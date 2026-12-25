@@ -14,6 +14,7 @@ import { RailShells } from "./screens/shells/RailShells.tsx";
 import { ShellPage } from "./screens/shells/ShellPage.tsx";
 import { ShellPageDetails } from "./screens/shells/ShellPageDetails.tsx";
 import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
+import { BoardChoicesProvider } from "./screens/tasks/choices.tsx";
 import { TaskScreen } from "./screens/tasks/TaskScreen.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
 import {
@@ -87,17 +88,19 @@ function PairedPage({ device }: { device: DeviceStore }) {
   return (
     <>
       <NeedsYouSignals />
-      <Shell
-        screens={SCREENS}
-        startAgent={StartAgent}
-        settingsProblems={problems}
-        rail={
-          <>
-            <RailFleet />
-            <RailShells />
-          </>
-        }
-      />
+      <BoardChoicesProvider>
+        <Shell
+          screens={SCREENS}
+          startAgent={StartAgent}
+          settingsProblems={problems}
+          rail={
+            <>
+              <RailFleet />
+              <RailShells />
+            </>
+          }
+        />
+      </BoardChoicesProvider>
     </>
   );
 }

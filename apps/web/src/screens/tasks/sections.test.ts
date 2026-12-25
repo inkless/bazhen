@@ -1,6 +1,14 @@
+import type { TaskWait } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
 import { ago } from "../fleet/fleet.fixture.ts";
-import { type BoardSection, boardSections, groupsOf, projectsOf, scopedTo } from "./sections.ts";
+import {
+  type BoardSection,
+  type TaskLists,
+  boardSections,
+  groupsOf,
+  projectsOf,
+  scopedTo,
+} from "./sections.ts";
 import { availableTask, finishedTask, heldTask, taskAgent, taskLists } from "./tasks.fixture.ts";
 
 /** Each section's rows as they are drawn, by id. */
@@ -15,6 +23,12 @@ const wholeOf = (sections: readonly BoardSection[]) =>
 
 const said = (sections: readonly BoardSection[]) =>
   heldRows(sections).map(({ who, lead }) => [who, lead]);
+
+/** What each task nobody holds says, those put off after the others. */
+const saysOf = (over: Partial<TaskLists>) =>
+  boardSections(taskLists(over), [taskAgent("busy"), taskAgent("asks", { needsYou: true })])
+    .filter(({ id }) => id === "available" || id === "backlog")
+    .flatMap(({ rows }) => rows.map(({ says }) => says));
 
 describe("boardSections", () => {
   it("puts a held task in Needs you when the lamp of any agent holding it says so", () => {
@@ -38,6 +52,7 @@ describe("boardSections", () => {
       needs: ["both"],
       progress: ["busy", "over"],
       available: ["free"],
+      backlog: [],
       done: ["shipped"],
     });
   });
@@ -55,7 +70,6 @@ describe("boardSections", () => {
         taskAgent("asks", {
           needsYou: true,
           headline: { text: "May I push?", at: ago(40) },
-          project: "fern",
         }),
       ]),
     );
@@ -66,7 +80,7 @@ describe("boardSections", () => {
       lead: { lamp: "needs-you", word: "needs you" },
       says: "May I push?",
       at: ago(40),
-      project: "fern",
+      project: "lark",
     });
   });
 
@@ -88,6 +102,8 @@ describe("boardSections", () => {
         held: [heldTask("h", ["busy"])],
         heldCount: 140,
         available: [availableTask("a")],
+        putOff: [availableTask("p")],
+        putOffCount: 70,
         finished: [finishedTask("f")],
         finishedCount: null,
       }),
@@ -97,38 +113,71 @@ describe("boardSections", () => {
       ["needs", null],
       ["progress", { read: 1, of: 140 }],
       ["available", null],
+      ["backlog", { read: 1, of: 70 }],
       ["done", null],
     ]);
     expect(wholeOf(sections)).toEqual({
       needs: false,
       progress: false,
       available: true,
+      backlog: false,
       done: true,
     });
+  });
+});
+
+describe("a task nobody holds", () => {
+  it("says what it waits on, and where each of those stands as the board draws it", () => {
+    const waitsOn: TaskWait[] = [
+      { id: "asked", title: "The schema", stands: "held" },
+      { id: "worked", title: "The rail", stands: "held" },
+      { id: "free", title: "The docs", stands: "available" },
+    ];
+    const held = [heldTask("asked", ["asks"]), heldTask("worked", ["busy"])];
+    const put: TaskWait = { id: "put", title: "The export", stands: "put_off" };
+    expect(
+      saysOf({
+        held,
+        available: [availableTask("a", { waitsOn, waitsOnCount: 5 })],
+        putOff: [availableTask("b", { waitsOn: [put], waitsOnCount: 1 })],
+      }),
+    ).toEqual([
+      "waits on The schema (needs you), The rail (in progress), The docs (available) and 2 more",
+      "in the backlog, waits on The export (in the backlog)",
+    ]);
+  });
+
+  it("says whether it is ready to start or in the backlog when it waits on none", () => {
+    expect(saysOf({ available: [availableTask("a")], putOff: [availableTask("b")] })).toEqual([
+      "ready to start",
+      "in the backlog",
+    ]);
   });
 });
 
 describe("scopedTo", () => {
   const sections = boardSections(
     taskLists({
-      held: [heldTask("h-lark", ["lark-1"]), heldTask("h-fern", ["fern-1"])],
-      available: [availableTask("a-fern", { ownerAgentId: "fern-1" }), availableTask("a-human")],
-      finished: [finishedTask("f")],
+      held: [heldTask("h-lark", ["one"]), { ...heldTask("h-fern", ["one"]), project: "fern" }],
+      available: [availableTask("a-fern", { project: "fern" }), availableTask("a-none")],
+      putOff: [availableTask("p-fern", { project: "fern" })],
+      finished: [finishedTask("f-fern", { project: "fern" }), finishedTask("f-none")],
     }),
-    [taskAgent("lark-1"), taskAgent("fern-1", { project: "fern" })],
+    [taskAgent("one")],
   );
 
-  it("keeps the tasks whose holder, or whose owner when nobody holds them, is in the project", () => {
+  it("keeps the project's own tasks in every group, whoever holds them", () => {
     expect(projectsOf(sections)).toEqual(["fern", "lark"]);
     expect(idsIn(scopedTo(sections, "fern"))).toEqual({
       needs: [],
       progress: ["h-fern"],
       available: ["a-fern"],
-      done: [],
+      backlog: ["p-fern"],
+      done: ["f-fern"],
     });
   });
 
-  it("still counts the tasks no project is named for", () => {
-    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 0, 1, 1]);
+  it("still counts the tasks that are in no project", () => {
+    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 0, 1, 0, 1]);
   });
 });
