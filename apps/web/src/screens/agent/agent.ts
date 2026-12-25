@@ -65,11 +65,19 @@ export const isMissing = (code: string | null) =>
 /** An agent whose own row this build could read. */
 export type ReadAgent = AgentDetail & { card: NonNullable<AgentDetail["card"]> };
 
+/** What a person can do about a launcher that asks for a sign-in: it has nowhere to show that. */
+export const MAY_WAIT_FOR_SIGN_IN =
+  "If it needs you to sign in, run the launcher's command once in a terminal.";
+
 /** What is said for an agent whose start is in each phase, in its harness's words. */
 const IN_PHASE: Readonly<Record<StartPhase, (doing: string) => NoTerminal>> = {
   installing: (doing) => ({
     title: "Installing.",
     next: `First it is ${doing}. That happens once, and can take a few minutes.`,
+  }),
+  launching: (doing) => ({
+    title: "Starting.",
+    next: `It is ${doing}. ${MAY_WAIT_FOR_SIGN_IN}`,
   }),
 };
 

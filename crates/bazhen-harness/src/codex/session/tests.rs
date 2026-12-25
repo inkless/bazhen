@@ -2,14 +2,15 @@
 
 use super::*;
 use crate::codex::tests::{
-    HOME, THREAD, activity, agent, ask, command, fixture, launch_request, notify, ready, tool, turn,
+    HOME, THREAD, activity, agent, ask, command, fixture, launch_request, notify, ready,
+    through_gateway, tool, turn,
 };
 use crate::codex::{Codex, launch};
 use crate::{
     Answer, Harness, HarnessActivity, HarnessDoctor, IngestContext, Output, Pending, Report,
     Resolution, RunError, RunPort, SessionRef,
 };
-use bazhen_protocol::agents::PermissionMode;
+use bazhen_protocol::agents::{PermissionMode, StartPhase};
 use bazhen_protocol::daemon::CommandSocket;
 use bazhen_protocol::ids::EnvironmentId;
 use std::time::Duration;
@@ -103,18 +104,18 @@ fn refused(what: &str) -> ChannelError {
 
 /// Codex for the daemon at [`SOCKET`], in [`HOME`], with links resolved as `links` says.
 fn served(links: &'static [(&'static str, &'static str)]) -> Codex {
-    let starts = launch::Starts {
-        remote: launch::app_server_address(HOME),
-        socket: Some(SOCKET.to_owned()),
-        cli: None,
-    };
     let real_path: Arc<Lookup> = Arc::new(|path| {
         links
             .iter()
             .find(|(link, _)| *link == path)
             .map(|(_, real)| (*real).to_owned())
     });
-    Codex::on(starts, Home::new(HOME.to_owned(), real_path))
+    let starts = launch::Starts {
+        home: Home::new(HOME.to_owned(), real_path),
+        socket: Some(SOCKET.to_owned()),
+        cli: None,
+    };
+    Codex::on(starts)
 }
 
 fn session(codex: &Codex) -> Box<dyn Session> {
@@ -212,8 +213,8 @@ fn initialized(home: &str, user_agent: &str) -> Wire {
 fn codexs_server_is_the_one_its_cli_starts_in_the_users_codex_home() {
     let endpoint = session(&served(&[])).endpoint();
     assert_eq!(
-        endpoint.address,
-        "/home/u/.codex/app-server-control/app-server-control.sock"
+        endpoint.address.as_deref(),
+        Some("/home/u/.codex/app-server-control/app-server-control.sock")
     );
     let mut start = vec![json!("codex")];
     start.extend(
@@ -229,8 +230,153 @@ fn codexs_server_is_the_one_its_cli_starts_in_the_users_codex_home() {
 fn codexs_start_installs_its_server_until_the_users_codex_home_selects_a_package() {
     let install = session(&served(&[])).endpoint().install;
     assert_eq!(
-        install.map(|install| install.done),
+        install.and_then(|install| install.done),
         Some("/home/u/.codex/packages/app-server-daemon/current".to_owned())
+    );
+}
+
+/// What a session's start waits on, for how long, and in what words.
+fn waits(codex: &Codex) -> Option<(StartPhase, Duration, String)> {
+    let install = session(codex).endpoint().install?;
+    Some((install.phase, install.within, install.doing))
+}
+
+/// Nobody sees a launcher's command ask for a sign-in, so its start isn't given an install's time.
+#[test]
+fn a_launchers_first_start_is_given_less_time_than_codexs_install_and_named() {
+    let own = "installing Codex's server into its home".to_owned();
+    let through = "starting Codex through gateway".to_owned();
+    assert_eq!(
+        [waits(&served(&[])), waits(&through_gateway())],
+        [
+            Some((StartPhase::Installing, Duration::from_mins(10), own)),
+            Some((StartPhase::Launching, Duration::from_mins(3), through)),
+        ]
+    );
+}
+
+/// What a start prints of a server in the Codex home `home`.
+fn started_in(home: &str) -> String {
+    format!(
+        "{}\n",
+        json!({ "status": "started", "socketPath": control_socket(home) })
+    )
+}
+
+#[test]
+fn a_launchers_server_is_started_by_its_command_and_is_where_that_says() {
+    let codex = through_gateway();
+    let mut s = session(&codex);
+    let before = s.endpoint();
+    let read = s.started(&started_in("/w/codex"));
+    let start = ["wrap", "--fast", "app-server", "daemon", "start"];
+    assert_eq!(
+        (before.address, before.start, read),
+        (None, start.map(str::to_owned).to_vec(), Ok(()))
+    );
+    // Where it installs its server isn't known before, so that it may is taken for granted.
+    let done = |endpoint: Endpoint| endpoint.install.map(|install| install.done);
+    assert_eq!(before.through, LauncherName::parse("gateway"));
+    assert_eq!(before.install.map(|install| install.done), Some(None));
+    let current = "/w/codex/packages/app-server-daemon/current";
+    assert_eq!(done(s.endpoint()), Some(Some(current.to_owned())));
+    // Every session and start of the same server has it from then on.
+    let now = session(&codex).endpoint().address;
+    assert_eq!(
+        (now, codex.starts.home.remote()),
+        (
+            Some(control_socket("/w/codex")),
+            Ok(launch::app_server_address("/w/codex"))
+        )
+    );
+}
+
+#[test]
+fn a_start_that_prints_anything_else_leaves_the_server_unknown_and_quotes_none_of_it() {
+    let codex = through_gateway();
+    let mut s = session(&codex);
+    let refused = s.started("token=s3cret\n");
+    assert_eq!(
+        (refused, s.endpoint().address, codex.starts.home.remote()),
+        (
+            Err(EXPECTED.to_owned()),
+            None,
+            Err("the launcher gateway hasn't started Codex's server yet".to_owned())
+        )
+    );
+}
+
+/// Its agents would be on the account the user's other Codex agents are on.
+#[test]
+fn a_launchers_server_in_the_users_own_codex_home_is_refused_and_one_in_a_folder_of_it_isnt() {
+    let codex = through_gateway();
+    let mut s = session(&codex);
+    let new = [HOME, "/link"].map(|home| s.started(&started_in(home)));
+    let found = s.started(&started_in(HOME).replace("started", "alreadyRunning"));
+    s.kept(&control_socket(HOME));
+    let unknown = s.endpoint().address;
+    let left = Err(format!("{SHARED}{LEFT}"));
+    assert_eq!(
+        (new, found, unknown),
+        ([left.clone(), left], Err(SHARED.to_owned()), None)
+    );
+    let inside = format!("{HOME}/work");
+    assert_eq!(
+        (s.started(&started_in(&inside)), s.endpoint().address),
+        (Ok(()), Some(control_socket(&inside)))
+    );
+}
+
+#[test]
+fn a_launchers_agents_say_their_server_is_gone_and_what_starts_it_again() {
+    let bound = [bound_to(THREAD), bound_to(OTHER)];
+    let says = "the Codex server it was on is gone; respawn it, or launch another agent through \
+                gateway, to start the server again";
+    let gone = |thread| on_thread(thread, ActivityValue::Unknown, Some(says));
+    assert_eq!(
+        [&served(&[]), &through_gateway()].map(|codex| session(codex).unserved(&bound)),
+        [vec![], vec![gone(THREAD), gone(OTHER)]]
+    );
+}
+
+#[test]
+fn a_launchers_server_is_joined_where_it_was_last_reached() {
+    let codex = through_gateway();
+    let mut s = session(&codex);
+    s.kept("/w/elsewhere.sock");
+    let odd = s.endpoint().address;
+    s.kept(&control_socket("/w/codex"));
+    assert_eq!(
+        (odd, s.endpoint().address),
+        (None, Some(control_socket("/w/codex")))
+    );
+}
+
+#[test]
+fn a_launchers_server_of_another_home_than_its_start_named_fails_the_handshake() {
+    let codex = through_gateway();
+    let mut s = session(&codex);
+    s.started(&started_in("/w/codex")).unwrap();
+    let same = ready(s.handshake(&initialized("/w/codex", "bazhen/1")));
+    let other = ready(s.handshake(&initialized(HOME, "bazhen/1")));
+    assert_eq!(
+        (same, other.map_err(|err| err.message)),
+        (
+            Ok(Some("1".to_owned())),
+            Err(format!("the app-server belongs to {HOME}, not /w/codex"))
+        )
+    );
+}
+
+#[test]
+fn codexs_own_server_stays_in_the_users_home_whatever_its_start_prints() {
+    let codex = served(&[]);
+    let mut s = session(&codex);
+    let read = s.started(&started_in("/w/codex"));
+    s.kept(&control_socket("/w/codex"));
+    assert_eq!(
+        (read, s.endpoint().address),
+        (Ok(()), Some(control_socket(HOME)))
     );
 }
 

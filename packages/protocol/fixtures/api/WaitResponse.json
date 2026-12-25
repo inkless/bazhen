@@ -259,7 +259,10 @@
           "holderPid": null
         },
         "promptChanged": false,
-        "starting": null,
+        "starting": {
+          "phase": "launching",
+          "doing": "starting Codex through gateway"
+        },
         "startRequestedAt": null
       }
     },
@@ -306,7 +309,10 @@
         "labels": {},
         "promptChanged": false,
         "startRequestedAt": null,
-        "starting": null,
+        "starting": {
+          "phase": "launching",
+          "doing": "starting Codex through gateway"
+        },
         "lastStartedAt": null
       }
     }

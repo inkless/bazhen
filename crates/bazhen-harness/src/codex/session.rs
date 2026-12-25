@@ -2,23 +2,25 @@
 //! user's Codex home's, every agent's thread picked up again on each connection, and an agent
 //! followed to the thread its terminal's title names (foundation-design §5.8).
 
-use super::launch::{Starts, control_socket, resume_params, server_install};
+use super::launch::{Starts, app_server_address, control_socket, resume_params, server_install};
 use super::policy::{self, Admission};
 use super::signals::{busy, result_activity, result_not_loaded};
+use super::started::{EXPECTED, Started, home_of, read_started};
 use super::threads::{matching, read_thread_list, title_prefix};
 use super::wire::{field, string};
 use super::{AUTO_CONTINUED, INTERRUPTED, Threads, lock, on};
 use crate::js::Js;
 use crate::{
     AgentId, Bound, BoxFuture, ChannelError, ChannelErrorKind, ChannelPort, Endpoint, Followed,
-    HarnessId, Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
+    HarnessActivity, HarnessId, Keyed, Lookup, Observed, Reloaded, Session, SessionKey,
 };
 use bazhen_protocol::agents::{ActivityValue, ExternalRef, ExternalRefKind};
 use bazhen_protocol::daemon::CommandSocket;
+use bazhen_protocol::names::LauncherName;
 use bazhen_protocol::text::{is_js_space, trim};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The threads `thread/list` answers with in one page.
 const LIST_PAGE: u64 = 50;
@@ -28,23 +30,123 @@ const LIST_PAGES: usize = 40;
 /// Why an agent stays where it is when its title can't be followed to one thread.
 pub(crate) use crate::UNTRACKED;
 
-/// The Codex home the agents run in, as they name it and with its links resolved, which is how a
-/// server names its own.
+/// The Codex home of one app-server, which every clone of it knows as soon as one is told.
 #[derive(Clone)]
 pub(super) struct Home {
-    pub(super) path: String,
-    real: String,
+    at: Arc<Mutex<Option<At>>>,
     real_path: Arc<Lookup>,
+    /// The launcher whose command starts the server in a home only that command knows; none for
+    /// the user's own Codex home, which is known from the beginning.
+    through: Option<Arc<Through>>,
 }
+
+/// A Codex home, as its clients name it and with its links resolved, which is how a server names
+/// its own.
+#[derive(Clone)]
+struct At {
+    path: String,
+    real: String,
+}
+
+/// A launcher, as its config names it.
+struct Through {
+    name: LauncherName,
+    command: Vec<String>,
+    /// The user's own Codex home, which its server may not be in.
+    apart_from: String,
+}
+
+/// Why the server a launcher's command started isn't used where it is in the user's own Codex home.
+const SHARED: &str = "it gave Codex no home of its own, so its agents would share your other \
+     Codex agents' account; it must set `CODEX_HOME` to another folder";
+/// What it left there, where nothing ran there before.
+const LEFT: &str = ". The server it just started in your own Codex home still runs with its \
+     settings, and your other Codex agents would join it: `codex app-server daemon stop` stops it";
 
 impl Home {
     pub(super) fn new(path: String, real_path: Arc<Lookup>) -> Self {
-        let real = resolved(&*real_path, &path);
-        Self {
-            path,
-            real,
+        let home = Self {
+            at: Arc::default(),
             real_path,
+            through: None,
+        };
+        home.is_at(path);
+        home
+    }
+
+    /// The home the launcher `name`'s `command` gives Codex, not known yet, and never
+    /// `apart_from`, the user's own.
+    pub(super) fn through(
+        name: LauncherName,
+        command: Vec<String>,
+        apart_from: String,
+        real_path: Arc<Lookup>,
+    ) -> Self {
+        let through = Through {
+            name,
+            command,
+            apart_from,
+        };
+        Self {
+            at: Arc::default(),
+            real_path,
+            through: Some(Arc::new(through)),
         }
+    }
+
+    fn is_at(&self, path: String) {
+        let real = resolved(&*self.real_path, &path);
+        *self.known() = Some(At { path, real });
+    }
+
+    /// Whether `path` is the user's own Codex home, where a launcher's server may not be: agents
+    /// started through the launcher and others would share it, and its account.
+    fn shares(&self, path: &str) -> bool {
+        let real = |path: &str| resolved(&*self.real_path, path);
+        self.through
+            .as_ref()
+            .is_some_and(|through| real(path) == real(&through.apart_from))
+    }
+
+    fn known(&self) -> MutexGuard<'_, Option<At>> {
+        self.at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn path(&self) -> Option<String> {
+        self.known().as_ref().map(|at| at.path.clone())
+    }
+
+    /// Its server, as `--remote` reaches it, or in words why none is known.
+    pub(super) fn remote(&self) -> Result<String, String> {
+        self.path()
+            .map(|path| app_server_address(&path))
+            .ok_or_else(|| match &self.through {
+                Some(through) => format!(
+                    "the launcher {} hasn't started Codex's server yet",
+                    through.name
+                ),
+                None => "Codex's server isn't known".to_owned(),
+            })
+    }
+
+    /// Whether it is the home a `codex` run by the daemon itself has.
+    pub(super) fn is_own(&self) -> bool {
+        self.through.is_none()
+    }
+
+    /// The launcher whose command starts its server.
+    pub(super) fn launcher(&self) -> Option<LauncherName> {
+        self.through.as_ref().map(|through| through.name.clone())
+    }
+
+    /// The command that starts its server.
+    fn start(&self) -> Vec<String> {
+        let command = match &self.through {
+            Some(through) => through.command.clone(),
+            None => vec!["codex".to_owned()],
+        };
+        let start = ["app-server", "daemon", "start"].map(str::to_owned);
+        command.into_iter().chain(start).collect()
     }
 }
 
@@ -86,8 +188,8 @@ pub(super) struct Move {
 /// Codex's [`Session`]. It shares what Codex holds of each thread with the adapter that reads the
 /// server's notifications.
 pub(super) struct CodexSession {
-    home: Home,
-    /// What every thread it loads is given: this daemon's socket and the `bazhen` serving tools.
+    /// What every thread it loads is given: this daemon's socket and the `bazhen` serving tools;
+    /// and the home its server is in.
     starts: Starts,
     threads: Arc<Mutex<Threads>>,
     /// What Codex's policy last said for each bound agent's work directory, kept for a read that
@@ -96,9 +198,8 @@ pub(super) struct CodexSession {
 }
 
 impl CodexSession {
-    pub(super) fn new(home: Home, starts: Starts, threads: Arc<Mutex<Threads>>) -> Self {
+    pub(super) fn new(starts: Starts, threads: Arc<Mutex<Threads>>) -> Self {
         Self {
-            home,
             starts,
             threads,
             admissions: HashMap::new(),
@@ -210,12 +311,34 @@ fn owned(found: Vec<&str>) -> Vec<String> {
 
 impl Session for CodexSession {
     fn endpoint(&self) -> Endpoint {
+        let home = self.starts.home.path();
         Endpoint {
-            address: control_socket(&self.home.path),
-            start: ["codex", "app-server", "daemon", "start"]
-                .map(str::to_owned)
-                .to_vec(),
-            install: Some(server_install(&self.home.path)),
+            address: home.as_deref().map(control_socket),
+            start: self.starts.home.start(),
+            through: self.starts.home.launcher(),
+            install: Some(server_install(&self.starts.home)),
+        }
+    }
+
+    fn started(&mut self, stdout: &str) -> Result<(), String> {
+        if self.starts.home.is_own() {
+            return Ok(());
+        }
+        let Started { home, new } = read_started(stdout).ok_or_else(|| EXPECTED.to_owned())?;
+        if self.starts.home.shares(&home) {
+            let left = if new { LEFT } else { "" };
+            return Err(format!("{SHARED}{left}"));
+        }
+        self.starts.home.is_at(home);
+        Ok(())
+    }
+
+    fn kept(&mut self, address: &str) {
+        if !self.starts.home.is_own()
+            && let Some(home) = home_of(address)
+            && !self.starts.home.shares(home)
+        {
+            self.starts.home.is_at(home.to_owned());
         }
     }
 
@@ -241,10 +364,13 @@ impl Session for CodexSession {
                     message: "initialize answered with no codexHome and userAgent".to_owned(),
                 });
             };
-            if resolved(&*self.home.real_path, found) != self.home.real {
+            let home = &self.starts.home;
+            let real = home.known().as_ref().map(|at| at.real.clone());
+            if Some(resolved(&*home.real_path, found)) != real {
+                let expected = real.unwrap_or_else(|| "one that is known".to_owned());
                 return Err(ChannelError {
                     kind: ChannelErrorKind::Failed,
-                    message: format!("the app-server belongs to {found}, not {}", self.home.real),
+                    message: format!("the app-server belongs to {found}, not {expected}"),
                 });
             }
             let version = server_version(user_agent);
@@ -332,6 +458,24 @@ impl Session for CodexSession {
         t.asking.clear();
         t.files.clear();
         Vec::new()
+    }
+
+    fn unserved(&self, bound: &[Bound]) -> Vec<Keyed> {
+        let Some(launcher) = self.starts.home.launcher() else {
+            return Vec::new();
+        };
+        let gone = HarnessActivity {
+            value: ActivityValue::Unknown,
+            detail: Some(format!(
+                "the Codex server it was on is gone; respawn it, or launch another agent through \
+                 {launcher}, to start the server again"
+            )),
+            limit: None,
+        };
+        bound
+            .iter()
+            .map(|agent| on(&agent.session.id, Observed::Activity(gone.clone())))
+            .collect()
     }
 
     /// The thread a title names: one the server announced, the one an earlier try found, or one

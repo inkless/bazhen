@@ -61,6 +61,17 @@ describe("AgentScreen", () => {
     ]);
   });
 
+  it("says a launcher's start may need a sign-in, which only its command in a terminal shows", () => {
+    const { fake, text, heading } = screen();
+    const starting = { phase: "launching", doing: "starting Codex through gateway" } as const;
+    act(() => fake.view(1, agentBody({ card: { ...STARTING, starting } })));
+    expect([heading(), text(".agent-well-title"), text(".agent-well-next")]).toEqual([
+      "lark-3, starting",
+      "Starting.",
+      "It is starting Codex through gateway. If it needs you to sign in, run the launcher's command once in a terminal.",
+    ]);
+  });
+
   it("says so for an agent it can't read", () => {
     const { fake, text } = screen();
     const body = agentBody();

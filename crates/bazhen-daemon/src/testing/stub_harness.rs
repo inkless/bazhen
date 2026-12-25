@@ -238,8 +238,20 @@ pub(crate) fn pull() -> Capabilities {
 /// `session-1`.
 #[cfg(test)]
 pub(crate) fn production_for_test() -> Harnesses {
-    use bazhen_harness::{HarnessDeps, production};
-    production(HarnessDeps {
+    bazhen_harness::production(deps_for_test())
+}
+
+/// Codex on the server a launcher's command starts, over the same world, for the launcher `name`.
+#[cfg(test)]
+pub(crate) fn codex_through_for_test(name: &str) -> Box<dyn Harness> {
+    let name = bazhen_protocol::names::LauncherName::parse(name).unwrap();
+    let command = vec!["wrapper".to_owned()];
+    bazhen_harness::through(&deps_for_test(), HarnessId::Codex, name, command).unwrap()
+}
+
+#[cfg(test)]
+fn deps_for_test() -> bazhen_harness::HarnessDeps {
+    bazhen_harness::HarnessDeps {
         new_session_id: Box::new(|| "session-1".to_owned()),
         hook_command: "exec '/state/hook/bazhen-hook'".to_owned(),
         daemon_env: Box::new(|_| None),
@@ -252,7 +264,7 @@ pub(crate) fn production_for_test() -> Harnesses {
         daemon_socket: "/run/b.sock".to_owned(),
         real_path: Arc::new(|_| None),
         agent_cli: None,
-    })
+    }
 }
 
 fn ready<'a, T: Send + 'a>(value: T) -> BoxFuture<'a, T> {

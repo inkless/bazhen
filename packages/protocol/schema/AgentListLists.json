@@ -130,6 +130,10 @@
                   {
                     "const": "installing",
                     "type": "string"
+                  },
+                  {
+                    "const": "launching",
+                    "type": "string"
                   }
                 ]
               },
@@ -304,6 +308,10 @@
                 "oneOf": [
                   {
                     "const": "installing",
+                    "type": "string"
+                  },
+                  {
+                    "const": "launching",
                     "type": "string"
                   }
                 ]

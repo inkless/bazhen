@@ -462,7 +462,9 @@ async fn tool_calls(
     let Some(session) = harness.session() else {
         return Nullable::Null;
     };
-    let socket = session.endpoint().address;
+    let Some(socket) = session.endpoint().address else {
+        return Nullable::Null;
+    };
     let read = server_marked(&shared.peers, Path::new(&socket));
     Nullable::Value(runs.read_server(agent, read).await)
 }

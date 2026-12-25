@@ -128,6 +128,41 @@ fn answers_an_agent_of_its_own_server_while_a_launchers_server_is_gone() {
     );
 }
 
+/// Each server numbers its patches on its own too.
+#[test]
+fn names_the_files_a_launchers_agent_asks_to_change_and_refuses_it_unanswered_on_its_server() {
+    let (f, bob) = on_two_servers();
+    let sent = runtime().block_on(async {
+        let (mut own, mut other, _through) = both_up(&f).await;
+        for (server, thread, file) in [
+            (&mut other, "t-bob", "/w/bobs"),
+            (&mut own, STUB_SESSION, "/w/another"),
+        ] {
+            let changes = json!([{ "path": file, "kind": { "type": "add" }, "diff": "" }]);
+            let item = json!({ "type": "fileChange", "id": "call-1", "changes": changes });
+            let patch = json!({ "threadId": thread, "turnId": "t1", "item": item });
+            say(server, notification("item/started", &patch)).await;
+        }
+        applied_so_far(&f, &mut own).await;
+        let mut asking = approval(7, "call-1");
+        asking["method"] = json!("item/fileChange/requestApproval");
+        asking["params"]["threadId"] = json!("t-bob");
+        say(&mut other, asking).await;
+        within_wait(SETTLES, || !items_of(&f, &bob).is_empty()).await;
+        let opened = f.of("attention.opened");
+        let files = opened.iter().map(|item| &item["detail"]["files"]["names"]);
+        assert_eq!(files.collect::<Vec<_>>(), [&json!(["/w/bobs"])]);
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_mins(30)).await;
+        tokio::time::resume();
+        answer_to(&mut other).await
+    });
+    assert_eq!(
+        (sent, f.closed()),
+        (decided(7, "decline"), vec![json!("timed_out")])
+    );
+}
+
 #[test]
 fn hands_an_agents_mail_to_the_server_it_is_on() {
     let (mut f, bob) = on_two_servers();
@@ -161,8 +196,7 @@ fn has_only_the_server_an_ended_agent_was_on_let_go_of_its_thread() {
     assert_eq!((asked_of(&asked), kept), (let_go_of("t-bob"), true));
 }
 
-/// A launcher's command may leave Codex its own home, where both channels are to one server and
-/// each is told of every thread: only the channel of the server an agent is on speaks for it.
+/// Two launchers' commands may give Codex one home, where both channels are to one server and each is told of every thread: only the channel of the server an agent is on speaks for it.
 #[test]
 fn takes_what_a_server_says_of_a_thread_only_for_an_agent_on_that_server() {
     let (f, bob) = on_two_servers();

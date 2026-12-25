@@ -4,9 +4,10 @@
 use std::ffi::OsStr;
 use std::sync::Arc;
 
-use bazhen_harness::{HarnessDeps, Harnesses, Listed, production};
+use bazhen_harness::{HarnessDeps, Harnesses, Listed, ServerId, production, through};
 
 use crate::agents::transcript::TranscriptReader;
+use crate::config::NamedLaunchers;
 use crate::env::Env;
 use crate::pairing::random_bytes;
 
@@ -117,8 +118,9 @@ fn listed(dir: &str) -> Vec<Listed> {
         .collect()
 }
 
-/// The harnesses this daemon serves, as `production` builds them, over `world`.
-pub(crate) fn served(world: World) -> Harnesses {
+/// The harnesses this daemon serves, as `production` builds them, over `world`, and one more for
+/// each of `launchers` whose command starts a server.
+pub(crate) fn served(world: World, launchers: &NamedLaunchers) -> Harnesses {
     let World {
         hook,
         user_env,
@@ -129,7 +131,7 @@ pub(crate) fn served(world: World) -> Harnesses {
     let transcripts = TranscriptReader::new(Box::new(|message| {
         tracing::warn!("bazhen: {message}");
     }));
-    production(HarnessDeps {
+    let deps = HarnessDeps {
         new_session_id: Box::new(new_session_id),
         hook_command: hook_command(&hook),
         daemon_env: Box::new(|name| std::env::var(name).ok()),
@@ -159,12 +161,32 @@ pub(crate) fn served(world: World) -> Harnesses {
                 .map(|real| real.to_string_lossy().into_owned())
         }),
         agent_cli,
-    })
+    };
+    let launched: Vec<_> = launchers
+        .named
+        .iter()
+        .filter_map(|(name, entry)| Some((name, entry.as_ref().ok()?)))
+        .filter_map(|(name, launcher)| {
+            let command = launcher.command.clone();
+            let harness = through(&deps, launcher.tool, name.clone(), command)?;
+            Some((ServerId::of(launcher.tool, Some(name.clone())), harness))
+        })
+        .collect();
+    launched
+        .into_iter()
+        .fold(production(deps), |served, (server, harness)| {
+            served.and(server, harness)
+        })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use bazhen_harness::{HarnessId, LauncherName};
+
     use super::*;
+    use crate::config::NamedLauncher;
 
     #[test]
     fn a_world_shows_its_captured_environment_by_name_alone() {
@@ -182,15 +204,56 @@ mod tests {
         }
     }
 
-    #[test]
-    fn serves_claude_code_and_codex() {
-        let served = served(World {
+    fn world() -> World {
+        World {
             hook: "/opt/bazhen/bazhen-hook".to_owned(),
             user_env: Env::new(),
             home: "/home/u".to_owned(),
             socket: "/run/b.sock".to_owned(),
             agent_cli: None,
-        });
+        }
+    }
+
+    #[test]
+    fn serves_a_server_of_its_own_for_each_launcher_of_codex() {
+        let named = |name: &str, tool| {
+            let launcher = NamedLauncher {
+                tool,
+                command: vec!["/w/wrap".to_owned(), name.to_owned()],
+                models: Vec::new(),
+            };
+            (LauncherName::parse(name).unwrap(), Ok(launcher))
+        };
+        let unread = (LauncherName::parse("odd").unwrap(), Err("no".to_owned()));
+        let launchers = NamedLaunchers {
+            named: BTreeMap::from([
+                named("one", HarnessId::Codex),
+                named("two", HarnessId::Codex),
+                named("wrapped", HarnessId::ClaudeCode),
+                unread,
+            ]),
+            problem: None,
+        };
+        let served = served(world(), &launchers);
+        let started = |(server, harness): (&ServerId, &dyn bazhen_harness::Harness)| {
+            let endpoint = harness.session()?.endpoint();
+            Some((server.to_string(), endpoint.start[..2].to_vec()))
+        };
+        let starts =
+            |server: &str, start: [&str; 2]| (server.to_owned(), start.map(str::to_owned).to_vec());
+        assert_eq!(
+            served.iter().filter_map(started).collect::<Vec<_>>(),
+            [
+                starts("codex", ["codex", "app-server"]),
+                starts("codex through one", ["/w/wrap", "one"]),
+                starts("codex through two", ["/w/wrap", "two"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn serves_claude_code_and_codex() {
+        let served = served(world(), &NamedLaunchers::default());
         let ids = bazhen_protocol::agents::HarnessId::ALL.map(|id| served.get(id).is_some());
         assert_eq!(ids, [true, true]);
     }
@@ -234,13 +297,16 @@ mod tests {
     #[test]
     fn resumes_a_session_once_its_transcript_on_disk_holds_a_message_or_a_commands_output() {
         let dir = crate::testing::TempDir::new("served-transcript");
-        let served = served(World {
-            hook: "/hook".to_owned(),
-            user_env: Env::default(),
-            home: dir.path().display().to_string(),
-            socket: "/socket".to_owned(),
-            agent_cli: None,
-        });
+        let served = served(
+            World {
+                hook: "/hook".to_owned(),
+                user_env: Env::default(),
+                home: dir.path().display().to_string(),
+                socket: "/socket".to_owned(),
+                agent_cli: None,
+            },
+            &NamedLaunchers::default(),
+        );
         let harness = served
             .get(bazhen_protocol::agents::HarnessId::ClaudeCode)
             .unwrap();

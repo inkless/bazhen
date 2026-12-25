@@ -177,8 +177,8 @@ impl Reads<'_> {
         .collect()
     }
 
-    /// The agents of [`Self::served_by`] on `server`. Two servers know one session where a
-    /// launcher's command leaves the harness its own home, and each tells the daemon of it.
+    /// The agents of [`Self::served_by`] on `server`. Two servers know one session where
+    /// two launchers' commands give the harness one home, and each tells the daemon of it.
     ///
     /// # Errors
     ///

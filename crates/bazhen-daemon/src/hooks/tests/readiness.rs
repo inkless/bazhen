@@ -261,6 +261,32 @@ fn tells_the_human_what_the_launcher_of_a_start_that_never_showed_up_must_do() {
     });
 }
 
+/// The command starts only Codex's server, so nothing it does keeps the TUI from being seen up.
+#[test]
+fn says_nothing_of_the_launcher_of_a_stuck_start_whose_command_runs_only_a_server() {
+    let f = launched_as(
+        Duration::from_millis(50),
+        &crate::agents::tests::through_gateway("k-1"),
+    );
+    runtime().block_on(async {
+        write(&f.shared.store, |w| {
+            let sql = "UPDATE agent_sessions SET harness = 'codex'";
+            assert_eq!(w.connection().execute(sql, ())?, 1);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let following = follows(&f, SOON);
+        assert!(eventually(|| !f.stuck().is_empty()).await);
+        let said = f.stuck();
+        assert!(
+            said[0].starts_with(SAID) && !said[0].contains("gateway"),
+            "{said:?}"
+        );
+        assert!(following.stopped().await);
+    });
+}
+
 #[test]
 fn times_a_start_again_from_its_own_start_once_its_agent_starts_again() {
     let f = fixture();

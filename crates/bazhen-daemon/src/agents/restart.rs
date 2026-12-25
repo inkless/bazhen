@@ -26,7 +26,9 @@ use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as Sto
 
 use super::lifecycle::{Begun, Doing, append, asked, from_runtime, offers, recorded};
 use super::prompts::Composed;
-use super::{AgentError, Agents, Through, check_launcher_shown, minted, session_tag};
+use super::{
+    AgentError, Agents, Through, check_launcher_shown, minted, reach_through, session_tag,
+};
 use crate::budget::Counts;
 use crate::channel::reconnect::Channel;
 use crate::failure::failure_detail;
@@ -726,6 +728,9 @@ impl Agents {
             agent: Some(agent.clone()),
             launcher: again.launcher,
         };
+        reach_through(&request, again.channel)
+            .await
+            .map_err(Failed::Harness)?;
         let channel = again.channel.map(|c| c as &dyn ChannelPort);
         let start = || match again.session {
             Some(session) => harness.resume(&request, session, channel).ok_or_else(|| {

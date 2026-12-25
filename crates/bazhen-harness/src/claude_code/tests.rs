@@ -1686,12 +1686,12 @@ fn lists_no_models_from_a_cli_that_fails_or_answers_without_them() {
     let refused = r#"{"type":"control_response","response":{"subtype":"error","request_id":"models","error":"no"}}"#;
     assert_eq!(
         [
-            why(Err("claude didn't end within 9s")),
+            why(Err("it didn't end within 9s")),
             why(Ok("")),
             why(Ok(refused))
         ],
         [
-            "Claude Code didn't list its models: claude didn't end within 9s",
+            "Claude Code didn't list its models: it didn't end within 9s",
             "Claude Code didn't list its models: its answer can't be read",
             "Claude Code didn't list its models: its answer can't be read",
         ]

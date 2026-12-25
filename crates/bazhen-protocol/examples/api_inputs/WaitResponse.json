@@ -127,7 +127,10 @@
           "holderPid": null
         },
         "promptChanged": false,
-        "starting": null,
+        "starting": {
+          "phase": "launching",
+          "doing": "starting Codex through gateway"
+        },
         "startRequestedAt": null
       }
     }

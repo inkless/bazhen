@@ -672,6 +672,18 @@ async fn acked(
     }
 }
 
+/// Why no harness here takes the hooks of the agent of `binding`.
+fn not_served(binding: &AgentBinding) -> String {
+    let harness = quoted(&binding.harness);
+    match &binding.launcher {
+        Some(launcher) => format!(
+            "config.toml names no launcher {} for {harness}: add it there, then restart the daemon",
+            quoted(launcher)
+        ),
+        None => format!("its harness {harness} isn't served"),
+    }
+}
+
 /// What the store says of `agent`, as its hooks are checked against it.
 async fn binding_of(store: &Writer, agent: &AgentId) -> Result<Option<AgentBinding>, String> {
     let id = agent.as_str().to_owned();
@@ -897,8 +909,8 @@ impl Hooks {
             .as_ref()
             .map(|agents| agents.harnesses())
             .ok_or(NO_AGENTS)?;
-        let harness = crate::mail::harness_of(harnesses, &binding)
-            .ok_or_else(|| format!("its harness {} isn't served", quoted(&binding.harness)))?;
+        let harness =
+            crate::mail::harness_of(harnesses, &binding).ok_or_else(|| not_served(&binding))?;
         let session = binding.session.as_ref().map(|session| SessionRef {
             kind: session.kind,
             id: session.id.clone(),

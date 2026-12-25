@@ -106,17 +106,20 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         .map(|hook| hook.path.to_string_lossy().into_owned());
     // Served without a client too, so agents an earlier start launched are still described;
     // no launch gives a hook to run until one is built.
-    let harnesses = harnesses::served(World {
-        hook: hook_path.clone().unwrap_or_else(|| {
-            hook_link::link_in(&state.join("hook"))
-                .to_string_lossy()
-                .into_owned()
-        }),
-        user_env: captured.env.clone(),
-        home: startup.home.clone(),
-        socket: startup.paths.socket.clone(),
-        agent_cli: crate::agent_cli::built(&exe),
-    });
+    let harnesses = harnesses::served(
+        World {
+            hook: hook_path.clone().unwrap_or_else(|| {
+                hook_link::link_in(&state.join("hook"))
+                    .to_string_lossy()
+                    .into_owned()
+            }),
+            user_env: captured.env.clone(),
+            home: startup.home.clone(),
+            socket: startup.paths.socket.clone(),
+            agent_cli: crate::agent_cli::built(&exe),
+        },
+        &config.launchers,
+    );
     let launchers = Arc::new(Launchers::new(
         &config.launchers,
         &harnesses,

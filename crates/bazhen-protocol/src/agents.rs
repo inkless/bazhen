@@ -360,12 +360,15 @@ pub struct Headline {
 pub enum StartPhase {
     /// Its harness installs what it runs on first, once for every agent on it.
     Installing,
+    /// Its launcher's command starts what it runs on, and may wait for a sign-in no one is shown.
+    Launching,
 }
 
 impl StartPhase {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Installing => "installing",
+            Self::Launching => "launching",
         }
     }
 }

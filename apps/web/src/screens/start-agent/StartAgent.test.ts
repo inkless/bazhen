@@ -1006,6 +1006,33 @@ describe("StartAgent", () => {
     ]);
   });
 
+  it("says a pending start through a launcher may need a sign-in, and never another's install", async () => {
+    const said = [];
+    for (const phase of ["launching", "installing"] as const) {
+      const { fake } = openWith([listedLauncher({ harness: "codex" })], never);
+      await settled();
+      oneStarts(fake, phase);
+      type("Directory", "~/src/lark");
+      pickHarness("launcher claude-gateway");
+      await press("Start");
+      said.push(waitsOn());
+      unmount();
+    }
+    expect(said).toEqual([
+      "Starting Codex through claude-gateway. If it needs you to sign in, run the launcher's command once in a terminal.",
+      "",
+    ]);
+  });
+
+  it("says nothing of a launcher's start to one of the harness alone", async () => {
+    const { fake } = open(never);
+    oneStarts(fake, "launching");
+    type("Directory", "~/src/lark");
+    pickHarness("codex");
+    await press("Start");
+    expect(waitsOn()).toBe("");
+  });
+
   it("says what a launcher runs, and that agents can use it too unless its person has started it", async () => {
     const said = [];
     for (const started of ["no", "changed", "yes"] as const) {

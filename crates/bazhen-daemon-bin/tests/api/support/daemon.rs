@@ -884,7 +884,6 @@ impl Daemon {
     }
 
     /// The agent's process: its holder's child.
-    #[cfg(target_os = "linux")]
     pub(crate) fn agent_pid(&self, agent: &str) -> Res<u64> {
         self.terminal_pid(&self.terminal_of(agent)?)
     }
@@ -896,7 +895,6 @@ impl Daemon {
     }
 
     /// The terminal's process: its holder's child.
-    #[cfg(target_os = "linux")]
     pub(crate) fn terminal_pid(&self, terminal: &str) -> Res<u64> {
         holder::child(&self.holder_at(terminal))
     }

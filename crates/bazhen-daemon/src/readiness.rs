@@ -615,12 +615,17 @@ async fn summary(shared: &Shared, deadline: Duration, agent: &AgentId) -> String
         .and_then(Result::ok)
         .flatten();
     let harness = launch.as_ref().map(|launch| launch.harness);
+    // Where the harness runs a server, the launcher's command starts only that, not the TUI.
+    let runs_the_tui = harness
+        .zip(shared.agents.as_ref())
+        .and_then(|(id, agents)| agents.harnesses().get(id))
+        .is_some_and(|harness| harness.session().is_none());
     let said = match launch.and_then(|launch| launch.launcher) {
-        Some(launcher) => format!(
+        Some(launcher) if runs_the_tui => format!(
             "{said} If it is up there, the command of the launcher {launcher} must end by \
              replacing itself with the harness, as a shell's exec does."
         ),
-        None => said,
+        _ => said,
     };
     let hint = shared
         .agents

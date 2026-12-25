@@ -83,10 +83,13 @@ fn start_retrying(
         let store = shared.store.clone();
         let nudge = shared.hooks.approvals.nudge.clone();
         let bound_on = server.clone();
+        let launcher = server.launcher.as_ref();
+        let kept = launcher.and_then(|name| agents.launchers().kept(name));
         let options = Options {
             session,
             bound: Box::new(move || bound(&store, &bound_on)),
             run: Arc::clone(run),
+            kept,
             events,
             installing_changed: Box::new(move || nudge.nudge()),
             first_retry,
@@ -229,7 +232,7 @@ async fn heard(shared: &Shared, clocks: &Arc<Clocks>, event: Event) -> Result<()
             }
             swept.and(applied.map(drop))
         }
-        Event::Reloaded(observed) => {
+        Event::Reloaded(observed) | Event::Unserved(observed) => {
             let applied = shared
                 .hooks
                 .channel(shared, server, observed, None, None)

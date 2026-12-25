@@ -342,6 +342,10 @@
                           {
                             "const": "installing",
                             "type": "string"
+                          },
+                          {
+                            "const": "launching",
+                            "type": "string"
                           }
                         ]
                       }

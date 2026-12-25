@@ -13,6 +13,7 @@ use bazhen_protocol::names::LauncherName;
 use sha2::{Digest as _, Sha256};
 
 use crate::agent_cli::Search;
+use crate::channel::reconnect::Kept;
 use crate::config::{NamedLauncher, NamedLaunchers};
 use crate::env::Env;
 use crate::private_dir::ensure_private_dir;
@@ -27,6 +28,8 @@ pub(crate) struct Launchers {
     /// Whether agents start through the login shell, whose own `PATH` finds a command.
     login: bool,
     search: Mutex<Search>,
+    /// The folder of the files that keep where each one's server is, and whose they are.
+    servers: (PathBuf, u32),
 }
 
 /// By its names alone: a command is the user's.
@@ -109,6 +112,7 @@ impl Launchers {
             problem: read.problem.clone(),
             login,
             search: Mutex::new(Search::of(env)),
+            servers: (dir.join("servers"), uid),
         }
     }
 
@@ -120,6 +124,7 @@ impl Launchers {
             problem: None,
             login: false,
             search: Mutex::new(Search::of(&Env::new())),
+            servers: (PathBuf::new(), 0),
         }
     }
 
@@ -154,6 +159,17 @@ impl Launchers {
     /// Looks commands up in `env` from now on, the agents' environment having been replaced.
     pub(crate) fn look_in(&self, env: &Env) {
         *self.search.lock().unwrap_or_else(PoisonError::into_inner) = Search::of(env);
+    }
+
+    /// Where the server of the launcher `name` is kept between the daemon's runs; none for one no
+    /// agent can be started through.
+    pub(crate) fn kept(&self, name: &LauncherName) -> Option<Box<dyn Kept>> {
+        let ready = self.named.get(name)?.as_ref().ok()?;
+        let (dir, uid) = &self.servers;
+        Some(Box::new(KeptServer {
+            path: dir.join(digest(name, &ready.read)),
+            uid: *uid,
+        }))
     }
 
     /// Whether a person has started each launcher that can be read as it is now.
@@ -287,24 +303,53 @@ fn write_files(folder: &Path, files: &[LauncherFile], uid: u32) -> std::io::Resu
     }
     ensure_private_dir(folder, uid).map_err(std::io::Error::other)?;
     for file in files {
-        let path = folder.join(file.path);
-        if let Some(parent) = path.parent() {
-            ensure_private_dir(parent, uid).map_err(std::io::Error::other)?;
-        }
-        let partial = PathBuf::from(format!("{}.tmp", path.display()));
-        match std::fs::remove_file(&partial) {
-            Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
-            _ => {}
-        }
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&partial)?
-            .write_all(file.text.as_bytes())?;
-        std::fs::rename(&partial, &path)?;
+        write_private(&folder.join(file.path), &file.text, uid)?;
     }
     Ok(())
+}
+
+/// Writes `text` at `path`, renamed into place, in a folder private to `uid`.
+fn write_private(path: &Path, text: &str, uid: u32) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        ensure_private_dir(parent, uid).map_err(std::io::Error::other)?;
+    }
+    let partial = PathBuf::from(format!("{}.tmp", path.display()));
+    match std::fs::remove_file(&partial) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
+        _ => {}
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&partial)?
+        .write_all(text.as_bytes())?;
+    std::fs::rename(&partial, path)
+}
+
+/// The file that keeps where a launcher's server was last reached. It is named by the launcher's
+/// digest, so one whose command changed never joins the server the old command started.
+struct KeptServer {
+    path: PathBuf,
+    uid: u32,
+}
+
+impl Kept for KeptServer {
+    fn read(&self) -> Option<String> {
+        std::fs::read_to_string(&self.path).ok()
+    }
+
+    fn write(&self, address: &str) {
+        if self.read().as_deref() == Some(address) {
+            return;
+        }
+        if let Err(err) = write_private(&self.path, address, self.uid) {
+            tracing::warn!(
+                "bazhen: can't keep where a launcher's server is, so it is started again after a \
+                 restart: {err}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -364,13 +409,14 @@ mod tests {
         }
 
         fn launchers(&self) -> Launchers {
-            let harnesses = crate::harnesses::served(crate::harnesses::World {
+            let world = crate::harnesses::World {
                 hook: "/hook".to_owned(),
                 user_env: Env::new(),
                 home: "/home/u".to_owned(),
                 socket: "/run/b.sock".to_owned(),
                 agent_cli: None,
-            });
+            };
+            let harnesses = crate::harnesses::served(world, &self.read);
             Launchers::new(
                 &self.read,
                 &harnesses,
@@ -436,11 +482,37 @@ mod tests {
                  (`bazhen doctor` names it)",
                 "the launcher mine starts claude-code, not codex",
                 "config.toml names no launcher none: add it there, then restart the daemon",
-                "the launcher other in config.toml can't be used: codex can't be started through \
-                 one yet",
+                "found",
                 "the launcher whole can't be used: its program isn't a program that can run (`bazhen \
                  doctor` names it)",
             ]
+        );
+    }
+
+    #[test]
+    fn keeps_where_a_launchers_server_is_in_a_private_file_until_its_command_changes() {
+        let mut world = world(&[
+            ("bad", Err("it is a table")),
+            ("mine", Ok(entry(OTHER, &["wrapper"]))),
+        ]);
+        let read = |launchers: &Launchers| launchers.kept(&named("mine")).unwrap().read();
+        let before = read(&world.launchers());
+        let launchers = world.launchers();
+        launchers.kept(&named("mine")).unwrap().write("/w/a.sock");
+        let kept = read(&world.launchers());
+        let folder = world.dir.path().join("state/launchers/servers");
+        let modes: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|file| file.unwrap().metadata().unwrap().permissions().mode() & 0o777)
+            .collect();
+        let none = launchers.kept(&named("bad")).is_none();
+        world
+            .read
+            .named
+            .insert(named("mine"), Ok(entry(OTHER, &["wrapper", "--new"])));
+        assert_eq!(
+            (before, kept, read(&world.launchers()), modes, none),
+            (None, Some("/w/a.sock".to_owned()), None, vec![0o600], true)
         );
     }
 

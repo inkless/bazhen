@@ -1882,6 +1882,30 @@ fn keeps_naming_the_agent_that_holds_the_thread_over_an_activity_that_says_only_
     );
 }
 
+#[test]
+fn says_which_launcher_an_agent_whose_hooks_nothing_takes_was_started_through() {
+    let through = |launcher: Option<&str>| {
+        not_served(&AgentBinding {
+            state: "running".to_owned(),
+            harness: "codex".to_owned(),
+            launcher: launcher.map(str::to_owned),
+            environment: None,
+            session: None,
+            transcript: None,
+            terminal_state: None,
+            locator: None,
+        })
+    };
+    assert_eq!(
+        [through(Some("gateway")), through(None)],
+        [
+            "config.toml names no launcher \"gateway\" for \"codex\": add it there, then restart \
+             the daemon",
+            "its harness \"codex\" isn't served"
+        ]
+    );
+}
+
 mod approvals;
 mod limits;
 mod quiet;
