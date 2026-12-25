@@ -21,8 +21,10 @@ import { describe, expect, it } from "vitest";
 import type { Client, ViewFrame, ViewRequest } from "../client/client.ts";
 import {
   FIRST_REOPEN_MS,
+  KEPT_FOR_MS,
   LAST_REOPEN_MS,
   type StoresEnv,
+  VIEWS_KEPT,
   type Topic,
   type Row,
   type ViewStores,
@@ -49,6 +51,8 @@ function fakeClient() {
   const frames = new Set<(frame: ViewFrame) => void>();
   const ups = new Set<() => void>();
   const downs = new Set<() => void>();
+  const unpaireds = new Set<() => void>();
+  const paireds = new Set<() => void>();
   const client: Client = {
     get: () => Promise.reject(new Error("the stores ask no request")),
     act: () => Promise.reject(new Error("the stores ask no request")),
@@ -59,8 +63,8 @@ function fakeClient() {
     onFrame: listen(frames),
     onUp: listen(ups),
     onDown: listen(downs),
-    onUnpaired: () => () => undefined,
-    onPaired: () => () => undefined,
+    onUnpaired: listen(unpaireds),
+    onPaired: listen(paireds),
     onAnotherBuild: () => () => undefined,
     checkPairing: () => undefined,
     isUp: () => true,
@@ -105,10 +109,14 @@ function fakeClient() {
       tell({ type: "gone", sub, gen: opened(sub).gen, reason }),
     /** How many times the stores opened `sub`. */
     opens: (sub: number) => sent.filter((s) => s.type === "open" && s.sub === sub).length,
+    /** How many timers the stores wait on. */
+    waits: () => timers.size,
     /** How many listeners the stores hold on the client. */
-    listeners: () => frames.size + ups.size + downs.size,
+    listeners: () => frames.size + ups.size + downs.size + unpaireds.size + paireds.size,
     up: () => ups.forEach((listener) => listener()),
     down: () => downs.forEach((listener) => listener()),
+    unpair: () => unpaireds.forEach((listener) => listener()),
+    pair: () => paireds.forEach((listener) => listener()),
     advance: (ms: number) => {
       clock += ms;
       for (const [id, timer] of timers) {
@@ -759,5 +767,107 @@ describe("createViewStores' index", () => {
       ),
     );
     expect([disagree.map((c) => c.name), run.counterexample]).toEqual([[], null]);
+  });
+});
+
+const nth = (n: number) => viewRef("agent", { id: `a${n}` });
+
+/** Stores whose readers come and go: `visit` reads a view, and leaves it to be kept. */
+function visited() {
+  const fake = fakeClient();
+  const stores = createViewStores(fake.client, fake.env);
+  const read = (n: number) => stores.watch(nth(n), topics.body, noop);
+  const leave = async (n: number, stop: () => void) => {
+    stores.keep(nth(n));
+    stop();
+    await Promise.resolve();
+  };
+  const visit = (n: number) => leave(n, read(n));
+  const closed = () => fake.sent.flatMap((s) => (s.type === "close" ? [s.sub] : []));
+  return { fake, stores, read, leave, visit, closed };
+}
+
+describe("the views kept once their readers left", () => {
+  it("follow what changes, for a reader that comes back", async () => {
+    const { fake, stores, visit } = visited();
+    await visit(1);
+    fake.view(1, BODY);
+    fake.changes(1, [{ op: "set", field: "count", value: 3 }]);
+    stores.watch(nth(1), topics.body, noop);
+    expect([stores.field(nth(1), "count"), fake.opens(1)]).toEqual([3, 1]);
+  });
+
+  it("are the last few, the one left longest ago closed first", async () => {
+    const { visit, closed } = visited();
+    for (let n = 1; n <= VIEWS_KEPT; n += 1) await visit(n);
+    const before = closed();
+    await visit(1);
+    await visit(VIEWS_KEPT + 1);
+    expect([before, closed()]).toEqual([[], [2]]);
+  });
+
+  it("don't close the one read next to make room", async () => {
+    const { fake, read, visit, leave, closed } = visited();
+    for (let n = 1; n <= VIEWS_KEPT; n += 1) await visit(n);
+    const stop = read(VIEWS_KEPT + 1);
+    const left = leave(VIEWS_KEPT + 1, stop);
+    read(1);
+    await left;
+    expect([closed(), fake.opens(1)]).toEqual([[], 1]);
+  });
+
+  it("close after a while, but not under a reader", async () => {
+    const { fake, visit, read, closed } = visited();
+    await visit(1);
+    await visit(2);
+    read(2);
+    fake.advance(KEPT_FOR_MS - 1);
+    const before = closed();
+    fake.advance(1);
+    expect([before, closed()]).toEqual([[], [1]]);
+  });
+
+  it("have their time over again each time a reader leaves", async () => {
+    const { fake, visit, closed } = visited();
+    await visit(1);
+    fake.advance(KEPT_FOR_MS - 1);
+    await visit(1);
+    fake.advance(KEPT_FOR_MS - 1);
+    expect(closed()).toEqual([]);
+  });
+
+  it("are none the daemon ended, so that one read again is asked for again", async () => {
+    const { fake, stores, visit, read, leave } = visited();
+    await visit(1);
+    fake.gone(1, "not_found");
+    const stop = read(2);
+    fake.gone(2, "not_found");
+    await leave(2, stop);
+    expect([stores.body(nth(1)).status, stores.body(nth(2)).status]).toEqual([
+      "loading",
+      "loading",
+    ]);
+  });
+
+  it("are none while the daemon refuses this browser", async () => {
+    const { fake, read, visit, leave, closed } = visited();
+    await visit(1);
+    const stop = read(2);
+    fake.unpair();
+    await leave(2, stop);
+    const refused = closed();
+    fake.pair();
+    await visit(3);
+    expect([refused, closed()]).toEqual([
+      [1, 2],
+      [1, 2],
+    ]);
+  });
+
+  it("close with the stores, leaving no timer", async () => {
+    const { fake, stores, visit, closed } = visited();
+    await visit(1);
+    stores.dispose();
+    expect([closed(), fake.waits()]).toEqual([[1], 0]);
   });
 });

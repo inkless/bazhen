@@ -72,7 +72,7 @@ export async function probe(page: Page, ...options: string[]) {
   const log = join(workDir(), `shell-keys-${Date.now().toString(36)}.log`);
   await run(page, [process.execPath, PROBE, log, ...options].map((arg) => `'${arg}'`).join(" "));
   await expect.poll(() => screen(page, id), { timeout: 15_000 }).toContain("key-probe ready");
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   const all = () =>
     readKeyLog(log)
       .map((chunk) => chunk.hex)

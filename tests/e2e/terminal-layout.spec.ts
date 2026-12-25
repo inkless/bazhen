@@ -103,7 +103,7 @@ for (const { name, options, ...rule } of SCREENS) {
       await input(page).focus();
       // Typing drives it, so that its grid is this window's.
       await page.keyboard.type("x");
-      await expect(size(page), at).toContainText("this window");
+      await expect(size(page), at).toHaveAttribute("data-driving", "true");
       await expect
         .poll(async () => ({ page: await overflow(page), inView: (await placed(page)).inView }), {
           message: at,
@@ -138,7 +138,7 @@ test("a phone says over its agent's terminal that another window drives it, clea
   await watching.goto(appPage(`/agents/${agentId}`));
   await input(watching).focus();
   await watching.keyboard.type("x");
-  await expect(size(watching)).toContainText("this window");
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
   // The head takes no room, yet a screen reader still finds the page's heading in it.
   await expect(watching.getByRole("heading", { level: 1, name: agent })).toBeAttached();
   expect(await watching.locator(".terminal-head").boundingBox()).toMatchObject({
@@ -150,7 +150,7 @@ test("a phone says over its agent's terminal that another window drives it, clea
   await page.goto(appPage(`/agents/${agentId}`));
   await input(page).focus();
   await page.keyboard.type("y");
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   await expect(said).toBeVisible();
   await expect(said).toHaveText(/^Driven from [^·]+$/);
   await expect(said).toBeInViewport({ ratio: 1 });
@@ -222,7 +222,7 @@ test("an agent's terminal and the shell docked with it are each wholly in view i
     await terminal.getByRole("textbox", { name: "Terminal input" }).focus();
     await expect(terminal.locator(".xterm-screen")).toBeVisible();
     await page.keyboard.type("x");
-    await expect(terminal.locator(".terminal-size")).toContainText("this window");
+    await expect(terminal.locator(".terminal-size")).toHaveAttribute("data-driving", "true");
   }
   // Of what its panes leave showing of it, not only of the window.
   for (const terminal of terminals) {
@@ -250,7 +250,7 @@ async function docked(browser: Browser, options: BrowserContextOptions) {
   const drive = async (pane: Locator) => {
     await pane.getByRole("textbox", { name: "Terminal input" }).focus();
     await page.keyboard.type("x");
-    await expect(pane.locator(".terminal-size")).toContainText("this window");
+    await expect(pane.locator(".terminal-size")).toHaveAttribute("data-driving", "true");
   };
   return { page, shellId, main, dock, drive };
 }
@@ -345,7 +345,7 @@ test("an agent and its shells are tabs in a window with no room for two terminal
     await expect(well(page)).toHaveCount(1);
     await input(page).focus();
     await page.keyboard.type("x");
-    await expect(size(page)).toContainText("this window");
+    await expect(size(page)).toHaveAttribute("data-driving", "true");
     await expect.poll(() => outOfView(page)).toEqual([]);
   }
   expect(await screen(page, shellId)).toContain("x");
@@ -470,7 +470,7 @@ test("a terminal is resized once for the soft keyboard, to above it, on a phone"
   // The dot is in the output alone, so the command as typed can't pass for it.
   await run(page, "clear; seq -f %g. 1 200");
   await expect.poll(() => screen(page, id)).toMatch(/^200\.\s*$/m);
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   const { height } = page.viewportSize() ?? { height: 0 };
   const covered = Math.round(height * 0.4);
   const fleet = page.getByRole("tab", { name: "Fleet" });

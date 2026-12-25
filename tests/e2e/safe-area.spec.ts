@@ -168,7 +168,7 @@ for (const { name, options, insets } of DEVICES.slice(0, 4)) {
       await input(page).focus();
       // Typing drives it, so that its grid is this window's.
       await page.keyboard.type("x");
-      await expect(size(page), at).toContainText("this window");
+      await expect(size(page), at).toHaveAttribute("data-driving", "true");
       await expect.poll(() => rowsToSpare(page), { message: at }).toBe(0);
       expect(await drawnOutside(page, insets), at).toEqual([]);
       const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -187,7 +187,7 @@ test("the soft keyboard covers the home indicator and hides the tabs, so the key
   const sent = resizesSent(page);
   await shell(page);
   await page.keyboard.type("x");
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => rowsToSpare(page)).toBe(0);
   const keys = page.getByRole("toolbar", { name: "Terminal keys" });
   const foot = async () => {

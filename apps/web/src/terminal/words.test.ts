@@ -92,8 +92,8 @@ describe("the button back to the newest output", () => {
 const say = (over: object) => gridWords(attached(), GRID, { ...WHOLE, ...over });
 
 describe("the grid's size in the status row", () => {
-  it("is this window's while it drives, and nothing until the view is attached", () => {
-    expect(gridWords(attached({ driving: true }), GRID, WHOLE)).toBe("46×31 · this window");
+  it("is the size alone while this view drives, and nothing until it is attached", () => {
+    expect(gridWords(attached({ driving: true }), GRID, WHOLE)).toBe("46×31");
     expect(gridWords({ kind: "reconnecting", why: null }, GRID, WHOLE)).toBeNull();
   });
 

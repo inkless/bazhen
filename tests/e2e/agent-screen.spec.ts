@@ -27,7 +27,7 @@ test("an agent's page shows its live terminal, and typing there drives it", asyn
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("x");
   await expect.poll(() => program.received(since)).toContain(hex("\x1b\rx"));
-  await expect(page.locator(".terminal-size")).toContainText("this window");
+  await expect(page.locator(".terminal-size")).toHaveAttribute("data-driving", "true");
 });
 
 test("the wheel over an agent's alternate screen sends its program nothing", async ({ page }) => {

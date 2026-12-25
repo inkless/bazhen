@@ -60,6 +60,11 @@ export interface ViewStores {
    * answers the function that stops waiting, which closes it after the last.
    */
   watch(ref: ViewRef, topic: Topic, listener: () => void): () => void;
+  /**
+   * Holds the view open for a while after its reader leaves, so that it is up to date if one comes
+   * back; the last `VIEWS_KEPT` are, but none the daemon ended, nor any once it refuses this browser.
+   */
+  keep(ref: ViewRef): void;
   /** The view's body as an `Async`: the same object until the view changes. */
   body(ref: ViewRef): Async<ViewBody>;
   /** The event the view's body was read at, null before one comes; lower than before once the
@@ -87,6 +92,10 @@ export type Args = Readonly<Record<string, unknown>>;
  */
 export const FIRST_REOPEN_MS = 500;
 export const LAST_REOPEN_MS = 30_000;
+/** How many views stay open once their readers left: more agents than a person goes round. */
+export const VIEWS_KEPT = 10;
+/** How long one does, as long as a hidden terminal keeps its stream. */
+export const KEPT_FOR_MS = 5 * 60_000;
 
 const LOADING: Async<ViewBody> = { status: "loading" };
 const DISPOSED: Async<ViewBody> = {
@@ -249,6 +258,9 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
   let nextSub = 0;
   let onSocket = 0;
   let disposed = false;
+  let isRefused = false;
+  /** What lets go of each view kept, by its key, the one left longest ago first. */
+  const kept = new Map<string, () => void>();
 
   function wake(entry: Entry, which: Iterable<Topic> | "all"): void {
     const sets =
@@ -348,6 +360,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
       entry.place = "ended";
       onSocket--;
       admit();
+      kept.get(entry.ref.key)?.();
     }
   }
 
@@ -365,7 +378,20 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     else gone(entry, frame.reason);
   }
 
+  const dropKept = (most: number) => {
+    for (const letGo of kept.values()) {
+      if (kept.size <= most) return;
+      letGo();
+    }
+  };
   const unlisten = [
+    client.onUnpaired(() => {
+      isRefused = true;
+      dropKept(0);
+    }),
+    client.onPaired(() => {
+      isRefused = false;
+    }),
     client.onFrame(heard),
     client.onDown(() => {
       for (const entry of entries.values()) {
@@ -441,22 +467,38 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     admit();
   }
 
+  function watch(ref: ViewRef, topic: Topic, listener: () => void): () => void {
+    if (disposed) return () => undefined;
+    const entry = acquire(ref);
+    entry.readers++;
+    const waiting = entry.listeners.get(topic) ?? new Set();
+    entry.listeners.set(topic, waiting);
+    waiting.add(listener);
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      waiting.delete(listener);
+      if (waiting.size === 0) entry.listeners.delete(topic);
+      release(entry);
+    };
+  }
+
   return {
-    watch(ref, topic, listener) {
-      if (disposed) return () => undefined;
-      const entry = acquire(ref);
-      entry.readers++;
-      const waiting = entry.listeners.get(topic) ?? new Set();
-      entry.listeners.set(topic, waiting);
-      waiting.add(listener);
-      let stopped = false;
-      return () => {
-        if (stopped) return;
-        stopped = true;
-        waiting.delete(listener);
-        if (waiting.size === 0) entry.listeners.delete(topic);
-        release(entry);
+    watch,
+    keep(ref) {
+      if (disposed || isRefused || entries.get(ref.key)?.place === "ended") return;
+      const stop = watch(ref, topics.body, () => undefined);
+      kept.get(ref.key)?.();
+      const letGo = () => {
+        env.clearTimeout(timer);
+        kept.delete(ref.key);
+        stop();
       };
+      const timer = env.setTimeout(letGo, KEPT_FOR_MS);
+      kept.set(ref.key, letGo);
+      // Not yet: the one to go may be the one a reader drawn next is about to read.
+      queueMicrotask(() => dropKept(VIEWS_KEPT));
     },
     body: (ref) => entries.get(ref.key)?.snapshot ?? (disposed ? DISPOSED : LOADING),
     at: (ref) => entries.get(ref.key)?.at ?? null,
@@ -470,6 +512,7 @@ export function createViewStores(client: Client, env: StoresEnv): ViewStores {
     dispose() {
       if (disposed) return;
       disposed = true;
+      dropKept(0);
       for (const stop of unlisten) stop();
       const held = [...entries.values()];
       for (const entry of held) {

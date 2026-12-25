@@ -187,7 +187,8 @@ every wait whose condition reads it.
 - One WebSocket per page to `/v1/views`, multiplexing subscriptions: `open`, `close` and
   `visibility`.
 - The store keys each open view by name and args; subscribers share one subscription, counted;
-  the last to leave closes it. It opens at most `VIEW_SUBS_PER_SOCKET` (64) views on the
+  the last to leave closes it, but for an agent's: the last 10 left stay open for up to 5 minutes,
+  so that going back to one draws it at once, as it is now. It opens at most `VIEW_SUBS_PER_SOCKET` (64) views on the
   socket, as the daemon closes a socket that opens more; a view past them answers an error until
   another closes, then opens.
 - The daemon sends whole views a cap at a time as the socket drains, so a page that opens, or

@@ -107,29 +107,21 @@ const viewsAsked = ({ sent }: ReturnType<typeof fakeSubjects>) =>
   });
 
 describe("useAgent", () => {
-  it("opens the next agent's view and closes the one before as its id changes", async () => {
+  it("opens the next agent's view as its id changes, and the one before no second time", async () => {
     const { fake, render } = mounted();
-    await render(createElement(Agent, { id: ID }));
-    await render(createElement(Agent, { id: OTHER }));
+    for (const id of [ID, OTHER, ID]) await render(createElement(Agent, { id }));
     expect(viewsAsked(fake)).toEqual([
       ["open", 1, ID],
       ["open", 2, OTHER],
-      ["close", 1],
     ]);
   });
 
-  it("opens one view under StrictMode, which mounts it twice, and closes it after", async () => {
+  it("opens one view under StrictMode, which mounts it twice, and keeps it after", async () => {
     const { fake, render } = mounted(StrictMode);
     await render(createElement(Agent, { id: ID }));
     const open = viewsAsked(fake);
     await render(null);
-    expect([open, viewsAsked(fake)]).toEqual([
-      [["open", 1, ID]],
-      [
-        ["open", 1, ID],
-        ["close", 1],
-      ],
-    ]);
+    expect([open, viewsAsked(fake)]).toEqual([[["open", 1, ID]], [["open", 1, ID]]]);
   });
 
   it("holds the agent, what it does, its messages and how many of each there are", () => {

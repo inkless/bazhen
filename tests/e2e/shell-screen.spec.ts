@@ -245,7 +245,7 @@ test("looking at a shell another view drives leaves it driving; a click in it ta
   const since = program.mark();
   const before = asked().length;
   await well(watching).locator(".xterm-screen").click();
-  await expect(size(watching)).toContainText("this window");
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
   await expect(page.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   await expect.poll(() => terminalGrid(page, program.id)).not.toBe(grid);
   const taken = await terminalGrid(watching, program.id);
@@ -270,7 +270,7 @@ test("the first key typed in a shell another view drives takes it over at once, 
   const since = program.mark();
   await input(watching).focus();
   await watching.keyboard.press("x");
-  await expect(size(watching)).toContainText("this window");
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
   await watching.keyboard.press("y");
   await watching.waitForTimeout(STILL_MS);
   expect(program.received(since)).toBe(hex("\x1b[Ixy"));
@@ -324,7 +324,7 @@ test("text dragged over in a shell another view drives stays under the mouse and
   ]);
 
   await watching.mouse.click(...(await middle(watching)));
-  await expect(size(watching)).toContainText("this window");
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
 });
 
@@ -343,7 +343,7 @@ test("a drag in a program with the mouse only takes over a shell of another size
   await watching.waitForTimeout(STILL_MS);
   expect(await terminalGrid(watching, id)).toBe(grid);
   await watching.mouse.up();
-  await expect(size(watching)).toContainText("this window");
+  await expect(size(watching)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => terminalGrid(watching, id)).not.toBe(grid);
   // Of the drag nothing, and of the take that focus is here.
   await expect.poll(() => program.received(since)).toBe(hex("\x1b[I"));
@@ -404,7 +404,7 @@ for (const { how, hide, show } of [
 
     const since = program.mark();
     await show(page, program.id);
-    await expect(size(page)).toContainText("this window");
+    await expect(size(page)).toHaveAttribute("data-driving", "true");
     await expect(watching.locator(".terminal-head-driven")).toHaveText(DRIVEN);
     await expect.poll(() => terminalGrid(watching, program.id)).not.toBe(grid);
     await page.keyboard.press("y");
@@ -519,7 +519,7 @@ test("a phone shows all of a shell a desktop drives, scaled and swiped over, and
   expect(await terminalGrid(page, program.id)).toBe(grid);
 
   await phone.touchscreen.tap(...(await middle(phone)));
-  await expect(size(phone)).toContainText("this window");
+  await expect(size(phone)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
   expect(await terminalGrid(phone, program.id)).not.toBe(grid);
   await expect
@@ -538,12 +538,12 @@ test("a shell last used on a phone is drawn at a desktop window's size once open
   const { phone } = await phoneView(browser, id);
   await expect.poll(() => screen(phone, id)).toMatch(PROMPT);
   await input(phone).focus();
-  await expect(size(phone)).toContainText("this window");
+  await expect(size(phone)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
   const grid = await terminalGrid(phone, id);
 
   await goInPage(page, `/shells/${id}`);
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => terminalGrid(page, id)).not.toBe(grid);
   await expect(phone.locator(".terminal-head-driven")).toHaveText(DRIVEN);
   await phone.context().close();
@@ -568,7 +568,7 @@ test("a phone that opens a shell once the desktop that drove it has gone shows a
 
   await input(phone).focus();
   await phone.keyboard.press("x");
-  await expect(size(phone)).toContainText("this window");
+  await expect(size(phone)).toHaveAttribute("data-driving", "true");
   await expect.poll(() => edgesInView(phone)).toEqual(["top", "left", "bottom", "right"]);
   await phone.context().close();
 });
@@ -608,7 +608,7 @@ test("a shell's page gives up a silent socket, drops what was typed on it, and l
   await page.clock.runFor(20_000);
   await expect.poll(() => streams.count(), { timeout: 10_000 }).toBeGreaterThan(count);
   await expect(page.locator(".terminal-head-driven")).toHaveText(DRIVEN, { timeout: 10_000 });
-  await expect(size(other)).toContainText("this window");
+  await expect(size(other)).toHaveAttribute("data-driving", "true");
   expect(program.received(since)).not.toContain(hex("z"));
 });
 
@@ -655,7 +655,7 @@ test("less in a shell's page scrolls with the wheel, and a view opened late has 
   await well(late).locator(".xterm-screen").hover();
   await late.mouse.wheel(0, -4_000);
   await expect(late.getByText("Position held")).toBeVisible();
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
 });
 
 /** A screen's rows, each without the blanks that pad it, and no blank rows after the last. */
@@ -697,7 +697,7 @@ test("a watching view of a shell follows wrapped and scrolled cells through its 
 }) => {
   const id = await shell(page);
   await run(page, "echo driven");
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   const watching = await secondView(page, id, "driven");
   await watching.setViewportSize({ width: 600, height: 500 });
   for (const width of [880, 1050]) {
@@ -736,7 +736,7 @@ test("a phone watching a shell opens at its live bottom, and scrolls past the gr
     expect(await atBottom(phone, id)).toBe(true);
   }).toPass({ timeout: 10_000 });
   expect(sent()).toEqual(["hello"]);
-  await expect(size(page)).toContainText("this window");
+  await expect(size(page)).toHaveAttribute("data-driving", "true");
   await phone.context().close();
 });
 
