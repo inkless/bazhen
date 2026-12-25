@@ -16,10 +16,10 @@ use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 use crate::commands::{Commands, output};
-use crate::config::ApproverSettings;
 use crate::devices::sha256_hex;
 use crate::failure::failure_detail;
-use crate::launchers::{Found, Launchers};
+use crate::in_force::Live;
+use crate::launchers::Found;
 use crate::writer::Writer;
 
 /// How long a request has, its wait for a turn too.
@@ -36,8 +36,7 @@ const SHIPPED: &str = include_str!("../../config/prompts/approver.md");
 
 pub(crate) struct Own {
     config: PathBuf,
-    settings: ApproverSettings,
-    launchers: Arc<Launchers>,
+    live: Live,
     commands: Arc<Commands>,
     line: Semaphore,
     limit: Duration,
@@ -75,16 +74,10 @@ pub(crate) struct Answered {
 }
 
 impl Own {
-    pub(crate) fn new(
-        config: &Path,
-        settings: ApproverSettings,
-        launchers: Arc<Launchers>,
-        commands: Arc<Commands>,
-    ) -> Self {
+    pub(crate) fn new(config: &Path, live: Live, commands: Arc<Commands>) -> Self {
         Self {
             config: config.to_owned(),
-            settings,
-            launchers,
+            live,
             commands,
             line: Semaphore::new(AT_ONCE),
             limit: LIMIT,
@@ -133,14 +126,11 @@ impl Own {
     }
 
     /// The model and the launcher `[approver]` names now, each request's one reading of them.
-    fn settings(&self) -> Result<(String, Option<Found>), String> {
-        let found = self.settings.launcher.as_ref();
-        let found = found.map(|name| self.launchers.find(name, HarnessId::ClaudeCode));
-        let model = self
-            .settings
-            .model
-            .as_ref()
-            .map_or(MODEL, ModelName::as_str);
+    pub(crate) fn settings(&self) -> Result<(String, Option<Found>), String> {
+        let now = self.live.now();
+        let found = now.approver.launcher.as_ref();
+        let found = found.map(|name| now.launchers.find(name, HarnessId::ClaudeCode));
+        let model = now.approver.model.as_ref().map_or(MODEL, ModelName::as_str);
         Ok((model.to_owned(), found.transpose()?))
     }
 
@@ -233,8 +223,7 @@ mod tests {
     fn reading(dir: &TempDir) -> Own {
         std::fs::create_dir(dir.path().join("prompts")).unwrap();
         let commands = Arc::new(Commands::new(crate::env::Env::new()));
-        let launchers = Arc::new(Launchers::none());
-        Own::new(dir.path(), ApproverSettings::default(), launchers, commands)
+        Own::new(dir.path(), Live::default(), commands)
     }
 
     #[test]

@@ -429,3 +429,33 @@ fn reloads_for_a_paired_device_alone_saying_whether_the_file_was_applied_and_nev
     drop(shared);
     thread.finish();
 }
+
+#[test]
+fn asks_the_next_request_as_the_approver_s_settings_are_once_they_are_applied() {
+    let home = Home::started_on("apply-approver", "");
+    let commands = Arc::new(crate::commands::Commands::new(Env::new()));
+    let own = crate::approver::Own::new(home.dir.path(), home.applier.live.clone(), commands);
+    let asked = || {
+        let (model, through) = own.settings().unwrap();
+        (model, through.map(|found| found.launcher.command))
+    };
+    let before = asked();
+    let toml = r#"
+[approver]
+model = "opus"
+launcher = "gateway"
+[launchers.gateway]
+tool = "claude-code"
+command = ["gateway", "claude"]
+"#;
+    assert_eq!(
+        home.applying(toml),
+        answer(
+            &["approver.model", "approver.launcher", "launchers.gateway"],
+            &[]
+        )
+    );
+    let through = vec!["gateway".to_owned(), "claude".to_owned()];
+    assert_eq!(before, ("sonnet".to_owned(), None));
+    assert_eq!(asked(), ("opus".to_owned(), Some(through)));
+}

@@ -19,8 +19,8 @@ use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
 use crate::config::{
-    Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings, notebook_of,
-    regular_config_bytes,
+    ApproverSettings, Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings,
+    notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::launchers::Launchers;
@@ -34,6 +34,8 @@ pub(crate) struct InForce {
     pub(crate) found: bool,
     pub(crate) programs: NamedPrograms,
     pub(crate) launchers: Launchers,
+    /// How the automatic approver is asked, from the next request on.
+    pub(crate) approver: ApproverSettings,
     /// When an agent's memory is nearly full.
     pub(crate) remind_at: RemindAt,
     /// The size a launch that names none has its harness compact at.
@@ -49,6 +51,7 @@ impl InForce {
             found,
             programs: config.programs.clone(),
             launchers,
+            approver: config.approver.clone(),
             remind_at: config.remind_at,
             shorten_at: config.shorten_at,
             desktop_notifications: config.desktop_notifications,
@@ -66,6 +69,14 @@ impl InForce {
                 self.desktop_notifications != before.desktop_notifications,
             ),
             ("keep", self.keep != before.keep),
+            (
+                "approver.model",
+                self.approver.model != before.approver.model,
+            ),
+            (
+                "approver.launcher",
+                self.approver.launcher != before.approver.launcher,
+            ),
         ];
         let (now, was) = (&self.programs.named, &before.programs.named);
         let programs: BTreeSet<_> = now.keys().chain(was.keys()).collect();
@@ -309,6 +320,7 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         shorten_at: _,
         programs: _,
         launchers: _,
+        approver: _,
         // The environment's alone, which doesn't change while the daemon runs.
         web_port: _,
         quiet_after_ms: _,

@@ -1985,8 +1985,8 @@ mod tests {
                 "/programs/{name}/confirm",
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
-                "/config/reload",
                 "/approver/try",
+                "/config/reload",
             ]
         );
     }

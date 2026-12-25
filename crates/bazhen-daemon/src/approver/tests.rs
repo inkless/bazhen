@@ -11,6 +11,7 @@ use serde_json::json;
 use super::Own;
 use crate::commands::Commands;
 use crate::config::ApproverSettings;
+use crate::in_force::{InForce, Live};
 use crate::launchers::Launchers;
 use crate::routes::Shared;
 use crate::writer::Writer;
@@ -28,7 +29,7 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             settings: ApproverSettings::default(),
-            launchers: Launchers::none(),
+            launchers: Launchers::default(),
             seconds: 10,
             program: "claude",
         }
@@ -59,8 +60,12 @@ pub(crate) async fn put_on(
     }
     let path = format!("{}:/usr/bin:/bin", bin.display());
     let env = [("PATH".into(), path.into())].into();
-    let (launchers, commands) = (Arc::new(setup.launchers), Arc::new(Commands::new(env)));
-    let own = Own::new(dir, setup.settings, launchers, commands);
+    let live = Live::new(InForce {
+        approver: setup.settings,
+        launchers: setup.launchers,
+        ..InForce::default()
+    });
+    let own = Own::new(dir, live, Arc::new(Commands::new(env)));
     switched(&shared.store, true).await;
     shared
         .clone()

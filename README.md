@@ -86,11 +86,11 @@ mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
 a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
-`[notifications]`, `[[keep]]`, `[programs]` and the launchers for Claude Code count at once, and it
-names what else changed, which counts after a restart. With a mistake in the file nothing changes,
-and it names each as `config check` does, in words that can quote a wrong size or address. A script
-you confirmed goes on running as it was until you confirm the change or press Stop in Settings, and
-a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
+`[notifications]`, `[[keep]]`, `[programs]`, `[approver]` and the launchers for Claude Code count at
+once, and it names what else changed, which counts after a restart. With a mistake in the file nothing
+changes, and it names each as `config check` does, in words that can quote a wrong size or address. A
+script you confirmed goes on running as it was until you confirm the change or press Stop in Settings,
+and a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
 Settings, on a paired browser, does the same: Settings then says on which line each mistake is, or
 what waits for a restart.
 
@@ -605,7 +605,7 @@ to see. Leave the switch off where only you should decide.
 
 Under `[approver]` in `config.toml`, `model` is the model it is asked for, and `launcher` starts Claude
 Code through one of your `[launchers]`, once you have started an agent through that one yourself.
-Restart the daemon after a change.
+After a change, press Reload in Settings: it counts from the next request on.
 
 ### Rules of your own
 
