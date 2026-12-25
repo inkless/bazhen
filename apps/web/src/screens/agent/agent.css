@@ -199,14 +199,29 @@
 }
 
 .agent-message-who {
+  min-inline-size: 0;
   color: var(--color-text);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.agent-message-refused {
+.agent-message-trouble {
+  flex: none;
   margin-inline-start: auto;
-  color: var(--tone-fg);
+  color: var(--tone-fg, inherit);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+/* On a phone a message is two lines at most: who it is with, and the start of what it says. */
+@media (width < 600px) {
+  .agent-messages-body li {
+    white-space: nowrap;
+  }
+
+  .agent-message-who,
+  .agent-message-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

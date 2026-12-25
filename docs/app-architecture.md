@@ -161,7 +161,10 @@ known, as a missing one is no error to show. A subject picks its view and args, 
 fakes.
 
 **Views only.** The app reads the daemon's views and never `/v1/state`, the whole snapshot. A
-screen lands once its view does.
+screen lands once its view does. What no view holds is read beside them: the messages an agent sent
+or was sent through Bazhen are its mailbox's, which `useAgentMail()` joins to those its view lists,
+and reads again every 10 seconds while Details is open and the page is in sight. It returns what it
+has so far, with whether it is still reading and why a read failed, as either half can be shown alone.
 
 **A layer's views.** A layer may serve views beside the core's, named for it (`work.assignments`),
 so no two clash: a name that isn't the layer's, or one it serves twice, refuses the daemon's start.

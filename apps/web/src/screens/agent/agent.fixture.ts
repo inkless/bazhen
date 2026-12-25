@@ -76,21 +76,33 @@ export function agentDetails(
     onRelaunch: nothing,
     onClose: nothing,
     onForceClose: nothing,
-    messages: [],
-    messageCount: 0,
+    mail: mailOf([]),
     ...rest,
   };
 }
 
+/** The messages section's `messages`, all there are, or what `over` makes of it. */
+export const mailOf = (
+  messages: AgentDetailsProps["mail"]["messages"],
+  over: Partial<AgentDetailsProps["mail"]> = {},
+): AgentDetailsProps["mail"] => ({
+  messages,
+  count: messages.length,
+  isMore: false,
+  isReading: false,
+  unread: null,
+  ...over,
+});
+
 /** Two messages, the newest first, the older refused by the harness it was for. */
-export const MESSAGES: AgentDetailsProps["messages"] = [
+export const MESSAGES: AgentDetailsProps["mail"]["messages"] = [
   {
     id: "obs_2",
     direction: "received",
     otherLabel: "lark-lead",
     summary: "Take the cursor bug next; the plan is signed off.",
     at: ago(30),
-    accepted: true,
+    trouble: null,
   },
   {
     id: "obs_1",
@@ -98,7 +110,45 @@ export const MESSAGES: AgentDetailsProps["messages"] = [
     otherLabel: "lark-rev",
     summary: "Ready for review: the replay step and its tests.",
     at: ago(600),
-    accepted: false,
+    trouble: "refused",
+  },
+];
+
+/** One of each kind there is, the newest first. */
+export const EVERY_MESSAGE: AgentDetailsProps["mail"]["messages"] = [
+  {
+    id: "msg_4",
+    direction: "received",
+    otherLabel: "lark-lead",
+    summary: "Hold the merge until the cursor test has run twice.",
+    at: ago(10),
+    trouble: "waiting",
+  },
+  {
+    id: "msg_3",
+    direction: "received",
+    otherLabel: "Bazhen",
+    summary: 'You were given the task "Resume a stream from its cursor".',
+    at: ago(90),
+    trouble: null,
+  },
+  ...MESSAGES,
+  {
+    id: "msg_2",
+    direction: "sent",
+    otherLabel: "lark-old (3f9a2c)",
+    summary:
+      "The replay step now reads its cursor from the snapshot, so a stream that drops picks up where it was.",
+    at: ago(3600),
+    trouble: "undelivered",
+  },
+  {
+    id: "msg_1",
+    direction: "to-itself",
+    otherLabel: "lark-3",
+    summary: "Rerun the whole suite once the fixtures have moved.",
+    at: ago(7200),
+    trouble: null,
   },
 ];
 
