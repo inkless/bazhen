@@ -8,12 +8,15 @@ use crate::support::fixtures::{AGENT, ANOTHER_BUILD, OTHER, THIRD, agent, health
 use crate::support::{Ran, Res, Scene};
 
 const TERM: &str = "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+const FOURTH: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6cad";
 const NOT_A_TERMINAL: &str =
     "bazhen terminals attach takes over a terminal: run it in one, not from a pipe or a script";
 
-/// A fleet of three: one attachable, one on a holder no shared major reaches, one closed.
+/// A fleet of three: one attachable, one on a holder no shared major reaches, one closed; and,
+/// before them, a closed one that had the first one's name.
 fn fleet() -> Value {
     snapshot(json!({ "agents": [
+        agent(FOURTH, "worker", json!({ "state": "closed" })),
         agent(AGENT, "worker", json!({ "terminalId": TERM, "attachCommand": format!("bazhen terminals attach {TERM}") })),
         agent(OTHER, "stale", json!({
             "terminalId": "term_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
@@ -37,6 +40,7 @@ fn finds_the_target_as_the_daemon_does_and_says_why_one_cant_be_attached() -> Re
     let s = Scene::new()?;
     let said: &[(&str, &str)] = &[
         ("worker", NOT_A_TERMINAL),
+        ("@worker", NOT_A_TERMINAL),
         (AGENT, NOT_A_TERMINAL),
         (TERM, NOT_A_TERMINAL),
         ("nobody", "no agent, shell or terminal is named nobody"),

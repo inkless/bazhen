@@ -45,13 +45,17 @@ pub(crate) fn without_at(given: &str) -> &str {
         .unwrap_or(given)
 }
 
-/// The agent `target` names in `state`, by its name, its id or its terminal's.
+/// The agent `target` names in `state`: by its id or its terminal's, else by the name of one not
+/// ended, else by that of one that has, as an ended agent's name may be another's now.
 pub(crate) fn agent_named<'a>(state: &'a StateSnapshot, target: &str) -> Option<&'a Agent> {
-    let target = without_at(target);
-    state.agents.iter().find(|a| {
-        a.id.as_str() == target
-            || a.name.eq_ignore_ascii_case(target)
-            || a.terminal_id.as_ref().is_some_and(|t| t.as_str() == target)
+    let name = without_at(target);
+    let by_id = state.agents.iter().find(|a| {
+        a.id.as_str() == target || a.terminal_id.as_ref().is_some_and(|t| t.as_str() == target)
+    });
+    by_id.or_else(|| {
+        (state.agents.iter())
+            .filter(|a| a.name.eq_ignore_ascii_case(name))
+            .min_by_key(|a| a.state.ended())
     })
 }
 
