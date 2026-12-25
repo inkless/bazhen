@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use axum::response::Response;
 
+use super::folders::notebook;
 use super::routes::started;
 use super::subtasks::{granted_under, kept, led, part_given, subtask, tasks};
 use bazhen_daemon::testing::HeldCreates;
@@ -585,7 +586,10 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
         crate::config::at(&f.config())
             .current()
             .launch_prompt(Some(&role))
-            .replace(bazhen_daemon::layer::FOLDER, "none, it couldn't be given")
+            .replace(
+                bazhen_daemon::layer::FOLDER,
+                &notebook(&f).join("projects/repo").display().to_string()
+            )
     );
     assert_eq!(
         (

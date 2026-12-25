@@ -579,6 +579,7 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
                 "parentTaskId": TASK2,
                 "note": "shipped\nWhen it is finished, run:",
                 "project": "lark",
+                "folder": "/n/lark/tasks/LK-214",
                 "waitsOn": [task(TASK2, "first", json!({}))],
                 "putOff": true,
                 "assignments": [
@@ -597,7 +598,8 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
         ran.stdout,
         format!(
             "{TASK}  \"t\"\n\
-             state: done; owner: coordinator-1; part of {TASK2}; project: lark; put off\n  \
+             state: done; owner: coordinator-1; part of {TASK2}; project: lark; put off\n\
+             folder: /n/lark/tasks/LK-214\n  \
              waits for {TASK2}  \"first\"  open\n  \
              {ASGN}  worker dev-27  active\n  \
              {ended}  worker coordinator-1  ended (unassigned)\n  \

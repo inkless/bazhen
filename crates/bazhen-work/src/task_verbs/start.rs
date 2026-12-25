@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::task::{Refusal, TaskRefused};
 use bazhen_daemon::layer::{
-    Caller, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Undelivered,
+    Caller, Folders, LabelWord, Launch, LaunchError, LayerTx, PathId, RouteCore, Undelivered,
 };
 use bazhen_protocol::agents::{AgentState, HarnessId};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_launch};
@@ -218,13 +218,14 @@ impl Starting {
             Err(prior) => return Ok(prior),
         };
         let agent = this.agent(place, &roles)?;
-        let start = Arc::clone(&this);
+        let (start, folders) = (Arc::clone(&this), core.folders());
         let launched = acting
             .launch_named(agent, move |tx, project| {
                 let given = start.task(tx, project, &roles)?;
                 let name = agent_name(tx, start.caller.as_ref(), &given)?;
-                let give =
-                    move |tx: &LayerTx<'_>, agent: &AgentId| start.give(tx, &roles, given, agent);
+                let give = move |tx: &LayerTx<'_>, agent: &AgentId| {
+                    start.give(tx, &roles, given, agent, &folders)
+                };
                 Ok((name, give))
             })
             .await;
@@ -398,6 +399,7 @@ impl Starting {
         roles: &Snapshot,
         given: Given,
         agent: &AgentId,
+        folders: &Folders,
     ) -> Result<CreateTaskResponse, Granting> {
         let Given {
             task,
@@ -414,6 +416,7 @@ impl Starting {
             key: &self.key,
             under: Under::of(&row, self.caller.as_ref()),
             reopening: None,
+            folders,
         }
         .record(tx)?;
         tx.label_launched(&task_labels(&task)?)?;

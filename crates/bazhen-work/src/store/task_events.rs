@@ -6,7 +6,7 @@
 
 use bazhen_core::task;
 use bazhen_daemon::layer::LayerTx;
-use bazhen_protocol::ids::{AgentId, Id};
+use bazhen_protocol::ids::{AgentId, Id, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
     AssignmentEnded, AssignmentGranted, OpenedAgain, TaskFinished, TaskNoted, TaskOwnerChanged,
@@ -153,16 +153,32 @@ pub(crate) fn end_assignments(
     Ok(())
 }
 
-/// Has the task `granted` gives out no longer put off, and in a project if it was in none: its
-/// parent's, else its agent's. The subtasks under it in none, however deep, are then in it too.
+/// The project `task` is in once `agent` is given it: its own, else its parent's, else the agent's.
+pub(crate) fn project_given(
+    gated: &Gated<'_>,
+    task: &TaskId,
+    agent: &AgentId,
+) -> rusqlite::Result<Option<String>> {
+    gated.query_row(
+        "SELECT coalesce(t.project, (SELECT p.project FROM tasks p WHERE p.id = t.parent_task_id), ?)
+         FROM tasks t WHERE t.id = ?",
+        (agent_project(gated, agent.as_str())?, task.as_str()),
+        |row| row.get(0),
+    )
+}
+
+/// Has the task `granted` gives out no longer put off, and in a project if it was in none
+/// ([`project_given`]). The subtasks under it in none, however deep, are then in it too.
 /// None of them counts as changed by it, so the last change to a finished one stays its finish.
 fn take_up(tx: &LayerTx<'_>, granted: &AssignmentGranted) -> Result<(), AppendError> {
     let task = granted.task_id.as_str();
     tx.execute(
-        "UPDATE tasks SET put_off = 0, project = coalesce(project,
-           (SELECT p.project FROM tasks p WHERE p.id = tasks.parent_task_id), ?)
+        "UPDATE tasks SET put_off = 0, project = ?
          WHERE id = ? AND (put_off = 1 OR project IS NULL)",
-        (agent_project(tx, granted.agent_id.as_str())?, task),
+        (
+            project_given(tx, &granted.task_id, &granted.agent_id)?,
+            task,
+        ),
     )?;
     tx.execute(
         "WITH RECURSIVE work_under (id) AS (

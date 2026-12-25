@@ -40,6 +40,13 @@ pub(crate) fn folder(notebook: &Path, project: &str) -> PathBuf {
     projects.join(format!("{base}-{}", digest.get(..8).unwrap_or(&digest)))
 }
 
+/// The folder of the task called `task` below that of its project's agents, or below the one of the
+/// tasks in no project, which holds nothing else.
+pub(crate) fn of_task(project: &str, task: &str) -> PathBuf {
+    let tasks = if project.is_empty() { "" } else { "tasks" };
+    Path::new(tasks).join(task)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

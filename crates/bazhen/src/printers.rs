@@ -321,6 +321,9 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
             d.state.as_str()
         ),
     ];
+    if let Some(folder) = &d.folder {
+        lines.push(format!("folder: {}", printable(folder)));
+    }
     for t in &d.waits_on {
         lines.push(format!(
             "  waits for {}  {}  {}",

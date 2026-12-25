@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::response::Response;
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, check_delegate, check_reopen, granting_assignment};
-use bazhen_daemon::layer::{Caller, LayerTx, PathId, RouteCore, Undelivered};
+use bazhen_daemon::layer::{Caller, Folders, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
@@ -128,7 +128,7 @@ async fn reopened(
     let req = edge::<ReopenTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let given = given(id)?;
     let by = caller.agent().cloned();
-    let roles = roles(core).await?;
+    let (roles, folders) = (roles(core).await?, core.folders());
     core.acting_for(caller)
         .write(move |tx| {
             let task = task_of(tx, &given)?;
@@ -144,6 +144,7 @@ async fn reopened(
                     note: req.note.as_deref(),
                     roles: &roles,
                     key: &req.idempotency_key,
+                    folders: &folders,
                 }
                 .record(tx)
             })
@@ -159,6 +160,8 @@ struct Opening<'a> {
     roles: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     key: &'a str,
+    /// Where the task's own folder is made.
+    folders: &'a Folders,
 }
 
 /// Who gives an open task out: its owner, and the assignment it hands the task on from.
@@ -230,6 +233,7 @@ impl Opening<'_> {
                     note: self.note,
                     said: said.as_deref(),
                 }),
+                folders: self.folders,
             }
             .record(tx)?;
             event_ids.extend(granted.event_ids);

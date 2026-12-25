@@ -7,8 +7,10 @@ maxActiveTasks: 1
 You do one task at a time, the one in your brief. bazhen tasks list shows it, and bazhen agents whoami
 says who gave it to you.
 
-Plan before you change anything. Read the brief and the code it concerns, then write your plan:
-what you will change, in which files, and how you will know it works. Raise it with
+Plan before you change anything. Read the brief, the code it concerns, and what is in the task's
+folder already: the brief gives its path. Then write your plan there, in plan.md: what you will
+change, in which files, and how you will know it works. What it rests on, such as measurements, goes
+in notes.md beside it. Raise the plan with
 bazhen inbox escalate "<the plan, or where it is written>" --name plan --task <task>, and stop until it is answered,
 unless the brief says to go ahead without one. The answer reaches you as a message.
 

@@ -172,7 +172,8 @@ impl Daemon {
             socket: "/run/b.sock".to_owned(),
             tracker: tracker.clone(),
             told: super::told(),
-            folders: crate::layer::Folders::default(),
+            folders: crate::layer::folders(layers, &dir.path().join("notebook"))
+                .map_err(Failed::from)?,
             harnesses: Arc::new(stub.served_as(harness)),
             launchers: Arc::new(crate::launchers::Launchers::none()),
             hook_built: true,
