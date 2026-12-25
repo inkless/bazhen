@@ -146,6 +146,9 @@ pub struct TaskAssignmentRow {
         schemars(schema_with = "id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub task_id: TaskId,
+    /// The task's short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     /// The role the agent holds the task in.
@@ -196,7 +199,7 @@ fn assignments(
     )?;
     let shown = i64::try_from(ASSIGNMENTS_SHOWN).unwrap_or(i64::MAX);
     let assignments = gated.query_map(
-        "SELECT a.id, a.agent_session_id, a.task_id, t.title, a.role
+        "SELECT a.id, a.agent_session_id, a.task_id, t.title, a.role, t.short_prefix, t.short_number
            FROM assignments a JOIN tasks t ON t.id = a.task_id
           WHERE a.state = 'active'
           ORDER BY a.agent_session_id, a.created_event_id, a.id
@@ -209,6 +212,7 @@ fn assignments(
                 task_id: id_at(row, 2)?,
                 title: row_text(&row.get::<_, String>(3)?, TITLE_MAX_BYTES),
                 role: row.get(4)?,
+                short_id: short_id_at(row, 5)?,
             })
         },
     )?;

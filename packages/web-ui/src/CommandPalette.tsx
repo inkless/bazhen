@@ -36,6 +36,8 @@ export interface PaletteItem {
   readonly id: string;
   readonly label: string;
   readonly detail?: string;
+  /** The label and the detail as they are read out, where that isn't as they are drawn. */
+  readonly said?: { readonly label?: string; readonly detail?: string };
   /** The key that does the same from anywhere, as key maps write chords. */
   readonly chord?: string;
   /** What its first column says; its group's label unless set. */
@@ -220,6 +222,16 @@ interface Shown {
   readonly groups: readonly PaletteGroup[];
 }
 
+function Said({ drawn, said }: { drawn: string; said: string | undefined }) {
+  if (said === undefined || said === drawn) return drawn;
+  return (
+    <>
+      <span aria-hidden="true">{drawn}</span>
+      <span className="visually-hidden">{said}</span>
+    </>
+  );
+}
+
 function Row({
   item,
   kind,
@@ -230,16 +242,20 @@ function Row({
   apple: boolean | undefined;
 }) {
   return (
-    <MenuItem id={item.id} textValue={item.label} className="command-palette-item">
+    <MenuItem
+      id={item.id}
+      textValue={item.said?.label ?? item.label}
+      className="command-palette-item"
+    >
       <span className="command-palette-kind" aria-hidden="true">
         {kind}
       </span>
       <Text slot="label" className="command-palette-label">
-        {item.label}
+        <Said drawn={item.label} said={item.said?.label} />
       </Text>
       {item.detail !== undefined && (
         <Text slot="description" className="command-palette-detail">
-          {item.detail}
+          <Said drawn={item.detail} said={item.said?.detail} />
         </Text>
       )}
       {item.chord !== undefined && canonical(item.chord, "app") !== null && (

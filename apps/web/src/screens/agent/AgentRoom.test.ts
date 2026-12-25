@@ -361,7 +361,7 @@ describe("AgentRoom in a short window", () => {
     seen.push(picked());
     await resize(500, 800);
     seen.push(picked());
-    expect([seen, isTabbed()]).toEqual([["shell 2", "lark-3", "shell 2"], false]);
+    expect([seen, isTabbed()]).toEqual([["shell 2", "agent @lark-3", "shell 2"], false]);
   });
 
   it("picks the tab of the shell that was typed in", async () => {
@@ -398,7 +398,7 @@ describe("AgentRoom in a short window", () => {
     resizeWindow("compact");
     const seen = [picked()];
     resizeWindow("large");
-    expect([...seen, picked()]).toEqual(["lark-3", "shell 2"]);
+    expect([...seen, picked()]).toEqual(["agent @lark-3", "shell 2"]);
   });
 
   it("keeps the shell picked as the window becomes compact with nothing typed in", async () => {
@@ -413,7 +413,7 @@ describe("AgentRoom in a short window", () => {
     terminalIn(".dock").focus();
     await act(async () => unmount());
     room([shell(1)], { size: "compact" });
-    expect(picked()).toBe("lark-3");
+    expect(picked()).toBe("agent @lark-3");
   });
 
   it("fits the room again as a tablet's keyboard is taken off, which adds the key bar", async () => {
@@ -456,7 +456,7 @@ describe("AgentRoom's keys", () => {
     seen.push(picked());
     await chord("BracketRight");
     seen.push(picked());
-    expect(seen).toEqual(["lark-3", "shell 1", "lark-3"]);
+    expect(seen).toEqual(["agent @lark-3", "shell 1", "agent @lark-3"]);
   });
 
   it("goes back to the agent's terminal as its key hides the dock from a shell's", async () => {

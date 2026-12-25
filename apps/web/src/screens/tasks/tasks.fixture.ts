@@ -8,18 +8,23 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import type { SubtaskRow, TaskHolderRow, TaskNoteRow, TaskPastRow } from "../../subjects/task.ts";
 import { ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
-import type { ReadTask } from "./TaskPage.tsx";
+import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
 
-/** A running agent at work, or what `over` makes of it. */
+/** An agent that has its id for a name, or what `over` makes of it. */
 export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent => ({
   id,
-  name: id,
+  label: `@${id}`,
+  ...over,
+});
+
+/** A running agent at work, as a task's page says it, or what `over` makes of it. */
+export const pageAgent = (id: string, over: Partial<TaskPageAgent> = {}): TaskPageAgent => ({
+  ...taskAgent(id),
   state: "running",
   activity: "working",
   needsYou: false,
   headline: { text: "Writing the merge step's tests; two of five pass.", at: ago(12) },
   startPhase: null,
-  stateChangedAt: ago(240),
   labels: {},
   ...over,
 });
@@ -31,6 +36,7 @@ export const heldTask = (id: string, agents: readonly string[], more = 0): HeldT
   title: `Task ${id}`,
   holders: agents.map((agentId) => ({ agentId, role: "worker" })),
   holderCount: agents.length + more,
+  heldSince: ago(240),
   parentShortId: null,
   project: "lark",
 });
@@ -73,7 +79,7 @@ export function taskLists(over: Partial<TaskLists> = {}): TaskLists {
   };
 }
 
-/** An open task nobody is on, with a brief of two lines, or what `over` makes of it. */
+/** An open task that is available, with a brief of two lines, or what `over` makes of it. */
 export function readTask(
   over: Partial<Omit<ReadTask, "card">> & { card?: Partial<ReadTask["card"]> } = {},
 ): ReadTask {
@@ -92,6 +98,7 @@ export function readTask(
       shortId: null,
       title: "Sync conflicts resolve without a reload",
       state: "open",
+      stands: "available",
       brief: "Two windows can edit one note.\n\nMerge them as they come in.",
       briefCut: false,
       note: null,
@@ -136,6 +143,7 @@ export const subtaskRow = (n: number, over: Partial<SubtaskRow> = {}): SubtaskRo
   shortId: null,
   title: `Task ${n}`,
   state: "open",
+  stands: "available",
   ...over,
 });
 

@@ -1,6 +1,7 @@
 import { type AgentMessage, AgentMessagesResponse, type MailboxState } from "@bazhen/protocol/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStores } from "../store/hooks.ts";
+import { agentLabel, shortId } from "./agent-name.tsx";
 import type { AgentCard, AgentDetail } from "./agent.ts";
 import { useFleet } from "./fleet.ts";
 import { cardRead } from "./launch.ts";
@@ -140,17 +141,6 @@ function useMailbox(
     again.current();
   }, [moved]);
   return last.id === id ? last : { id, messages: null, error: null };
-}
-
-const shortId = (id: string) => Array.from(id).slice(-6).join("");
-
-/** What a screen calls an agent, as `agent_label` in crates/bazhen-protocol/src/views.rs says. */
-export function agentLabel(
-  { id, name, project }: Pick<AgentCard, "id" | "name" | "project">,
-  isEnded: boolean,
-): string {
-  if (name === "") return `${project} (${shortId(id)})`;
-  return isEnded ? `${name} (${shortId(id)})` : name;
 }
 
 const NONE: ReadonlyMap<string, string> = new Map();

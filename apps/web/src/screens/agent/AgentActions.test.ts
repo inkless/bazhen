@@ -79,6 +79,21 @@ describe("AgentActions", () => {
     ]);
   });
 
+  it("asks of the agent by its name, after an @, in each of its dialogs", () => {
+    draw(AgentActions, agentDetails({ commands: ["relaunch", "close"], closeUnconfirmed: true }));
+    const asked = ["Relaunch…", "Close…", "Force close…"].map((trigger) => {
+      press(trigger);
+      const title = document.querySelector("[role=alertdialog] h2")?.textContent;
+      answer("Cancel");
+      return title;
+    });
+    expect(asked).toEqual([
+      "Relaunch agent @lark-3?",
+      "Close agent @lark-3?",
+      "Force close agent @lark-3?",
+    ]);
+  });
+
   it("offers a force close only once a close couldn't be confirmed", () => {
     const { again } = draw(AgentActions, agentDetails());
     const seen = [forceOffered()];

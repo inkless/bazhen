@@ -2,6 +2,7 @@ import type { NeedRow } from "@bazhen/protocol/web";
 import { Overlaid, Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect } from "react";
 import { useDraft } from "../../subjects/needs-you.ts";
+import type { HeldTask } from "../../subjects/fleet.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { ClosedRowView, NeedRowView } from "./NeedRowView.tsx";
 import { DEVICE, NOTICE, agentOf, answered, needRow } from "./needs.fixture.ts";
@@ -75,7 +76,7 @@ function Rows({
   answer = answered,
 }: {
   rows: NeedRow[];
-  tasks?: Readonly<Record<string, string>>;
+  tasks?: Readonly<Record<string, HeldTask>>;
   answer?: (path: string) => unknown;
 }) {
   return (
@@ -198,11 +199,14 @@ export const LongProject = () => (
   />
 );
 
-/** An agent's task after its name, and one with a title at its bound, with nowhere to break. */
+/** An agent's task under what it asks, and one with a title at its bound, with nowhere to break. */
 export const Tasks = () => (
   <Rows
     rows={[ALLOW_OR_DENY, QUESTION]}
-    tasks={{ [ALLOW_OR_DENY.id]: "Merge the log", [QUESTION.id]: "x".repeat(200) }}
+    tasks={{
+      [ALLOW_OR_DENY.id]: { taskId: "task_214", shortId: "LK-214", title: "Merge the log" },
+      [QUESTION.id]: { taskId: "task_198", shortId: "LK-198", title: "x".repeat(200) },
+    }}
   />
 );
 

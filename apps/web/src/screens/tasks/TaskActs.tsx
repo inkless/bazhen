@@ -2,6 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type SubmitEvent, useId, useState } from "react";
+import { taskName } from "../../subjects/tasks.ts";
 import type { TaskCommands } from "./commands.ts";
 import type { ReadTask } from "./TaskPage.tsx";
 
@@ -36,13 +37,13 @@ export function CancelTask({ task, commands }: CancelTaskProps) {
           <div className="task-cancel">
             <p>
               {under === 0
-                ? `\u201c${card.title}\u201d ends, and everyone on it is told to stop.`
-                : `\u201c${card.title}\u201d ends with its ${subtasks}, and everyone on them is told to stop:`}
+                ? `\u201c${taskName(card)}\u201d ends, and everyone on it is told to stop.`
+                : `\u201c${taskName(card)}\u201d ends with its ${subtasks}, and everyone on them is told to stop:`}
             </p>
             {under > 0 && (
               <ul>
-                {openBelow.map(({ id, title }) => (
-                  <li key={id}>{title}</li>
+                {openBelow.map((each) => (
+                  <li key={each.id}>{taskName(each)}</li>
                 ))}
                 {rest > 0 && <li>{`and ${rest} more`}</li>}
               </ul>

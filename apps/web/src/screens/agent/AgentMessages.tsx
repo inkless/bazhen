@@ -1,6 +1,7 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { useId, useState } from "react";
 import type { AgentMail, MailTrouble } from "../../subjects/agent-mail.ts";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { since } from "../fleet/line.ts";
 
 export type AgentMessagesProps = {
@@ -24,7 +25,11 @@ const TROUBLE = {
 
 const who = ({ direction, otherLabel }: AgentMail) => {
   if (direction === "to-itself") return "Note to itself";
-  return `${direction === "sent" ? "To" : "From"} ${otherLabel}`;
+  return (
+    <>
+      {direction === "sent" ? "To" : "From"} <AgentLabel label={otherLabel} />
+    </>
+  );
 };
 
 /** Why no message is listed, once all that can be read were. */

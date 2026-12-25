@@ -17,6 +17,12 @@ export type RouteName = Route["name"];
 /** The route of `name`, with the params it takes. */
 export type RouteOf<N extends RouteName> = Extract<Route, { readonly name: N }>;
 
+/** The page of the task `id`, at its short id where it has one. */
+export const taskRoute = (id: string, shortId: string | null): Route => ({
+  name: "task",
+  id: shortId ?? id,
+});
+
 /** Where `/` goes: the first screen, and the one notifications open. */
 export const HOME: Route = { name: "needs-you" };
 

@@ -12,26 +12,33 @@ test("cancels a task with every open subtask below it, listed first and only on 
   const act = actOf(page);
   const make = async (title: string, parentTaskId?: string) => {
     const under = parentTaskId === undefined ? {} : { parentTaskId };
-    return String(
-      (await act("/v1/tasks", { title, brief: `${title}, in full.`, ...under })).taskId,
-    );
+    const { taskId, shortId } = await act("/v1/tasks", {
+      title,
+      brief: `${title}, in full.`,
+      ...under,
+    });
+    return { id: String(taskId), shortId: String(shortId) };
   };
   const parent = await make("Ship it");
-  const child = await make("Write the notes", parent);
-  const grandchild = await make("Check the links", child);
-  await page.goto(appPage(`/tasks/${parent}`));
+  const child = await make("Write the notes", parent.id);
+  const grandchild = await make("Check the links", child.id);
+  await page.goto(appPage(`/tasks/${parent.id}`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${parent.shortId}$`));
   const task = page.getByRole("article", { name: "Ship it" });
   await task.getByRole("button", { name: "Cancel task…" }).click();
   const dialog = page.getByRole("alertdialog");
-  await expect(dialog.getByRole("listitem")).toHaveText(["Write the notes", "Check the links"]);
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    `${child.shortId} Write the notes`,
+    `${grandchild.shortId} Check the links`,
+  ]);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(await stateOf(page, grandchild)).toBe("open");
+  expect(await stateOf(page, grandchild.id)).toBe("open");
 
   await task.getByRole("button", { name: "Cancel task…" }).click();
   await dialog.getByRole("button", { name: "Cancel task and 2 open subtasks" }).click();
   await expect(task.getByText("Cancelled", { exact: true }).first()).toBeVisible();
-  expect(
-    await Promise.all([parent, child, grandchild].map((taskId) => stateOf(page, taskId))),
-  ).toEqual(["cancelled", "cancelled", "cancelled"]);
+  expect(await Promise.all([parent, child, grandchild].map(({ id }) => stateOf(page, id)))).toEqual(
+    ["cancelled", "cancelled", "cancelled"],
+  );
 });

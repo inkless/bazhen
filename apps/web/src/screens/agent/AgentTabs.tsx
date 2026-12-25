@@ -4,6 +4,7 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Tabs } from "@bazhen/web-ui/Tabs.tsx";
 import { type ReactNode, use } from "react";
 import { DetailsButton, DetailsContext } from "../../shell/DetailsButton.tsx";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import { lampOf } from "../fleet/line.ts";
 import { ShellPane } from "../shells/ShellPane.tsx";
 import type { AgentSummary } from "./agent.ts";
@@ -54,7 +55,9 @@ export function AgentTabs({
   const own = (
     <>
       <Lamp state={lamp} />
-      <span className="tab-label">{agent.name}</span>
+      <span className="tab-label">
+        <AgentLabel label={atName(agent.name)} />
+      </span>
       {isAlone ? (
         <>
           <span className="visually-hidden">, </span>

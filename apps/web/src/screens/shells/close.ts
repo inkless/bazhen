@@ -1,5 +1,5 @@
-import { useCallback, useRef } from "react";
-import { useToast } from "../../shell/toasts.tsx";
+import { type ReactNode, useCallback, useRef } from "react";
+import { failedFor, useToast } from "../../shell/toasts.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { type SeenShell, useShellActions } from "../../subjects/shells.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -15,7 +15,7 @@ export function useShellAttempts() {
   const { show, close } = useToast();
   const said = useRef<string>(undefined);
   return useCallback(
-    async (what: string, label: string, act: () => Promise<void>, answers: Answers) => {
+    async (what: string, whom: ReactNode, act: () => Promise<void>, answers: Answers) => {
       if (said.current !== undefined) close(said.current);
       try {
         await act();
@@ -23,7 +23,7 @@ export function useShellAttempts() {
       } catch (error) {
         const known = answers(error);
         if (known !== undefined) return known.answer;
-        said.current = show(`${what} didn't go through for ${label}.`, {
+        said.current = show(failedFor(what, whom), {
           failure: true,
           detail: failureOf(error),
         });

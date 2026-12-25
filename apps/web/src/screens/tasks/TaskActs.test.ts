@@ -17,15 +17,23 @@ const Acts = ({ task }: Acting) =>
   createElement(CancelTask, { task, commands: useTaskCommands(task) });
 const open = actingOn(mount, Acts);
 
-const under = (n: number) => ({ id: wireId("task", n), title: `Task ${n}` });
+const under = (n: number, shortId: string | null = null) => ({
+  id: wireId("task", n),
+  shortId,
+  title: `Task ${n}`,
+});
 const named = () =>
   [...document.querySelectorAll("[role=alertdialog] li")].map((e) => e.textContent);
 
 describe("CancelTask", () => {
   it("cancels the tasks under it only as the dialog has named them, or said how many more", async () => {
-    const { posted } = await open({ ...HELD, openBelow: [under(2), under(3)], openBelowCount: 5 });
+    const { posted } = await open({
+      ...HELD,
+      openBelow: [under(2, "LK-2"), under(3)],
+      openBelowCount: 5,
+    });
     await press("Cancel task\u2026");
-    expect(named()).toEqual(["Task 2", "Task 3", "and 3 more"]);
+    expect(named()).toEqual(["LK-2 Task 2", "Task 3", "and 3 more"]);
     expect(posted()).toEqual([]);
     await press("Cancel task and 5 open subtasks");
     expect(posted()).toEqual([["finish", { outcome: "cancelled", cascade: true }, "key-1"]]);

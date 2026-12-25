@@ -3,13 +3,8 @@ import { type AgentMessage, agentLabelCases } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  type AgentMessages,
-  type MailedAgent,
-  type Sight,
-  agentLabel,
-  useAgentMail,
-} from "./agent-mail.ts";
+import { type AgentMessages, type MailedAgent, type Sight, useAgentMail } from "./agent-mail.ts";
+import { agentLabel } from "./agent-name.tsx";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -42,7 +37,7 @@ const observed = (n: number, accepted = true): MailedAgent["messages"][number] =
   id: wireId("obs", n),
   direction: "sent",
   otherId: LEAD,
-  otherLabel: "lark-lead",
+  otherLabel: "@lark-lead",
   summary: `observed ${n}`,
   accepted,
   at: at(n),
@@ -63,7 +58,7 @@ const FLEET = {
     agents: [
       {
         id: LEAD,
-        label: "lark-lead",
+        label: "@lark-lead",
         name: "lark-lead",
         project: "lark",
         harness: "claude-code",
@@ -225,8 +220,8 @@ describe("useAgentMail", () => {
     const who = last()?.messages.map(({ direction, otherLabel }) => [direction, otherLabel]);
     expect(who?.slice(1)).toEqual([
       ["received", "Bazhen"],
-      ["sent", "lark-lead"],
-      ["received", "lark-lead"],
+      ["sent", "@lark-lead"],
+      ["received", "@lark-lead"],
     ]);
     expect(who?.[0]?.[0]).toBe("to-itself");
   });
@@ -237,7 +232,7 @@ describe("useAgentMail", () => {
     held.push(from(3, wireId("agent", 4)));
     await act(async () => fake.up());
     expect([last()?.messages.map((m) => m.otherLabel), cardReads(fake)]).toEqual([
-      ["000004", "lark-old (000003)", "lark-old (000003)"],
+      ["000004", "@lark-old (000003)", "@lark-old (000003)"],
       2,
     ]);
   });
@@ -282,7 +277,7 @@ describe("useAgentMail", () => {
     const { fake, last } = await reading(withLateCard([from(1, OLD)]));
     const before = last()?.messages[0]?.otherLabel;
     await act(async () => fake.up());
-    expect([before, last()?.messages[0]?.otherLabel]).toEqual(["000003", "lark-old (000003)"]);
+    expect([before, last()?.messages[0]?.otherLabel]).toEqual(["000003", "@lark-old (000003)"]);
   });
 
   it("lists the newest 40, and says there may be more once the daemon gives all it will", async () => {

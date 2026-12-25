@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
 import { AgentLine, type AgentLineProps } from "./AgentLine.tsx";
-import { TASK, fleetLine } from "./fleet.fixture.ts";
+import { fleetLine } from "./fleet.fixture.ts";
 import type { FleetLine } from "./line.ts";
 
 const draw = (line: FleetLine, current = false) =>
-  renderToStaticMarkup(createElement(AgentLine, { line, taskTitle: TASK, delta: "12s", current }));
+  renderToStaticMarkup(createElement(AgentLine, { line, delta: "12s", current }));
 
 const attribute = (markup: string, name: string) =>
   new RegExp(`<button [^>]*${name}="([^"]*)"`).exec(markup)?.[1];
@@ -17,10 +17,10 @@ const attribute = (markup: string, name: string) =>
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /** The line's button's label, which is its accessible name, and the text it shows. */
-function named(line: FleetLine, taskTitle?: string) {
+function named(line: FleetLine) {
   const container = document.createElement("div");
   const root = createRoot(container);
-  act(() => root.render(createElement(AgentLine, { line, taskTitle, delta: "12s" })));
+  act(() => root.render(createElement(AgentLine, { line, delta: "12s" })));
   const button = container.querySelector("button");
   const said = [button?.getAttribute("aria-label"), button?.textContent];
   act(() => root.unmount());
@@ -40,16 +40,12 @@ function texts(props: AgentLineProps) {
 }
 
 describe("AgentLine", () => {
-  it("is named by the task it shows, then the agent and the word its lamp says", () => {
-    const [label, shown] = named(fleetLine("lark-3"), TASK);
-    expect([label, shown]).toEqual([`${TASK}, lark-3, working`, TASK]);
-    expect(label?.startsWith(String(shown))).toBe(true);
-  });
-
-  it("is named by the agent and the word alone when the work layer gives it no task", () => {
-    const [label, shown] = named(fleetLine("lark-3"));
-    expect([label, shown]).toEqual(["lark-3, working", "lark-3"]);
-    expect(label?.startsWith(String(shown))).toBe(true);
+  it("is named by the agent's own name after an @, read out as an agent's, or its label with none", () => {
+    const nameless = fleetLine("a", { name: "", label: "lark (3f9a2c)" });
+    expect([named(fleetLine("LK-214")), named(nameless)]).toEqual([
+      ["agent LK-214, working", "@LK-214"],
+      ["lark (3f9a2c), working", "lark (3f9a2c)"],
+    ]);
   });
 
   it("is described by its role, then its headline, then its context in words", () => {
@@ -70,24 +66,19 @@ describe("AgentLine", () => {
     ]).toEqual([undefined, false, false]);
   });
 
-  it("titles a line with no task by the agent's name, and repeats it nowhere", () => {
+  it("says its project and its role under its name, and only what it has", () => {
     const line = fleetLine("lark-3", { labels: { role: "lead" } });
-    const [title, foot] = texts({ line, delta: "12s" });
-    expect([title, foot]).toEqual(["lark-3", "Lead"]);
-  });
-
-  it("names the agent, its project and its role under its task, and only what it has", () => {
-    const shared = { taskTitle: TASK, delta: "12s" };
-    const line = fleetLine("lark-3", { labels: { role: "worker" } });
     const plain = fleetLine("lark-3", { labels: {} });
     expect(
-      [
-        { ...shared, line },
-        { ...shared, line: plain },
-        { ...shared, line, project: "lark-3" },
-        { ...shared, line: plain, project: "lark-3" },
-      ].map((props) => texts(props)[1]),
-    ).toEqual(["lark-3 · Worker", "lark-3", "lark-3 · lark-3 · Worker", "lark-3 · lark-3"]);
+      [{ line }, { line: plain }, { line, project: "lark" }, { line: plain, project: "lark" }].map(
+        (props) => texts({ ...props, delta: "12s" }),
+      ),
+    ).toEqual([
+      ["@lark-3", "Lead"],
+      ["@lark-3", undefined],
+      ["@lark-3", "lark · Lead"],
+      ["@lark-3", "lark"],
+    ]);
   });
 
   it("draws the icon of the role's file in its color, hidden from a screen reader", () => {

@@ -33,7 +33,7 @@ export const Busy = () => (
 );
 
 /** Opened beside an agent. */
-export const OfAnAgent = () => <Shown over={{ agent: { id: "agent_lark", label: "lark-3" } }} />;
+export const OfAnAgent = () => <Shown over={{ agent: { id: "agent_lark", label: "@lark-3" } }} />;
 
 /** One that can be opened from a terminal window too. */
 export const Attachable = () => (

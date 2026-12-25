@@ -61,7 +61,7 @@ describe("NeedsYouSignals", () => {
     const { show, host } = signals();
     show([[needRow("a")]], [[needRow("a"), needRow("b", { label: "Question" })]]);
     expect(host.notified).toEqual([
-      { title: "api", body: "Question: needs you", route: NEEDS_YOU_ROUTE },
+      { title: "@api", body: "Question: needs you", route: NEEDS_YOU_ROUTE },
     ]);
   });
 
@@ -167,9 +167,9 @@ describe("NeedsYouSignals", () => {
     const { show, host } = signals();
     show([[]], [rows("a", "b", "c")], [rows("a", "b", "c", "d", "e", "f", "g")]);
     expect(host.notified.map((n) => [n.title, n.body])).toEqual([
-      ["api", "Approval: needs you"],
-      ["api", "Approval: needs you"],
-      ["api", "Approval: needs you"],
+      ["@api", "Approval: needs you"],
+      ["@api", "Approval: needs you"],
+      ["@api", "Approval: needs you"],
       ["Needs you", "4 need you"],
     ]);
   });
@@ -177,6 +177,6 @@ describe("NeedsYouSignals", () => {
   it("doesn't notify again of an item still open", () => {
     const { show, host } = signals();
     show([[]], [[needRow("a")]], [[needRow("a")]], [[needRow("a"), needRow("b")]]);
-    expect(host.notified.map((n) => n.title)).toEqual(["api", "api"]);
+    expect(host.notified.map((n) => n.title)).toEqual(["@api", "@api"]);
   });
 });

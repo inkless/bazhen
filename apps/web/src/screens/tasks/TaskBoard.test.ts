@@ -38,7 +38,7 @@ const two = {
     available: [availableTask("free")],
     finished: [finishedTask("over", { outcome: "cancelled" })],
   }),
-  agents: [taskAgent("lark-1"), taskAgent("fern-1", { needsYou: true })],
+  agents: [taskAgent("lark-1"), taskAgent("fern-1")],
 };
 
 /** Presses `key` where focus is, giving the text of what holds focus after. */
@@ -52,7 +52,7 @@ const TITLE = ".task-row-title";
 const NOTE = ".task-section > p";
 
 describe("TaskBoard", () => {
-  it("links every held task to the task itself, by its title, its agent and the agent's state", () => {
+  it("links every held task to the task itself, by its title and its agent", () => {
     const { element } = board({ ...two, tasks: taskLists({ held: two.tasks.held }) });
     const links = [...element.querySelectorAll("a")].map((a) => [
       a.getAttribute("href"),
@@ -60,8 +60,48 @@ describe("TaskBoard", () => {
       a.textContent,
     ]);
     expect(links).toEqual([
-      ["/tasks/fern", "Task fern, fern-1, needs you", "Task fern"],
-      ["/tasks/lark", "Task lark, lark-1, working", "Task lark"],
+      ["/tasks/lark", "Task lark, agent lark-1", "Task lark"],
+      ["/tasks/fern", "Task fern, agent fern-1", "Task fern"],
+    ]);
+  });
+
+  it("draws each task's short id before its title, names its link by both, and names its agent too", () => {
+    const { element, texts } = board({
+      tasks: taskLists({
+        held: [{ ...heldTask("held", ["LK-1"]), shortId: "LK-1" }],
+        available: [availableTask("free", { shortId: "LK-2" }), availableTask("bare")],
+        putOff: [availableTask("put", { shortId: "LK-3" })],
+        finished: [finishedTask("over", { shortId: "LK-4" })],
+      }),
+      agents: [taskAgent("LK-1")],
+    });
+    const show = [...element.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Show 1 more"),
+    );
+    act(() => show?.click());
+    expect([
+      texts(".task-row-id"),
+      [...element.querySelectorAll(TITLE)].map((a) => a.getAttribute("aria-label")),
+      texts(".task-row-who"),
+    ]).toEqual([
+      ["LK-1", "LK-2", "LK-3", "LK-4"],
+      [
+        "LK-1 Task held, agent LK-1",
+        "LK-2 Task free",
+        "Task bare",
+        "LK-3 Task put",
+        "LK-4 Task over",
+      ],
+      ["@LK-1"],
+    ]);
+  });
+
+  it("links a task by its short id where it has one, and by its long one where not", () => {
+    const available = [availableTask("free", { shortId: "LK-2" }), availableTask("bare")];
+    const { element } = board({ tasks: taskLists({ available }), agents: [] });
+    expect([...element.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/tasks/LK-2",
+      "/tasks/bare",
     ]);
   });
 
@@ -85,22 +125,22 @@ describe("TaskBoard", () => {
     const { element } = board(two);
     element.querySelector<HTMLElement>(".bz-scroll-pane")?.focus();
     expect(["j", "j", "j", "j", "j", "k"].map(press)).toEqual([
-      "Task fern",
       "Task lark",
+      "Task fern",
       "Task free",
       "Task over",
-      "Task fern",
+      "Task lark",
       "Task over",
     ]);
   });
 
-  it("draws a subtask under its parent where both need you or neither does, each counted", () => {
+  it("draws a subtask under its parent, whatever the agents on them are at, each counted", () => {
     const { element, texts } = board({
       tasks: taskLists({
         held: [
           { ...heldTask("early", ["lark-1"]), parentTaskId: "lead" },
           heldTask("alone", ["lark-1"]),
-          heldTask("lead", ["lark-1"]),
+          { ...heldTask("lead", ["lark-1"]), shortId: "LK-7" },
           { ...heldTask("asks", ["fern-1"]), parentTaskId: "lead" },
           { ...heldTask("deep", ["lark-1"]), parentTaskId: "asks" },
           { ...heldTask("also", ["fern-1"]), parentTaskId: "asks" },
@@ -112,13 +152,13 @@ describe("TaskBoard", () => {
       list.getAttribute("aria-label"),
       list.closest("li")?.querySelector(TITLE)?.textContent,
     ]);
-    expect([texts(TITLE), under, texts(".task-section-count").slice(0, 2)]).toEqual([
-      ["Task asks", "Task also", "Task alone", "Task lead", "Task early", "Task deep"],
+    expect([texts(TITLE), under, texts(".task-section-count")[0]]).toEqual([
+      ["Task alone", "Task lead", "Task early", "Task asks", "Task deep", "Task also"],
       [
+        ["Subtasks of LK-7 Task lead", "Task lead"],
         ["Subtasks of Task asks", "Task asks"],
-        ["Subtasks of Task lead", "Task lead"],
       ],
-      ["2", "4"],
+      "6",
     ]);
   });
 
@@ -144,13 +184,11 @@ describe("TaskBoard", () => {
   it("draws every section, and says so where one is empty", () => {
     const { texts } = board({ tasks: taskLists(), agents: [] });
     expect(texts(".task-section-head")).toEqual([
-      "Needs you0A person decides next",
       "In progress0An agent holds it",
       "Available0Ready tasks first",
       "Done, last 24 hours0",
     ]);
     expect(texts(NOTE)).toEqual([
-      "No task waits on you.",
       "No task is being worked on.",
       "No task is waiting to start.",
       "Nothing finished in the last 24 hours.",
@@ -160,51 +198,24 @@ describe("TaskBoard", () => {
   it("draws a count in its section's tone only where there is a task to count", () => {
     const { element } = board({ ...two, tasks: { ...two.tasks, finished: [] } });
     const counts = [...element.querySelectorAll<HTMLElement>(".task-section-count")];
-    expect(counts.map((e) => e.dataset.tone)).toEqual([
-      "attention",
-      "accent",
-      "neutral",
-      "neutral",
-    ]);
+    expect(counts.map((e) => e.dataset.tone)).toEqual(["accent", "neutral", "neutral"]);
   });
 
   it("says how many tasks a list cut short is of, never that it has none", () => {
     const { texts } = board({ ...two, tasks: { ...two.tasks, heldCount: 140 }, agents: [] });
-    expect(texts(".task-section-count")).toEqual(["0+", "2+", "1", "1"]);
-    expect(texts(NOTE)).toEqual([
-      "Not every task could be checked.",
-      "Only the oldest 2 of 140 tasks an agent holds were read.",
-    ]);
-  });
-
-  it("says that no task waits on you only when it knows every agent on one, as they are now", () => {
-    const calm = { tasks: taskLists({ held: [heldTask("t", ["lark-1"])] }), agents: two.agents };
-    const said = (props: Partial<TaskBoardProps>) => {
-      const { texts } = board({ ...calm, ...props });
-      const [first] = texts(NOTE);
-      unmount();
-      return first;
-    };
-    const held = (agents: string[], more?: number) =>
-      said({ tasks: taskLists({ held: [heldTask("t", agents, more)] }) });
-    const UNSURE = "Not every task could be checked.";
-    expect(said({})).toBe("No task waits on you.");
-    expect(said({ tasks: taskLists(), agents: undefined })).toBe("No task waits on you.");
-    expect([
-      said({ agents: undefined }),
-      said({ isStale: true }),
-      held(["lark-1", "gone"]),
-      held(["lark-1"], 1),
-    ]).toEqual([UNSURE, UNSURE, UNSURE, UNSURE]);
+    expect(texts(".task-section-count")).toEqual(["2+", "1", "1"]);
+    expect(texts(NOTE)).toEqual(["Only the oldest 2 of 140 tasks an agent holds were read."]);
   });
 
   it("keeps focus on a task as it moves to another group, and in the pane once it has gone", () => {
     const { element, render } = board(two);
     element.querySelector<HTMLElement>('a[href="/tasks/lark"]')?.focus();
-    render({ ...two, agents: [taskAgent("lark-1", { needsYou: true }), taskAgent("fern-1")] });
+    const held = two.tasks.held.slice(1);
+    const finished = [finishedTask("lark")];
+    render({ ...two, tasks: taskLists({ held, available: two.tasks.available, finished }) });
     expect(document.activeElement?.textContent).toBe("Task lark");
-    expect(press("j")).toBe("Task fern");
-    render({ ...two, tasks: taskLists({ available: two.tasks.available }) });
+    expect(press("k")).toBe("Task free");
+    render({ ...two, tasks: taskLists({ finished: two.tasks.finished }) });
     expect(document.activeElement).toBe(element.querySelector(".bz-scroll-pane"));
   });
 
@@ -230,7 +241,6 @@ describe("TaskBoard", () => {
     pick("fern");
     expect(texts(TITLE)).toEqual(["Task fern"]);
     expect(texts(NOTE)).toEqual([
-      "No task is being worked on.",
       "1 with no project is under All projects.",
       "1 with no project is under All projects.",
     ]);
@@ -258,7 +268,7 @@ describe("TaskBoard", () => {
     const button = () => element.querySelector<HTMLElement>(".task-section button");
     const seen = () => [
       texts(TITLE),
-      texts(".task-section-count")[2],
+      texts(".task-section-count")[1],
       button()?.textContent,
       button()?.getAttribute("aria-expanded"),
     ];
@@ -316,9 +326,9 @@ describe("TaskBoard", () => {
 
   it("names each task's project only where the board has several", () => {
     const says = ".task-row-says";
-    expect(board(two).texts(says)[0]).toMatch(/^fern · /);
+    expect(board(two).texts(says).slice(0, 2)).toEqual(["lark", "fern"]);
     unmount();
     const lark = taskLists({ held: two.tasks.held.slice(0, 1) });
-    expect(board({ ...two, tasks: lark }).texts(says)[0]).toMatch(/^Writing/);
+    expect(board({ ...two, tasks: lark }).texts(says)).toEqual([]);
   });
 });

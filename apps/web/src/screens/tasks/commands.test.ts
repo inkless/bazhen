@@ -51,7 +51,7 @@ describe("useTaskCommands", () => {
   });
 
   it("tries a cancel with no answer again as it was asked, under its key", async () => {
-    const openBelow = [{ id: wireId("task", 2), title: "Task 2" }];
+    const openBelow = [{ id: wireId("task", 2), shortId: null, title: "Task 2" }];
     const { posted } = await open({ ...HELD, openBelow }, refusing("/finish", [null, "no answer"]));
     await press("Cancel task…");
     await press("Cancel task and 1 open subtask");

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { hasId, useProjects } from "../../shell/project.tsx";
 import { useRevealedLines } from "../../shell/reveal.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
-import { type AgentListRow, useFleet, useTaskTitles } from "../../subjects/fleet.ts";
+import { type AgentListRow, useFleet } from "../../subjects/fleet.ts";
 import { useRoleBook } from "../../subjects/roles.ts";
 import { useRenameAgent } from "../agent/rename-request.ts";
 import { useClock, useShown } from "../live.ts";
@@ -35,7 +35,6 @@ export function RailFleet({ now }: { now?: number }) {
     setDrawn(project?.id);
   }
   const agents = project?.agents ?? NONE;
-  const titles = useTaskTitles();
   const roles = useRoleBook();
   const route = useRoute();
   const rename = useRenameAgent();
@@ -68,7 +67,6 @@ export function RailFleet({ now }: { now?: number }) {
         agents={agents}
         read={fleet.agents.length}
         liveCount={fleet.liveCount}
-        titles={titles}
         roles={roles}
         now={clock}
         current={route?.name === "agent" ? route.id : undefined}

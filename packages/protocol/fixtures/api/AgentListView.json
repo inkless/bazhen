@@ -28,7 +28,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -53,7 +53,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -98,7 +98,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -118,7 +118,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -143,7 +143,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -163,7 +163,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -188,7 +188,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -208,7 +208,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -235,7 +235,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -260,7 +260,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -305,7 +305,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -325,7 +325,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -350,7 +350,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -370,7 +370,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -395,7 +395,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -415,7 +415,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -468,7 +468,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -493,7 +493,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -538,7 +538,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -558,7 +558,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -583,7 +583,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -603,7 +603,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -628,7 +628,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -648,7 +648,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -675,7 +675,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -700,7 +700,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -745,7 +745,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -765,7 +765,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -790,7 +790,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -810,7 +810,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -835,7 +835,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -855,7 +855,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -911,7 +911,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -938,7 +938,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -991,7 +991,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1018,7 +1018,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1084,7 +1084,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1124,7 +1124,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -1194,7 +1194,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -1224,7 +1224,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1264,7 +1264,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -1294,7 +1294,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1334,7 +1334,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -1364,7 +1364,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1406,7 +1406,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1446,7 +1446,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -1516,7 +1516,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -1546,7 +1546,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1586,7 +1586,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -1616,7 +1616,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1656,7 +1656,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -1686,7 +1686,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1764,7 +1764,7 @@
         "agents": [
           {
             "id": "agent_019000000000700080000000000000a0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1789,7 +1789,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -1834,7 +1834,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -1854,7 +1854,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1879,7 +1879,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -1899,7 +1899,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1924,7 +1924,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -1944,7 +1944,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000a8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1971,7 +1971,7 @@
         "ended": [
           {
             "id": "agent_019000000000700080000000000000b0",
-            "label": "dev",
+            "label": "@dev",
             "name": "dev",
             "project": "bazhen",
             "harness": "claude-code",
@@ -1996,7 +1996,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b1",
-            "label": "lead",
+            "label": "@lead",
             "name": "lead",
             "project": "bazhen",
             "harness": "codex",
@@ -2041,7 +2041,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b3",
-            "label": "review",
+            "label": "@review",
             "name": "review",
             "project": "bazhen",
             "harness": "codex",
@@ -2061,7 +2061,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b4",
-            "label": "docs",
+            "label": "@docs",
             "name": "docs",
             "project": "bazhen",
             "harness": "claude-code",
@@ -2086,7 +2086,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b5",
-            "label": "ops",
+            "label": "@ops",
             "name": "ops",
             "project": "bazhen",
             "harness": "codex",
@@ -2106,7 +2106,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b6",
-            "label": "fix",
+            "label": "@fix",
             "name": "fix",
             "project": "bazhen",
             "harness": "claude-code",
@@ -2131,7 +2131,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b7",
-            "label": "spike",
+            "label": "@spike",
             "name": "spike",
             "project": "bazhen",
             "harness": "codex",
@@ -2151,7 +2151,7 @@
           },
           {
             "id": "agent_019000000000700080000000000000b8",
-            "label": "tests",
+            "label": "@tests",
             "name": "tests",
             "project": "bazhen",
             "harness": "claude-code",

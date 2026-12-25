@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use bazhen_daemon::layer::{
     JsonObject, LayerView, VIEW_BUDGET_BYTES, ViewError, ViewReads, row_text, view_args,
 };
-use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use bazhen_protocol::short_ids::ShortId;
 use bazhen_protocol::tasks::TaskOutcome;
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,9 @@ pub struct HeldTaskRow {
     pub holders: Vec<TaskHolder>,
     /// How many assignments of it are in force.
     pub holder_count: u64,
+    /// When the first of them was given.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
+    pub held_since: String,
     /// The task it is a subtask of, shown here or not; left out for a task that is no subtask.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(
@@ -203,6 +206,17 @@ pub enum TaskStands {
     PutOff,
 }
 
+impl TaskStands {
+    /// Where an open task is, by whether an agent holds it and whether it is put off.
+    pub(super) fn of(held: bool, put_off: bool) -> Self {
+        match (held, put_off) {
+            (true, _) => Self::Held,
+            (false, false) => Self::Available,
+            (false, true) => Self::PutOff,
+        }
+    }
+}
+
 /// A task done or cancelled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -260,9 +274,9 @@ fn outcome_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     })
 }
 
-/// When the task `id` was minted, which is when it was made: the milliseconds a `UUIDv7` starts
+/// When `id` was minted, which is when what it names was made: the milliseconds a `UUIDv7` starts
 /// with. None for one past what a timestamp holds.
-pub(super) fn minted_at(id: &TaskId) -> Option<String> {
+pub(super) fn minted_at<K: Kind>(id: &Id<K>) -> Option<String> {
     let (_, body) = id.as_str().split_once('_')?;
     let ms = i64::from_str_radix(body.get(..12)?, 16).ok()?;
     let at = jiff::Timestamp::from_millisecond(ms).ok()?;
@@ -292,7 +306,7 @@ fn count(
     Ok(u64::try_from(count).unwrap_or(0))
 }
 
-const HELD: &str = "t.state = 'open'
+pub(super) const HELD: &str = "t.state = 'open'
     AND EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
 const AVAILABLE: &str = "t.state = 'open' AND t.put_off = 0
@@ -319,7 +333,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
     let assignments = gated.query_map(
         &format!(
             "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id, t.project,
-                    t.short_prefix, t.short_number, p.short_prefix, p.short_number
+                    t.short_prefix, t.short_number, p.short_prefix, p.short_number, a.id
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
                LEFT JOIN tasks p ON p.id = t.parent_task_id
               WHERE t.id IN (SELECT t.id FROM tasks t WHERE {HELD}
@@ -335,17 +349,21 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             };
             let parent = row.get::<_, Option<String>>(4)?;
             let parent: Option<TaskId> = parent.is_some().then(|| id_at(row, 4)).transpose()?;
+            let given: AssignmentId = id_at(row, 10)?;
+            let since = minted_at(&given).ok_or_else(|| unreadable(10, "minted at no time"))?;
             Ok((
                 id,
                 row.get::<_, String>(1)?,
-                holder,
+                (holder, since),
                 (parent, project_at(row, 5)?),
                 (short_id_at(row, 6)?, short_id_at(row, 8)?),
             ))
         },
     )?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
-    for (id, title, holder, (parent_task_id, project), (short_id, parent_short_id)) in assignments {
+    for (id, title, (holder, held_since), (parent_task_id, project), (short_id, parent_short_id)) in
+        assignments
+    {
         if let Some(row) = rows.last_mut().filter(|row| row.id == id) {
             row.holder_count += 1;
             if row.holders.len() < HOLDERS_SHOWN {
@@ -359,6 +377,7 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             title: row_text(&title, TITLE_MAX_BYTES),
             holders: vec![holder],
             holder_count: 1,
+            held_since,
             parent_task_id,
             parent_short_id,
             project,
@@ -421,18 +440,13 @@ fn waits(
         ),
         [limit(shown)],
         |row| {
-            let stands = match (row.get(3)?, row.get(4)?) {
-                (true, _) => TaskStands::Held,
-                (false, false) => TaskStands::Available,
-                (false, true) => TaskStands::PutOff,
-            };
             Ok((
                 id_at(row, 0)?,
                 TaskWait {
                     id: id_at(row, 1)?,
                     short_id: short_id_at(row, 5)?,
                     title: row_text(&row.get::<_, String>(2)?, TITLE_MAX_BYTES),
-                    stands,
+                    stands: TaskStands::of(row.get(3)?, row.get(4)?),
                 },
             ))
         },

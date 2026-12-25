@@ -7,6 +7,7 @@ import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { useTaskCommands } from "./commands.ts";
 import { NoSuchTask } from "./NoSuchTask.tsx";
+import { useShortAddress } from "./short-address.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 
 /** How often the page's ages move on. */
@@ -15,16 +16,22 @@ const TICK_MS = 30_000;
 const UNREADABLE = "This page can't read what the daemon says of this task.";
 
 /**
- * The task of `id`, live. It waits for the fleet too, which names the agents on it. `now` pins the
- * clock its ages are counted to.
+ * The task of `id`, live: its short id, or its long one, which the address then gives way to the
+ * short one for. It waits for the fleet too, which names the agents on it. `now` pins the clock its
+ * ages are counted to.
  */
 export function TaskScreen({ id, now }: { id: string; now?: number }) {
   const live = useTask(id);
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
   const problem = live.status === "error" ? live.error : null;
+  const isElsewhere = useShortAddress(id, live);
   if (problem !== null && isMissing(problem.code)) return <NoSuchTask />;
-  if (live.status === "loading" || (problem === null && fleet.status === "loading")) {
+  if (
+    isElsewhere ||
+    live.status === "loading" ||
+    (problem === null && fleet.status === "loading")
+  ) {
     return <Skeleton label="Loading the task" />;
   }
   const card = live.data?.card ?? null;

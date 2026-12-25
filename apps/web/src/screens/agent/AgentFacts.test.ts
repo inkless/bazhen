@@ -9,7 +9,17 @@ afterEach(clear);
 /** The name of each fact drawn. */
 const facts = (box: HTMLElement) => [...box.querySelectorAll("dt")].map((dt) => dt.textContent);
 
+const onRename = () => Promise.resolve(null);
+
 describe("AgentFacts", () => {
+  it("names the agent after an @, whether it can be renamed or not", () => {
+    const names = [onRename, undefined].map((rename) => {
+      const { box } = draw(AgentFacts, { ...agentDetails(), onRename: rename });
+      return box.querySelector(".agent-name-shown")?.textContent;
+    });
+    expect(names).toEqual(["agent @lark-3", "agent @lark-3"]);
+  });
+
   it("leaves out what the agent hasn't reported, rather than drawing it as nothing", () => {
     const { box } = draw(
       AgentFacts,
@@ -26,6 +36,27 @@ describe("AgentFacts", () => {
       ["Harness", "Role", "Started by", "Context"],
       "claude-gateway · Claude Code · some-model",
       "Not reported through a launcher",
+    ]);
+  });
+
+  it("links to each task it holds by its short id, which the link says before its title", () => {
+    const tasks = [
+      { taskId: "task_1", shortId: "LK-214", title: "Sync" },
+      { taskId: "task_2", shortId: null, title: "Merge" },
+    ];
+    const { box } = draw(AgentFacts, agentDetails({ agent: { tasks, startedBy: null } }));
+    const said = [...box.querySelectorAll("dd")].slice(1, 3).map((dd) => dd.textContent);
+    const links = [...box.querySelectorAll("dd a")].map((a) => [
+      a.textContent,
+      a.getAttribute("href"),
+    ]);
+    expect([facts(box).slice(0, 4), said, links]).toEqual([
+      ["Name", "Task", "Task", "Harness"],
+      ["LK-214 Sync", "Merge"],
+      [
+        ["LK-214 Sync", "/tasks/LK-214"],
+        ["Merge", "/tasks/task_2"],
+      ],
     ]);
   });
 

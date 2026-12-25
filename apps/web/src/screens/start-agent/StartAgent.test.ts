@@ -445,7 +445,7 @@ describe("StartAgent", () => {
       dialogs(),
       document.querySelector(".toast")?.textContent,
       window.location.pathname,
-    ]).toEqual([0, expect.stringContaining("Started wren."), `/agents/${ID}`]);
+    ]).toEqual([0, expect.stringContaining("Started agent @wren."), `/agents/${ID}`]);
   });
 
   it("says the name the daemon gave an agent started with none", async () => {
@@ -458,7 +458,7 @@ describe("StartAgent", () => {
     await press("Start");
     expect([fake.sent.flatMap(viewRead), document.querySelector(".toast")?.textContent]).toEqual([
       [`/v1/views/agent?id=${ID}`],
-      expect.stringContaining("Started lark-4."),
+      expect.stringContaining("Started agent @lark-4."),
     ]);
   });
 

@@ -39,6 +39,7 @@ const CARD = {
   shortId: "LK-214",
   title: "Sync",
   state: "open",
+  stands: "held",
   brief: "One.\nTwo.",
   briefCut: false,
   note: null,
@@ -62,6 +63,7 @@ const subtask = (n: number, over: object = {}) => ({
   shortId: `LK-${n}`,
   title: `Task ${n}`,
   state: "open",
+  stands: "available",
   ...over,
 });
 const note = (n: number, over: object = {}) => ({
@@ -82,7 +84,7 @@ const BODY = {
     holders: [holder(1)],
     past: [past(2)],
     subtasks: [subtask(2)],
-    openBelow: [{ id: wireId("task", 2), title: "Task 2" }],
+    openBelow: [{ id: wireId("task", 2), shortId: "LK-2", title: "Task 2" }],
     notes: [note(2), note(1)],
   },
 };
@@ -109,7 +111,10 @@ describe("useTask", () => {
           holders: [holder(1, { role: 4 }), holder(3)],
           past: [past(2, { endReason: "bored" }), past(4)],
           subtasks: [subtask(2, { state: "paused" }), subtask(3)],
-          openBelow: [{ id: wireId("task", 2) }, { id: wireId("task", 3), title: "Task 3" }],
+          openBelow: [
+            { id: wireId("task", 2) },
+            { id: wireId("task", 3), shortId: null, title: "Task 3" },
+          ],
           notes: [note(2, { at: "today" }), note(1)],
         },
       }),
@@ -119,7 +124,7 @@ describe("useTask", () => {
       holders: [holder(3)],
       past: [past(4)],
       subtasks: [subtask(3)],
-      openBelow: [{ id: wireId("task", 3), title: "Task 3" }],
+      openBelow: [{ id: wireId("task", 3), shortId: null, title: "Task 3" }],
       notes: [note(1)],
       holderCount: null,
       pastCount: null,

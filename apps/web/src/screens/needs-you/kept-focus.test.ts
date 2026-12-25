@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { type KeyboardEvent, act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NamedTask } from "../../subjects/tasks.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { NeedRow } from "../../subjects/needs-you.ts";
 import { SETTLE_MS, useKeptFocus } from "./kept-focus.ts";
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 const ACTING = new Set(["a", "d"]);
-const NO_TITLES = new Map<string, string>();
+const NO_TASKS = new Map<string, NamedTask>();
 
 type ScreenProps = {
   open: readonly NeedRow[] | undefined;
@@ -27,7 +28,7 @@ const rowsOf = (open: readonly NeedRow[]) => open.map((row) => ({ row, ended: fa
 function Screen({ open = NONE, onKeyDown, hook, ...rest }: ScreenProps & { loading?: boolean }) {
   const [drawn, setDrawn] = useState({ open, rows: rowsOf(open) });
   if (drawn.open !== open) setDrawn({ open, rows: rowsOf(open) });
-  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TITLES, ACTING);
+  const kept = useKeptFocus(rest.loading === true ? undefined : drawn.rows, NO_TASKS, ACTING);
   hook?.(kept.early);
   const rows = open.map(({ id }) =>
     createElement(

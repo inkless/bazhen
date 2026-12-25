@@ -8,7 +8,7 @@ import { RailLists } from "../../shell/RailLists.tsx";
 import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { NOW, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
+import { NOW, fleetBody, wireAgent } from "./fleet.fixture.ts";
 import { RailFleet } from "./RailFleet.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -84,7 +84,7 @@ function rail(answer?: (path: string) => unknown, roles?: readonly RoleDefinitio
   return { ...page, opens, acts, sub, press, titles, buttons, point, noneSaved };
 }
 
-/** `n` ended agents, "lark-1" first. */
+/** `n` ended agents, "@lark-1" first. */
 const endedAgents = (n: number) =>
   Array.from({ length: n }, (_, i) => wireAgent(i + 1, { state: "closed" }));
 
@@ -102,37 +102,32 @@ async function endedPage(count: number) {
 }
 
 describe("RailFleet", () => {
-  it("lists the live agents, titled by their tasks once those are known", () => {
-    const { fake, sub, titles } = rail();
+  it("lists the live agents by their own names, and reads nothing of their tasks", () => {
+    const { fake, sub, opens, titles } = rail();
     act(() => fake.view(sub("agents"), fleetBody([wireAgent(2), wireAgent(1)])));
-    const before = titles();
-    act(() => fake.view(sub("work.assignments"), tasksBody({ 1: "Merge the log" })));
-    expect([before, titles()]).toEqual([
-      ["lark-2", "lark-1"],
-      ["lark-2", "Merge the log"],
-    ]);
+    expect([titles(), opens("work.assignments")]).toEqual([["@lark-2", "@lark-1"], []]);
   });
 
   it("lists only the current project's agents, and draws another's as it is picked", async () => {
     const { fake, sub, press, titles, element } = rail();
-    const fern = wireAgent(3, { label: "fern-3", project: "fern" });
+    const fern = wireAgent(3, { name: "fern-3", project: "fern" });
     act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), fern, wireAgent(2)])));
     const head = () => element.querySelector(".fleet-list-head")?.textContent;
     const seen = [head(), titles()];
     await press("Pick fern");
     expect([...seen, head(), titles()]).toEqual([
       "lark2 agents",
-      ["lark-1", "lark-2"],
+      ["@lark-1", "@lark-2"],
       "fern1 agent",
-      ["fern-3"],
+      ["@fern-3"],
     ]);
   });
 
   it("holds no order for a change in another project, and drops what it held as one is picked", async () => {
     const { fake, sub, press, titles, buttons, point } = rail();
     const [one, two] = [wireAgent(1), wireAgent(2)];
-    const three = wireAgent(3, { label: "fern-3", project: "fern" });
-    const four = wireAgent(4, { label: "fern-4", project: "fern" });
+    const three = wireAgent(3, { name: "fern-3", project: "fern" });
+    const four = wireAgent(4, { name: "fern-4", project: "fern" });
     const show = (...agents: (typeof one)[]) =>
       act(() => fake.view(sub("agents"), fleetBody(agents)));
     show(one, two, three);
@@ -145,7 +140,7 @@ describe("RailFleet", () => {
     expect([...seen, titles(), buttons()]).toEqual([
       [],
       ["1 update held while you look · Re-sort"],
-      ["fern-4", "fern-3"],
+      ["@fern-4", "@fern-3"],
       [],
     ]);
   });
@@ -170,9 +165,9 @@ describe("RailFleet", () => {
     point();
     const before = buttons();
     act(() =>
-      fake.view(sub("agents"), fleetBody([wireAgent(2, { label: "wren", project: "willow" })])),
+      fake.view(sub("agents"), fleetBody([wireAgent(2, { name: "wren", project: "willow" })])),
     );
-    expect([before, titles(), buttons()]).toEqual([["Start the first"], ["wren"], []]);
+    expect([before, titles(), buttons()]).toEqual([["Start the first"], ["@wren"], []]);
   });
 
   it("doesn't say no agents are running before it knows of every project", () => {
@@ -187,11 +182,11 @@ describe("RailFleet", () => {
   it("opens the agent pressed, and marks it as the one open", async () => {
     const { fake, sub, press, element } = rail();
     act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), wireAgent(2)])));
-    await press("lark-2");
+    await press("@lark-2");
     const marked = [...element.querySelectorAll('[aria-current="page"]')];
     expect([window.location.pathname, marked.map((e) => e.getAttribute("aria-label"))]).toEqual([
       `/agents/${wireId("agent", 2)}`,
-      ["lark-2, working"],
+      ["agent lark-2, working"],
     ]);
   });
 
@@ -207,8 +202,8 @@ describe("RailFleet", () => {
         { live: 200, ended: 0 },
         { live: 0, ended: 20 },
       ],
-      ["lark-1", "lark-9"],
-      ["lark-1"],
+      ["@lark-1", "@lark-9"],
+      ["@lark-1"],
     ]);
   });
 
@@ -232,7 +227,7 @@ describe("RailFleet", () => {
     const focused = [document.activeElement?.textContent];
     act(() => fake.view(sub("agents", 2), fleetBody([], endedAgents(30))));
     focused.push(document.activeElement?.querySelector(".agent-line-title")?.textContent);
-    expect([focused, buttons()]).toEqual([["Show more", "lark-21"], ["Hide ended"]]);
+    expect([focused, buttons()]).toEqual([["Show more", "@lark-21"], ["Hide ended"]]);
   });
 
   it("offers no ended agents where there are none, and no more than the daemon gave", async () => {
@@ -289,10 +284,10 @@ const answering = (answer: () => unknown) => (path: string) =>
   path === "/v1/roles" ? rolesAnswer([]) : answer();
 
 /** A lead that moved before a worker did, so the fleet lists the worker first. */
-const LED = [wireAgent(1), wireAgent(2, { label: "lark-lead", labels: { role: "lead" } })];
+const LED = [wireAgent(1), wireAgent(2, { name: "lark-lead", labels: { role: "lead" } })];
 const WORKER = roleDefinition("worker");
-const BY_FLEET = ["lark-1", "lark-lead"];
-const LEAD_FIRST = ["lark-lead", "lark-1"];
+const BY_FLEET = ["@lark-1", "@lark-lead"];
+const LEAD_FIRST = ["@lark-lead", "@lark-1"];
 
 const later = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 

@@ -13,6 +13,7 @@ import { type Project, useProjects } from "../../shell/project.tsx";
 import { navigateFromHere } from "../../shell/router.tsx";
 import type { Starting } from "../../shell/Shell.tsx";
 import { useToast } from "../../shell/toasts.tsx";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import {
   type AgentLaunch,
   mayBeDone,
@@ -128,8 +129,8 @@ function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
   const launches = useKeyOf(() => actions.newKey());
   /** Says the agent of `id` started, by the name asked for, or else by the one it was given. */
   const announce = async (id: string, asked: string | undefined) => {
-    const name = asked ?? (await actions.nameOf(id).catch(() => "an agent"));
-    show(`Started ${name}.`);
+    const name = asked ?? (await actions.nameOf(id).catch(() => null));
+    show(<>Started {name === null ? "an agent" : <AgentLabel label={atName(name)} />}.</>);
   };
   const start = (launch: AgentLaunch) => {
     if (pending) return;

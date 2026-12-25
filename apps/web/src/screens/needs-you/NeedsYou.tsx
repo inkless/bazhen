@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useHost } from "../../host/hooks.ts";
 import type { NotifyPermission } from "../../host/host.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
-import { useTaskTitles } from "../../subjects/fleet.ts";
+import { useAgentTasks } from "../../subjects/fleet.ts";
 import { type NeedsYou, useNeedsYou } from "../../subjects/needs-you.ts";
 import { useClock, useShown } from "../live.ts";
 import { stepRows } from "../row-keys.ts";
@@ -59,10 +59,10 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
   const [closed, setClosed] = useState(0);
   const needs = useNeedsYou(closed);
   const shown = useShown(needs);
-  const titles = useTaskTitles(needs);
+  const tasks = useAgentTasks(needs);
   const clock = useClock(TICK_MS, now);
   const drawn = useDrawnRows(shown);
-  const kept = useKeptFocus(drawn, titles, ROW_KEYS);
+  const kept = useKeptFocus(drawn, tasks, ROW_KEYS);
   const isMissing = useLinkedRow(drawn, link);
 
   return (
@@ -106,7 +106,7 @@ export function NeedsYouScreen({ now, link }: { now?: number; link?: string }) {
                       key={row.id}
                       row={row}
                       ended={ended}
-                      task={row.agentId === null ? undefined : titles.get(row.agentId)}
+                      task={row.agentId === null ? undefined : tasks.get(row.agentId)}
                       now={clock}
                       early={kept.early}
                     />

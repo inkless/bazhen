@@ -8,7 +8,6 @@ import { FleetList } from "./FleetList.tsx";
 export default { title: "Fleet list", component: FleetList } satisfies StoryMeta;
 
 const AGENTS = ["lark-1", "lark-2", "lark-3"].map((id) => fleetLine(id));
-const TITLES: ReadonlyMap<string, string> = new Map();
 const ROLES = new Map([LEAD, roleDefinition("worker")].map((role) => [role.key, role]));
 const nothing = () => undefined;
 const ENDED = { count: 0, asked: 0, lines: [], loading: false, problem: null, onToggle: nothing };
@@ -20,7 +19,6 @@ const List = ({ agents = AGENTS }: { agents?: typeof AGENTS }) => (
     read={agents.length}
     liveCount={agents.length}
     ended={ENDED}
-    titles={TITLES}
     roles={ROLES}
     now={NOW}
     current="lark-2"

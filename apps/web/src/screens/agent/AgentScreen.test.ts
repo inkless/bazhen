@@ -47,7 +47,10 @@ describe("AgentScreen", () => {
   it("says what an open item makes of the agent, and what it waits for", () => {
     const { fake, text, heading } = screen();
     act(() => fake.view(1, agentBody({ card: STARTING, fields: { attentionCount: 1 } })));
-    expect([heading(), text(".agent-well-title")]).toEqual(["lark-3, needs you", "Starting."]);
+    expect([heading(), text(".agent-well-title")]).toEqual([
+      "agent lark-3, needs you",
+      "Starting.",
+    ]);
   });
 
   it("says what a start installs, and that it can take minutes, in the harness's words", () => {
@@ -55,7 +58,7 @@ describe("AgentScreen", () => {
     const starting = { phase: "installing", doing: "unpacking its server" } as const;
     act(() => fake.view(1, agentBody({ card: { ...STARTING, starting } })));
     expect([heading(), text(".agent-well-title"), text(".agent-well-next")]).toEqual([
-      "lark-3, installing",
+      "agent lark-3, installing",
       "Installing.",
       "First it is unpacking its server. That happens once, and can take a few minutes.",
     ]);
@@ -66,7 +69,7 @@ describe("AgentScreen", () => {
     const starting = { phase: "launching", doing: "starting Codex through gateway" } as const;
     act(() => fake.view(1, agentBody({ card: { ...STARTING, starting } })));
     expect([heading(), text(".agent-well-title"), text(".agent-well-next")]).toEqual([
-      "lark-3, starting",
+      "agent lark-3, starting",
       "Starting.",
       "It is starting Codex through gateway. If it needs you to sign in, run the launcher's command once in a terminal.",
     ]);
@@ -88,7 +91,7 @@ describe("AgentScreen", () => {
     gone("unavailable");
     expect([text(".error-state-message"), heading()]).toEqual([
       "the daemon can't build this view now",
-      "lark-3, starting",
+      "agent lark-3, starting",
     ]);
   });
 });

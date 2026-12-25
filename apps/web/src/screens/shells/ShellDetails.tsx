@@ -1,5 +1,6 @@
 import type { TerminalState } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { RouteLink } from "../../shell/router.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { since } from "../fleet/line.ts";
@@ -88,7 +89,7 @@ export function ShellDetails({ shell, now, onClose, onRename }: ShellDetailsProp
             "None. It belongs to no task, and outlives tabs, devices and daemon restarts."
           ) : (
             <RouteLink to={{ name: "agent", id: agent.id }} className="shell-details-link">
-              {agent.label}
+              <AgentLabel label={agent.label} />
             </RouteLink>
           )}
         </Fact>

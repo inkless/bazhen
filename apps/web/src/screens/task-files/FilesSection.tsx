@@ -6,7 +6,7 @@ import { kindOf, sizeOf } from "./files.ts";
 import "./files.css";
 
 export type FilesSectionProps = {
-  /** The task whose folder it is. */
+  /** The task whose folder it is, as an address names it: its short id where it has one. */
   taskId: string;
   read: Read<FolderFiles>;
   /** Whether to say so where there are none: an ended task that has none leaves the section out. */

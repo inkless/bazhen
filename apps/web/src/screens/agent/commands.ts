@@ -1,6 +1,6 @@
 import type { BusyShell } from "@bazhen/protocol/web";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useToast } from "../../shell/toasts.tsx";
+import { createElement, useCallback, useEffect, useRef, useState } from "react";
+import { failedFor, useToast } from "../../shell/toasts.tsx";
 import {
   type AgentCard,
   type SeenAgent,
@@ -8,6 +8,7 @@ import {
   type ShellRow,
   useAgentActions,
 } from "../../subjects/agent.ts";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
 import type { CloseRequest } from "./CloseAgent.tsx";
@@ -64,6 +65,7 @@ export function useAgentCommands(
       if (said.current !== null) close(said.current);
       said.current = null;
       const { name, generation } = latest.current.agent;
+      const failed = failedFor(command.label, createElement(AgentLabel, { label: atName(name) }));
       const from = placeOf(latest.current.agent);
       setSent({ from, state: "flying" });
       command.run(command.key).then(
@@ -87,7 +89,7 @@ export function useAgentCommands(
               return { generation, busy: [...others, ...busy], rows };
             });
             const programs = busy.map(({ program }) => program).join(", ");
-            said.current = show(`${command.label} didn't go through for ${name}.`, {
+            said.current = show(failed, {
               failure: true,
               detail: `Running in its shells: ${programs}. ${command.label} it again to end them too.`,
             });
@@ -95,13 +97,13 @@ export function useAgentCommands(
           }
           if (code === "launcher_changed") {
             latest.current.onLauncherChanged();
-            said.current = show(`${command.label} didn't go through for ${name}.`, {
+            said.current = show(failed, {
               failure: true,
               detail: failureOf(error),
             });
             return;
           }
-          said.current = show(`${command.label} didn't go through for ${name}.`, {
+          said.current = show(failed, {
             failure: true,
             detail: failureOf(error),
             action: { label: "Try again", onAction: () => start(command) },
@@ -122,7 +124,7 @@ export function useAgentCommands(
     pending: sent !== null && (sent.state === "flying" || sent.from === placeOf(agent)),
     closeUnconfirmed: unconfirmed !== null && unconfirmed === agent.generation,
     found: found !== null && found.generation === agent.generation ? standing(found, shells) : [],
-    onRename: (name: string) => rename(agent.id, agent.name, name),
+    onRename: (name: string) => rename(agent.id, atName(agent.name), name),
     onRespawn: (launcher: SeenLauncher) =>
       command("Respawn", (seen, key) => actions.respawn(seen, launcher, key)),
     onRelaunch: (launcher: SeenLauncher, fresh: boolean) =>

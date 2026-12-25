@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import { type NamedTask, taskName } from "../../subjects/tasks.ts";
 import type { DrawnRow } from "./drawn-rows.ts";
 
 /** How long a row ignores an answer nobody can have meant for it: as long as a double click may take. */
@@ -51,8 +52,8 @@ function refocus(
 /**
  * Keeps focus on the screen as the row holding it leaves `rows`: it goes to the row that followed,
  * else to the one before, else to the scroll pane. Focus that has gone elsewhere is left there.
- * `screen` goes on the screen's element. `rows` is undefined until the list has loaded; `titles`
- * has the title of each agent's task, by the agent's id.
+ * `screen` goes on the screen's element. `rows` is undefined until the list has loaded; `tasks`
+ * has the task of each agent, by the agent's id.
  *
  * A key of `acting` pressed twice could so act on a row the person hasn't read, if the first press
  * closed the row before it. So the row given focus gets none of them until `SETTLE_MS` have passed
@@ -65,7 +66,7 @@ function refocus(
  */
 export function useKeptFocus(
   rows: readonly DrawnRow[] | undefined,
-  titles: ReadonlyMap<string, string>,
+  tasks: ReadonlyMap<string, NamedTask>,
   acting: ReadonlySet<string>,
 ) {
   const screen = useRef<HTMLElement>(null);
@@ -80,11 +81,10 @@ export function useKeptFocus(
   useLayoutEffect(() => {
     if (rows === undefined || screen.current === null) return;
     const before = drawn.current;
-    const now = rows.map(({ row: { id, agentId }, ended }) => ({
-      id,
-      ended,
-      task: agentId === null ? undefined : titles.get(agentId),
-    }));
+    const now = rows.map(({ row: { id, agentId }, ended }) => {
+      const task = agentId === null ? undefined : tasks.get(agentId);
+      return { id, ended, task: task && taskName(task) };
+    });
     drawn.current = now;
     if (before === undefined) return;
     const left = held.current;
@@ -106,7 +106,7 @@ export function useKeptFocus(
     const waiting = at - movedAt.current < SETTLE_MS;
     moved.current = new Set([...(waiting ? moved.current : []), ...rowsMoved.map(({ id }) => id)]);
     movedAt.current = at;
-  }, [rows, titles]);
+  }, [rows, tasks]);
 
   const early = useCallback((id: string) => {
     const at = performance.now();

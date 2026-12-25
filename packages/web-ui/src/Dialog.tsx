@@ -24,7 +24,7 @@ export type Opening =
   | { trigger?: never; isOpen: boolean; onOpenChange: (isOpen: boolean) => void };
 
 export type DialogProps = Opening & {
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   /** A button beside the title, such as a form's Cancel; it stays in view as the body scrolls. */
   headAction?: ReactNode;

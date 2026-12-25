@@ -1,4 +1,5 @@
 import { AgentName, type HarnessId } from "@bazhen/protocol/web";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import { type Checked, Rename, RenameForm, type RenameProps } from "../rename/Rename.tsx";
 
 export type RenameAgentProps = Pick<RenameProps<string>, "name" | "onRename"> & {
@@ -28,7 +29,9 @@ const formOf = ({ name, harness, onRename }: RenameAgentProps) => ({
 export function RenameAgent(props: RenameAgentProps) {
   return (
     <Rename {...formOf(props)}>
-      <span className="agent-name-shown">{props.name}</span>
+      <span className="agent-name-shown">
+        <AgentLabel label={atName(props.name)} />
+      </span>
     </Rename>
   );
 }

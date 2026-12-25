@@ -17,6 +17,21 @@
         }
       ]
     },
+    "stands": {
+      "anyOf": [
+        {
+          "enum": [
+            "held",
+            "available",
+            "put_off"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "state": {
       "enum": [
         "open",
@@ -33,7 +48,8 @@
     "id",
     "shortId",
     "title",
-    "state"
+    "state",
+    "stands"
   ],
   "type": "object"
 }

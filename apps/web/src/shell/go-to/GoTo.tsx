@@ -8,6 +8,7 @@ import {
   type GoToAgent,
   type GoToProject,
   type GoToShell,
+  type GoToTask,
   GO_TO_SCOPES,
   goToResults,
   targetOf,
@@ -19,6 +20,7 @@ export interface GoToProps {
   /** Closes Go to before a pick is done, giving focus back to what had it at opening. */
   close: () => void;
   agents: readonly GoToAgent[];
+  tasks: readonly GoToTask[];
   shells: readonly GoToShell[];
   projects: readonly GoToProject[];
   onProject: (id: string) => void;
@@ -35,13 +37,13 @@ const doable = (handlers: AppKeyHandlers | null) =>
     .join(",");
 
 /**
- * Go to: the agents, the projects, the shells and the actions the app can do now, searched from
- * one field. A pick closes it, then goes where it names, switches to its project, or does the
- * action as its key would.
+ * Go to: the agents, the tasks, the projects, the shells and the actions the app can do now,
+ * searched from one field. A pick closes it, then goes where it names, switches to its project, or
+ * does the action as its key would.
  */
 export function GoTo(props: GoToProps) {
-  const { isOpen, onOpenChange, close, agents, shells, projects, onProject, onShell, apple } =
-    props;
+  const { isOpen, onOpenChange, close, onProject, onShell, apple } = props;
+  const { agents, tasks, shells, projects } = props;
   const handlers = useAppKeyHandlers();
   const { keys: bindings } = useAppBindings(apple);
   const live = useSyncExternalStore(
@@ -50,7 +52,7 @@ export function GoTo(props: GoToProps) {
   );
   const names = live.split(",");
   const actions = new Set(APP_KEY_TABLE.map((row) => row.action).filter((a) => names.includes(a)));
-  const sources = { agents, shells, projects, actions, bindings };
+  const sources = { agents, tasks, shells, projects, actions, bindings };
   return (
     <CommandPalette
       isOpen={isOpen}

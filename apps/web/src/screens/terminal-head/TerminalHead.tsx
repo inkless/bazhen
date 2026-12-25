@@ -8,6 +8,8 @@ export type TerminalHeadProps = {
   /** The lamp's word, for a reader who can't see it. */
   word: string;
   name: string;
+  /** The name as it is read out, where that isn't as it is drawn. */
+  said?: string;
   /** What it is and where it works, cut to one line. */
   subtitle: string;
   /** Which other view drives the terminal, as the terminal says it; nothing when this one does. */
@@ -21,13 +23,14 @@ export const TerminalHead = ({
   lamp,
   word,
   name,
+  said = name,
   subtitle,
   driven = null,
   action,
 }: TerminalHeadProps) => (
   <header className="terminal-head">
     <Lamp state={lamp} />
-    <h1 className="terminal-head-name" aria-label={`${name}, ${word}`}>
+    <h1 className="terminal-head-name" aria-label={`${said}, ${word}`}>
       {name}
     </h1>
     <p className="terminal-head-sub" title={subtitle}>

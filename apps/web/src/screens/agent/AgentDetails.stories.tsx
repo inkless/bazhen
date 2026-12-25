@@ -16,7 +16,17 @@ function Panel(props: AgentDetailsProps) {
 
 /** Everything reported, and its messages folded under how many there are. */
 export const Reported = () => (
-  <Panel {...agentDetails({ mail: mailOf(MESSAGES, { count: 14 }) })} />
+  <Panel
+    {...agentDetails({
+      agent: {
+        name: "LK-214",
+        tasks: [
+          { taskId: "task_1", shortId: "LK-214", title: "Sync conflicts resolve without a reload" },
+        ],
+      },
+      mail: mailOf(MESSAGES, { count: 14 }),
+    })}
+  />
 );
 
 /** A one-off you started, which has reported nothing yet: no line for what isn't known. */

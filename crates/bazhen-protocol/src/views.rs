@@ -742,12 +742,12 @@ crate::object::objects!(
     ReopenNeedResponse,
 );
 
-/// What a screen calls an agent. A live agent's name is unique among live agents, so it is
-/// enough; closing frees a name for another agent to take, so an ended agent's carries its short
-/// id, and an agent with no name is its project's. The short id is its last six characters, as
-/// Unicode scalar values.
+/// What a screen calls an agent: its name after an `@`, which tells it from the task of that short
+/// id. A live agent's name is unique among live agents, so it is enough; closing frees a name for
+/// another agent to take, so an ended agent's carries its short id, and an agent with no name is
+/// its project's. The short id is its last six characters, as Unicode scalar values.
 ///
-/// The web labels agents too, with `agentLabel` in its fleet model, and both are held to
+/// The web labels agents too, with `agentLabel` in `subjects/agent-name.tsx`, and both are held to
 /// `fixtures/views/agent_labels.json`. Its copy goes once the fleet, agent and shells views
 /// replace the web's folding of the event stream.
 #[must_use]
@@ -766,9 +766,9 @@ pub fn agent_short_label(id: &str, name: &str, ended: bool) -> String {
     if name.is_empty() {
         short_id(id).to_owned()
     } else if ended {
-        format!("{name} ({})", short_id(id))
+        format!("@{name} ({})", short_id(id))
     } else {
-        name.to_owned()
+        format!("@{name}")
     }
 }
 
@@ -1344,10 +1344,10 @@ mod tests {
                 agent_label("ab", "", "bazhen", false),
             ],
             [
-                "dev",
-                "dev (abcdef)",
+                "@dev",
+                "@dev (abcdef)",
                 "bazhen (abcdef)",
-                "dev (_éé😀ab)",
+                "@dev (_éé😀ab)",
                 "bazhen (ab)"
             ]
         );
@@ -1364,7 +1364,7 @@ mod tests {
                 agent_short_label(id, "", true),
                 agent_short_label("ab", "", false),
             ],
-            ["dev", "dev (abcdef)", "abcdef", "abcdef", "ab"]
+            ["@dev", "@dev (abcdef)", "abcdef", "abcdef", "ab"]
         );
     }
 

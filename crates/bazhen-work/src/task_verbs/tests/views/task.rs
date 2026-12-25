@@ -3,6 +3,7 @@
 use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
 use super::super::routes::{router, send};
+use super::super::set::set_as;
 use super::super::*;
 use super::longest_short_ids;
 use crate::views::{
@@ -80,6 +81,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "shortId": "T-1",
                     "title": "Ship the release",
                     "state": "open",
+                    "stands": "available",
                     "brief": "Ship it.\n\n\tThen say so.",
                     "briefCut": false,
                     "note": null,
@@ -122,6 +124,7 @@ fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_w
     assert_eq!(
         [
             "state",
+            "stands",
             "note",
             "ownerAgentId",
             "parentTaskId",
@@ -130,6 +133,7 @@ fn shows_a_finished_subtask_with_its_parent_its_owner_and_the_note_it_finished_w
         .map(|key| &card[key]),
         [
             &json!("cancelled"),
+            &json!(null),
             &json!("No need.\nIt builds."),
             &json!(f.peer.as_str()),
             &json!(parent),
@@ -194,15 +198,48 @@ fn lists_a_tasks_own_subtasks_and_every_open_one_below_it_even_under_one_done() 
         ),
         (
             &json!([
-                { "id": build, "shortId": "T-4", "title": "Fix the build", "state": "done" },
-                { "id": docs, "shortId": "T-5", "title": "Write the docs", "state": "open" },
+                {
+                    "id": build, "shortId": "T-4", "title": "Fix the build", "state": "done",
+                    "stands": null,
+                },
+                {
+                    "id": docs, "shortId": "T-5", "title": "Write the docs", "state": "open",
+                    "stands": "available",
+                },
             ]),
             &json!([
-                { "id": docs, "title": "Write the docs" },
-                { "id": flake, "title": "Find the flake" },
+                { "id": docs, "shortId": "T-5", "title": "Write the docs" },
+                { "id": flake, "shortId": "T-6", "title": "Find the flake" },
             ]),
             &json!(2),
             &json!(2),
+        )
+    );
+}
+
+#[test]
+fn says_where_an_open_task_and_each_of_its_open_subtasks_stand() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let [taken, later, free, both] =
+        ["Taken", "Later", "Free", "Both"].map(|title| under(&f, title, title, &task));
+    for id in [&later, &both] {
+        let answer = set_as(&f, None, id, &format!("o-{id}"), json!({ "putOff": true }));
+        assert_eq!(answer.0, 200, "{}", answer.1);
+    }
+    given(&f, &taken, "g", &f.to, "worker");
+    given(&f, &both, "h", &f.peer, "worker");
+    let stands = |id: &str| each(&page(&f, id), "task", "stands");
+    assert_eq!(
+        (
+            each(&page(&f, &task), "subtasks", "stands"),
+            [&taken, &later, &free].map(|id| stands(id)),
+        ),
+        (
+            ["held", "put_off", "available", "held"]
+                .map(Value::from)
+                .to_vec(),
+            ["held", "put_off", "available"].map(|stands| vec![json!(stands)]),
         )
     );
 }
@@ -399,9 +436,13 @@ fn sends_an_open_tasks_page_each_change_to_it_as_it_commits() {
         (
             vec![json!(task)],
             vec!["put notes".to_owned()],
-            // The card says who was last on it.
+            // The card says who was last on it, and where it stands.
             vec!["put holders".to_owned(), "put task".to_owned()],
-            vec!["drop holders".to_owned(), "put past".to_owned()],
+            vec![
+                "drop holders".to_owned(),
+                "put past".to_owned(),
+                "put task".to_owned(),
+            ],
             vec!["put task".to_owned()],
         )
     );

@@ -28,8 +28,6 @@ export type EndedAgents = {
 };
 
 type LineProps = {
-  /** The title of the task each agent works on, by its id. */
-  titles: ReadonlyMap<string, string>;
   roles: RoleBook;
   /** The clock their ages are counted to. */
   now: number;
@@ -103,7 +101,6 @@ export function FleetList({
           ) : (
             <AgentLine
               line={line}
-              taskTitle={lineProps.titles.get(line.id)}
               role={definitionOf(line, lineProps.roles)}
               project={named ? projectName(line.project) : undefined}
               delta={since(changedAt(line), lineProps.now)}

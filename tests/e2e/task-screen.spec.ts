@@ -10,18 +10,19 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   // agent opened first makes its own current, not one that another spec saved.
   await launch(page);
   const act = actOf(page);
-  const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26.\nOnly in CI." });
+  const brief = "It fails on Node 26.\nOnly in CI.";
+  const { taskId, shortId } = await act("/v1/tasks", { title, brief });
 
   await page.goto(appPage("/tasks"));
   const board = page.getByRole("main");
-  await board.getByRole("link", { name: title, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await board.getByRole("link", { name: `${shortId} ${title}`, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   const task = page.getByRole("article", { name: title });
   await expect(task.getByText("It fails on Node 26.\nOnly in CI.")).toBeVisible();
   await expect(task.getByText("No one is on it.")).toBeVisible();
 
   await startOn(page, taskId, name);
-  await expect(task.getByRole("link", { name: `${name}, worker, ` })).toBeVisible();
+  await expect(task.getByRole("link", { name: `agent ${name}, worker, ` })).toBeVisible();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done", note: "It was the lockfile." });
   const ended = task.getByRole("region", { name: "How it ended" });
   await expect(ended).toContainText(name);
@@ -47,7 +48,7 @@ test("opens an ended task again, saying what should change, and gives it back to
   await form.getByLabel("What should change?").fill("Make it rhyme.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(form).toHaveCount(0);
-  await expect(task.getByRole("link", { name: `${name}, worker, ` })).toBeVisible();
+  await expect(task.getByRole("link", { name: `agent ${name}, worker, ` })).toBeVisible();
   // Every spec shares the daemon, and one of them expects no open task.
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 });

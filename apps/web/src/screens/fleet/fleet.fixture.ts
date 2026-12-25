@@ -8,14 +8,11 @@ export const NOW = Date.parse("2026-12-20T10:05:00Z");
 /** `seconds` before `NOW`, as the protocol writes a time. */
 export const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 
-/** The title of the task an agent of the fixtures works on. */
-export const TASK = "Sync conflicts resolve without a reload";
-
 /** A running agent at work, or what `over` makes of it. */
 export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
   return {
     id,
-    label: id,
+    label: `@${over.name ?? id}`,
     name: id,
     harness: "claude-code",
     project: "lark",
@@ -33,8 +30,7 @@ export function fleetLine(id: string, over: Partial<FleetRow> = {}): FleetRow {
 
 /** The fleet view's row of `n`th running agent, or what `over` makes of it. */
 export const wireAgent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
-  ...fleetLine(wireId("agent", n), { label: `lark-${n}` }),
-  name: `lark-${n}`,
+  ...fleetLine(wireId("agent", n), { name: over.name ?? `lark-${n}` }),
   state: "running",
   shells: { total: 0, busy: 0 },
   startOverdueAt: null,
@@ -61,12 +57,19 @@ export function fleetBody(
   };
 }
 
-/** A body of the work layer's assignments: each agent, by number, with the title of its task. */
-export const tasksBody = (titles: Readonly<Record<number, string>>): ViewBody => {
+/**
+ * A body of the work layer's assignments: each agent, by number, with the title of its task, and
+ * the short id of those `shortIds` gives one.
+ */
+export const tasksBody = (
+  titles: Readonly<Record<number, string>>,
+  shortIds: Readonly<Record<number, string>> = {},
+): ViewBody => {
   const assignments = Object.entries(titles).map(([n, title]) => ({
     id: wireId("asgn", Number(n)),
     agentId: wireId("agent", Number(n)),
     taskId: wireId("task", Number(n)),
+    shortId: shortIds[Number(n)] ?? null,
     title,
     role: "worker",
   }));

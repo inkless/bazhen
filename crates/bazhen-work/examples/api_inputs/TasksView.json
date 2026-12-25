@@ -22,6 +22,7 @@
               }
             ],
             "holderCount": 4,
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "project": "lark"
           },
           {
@@ -35,6 +36,7 @@
               }
             ],
             "holderCount": 1,
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "parentShortId": "LK-1",
             "project": null
@@ -189,6 +191,7 @@
               }
             ],
             "holderCount": 4,
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "project": "lark",
             "fieldFromANewerDaemon": {
               "any": [1]

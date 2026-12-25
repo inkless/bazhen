@@ -69,13 +69,13 @@ describe("AgentTabs", () => {
   it("names a shell by what runs in it, numbering the same program", () => {
     tabs(null, [busyShell("web", "vim"), busyShell("tests", "vim"), dockedShell("logs")]);
     const names = [...document.querySelectorAll("[role=tab] .tab-label")].map((t) => t.textContent);
-    expect(names).toEqual(["lark-3", "vim", "vim (2)", "logs"]);
+    expect(names).toEqual(["agent @lark-3", "vim", "vim (2)", "logs"]);
   });
 
   it("says on the agent's tab what its start is doing", () => {
     const starting = { phase: "installing", doing: "unpacking its server" } as const;
     tabs(null, [], agentSummary({ state: "starting", activity: null, needsYou: false, starting }));
-    expect(document.querySelector("[role=tab]")?.textContent).toBe("lark-3, installing");
+    expect(document.querySelector("[role=tab]")?.textContent).toBe("agent @lark-3, installing");
   });
 
   it("says all on a compact window's one line, and less of it beside shells", () => {

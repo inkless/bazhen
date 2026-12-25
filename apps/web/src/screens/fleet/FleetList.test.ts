@@ -15,7 +15,6 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const TITLES: ReadonlyMap<string, string> = new Map();
 const onOpen = () => undefined;
 const onRename = () => Promise.resolve(null);
 
@@ -40,7 +39,7 @@ function draw(
   const show = (over: Partial<FleetListProps> = {}) => {
     const { agents } = { ...props, ...over };
     const all = { project: "lark", agents, read: agents.length, liveCount: agents.length };
-    const line = { titles: TITLES, roles: new Map(), now: NOW, current: undefined, onOpen };
+    const line = { roles: new Map(), now: NOW, current: undefined, onOpen };
     act(() =>
       root.render(
         createElement(
@@ -99,7 +98,7 @@ describe("FleetList", () => {
     seen.push(texts(".fleet-list-head"));
     show({ read: 5, liveCount: 9 });
     seen.push(texts(".fleet-list-head"));
-    expect(seen).toEqual([["lark2 agents"], ["c", "a"], ["lark1 agent"], ["lark2 shown"]]);
+    expect(seen).toEqual([["lark2 agents"], ["@c", "@a"], ["lark1 agent"], ["lark2 shown"]]);
   });
 
   it("names the project of each ended agent, and of no live one", () => {
@@ -120,17 +119,9 @@ describe("FleetList", () => {
     );
     expect([texts("h3"), names, texts(".agent-line-sub")]).toEqual([
       ["2 ended in all projects"],
-      ["a, working", "b, wren, closed", "c, No project, closed"],
+      ["agent a, working", "agent b, wren, closed", "agent c, No project, closed"],
       ["Worker", "wren · Worker", "No project · Worker"],
     ]);
-  });
-
-  it("titles an agent by its task where it has one", () => {
-    const { texts } = draw({
-      agents: [fleetLine("a"), fleetLine("b")],
-      titles: new Map([["b", "Merge the log"]]),
-    });
-    expect(texts(".agent-line-title")).toEqual(["a", "Merge the log"]);
   });
 
   it("counts an agent's age from its headline or its lamp, the later", () => {
@@ -238,9 +229,9 @@ describe("FleetList", () => {
     );
     expect(seen).toEqual([
       "1 update held while you look · Re-sort",
-      ["a", "b"],
+      ["@a", "@b"],
       "agent-line-open",
-      ["b", "a"],
+      ["@b", "@a"],
       [],
     ]);
   });
@@ -258,7 +249,7 @@ describe("FleetList", () => {
     act(() => line.focus());
     show({ agents: [a, b] });
     seen.push(texts(".agent-line-title"), texts(".fleet-list-head button"));
-    expect(seen).toEqual([["b", "a"], ["b", "a"], ["1 update held while you look · Re-sort"]]);
+    expect(seen).toEqual([["@b", "@a"], ["@b", "@a"], ["1 update held while you look · Re-sort"]]);
   });
 
   it("says at once that an agent held in its place under the keyboard needs the person", () => {
@@ -269,7 +260,7 @@ describe("FleetList", () => {
     act(() => line.focus());
     show({ agents: [fleetLine("b", { needsYou: true }), a] });
     expect([texts(".agent-line-title"), texts(".agent-line-word")]).toEqual([
-      ["a", "b"],
+      ["@a", "@b"],
       ["working", "needs you"],
     ]);
   });
@@ -286,7 +277,7 @@ describe("FleetList", () => {
     const seen = [texts(".agent-line-title"), document.activeElement === marked(container)];
     act(() => marked(container).blur());
     show({ agents: [c, b] });
-    expect([...seen, texts(".agent-line-title")]).toEqual([["b"], true, ["c", "b"]]);
+    expect([...seen, texts(".agent-line-title")]).toEqual([["@b"], true, ["@c", "@b"]]);
   });
 
   it("holds nothing more once the keyboard's line goes and leaves none to focus", () => {
@@ -301,7 +292,7 @@ describe("FleetList", () => {
     act(() => button?.click());
     const isOnList = document.activeElement === container.querySelector(".fleet-list");
     show({ agents: [b] });
-    expect([...seen, isOnList, texts(".agent-line-title")]).toEqual([["a"], true, ["b"]]);
+    expect([...seen, isOnList, texts(".agent-line-title")]).toEqual([["@a"], true, ["@b"]]);
   });
 
   it("gives focus to a line, and goes on holding, once Re-sort goes from under the keyboard", () => {
@@ -316,7 +307,7 @@ describe("FleetList", () => {
     show({ agents: [a, b] });
     const seen = [texts(".fleet-list-head button"), document.activeElement === line];
     show({ agents: [b, a] });
-    expect([...seen, texts(".agent-line-title")]).toEqual([[], true, ["a", "b"]]);
+    expect([...seen, texts(".agent-line-title")]).toEqual([[], true, ["@a", "@b"]]);
   });
 
   it("holds the next order after a Re-sort by the keyboard, and follows it after one by mouse", () => {
@@ -334,8 +325,8 @@ describe("FleetList", () => {
       return texts(".agent-line-title");
     });
     expect(next).toEqual([
-      ["b", "a"],
-      ["a", "b"],
+      ["@b", "@a"],
+      ["@a", "@b"],
     ]);
   });
 
@@ -349,6 +340,6 @@ describe("FleetList", () => {
     const c = fleetLine("c");
     show({ agents: [c, b, a], liveCount: 3 });
     seen.push(texts(".agent-line-title"), texts(".fleet-list-head button").length);
-    expect(seen).toEqual([["a", "b"], 1, ["c", "b", "a"], 0]);
+    expect(seen).toEqual([["@a", "@b"], 1, ["@c", "@b", "@a"], 0]);
   });
 });

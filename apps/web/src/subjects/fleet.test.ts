@@ -3,7 +3,8 @@ import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Async } from "../store/async.ts";
-import { type Fleet, useFleet, useTaskTitles } from "./fleet.ts";
+import { type Fleet, type HeldTask, useAgentTasks, useFleet, useTasksHeld } from "./fleet.ts";
+import { taskName } from "./tasks.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -108,10 +109,11 @@ describe("useFleet", () => {
   });
 });
 
-const assignment = (n: number, holder: number, title: string) => ({
+const assignment = (n: number, holder: number, title: string, shortId: string | null = null) => ({
   id: wireId("asgn", n),
   agentId: wireId("agent", holder),
   taskId: wireId("task", n),
+  shortId,
   title,
   role: "worker",
 });
@@ -121,11 +123,15 @@ const assigned = (...assignments: object[]) => ({
   lists: { assignments: assignments.map((row) => ({ ...row })) },
 });
 
-const entriesOf = (seen: ReadonlyMap<string, string>[]) => [...(seen.at(-1) ?? [])];
+const entriesOf = (seen: ReadonlyMap<string, HeldTask>[]) =>
+  [...(seen.at(-1) ?? [])].map(([id, task]) => [id, taskName(task)]);
 
-describe("useTaskTitles", () => {
+/** The tasks beside rows that are as new as they can be. */
+const namesBeside = () => useAgentTasks({ status: "ready", data: null, stale: false });
+
+describe("useAgentTasks", () => {
   it("names the task of an agent that holds one, and none for an agent that holds several", () => {
-    const { fake, seen } = mount(useTaskTitles);
+    const { fake, seen } = mount(namesBeside);
     const held = [assignment(1, 1, "Sync"), assignment(2, 2, "Merge"), assignment(3, 2, "Ship")];
     act(() => fake.view(1, assigned(...held, assignment(4, 2, "Tag"))));
     expect([fake.opened(1).view, entriesOf(seen)]).toEqual([
@@ -135,35 +141,42 @@ describe("useTaskTitles", () => {
   });
 
   it("names none for the last agent of a list cut short, which may hold more", () => {
-    const { fake, seen } = mount(useTaskTitles);
+    const { fake, seen } = mount(namesBeside);
     const { lists } = assigned(assignment(1, 1, "Sync"), assignment(2, 2, "Merge"));
     act(() => fake.view(1, { fields: { openTasks: 3, assignmentCount: 3 }, lists }));
     expect(entriesOf(seen)).toEqual([[wireId("agent", 1), "Sync"]]);
   });
 
   it("names none for an agent with a task it can't read beside the one it can", () => {
-    const { fake, seen } = mount(useTaskTitles);
+    const { fake, seen } = mount(namesBeside);
     const odd = { ...assignment(2, 1, "Merge"), title: 7 };
     act(() => fake.view(1, assigned(assignment(1, 1, "Sync"), odd, assignment(3, 2, "Ship"))));
     expect(entriesOf(seen)).toEqual([[wireId("agent", 2), "Ship"]]);
   });
 
-  it("keeps the titles of a view that failed, unless they are for rows beside them", () => {
-    const kept = mount(() => useTaskTitles());
-    const beside = mount(() => useTaskTitles({ status: "ready", data: null, stale: false }));
-    for (const { fake } of [kept, beside]) {
-      act(() => fake.view(1, assigned(assignment(1, 1, "Sync"))));
-      act(() => fake.gone(1, "unavailable"));
-    }
-    expect([entriesOf(kept.seen), entriesOf(beside.seen)]).toEqual([
-      [[wireId("agent", 1), "Sync"]],
-      [],
-    ]);
+  it("names none once its view failed, as it may be older than the rows beside it", () => {
+    const { fake, seen } = mount(namesBeside);
+    act(() => fake.view(1, assigned(assignment(1, 1, "Sync"))));
+    const before = entriesOf(seen);
+    act(() => fake.gone(1, "unavailable"));
+    expect([before, entriesOf(seen)]).toEqual([[[wireId("agent", 1), "Sync"]], []]);
   });
 
   it("names none while loading or where no layer serves the tasks", () => {
-    const { fake, seen } = mount(useTaskTitles);
+    const { fake, seen } = mount(namesBeside);
     act(() => fake.gone(1, "unknown_view"));
     expect([seen[0]?.size, seen.at(-1)?.size]).toEqual([0, 0]);
+  });
+});
+
+describe("useTasksHeld", () => {
+  it("gives every task the agent holds, with its short id, and none of another's", () => {
+    const { fake, seen } = mount(() => useTasksHeld(wireId("agent", 1)));
+    const held = [assignment(1, 1, "Sync", "LK-214"), assignment(2, 2, "Merge", "LK-7")];
+    act(() => fake.view(1, assigned(...held, assignment(3, 1, "Ship"))));
+    expect(seen.at(-1)?.map(({ shortId, title }) => [shortId, title])).toEqual([
+      ["LK-214", "Sync"],
+      [null, "Ship"],
+    ]);
   });
 });

@@ -61,7 +61,20 @@ fn shows_the_assignments_in_force_by_agent_then_as_given_with_the_tasks_open() {
             [tabbed],
         )
     });
-    let row = |id: &str, agent: &AgentId, task: &str, title: &str, role: &str| json!({ "id": id, "agentId": agent.as_str(), "taskId": task, "title": title, "role": role });
+    sql(&f, |db| {
+        db.execute(
+            "UPDATE tasks SET short_prefix = 'LK', short_number = 214 WHERE title = 'Ship the release'",
+            (),
+        )?;
+        db.execute(
+            "UPDATE tasks SET short_prefix = NULL, short_number = NULL WHERE title != 'Ship the release'",
+            (),
+        )
+    });
+    let row = |id: &str, agent: &AgentId, task: &str, title: &str, role: &str| {
+        let short_id = (task == ship).then_some("LK-214");
+        json!({ "id": id, "agentId": agent.as_str(), "taskId": task, "shortId": short_id, "title": title, "role": role })
+    };
     let fixing_row = row(&fixing, &f.to, &fix, "Fix the build", "worker");
     let leading_row = row(&leading, &f.to, &ship, "Ship the release", "lead");
     let to = if fixing < leading {
@@ -114,7 +127,7 @@ fn keeps_its_largest_body_within_a_layer_views_budget_showing_the_first_and_coun
                 ),
             )?;
         }
-        Ok(())
+        longest_short_ids(db)
     });
     let (status, view) = assignments(&f);
     let rows = view["body"]["lists"]["assignments"].as_array().unwrap();
@@ -180,6 +193,7 @@ fn sends_an_open_assignments_view_an_assignment_given_then_ended_as_each_commits
                         "id": assignment,
                         "agentId": f.to.as_str(),
                         "taskId": task,
+                        "shortId": f.called(&task),
                         "title": "Ship the release",
                         "role": "worker",
                     },

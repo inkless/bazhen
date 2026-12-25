@@ -1,5 +1,6 @@
-import { useCallback } from "react";
-import { useToast } from "../../shell/toasts.tsx";
+import { createElement, useCallback } from "react";
+import { failedFor, useToast } from "../../shell/toasts.tsx";
+import { AgentLabel } from "../../subjects/agent-name.tsx";
 import { useAgentActions } from "../../subjects/agent.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
@@ -18,7 +19,7 @@ export function useRenameAgent() {
         return null;
       } catch (error) {
         if (refusalOf(error).code === "conflict") return failureOf(error);
-        show(`Rename didn't go through for ${called}.`, {
+        show(failedFor("Rename", createElement(AgentLabel, { label: called })), {
           failure: true,
           detail: failureOf(error),
         });

@@ -3,12 +3,23 @@ import { useState } from "react";
 import { AppKeysProvider } from "../keys/AppKeys.tsx";
 import { appKeyHandlers } from "../keys/listen.ts";
 import type { AppAction } from "../keys/table.ts";
-import { goToSources } from "./go-to.fixture.ts";
+import { goToAgent, goToSources, goToTask } from "./go-to.fixture.ts";
 import { GoTo } from "./GoTo.tsx";
 
 export default { title: "GoTo", component: GoTo, overlay: true } satisfies StoryMeta;
 
-const SOURCES = goToSources();
+const SOURCES = goToSources({
+  agents: [
+    goToAgent("agent_lark-lead", { headline: { text: "Reviewing the sync PR's second round" } }),
+    goToAgent("agent_LK-214"),
+    goToAgent("agent_fern-rev", { project: "fern" }),
+  ],
+  tasks: [
+    goToTask(214, { title: "Sync conflicts resolve without a reload" }),
+    goToTask(21, { title: "Trim the cache on startup" }),
+    goToTask(198, { title: "The rail keeps its width" }),
+  ],
+});
 
 const ACTIONS: readonly AppAction[] = [
   "needs-you",
@@ -36,6 +47,7 @@ function Open() {
         onOpenChange={setOpen}
         close={() => setOpen(false)}
         agents={SOURCES.agents}
+        tasks={SOURCES.tasks}
         shells={SOURCES.shells}
         projects={SOURCES.projects}
         onProject={() => undefined}

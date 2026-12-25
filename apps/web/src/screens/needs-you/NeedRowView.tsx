@@ -10,7 +10,9 @@ import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import { TextArea } from "@bazhen/web-ui/TextArea.tsx";
 import {
   type FocusEvent,
+  Fragment,
   type KeyboardEvent,
+  type ReactNode,
   memo,
   useCallback,
   useEffect,
@@ -21,8 +23,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useHost } from "../../host/hooks.ts";
-import { navigate } from "../../shell/router.tsx";
-import { useToast } from "../../shell/toasts.tsx";
+import { RouteLink, navigate } from "../../shell/router.tsx";
+import { taskRoute } from "../../shell/routes.ts";
+import { failedFor, useToast } from "../../shell/toasts.tsx";
 import {
   type NeedActions,
   type NeedRow,
@@ -31,6 +34,9 @@ import {
   useNeedActions,
 } from "../../subjects/needs-you.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import type { HeldTask } from "../../subjects/fleet.ts";
+import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
+import { taskName } from "../../subjects/tasks.ts";
 import { typesText } from "../../shell/keys/match.ts";
 import { alone } from "../row-keys.ts";
 import { ago, becomesNo, waited } from "./waited.ts";
@@ -87,8 +93,10 @@ export function failureOf(error: unknown): string {
 const saidNo = (error: unknown) => typeof refusalOf(error).code === "string";
 
 /** Whom a row is about, for words away from it: its agent, else what it says, quoted. */
-export const whose = (row: NeedRow): string =>
-  row.agentLabel ?? `\u201c${row.device?.name ?? row.summary}\u201d`;
+const whose = (row: NeedRow): ReactNode =>
+  row.agentLabel === null ? quoted(row) : <AgentLabel label={row.agentLabel} />;
+
+const quoted = (row: NeedRow) => `\u201c${row.device?.name ?? row.summary}\u201d`;
 
 export const pairedFrom = (device: NoticeDevice): string =>
   device.address === null ? device.origin : `${device.origin} from ${device.address}`;
@@ -102,7 +110,7 @@ export const pairedFrom = (device: NoticeDevice): string =>
 interface Attempt {
   readonly label: string;
   /** For words sent: what to say of a failure that isn't the daemon's no, as they may be there. */
-  readonly doubt: string | undefined;
+  readonly doubt: ReactNode;
   readonly key: string;
   readonly run: (key: string) => Promise<void>;
   readonly row: NeedRow;
@@ -128,7 +136,7 @@ function useAttempt(row: NeedRow, actions: NeedActions) {
       (error: unknown) => settle(failureOf(error), saidNo(error)),
     );
   }, []);
-  const act = (label: string, run: (key: string) => Promise<void>, doubt?: string) => {
+  const act = (label: string, run: (key: string) => Promise<void>, doubt?: ReactNode) => {
     if (pending) return;
     const key = actions.newKey();
     start({ label, doubt, key, run, row, flying: true, failure: null, refused: false });
@@ -159,7 +167,7 @@ function useRefusalToast(current: Attempt | null, row: NeedRow, start: (next: At
         ? []
         : "Try again sends the words you sent, not any written since.",
     ].flat();
-    const key = show(said ?? `${refused.label} didn't go through for ${whose(refused.row)}.`, {
+    const key = show(said ?? failedFor(refused.label, whose(refused.row)), {
       failure: true,
       detail: detail.length === 0 ? undefined : detail.join(" "),
       action: {
@@ -342,8 +350,8 @@ export const NeedRowView = memo(function NeedRowView({
   row: NeedRow;
   /** It is open no more, and is drawn for the words in its box. */
   ended: boolean;
-  /** The title of the task its agent holds, where that is known to be one. */
-  task: string | undefined;
+  /** The task its agent holds, where that is known to be one. */
+  task: HeldTask | undefined;
   now: number;
   early: (id: string) => boolean;
 }) {
@@ -397,15 +405,20 @@ export const NeedRowView = memo(function NeedRowView({
   const { agentId } = row;
   const open = agentId === null ? undefined : () => navigate({ name: "agent", id: agentId });
   const whereId = useId();
+  const taskId = useId();
   const noId = useId();
   const no = row.refusesAt === null || ended ? null : becomesNo(row.refusesAt, now);
-  const where = dotted(
+  const where = [
     row.project,
-    row.agentShortLabel,
+    row.agentShortLabel === null ? null : <AgentLabel key="agent" label={row.agentShortLabel} />,
     row.device === null ? null : pairedFrom(row.device),
-  );
-  const described = [where === "" ? null : whereId, no === null ? null : noId]
-    .filter((id) => id !== null)
+  ].filter((part) => part !== null);
+  const described = [
+    where.length === 0 ? [] : whereId,
+    task === undefined ? [] : taskId,
+    no === null ? [] : noId,
+  ]
+    .flat()
     .join(" ");
 
   const decide = (decision: ApprovalDecision) => (key: string) =>
@@ -464,7 +477,9 @@ export const NeedRowView = memo(function NeedRowView({
           throw error;
         }
       },
-      `It isn't known whether ${denies ? "your denial" : reply.toLowerCase()} reached ${whose(row)}.`,
+      <>
+        It isn't known whether {denies ? "your denial" : reply.toLowerCase()} reached {whose(row)}.
+      </>,
     );
   const cancel = () => {
     setReplying(false);
@@ -539,20 +554,22 @@ export const NeedRowView = memo(function NeedRowView({
     >
       <p className="need-meta">
         <StatusChip tone={row.tone} label={row.label} />
-        {where !== "" && (
+        {where.length > 0 && (
           <span className="need-where" id={whereId}>
-            {where}
-            {task !== undefined && (
-              <>
-                {" \u00b7 "}
-                <bdi className="need-task">{task}</bdi>
-              </>
-            )}
+            {dotted(where)}
           </span>
         )}
         <span className="need-waited">{waited(row.openedAt, now)}</span>
       </p>
       <h2 className="need-summary">{subject}</h2>
+      {task !== undefined && (
+        <p className="need-task" id={taskId}>
+          Task{" "}
+          <RouteLink to={taskRoute(task.taskId, task.shortId)}>
+            <bdi>{taskName(task)}</bdi>
+          </RouteLink>
+        </p>
+      )}
       <Detail row={row} />
       <Note row={row} />
       {no !== null && (
@@ -564,7 +581,15 @@ export const NeedRowView = memo(function NeedRowView({
       {boxed && (
         <TextArea
           ref={field}
-          label={row.agentLabel === null ? reply : `${reply} to ${row.agentLabel}`}
+          label={
+            row.agentLabel === null ? (
+              reply
+            ) : (
+              <>
+                {reply} to <AgentLabel label={row.agentLabel} />
+              </>
+            )
+          }
           value={text}
           maxLength={denies ? REASON_MAX : REPLY_MAX}
           isReadOnly={sending || (sent && text === "")}
@@ -618,7 +643,11 @@ export const NeedRowView = memo(function NeedRowView({
           {offers("resend") && button("resend")}
           {offers("dismiss") && !boxed && button("dismiss")}
           {open !== undefined && (
-            <Button variant="quiet" aria-label={`Open terminal, ${whose(row)}`} onPress={open}>
+            <Button
+              variant="quiet"
+              aria-label={`Open terminal, ${row.agentLabel === null ? quoted(row) : saidAgent(row.agentLabel)}`}
+              onPress={open}
+            >
               Open terminal
             </Button>
           )}
@@ -641,8 +670,14 @@ export const NeedRowView = memo(function NeedRowView({
 });
 
 /** The parts there are, as one line. */
-const dotted = (...parts: readonly (string | null)[]) =>
-  parts.filter((part) => part !== null).join(" \u00b7 ");
+const dotted = (parts: readonly ReactNode[]) =>
+  parts.map((part, at) => (
+    // A row's parts never change places, and have no id of their own.
+    <Fragment key={at}>
+      {at > 0 && " \u00b7 "}
+      {part}
+    </Fragment>
+  ));
 
 /**
  * A closed row: how it closed, and what it was; and an undo where the daemon says its viewer may
@@ -667,9 +702,13 @@ export const ClosedRowView = memo(function ClosedRowView({
       <span className="need-closed-what">{row.device?.name ?? row.summary}</span>
       <span className="need-closed-where">
         {dotted(
-          row.project,
-          row.agentShortLabel,
-          row.closedAt === null ? null : ago(row.closedAt, now),
+          [
+            row.project,
+            row.agentShortLabel === null ? null : (
+              <AgentLabel key="agent" label={row.agentShortLabel} />
+            ),
+            row.closedAt === null ? null : ago(row.closedAt, now),
+          ].filter((part) => part !== null),
         )}
       </span>
       {row.reopenable && (
