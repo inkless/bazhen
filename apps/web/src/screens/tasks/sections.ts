@@ -3,6 +3,7 @@ import type {
   AvailableTaskRow,
   FinishedTaskRow,
   HeldTaskRow,
+  LinkChip,
   TaskStands,
   TasksFields,
   TasksLists,
@@ -34,6 +35,9 @@ export type BoardRow = {
   ended?: FinishedTaskRow["outcome"];
   /** The project it is part of; null for one in none. */
   project: string | null;
+  /** The first of its links, of `linkCount`. */
+  links: readonly LinkChip[];
+  linkCount: number;
   /** The task it is a subtask of, listed or not. */
   parent?: string | undefined;
 };
@@ -63,13 +67,14 @@ function heldRow(
 ): BoardRow {
   const labels = task.holders.flatMap(({ agentId }) => agents.get(agentId)?.label ?? []);
   const { id, shortId, title, project, holderCount, heldSince, parentTaskId: parent } = task;
+  const { links, linkCount } = task;
   const rest = holderCount - labels.length;
   const listed = (names: readonly string[]) =>
     names.length === 0
       ? unnamed(holderCount, fleetRead)
       : names.join(", ") + (rest > 0 ? ` and ${rest} more` : "");
   const who = { drawn: listed(labels), said: listed(labels.map(saidAgent)) };
-  return { id, shortId, title, who, says: null, at: heldSince, project, parent };
+  return { id, shortId, title, who, says: null, at: heldSince, project, links, linkCount, parent };
 }
 
 const STANDS: Readonly<Record<TaskStands, string>> = {
@@ -96,6 +101,8 @@ const freeRow = (task: AvailableTaskRow, says: string): BoardRow => ({
   says,
   at: task.createdAt,
   project: task.project,
+  links: task.links,
+  linkCount: task.linkCount,
 });
 
 const cutOf = (read: number, count: number | null) =>
@@ -152,16 +159,20 @@ export function boardSections(
     ),
     section(
       "done",
-      tasks.finished.map(({ id, shortId, title, outcome, finishedAt, project }) => ({
-        id,
-        shortId,
-        title,
-        who: null,
-        says: null,
-        at: finishedAt,
-        ended: outcome,
-        project,
-      })),
+      tasks.finished.map(
+        ({ id, shortId, title, outcome, finishedAt, project, links, linkCount }) => ({
+          id,
+          shortId,
+          title,
+          who: null,
+          says: null,
+          at: finishedAt,
+          ended: outcome,
+          project,
+          links,
+          linkCount,
+        }),
+      ),
       cutOf(tasks.finished.length, tasks.finishedCount),
     ),
   ];

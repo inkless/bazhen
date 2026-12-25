@@ -168,6 +168,8 @@ const task = (n: number, title: string) => ({
   shortId: `LK-${n}`,
   title,
   project: "lark",
+  links: [],
+  linkCount: 0,
 });
 
 const FREE = { ownerAgentId: null, createdAt: "2026-12-20T10:00:00.000Z", waitsOn: [] };

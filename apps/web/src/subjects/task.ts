@@ -6,6 +6,7 @@ import {
   TaskCard,
   TaskCommandResponse,
   TaskHolderRow,
+  TaskLinkRow,
   TaskNoteRow,
   TaskPageFields,
   TaskPastRow,
@@ -17,12 +18,22 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { fieldsReader, rowReader } from "./rows.ts";
 
-export type { OpenBelowRow, SubtaskRow, TaskCard, TaskHolderRow, TaskNoteRow, TaskPastRow };
+export type {
+  OpenBelowRow,
+  SubtaskRow,
+  TaskCard,
+  TaskHolderRow,
+  TaskLinkRow,
+  TaskNoteRow,
+  TaskPastRow,
+};
 
 /** One task and what hangs on it. A count is null when this build can't read it. */
 export interface TaskInFull {
   /** Null when this build can't read it. */
   readonly card: TaskCard | null;
+  /** Its links, all of them, as they were added. */
+  readonly links: readonly TaskLinkRow[];
   /** The agents on it, as they were put on it, of `holderCount`. */
   readonly holders: readonly TaskHolderRow[];
   readonly holderCount: number | null;
@@ -42,6 +53,7 @@ export interface TaskInFull {
 
 const VIEW = "work.task";
 const cardReader = rowReader(VIEW, TaskCard);
+const linkReader = rowReader(VIEW, TaskLinkRow);
 const holderReader = rowReader(VIEW, TaskHolderRow);
 const pastReader = rowReader(VIEW, TaskPastRow);
 const subtaskReader = rowReader(VIEW, SubtaskRow);
@@ -56,6 +68,7 @@ export function useTask(id: string): Async<TaskInFull> {
     (body: ViewBody): TaskInFull => {
       const {
         task = [],
+        links = [],
         holders = [],
         past = [],
         subtasks = [],
@@ -65,6 +78,7 @@ export function useTask(id: string): Async<TaskInFull> {
       const counts = countReader(stores)(body.fields);
       return {
         card: task.map(cardReader(stores))[0] ?? null,
+        links: links.flatMap((raw) => linkReader(stores)(raw) ?? []),
         holders: holders.flatMap((raw) => holderReader(stores)(raw) ?? []),
         holderCount: counts?.holderCount ?? null,
         past: past.flatMap((raw) => pastReader(stores)(raw) ?? []),

@@ -6,7 +6,15 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { fileAt } from "../task-files/task-files.fixture.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
-import { holderRow, noteRow, pageAgent, pastRow, readTask, subtaskRow } from "./tasks.fixture.ts";
+import {
+  holderRow,
+  linkRow,
+  noteRow,
+  pageAgent,
+  pastRow,
+  readTask,
+  subtaskRow,
+} from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -49,6 +57,7 @@ function page(
 }
 
 const agentPath = (n: number) => `/agents/${wireId("agent", n)}`;
+const address = (n: number) => linkRow(n).address;
 const taskPath = (n: number) => `/tasks/${wireId("task", n)}`;
 
 describe("TaskPage", () => {
@@ -249,6 +258,62 @@ describe("TaskPage", () => {
       ["What you asked for", "Agents", "Notes"],
       ["What was asked for", "Agents", "Notes"],
     ]);
+  });
+
+  it("links to each address in a new tab, by its name where it has one, with all its labels", () => {
+    const { element, section } = page(
+      readTask({
+        links: [
+          linkRow(1, {
+            name: "#1",
+            labels: [
+              { text: "CI failing", tone: "danger" },
+              { text: "p1", tone: "neutral" },
+            ],
+          }),
+          linkRow(2, { labels: [{ text: "merged", tone: "positive" }] }),
+          linkRow(3),
+        ],
+      }),
+    );
+    expect(section("Links").links).toEqual([
+      ["#1", address(1)],
+      [address(2), address(2)],
+      [address(3), address(3)],
+    ]);
+    const rows = [...element.querySelectorAll(".task-row")];
+    expect(
+      rows.map((row) => [
+        row.querySelector("a")?.target,
+        row.querySelector("a")?.rel,
+        [...row.querySelectorAll(".status-chip")].map((chip) => [
+          chip.getAttribute("data-tone"),
+          chip.textContent,
+        ]),
+        row.querySelector(".task-row-says")?.textContent,
+      ]),
+    ).toEqual([
+      [
+        "_blank",
+        "noopener noreferrer",
+        [
+          ["danger", "CI failing"],
+          ["neutral", "p1"],
+        ],
+        address(1),
+      ],
+      ["_blank", "noopener noreferrer", [["positive", "merged"]], undefined],
+      ["_blank", "noopener noreferrer", [], undefined],
+    ]);
+  });
+
+  it("says when a link was last read once the script no longer answers for it", () => {
+    const { element } = page(
+      readTask({ links: [linkRow(1, { name: "#1", notReadSince: ago(20 * 60) })] }),
+    );
+    expect(element.querySelector(".task-row-says")?.textContent).toBe(
+      `Last read 20m ago · ${address(1)}`,
+    );
   });
 
   it("says who wrote each note, in what role, which hands it over, and how long ago", () => {

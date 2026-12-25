@@ -4,7 +4,15 @@ import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import type { TaskAgent, TaskLists } from "./sections.ts";
 import { TaskBoard } from "./TaskBoard.tsx";
-import { availableTask, finishedTask, heldTask, taskAgent, taskLists } from "./tasks.fixture.ts";
+import {
+  availableTask,
+  finishedTask,
+  heldTask,
+  linked,
+  pullChip,
+  taskAgent,
+  taskLists,
+} from "./tasks.fixture.ts";
 
 export default { title: "Tasks", component: TaskBoard } satisfies StoryMeta;
 
@@ -99,6 +107,43 @@ export const Backlog = () => (
   <Pressed names={["Show 2 more in the backlog"]}>
     <TaskBoard tasks={TASKS} agents={AGENTS} now={NOW} />
   </Pressed>
+);
+
+/** Tasks with links: more than a row shows, a long label, and one shown by its address. */
+export const Links = () => (
+  <TaskBoard
+    tasks={taskLists({
+      held: [
+        linked(
+          titled("Move the sync tables to the new schema", heldTask("1", ["lark-3"])),
+          [
+            pullChip(431, "CI failing", "danger"),
+            pullChip(432, "approved, waits for the freeze to end", "attention"),
+            pullChip(433, "CI running", "accent"),
+          ],
+          2,
+        ),
+        linked(titled("Sync conflicts resolve without a reload", heldTask("2", ["lark-3"])), [
+          pullChip(440, "needs a rebase", "caution"),
+        ]),
+      ],
+      available: [
+        linked(titled("Import: drop a whole folder", availableTask("6")), [
+          { name: "Icons", label: null },
+        ]),
+        linked(titled("Document the sync protocol", availableTask("7")), [
+          { name: "code.example/lark/t…/a/long/way/down/431", label: null },
+        ]),
+      ],
+      finished: [
+        linked(titled("Bump prost to 0.13", finishedTask("8")), [
+          pullChip(419, "merged", "positive"),
+        ]),
+      ],
+    })}
+    agents={AGENTS}
+    now={NOW}
+  />
 );
 
 /** No task in any section. */

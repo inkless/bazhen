@@ -76,11 +76,21 @@ const note = (n: number, over: object = {}) => ({
   ...over,
 });
 
+const link = (n: number, over: object = {}) => ({
+  id: wireId("link", n),
+  address: `https://code.example/${n}`,
+  name: `#${n}`,
+  labels: [{ text: "ready", tone: "attention" }],
+  notReadSince: null,
+  ...over,
+});
+
 const COUNTS = { holderCount: 1, pastCount: 30, subtaskCount: 1, openBelowCount: 1, noteCount: 2 };
 const BODY = {
   fields: COUNTS,
   lists: {
     task: [CARD],
+    links: [link(1)],
     holders: [holder(1)],
     past: [past(2)],
     subtasks: [subtask(2)],
@@ -90,7 +100,7 @@ const BODY = {
 };
 
 describe("useTask", () => {
-  it("holds the task, who is and was on it, its subtasks and notes, and how many of each", () => {
+  it("holds the task, its links, who is and was on it, its subtasks and notes, and how many of each", () => {
     const { fake, task } = mount();
     act(() => fake.view(1, BODY));
     const { task: _, ...lists } = BODY.lists;
@@ -108,6 +118,7 @@ describe("useTask", () => {
         fields: { ...BODY.fields, noteCount: "2" },
         lists: {
           task: [{ ...CARD, state: "paused" }],
+          links: [link(1, { labels: [{ text: "ready", tone: "red" }] }), link(2)],
           holders: [holder(1, { role: 4 }), holder(3)],
           past: [past(2, { endReason: "bored" }), past(4)],
           subtasks: [subtask(2, { state: "paused" }), subtask(3)],
@@ -121,6 +132,7 @@ describe("useTask", () => {
     );
     expect(task()).toEqual({
       card: null,
+      links: [link(2)],
       holders: [holder(3)],
       past: [past(4)],
       subtasks: [subtask(3)],

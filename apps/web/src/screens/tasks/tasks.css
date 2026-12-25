@@ -211,6 +211,14 @@ a.task-row-title::after {
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
+/* What a link's chip says may be longer than a narrow screen, and is read whole. */
+.task-row-under .status-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .task-row-who {
   display: flex;
   align-items: center;

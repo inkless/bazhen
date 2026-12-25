@@ -40,6 +40,8 @@ const held = (n: number, over: object = {}) => ({
   heldSince: "2026-12-20T10:00:00.000Z",
   parentShortId: null,
   project: "lark",
+  links: [{ name: "#1", label: { text: "ready", tone: "attention" } }],
+  linkCount: 1,
   ...over,
 });
 const available = (n: number, over: object = {}) => ({
@@ -51,6 +53,8 @@ const available = (n: number, over: object = {}) => ({
   project: null,
   waitsOn: [{ id: wireId("task", 9), shortId: null, title: "Task 9", stands: "put_off" }],
   waitsOnCount: 1,
+  links: [{ name: "#1", label: { text: "ready", tone: "attention" } }],
+  linkCount: 1,
   ...over,
 });
 const finished = (n: number, over: object = {}) => ({
@@ -60,6 +64,8 @@ const finished = (n: number, over: object = {}) => ({
   outcome: "done",
   finishedAt: "2026-12-20T11:00:00.000Z",
   project: null,
+  links: [{ name: "#1", label: { text: "ready", tone: "attention" } }],
+  linkCount: 1,
   ...over,
 });
 
