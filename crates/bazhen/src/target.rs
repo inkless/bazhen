@@ -2,6 +2,7 @@
 //! by its own id.
 
 use bazhen_protocol::agents::{Agent, StateSnapshot};
+use bazhen_protocol::names::AgentName;
 
 /// What a target names, as the daemon's state shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,8 +36,18 @@ pub(crate) fn named(state: &StateSnapshot, target: &str) -> Option<Named> {
         })
 }
 
+/// `given`, an agent as the command line names one, without the `@` its name may be written with, as
+/// in `@LK-201`.
+pub(crate) fn without_at(given: &str) -> &str {
+    given
+        .strip_prefix('@')
+        .filter(|name| AgentName::parse(name).is_ok())
+        .unwrap_or(given)
+}
+
 /// The agent `target` names in `state`, by its name, its id or its terminal's.
 pub(crate) fn agent_named<'a>(state: &'a StateSnapshot, target: &str) -> Option<&'a Agent> {
+    let target = without_at(target);
     state.agents.iter().find(|a| {
         a.id.as_str() == target
             || a.name.eq_ignore_ascii_case(target)

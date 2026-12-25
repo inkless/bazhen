@@ -12,6 +12,7 @@ use crate::names::{
 };
 use crate::notices::Notice;
 use crate::shells::{BusyShell, NeedsRestart, Shell, TuiTheme};
+use crate::short_ids::ShortId;
 use crate::tasks::{Assignment, Task};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -586,6 +587,13 @@ pub struct FleetSignal {
 pub struct FleetHeadline {
     pub text: String,
     pub task_id: TaskId,
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub short_id: Option<ShortId>,
     pub age_seconds: u64,
 }
 
@@ -594,6 +602,13 @@ pub struct FleetHeadline {
 #[serde(remote = "FleetTask", rename_all = "camelCase")]
 pub struct FleetTask {
     pub task_id: TaskId,
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub short_id: Option<ShortId>,
     pub assignment_id: AssignmentId,
     pub role: Role,
 }

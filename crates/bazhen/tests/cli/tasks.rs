@@ -284,7 +284,7 @@ fn reopen_says_what_to_change_and_whether_the_tasks_agent_has_it_back() -> Res<(
         [
             (
                 0,
-                format!("{TASK} is open again, and its agent has it back as {ASGN} (reviewer)\n")
+                format!("{TASK} is open again, and its agent has it back as its reviewer\n")
             ),
             (
                 0,
@@ -506,15 +506,14 @@ fn says_each_task_by_its_short_id_and_takes_one_in_either_case_wherever_it_takes
     assert_eq!(
         [created, launched, set, listed],
         [
-            format!("created LK-214 ({TASK})\n"),
-            format!("started LK-214 ({TASK})\n"),
+            "created LK-214\n".to_owned(),
+            "started LK-214\n".to_owned(),
             "lk-214 waits for LK-7\n".to_owned(),
             "LK-214  \"t\"  [worker dev-27]  (part of LK-7)\n".to_owned(),
         ]
     );
     let lines: Vec<&str> = shown.lines().collect();
-    let first = format!("LK-214  \"t\"  {TASK}");
-    assert_eq!(lines.first().copied(), Some(first.as_str()));
+    assert_eq!(lines.first().copied(), Some("LK-214  \"t\""));
     for part in [
         "; part of LK-7",
         "waits for LK-7  \"t\"  open",
@@ -601,8 +600,8 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
              state: done; owner: coordinator-1; part of {TASK2}; project: lark; put off\n\
              folder: /n/lark/tasks/LK-214\n  \
              waits for {TASK2}  \"first\"  open\n  \
-             {ASGN}  worker dev-27  active\n  \
-             {ended}  worker coordinator-1  ended (unassigned)\n  \
+             worker dev-27  active\n  \
+             worker coordinator-1  ended (unassigned)\n  \
              subtask {TASK2}  \"sub\"  done\n\
              \n\
              brief:\n\
@@ -905,12 +904,12 @@ fn answer_sends_the_words_to_the_question_named_and_refuses_an_option_among_them
 }
 
 #[test]
-fn pass_names_the_agent_to_ask_and_no_agent_for_me_whatever_its_case() -> Res<()> {
+fn pass_names_the_agent_to_ask_and_no_agent_for_me_whatever_its_case_unless_as_at_me() -> Res<()> {
     let s = Scene::new()?;
     let attn = "attn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
     let route = format!("POST /v1/escalations/{attn}/pass");
     let mut said = Vec::new();
-    for to in ["dev-27", "me", "ME"] {
+    for to in ["dev-27", "me", "ME", "@LK-201", "@me"] {
         s.daemon
             .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [7] }))?;
         said.push(
@@ -918,18 +917,21 @@ fn pass_names_the_agent_to_ask_and_no_agent_for_me_whatever_its_case() -> Res<()
                 .stdout,
         );
     }
-    let sent = [0, 1, 2].map(|n| s.daemon.body(&route, n).map(|body| masked(&body)));
+    let sent = [0, 1, 2, 3, 4].map(|n| s.daemon.body(&route, n).map(|body| masked(&body)));
     let to_human = || json!({ "idempotencyKey": KEY });
     assert_eq!(
         said,
-        ["dev-27", "the human", "the human"].map(|to| format!("passed {attn} to {to}\n"))
+        ["dev-27", "the human", "the human", "@LK-201", "@me"]
+            .map(|to| format!("passed {attn} to {to}\n"))
     );
     assert_eq!(
         sent.into_iter().collect::<Res<Vec<_>>>()?,
         [
             json!({ "idempotencyKey": KEY, "agentId": "dev-27" }),
             to_human(),
-            to_human()
+            to_human(),
+            json!({ "idempotencyKey": KEY, "agentId": "LK-201" }),
+            json!({ "idempotencyKey": KEY, "agentId": "me" }),
         ]
     );
     for (args, why) in [

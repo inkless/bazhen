@@ -204,7 +204,7 @@ export type FinishNoteText = z.infer<typeof FinishNoteText>;
 export const FinishedTaskRow = z.object({ finishedAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), outcome: z.enum(["done", "cancelled"]), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string() });
 export type FinishedTaskRow = z.infer<typeof FinishedTaskRow>;
 
-export const FleetHeadline = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
+export const FleetHeadline = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), text: z.string() });
 export type FleetHeadline = z.infer<typeof FleetHeadline>;
 
 export const ForgetProjectRequest = z.object({ idempotencyKey: z.string().min(1).max(200) });
@@ -786,7 +786,7 @@ export type FleetAttention = z.infer<typeof FleetAttention>;
 export const FleetSignal = z.object({ ageSeconds: z.number().int().min(0).max(9007199254740991), resetsAt: Timestamp.optional(), source: ActivitySource, value: ActivityValue });
 export type FleetSignal = z.infer<typeof FleetSignal>;
 
-export const FleetTask = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: Role, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
+export const FleetTask = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: Role, shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).optional(), taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type FleetTask = z.infer<typeof FleetTask>;
 
 export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), modifiedAt: Timestamp, path: z.string() });

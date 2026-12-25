@@ -12,14 +12,14 @@ use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{AgentId, AssignmentId, MessageId, is_id, kind};
+use bazhen_protocol::ids::{AgentId, MessageId, is_id, kind};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Role};
 use bazhen_protocol::roles::RolesResponse;
-use bazhen_protocol::short_ids::Named;
+use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, Launch, TaskCommandResponse, TaskDetail, TaskOutcome,
@@ -37,6 +37,7 @@ use crate::out::Out;
 use crate::printers::{
     active_for, fleet, list_agents, list_roles, list_tasks, show_task, task_shown, whoami,
 };
+use crate::target::without_at;
 use crate::waits;
 use bazhen_client::paths::normalize;
 
@@ -162,7 +163,6 @@ struct Passing {
 #[serde(rename_all = "camelCase")]
 struct Reopened {
     /// None when the task is open with nobody on it.
-    assignment_id: Option<AssignmentId>,
     role: Option<Role>,
 }
 
@@ -226,10 +226,11 @@ fn launcher(given: &str) -> Step<LauncherName> {
     )
 }
 
-/// An agent the command line names, by name or id.
+/// An agent the command line names, by its name, with an `@` or not, or its id.
 pub(crate) fn agent_ref(value: Option<&str>, what: &str) -> Step<AgentRef> {
     let given = need(value, what)?;
-    AgentRef::parse(given).or_else(|_| usage(format!("not an agent's name or id: {given}")))
+    AgentRef::parse(without_at(given))
+        .or_else(|_| usage(format!("not an agent's name or id: {given}")))
 }
 
 /// A name the command line gives an agent, checked before the daemon is asked.
@@ -570,9 +571,8 @@ impl Verb<'_> {
         } else {
             Some(agent_ref(Some(to), "the agent")?)
         };
-        let whom = agent_id
-            .as_ref()
-            .map_or_else(|| "the human".to_owned(), ToString::to_string);
+        // As it was given: without its @, an agent named me would read as the human.
+        let whom = if agent_id.is_some() { to } else { "the human" };
         let _: TaskCommandResponse = self.daemon.post(
             &format!("/v1/escalations/{}/pass", encode_uri_component(id)),
             &Passing {
@@ -949,11 +949,11 @@ impl Verb<'_> {
             },
             CALL,
         )?;
-        Ok(match (r.assignment_id, r.role) {
-            (Some(id), Some(role)) => {
-                format!("{task} is open again, and its agent has it back as {id} ({role})")
+        Ok(match r.role {
+            Some(role) => {
+                format!("{task} is open again, and its agent has it back as its {role}")
             }
-            _ => format!(
+            None => format!(
                 "{task} is open again with nobody on it: bazhen tasks start {task} --launch \
                  <harness> starts a new agent on it"
             ),
@@ -1042,12 +1042,9 @@ impl Verb<'_> {
     }
 }
 
-/// The task `r` made or started, by its short id, then its long one.
+/// The task `r` made or started, by its short id, or the long one of a task without.
 fn made(r: &CreateTaskResponse) -> String {
-    r.short_id.as_ref().map_or_else(
-        || r.task_id.to_string(),
-        |short| format!("{short} ({})", r.task_id),
-    )
+    called(r.short_id.as_ref(), &r.task_id)
 }
 
 /// The directory a new agent starts in: one under the daemon user's home as given, for the daemon

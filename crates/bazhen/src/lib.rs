@@ -93,12 +93,12 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents relaunch <agent> [--fresh] [--json]
   bazhen agents signal <agent> INT|TERM|HUP|KILL [--json]
   bazhen agents wait <agent> <state>|ended|ready|idle [--timeout <seconds>] [--json]
-<agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. send --wait
-exits 0 once the agent has the message in a prompt (a turn cut short may still get it again), 4
-if it bounced, and 5 if it is still on its way when the timeout (60 s unless given) runs out.
-send --reply, from inside an agent, waits instead for the agent's reply, and prints who replied
-and the reply's id; the reply arrives as mail. An agent may send to itself, as a note for later,
-but not with --wait or --reply.
+<agent> is an agent's name, as LK-201 or @LK-201, or its id, and <role> one of the roles bazhen
+roles lists. send --wait exits 0 once the agent has the message in a prompt (a turn cut short may
+still get it again), 4 if it bounced, and 5 if it is still on its way when the timeout (60 s
+unless given) runs out. send --reply, from inside an agent, waits instead for the agent's reply,
+and prints who replied and the reply's id; the reply arrives as mail. An agent may send to itself,
+as a note for later, but not with --wait or --reply.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
 launch starts in --dir, else where it runs, in the project --project names, else in the one whose
@@ -153,7 +153,7 @@ escalate asks whoever gave you the task, or the agents the human lists in answer
 human last, unless an agent answers. A question has at most 500 characters. --name is a word for what you ask, as plan, which can have a list of its own.
 answer and pass are for the agent asked, and take the question's id. pass gives the question to
 another agent, which answers it instead of you, or, with me, to the human at once. me always means
-the human: an agent of that name is given by its id.";
+the human: an agent of that name is given as @me, or by its id.";
 
 pub(crate) const ROLES_USAGE: &str = "usage:
   bazhen roles [list]";
