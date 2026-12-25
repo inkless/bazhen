@@ -252,6 +252,29 @@
   border: 0;
 }
 
+.reader-picture {
+  padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+.reader-picture figure {
+  margin: 0;
+}
+
+.reader-picture :is(img, canvas) {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  background: var(--color-paper);
+}
+
+.reader-picture figcaption {
+  margin-block-start: var(--space-8);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
 .reader-said {
   margin: 0 0 var(--space-12);
   color: var(--color-text-muted);
@@ -298,7 +321,7 @@
     border-inline-start: var(--stroke-hairline) solid var(--color-border);
   }
 
-  .reader-page {
+  :is(.reader-page, .reader-picture) {
     padding-inline: var(--space-24);
   }
 }

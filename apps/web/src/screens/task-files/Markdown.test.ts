@@ -124,6 +124,18 @@ describe("Markdown", () => {
     expect(element.textContent).toBe("Picture: A cart Picture: data:image/png,x");
   });
 
+  it("leads to a picture of the same folder, but not from within another link", () => {
+    const { links, element } = drawn(
+      "![A &amp; b](notes.md) ![](notes.md) ![gone](x.png) [![c](notes.md)](https://a.example)",
+    );
+    expect(links()).toEqual([
+      ["A & b", "/tasks/task_1/files/docs/notes.md"],
+      ["notes.md", "/tasks/task_1/files/docs/notes.md"],
+      ["Picture: c", "https://a.example/"],
+    ]);
+    expect(element.querySelector("a a, img")).toBeNull();
+  });
+
   it("leads to a file of the folder and a heading of the page, and nowhere else", () => {
     const { links, element, onHeading } = drawn(
       "# The end\n\n[n](notes.md#a) [up](../../notes.md) [none](gone.md) [h](#the-end) [no](#start)",

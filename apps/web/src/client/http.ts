@@ -81,37 +81,68 @@ export const UNREADABLE: Problem = {
   retryable: false,
 };
 
-/** A file's text, or why it isn't given: it is larger than was asked for, or it isn't text. */
-export type FileText =
+/** What a file holds, or why it isn't given: it is larger than was asked for, or is neither. */
+export type FileContent =
   | { readonly is: "text"; readonly text: string }
+  /** A picture, its type the one its first bytes say. */
+  | { readonly is: "picture"; readonly blob: Blob }
   | { readonly is: "too-large" }
-  | { readonly is: "not-text" };
+  | { readonly is: "neither" };
+
+/** The most bytes that are read of a file that is text, and of one that is a picture. */
+export interface Most {
+  readonly text: number;
+  readonly picture: number;
+}
+
+/** How each kind of picture that is shown starts, a dot for any one character. */
+const PICTURES = [
+  ["image/png", /^\x89PNG\r\n.\n/],
+  ["image/jpeg", /^\xff\xd8\xff/],
+  ["image/gif", /^GIF8[79]a/],
+  ["image/webp", /^RIFF.{4}WEBP/s],
+] as const;
+/** How many bytes tell which it is. */
+const HEAD = 12;
+
+/** The type of the picture that starts as `parts` do, or null: a file's name says nothing of it. */
+function pictureType(parts: readonly Uint8Array[]): string | null {
+  const head = parts.flatMap((part) => [...part.subarray(0, HEAD)]).slice(0, HEAD);
+  const start = String.fromCharCode(...head);
+  return PICTURES.find(([, starts]) => starts.test(start))?.[0] ?? null;
+}
 
 /**
- * The body of `res` as text, once all of it is in, and no more of it than `most` bytes: a file may
- * have grown since its size was read. Only UTF-8 with no NUL in it is text.
+ * The body of `res`, once all of it is in, and no more of it than `most` says: a file may have
+ * grown since its size was read. Only UTF-8 with no NUL in it is text.
  */
-export async function readText(res: Response, most: number): Promise<FileText> {
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+export async function readFile(res: Response, most: Most): Promise<FileContent> {
   const reader = res.body?.getReader();
-  const parts: Uint8Array[] = [];
+  const parts: Uint8Array<ArrayBuffer>[] = [];
   let bytes = 0;
   for (;;) {
     const next = await reader?.read();
     if (next === undefined || next.done) break;
     bytes += next.value.byteLength;
-    if (bytes > most) {
+    parts.push(next.value);
+    if (bytes > most.text && (bytes > most.picture || pictureType(parts) === null)) {
       await reader?.cancel();
       return { is: "too-large" };
     }
-    parts.push(next.value);
   }
+  const type = pictureType(parts);
+  return type === null ? textIn(parts) : { is: "picture", blob: new Blob(parts, { type }) };
+}
+
+/** The text `parts` are, if they are. */
+function textIn(parts: readonly Uint8Array[]): FileContent {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
     const text = parts.map((part) => decoder.decode(part, { stream: true })).join("");
     const whole = text + decoder.decode();
-    return whole.includes("\0") ? { is: "not-text" } : { is: "text", text: whole };
+    return whole.includes("\0") ? { is: "neither" } : { is: "text", text: whole };
   } catch {
-    return { is: "not-text" };
+    return { is: "neither" };
   }
 }
 

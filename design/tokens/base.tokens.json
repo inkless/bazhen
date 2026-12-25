@@ -74,6 +74,10 @@
         "hex": "#141618"
       }
     },
+    "paper": {
+      "$description": "The ground a picture of a file stands on, white in every theme: a drawing with no ground of its own is most often dark.",
+      "$value": "{color.white}"
+    },
     "link": {
       "$value": "{color.blue.9}"
     },

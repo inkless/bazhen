@@ -1,6 +1,6 @@
 import type { Problem } from "../client/problem.ts";
 
-export type { FileText } from "../client/http.ts";
+export type { FileContent } from "../client/http.ts";
 
 /**
  * What every subject hook returns: one shape for loading, ready and failed. `stale` data was kept

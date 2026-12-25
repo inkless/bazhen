@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -10,7 +10,18 @@ import { ReaderScreen } from "./ReaderScreen.tsx";
 import { fileAt, holding } from "./task-files.fixture.ts";
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+});
+
+/** An image the browser has read as soon as it is asked for. */
+class Loaded extends Image {
+  constructor() {
+    super();
+    queueMicrotask(() => act(() => void this.dispatchEvent(new Event("load"))));
+  }
+}
 
 const ID = wireId("task", 1);
 const MB = 1024 * 1024;
@@ -22,7 +33,7 @@ async function reader(path: string, answer: (path: string) => unknown) {
   await settle();
   const texts = (selector: string) =>
     [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
-  const asked = () => page.fake.sent.flatMap((sent) => (sent.type === "text" ? [sent.path] : []));
+  const asked = () => page.fake.sent.flatMap((sent) => (sent.type === "file" ? [sent.path] : []));
   const sub = page.fake.sent.flatMap((sent) => (sent.type === "open" ? [sent.sub] : []))[0] ?? 0;
   return { ...page, texts, asked, sub };
 }
@@ -46,13 +57,13 @@ describe("ReaderScreen", () => {
   );
 
   it("says so of a file that is too large, without asking for it, and of one that grew so since", async () => {
-    const large = fileAt("a.log", { bytes: MB + 1 });
+    const large = fileAt("a.log", { bytes: 10 * MB + 1 });
     const grown = fileAt("b.log", { bytes: MB });
     const answer = holding([large, grown], { "b.log": "x".repeat(MB + 1) });
     const first = await reader("a.log", answer);
     expect([first.asked(), first.texts(".reader-said")]).toEqual([
       [],
-      ["It is too large to show here: 1 MB is the most."],
+      ["It is too large to show here: 1 MB is the most, or 10 MB for a picture."],
     ]);
     unmount();
     const second = await reader("b.log", answer);
@@ -67,7 +78,7 @@ describe("ReaderScreen", () => {
     ]);
   });
 
-  it("says a file isn't text, is empty, or can't be read, in the daemon's words", async () => {
+  it("says a file is neither text nor a picture, is empty, or can't be read, in the daemon's words", async () => {
     const files = ["a.png", "b.txt", "c.txt"].map((path) => fileAt(path));
     const refused = Promise.reject(new Error("someone else could change it"));
     refused.catch(() => undefined);
@@ -79,7 +90,7 @@ describe("ReaderScreen", () => {
       unmount();
     }
     expect(said).toEqual([
-      ["It isn't text, so it can't be shown here."],
+      ["It is neither text nor a kind of picture that can be shown here."],
       ["The file is empty."],
       ["Can't read the file: someone else could change it"],
     ]);
@@ -96,6 +107,24 @@ describe("ReaderScreen", () => {
     const xml = await reader("page.xml", answer);
     expect(xml.texts(".reader-text")).toEqual(["<b>x</b>"]);
     expect(xml.element.querySelector("b")).toBeNull();
+  });
+
+  it("takes a file for a picture by what it holds, not by its name", async () => {
+    const png = new Blob([Uint8Array.of(0x89), "PNG\r\n", Uint8Array.of(0x1a), "\n"]);
+    const files = [fileAt("a.html"), fileAt("b.png")];
+    const answer = holding(files, { "a.html": png, "b.png": "<b>x</b>" });
+    vi.stubGlobal("Image", Loaded);
+    const picture = await reader("a.html", answer);
+    expect(picture.element.querySelector(".reader-picture img")?.getAttribute("alt")).toBe(
+      "a.html",
+    );
+    expect(picture.element.querySelector("iframe, .reader-text")).toBeNull();
+    unmount();
+    const text = await reader("b.png", answer);
+    expect([text.texts(".reader-text"), text.element.querySelector("img")]).toEqual([
+      ["<b>x</b>"],
+      null,
+    ]);
   });
 
   it("goes to a heading its Markdown links to, however the link writes it", async () => {

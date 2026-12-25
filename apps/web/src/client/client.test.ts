@@ -11,7 +11,7 @@ import {
   WATCH_MS,
   createClient,
 } from "./client.ts";
-import { ProblemError, TOO_BUSY, UNREACHABLE } from "./http.ts";
+import { type FileContent, ProblemError, TOO_BUSY, UNREACHABLE } from "./http.ts";
 import { PAGE, fakePage, healthOf } from "./page.fixture.ts";
 
 /** The codes a socket closes with: the daemon going away, and a connection that failed. */
@@ -89,15 +89,22 @@ const triedAt = async (random: number) => {
   return [await problem, tried];
 };
 
-/** What `client.text` gives of a body of `parts`, of at most 8 bytes. */
-const textOf = (...parts: readonly (string | readonly number[])[]) => {
+/** The most the tests here read. */
+const MOST = { text: 8, picture: 16 };
+
+/** What `client.file` gives of a body of `parts`. */
+const fileOf = (...parts: readonly (string | readonly number[])[]) => {
   const body = new Blob(parts.map((p) => (typeof p === "string" ? p : Uint8Array.from(p))));
-  return reader(() => new Response(body)).client.text("/v1/a", 8);
+  return reader(() => new Response(body)).client.file("/v1/a", MOST);
 };
 
-describe("a file's text", () => {
+const PNG = [[0x89], "PNG\r\n", [0x1a], "\n"];
+const kindOf = (held: FileContent) =>
+  held.is === "picture" ? [held.blob.type, held.blob.size] : held.is;
+
+describe("a file", () => {
   it("is given whole up to the most asked for, and not at all past it", async () => {
-    expect(await Promise.all([textOf("12345678"), textOf("123456789"), textOf()])).toEqual([
+    expect(await Promise.all([fileOf("12345678"), fileOf("123456789"), fileOf()])).toEqual([
       { is: "text", text: "12345678" },
       { is: "too-large" },
       { is: "text", text: "" },
@@ -114,16 +121,37 @@ describe("a file's text", () => {
     const { client } = reader(() => new Response(split));
     expect(
       await Promise.all([
-        client.text("/v1/a", 8),
-        textOf([0xff, 0xfe, 0x41]),
-        textOf([0xc3]),
-        textOf("a\0b"),
+        client.file("/v1/a", MOST),
+        fileOf([0xff, 0xfe, 0x41]),
+        fileOf([0xc3]),
+        fileOf("a\0b"),
       ]),
     ).toEqual([
       { is: "text", text: "ë!" },
-      { is: "not-text" },
-      { is: "not-text" },
-      { is: "not-text" },
+      { is: "neither" },
+      { is: "neither" },
+      { is: "neither" },
+    ]);
+  });
+
+  it("is a picture by its first bytes, however they come, and may then be larger than a text", async () => {
+    const asked = [
+      fileOf(...PNG, "12345678"),
+      fileOf([0xff, 0xd8, 0xff]),
+      fileOf("GIF89a"),
+      fileOf("RIFF\n\0\0\0WEBP"),
+      fileOf("RIFF\n\0\0\0WAVE"),
+      fileOf(...PNG, "123456789"),
+      fileOf(" GIF89a"),
+    ];
+    expect((await Promise.all(asked)).map(kindOf)).toEqual([
+      ["image/png", 16],
+      ["image/jpeg", 3],
+      ["image/gif", 6],
+      ["image/webp", 12],
+      "too-large",
+      "too-large",
+      "text",
     ]);
   });
 
@@ -140,7 +168,7 @@ describe("a file's text", () => {
       },
     });
     const { client } = reader(() => new Response(endless));
-    expect(await client.text("/v1/a", 8)).toEqual({ is: "too-large" });
+    expect(await client.file("/v1/a", MOST)).toEqual({ is: "too-large" });
     expect([isStopped, given < 64]).toEqual([true, true]);
   });
 
@@ -151,7 +179,7 @@ describe("a file's text", () => {
         { status: 403 },
       ),
     );
-    await expect(client.text("/v1/a", 8)).rejects.toThrow("someone else could change it");
+    await expect(client.file("/v1/a", MOST)).rejects.toThrow("someone else could change it");
   });
 });
 
