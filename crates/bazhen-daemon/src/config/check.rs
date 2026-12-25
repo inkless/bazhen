@@ -78,10 +78,11 @@ pub(crate) fn check(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Report, InvalidConfig> {
-    Ok(read(inputs, env)?.0)
+    Ok(read(inputs, env, config_bytes)?.0)
 }
 
-/// The same, with the settings the very text checked gives, where it has no mistake.
+/// The same of what `bytes_of` reads of the file, with the settings it gives where it has no
+/// mistake.
 ///
 /// # Errors
 ///
@@ -89,9 +90,10 @@ pub(crate) fn check(
 pub(crate) fn read(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
+    bytes_of: fn(&str) -> Result<Option<Vec<u8>>, InvalidConfig>,
 ) -> Result<(Report, Option<Config>), InvalidConfig> {
     let (_, path) = config_file(inputs)?;
-    let bytes = config_bytes(&path)?;
+    let bytes = bytes_of(&path)?;
     let found = bytes.is_some();
     let (config, mistakes) = match judged(&bytes.unwrap_or_default(), env) {
         Ok(config) => (Some(config), Vec::new()),

@@ -20,6 +20,7 @@ use bazhen_protocol::names::LauncherName;
 use crate::config::check::read;
 use crate::config::{
     Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings, notebook_of,
+    regular_config_bytes,
 };
 use crate::keep::Rule;
 use crate::launchers::Launchers;
@@ -148,7 +149,7 @@ impl Applier {
                 mistakes,
             }
         };
-        let (report, config) = match read(&self.inputs, &self.env) {
+        let (report, config) = match read(&self.inputs, &self.env, regular_config_bytes) {
             Ok(read) => read,
             Err(InvalidConfig(message)) => return refused(vec![message]),
         };

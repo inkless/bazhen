@@ -213,6 +213,9 @@ fn keeps_old_versions_by_the_rules_applied_and_by_the_layers_own_where_the_file_
 #[test]
 fn refuses_a_file_that_isnt_one_at_once() {
     let home = Home::started_on("apply-pipe", BEFORE);
+    let most = usize::try_from(crate::config::APPLIED_MAX).unwrap();
+    let mistakes = |size| home.applying(&"#".repeat(size)).mistakes.len();
+    assert_eq!([most, most + 1].map(mistakes), [0, 1]);
     let before = home.now();
     std::fs::remove_file(&home.file).unwrap();
     let made = std::process::Command::new("mkfifo")
