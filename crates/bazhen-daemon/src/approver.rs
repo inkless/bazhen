@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bazhen_harness::ToolInput;
+use bazhen_host_guard::OUTPUT_MAX;
 use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::mail::{ApprovalDetail, AttentionKind};
 use bazhen_protocol::mail_events::ApprovalDecision;
@@ -97,11 +98,16 @@ impl Asking {
         {
             return;
         }
+        let by = self.by;
         self.left_to_the_human(&shared, &agents).await;
         if let Said::Failed(how) = said {
             let told = shared
                 .store
-                .run(move |store| store.program_failed(APPROVER, &how))
+                .run(move |store| match store.reads().approver()? {
+                    Some(now) if now == by => store.program_failed(APPROVER, &how),
+                    // Touched since: its failure is no news.
+                    _ => Ok(false),
+                })
                 .await;
             if !matches!(told, Ok(Ok(_))) {
                 tracing::warn!("bazhen: that the approver failed couldn't be told: {told:?}");
@@ -133,8 +139,8 @@ impl Asking {
             project.as_deref(),
             note.as_deref(),
         );
-        let ran = shared.programs.run_beside(&shared.store, APPROVER, &words);
-        match ran.await {
+        let (programs, name) = (&shared.programs, APPROVER.to_owned());
+        match programs.run(&shared.store, name, words.as_bytes()).await {
             Ok(ran) => said(&ran),
             // Stopped since: the human wants no answer of its.
             Err(ProgramError::NotConfirmed(_)) => Said::Pass,
@@ -218,6 +224,10 @@ pub(crate) fn sample() -> String {
 fn said(ran: &TryProgramResponse) -> Said {
     if let Some(how) = crate::alert::failure(ran) {
         return Said::Failed(how);
+    }
+    // Cut, it may have said more.
+    if ran.stdout.len() >= OUTPUT_MAX {
+        return not_an_answer();
     }
     let lines: Vec<&str> = ran.stdout.trim().lines().map(str::trim).collect();
     let (decision, because) = match lines[..] {

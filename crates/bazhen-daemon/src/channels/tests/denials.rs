@@ -128,6 +128,66 @@ fn gives_the_turn_that_asked_the_approvers_reason_then_denies() {
     assert_eq!(f.of("attention.answered"), [because]);
 }
 
+/// Two requests about one item, `slow` and then, under an approval id of its own, `quick`.
+fn twice() -> [Value; 2] {
+    let (mut slow, mut quick) = (asking(7, "call-1"), asking(8, "call-1"));
+    slow["params"]["command"] = json!("slow");
+    quick["params"]["command"] = json!("quick");
+    quick["params"]["approvalId"] = json!("again");
+    [slow, quick]
+}
+
+#[test]
+fn answers_each_of_two_requests_about_one_item_with_its_own_answer() {
+    let f = fixture();
+    let (answered, sent) = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        for request in twice() {
+            say(&mut server, request).await;
+        }
+        let held = json!(["allow", "deny"]);
+        offering(&f, &[held.clone(), held]).await;
+        let items = f.items();
+        let answered = [
+            decide(&f, &items[0], "answer-1", "allow").await,
+            decide(&f, &items[1], "answer-2", "deny").await,
+        ];
+        let sent = [frame(&mut server).await, frame(&mut server).await];
+        (answered, sent)
+    });
+    assert_eq!(answered, [200, 200]);
+    assert_eq!(sent, [decided(7, "accept"), decided(8, "decline")]);
+}
+
+/// The second comes while the script is asked about the first, and is left to the human.
+#[test]
+fn answers_only_the_request_the_approver_was_asked_about_of_two_about_one_item() {
+    let mut f = fixture();
+    let (sent, more, open) = runtime().block_on(async {
+        let (asked, go) = (f.dir.path().join("asked"), f.dir.path().join("go"));
+        let script = format!(
+            "#!/bin/sh\ncase \"$(cat)\" in\n*slow*) touch '{}'; while [ ! -e '{}' ]; do sleep \
+             0.02; done; echo yes; echo slow;;\n*) echo pass;;\nesac\n",
+            asked.display(),
+            go.display()
+        );
+        f.shared = crate::approver::tests::put_on(&f.shared, f.dir.path(), &script, 10).await;
+        let (mut server, _) = f.picked_up().await;
+        let [slow, quick] = twice();
+        say(&mut server, slow).await;
+        until("the script is asked", || asked.exists()).await;
+        say(&mut server, quick).await;
+        offering(&f, &[json!(["allow", "deny"])]).await;
+        std::fs::write(&go, "").unwrap();
+        let sent = frame(&mut server).await;
+        (sent, !silent(&mut server).await, actions(&f).await)
+    });
+    assert_eq!(
+        (sent, more, open),
+        (decided(7, "accept"), false, vec![json!(["allow", "deny"])])
+    );
+}
+
 /// Codex's error may quote the reason, so the log names the method and the code alone.
 #[test]
 fn denies_without_the_reason_its_server_refuses_and_logs_none_of_its_words() {

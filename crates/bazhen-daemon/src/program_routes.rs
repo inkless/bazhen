@@ -16,7 +16,7 @@ use bazhen_protocol::programs::{
 
 use crate::callers::{Caller, caller_of};
 use crate::paired::{NotPaired, PairedDevice};
-use crate::programs::ProgramError;
+use crate::programs::{ProgramError, of_the_store};
 use crate::routes::{PathId, Shared, fail, internal};
 
 fn refusal(err: &ProgramError) -> Response {
@@ -126,12 +126,12 @@ pub(crate) async fn switch_approver(
             return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &rule);
         }
     };
-    match shared
-        .programs
-        .switch_approver(&shared.store, on_from)
-        .await
-    {
-        Ok(()) => Json(SwitchApproverResponse {}).into_response(),
-        Err(err) => refusal(&err),
+    let switched = shared
+        .store
+        .run(move |store| store.switch_approver(on_from.as_ref()));
+    match switched.await {
+        Ok(Ok(())) => Json(SwitchApproverResponse {}).into_response(),
+        Ok(Err(err)) => refusal(&of_the_store(err)),
+        Err(err) => internal(&err),
     }
 }

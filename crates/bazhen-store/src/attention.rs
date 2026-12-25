@@ -8,7 +8,6 @@ use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
 };
-use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
@@ -349,32 +348,8 @@ impl Writer<'_> {
         })
     }
 
-    /// Records the approver's decision on the open item `id`, which closes it, with its reason
-    /// `because`, and whether the agent was given that, where it was to be.
-    ///
-    /// # Errors
-    ///
-    /// The append's: an item not open is refused.
-    pub fn approver_answered(
-        &self,
-        id: &AttentionId,
-        decision: ApprovalDecision,
-        reason_given: Option<bool>,
-        because: &str,
-    ) -> Result<u64, AppendError> {
-        self.append(&NewEvent::Attention {
-            attention: id.clone(),
-            actor: APPROVER.to_owned(),
-            change: AttentionChange::Answered(AttentionAnswered {
-                decision,
-                reason_given,
-                because: Some(because.to_owned()),
-            }),
-        })
-    }
-
     /// Records the decision on the open item `id`, by `actor`, which closes it, and whether the
-    /// agent was given the reason that came with it, if one did.
+    /// agent was given the reason that came with it, if one did. `because` is the approver's.
     ///
     /// # Errors
     ///
@@ -385,6 +360,7 @@ impl Writer<'_> {
         decision: ApprovalDecision,
         reason_given: Option<bool>,
         actor: &str,
+        because: Option<&str>,
     ) -> Result<u64, AppendError> {
         self.append(&NewEvent::Attention {
             attention: id.clone(),
@@ -392,7 +368,7 @@ impl Writer<'_> {
             change: AttentionChange::Answered(AttentionAnswered {
                 decision,
                 reason_given,
-                because: None,
+                because: because.map(str::to_owned),
             }),
         })
     }
@@ -1158,7 +1134,9 @@ mod tests {
         for given in [None, Some(true), Some(false)] {
             let approval = open(&mut store, AttentionKind::Approval);
             store
-                .write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, given, "user"))
+                .write(|w| {
+                    w.answer_attention(&approval, ApprovalDecision::Deny, given, "user", None)
+                })
                 .unwrap();
         }
         let mut events = store
@@ -1186,10 +1164,10 @@ mod tests {
         let mut store = store(&dir, "running");
         let approval = open(&mut store, AttentionKind::Approval);
         let question = open(&mut store, AttentionKind::Question);
-        let answered =
-            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, None, "user"));
-        let again =
-            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, None, "user"));
+        let answered = store
+            .write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, None, "user", None));
+        let again = store
+            .write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, None, "user", None));
         let settled = store.write(|w| {
             let first =
                 w.settle_attention(&question, AttentionClosedReason::AnsweredInTui, "system")?;

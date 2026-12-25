@@ -5,7 +5,7 @@
 use super::wire::{field, nullish_string, object, optional_bool, optional_string, string, truthy};
 use crate::js::Js;
 use crate::text::whole;
-use crate::{ServerCall, Why};
+use crate::{ServerCall, ToolInput, Why};
 use bazhen_core::mail::quote_labels;
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalFiles};
 use bazhen_protocol::mail_events::ApprovalDecision;
@@ -17,8 +17,11 @@ pub(super) struct Approval {
     pub(super) thread_id: String,
     /// The tool call it is for.
     pub(super) item_id: String,
+    /// Its own id, where the item asks more than once.
+    pub(super) own_id: Option<String>,
     pub(super) summary: String,
     pub(super) detail: ApprovalDetail,
+    pub(super) input: Option<ToolInput>,
     pub(super) asking: Option<Asking>,
 }
 
@@ -91,8 +94,10 @@ impl std::fmt::Debug for Approval {
         f.debug_struct("Approval")
             .field("thread_id", &self.thread_id)
             .field("item_id", &self.item_id)
+            .field("own_id", &self.own_id)
             .field("summary", &self.summary.len())
             .field("detail", &self.detail)
+            .field("input", &self.input)
             .field("asking", &self.asking)
             .finish()
     }
@@ -146,6 +151,20 @@ fn changed(item: &Js) -> Option<Vec<&str>> {
     Some(names)
 }
 
+/// What a request for a command asks for beside running it, as its summary starts with it.
+fn beside(params: &Js) -> &'static str {
+    let Some(more @ Js::Object(_)) = field(params, "additionalPermissions") else {
+        return "";
+    };
+    let asks = |name| more.field(name).is_some_and(|asked| *asked != Js::Null);
+    match (asks("network"), asks("fileSystem")) {
+        (true, true) => "With network access and access to more files: ",
+        (true, false) => "With network access: ",
+        (false, true) => "With access to more files: ",
+        (false, false) => "With more permissions: ",
+    }
+}
+
 /// An approval to run a command or change files, as one for the inbox (foundation-design §5.8);
 /// none for any other request, which is not Bazhen's to answer.
 pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
@@ -157,10 +176,11 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
     let item_id = string(params, "itemId")?;
     let asked = nullish_string(params, "command").ok()?;
     let reason = nullish_string(params, "reason").ok()?;
-    let what = if command {
-        format!("Run {}", asked.unwrap_or("a command"))
-    } else {
-        "Change files".to_owned()
+    let host = field(params, "networkApprovalContext").and_then(|to| string(to, "host"));
+    let what = match (command, host) {
+        (true, Some(host)) => format!("{}Connect to {host}", beside(params)),
+        (true, None) => format!("{}Run {}", beside(params), asked.unwrap_or("a command")),
+        (false, _) => "Change files".to_owned(),
     };
     let detail = if command {
         // A directory that isn't a string leaves the approval as it is, only without one.
@@ -171,9 +191,23 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
         let root = nullish_string(params, "grantRoot").ok().flatten();
         crate::detail::approval("fileChange", None, root, None)
     };
+    let shown: &[&str] = if command {
+        &["command", "cwd"]
+    } else {
+        &["grantRoot"]
+    };
+    let input = crate::detail::rest(params, |name, value| match value {
+        Js::Null => true,
+        Js::String(_) => IDS.contains(&name) || shown.contains(&name),
+        _ => name == "startedAtMs",
+    });
     Some(Approval {
         thread_id: thread_id.to_owned(),
         item_id: item_id.to_owned(),
+        own_id: nullish_string(params, "approvalId")
+            .ok()?
+            .map(str::to_owned),
+        input,
         asking: Asking::of(params, command, truthy(asked)),
         summary: match truthy(reason) {
             Some(reason) => format!("{what} ({reason})"),
@@ -182,6 +216,9 @@ pub(super) fn read_approval(method: &str, params: &Js) -> Option<Approval> {
         detail,
     })
 }
+
+/// The fields that say which request it is, not what it asks.
+const IDS: [&str; 4] = ["threadId", "turnId", "itemId", "approvalId"];
 
 /// The result that answers an approval request with the inbox's decision.
 pub(super) fn approval_result(decision: ApprovalDecision) -> Value {
@@ -366,6 +403,8 @@ mod tests {
         let approval = Approval {
             thread_id: "t1".to_owned(),
             item_id: "i1".to_owned(),
+            own_id: None,
+            input: Some(crate::detail::input("export TOKEN=s3cret")),
             summary: "export TOKEN=s3cret".to_owned(),
             detail: ApprovalDetail {
                 tool: "commandExecution".to_owned(),

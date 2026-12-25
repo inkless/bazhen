@@ -78,7 +78,7 @@ fn internal(err: impl std::fmt::Display) -> ProgramError {
     ProgramError::Internal(err.to_string())
 }
 
-fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
+pub(crate) fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
     match err {
         bazhen_store::ProgramError::NotConfirmed(name) => ProgramError::NotConfirmed(name),
         // Revoked since the gate let it through.
@@ -540,22 +540,9 @@ impl Programs {
             .map_err(of_the_store)
     }
 
-    /// Switches the approver on from `on_from`, or off where there is none.
-    pub(crate) async fn switch_approver(
-        &self,
-        store: &Writer,
-        on_from: Option<DeviceId>,
-    ) -> Result<(), ProgramError> {
-        store
-            .run(move |store| store.switch_approver(on_from.as_ref()))
-            .await
-            .map_err(internal)?
-            .map_err(of_the_store)
-    }
-
     /// Runs the confirmed copy of `name` once, unless it is running: the alert and the approver
-    /// with a sample on its stdin, any other with no input. The run is a task of its own, so a phone that goes away
-    /// doesn't end it, and the daemon's stop does.
+    /// with a sample on its stdin, any other with no input. The run is a task of its own, so a
+    /// phone that goes away doesn't end it, and the daemon's stop does.
     pub(crate) async fn try_now(
         self: &Arc<Self>,
         store: &Writer,
@@ -606,19 +593,9 @@ impl Programs {
         self.run(store, name.to_owned(), words.as_bytes()).await
     }
 
-    /// Runs the confirmed copy of `name` once with `words` on its stdin, beside any other run of it.
+    /// Runs the confirmed copy of `name` with `input` on its stdin, beside any other run of it.
     /// Dropping what this answers ends the run.
-    pub(crate) async fn run_beside(
-        self: &Arc<Self>,
-        store: &Writer,
-        name: &str,
-        words: &str,
-    ) -> Result<TryProgramResponse, ProgramError> {
-        self.run(store, name.to_owned(), words.as_bytes()).await
-    }
-
-    /// Runs the confirmed copy of `name` with `input` on its stdin.
-    async fn run(
+    pub(crate) async fn run(
         self: &Arc<Self>,
         store: &Writer,
         name: String,

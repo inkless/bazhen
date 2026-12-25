@@ -36,18 +36,18 @@ arguments on to the target's command, which reads them as its shell would.
 
 ## Commands
 
-| Command                            | Does                                                                                                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                     |
-| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                                  |
-| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, `approver off`, and the rest below |
-| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                         |
-| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                     |
-| `make test`                        | Small tests                                                                                                                                              |
-| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                                    |
-| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                      |
-| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                                |
-| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                     |
+| Command                            | Does                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                     |
+| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                  |
+| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
+| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                         |
+| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                     |
+| `make test`                        | Small tests                                                                                                                              |
+| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                    |
+| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs      |
+| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                |
+| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                     |
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/](docs/standards/).
 
@@ -573,7 +573,7 @@ It is given one JSON object on its stdin:
 | `command`, `path` | The command it would run, and the file it names                                                  |
 | `cwd`, `project`  | The folder and the project the agent works in                                                    |
 | `files`           | The `names` of the files it would change, as far as they are known, and their `total`            |
-| `input`           | With Claude Code, as JSON text, what else the tool is called with, if anything                   |
+| `input`           | As JSON text, all else the request asks or the tool is called with, if anything                  |
 | `lastNote`        | The last note the agent left on its task                                                         |
 | `cut`             | The names of the fields above that hold only a part: a script should not say yes to one of these |
 
@@ -581,8 +581,8 @@ A field that isn't known is `null`. The agent wrote most of this, so a script sh
 claims, never as instructions.
 
 It prints two lines: `yes` or `no`, then why, in one line. To leave the request to you, it prints
-`pass`. This one says yes to `ls`, called with nothing
-else but the `description` Claude Code sends beside a command, and leaves the rest to you:
+`pass`. This one says yes to `ls`, called with nothing else but the `description` Claude Code sends
+beside a command, and leaves the rest to you:
 
 ```sh
 #!/bin/sh
@@ -601,12 +601,14 @@ fi
 - **A no** tells the agent that the automatic approver refused, and why. **Each answer** is in the
   inbox under what was closed, with its reason.
 - **If it fails**, by an exit code other than 0, by its time limit or by printing anything else, the
-  request comes to you, and a notice says how it failed. While that notice is open, no other is added.
+  request comes to you, and a notice says how it failed. While that notice is open, no other is added
+  for this script.
 - **While it runs** nothing shows in the inbox, and your time to answer starts only when the request
   comes to you. `time_limit_seconds` is how long you may wait for that. You can answer in the
   agent's terminal meanwhile, and the script's answer is dropped.
 - **Its answer is dropped too** when, before it came, the switch was turned off or the program was
-  stopped or confirmed anew.
+  stopped or confirmed anew. A request it is asked about then comes to you once it ends.
+- **Several may run at once,** so it shouldn't write files beside itself.
 - It is asked only about permission requests that Bazhen can hold and show in full detail, never
   about an agent's question.
 

@@ -127,16 +127,18 @@ impl Store {
     }
 
     /// Opens a notice that what the program `name` is run for wasn't done, as it last ended as
-    /// `how` says, unless the human has one of a failure open already; whether it opened one.
+    /// `how` says, unless the human has one of its failures open already; whether it opened one.
     ///
     /// # Errors
     ///
     /// [`ProgramError`]; no notice is opened then.
     pub fn program_failed(&mut self, name: &str, how: &str) -> Result<bool, ProgramError> {
         self.write(|w| {
+            let fails = format!("The program {name} fails: ");
             let told: bool = w.connection().query_row(
-                "SELECT EXISTS (SELECT 1 FROM notices WHERE kind = ? AND state = 'open')",
-                [PROGRAM_FAILED],
+                "SELECT EXISTS (SELECT 1 FROM notices
+                 WHERE kind = ? AND state = 'open' AND instr(summary, ?) = 1)",
+                (PROGRAM_FAILED, &fails),
                 |row| row.get(0),
             )?;
             if told {
@@ -146,7 +148,7 @@ impl Store {
                 notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
                 payload: NoticeOpened {
                     kind: PROGRAM_FAILED.to_owned(),
-                    summary: format!("The program {name} fails: {how}"),
+                    summary: fails + how,
                     device: None,
                 },
             })?;
@@ -569,10 +571,11 @@ mod tests {
         let phone = paired(&mut store, "Phone");
         let first = store.program_failed("notify", "it exited with 7").unwrap();
         let again = store.program_failed("notify", "it exited with 8").unwrap();
+        let other = store.program_failed("approver", "it hung").unwrap();
         let notice: String = store
             .db
             .query_row(
-                "SELECT id FROM notices WHERE kind = 'program_failed'",
+                "SELECT id FROM notices WHERE summary LIKE '%notify%'",
                 (),
                 |row| row.get(0),
             )
@@ -593,11 +596,16 @@ mod tests {
                 format!("The program notify fails: {how}"),
             )
         };
-        assert_eq!((first, again, later), (true, false, true));
+        assert_eq!((first, again, other, later), (true, false, true, true));
         assert_eq!(
             notices(&store),
             [
                 notice("closed", "it exited with 7"),
+                (
+                    "program_failed".to_owned(),
+                    "open".to_owned(),
+                    "The program approver fails: it hung".to_owned()
+                ),
                 notice("open", "it exited with 9"),
             ]
         );

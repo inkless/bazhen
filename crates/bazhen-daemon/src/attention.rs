@@ -29,6 +29,7 @@ use bazhen_protocol::mail::{
     ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
+use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::text::trim;
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
@@ -272,7 +273,7 @@ async fn decided(
             let outcome = store.once(&req.idempotency_key, &kept, |w| {
                 deciding.take(w, &mut taken, |told| {
                     let given = req.reason.is_some().then_some(told);
-                    let event = w.answer_attention(&attention, req.decision, given, actor)?;
+                    let event = w.answer_attention(&attention, req.decision, given, actor, None)?;
                     Ok(AnswerAttentionResponse {
                         event_ids: vec![event],
                         reason_given: given,
@@ -302,11 +303,16 @@ pub(crate) async fn nobody_answered(
     attention: &AttentionId,
     time: Duration,
 ) -> bool {
-    match unanswered(shared, agents, attention, time).await {
+    went(unanswered(shared, agents, attention, time).await)
+}
+
+/// Whether an answer the daemon gave by itself went: not where another came first.
+fn went(answered: Result<(), Refusal>) -> bool {
+    match answered {
         Ok(()) => true,
         Err(Refusal::Refused { .. } | Refusal::Closed(_) | Refusal::Gone) => false,
         Err(err) => {
-            tracing::warn!("bazhen: a request nobody answered couldn't be refused: {err:?}");
+            tracing::warn!("bazhen: a request couldn't be answered for the human: {err:?}");
             false
         }
     }
@@ -358,14 +364,7 @@ pub(crate) async fn approver_answered(
     decision: ApprovalDecision,
     because: &str,
 ) -> bool {
-    match answered_first(shared, agents, asked, decision, because).await {
-        Ok(()) => true,
-        Err(Refusal::Refused { .. } | Refusal::Closed(_) | Refusal::Gone) => false,
-        Err(err) => {
-            tracing::warn!("bazhen: the approver's answer couldn't be given: {err:?}");
-            false
-        }
-    }
+    went(answered_first(shared, agents, asked, decision, because).await)
 }
 
 async fn answered_first(
@@ -375,14 +374,13 @@ async fn answered_first(
     decision: ApprovalDecision,
     because: &str,
 ) -> Result<(), Refusal> {
-    let (by, card) = (asked.by.clone(), asked.card.clone());
+    let (by, card) = (asked.by, asked.card.clone());
     let still = move |reads: bazhen_store::Reads<'_>| {
-        Ok::<_, rusqlite::Error>(reads.approver()?.as_ref() == Some(&by))
+        Ok::<_, rusqlite::Error>(reads.approver()? == Some(by))
     };
     let dropped = Refusal::Closed(asked.id.as_str().to_owned());
     // Read before the agent is told why as well, which can't be taken back.
-    let first = still.clone();
-    let holds = shared.store.run(move |store| first(store.reads())).await;
+    let holds = shared.store.run(move |store| still(store.reads())).await;
     if !holds.map_err(|err| Refusal::Internal(err.to_string()))?? {
         return Err(dropped);
     }
@@ -401,7 +399,8 @@ async fn answered_first(
                 }
                 deciding.take(w, &mut taken, |told| {
                     let given = denied.then_some(told);
-                    w.approver_answered(&deciding.attention, decision, given, &because)
+                    let id = &deciding.attention;
+                    w.answer_attention(id, decision, given, APPROVER, Some(&because))
                 })
             });
             deciding.end(taken, outcome.is_ok());

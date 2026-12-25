@@ -629,7 +629,13 @@ fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
             };
             assert!(w.ask_attention_as(&id, &agent, asked)?);
             if answered {
-                w.approver_answered(&id, ApprovalDecision::Allow, None, "it reads")?;
+                w.answer_attention(
+                    &id,
+                    ApprovalDecision::Allow,
+                    None,
+                    "approver",
+                    Some("it reads"),
+                )?;
             }
         }
         Ok(())

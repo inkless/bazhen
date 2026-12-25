@@ -4,6 +4,7 @@ use std::fmt;
 
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles};
 
+use crate::js::Js;
 use crate::text::{utf16_len, whole};
 
 /// The longest tool name kept, in UTF-16 units.
@@ -40,7 +41,7 @@ pub(crate) fn approval(
     }
 }
 
-/// What a request's tool is called with, less its command, as JSON.
+/// What a request asks beside what its [`ApprovalDetail`] shows, as JSON.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ToolInput {
     pub text: String,
@@ -65,6 +66,16 @@ pub(crate) fn input(text: &str) -> ToolInput {
         text: kept.to_owned(),
         cut: kept.len() < text.len(),
     }
+}
+
+/// What `asked`, an object, holds beside the fields `shown` elsewhere, if anything.
+pub(crate) fn rest(asked: &Js, shown: impl Fn(&str, &Js) -> bool) -> Option<ToolInput> {
+    let Js::Object(fields) = asked else {
+        return None;
+    };
+    let others = fields.iter().filter(|(name, value)| !shown(name, value));
+    let others: Vec<_> = others.cloned().collect();
+    (!others.is_empty()).then(|| input(&Js::Object(others).stringify()))
 }
 
 /// The first of `names` that fit [`TEXT_MAX`] together, each whole, and how many there are.

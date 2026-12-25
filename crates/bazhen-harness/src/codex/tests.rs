@@ -824,7 +824,7 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
                         None,
                         None
                     )),
-                    input: None,
+                    input: Some(crate::detail::input(r#"{"reason":"outside the sandbox"}"#)),
                 }
             )],
             origin: None,
@@ -893,6 +893,123 @@ fn tells_the_inbox_the_command_and_directory_an_approval_names_and_the_folder_a_
             crate::detail::approval("fileChange", None, Some("/w"), None),
             ApprovalFiles::default()
         ))
+    );
+}
+
+/// What a request with `params` shows in the inbox in words, and what else it asks.
+fn asks(method: &str, params: &Value) -> (String, Option<Value>) {
+    let got = ask(&harness(), Some(&agent()), method, params, "7");
+    let asked = got.observed.into_iter().find_map(|keyed| match keyed.fact {
+        Observed::ApprovalAsked { summary, input, .. } => Some((summary, input)),
+        _ => None,
+    });
+    let (summary, input) = asked.unwrap();
+    let input = input.map(|input| serde_json::from_str(&input.text).unwrap());
+    (summary, input)
+}
+
+#[test]
+fn tells_all_a_request_asks_beside_what_its_detail_holds_whatever_its_name() {
+    let ids = json!({ "threadId": THREAD, "turnId": "t1", "itemId": "call-1",
+                      "approvalId": null, "startedAtMs": 5 });
+    let with = |more: Value| {
+        let mut params = ids.clone();
+        let more = more.as_object().unwrap().clone();
+        params.as_object_mut().unwrap().extend(more);
+        params
+    };
+    let command = "item/commandExecution/requestApproval";
+    let files = "item/fileChange/requestApproval";
+    let plain = with(json!({ "command": "ls", "cwd": "/w", "reason": null }));
+    assert_eq!(asks(command, &plain).1, None);
+    let more = json!({ "additionalPermissions": { "network": { "enabled": true } },
+                       "reason": "to look", "neverSeen": [1] });
+    let mut asked = with(json!({ "command": "ls", "cwd": 7 }));
+    asked
+        .as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let mut rest = more;
+    rest["cwd"] = json!(7);
+    assert_eq!(asks(command, &asked).1, Some(rest));
+    let change = with(json!({ "grantRoot": "/w", "reason": "write", "command": "ls" }));
+    assert_eq!(
+        asks(files, &change).1,
+        Some(json!({ "reason": "write", "command": "ls" }))
+    );
+}
+
+#[test]
+fn says_in_words_what_a_command_asks_for_beside_running() {
+    let words = |more: Value| {
+        let mut params = command();
+        params
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        asks("item/commandExecution/requestApproval", &params).0
+    };
+    let permissions = |more: Value| words(json!({ "additionalPermissions": more }));
+    let network = json!({ "enabled": true });
+    assert_eq!(
+        [
+            permissions(json!({ "network": network, "fileSystem": null })),
+            permissions(json!({ "network": network, "fileSystem": { "write": ["/etc"] } })),
+            permissions(json!({ "fileSystem": { "write": ["/etc"] } })),
+            permissions(json!({ "neverSeen": 1 })),
+            words(json!({
+                "command": null,
+                "networkApprovalContext": { "host": "example.com", "protocol": "https" },
+            })),
+        ],
+        [
+            "With network access: Run rm -rf build (outside the sandbox)",
+            "With network access and access to more files: Run rm -rf build (outside the sandbox)",
+            "With access to more files: Run rm -rf build (outside the sandbox)",
+            "With more permissions: Run rm -rf build (outside the sandbox)",
+            "Connect to example.com (outside the sandbox)",
+        ]
+    );
+}
+
+/// A command may ask more than once under one item, each time under an approval id of its own.
+#[test]
+fn knows_a_request_by_its_approval_id_too() {
+    let codex = harness();
+    let a = agent();
+    let method = "item/commandExecution/requestApproval";
+    let mut second = command();
+    second["approvalId"] = json!("again");
+    second["command"] = json!("ls");
+    let key = |params: &Value, id: &str| match ask(&codex, Some(&a), method, params, id).reply {
+        Reply::Hold(Held::Approval { key, .. }) => key,
+        other => panic!("{other:?}"),
+    };
+    let (first, second) = (key(&command(), "7"), key(&second, "8"));
+    assert_eq!(first, tool("call-1"));
+    assert_ne!(first, second);
+    let told = |key: &ToolKey| {
+        let to = Pending::ServerRequest { method, key };
+        let told = codex.tell_reason(&to, Why::Human("No."))?;
+        Some(told.params["input"][0]["text"].as_str()?.to_owned())
+    };
+    assert_eq!(
+        [told(&first), told(&second)],
+        [
+            Some("About your request to run \"rm -rf build\", the owner says: No.".to_owned()),
+            Some("About your request to run \"ls\", the owner says: No.".to_owned()),
+        ]
+    );
+    let resolved = json!({ "threadId": THREAD, "requestId": 7 });
+    assert_eq!(
+        notify(&codex, None, "serverRequest/resolved", &resolved),
+        vec![on(
+            THREAD,
+            Observed::ApprovalSettled {
+                key: first,
+                how: Settled::AnsweredInTui,
+            },
+        )]
     );
 }
 
@@ -1229,7 +1346,7 @@ fn a_request_for_no_agent_bazhen_runs_or_none_for_the_human_is_left_to_the_tui()
             None,
             None,
         )),
-        input: None,
+        input: Some(crate::detail::input(r#"{"reason":"outside the sandbox"}"#)),
     };
     assert_eq!(
         unbound,

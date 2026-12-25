@@ -6,38 +6,28 @@ use bazhen_protocol::programs::APPROVER;
 use rusqlite::OptionalExtension as _;
 
 use crate::events::Reads;
-use crate::{Confirmation, ProgramError, Store};
+use crate::{ProgramError, Store};
 
 /// The approver as it is at one time: another is not the same one, though it runs the same text,
-/// once the switch was touched between them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// once the switch was touched or its program confirmed anew between them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Approver {
     /// The row that switched it on.
     switched: i64,
-    program: Confirmation,
+    /// The row that confirmed its program.
+    confirmed: i64,
 }
 
 impl Reads<'_> {
-    /// The row that holds, where that switched it on.
-    fn approver_switched_on(self) -> rusqlite::Result<Option<i64>> {
-        let newest: Option<(i64, bool)> = self
-            .0
-            .query_row(
-                "SELECT id, is_on FROM approver_switch ORDER BY id DESC LIMIT 1",
-                (),
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        Ok(newest.filter(|(_, on)| *on).map(|(id, _)| id))
-    }
-
     /// Whether the approver is switched on.
     ///
     /// # Errors
     ///
     /// `SQLite`'s.
     pub fn approver_on(self) -> rusqlite::Result<bool> {
-        Ok(self.approver_switched_on()?.is_some())
+        let newest = "SELECT is_on FROM approver_switch ORDER BY id DESC LIMIT 1";
+        let on = self.0.query_row(newest, (), |row| row.get(0)).optional()?;
+        Ok(on.unwrap_or(false))
     }
 
     /// The approver, while it is switched on and its program is confirmed.
@@ -46,11 +36,22 @@ impl Reads<'_> {
     ///
     /// `SQLite`'s.
     pub fn approver(self) -> rusqlite::Result<Option<Approver>> {
-        let Some(switched) = self.approver_switched_on()? else {
-            return Ok(None);
-        };
-        let program = self.program_in_force(APPROVER)?;
-        Ok(program.map(|program| Approver { switched, program }))
+        self.0
+            .query_row(
+                "SELECT switch.id, program.id FROM
+                   (SELECT id, is_on FROM approver_switch ORDER BY id DESC LIMIT 1) AS switch,
+                   (SELECT id, text FROM program_confirmations WHERE name = ?
+                    ORDER BY id DESC LIMIT 1) AS program
+                 WHERE switch.is_on AND program.text IS NOT NULL",
+                [APPROVER],
+                |row| {
+                    Ok(Approver {
+                        switched: row.get(0)?,
+                        confirmed: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
     }
 }
 
@@ -83,8 +84,8 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::NewDevice;
     use crate::testing::TempDir;
+    use crate::{Confirmation, NewDevice};
 
     fn paired(store: &mut Store) -> DeviceId {
         let phone = NewDevice {

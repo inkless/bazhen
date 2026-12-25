@@ -55,6 +55,12 @@ pub(crate) async fn switched(store: &Writer, on: bool) {
     done.await.unwrap().unwrap();
 }
 
+pub(crate) async fn stopped(store: &Writer) {
+    let phone = phone(store).await;
+    let done = store.run(move |store| store.stop_program(APPROVER, &phone));
+    done.await.unwrap().unwrap();
+}
+
 async fn phone(store: &Writer) -> DeviceId {
     let phone = NewDevice {
         name: "Phone".to_owned(),

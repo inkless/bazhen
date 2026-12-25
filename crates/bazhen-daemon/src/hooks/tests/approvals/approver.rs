@@ -8,7 +8,7 @@ use bazhen_protocol::programs::APPROVER;
 use bazhen_store::AttentionView;
 
 use super::*;
-use crate::approver::tests::{confirmed, put_on, switched};
+use crate::approver::tests::{confirmed, put_on, stopped, switched};
 use crate::attention::Inbox;
 
 const YES: &str = "#!/bin/sh\necho yes\necho it only reads\n";
@@ -156,6 +156,10 @@ fn leaves_a_request_to_the_human_unless_the_script_says_yes_or_no_and_why() {
             Some("what it printed isn't an answer"),
         ),
         ("true", Some("what it printed isn't an answer")),
+        (
+            "echo yes; echo it reads; head -c 70000 /dev/zero | tr '\\0' '\\n'; echo no",
+            Some("what it printed isn't an answer"),
+        ),
         ("echo yes; echo it reads; exit 3", Some("it exited with 3")),
         (
             "echo yes; echo it reads; exec sleep 60",
@@ -198,31 +202,50 @@ fn asks_the_script_nothing_while_it_is_off() {
 
 #[test]
 fn drops_an_answer_once_the_switch_was_touched_or_another_script_confirmed() {
-    let touched: [fn(&Fixture) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>>; 3] = [
-        |f| Box::pin(f.switched(false)),
-        |f| {
-            Box::pin(async {
-                f.switched(false).await;
-                f.switched(true).await;
-            })
-        },
-        |f| Box::pin(f.confirmed(YES, 10)),
-    ];
-    for touch in touched {
+    for touch in ["off", "off and on", "another script", "the same anew"] {
         let mut f = fixture();
         let told = runtime().block_on(async {
-            f.approver(&f.waits("echo no; echo it wipes"), 10).await;
+            let script = f.waits("echo no; echo it wipes");
+            f.approver(&script, 10).await;
             let held = asking(&f, &to_run("ls"));
             f.until_asked().await;
-            touch(&f).await;
+            match touch {
+                "off" => f.switched(false).await,
+                "off and on" => {
+                    f.switched(false).await;
+                    f.switched(true).await;
+                }
+                "another script" => f.confirmed(YES, 10).await,
+                _ => {
+                    stopped(&f.shared.store).await;
+                    f.confirmed(&script, 10).await;
+                }
+            }
             f.go();
             let id = opens(&f).await;
             answered(&f, id.as_str(), "k", "allow").await;
             behavior(reply(held).await)
         });
-        assert_eq!(told.as_deref(), Some("allow"));
-        assert_eq!(f.failures(), Vec::<String>::new());
+        assert_eq!(told.as_deref(), Some("allow"), "{touch}");
+        assert_eq!(f.failures(), Vec::<String>::new(), "{touch}");
     }
+}
+
+#[test]
+fn tells_of_no_failure_of_a_script_that_was_switched_off_since() {
+    let mut f = fixture();
+    runtime().block_on(async {
+        f.approver(&f.waits("exit 3"), 10).await;
+        let held = asking(&f, &to_run("ls"));
+        f.until_asked().await;
+        f.switched(false).await;
+        f.go();
+        opens(&f).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        flushed(&f).await;
+        held.abort();
+    });
+    assert_eq!(f.failures(), Vec::<String>::new());
 }
 
 #[test]
