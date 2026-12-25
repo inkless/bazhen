@@ -1,6 +1,9 @@
+import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Pressed, ShownOnce, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import type { ReactNode } from "react";
 import { ProjectsProvider } from "../../shell/project.tsx";
+import { savedBody } from "../../shell/projects.fixture.ts";
+import { RailLists } from "../../shell/RailLists.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
@@ -72,6 +75,21 @@ export const EndedShown = () => (
 
 /** No agent running, and none ended. */
 export const Empty = () => <Rail serve={serving(fleetBody([]))} />;
+
+const WAYS = { startFirst: <Button variant="primary">Start an agent</Button> };
+
+/** A saved project with no agents, and the way to its first. */
+export const EmptyProject = () => (
+  <RailLists ways={WAYS}>
+    <Rail
+      serve={(asked) =>
+        asked.view === "work.projects"
+          ? { body: savedBody([[1, "willow"]]) }
+          : serving(fleetBody([]))(asked)
+      }
+    />
+  </RailLists>
+);
 
 /** More live agents than the view shows. */
 export const Long = () => (
