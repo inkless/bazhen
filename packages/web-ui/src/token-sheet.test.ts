@@ -69,6 +69,8 @@ const SEEN_ON = {
   // A selected row's or tab's edge, on its own fill and on what the row sits on; a chosen segment's
   // fill on its track, and the current link's on the top bar.
   "color-accent": SURFACES,
+  // The line between that edge and the red of the top bar's Needs you.
+  "color-tone-attention-on-solid": ["color-accent"],
   "color-focus-ring": SURFACES,
   // A toast's buttons are focused on its ink.
   "color-focus-ring-on-inverse": ["color-inverse"],

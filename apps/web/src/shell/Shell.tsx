@@ -28,7 +28,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
-import { useNeedsYou } from "../subjects/needs-you.ts";
+import { useOpenCount } from "../subjects/needs-you.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
@@ -90,13 +90,6 @@ export interface ShellProps {
   readonly settingsProblems?: readonly string[];
 }
 
-/** How many things need the person, once known. */
-function NeedsYouCount() {
-  const needs = useNeedsYou(0);
-  const count = needs.status === "loading" ? undefined : needs.data?.openCount;
-  return count === undefined ? null : <span className="bz-shell-count">{count}</span>;
-}
-
 /** What each route's screen is called, where the shell names it: a compact window's tab. */
 const TITLES: Readonly<Record<RouteName, string>> = {
   "needs-you": "Needs you",
@@ -130,8 +123,7 @@ const tabLabel = (icon: IconName, name: string, count?: ReactNode) => (
 
 /** How many things need the person, on the tab that shows them; nothing at none. */
 function TabCount() {
-  const needs = useNeedsYou(0);
-  const count = needs.status === "loading" ? undefined : needs.data?.openCount;
+  const count = useOpenCount();
   if (count === undefined || count === 0) return null;
   return (
     <>
@@ -163,21 +155,25 @@ function Mark() {
   );
 }
 
-/** The top bar's way to Tasks, its key drawn and read out as the buttons' beside it are. */
-function TasksLink() {
-  const { kbd } = useHintFor()("tasks");
+interface TopLinkProps {
+  readonly to: Route;
+  /** What its key does, which is to go there. */
+  readonly action: AppAction;
+  readonly className?: string;
+  readonly children: ReactNode;
+}
+
+/** A way the top bar has to a screen, its key drawn and read out as the buttons' beside it are. */
+function TopLink({ to, action, className = "bz-shell-top-link", children }: TopLinkProps) {
+  const { kbd } = useHintFor()(action);
   const id = useId();
   const hint = kbd !== undefined && canonical(kbd, "app") !== null ? kbd : undefined;
   return (
-    <RouteLink
-      to={{ name: "tasks" }}
-      className="bz-shell-top-link"
-      describedBy={hint === undefined ? undefined : id}
-    >
-      Tasks
+    <RouteLink to={to} className={className} describedBy={hint === undefined ? undefined : id}>
+      {children}
       {hint !== undefined && (
         <>
-          <span aria-hidden="true">
+          <span aria-hidden="true" className="bz-shell-top-key">
             <Kbd chord={hint} />
           </span>
           <span id={id} hidden>
@@ -189,6 +185,19 @@ function TasksLink() {
   );
 }
 
+/** The top bar's way to Needs you, filled and with how many there are while anything is open. */
+function NeedsYouLink() {
+  const count = useOpenCount() ?? 0;
+  const way = { to: HOME, action: "needs-you" } as const;
+  if (count === 0) return <TopLink {...way}>Needs you</TopLink>;
+  return (
+    <TopLink {...way} className="bz-shell-top-needs">
+      <span aria-hidden="true" className="bz-shell-top-mark" />
+      Needs you <span className="bz-shell-top-count">{count}</span>
+    </TopLink>
+  );
+}
+
 interface TopBarProps {
   readonly goTo: RefObject<HTMLButtonElement | null>;
   readonly keys: RefObject<HTMLButtonElement | null>;
@@ -196,7 +205,7 @@ interface TopBarProps {
   readonly openKeys: () => void;
 }
 
-/** The bar over the regions, at every size but compact: the project, Tasks, Go to, the keys and Settings. */
+/** The bar over the regions, at every size but compact: the project, Needs you, Tasks, Go to, the keys and Settings. */
 function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   const hintFor = useHintFor();
   return (
@@ -204,7 +213,10 @@ function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
       <Mark />
       <span className="bz-shell-name">bazhen</span>
       <ProjectSwitcher opensAgent />
-      <TasksLink />
+      <NeedsYouLink />
+      <TopLink to={{ name: "tasks" }} action="tasks">
+        Tasks
+      </TopLink>
       <Button ref={goTo} icon="search" {...hintFor("goto")} onPress={openGoTo}>
         Go to
       </Button>
@@ -216,21 +228,13 @@ function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
   );
 }
 
-/**
- * A medium window's strip beside the centre: the way to open the fleet's drawer, the fleet's
- * lamps, and the way to Needs you with its count.
- */
+/** A medium window's strip beside the centre: the way to open the fleet's drawer. */
 function Strip({ openFleet, fleet }: { openFleet: () => void; fleet: Ref<HTMLButtonElement> }) {
   return (
     <Landmark as="nav" role="navigation" label="Agents" className="bz-shell-strip">
       <Button ref={fleet} variant="quiet" onPress={openFleet}>
         Fleet
       </Button>
-      <div className="bz-shell-lamps" />
-      <RouteLink to={HOME} className="bz-shell-strip-needs">
-        <span className="visually-hidden">Needs you </span>
-        <NeedsYouCount />
-      </RouteLink>
     </Landmark>
   );
 }
@@ -257,7 +261,7 @@ function tabOf(route: Route | undefined): Tab {
  * The frame every screen shows in: the rail, the centre and Details, each a landmark of its own,
  * laid out by the window's size class (docs/app-architecture.md §7), and the app's keys for
  * everything in it. Large: all three side by side. Expanded: Details in a sheet from the end.
- * Medium: the rail too, in a drawer opened from a strip of the fleet's lamps. Compact: one region
+ * Medium: the rail too, in a drawer opened from a strip. Compact: one region
  * at a time, with tabs at the foot, each landmark beside the tabs, not in `main`; a terminal's own
  * line opens its screen's Details in the screen's place. Where the rail and Details are panels, each can be hidden, and a button
  * over the centre shows it again. A route whose screen has no Details shows none. The centre shows
@@ -746,9 +750,6 @@ function Frame({
       tabIndex={-1}
       className="bz-shell-rail"
     >
-      <RouteLink to={{ name: "needs-you" }} className="bz-shell-rail-link">
-        Needs you <NeedsYouCount />
-      </RouteLink>
       <RailLists
         head={
           (startButton || railInDrawer) && (

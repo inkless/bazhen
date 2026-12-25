@@ -206,9 +206,10 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
 
 for (const { width, hints } of [
   { width: 600, hints: 0 },
-  { width: 840, hints: 3 },
+  { width: 840, hints: 1 },
+  { width: 1200, hints: 4 },
 ]) {
-  test(`a long project name is cut to fit a top bar ${width}px wide, with ${hints} key hints`, async ({
+  test(`a long project name is cut to fit a top bar ${width}px wide, with ${hints} of its keys`, async ({
     page,
   }) => {
     await launchProbeIn(page, projectDir("a-project-with-a-name-far-too-long-for-the-bar"));
@@ -220,14 +221,14 @@ for (const { width, hints } of [
     await expect(bar.getByRole("button", { name: "Keys" })).toBeInViewport({ ratio: 1 });
     await expect(bar.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
     await expect(bar.locator("kbd").filter({ visible: true })).toHaveCount(hints);
-    const [name, cut, tasks] = await Promise.all([
+    const [name, cut, next] = await Promise.all([
       switcher.locator(".project-switcher-name").boundingBox(),
       switcher.boundingBox(),
-      bar.getByRole("link", { name: "Tasks", exact: true }).boundingBox(),
+      bar.getByRole("link", { name: /^Needs you/ }).boundingBox(),
     ]);
     // Room for some 11 letters, enough to tell one project from another.
     expect(name?.width ?? 0).toBeGreaterThan(80);
-    expect((cut?.x ?? 0) + (cut?.width ?? 0)).toBeLessThanOrEqual(tasks?.x ?? 0);
+    expect((cut?.x ?? 0) + (cut?.width ?? 0)).toBeLessThanOrEqual(next?.x ?? 0);
   });
 }
 

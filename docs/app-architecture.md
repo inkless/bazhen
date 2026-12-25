@@ -346,10 +346,10 @@ where a font can't be measured, takes the font and the size as it is shown again
 wide or 500 tall, `medium` under 840, `expanded` under 1200, `large` from there. One source,
 web-ui's `sizeClass()` in `viewport.ts`, read only by `shell/`, through `useSizeClass()`, which
 decides which regions show and how. At every size but compact a top bar runs over them, with the
-project switcher and the ways to Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
+project switcher and the ways to Needs you, with how many are open, Tasks, Go to, the shortcut list and Settings; the drawer covers it, so it
 has a Keys button too, and compact's Fleet tab has the switcher, with a link to Settings beside it. Large sets the rail, the centre and Details side by side, and
 Details can be hidden there; expanded puts Details in a sheet; medium puts the rail in a drawer too,
-opened from a strip of the fleet's lamps beside the centre; compact shows one region at a time over
+opened from a strip beside the centre; compact shows one region at a time over
 tabs at its foot: Needs you, Fleet, the agent or shell opened last, and Tasks, whose tab holds a
 task's page too and goes from it to the list. Settings takes the agent's tab while it is open.
 There the shell hands the screen what opens

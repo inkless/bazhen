@@ -71,6 +71,12 @@ export function useNeedsYou(closed = 0): Async<NeedsYou> {
   return useView(useNeedsYouRef(closed), select);
 }
 
+/** How many things need the person, once known. */
+export function useOpenCount(): number | undefined {
+  const needs = useNeedsYou(0);
+  return needs.status === "loading" ? undefined : needs.data?.openCount;
+}
+
 /** The event `useNeedsYou` of the same `closed` was read at: no opening in it is later. */
 export function useNeedsYouAt(closed = 0): number | null {
   return useViewAt(useNeedsYouRef(closed));

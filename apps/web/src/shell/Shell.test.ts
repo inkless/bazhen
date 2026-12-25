@@ -139,7 +139,7 @@ function listOneAgent(fake: ReturnType<typeof fakeSubjects>) {
 describe("the shell", () => {
   it("opens on Needs you in place of /, adding no history entry", () => {
     const { entries, container } = openShell("/");
-    const current = container.querySelector('nav a[aria-current="page"]');
+    const current = container.querySelector('.bz-shell-top a[aria-current="page"]');
     expect([
       window.location.pathname,
       window.history.length - entries,
@@ -263,14 +263,34 @@ const controls = (selector: string) =>
 const described = (element: Element) =>
   document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
 
+/** Answers each open of the Needs you view with `openCount` things open. */
+function openNeeds(fake: ReturnType<typeof fakeSubjects>, openCount: number) {
+  const body = {
+    fields: { closedCount: 0, openCount, openings: [], unansweredAt: [] },
+    lists: { open: [], closed: [] },
+  };
+  const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "needs_you");
+  for (const { sub } of opened) act(() => fake.view(sub, body));
+}
+
+/** The top bar's way to Needs you: its class, and its words without its key. */
+const needsInBar = () => {
+  const link = document.querySelector(".bz-shell-top > a");
+  const words = [...(link?.childNodes ?? [])].filter(
+    (node) => !(node instanceof Element && node.matches("[hidden], [aria-hidden]")),
+  );
+  return [link?.className, words.map((node) => node.textContent).join("")];
+};
+
 /** A list that draws what the shell gives its head, as the agents' does. */
 const Headed = () => createElement("header", null, useRailHead());
 
 describe("the shell's top bar", () => {
-  it("reads out the key to Tasks as it draws it, as the buttons beside it do", () => {
+  it("reads out the keys to Needs you and Tasks as it draws them, as the buttons beside do", () => {
     openShell("/settings");
     const all = [...document.querySelectorAll(".bz-shell-top :is(a, button)")];
     expect(all.map(described)).toEqual([
+      "Control Shift I",
       "Control Shift O",
       "Control Shift K",
       "Control Shift /",
@@ -278,14 +298,49 @@ describe("the shell's top bar", () => {
     ]);
   });
 
-  it("holds Tasks, Go to, Keys and Settings at every size but compact, which has no bar", () => {
+  it("holds Needs you first, then Tasks, Go to, Keys and Settings, at every size but compact", () => {
     openShell("/settings");
     const found = [1280, 1000, 700, 390].map((width) => {
       act(() => resize(width, 844));
       return controls("header.bz-shell-top");
     });
-    const all = ["Tasks", "Go to", "Keys", "Settings"];
+    const all = ["Needs you", "Tasks", "Go to", "Keys", "Settings"];
     expect(found).toEqual([all, all, all, []]);
+  });
+
+  it("fills its way to Needs you, with how many are open, only while anything is", () => {
+    const { fake } = openShell("/settings");
+    const seen = [needsInBar()];
+    for (const count of [2, 0]) {
+      openNeeds(fake, count);
+      seen.push(needsInBar());
+    }
+    const calm = ["bz-shell-top-link", "Needs you"];
+    expect(seen).toEqual([calm, ["bz-shell-top-needs", "Needs you 2"], calm]);
+  });
+
+  it.each(["/agents/a", "/shells/s", "/tasks", "/settings", "/needs-you"])(
+    "counts what needs the person at every size with a bar, on %s",
+    (path) => {
+      const { fake } = openShell(path);
+      openNeeds(fake, 7);
+      const seen = [600, 700, 840, 1280].map((width) => {
+        act(() => resize(width, 844));
+        return needsInBar()[1];
+      });
+      expect(seen).toEqual(Array(4).fill("Needs you 7"));
+    },
+  );
+
+  it("goes to Needs you by its link, which is then marked the page shown", () => {
+    const { fake } = openShell("/settings");
+    openNeeds(fake, 1);
+    const link = document.querySelector<HTMLElement>(".bz-shell-top > a");
+    act(() => link?.click());
+    expect([window.location.pathname, link?.getAttribute("aria-current")]).toEqual([
+      "/needs-you",
+      "page",
+    ]);
   });
 
   it("has the project switcher at every size, in the bar or at the head of the Fleet tab", () => {
@@ -309,10 +364,23 @@ describe("the shell's top bar", () => {
     ]);
   });
 
-  it("leaves the rail beside the centre only Needs you", () => {
+  it("adds nothing to the rail's lists beside the centre", () => {
     resize(1280, 800);
     openShell("/settings", SCREENS, createElement(Headed));
-    expect(controls(".bz-shell-rail")).toEqual(["Needs you"]);
+    expect([controls(".bz-shell-rail"), document.querySelector(".bz-shell-rail header")]).toEqual([
+      [],
+      expect.anything(),
+    ]);
+  });
+
+  it("leaves a medium window's strip and its drawer no way to Needs you, as the bar has it", () => {
+    resize(700, 800);
+    const { container } = openShell("/settings", SCREENS, createElement(Headed));
+    act(() => press(container, ".bz-shell-strip button", "Fleet"));
+    expect([controls(".bz-shell-strip"), controls(".bz-shell-rail")]).toEqual([
+      ["Fleet"],
+      ["Keys"],
+    ]);
   });
 
   it("gives the drawer's list a Keys button for its head, as the drawer covers the bar", () => {
@@ -351,7 +419,7 @@ describe("the shell's top bar", () => {
     chord("KeyB", "B");
     expect([regions(container)[0], controls(".bz-shell-top")]).toEqual([
       "main:",
-      ["Tasks", "Go to", "Keys", "Settings"],
+      ["Needs you", "Tasks", "Go to", "Keys", "Settings"],
     ]);
   });
 });
@@ -672,14 +740,7 @@ describe("the shell's layout", () => {
     resize(390, 844);
     const { container, fake } = openShell("/agents/a");
     const count = (openCount: number) => {
-      const opened = fake.sent
-        .filter((s) => s.type === "open")
-        .filter((s) => s.view === "needs_you");
-      const body = {
-        fields: { closedCount: 0, openCount, openings: [], unansweredAt: [] },
-        lists: { open: [], closed: [] },
-      };
-      for (const { sub } of opened) act(() => fake.view(sub, body));
+      openNeeds(fake, openCount);
       return container.querySelector('[role="tab"]')?.textContent;
     };
     const seen = [count(2)];
@@ -906,7 +967,7 @@ describe("the shell's keys", () => {
   it("moves focus to what shows a region a key hid with focus in it, and leaves it otherwise", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => container.querySelector<HTMLElement>(".bz-shell-rail a")?.focus());
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
     chord("KeyB", "B");
     const focused = [said(document.activeElement)];
     chord("KeyB", "B", { alt: true });
@@ -989,7 +1050,7 @@ describe("the shell's keys", () => {
   it("gives focus back to the top bar's Go to button once a pick after its press closes Go to", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => container.querySelector<HTMLElement>(".bz-shell-rail a")?.focus());
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
     chord("Slash", "?");
     chord("Slash", "?");
     const button = [...container.querySelectorAll<HTMLElement>(".bz-shell-top button")].find(
@@ -1298,7 +1359,7 @@ describe("the shell's focus", () => {
   it("puts focus on the centre when F6 comes to it on a screen with no scroll pane", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks");
-    act(() => container.querySelector<HTMLElement>("nav a")?.focus());
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
     f6();
     expect(focused()).toBe("centre");
   });
@@ -1306,7 +1367,7 @@ describe("the shell's focus", () => {
   it("puts focus on the screen's scroll pane when F6 comes to the centre", () => {
     resize(1280, 800);
     const { container } = openShell("/tasks", PANED);
-    act(() => container.querySelector<HTMLElement>("nav a")?.focus());
+    act(() => container.querySelector<HTMLElement>(".bz-shell-rail")?.focus());
     f6();
     expect(focused()).toBe("pane");
   });
