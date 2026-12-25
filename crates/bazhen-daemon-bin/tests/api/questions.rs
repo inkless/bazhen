@@ -1,6 +1,7 @@
 //! A question an agent asks of the lead that gave it its part: the lead's answer wakes it, with
 //! nothing in the human's inbox; a question the lead leaves reaches the human, or first the agent
-//! they listed after it; and one it passes on reaches them at once, or the agent it names.
+//! they listed after it; one it passes on reaches them at once, or the agent it names; and one
+//! moves between them as a paired phone, and nothing else, chooses.
 
 use std::fs;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use bazhen_testkit::fake_responses::FakeResponses;
 
-use crate::support::{Daemon, Res, wait_within};
+use crate::support::{Daemon, Reply, Res, wait_within};
 
 /// Past an agent's start and its first turn.
 const TURN: Duration = Duration::from_secs(60);
@@ -272,4 +273,94 @@ fn a_codex_agent_listed_after_the_lead_answers_a_question_the_lead_leaves() {
     };
     let went = run();
     assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
+}
+
+/// What the daemon answers the headers' browser as it chooses that `first` is asked first about
+/// `pin` in `project`.
+fn chooses(daemon: &Daemon, headers: &[(&str, &str)], project: &str, first: &str) -> Res<Reply> {
+    let body = choice(headers.len(), project, first);
+    daemon.browser("POST", "/v1/questions/asked", headers, Some(&body))
+}
+
+fn choice(key: usize, project: &str, first: &str) -> serde_json::Value {
+    let key = format!("{key}-{first}");
+    serde_json::json!({
+        "idempotencyKey": key, "project": project, "name": "pin", "first": first,
+    })
+}
+
+/// The statuses the command line, a browser that isn't paired and `lead` with the phone's cookie
+/// get as each chooses. Then whether the question is in the inbox after them; whether it is, and
+/// the lead's answer is taken, once the phone chose the human, and again once it chose an agent;
+/// and whether that answer reached the worker's model.
+fn moves_between(
+    daemon: &Daemon,
+    [lead, worker]: [&str; 2],
+    requests: &dyn Fn() -> Vec<String>,
+) -> Res<([u16; 3], [bool; 6])> {
+    daemon.task("task", lead, "lead")?;
+    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
+    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
+    if delegated.code != Some(0) {
+        return Err(delegated.out().into());
+    }
+    let question = asks(daemon, worker, lead, "Pin 24 or 26?")?;
+    let raised = || -> Res<bool> { Ok(!daemon.open_naming("Pin 24 or 26?")?.is_empty()) };
+    let answers = || -> Res<bool> {
+        let ran = daemon.as_agent(lead, &["inbox", "answer", &question, "Pin 24."])?;
+        Ok(ran.code == Some(0))
+    };
+    let project = daemon.agent(worker)?.ok_or("the worker is gone")?.project;
+    let (url, token) = (daemon.url(), daemon.token_of(lead)?);
+    let phone = daemon.pair_browser("Phone", &url)?;
+    let own = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+    let as_agent = [own[0], own[1], ("bazhen-agent-token", token.as_str())];
+    let socket = choice(0, &project, "human");
+    let refused = [
+        daemon
+            .call("POST", "/v1/questions/asked", Some(&socket))?
+            .status,
+        chooses(daemon, &own[..1], &project, "human")?.status,
+        chooses(daemon, &as_agent, &project, "human")?.status,
+    ];
+    let before = raised()?;
+    let chosen = |first: &str| -> Res<()> {
+        let reply = chooses(daemon, &own, &project, first)?;
+        if reply.status == 200 {
+            Ok(())
+        } else {
+            Err(format!("choosing answered {}: {}", reply.status, reply.text()).into())
+        }
+    };
+    chosen("human")?;
+    let humans = [raised()?, answers()?];
+    chosen("agent")?;
+    let agents = [raised()?, answers()?];
+    let reached = wait_within("the lead's answer", SOON, || {
+        let answer = format!("answered your question {question}");
+        Ok(requests().iter().any(|request| request.contains(&answer)))
+    });
+    let ([mine, late], [again, kept]) = (humans, agents);
+    let went = [before, mine, late, again, kept, reached.is_ok()];
+    Ok((refused, went))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_question_moves_between_the_lead_and_the_human_as_a_paired_phone_alone_chooses() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || {
+        let [lead, worker] = ["lead", "worker"].map(|key| daemon.launch_up(key));
+        let (lead, worker) = (lead?.agent_id, worker?.agent_id);
+        moves_between(&daemon, [lead.as_str(), worker.as_str()], &|| {
+            model.requests()
+        })
+    };
+    let went = run();
+    assert_eq!(
+        daemon.explained(went).unwrap(),
+        ([403; 3], [false, true, false, false, true, true])
+    );
 }

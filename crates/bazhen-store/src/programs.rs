@@ -164,15 +164,7 @@ fn record(
     device: &DeviceId,
 ) -> Result<(), ProgramError> {
     let now = crate::now();
-    let (device_name, paired_at): (String, String) = w
-        .connection()
-        .query_row(
-            "SELECT name, paired_at FROM devices WHERE id = ? AND revoked_at IS NULL",
-            [device.as_str()],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?
-        .ok_or_else(|| ProgramError::NotPaired(device.clone()))?;
+    let by = paired(w, device)?.ok_or_else(|| ProgramError::NotPaired(device.clone()))?;
     w.connection().execute(
         "INSERT INTO program_confirmations (name, file, time_limit_seconds, sha256, text, at,
            device_id, device_name, device_paired_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -184,8 +176,8 @@ fn record(
             text,
             &now,
             device.as_str(),
-            &device_name,
-            &paired_at,
+            &by.name,
+            &by.paired_at,
         ),
     )?;
     let (kind, done) = match text {
@@ -198,17 +190,67 @@ fn record(
         Some(_) => (ASKED_CHANGED, format!("{} was confirmed", of.name)),
         None => (ASKED_CHANGED, "The default was set again".to_owned()),
     };
+    tell(w, kind, &change, &by, &now)?;
+    Ok(())
+}
+
+/// A device that is paired now.
+struct Paired {
+    name: String,
+    paired_at: String,
+}
+
+fn paired(w: &Writer<'_>, device: &DeviceId) -> rusqlite::Result<Option<Paired>> {
+    w.connection()
+        .query_row(
+            "SELECT name, paired_at FROM devices WHERE id = ? AND revoked_at IS NULL",
+            [device.as_str()],
+            |row| {
+                Ok(Paired {
+                    name: row.get(0)?,
+                    paired_at: row.get(1)?,
+                })
+            },
+        )
+        .optional()
+}
+
+/// Opens the notice of `kind` that `by` made `change`; its event's id.
+fn tell(
+    w: &Writer<'_>,
+    kind: &str,
+    change: &str,
+    by: &Paired,
+    now: &str,
+) -> Result<u64, AppendError> {
     // The device's name comes last: whoever paired it chose the words.
-    let new = newly_paired(&paired_at, &now);
+    let new = newly_paired(&by.paired_at, now);
     w.append(&NewEvent::NoticeOpened {
-        notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
+        notice: w.mint()?,
         payload: NoticeOpened {
             kind: kind.to_owned(),
-            summary: format!("{change} on {new}: {device_name}"),
+            summary: format!("{change} on {new}: {}", by.name),
             device: None,
         },
-    })?;
-    Ok(())
+    })
+}
+
+impl Writer<'_> {
+    /// Opens the notice that `device` changed who is asked, as `change` says; its event's id, or
+    /// none, and no notice, where the device isn't paired.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`].
+    pub fn asked_changed(
+        &self,
+        device: &DeviceId,
+        change: &str,
+    ) -> Result<Option<u64>, AppendError> {
+        paired(self, device)?
+            .map(|by| tell(self, ASKED_CHANGED, change, &by, &crate::now()))
+            .transpose()
+    }
 }
 
 /// A paired device, with how long before `now` it was paired while that is news.
@@ -447,6 +489,28 @@ mod tests {
             )
         });
         assert_eq!(notices(&store), said);
+    }
+
+    #[test]
+    fn a_change_of_who_is_asked_opens_a_notice_of_its_device_unless_that_was_revoked() {
+        let dir = TempDir::new("programs-asked");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let (phone, lost) = (paired(&mut store, "Phone"), paired(&mut store, "Lost"));
+        store.revoke_device(lost.as_str()).unwrap();
+        let opened = [&phone, &lost].map(|device| {
+            let told = store.write(|w| w.asked_changed(device, "You are asked first, set"));
+            told.unwrap().is_some()
+        });
+        assert_eq!(opened, [true, false]);
+        assert_eq!(
+            notices(&store),
+            [(
+                "asked_changed".to_owned(),
+                "open".to_owned(),
+                "You are asked first, set on a device paired less than a minute ago: Phone"
+                    .to_owned(),
+            )]
+        );
     }
 
     #[test]

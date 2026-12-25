@@ -2,17 +2,16 @@
 //! confirming, stopping and trying one are a paired device's, and its text is only the human's.
 //! `answers.toml` is confirmed and stopped by them too, under that name.
 
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
-use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::programs::ConfirmProgramRequest;
 
-use crate::paired::Viewer;
+use crate::paired::{NotPaired, PairedDevice};
 use crate::programs::ProgramError;
 use crate::routes::{PathId, Shared, fail, internal};
 
@@ -27,20 +26,11 @@ fn refusal(err: &ProgramError) -> Response {
         | ProgramError::Altered(_)
         | ProgramError::NotAProgram(_)
         | ProgramError::Running(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
-        ProgramError::NotPaired => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
+        ProgramError::NotPaired(_) => (StatusCode::FORBIDDEN, ErrorCode::Forbidden),
         ProgramError::Stopping => (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Unavailable),
         ProgramError::Internal(_) => return internal(err),
     };
     fail(status, code, &err.to_string())
-}
-
-/// The paired device that asks: a program is confirmed where its text was read, and the record says
-/// on which device.
-fn device_of(viewer: Option<Extension<Viewer>>) -> Result<DeviceId, ProgramError> {
-    match viewer {
-        Some(Extension(Viewer::Device { id, .. })) => Ok(id),
-        _ => Err(ProgramError::NotPaired),
-    }
 }
 
 fn done(done: Result<(), ProgramError>) -> Response {
@@ -62,7 +52,7 @@ pub(crate) async fn offer(State(shared): State<Shared>, PathId(name): PathId) ->
 pub(crate) async fn confirm(
     State(shared): State<Shared>,
     PathId(name): PathId,
-    viewer: Option<Extension<Viewer>>,
+    device: Result<PairedDevice, NotPaired>,
     body: Bytes,
 ) -> Response {
     let ConfirmProgramRequest { digest } = match edge(&body) {
@@ -72,7 +62,7 @@ pub(crate) async fn confirm(
         }
     };
     let confirmed = async {
-        let device = device_of(viewer)?;
+        let PairedDevice(device) = device?;
         shared
             .programs
             .confirm(&shared.store, name, digest, device)
@@ -85,10 +75,10 @@ pub(crate) async fn confirm(
 pub(crate) async fn stop(
     State(shared): State<Shared>,
     PathId(name): PathId,
-    viewer: Option<Extension<Viewer>>,
+    device: Result<PairedDevice, NotPaired>,
 ) -> Response {
     let stopped = async {
-        let device = device_of(viewer)?;
+        let PairedDevice(device) = device?;
         shared.programs.stop(&shared.store, name, device).await
     };
     done(stopped.await)
@@ -98,10 +88,10 @@ pub(crate) async fn stop(
 pub(crate) async fn try_now(
     State(shared): State<Shared>,
     PathId(name): PathId,
-    viewer: Option<Extension<Viewer>>,
+    device: Result<PairedDevice, NotPaired>,
 ) -> Response {
     let tried = async {
-        device_of(viewer)?;
+        device?;
         shared.programs.try_now(&shared.store, name).await
     };
     match tried.await {

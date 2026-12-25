@@ -5,10 +5,12 @@ use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use serde::{Deserialize, Serialize};
 
+mod asked;
 mod projects;
 mod task;
 mod tasks;
 
+pub use asked::{ASKED, ASKED_SHOWN, AskedArgs, AskedFields, AskedLists, AskedRow, AskedView};
 pub use projects::{
     PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
 };
@@ -41,6 +43,7 @@ pub(crate) const VIEWS: &[LayerView] = &[
     task::VIEW,
     tasks::VIEW,
     projects::VIEW,
+    asked::VIEW,
 ];
 
 /// The `work.assignments` view's args: it takes none.

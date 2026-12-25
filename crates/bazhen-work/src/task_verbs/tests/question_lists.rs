@@ -13,7 +13,7 @@ use crate::questions::LEAD_TIME;
 const MINUTE: Duration = Duration::from_mins(1);
 
 /// Has the human confirm an `answers.toml` whose questions' list is `ask`, with `more` after it.
-fn listed(f: &Fixture, ask: &[&str], more: &str) {
+pub(super) fn listed(f: &Fixture, ask: &[&str], more: &str) {
     let text = format!("[questions]\nask = {}\n{more}", json!(ask));
     on_store(f, move |store| {
         let phone = store
@@ -33,12 +33,12 @@ fn listed(f: &Fixture, ask: &[&str], more: &str) {
 }
 
 /// The entry of a list that asks `agent` for `time`.
-fn entry(f: &Fixture, agent: &AgentId, time: &str) -> String {
+pub(super) fn entry(f: &Fixture, agent: &AgentId, time: &str) -> String {
     format!("{} for {time}", agent_named(f, agent))
 }
 
 /// The summaries of the questions in the human's inbox.
-fn inbox(f: &Fixture) -> Vec<String> {
+pub(super) fn inbox(f: &Fixture) -> Vec<String> {
     let cards = escalations(f).into_iter().map(|card| card.3);
     // A close raises a card for the task it leaves, too.
     cards.filter(|text| text.ends_with('?')).collect()

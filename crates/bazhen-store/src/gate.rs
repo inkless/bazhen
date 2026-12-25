@@ -410,6 +410,15 @@ impl CoreReads<'_> {
         self.0.agent_name_and_state(agent_id)
     }
 
+    /// As [`Reads::program_in_force`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn program_in_force(self, name: &str) -> rusqlite::Result<Option<crate::Confirmation>> {
+        self.0.program_in_force(name)
+    }
+
     /// The id the `agents` view gives the group of this machine's agents that carry `label` as
     /// theirs, whether or not one is live; `None` before the environment is registered.
     ///
