@@ -1,4 +1,4 @@
-//! `bazhen config check`: every mistake in `config.toml`, found without a daemon.
+//! `bazhen config check`: the mistakes in `config.toml`, found without a daemon.
 
 use std::fmt;
 
@@ -31,11 +31,13 @@ impl Report {
     }
 }
 
-/// A line for each mistake, or one saying there is none.
+/// A line for each mistake, or one saying there is none. A message may hold a key or a value of the
+/// file's, so what would break its line, or steer the terminal, is shown escaped.
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let path = &self.path;
         for Mistake { line, message } in &self.mistakes {
+            let message = in_one_line(message);
             match line {
                 Some(line) => writeln!(f, "{path}:{line}: {message}")?,
                 None => writeln!(f, "{message}")?,
@@ -47,6 +49,17 @@ impl fmt::Display for Report {
             (true, false) => writeln!(f, "{path}: no such file, so every setting has its default"),
         }
     }
+}
+
+fn in_one_line(message: &str) -> String {
+    message.chars().fold(String::new(), |mut shown, c| {
+        if c.is_control() {
+            shown.extend(c.escape_default());
+        } else {
+            shown.push(c);
+        }
+        shown
+    })
 }
 
 /// Checks the config file as a daemon started now would read it, only reading.
@@ -72,8 +85,9 @@ pub(crate) fn check(
     })
 }
 
-/// Everything wrong with the config file `bytes`, by line. How its settings go together is looked at
-/// only once each can be read: a missing one would make others look wrong.
+/// What is wrong with the config file `bytes`, by line: one mistake for each key. How its settings
+/// go together is looked at only once each can be read, as a missing one would make others look
+/// wrong, and only the first thing wrong with that is named.
 pub fn mistakes(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Vec<Mistake> {
     let text = &String::from_utf8_lossy(bytes);
     let table = match document(text) {
@@ -81,7 +95,7 @@ pub fn mistakes(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Vec<Mista
         // Its message alone: the error shown whole quotes the line, which may hold a secret.
         Err(err) => {
             return vec![Mistake {
-                line: Some(line(text, err.span().map_or(0, |span| span.start))),
+                line: err.span().map(|span| line(text, span.start)),
                 message: format!("Invalid TOML document: {}", err.message()),
             }];
         }
@@ -262,6 +276,28 @@ file = "bin/notify"
                 2,
                 "Invalid TOML document: integer value cannot be represented losslessly"
             )]
+        );
+    }
+
+    #[test]
+    fn a_file_whose_error_has_no_place_names_no_line() {
+        let key = ["a"; 81].join(".");
+        assert_eq!(
+            found(&format!("[daemon]\nport = 7901\n\n{key} = 1\n")),
+            [(None, "Invalid TOML document: recursion limit".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_key_that_holds_a_line_break_is_shown_in_one_line() {
+        let report = Report {
+            path: "/c/config.toml".to_owned(),
+            found: true,
+            mistakes: mistakes(b"\"a\\nb\\u001b[2J\" = 1\n", NO_ENV),
+        };
+        assert_eq!(
+            report.to_string(),
+            "/c/config.toml:1: (top level): Unrecognized key: \"a\\nb\\u{1b}[2J\"\n"
         );
     }
 

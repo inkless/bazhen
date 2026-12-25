@@ -82,9 +82,10 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 
 `~/.config/bazhen/config.toml` (or `<BAZHEN_HOME>/config/config.toml`). An unknown key or a wrong
 value stops the daemon with a message naming the file and the key, except in `[programs]`, whose
-mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config check` names every
-mistake in the file, each with its line or its setting, whether or not the daemon runs: run it
-after an edit, before a restart.
+mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config check` names the
+mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
+after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
+a folder can be made.
 
 ```toml
 [daemon]

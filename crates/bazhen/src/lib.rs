@@ -190,8 +190,9 @@ const DAEMON_USAGE: &str =
 const APPROVER_USAGE: &str = "usage: bazhen approver off";
 
 const CONFIG_USAGE: &str = "usage: bazhen config check [--home <dir>]
-config check names every mistake in config.toml, each with its line or its setting, and exits 1 if
-there is one. It only reads, so it needs no running daemon and changes nothing.";
+config check names the mistakes in config.toml, each with its line or its setting, and exits 1 if
+there is one. Run it again once they are put right: settings that clash are named one at a time. It
+only reads, so it needs no running daemon and changes nothing.";
 
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]";
 
