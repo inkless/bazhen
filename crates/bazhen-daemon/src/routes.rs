@@ -923,6 +923,7 @@ mod tests {
     use super::*;
 
     use axum::body::Body;
+    use bazhen_protocol::ids::AgentId;
     use bazhen_protocol::keys::KeysResponse;
     use serde_json::{Value, json};
     use tower::ServiceExt;
@@ -1430,6 +1431,230 @@ mod tests {
     fn keeps_the_waiter_of_an_agent_its_close_left_open() {
         let (status, answered) = closed_holding(1, std::time::Duration::from_millis(200));
         assert_eq!((status, answered.ok()), (409, None));
+    }
+
+    /// Asks for `command` on `agent` over the socket, its body `extra` beside a key and the
+    /// generation: as the agent `by`, or the human for none.
+    fn commanded(
+        f: &crate::agents::tests::Fixture,
+        by: Option<&AgentId>,
+        agent: &AgentId,
+        command: &str,
+        extra: &Value,
+    ) -> (u16, Value) {
+        let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), f.store.clone())
+            .with_hooks(Arc::clone(f.agents.hooks()))
+            .with_agents(Arc::clone(&f.agents));
+        shared.shells = Some(f.shells());
+        let mut body = json!({
+            "idempotencyKey": format!("{command}-{agent}-{extra}"),
+            "generation": 0,
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let token = by.map(|by| f.token_of(by));
+        let headers: Vec<(&str, &str)> = token
+            .iter()
+            .map(|token| ("bazhen-agent-token", token.as_str()))
+            .collect();
+        send(
+            socket_router(shared),
+            post(&format!("/v1/agents/{agent}/{command}"), &headers, &body),
+        )
+    }
+
+    /// Who closed each agent closed, as its `kind` events record it, oldest first.
+    fn closers(f: &crate::agents::tests::Fixture, kind: &str) -> Vec<(String, String)> {
+        let reader = f.store.reader().unwrap();
+        let events = reader.reads().events(0, 1000).unwrap();
+        events
+            .into_iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| (e.entity_id, e.actor))
+            .collect()
+    }
+
+    #[test]
+    fn closes_an_agent_for_the_agent_that_launched_it_and_records_who_closed_it() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launcher = f.launched_by(None, "k-1");
+        let [by_agent, by_human] = ["k-2", "k-3"].map(|key| f.launched_by(Some(&launcher), key));
+        let closed = [
+            commanded(&f, Some(&launcher), &by_agent, "close", &json!({})).0,
+            commanded(&f, None, &by_human, "close", &json!({})).0,
+        ];
+        let who = [
+            (by_agent.to_string(), launcher.to_string()),
+            (by_human.to_string(), "user".to_owned()),
+        ];
+        assert_eq!(
+            (
+                closed,
+                closers(&f, "agent.closing"),
+                closers(&f, "agent.closed")
+            ),
+            ([200, 200], who.to_vec(), who.to_vec())
+        );
+    }
+
+    #[test]
+    fn refuses_an_agent_the_close_of_any_agent_it_did_not_launch_itself_included() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let [caller, humans] = ["k-1", "k-2"].map(|key| f.launched_by(None, key));
+        let child = f.launched_by(Some(&caller), "k-3");
+        let grandchild = f.launched_by(Some(&child), "k-4");
+        let anothers = f.launched_by(Some(&humans), "k-5");
+        let close = |by, agent| commanded(&f, Some(by), agent, "close", &json!({}));
+        let refusal = (
+            403,
+            refused("forbidden", "an agent can close only an agent it launched"),
+        );
+        assert_eq!(
+            [
+                ("the human's", close(&caller, &humans)),
+                ("another's", close(&caller, &anothers)),
+                ("a grandchild", close(&caller, &grandchild)),
+                ("its launcher", close(&child, &caller)),
+                ("itself", close(&child, &child)),
+            ],
+            [
+                ("the human's", refusal.clone()),
+                ("another's", refusal.clone()),
+                ("a grandchild", refusal.clone()),
+                ("its launcher", refusal.clone()),
+                ("itself", refusal),
+            ]
+        );
+        assert_eq!(closers(&f, "agent.closing"), []);
+    }
+
+    #[test]
+    fn refuses_an_agent_every_other_command_on_an_agent_it_launched() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launcher = f.launched_by(None, "k-1");
+        let agent = f.launched_by(Some(&launcher), "k-2");
+        let before = f.types().len();
+        let ask = |command, extra| commanded(&f, Some(&launcher), &agent, command, &extra);
+        let refusal = |what: &str| {
+            (
+                403,
+                refused("forbidden", &format!("an agent can't {what} an agent")),
+            )
+        };
+        assert_eq!(
+            [
+                ask("signal", json!({ "signal": "SIGINT" })),
+                ask("respawn", json!({})),
+                ask("relaunch", json!({})),
+            ],
+            [refusal("signal"), refusal("respawn"), refusal("relaunch")]
+        );
+        assert_eq!(f.types().len(), before);
+    }
+
+    #[test]
+    fn refuses_an_agents_close_that_carries_any_option() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launcher = f.launched_by(None, "k-1");
+        let agent = f.launched_by(Some(&launcher), "k-2");
+        let options = [
+            json!({ "force": true }),
+            json!({ "confirmBusy": true }),
+            json!({ "confirmedBusy": [] }),
+            json!({ "keepShells": [] }),
+        ];
+        let answers = options
+            .each_ref()
+            .map(|option| commanded(&f, Some(&launcher), &agent, "close", option));
+        let refusal = (
+            403,
+            refused(
+                "forbidden",
+                "an agent's close takes no options: forcing it, and what becomes of the shells \
+                 beside the agent, are the human's",
+            ),
+        );
+        assert_eq!(answers, options.map(|_| refusal.clone()));
+        assert_eq!(closers(&f, "agent.closing"), []);
+    }
+
+    #[test]
+    fn refuses_an_agents_close_while_a_program_runs_in_a_shell_beside_the_agent() {
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launcher = f.launched_by(None, "k-1");
+        let agent = f.launched_by(Some(&launcher), "k-2");
+        let shells = f.shells();
+        let shell = crate::testing::runtime()
+            .block_on(shells.open(&crate::shells::tests::beside("s-1", &agent), None))
+            .unwrap()
+            .terminal_id;
+        f.fake().run_in_foreground(shell.as_str(), "vim");
+        let (status, body) = commanded(&f, Some(&launcher), &agent, "close", &json!({}));
+        assert_eq!(
+            (status, &body["error"], &body["message"]),
+            (
+                409,
+                &json!("conflict"),
+                &json!(format!(
+                    "vim runs in agent {agent}'s shells, which only the human may end: ask them \
+                     to close the agent"
+                ))
+            )
+        );
+        assert_eq!(closers(&f, "agent.closing"), []);
+    }
+
+    #[test]
+    fn sends_an_agent_to_the_human_where_nothing_shows_what_it_closes_has_ended() {
+        use crate::terminals::TerminalError;
+        use crate::testing::stub_harness::{StubHarness, pull};
+        let f = crate::agents::tests::stubbed(&StubHarness::new(pull()));
+        let launcher = f.launched_by(None, "k-1");
+        let agents = ["k-2", "k-3", "k-4"].map(|key| f.launched_by(Some(&launcher), key));
+        let close = |agent| commanded(&f, Some(&launcher), agent, "close", &json!({}));
+        let unconfirmed = || Some(TerminalError::Unconfirmed("no answer".to_owned()));
+        let [lost, unservable, beside_lost] = &agents;
+
+        f.fake().set(|state| state.closes_refused = unconfirmed());
+        let first = close(lost);
+        f.fake().set(|state| {
+            state.closes_refused = Some(TerminalError::Unservable {
+                protocol: vec!["0".to_owned()],
+                holder_pid: Some(4321),
+            });
+        });
+        let second = close(unservable);
+        crate::testing::runtime()
+            .block_on(
+                f.shells()
+                    .open(&crate::shells::tests::beside("s-1", beside_lost), None),
+            )
+            .unwrap();
+        f.fake().set(|state| {
+            state.closes_refused = None;
+            state.reads_refused = unconfirmed();
+        });
+        let third = close(beside_lost);
+
+        let refusal = |agent: &AgentId| {
+            (
+                409,
+                refused(
+                    "server_unconfirmed",
+                    &format!(
+                        "nothing shows that all agent {agent} runs has ended, which only the \
+                         human can settle: ask them to close the agent"
+                    ),
+                ),
+            )
+        };
+        assert_eq!([first, second, third], agents.each_ref().map(refusal));
     }
 
     /// Respawns `agent` over the socket with `key` at `generation`.

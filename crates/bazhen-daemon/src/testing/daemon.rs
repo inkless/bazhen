@@ -691,7 +691,7 @@ impl Daemon {
                 confirmed_busy: None,
             };
             let closed = agents
-                .close(agent.as_str(), &request)
+                .close(agent.as_str(), &request, None)
                 .await
                 .map_err(|e| Failed::from(format!("closing {}: {e}", agent.as_str())))?;
             Ok(closed.event_ids)

@@ -207,7 +207,7 @@ impl Agents {
                 }
                 if now.state == AgentState::Closing {
                     return Ok(Some(
-                        record_closed(w, &deps, &now.agent_id, Actor::System)?.mail,
+                        record_closed(w, &deps, &now.agent_id, Actor::System.as_str())?.mail,
                     ));
                 }
                 Ok(None)

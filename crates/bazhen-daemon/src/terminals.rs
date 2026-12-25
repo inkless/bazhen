@@ -1030,6 +1030,9 @@ pub(crate) mod fake {
         ) -> Answer<'a, Result<Option<String>, TerminalError>> {
             Box::pin(async move {
                 let state = self.lock();
+                if let Some(refused) = &state.reads_refused {
+                    return Err(refused.clone());
+                }
                 match state.running.get(terminal.terminal_id.as_str()) {
                     Some(running) if running.gone => {
                         Err(TerminalError::Gone("its holder is gone".to_owned()))

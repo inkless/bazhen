@@ -127,6 +127,11 @@ pub(crate) fn exited_at(
     Ok(())
 }
 
+/// Who a command `by` an agent came from, as its events say it: the human for none.
+fn asker(by: Option<&AgentId>) -> String {
+    by.map_or(Actor::User.as_str(), AgentId::as_str).to_owned()
+}
+
 /// Appends one change to `agent`, as `actor` made it.
 pub(super) fn append(
     w: &StoreWriter<'_>,
@@ -134,9 +139,19 @@ pub(super) fn append(
     actor: Actor,
     change: AgentChange,
 ) -> Result<u64, AgentError> {
+    append_as(w, agent, actor.as_str(), change)
+}
+
+/// `append`, by `actor` as the event says it: an agent's id, where an agent made the change.
+fn append_as(
+    w: &StoreWriter<'_>,
+    agent: &AgentId,
+    actor: &str,
+    change: AgentChange,
+) -> Result<u64, AgentError> {
     Ok(w.append(&NewEvent::Agent {
         agent: agent.clone(),
-        actor: actor.as_str().to_owned(),
+        actor: actor.to_owned(),
         change,
     })?)
 }
@@ -183,9 +198,9 @@ pub(crate) fn record_closed(
     w: &StoreWriter<'_>,
     closing: &Closing,
     agent: &AgentId,
-    actor: Actor,
+    actor: &str,
 ) -> Result<Closed, AgentError> {
-    let closed = append(w, agent, actor, AgentChange::Closed)?;
+    let closed = append_as(w, agent, actor, AgentChange::Closed)?;
     let mut ids = vec![closed];
     let ended = ended(w, closing, agent, closed)?;
     ids.extend(ended.ids);
@@ -451,11 +466,14 @@ impl Agents {
 
     /// Ends an agent and its terminal. `closing` is recorded before the terminal is touched; if
     /// the runtime can't be reached the agent stays closing, and the same command finishes it
-    /// later. A lost agent's terminal is already gone, so it closes without the runtime.
+    /// later. A lost agent's terminal is already gone, so it closes without the runtime. The events
+    /// say it came from the agent `by`, or the human for none; whether an agent may is the caller's
+    /// to check.
     pub(crate) async fn close(
         &self,
         id: &str,
         req: &CloseAgentRequest,
+        by: Option<&AgentId>,
     ) -> Result<AgentCommandResponse, AgentError> {
         let request = asked("close", id, req)?;
         let key = &req.idempotency_key;
@@ -485,20 +503,20 @@ impl Agents {
             self.write(move |w| Ok(w.reads().last_event_id("agent", &agent, "agent.closing")?))
                 .await?
         } else {
-            let agent = agent.clone();
+            let (agent, asker) = (agent.clone(), asker(by));
             Some(
-                self.write(move |w| append(w, &agent, Actor::User, AgentChange::Closing))
+                self.write(move |w| append_as(w, &agent, &asker, AgentChange::Closing))
                     .await?,
             )
         };
         if found.state != AgentState::Lost {
             self.end(&found, force).await?;
         }
-        let (closed, deps) = (agent.clone(), self.closing());
+        let (closed, deps, asker) = (agent.clone(), self.closing(), asker(by));
         let (response, mail) = self
             .finish_with(&agent, key, &request, move |w| {
                 let mut ids: Vec<u64> = closing.into_iter().collect();
-                let recorded = record_closed(w, &deps, &closed, Actor::User)?;
+                let recorded = record_closed(w, &deps, &closed, &asker)?;
                 ids.extend(recorded.ids);
                 Ok((ids, recorded.mail))
             })
@@ -766,7 +784,10 @@ mod tests {
             .unwrap();
         let before = f.types().len();
         let closed = runtime()
-            .block_on(f.agents.close(agent.as_str(), &closing("c-1", generation)))
+            .block_on(
+                f.agents
+                    .close(agent.as_str(), &closing("c-1", generation), None),
+            )
             .map(|answer| answer.event_ids.len());
         runtime().block_on(f.agents.tick());
         assert_eq!(
@@ -794,7 +815,7 @@ mod tests {
         let id = agent.as_str();
         let [first, again] = [(); 2].map(|()| {
             runtime()
-                .block_on(f.agents.close(id, &closing("c-1", generation)))
+                .block_on(f.agents.close(id, &closing("c-1", generation), None))
                 .unwrap()
         });
         let ids: Vec<u64> = (before + 1..=before + 3).map(|n| n as u64).collect();
@@ -830,11 +851,11 @@ mod tests {
         let before = f.types().len();
         let id = agent.as_str();
         f.fake().set(|state| state.fail_closes = true);
-        let refused = runtime().block_on(f.agents.close(id, &closing("c-1", generation)));
+        let refused = runtime().block_on(f.agents.close(id, &closing("c-1", generation), None));
         let left = since(&f, before);
         f.fake().set(|state| state.fail_closes = false);
         let finished = runtime()
-            .block_on(f.agents.close(id, &closing("c-2", generation)))
+            .block_on(f.agents.close(id, &closing("c-2", generation), None))
             .unwrap();
         let first_closing = before as u64 + 1;
         assert!(
@@ -857,19 +878,19 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         let (f, agent, generation) = launched();
         let id = agent.as_str();
-        let early = runtime().block_on(f.agents.close(id, &forcing("c-1", generation)));
+        let early = runtime().block_on(f.agents.close(id, &forcing("c-1", generation), None));
         f.fake().set(|state| state.fail_closes = true);
-        let _ = runtime().block_on(f.agents.close(id, &closing("c-2", generation)));
+        let _ = runtime().block_on(f.agents.close(id, &closing("c-2", generation), None));
         f.fake().set(|state| {
             state.fail_closes = false;
             state.closes_refused = Some(TerminalError::Stale("replaced".to_owned()));
         });
-        let stale = runtime().block_on(f.agents.close(id, &forcing("c-3", generation)));
+        let stale = runtime().block_on(f.agents.close(id, &forcing("c-3", generation), None));
         f.fake().set(|state| {
             state.closes_refused = None;
             state.fail_closes = true;
         });
-        let forced = runtime().block_on(f.agents.close(id, &forcing("c-4", generation)));
+        let forced = runtime().block_on(f.agents.close(id, &forcing("c-4", generation), None));
         assert_eq!(
             (
                 early,
@@ -896,8 +917,11 @@ mod tests {
         mark(&f, &agent, AgentChange::Lost);
         f.fake().set(|state| state.fail_closes = true);
         let before = f.types().len();
-        let closed =
-            runtime().block_on(f.agents.close(agent.as_str(), &closing("c-1", generation)));
+        let closed = runtime().block_on(f.agents.close(
+            agent.as_str(),
+            &closing("c-1", generation),
+            None,
+        ));
         assert_eq!(
             (closed.map(|_| ()), since(&f, before), closed_terminals(&f)),
             (

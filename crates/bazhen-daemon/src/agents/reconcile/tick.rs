@@ -227,7 +227,9 @@ impl Agents {
                 if !closing(w.reads().agent_terminal(id.as_str())?) {
                     return Ok(None);
                 }
-                Ok(Some(record_closed(w, &deps, &id, Actor::System)?.mail))
+                Ok(Some(
+                    record_closed(w, &deps, &id, Actor::System.as_str())?.mail,
+                ))
             })
             .await?
         };
