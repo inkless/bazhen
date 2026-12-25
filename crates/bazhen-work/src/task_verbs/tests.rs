@@ -1513,7 +1513,8 @@ fn refuses_what_it_cant_finish_recording_nothing() {
             (
                 409,
                 format!(
-                    "the task has open subtasks ({sub}): finish them first, or cancel them with it"
+                    "the task has open subtasks ({}): finish them first, or cancel them with it",
+                    f.called(&sub)
                 )
             ),
             (
@@ -1522,7 +1523,10 @@ fn refuses_what_it_cant_finish_recording_nothing() {
             ),
             (
                 403,
-                format!("subtasks {sub} are the human's: only the human cancels them")
+                format!(
+                    "subtasks {} are the human's: only the human cancels them",
+                    f.called(&sub)
+                )
             ),
             (400, String::new()),
         ]

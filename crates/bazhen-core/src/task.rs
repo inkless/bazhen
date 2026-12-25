@@ -3,7 +3,7 @@
 //! whichever reason, and that end is final. The checks read a [`TaskView`] the store gives, and
 //! either refuse the command or say what it acts from.
 
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AssignmentId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskOutcome, TaskState};
 
@@ -94,8 +94,9 @@ pub struct TaskView {
     /// parent's owner, while it still owns the parent; until it moves up, it gives no authority.
     pub owner_holds: bool,
     pub active: Vec<ActiveAssignment>,
-    /// Its subtasks still open, which keep it from finishing unless they are cancelled with it.
-    pub open_subtasks: Vec<TaskId>,
+    /// Its subtasks still open, each as people call it, which keep it from finishing unless they are
+    /// cancelled with it.
+    pub open_subtasks: Vec<String>,
 }
 
 /// Why a command on a task is refused: the caller may not do it, or nobody may while the task is
@@ -350,10 +351,9 @@ pub fn check_finish<'v>(
         )
     };
     if !view.open_subtasks.is_empty() && !cancels {
-        let open: Vec<&str> = view.open_subtasks.iter().map(TaskId::as_str).collect();
         return Err(conflict(format!(
             "the task has open subtasks ({}): {way_out}",
-            open.join(", ")
+            view.open_subtasks.join(", ")
         )));
     }
     Ok(Finish::Task)
@@ -378,8 +378,8 @@ pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused
 }
 
 /// Checks that `caller` may open the task again: the human, or the agent that owns it. One that is
-/// open already may be, while nobody is on it. `parent` is the task it is part of, which must be
-/// open to hold it.
+/// open already may be, while nobody is on it. `parent` is the task it is part of, as people call it,
+/// which must be open to hold it.
 ///
 /// # Errors
 ///
@@ -388,7 +388,7 @@ pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused
 pub fn check_reopen(
     view: &TaskView,
     caller: Caller<'_>,
-    parent: Option<(&TaskId, TaskState)>,
+    parent: Option<(&str, TaskState)>,
 ) -> Result<(), TaskRefused> {
     if let Some(on) = view.active.first() {
         return Err(conflict(format!(
@@ -402,8 +402,8 @@ pub fn check_reopen(
         ));
     }
     match parent {
-        Some((id, state)) if state != TaskState::Open => Err(conflict(format!(
-            "it is part of task {id}, which is {}: open that one again first",
+        Some((above, state)) if state != TaskState::Open => Err(conflict(format!(
+            "it is part of task {above}, which is {}: open that one again first",
             state.as_str()
         ))),
         _ => Ok(()),

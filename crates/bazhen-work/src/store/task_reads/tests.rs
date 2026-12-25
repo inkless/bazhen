@@ -238,7 +238,7 @@ fn reads_a_task_with_only_its_active_assignments_and_open_subtasks_and_none_for_
                     parent_assignment_id: Some(asgn(1)),
                 },
             ],
-            open_subtasks: vec![task(2)],
+            open_subtasks: vec![task(2).to_string()],
         })
     );
     assert_eq!(store.reads().task_view(&task(9)).unwrap(), None);

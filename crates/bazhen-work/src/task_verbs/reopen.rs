@@ -12,6 +12,7 @@ use bazhen_daemon::layer::{Caller, Folders, LayerTx, PathId, RouteCore, Undelive
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
+use bazhen_protocol::short_ids::called;
 use bazhen_protocol::task_events::{OpenedAgain, TaskNoted};
 use bazhen_protocol::tasks::{Task, TaskState};
 use bazhen_protocol::text::task_note_text;
@@ -185,10 +186,15 @@ impl Opening<'_> {
             Some(id) => Some(reads.task(id)?.ok_or_else(|| no_such(id))?),
             None => None,
         };
+        let parent_called = parent
+            .as_ref()
+            .map(|parent| (called(parent.short_id.as_ref(), &parent.id), parent.state));
         check_reopen(
             &view,
             self.caller,
-            parent.as_ref().map(|parent| (&parent.id, parent.state)),
+            parent_called
+                .as_ref()
+                .map(|(called, state)| (called.as_str(), *state)),
         )?;
         let finished = view.state != TaskState::Open;
         let back = self.back(tx, book)?;
