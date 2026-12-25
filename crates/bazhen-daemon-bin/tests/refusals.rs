@@ -1,4 +1,4 @@
-//! The daemon as a process, refusing before it serves. Its home's run directory is a file, so a
+//! The daemon as a process, refusing before it serves or only checking its config. Its home's run directory is a file, so a
 //! daemon that went on past the refusal would fail to start, saying something else, rather than
 //! serve.
 
@@ -60,4 +60,37 @@ fn refuses_a_port_that_isnt_text_as_the_typescript_daemon_does_not_reading_it_as
     let (code, stderr) = said(&daemon(&home, &[], OsStr::from_bytes(b"79\xff0")).unwrap());
     assert_eq!(code, Some(1));
     assert!(stderr.contains("BAZHEN_PORT"), "{stderr}");
+}
+
+#[test]
+fn check_names_every_mistake_in_the_config_and_makes_nothing_in_the_home() {
+    let home = Home::new("check").unwrap();
+    let port = OsStr::new("7999");
+    let config = home.0.join("config");
+    let file = config.join("config.toml");
+    let check = || {
+        let output = daemon(&home, &["check"], port).unwrap();
+        assert_eq!(said(&output).1, "");
+        let said = String::from_utf8(output.stdout).unwrap();
+        (output.status.code(), said)
+    };
+    let shown = file.display();
+    let none = format!("{shown}: no such file, so every setting has its default\n");
+    assert_eq!(check(), (Some(0), none));
+    std::fs::create_dir(&config).unwrap();
+    std::fs::write(&file, "[daemon]\nport = 0\n[web]\npairing = 1\n").unwrap();
+    let two = format!(
+        "{shown}:2: daemon.port: Too small: expected number to be >=1\n{shown}:4: web.pairing: Invalid option: expected one of \"auto\"|\"always\"\n"
+    );
+    assert_eq!(check(), (Some(1), two));
+    std::fs::write(&file, "[daemon]\nport = 7901\n").unwrap();
+    assert_eq!(check(), (Some(0), format!("{shown}: no mistakes\n")));
+    let names = |dir: &std::path::Path| {
+        let entries = std::fs::read_dir(dir).unwrap();
+        let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&home.0), ["config", "run"]);
+    assert_eq!(names(&config), ["config.toml"]);
 }

@@ -1,8 +1,8 @@
 //! `bazhen <namespace> <verb>`: the daemon's command-line client. It holds no logic of the
-//! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start`, which
-//! runs the daemon's own start-up, and `terminals attach`, which holds a terminal's stream open
-//! over that socket. Only the verbs whose object is Bazhen itself (`start`, `stop`, `status`,
-//! `doctor`) have no namespace.
+//! daemon's: every verb is a call to the daemon's API over its Unix socket, except `start` and
+//! `config check`, which run the daemon's own program, and `terminals attach`, which holds a
+//! terminal's stream open over that socket. Only the verbs whose object is Bazhen itself (`start`,
+//! `stop`, `status`, `doctor`) have no namespace.
 //!
 //! Its decoders are public so the fuzz targets in `fuzz/` can reach them.
 
@@ -64,7 +64,7 @@ pub enum Exit {
     /// `agents wait`, `shells wait`, `tasks wait` and `agents send --reply`: what was waited for
     /// hadn't happened when the wait ran out.
     TimedOut,
-    /// The status of the daemon's own start-up, as it exited.
+    /// The status of the daemon's own program, as it exited.
     Code(u8),
 }
 
@@ -189,6 +189,10 @@ const DAEMON_USAGE: &str =
 
 const APPROVER_USAGE: &str = "usage: bazhen approver off";
 
+const CONFIG_USAGE: &str = "usage: bazhen config check [--home <dir>]
+config check names every mistake in config.toml, each with its line or its setting, and exits 1 if
+there is one. It only reads, so it needs no running daemon and changes nothing.";
+
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]";
 
 pub(crate) const TERMINALS_USAGE: &str = r"usage:
@@ -205,6 +209,7 @@ given, at most 10000), and reads a terminal whose program has exited too.";
 pub(crate) fn usage() -> String {
     [
         DAEMON_USAGE,
+        CONFIG_USAGE,
         DEVICES_USAGE,
         APPROVER_USAGE,
         TERMINALS_USAGE,
@@ -221,7 +226,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 11] = [
+const NAMESPACES: [(&str, &str); 12] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -233,6 +238,7 @@ const NAMESPACES: [(&str, &str); 11] = [
     ("approver", APPROVER_USAGE),
     ("terminals", TERMINALS_USAGE),
     ("env", DAEMON_USAGE),
+    ("config", CONFIG_USAGE),
 ];
 
 /// The code a command runs on.
@@ -255,6 +261,7 @@ enum Handler {
     Devices,
     EnvRefresh,
     ApproverOff,
+    ConfigCheck,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
 }
@@ -263,8 +270,8 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        ApproverOff, Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair,
-        Projects, Screen, Shells, Start, Status, Stop, Wait,
+        ApproverOff, Attach, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle,
+        Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -300,6 +307,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("devices", None | Some("list" | "revoke" | "dismiss")) => (Devices, 0),
         ("env", Some("refresh")) => (EnvRefresh, 0),
         ("approver", Some("off")) => (ApproverOff, 0),
+        ("config", Some("check")) => (ConfigCheck, 0),
         _ => return None,
     })
 }
@@ -307,12 +315,15 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// The most words `handler` takes, with what it is called and the usage a word past them gets,
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
-    use Handler::{ApproverOff, Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop};
+    use Handler::{
+        ApproverOff, ConfigCheck, Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop,
+    };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
+        ConfigCheck => Some((2, CONFIG_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Devices => match p.word(1) {
             None => None,
@@ -388,8 +399,9 @@ fn run(args: Vec<OsString>, out: &mut Out) -> Exit {
         out.err(&format!("{verb} takes no {extra}\n{text}"));
         return Exit::Usage;
     }
-    // `start` hands `--home` to the daemon it starts and reaches no socket.
-    let inputs = inputs(p.value("home"), !matches!(handler, Handler::Start));
+    // These hand `--home` to the daemon's program and reach no socket.
+    let own_program = matches!(handler, Handler::Start | Handler::ConfigCheck);
+    let inputs = inputs(p.value("home"), !own_program);
     let socket = match paths::socket(&inputs, paths::same_socket) {
         Ok(socket) => socket,
         Err(refused) => {
@@ -435,6 +447,7 @@ fn dispatch(
         Handler::Attach => attach::run(v, Path::new(&daemon.socket()), daemon, out),
         Handler::Screen => screen::run(v, daemon, out),
         Handler::Start => Ok(daemon_verbs::start(v, out)),
+        Handler::ConfigCheck => Ok(daemon_verbs::config_check(v, out)),
         Handler::Stop => daemon_verbs::stop(daemon, out),
         Handler::Status => daemon_verbs::status(daemon, out),
         Handler::Doctor => daemon_verbs::doctor(daemon, out),

@@ -36,18 +36,18 @@ arguments on to the target's command, which reads them as its shell would.
 
 ## Commands
 
-| Command                            | Does                                                                                                                                     |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                     |
-| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                  |
-| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
-| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                         |
-| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                     |
-| `make test`                        | Small tests                                                                                                                              |
-| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                    |
-| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs      |
-| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                |
-| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                     |
+| Command                            | Does                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                     |
+| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                                  |
+| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config check`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
+| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                         |
+| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                     |
+| `make test`                        | Small tests                                                                                                                                              |
+| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                                    |
+| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                      |
+| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                                |
+| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                     |
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/](docs/standards/).
 
@@ -82,7 +82,9 @@ Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/
 
 `~/.config/bazhen/config.toml` (or `<BAZHEN_HOME>/config/config.toml`). An unknown key or a wrong
 value stops the daemon with a message naming the file and the key, except in `[programs]`, whose
-mistakes Settings shows; `bazhen doctor` shows what it runs with.
+mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config check` names every
+mistake in the file, each with its line or its setting, whether or not the daemon runs: run it
+after an edit, before a restart.
 
 ```toml
 [daemon]

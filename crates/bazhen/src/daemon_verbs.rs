@@ -36,14 +36,25 @@ const DAEMON_BIN: &str = "bazhen-daemon";
 /// Runs the daemon's own start-up, which detaches it and reports whether it came up: the
 /// `bazhen-daemon` beside this binary, which finds its holder, hook and web build from where it is.
 pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
+    run_daemon("start", "bazhen start", p, out)
+}
+
+/// Has the daemon's program say what is wrong with the config file, so a daemon the file keeps from
+/// starting needn't run.
+pub(crate) fn config_check(p: &Parsed, out: &mut Out) -> Exit {
+    run_daemon("check", "bazhen config check", p, out)
+}
+
+/// Runs the daemon's program with `verb` for `command`, and exits as it does.
+fn run_daemon(verb: &str, command: &str, p: &Parsed, out: &mut Out) -> Exit {
     let Some(bin) = beside(DAEMON_BIN).filter(|bin| bin.is_file()) else {
         out.err(&format!(
-            "bazhen start runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
+            "{command} runs the {DAEMON_BIN} built beside it, and finds none: `make build-daemon` builds it"
         ));
         return Exit::Failed;
     };
     let mut daemon = Command::new(bin);
-    daemon.arg("start");
+    daemon.arg(verb);
     if let Some(home) = p.value("home") {
         daemon.env("BAZHEN_HOME", home);
     }
@@ -56,7 +67,7 @@ pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
             .and_then(|c| u8::try_from(c).ok())
             .map_or(Exit::Failed, Exit::Code),
         Err(e) => {
-            out.err(&format!("can't run the daemon to start it: {e}"));
+            out.err(&format!("can't run {DAEMON_BIN} for {command}: {e}"));
             Exit::Failed
         }
     }

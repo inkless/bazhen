@@ -464,6 +464,34 @@ fn start_runs_the_bazhen_daemon_beside_it_through_a_link_too_and_names_the_targe
 }
 
 #[test]
+fn config_check_runs_the_bazhen_daemon_beside_it_whatever_bazhen_socket_holds() -> Res<()> {
+    let s = Scene::new()?;
+    let script = "#!/bin/sh\nprintf \"%s home=%s\" \"$*\" \"$BAZHEN_HOME\"\nexit 1\n";
+    let binary = cli_beside(&s.root.join("bin"), Some(script))?;
+    let home = text(&s.home);
+    let args = ["config", "check", "--home", home.as_str()];
+    let socket = [("BAZHEN_SOCKET", "relative.sock")];
+    assert_eq!(
+        s.run_of(&binary, &args, &socket)?,
+        Ran {
+            code: 1,
+            stdout: format!("check home={home}"),
+            stderr: String::new()
+        }
+    );
+    let none = cli_beside(&s.root.join("without"), None)?;
+    assert_eq!(
+        s.run_of(&none, &args, &socket)?,
+        failed(
+            1,
+            "bazhen config check runs the bazhen-daemon built beside it, and finds none: `make build-daemon` builds it\n".into()
+        )
+    );
+    assert_eq!(s.daemon.routes(), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
 fn reaches_the_home_of_home_over_bazhen_home_given_with_a_trailing_slash_too_refusing_a_relative_one()
 -> Res<()> {
     let s = Scene::new()?;

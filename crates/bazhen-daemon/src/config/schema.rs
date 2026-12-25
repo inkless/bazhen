@@ -1,8 +1,9 @@
 //! The keys `config.toml` may hold, checked as the TypeScript daemon's `ConfigFile` checked them
-//! with zod, and refused with the first issue zod reports, in its words: each table's
-//! keys in the schema's order, a table's unknown keys after them, and a list's items in order.
+//! with zod, and refused in its words. Every issue is found, in the order zod reports them: each
+//! table's keys in the schema's order, a table's unknown keys after them. A key has one issue at
+//! most, a list's its first bad item's.
 
-use std::fmt;
+use std::cell::RefCell;
 
 use bazhen_protocol::agents::COMPACT_WINDOW_TOKENS;
 use bazhen_protocol::detach_keys::DetachKeys;
@@ -24,31 +25,36 @@ use crate::programs::{hidden, holds_hidden};
 /// either direction, as the TypeScript daemon read it.
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// The first thing wrong with a file: the dotted path to it, and what zod says of it.
+/// Something wrong with a file: where, and the dotted path to it with what zod says of it.
 #[derive(Debug)]
-struct Issue {
-    path: String,
-    message: String,
+pub(super) struct Issue {
+    /// The byte it starts at.
+    pub(super) at: Option<usize>,
+    pub(super) message: String,
 }
 
-impl fmt::Display for Issue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let path = if self.path.is_empty() {
-            "(top level)"
-        } else {
-            &self.path
-        };
-        write!(f, "{path}: {}", self.message)
+impl Issue {
+    fn new(path: &str, message: &str) -> Self {
+        let path = if path.is_empty() { "(top level)" } else { path };
+        Self {
+            at: None,
+            message: format!("{path}: {message}"),
+        }
+    }
+
+    /// This issue, starting at `start` unless it already says where.
+    fn or_at(self, start: usize) -> Self {
+        Self {
+            at: self.at.or(Some(start)),
+            ..self
+        }
     }
 }
 
 type Checked<T> = Result<T, Issue>;
 
-fn issue<T>(path: &str, message: String) -> Checked<T> {
-    Err(Issue {
-        path: path.to_owned(),
-        message,
-    })
+fn issue<T>(path: &str, message: impl AsRef<str>) -> Checked<T> {
+    Err(Issue::new(path, message.as_ref()))
 }
 
 fn child(path: &str, key: &str) -> String {
@@ -100,15 +106,17 @@ fn leap_second(at: &Datetime) -> bool {
 }
 
 /// What in `value` the TOML parser the TypeScript daemon used refused the whole file for, in its
-/// words: an integer JavaScript can't hold exactly, or a leap second, which its `Date` can't.
-fn unreadable(value: &DeValue<'_>) -> Option<&'static str> {
-    match value {
+/// words, after the byte it starts at: an integer JavaScript can't hold exactly, or a leap second,
+/// which its `Date` can't.
+fn unreadable(value: &toml::Spanned<DeValue<'_>>) -> Option<(usize, &'static str)> {
+    let at = value.span().start;
+    match value.get_ref() {
         DeValue::Integer(n) if integer(n).is_none() => {
-            Some("integer value cannot be represented losslessly")
+            Some((at, "integer value cannot be represented losslessly"))
         }
-        DeValue::Datetime(at) if leap_second(at) => Some("invalid date"),
-        DeValue::Array(items) => items.iter().find_map(|item| unreadable(item.get_ref())),
-        DeValue::Table(table) => table.values().find_map(|item| unreadable(item.get_ref())),
+        DeValue::Datetime(time) if leap_second(time) => Some((at, "invalid date")),
+        DeValue::Array(items) => items.iter().find_map(unreadable),
+        DeValue::Table(table) => table.values().find_map(unreadable),
         _ => None,
     }
 }
@@ -251,7 +259,10 @@ fn list<T>(
     items
         .iter()
         .enumerate()
-        .map(|(i, v)| item(v.get_ref(), &child(path, &i.to_string())))
+        .map(|(i, v)| {
+            item(v.get_ref(), &child(path, &i.to_string()))
+                .map_err(|issue| issue.or_at(v.span().start))
+        })
         .collect()
 }
 
@@ -269,7 +280,7 @@ fn one_of<T: Copy>(text: Option<&str>, options: &[(&str, T)]) -> Result<T, Strin
 
 fn default_runtime(value: &DeValue<'_>, path: &str) -> Checked<()> {
     match value {
-        DeValue::String(text) if text == "tmux" => issue(path, NOT_A_RUNTIME.to_owned()),
+        DeValue::String(text) if text == "tmux" => issue(path, NOT_A_RUNTIME),
         _ => choice(value, path, &RUNTIMES),
     }
 }
@@ -387,19 +398,18 @@ fn compact_window(value: &DeValue<'_>, path: &str) -> Checked<u32> {
         )
 }
 
-/// The `[memory]` table: `remind_at` and `shorten_at`, the first refused where an agent's memory is
-/// shortened before it reaches that.
-fn memory_sizes(memory: &Table<'_, '_>) -> Checked<(Option<u64>, Option<u32>)> {
-    let remind_at = memory.field("remind_at", token_count)?;
-    let shorten_at = memory.field("shorten_at", compact_window)?;
-    memory.strict(&["remind_at", "shorten_at"])?;
-    match (remind_at, shorten_at) {
-        (Some(remind), Some(shorten)) if remind >= u64::from(shorten) => {
-            let why = "or no agent is ever reminded that its memory is nearly full";
-            let sizes = format!("{remind} tokens must be below memory.shorten_at, {shorten}");
-            issue("memory.remind_at", format!("{sizes}, {why}"))
-        }
-        sizes => Ok(sizes),
+/// Reads the `[memory]` table into `out`, refusing a `remind_at` that an agent's memory is shortened
+/// before it reaches.
+fn memory_table(memory: &Table<'_, '_>, out: &mut FileConfig) {
+    out.remind_at = memory.field("remind_at", token_count);
+    out.shorten_at = memory.field("shorten_at", compact_window);
+    memory.strict(&["remind_at", "shorten_at"]);
+    if let (Some(remind), Some(shorten)) = (out.remind_at, out.shorten_at)
+        && remind >= u64::from(shorten)
+    {
+        let why = "or no agent is ever reminded that its memory is nearly full";
+        let sizes = format!("{remind} tokens must be below memory.shorten_at, {shorten}");
+        memory.refuse("remind_at", &format!("{sizes}, {why}"));
     }
 }
 
@@ -416,7 +426,7 @@ fn absolute(value: &DeValue<'_>, path: &str) -> Checked<String> {
     })
 }
 
-const PROGRAMS: &str = "programs";
+pub(super) const PROGRAMS: &str = "programs";
 
 /// The longest path a program's entry may name, in bytes.
 const PROGRAM_FILE_MAX: usize = 1024;
@@ -501,100 +511,109 @@ fn array_index(key: &str) -> Option<u64> {
         .filter(|&i| canonical && i < u64::from(u32::MAX))
 }
 
-/// A table of the file, at `path`.
+/// A table of the file, at `path`, which adds what is wrong with it to `issues`.
 struct Table<'a, 'i> {
     entries: &'a DeTable<'i>,
     path: String,
+    issues: &'a RefCell<Vec<Issue>>,
 }
 
 impl<'a, 'i> Table<'a, 'i> {
-    fn of(value: &'a DeValue<'i>, path: String) -> Checked<Self> {
-        match value {
-            DeValue::Table(entries) => Ok(Self { entries, path }),
-            _ => issue(&path, expected("object", value)),
+    fn add(&self, issue: Issue) {
+        self.issues.borrow_mut().push(issue);
+    }
+
+    /// Refuses `key`, if the table holds it, with `message`.
+    fn refuse(&self, key: &str, message: &str) {
+        if let Some((at, _)) = self.entries.get_key_value(key) {
+            self.add(Issue::new(&child(&self.path, key), message).or_at(at.span().start));
         }
     }
 
-    fn get(&self, key: &str) -> Option<&'a DeValue<'i>> {
-        self.entries.get(key).map(toml::Spanned::get_ref)
+    /// The value at `key` as `parse` reads it, or `None` when there is none or it is refused.
+    fn field<T>(&self, key: &str, parse: impl Fn(&DeValue<'_>, &str) -> Checked<T>) -> Option<T> {
+        let (at, value) = self.entries.get_key_value(key)?;
+        parse(value.get_ref(), &child(&self.path, key))
+            .map_err(|issue| self.add(issue.or_at(at.span().start)))
+            .ok()
     }
 
-    /// The value at `key`, if there is one, as `parse` reads it.
-    fn field<T>(
-        &self,
-        key: &str,
-        parse: impl Fn(&DeValue<'_>, &str) -> Checked<T>,
-    ) -> Checked<Option<T>> {
-        self.get(key)
-            .map(|value| parse(value, &child(&self.path, key)))
-            .transpose()
-    }
-
-    /// The table at `key`, if there is one.
-    fn table(&self, key: &str) -> Checked<Option<Table<'a, 'i>>> {
-        self.get(key)
-            .map(|value| Table::of(value, child(&self.path, key)))
-            .transpose()
+    /// The table at `key`, or `None` when there is none or it is something else.
+    fn table(&self, key: &str) -> Option<Table<'a, 'i>> {
+        let (at, value) = self.entries.get_key_value(key)?;
+        let path = child(&self.path, key);
+        let DeValue::Table(entries) = value.get_ref() else {
+            let message = expected("object", value.get_ref());
+            self.add(Issue::new(&path, &message).or_at(at.span().start));
+            return None;
+        };
+        Some(Table {
+            entries,
+            path,
+            issues: self.issues,
+        })
     }
 
     /// Refuses the keys not in `known`, all at once, in the order JavaScript lists them.
-    fn strict(&self, known: &[&str]) -> Checked<()> {
+    fn strict(&self, known: &[&str]) {
         let mut unknown: Vec<_> = self
             .entries
             .keys()
             .filter(|key| !known.contains(&key.get_ref().as_ref()))
             .collect();
-        if unknown.is_empty() {
-            return Ok(());
-        }
         unknown.sort_by_key(|key| match array_index(key.get_ref()) {
             Some(index) => (0, index),
             None => (1, u64::try_from(key.span().start).unwrap_or(u64::MAX)),
         });
+        let Some(first) = unknown.first() else {
+            return;
+        };
         let names: Vec<String> = unknown
             .iter()
             .map(|key| format!("\"{}\"", key.get_ref()))
             .collect();
         let s = if names.len() > 1 { "s" } else { "" };
-        issue(
-            &self.path,
-            format!("Unrecognized key{s}: {}", names.join(", ")),
-        )
+        let message = format!("Unrecognized key{s}: {}", names.join(", "));
+        self.add(Issue::new(&self.path, &message).or_at(first.span().start));
     }
 }
 
 /// Read apart from the rest: nothing it holds stops the daemon.
-const LAUNCHERS: &str = "launchers";
+pub(super) const LAUNCHERS: &str = "launchers";
 
-/// What `root`, a parsed file, says, or the message for the first thing wrong with it.
-pub(super) fn file_config(root: &DeTable<'_>) -> Result<FileConfig, String> {
-    let strict = root
+/// What `root`, a parsed file, says, and everything wrong with it. A value refused is left out, so
+/// what it says holds only when nothing is wrong.
+pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
+    let mut strict = root
         .iter()
         .filter(|(key, _)| ![PROGRAMS, LAUNCHERS].contains(&key.get_ref().as_ref()));
-    if let Some(why) = strict
-        .map(|(_, value)| value)
-        .find_map(|value| unreadable(value.get_ref()))
-    {
-        return Err(format!("Invalid TOML document: {why}"));
+    // The parser refused the whole file for one, so nothing else was said of it.
+    if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
+        let issue = Issue {
+            at: Some(at),
+            message: format!("Invalid TOML document: {why}"),
+        };
+        return (FileConfig::default(), vec![issue]);
     }
-    let top = Table {
+    let issues = RefCell::default();
+    let config = read(&Table {
         entries: root,
         path: String::new(),
-    };
-    read(&top).map_err(|issue| issue.to_string())
+        issues: &issues,
+    });
+    (config, issues.into_inner())
 }
 
 /// Reads the `[agents]` table into `out`.
-fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) -> Checked<()> {
-    out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS))?;
-    out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None))?;
-    out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None))?;
-    out.start_deadline_seconds =
-        agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None))?;
-    if let Some(env) = agents.table("env")? {
-        out.env_deny = env.field("deny", env_rules)?;
-        out.env_passthrough = env.field("passthrough", env_rules)?;
-        env.strict(&["deny", "passthrough"])?;
+fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
+    out.shell = agents.field("shell", |v, p| choice(v, p, &SHELLS));
+    out.max_launched = agents.field("max_launched", |v, p| int(v, p, 0, None));
+    out.max_launch_depth = agents.field("max_launch_depth", |v, p| int(v, p, 1, None));
+    out.start_deadline_seconds = agents.field("start_deadline_seconds", |v, p| int(v, p, 1, None));
+    if let Some(env) = agents.table("env") {
+        out.env_deny = env.field("deny", env_rules);
+        out.env_passthrough = env.field("passthrough", env_rules);
+        env.strict(&["deny", "passthrough"]);
     }
     agents.strict(&[
         "shell",
@@ -602,83 +621,89 @@ fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) -> Checked<()> {
         "max_launch_depth",
         "start_deadline_seconds",
         "env",
-    ])
+    ]);
 }
 
-fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
-    if top.get("bank").is_some() {
-        return issue(
-            "bank",
-            "the bank is now the notebook: write [notebook] path instead".to_owned(),
-        );
-    }
+fn read(top: &Table<'_, '_>) -> FileConfig {
+    top.refuse(
+        "bank",
+        "the bank is now the notebook: write [notebook] path instead",
+    );
     let mut out = FileConfig::default();
-    if let Some(daemon) = top.table("daemon")? {
-        out.port = daemon.field("port", port)?;
-        daemon.strict(&["port"])?;
+    if let Some(daemon) = top.table("daemon") {
+        out.port = daemon.field("port", port);
+        daemon.strict(&["port"]);
     }
-    if let Some(notebook) = top.table("notebook")? {
-        out.notebook = notebook.field("path", absolute)?;
-        notebook.strict(&["path"])?;
+    if let Some(notebook) = top.table("notebook") {
+        out.notebook = notebook.field("path", absolute);
+        notebook.strict(&["path"]);
     }
-    if let Some(notifications) = top.table("notifications")? {
-        out.desktop_notifications = notifications.field("desktop", boolean)?;
-        notifications.strict(&["desktop"])?;
+    if let Some(notifications) = top.table("notifications") {
+        out.desktop_notifications = notifications.field("desktop", boolean);
+        notifications.strict(&["desktop"]);
     }
-    if let Some(shells) = top.table("shells")? {
-        out.retype_last_command = shells.field("retype_last_command", boolean)?;
-        shells.strict(&["retype_last_command"])?;
+    if let Some(shells) = top.table("shells") {
+        out.retype_last_command = shells.field("retype_last_command", boolean);
+        shells.strict(&["retype_last_command"]);
     }
-    if let Some(memory) = top.table("memory")? {
-        (out.remind_at, out.shorten_at) = memory_sizes(&memory)?;
+    if let Some(memory) = top.table("memory") {
+        memory_table(&memory, &mut out);
     }
-    if let Some(agents) = top.table("agents")? {
-        agents_table(&agents, &mut out)?;
+    if let Some(agents) = top.table("agents") {
+        agents_table(&agents, &mut out);
     }
-    if let Some(terminals) = top.table("terminals")? {
-        out.max_open = terminals.field("max_open", |v, p| int(v, p, 1, None))?;
-        out.memory_max = terminals.field("memory_max", memory_max)?;
-        out.total_memory_max = terminals.field("total_memory_max", memory_max)?;
-        out.swap_max = terminals.field("swap_max", swap_max)?;
+    if let Some(terminals) = top.table("terminals") {
+        out.max_open = terminals.field("max_open", |v, p| int(v, p, 1, None));
+        out.memory_max = terminals.field("memory_max", memory_max);
+        out.total_memory_max = terminals.field("total_memory_max", memory_max);
+        out.swap_max = terminals.field("swap_max", swap_max);
         out.history_lines = terminals.field("history_lines", |v, p| {
             int(v, p, 0, Some(i64::from(HOLDER_MAX_HISTORY_LINES)))
-        })?;
+        });
         terminals.strict(&[
             "max_open",
             "memory_max",
             "total_memory_max",
             "swap_max",
             "history_lines",
-        ])?;
+        ]);
     }
-    if let Some(attach) = top.table("attach")? {
-        attach.field("detach_keys", detach_keys)?;
-        attach.strict(&["detach_keys"])?;
+    if let Some(attach) = top.table("attach") {
+        attach.field("detach_keys", detach_keys);
+        attach.strict(&["detach_keys"]);
     }
-    if let Some(runtime) = top.table("runtime")? {
-        runtime.field("default", default_runtime)?;
-        runtime.strict(&["default"])?;
+    if let Some(runtime) = top.table("runtime") {
+        runtime.field("default", default_runtime);
+        runtime.strict(&["default"]);
     }
-    if let Some(web) = top.table("web")? {
-        out.external_origins = web.field("external_origins", origins)?;
-        out.allow_insecure_origins = web.field("allow_insecure_origins", boolean)?;
-        out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS))?;
-        out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS))?;
+    if let Some(web) = top.table("web") {
+        out.external_origins = web.field("external_origins", origins);
+        out.allow_insecure_origins = web.field("allow_insecure_origins", boolean);
+        out.pairing = web.field("pairing", |v, p| choice(v, p, &PAIRINGS));
+        out.listen = web.field("listen", |v, p| choice(v, p, &LISTENS));
         for key in LAN_LISTENER_KEYS {
-            if web.get(key).is_some() {
-                return issue(&child(&web.path, key), LOOPBACK_ONLY.to_owned());
-            }
+            web.refuse(key, LOOPBACK_ONLY);
         }
+        let [lan_port, lan_allow] = LAN_LISTENER_KEYS;
         web.strict(&[
+            lan_port,
+            lan_allow,
             "external_origins",
             "allow_insecure_origins",
             "pairing",
             "listen",
-        ])?;
+        ]);
     }
-    out.programs = top.get(PROGRAMS).map_or_default(programs);
-    out.launchers = top.get(LAUNCHERS).map_or_default(launchers);
+    out.programs = top
+        .entries
+        .get(PROGRAMS)
+        .map_or_default(|v| programs(v.get_ref()));
+    out.launchers = top
+        .entries
+        .get(LAUNCHERS)
+        .map_or_default(|v| launchers(v.get_ref()));
     top.strict(&[
+        "bank",
         "daemon",
         "notebook",
         "notifications",
@@ -691,6 +716,6 @@ fn read(top: &Table<'_, '_>) -> Checked<FileConfig> {
         "web",
         PROGRAMS,
         LAUNCHERS,
-    ])?;
-    Ok(out)
+    ]);
+    out
 }

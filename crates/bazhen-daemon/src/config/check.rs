@@ -1,0 +1,307 @@
+//! `bazhen config check`: every mistake in `config.toml`, found without a daemon.
+
+use std::fmt;
+
+use bazhen_client::paths::Inputs;
+use toml::de::{DeTable, DeValue};
+
+use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
+use super::{FileConfig, InvalidConfig, config_file, document, resolve_config};
+
+/// What checking the config file found.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Report {
+    path: String,
+    found: bool,
+    mistakes: Vec<Mistake>,
+}
+
+/// Something to put right: in the file at `line`, or in how its settings and the environment go
+/// together.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Mistake {
+    /// Counted from 1.
+    pub line: Option<usize>,
+    pub message: String,
+}
+
+impl Report {
+    pub(crate) fn is_clean(&self) -> bool {
+        self.mistakes.is_empty()
+    }
+}
+
+/// A line for each mistake, or one saying there is none.
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let path = &self.path;
+        for Mistake { line, message } in &self.mistakes {
+            match line {
+                Some(line) => writeln!(f, "{path}:{line}: {message}")?,
+                None => writeln!(f, "{message}")?,
+            }
+        }
+        match (self.is_clean(), self.found) {
+            (false, _) => Ok(()),
+            (true, true) => writeln!(f, "{path}: no mistakes"),
+            (true, false) => writeln!(f, "{path}: no such file, so every setting has its default"),
+        }
+    }
+}
+
+/// Checks the config file as a daemon started now would read it, only reading.
+///
+/// # Errors
+///
+/// [`InvalidConfig`] when `--home` or `BAZHEN_HOME` isn't absolute, or the file can't be read.
+pub(crate) fn check(
+    inputs: &Inputs,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Report, InvalidConfig> {
+    let (_, path) = config_file(inputs)?;
+    let (found, bytes) = match std::fs::read(&path) {
+        Ok(bytes) => (true, bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, Vec::new()),
+        Err(err) => return Err(InvalidConfig(format!("{path}: {err}"))),
+    };
+    let mistakes = mistakes(&bytes, env);
+    Ok(Report {
+        path,
+        found,
+        mistakes,
+    })
+}
+
+/// Everything wrong with the config file `bytes`, by line. How its settings go together is looked at
+/// only once each can be read: a missing one would make others look wrong.
+pub fn mistakes(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Vec<Mistake> {
+    let text = &String::from_utf8_lossy(bytes);
+    let table = match document(text) {
+        Ok(table) => table,
+        // Its message alone: the error shown whole quotes the line, which may hold a secret.
+        Err(err) => {
+            return vec![Mistake {
+                line: Some(line(text, err.span().map_or(0, |span| span.start))),
+                message: format!("Invalid TOML document: {}", err.message()),
+            }];
+        }
+    };
+    let (config, mut issues) = schema::file_config(&table);
+    let together = if issues.is_empty() {
+        resolve_config(&config, env).err()
+    } else {
+        None
+    };
+    issues.extend(unusable(&table, &config));
+    issues.sort_by_key(|issue| issue.at);
+    issues
+        .into_iter()
+        .map(|issue| Mistake {
+            line: issue.at.map(|at| line(text, at)),
+            message: issue.message,
+        })
+        .chain(together.map(|InvalidConfig(message)| Mistake {
+            line: None,
+            message,
+        }))
+        .collect()
+}
+
+/// What keeps a program or a launcher from being used, which stops no daemon.
+fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
+    let programs = config.programs.named.iter();
+    let programs = programs.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
+    let launchers = config.launchers.named.iter();
+    let launchers = launchers.map(|(name, entry)| (name.as_str(), entry.as_ref().err()));
+    let entries = programs
+        .map(|(name, why)| (PROGRAMS, Some(name), why))
+        .chain(launchers.map(|(name, why)| (LAUNCHERS, Some(name), why)));
+    [
+        (PROGRAMS, None, config.programs.problem.as_ref()),
+        (LAUNCHERS, None, config.launchers.problem.as_ref()),
+    ]
+    .into_iter()
+    .chain(entries)
+    .filter_map(|(table, name, why)| {
+        let path = name.map_or_else(|| table.to_owned(), |name| format!("{table}.{name}"));
+        Some(Issue {
+            at: start_of(root, table, name),
+            message: format!("{path}: {}", why?),
+        })
+    })
+    .collect()
+}
+
+/// Where `table`, or its entry `name`, starts.
+fn start_of(root: &DeTable<'_>, table: &str, name: Option<&str>) -> Option<usize> {
+    let (key, value) = root.get_key_value(table)?;
+    let key = match (name, value.get_ref()) {
+        (Some(name), DeValue::Table(entries)) => entries.get_key_value(name)?.0,
+        _ => key,
+    };
+    Some(key.span().start)
+}
+
+/// The line, from 1, that the byte `at` is on.
+fn line(text: &str, at: usize) -> usize {
+    text.bytes().take(at).filter(|&b| b == b'\n').count() + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mistake, Report, mistakes};
+
+    const NO_ENV: &dyn Fn(&str) -> Option<String> = &|_| None;
+
+    /// Each mistake in `text`, as its line and what it says.
+    fn found(text: &str) -> Vec<(Option<usize>, String)> {
+        let found = mistakes(text.as_bytes(), NO_ENV);
+        found.into_iter().map(|m| (m.line, m.message)).collect()
+    }
+
+    fn at(line: usize, text: &str) -> (Option<usize>, String) {
+        (Some(line), text.to_owned())
+    }
+
+    #[test]
+    fn finds_every_mistake_in_every_table_each_with_its_line() {
+        let text = r#"[web]
+pairing = "never"
+lan_port = 7942
+colour = "red"
+
+[daemon]
+port = 0
+
+[memory]
+remind_at = "400k"
+shorten_at = "400k"
+
+[agents]
+max_launched = "five"
+[agents.env]
+deny = [
+  "GOOD_*",
+  "not a name",
+]
+
+[launchers.mine]
+tool = "vim"
+
+[programs.notify]
+file = "bin/notify"
+
+[colours]
+"#;
+        assert_eq!(
+            found(text),
+            [
+                at(
+                    2,
+                    r#"web.pairing: Invalid option: expected one of "auto"|"always""#
+                ),
+                at(3, &format!("web.lan_port: {}", super::super::LOOPBACK_ONLY)),
+                at(4, r#"web: Unrecognized key: "colour""#),
+                at(7, "daemon.port: Too small: expected number to be >=1"),
+                at(
+                    10,
+                    "memory.remind_at: 400000 tokens must be below memory.shorten_at, 400000, or no agent is ever reminded that its memory is nearly full"
+                ),
+                at(
+                    14,
+                    "agents.max_launched: Invalid input: expected number, received string"
+                ),
+                at(
+                    18,
+                    "agents.env.deny.1: must be a variable name, or a prefix ending in *"
+                ),
+                at(
+                    21,
+                    r#"launchers.mine: its tool is one of "claude-code", "codex""#
+                ),
+                at(
+                    24,
+                    "programs.notify: its file is a path that starts with / or ~/"
+                ),
+                at(27, r#"(top level): Unrecognized key: "colours""#),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_table_that_is_none_and_a_name_no_longer_used_are_one_mistake_each() {
+        assert_eq!(
+            found("daemon = 7\nprograms = 7\nlaunchers = 7\n[bank]\npath = \"/b\"\n"),
+            [
+                at(1, "daemon: Invalid input: expected object, received number"),
+                at(2, "programs: programs is a table: write [programs.<name>]"),
+                at(
+                    3,
+                    "launchers: launchers is a table: write [launchers.<name>]"
+                ),
+                at(
+                    4,
+                    "bank: the bank is now the notebook: write [notebook] path instead"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_that_isnt_toml_names_its_line_and_never_quotes_it() {
+        let broken = found("[daemon]\nport = 7901\n[launchers.mine]\ncommand = [\"hunter2\n");
+        let [(line, text)] = broken.as_slice() else {
+            panic!("{broken:?}");
+        };
+        assert_eq!(*line, Some(4), "{text}");
+        assert!(text.starts_with("Invalid TOML document: "), "{text}");
+        assert!(!text.contains("hunter2"), "{text}");
+        assert_eq!(
+            found("[daemon]\nport = 99999999999999999999\n"),
+            [at(
+                2,
+                "Invalid TOML document: integer value cannot be represented losslessly"
+            )]
+        );
+    }
+
+    #[test]
+    fn settings_that_cant_go_together_are_looked_at_once_each_can_be_read() {
+        let plain = "web.external_origins = [\"http://bazhen.example.com\"]\n";
+        let refused = "web.external_origins: http://bazhen.example.com is plain HTTP to another host; use https, or set web.allow_insecure_origins";
+        assert_eq!(found(plain), [(None, refused.to_owned())]);
+        assert_eq!(
+            found(&format!("{plain}web.allow_insecure_origins = 1\n")),
+            [at(
+                2,
+                "web.allow_insecure_origins: Invalid input: expected boolean, received number"
+            )]
+        );
+    }
+
+    #[test]
+    fn says_where_each_mistake_is_or_that_there_is_none_or_no_file() {
+        let report = |found, mistakes| Report {
+            path: "/c/config.toml".to_owned(),
+            found,
+            mistakes,
+        };
+        let mistake = |line, message: &str| Mistake {
+            line,
+            message: message.to_owned(),
+        };
+        let two = vec![mistake(Some(3), "a: b"), mistake(None, "c: d")];
+        assert_eq!(
+            [
+                report(true, two).to_string(),
+                report(true, vec![]).to_string(),
+                report(false, vec![]).to_string(),
+            ],
+            [
+                "/c/config.toml:3: a: b\nc: d\n",
+                "/c/config.toml: no mistakes\n",
+                "/c/config.toml: no such file, so every setting has its default\n",
+            ]
+        );
+    }
+}
