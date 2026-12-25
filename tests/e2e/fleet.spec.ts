@@ -35,6 +35,7 @@ test("an agent is listed in the rail, opened and renamed from there, and moves t
   await button.click();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
   await expect(button).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("textbox", { name: "Terminal input" })).toBeFocused();
 
   const name = uniqueName("wren");
   await button.focus();
