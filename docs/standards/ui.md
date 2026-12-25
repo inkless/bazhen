@@ -322,7 +322,8 @@ What is selected, current or on is blue, and what the pointer is over is a faint
 - A row, a tab or a link in a list is `surface.selected` with `box-shadow: var(--selection-edge)`,
   the `accent` all round. The tint alone is too close to what is around it to be the mark.
 - A segmented control's choice, a pressed `ToggleButton` and the top bar's link to the page shown
-  are `background: var(--selection-fill)`, the `accent`.
+  are `background: var(--selection-fill)`, the `accent`. Its link to Needs you is red while anything
+  is open, on that page too, so there it takes the edge.
 - In a terminal, whose theme may not be the page's, both are `color.terminal.tone.accent`, and a
   tab is `color.terminal.raised`.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within

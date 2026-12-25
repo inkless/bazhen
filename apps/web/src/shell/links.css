@@ -1,5 +1,6 @@
 /* Links drawn as the buttons beside them. */
 .bz-shell-top-link,
+.bz-shell-top-needs,
 .bz-shell-icon-link {
   display: inline-flex;
   align-items: center;
@@ -13,10 +14,6 @@
   font: var(--typography-label);
   letter-spacing: var(--typography-label-letter-spacing);
   text-decoration: none;
-}
-
-.bz-shell-top-link {
-  margin-inline-start: auto;
 }
 
 .bz-shell-icon-link {
@@ -57,16 +54,67 @@
   color: inherit;
 }
 
+/* The mockup's red button, for as long as anything waits. */
+.bz-shell-top-needs {
+  position: relative;
+  gap: var(--space-8);
+  border-color: var(--color-tone-attention-solid);
+  background: var(--color-tone-attention-solid);
+  color: var(--color-tone-attention-on-solid);
+}
+
+.bz-shell-top-needs:hover {
+  border-color: var(--color-tone-attention-solid-hover);
+  background: var(--color-tone-attention-solid-hover);
+}
+
+/* The accent can't be told from the red by its lightness, so a line in the words' colour parts them. */
+.bz-shell-top-needs[aria-current="page"] {
+  --needs-parting: currentcolor;
+
+  border-color: var(--color-accent);
+  box-shadow: var(--selection-edge);
+}
+
+.bz-shell-top-needs::after {
+  position: absolute;
+  inset: var(--stroke-selection);
+  border: var(--stroke-hairline) solid var(--needs-parting, transparent);
+  border-radius: var(--radius-s);
+  content: "";
+}
+
+.bz-shell-top-needs .kbd {
+  border-color: currentcolor;
+  background: none;
+  color: inherit;
+}
+
+/* Drawn as a border, as the icon's dot is. */
+.bz-shell-top-mark {
+  flex: none;
+  border: calc(var(--size-dot) / 2) solid currentcolor;
+  transform: rotate(45deg);
+}
+
+.bz-shell-top-count {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (forced-colors: active) {
-  :is(.bz-shell-top-link, .bz-shell-icon-link, .bz-shell-rail-link)[aria-current="page"] {
+  .bz-shell-top-needs::after {
+    display: none;
+  }
+
+  :is(.bz-shell-top-link, .bz-shell-top-needs, .bz-shell-icon-link)[aria-current="page"] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
   :is(
       .bz-shell-top-link,
-      .bz-shell-icon-link,
-      .bz-shell-rail-link
+      .bz-shell-top-needs,
+      .bz-shell-icon-link
     )[aria-current="page"]:focus-visible {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));

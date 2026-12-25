@@ -143,16 +143,33 @@ body {
   letter-spacing: var(--typography-heading-letter-spacing);
 }
 
+/* The links and buttons are at the bar's end, so a count that grows moves none after it. */
+.bz-shell-top > a:first-of-type {
+  margin-inline-start: auto;
+}
+
 /* A medium window at its narrowest has no room for these beside the project; the hints are still
    read out, and in the shortcut list. */
 .bz-shell[data-size="medium"]
   .bz-shell-top
-  :is(.bz-shell-name, .button-kbd, .bz-shell-top-link > [aria-hidden]) {
+  :is(.bz-shell-name, .button-kbd, .bz-shell-top-key, .bz-shell-top-mark) {
   display: none;
 }
 
-/* An expanded window at its narrowest has room for the hints, but not for the name too. */
-.bz-shell[data-size="expanded"] .bz-shell-name {
+/* Nor for the words of Keys, still read out: it is its icon, as Settings beside it is. */
+.bz-shell[data-size="medium"] .bz-shell-top > .button:last-of-type .button-label {
+  position: absolute;
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+
+/* An expanded window at its narrowest has room for the first link's hint, but not for the others'
+   or the name. */
+.bz-shell[data-size="expanded"]
+  .bz-shell-top
+  :is(.bz-shell-name, .button-kbd, a:not(:first-of-type) > .bz-shell-top-key) {
   display: none;
 }
 
@@ -247,23 +264,6 @@ body {
   inline-size: 60px;
   min-block-size: 44px;
   padding-inline: 0;
-}
-
-.bz-shell-lamps {
-  flex: 1;
-}
-
-.bz-shell-strip-needs {
-  display: grid;
-  place-items: center;
-  min-inline-size: 56px;
-  min-block-size: 44px;
-  border-radius: var(--radius-s);
-  background: var(--color-tone-attention-solid);
-  color: var(--color-tone-attention-on-solid);
-  font: var(--typography-title);
-  letter-spacing: var(--typography-title-letter-spacing);
-  text-decoration: none;
 }
 
 .bz-shell-rail {
@@ -413,33 +413,6 @@ body {
   margin-inline: calc(-1 * var(--space-4));
   padding-inline: var(--space-4);
   overflow: auto;
-}
-
-.bz-shell-rail-link {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--size-hit-min);
-  box-sizing: border-box;
-  justify-content: space-between;
-  gap: var(--space-8);
-  margin: var(--space-2) 0;
-  padding: var(--space-8) var(--space-10) var(--space-8) var(--space-12);
-  border-radius: var(--radius-m);
-  color: inherit;
-  text-decoration: none;
-}
-
-.bz-shell-rail-link:hover {
-  background: var(--color-surface-hover);
-}
-
-.bz-shell-rail-link[aria-current="page"] {
-  box-shadow: var(--selection-edge);
-  background: var(--color-surface-selected);
-}
-
-.bz-shell-rail-link[aria-current="page"]:hover {
-  background: var(--color-surface-selected-hover);
 }
 
 /* The banner over what the daemon last said, at the head of the centre. */

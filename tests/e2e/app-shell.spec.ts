@@ -36,13 +36,13 @@ test("a long stored value that can't be used wraps inside its toast on a phone",
   expect(await toast.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
 });
 
-test("the new app opens on Needs you, and its rail's link goes back there", async ({ page }) => {
+test("the new app opens on Needs you, and its bar's link goes back there", async ({ page }) => {
   await page.goto(appPage());
   await expect(page).toHaveURL(/\/needs-you$/);
   await page.goto(`${appPage()}/settings`);
   await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
   await page
-    .getByRole("navigation", { name: "Rail" })
+    .getByRole("banner")
     .getByRole("link", { name: /Needs you/ })
     .click();
   await expect(page).toHaveURL(/\/needs-you$/);
@@ -302,6 +302,7 @@ test("the top bar holds all of its controls in a medium window at its narrowest"
   await expect(bar.getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole("button", { name: "Go to" })).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole("link", { name: "Tasks", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(bar.getByRole("link", { name: /^Needs you/ })).toBeInViewport({ ratio: 1 });
 });
 
 test("the new app's keys hide its rail and open its shortcut list, off a Mac", async ({ page }) => {
@@ -428,10 +429,7 @@ test("Escape goes back to the terminal, from another screen and from the fleet's
 test("F6 and Shift+F6 move focus between the new app's regions, round", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${appPage()}/agents/a`);
-  await page
-    .getByRole("navigation", { name: "Rail" })
-    .getByRole("link", { name: /Needs you/ })
-    .focus();
+  await page.getByRole("navigation", { name: "Rail" }).focus();
   const seen = [
     await pressIn(page, "F6"),
     await pressIn(page, "F6"),
@@ -472,10 +470,7 @@ test.describe("the new app's Details key, and F6 with a toast up", () => {
     await expect(page.locator(".toasts .toast")).toContainText(
       "This page and Bazhen are different builds.",
     );
-    await page
-      .getByRole("navigation", { name: "Rail" })
-      .getByRole("link", { name: /Needs you/ })
-      .focus();
+    await page.getByRole("navigation", { name: "Rail" }).focus();
     const seen = [
       await pressIn(page, "F6"),
       await pressIn(page, "F6"),
