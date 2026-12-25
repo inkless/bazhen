@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_test_signal::Signal;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
+use bazhen_work::ProjectCommandResponse;
 use serde_json::json;
 
 #[cfg(target_os = "linux")]
@@ -541,5 +542,32 @@ fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res
     );
     assert_eq!(forgot, (Some(0), "forgot My app\n".to_owned()));
     assert_eq!(left, (Some(0), "no projects\n".to_owned()));
+    Ok(())
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_the_projects_in_the_order_they_were_moved_to_over_a_restart() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let mut daemon = Daemon::start()?;
+    let mut ids = Vec::new();
+    for name in ["alpha", "beta", "gamma"] {
+        let asked = json!({ "idempotencyKey": name, "name": name, "folder": "/tmp" });
+        let made: ProjectCommandResponse =
+            daemon.call("POST", "/v1/projects", Some(&asked))?.json()?;
+        ids.push(made.project_id);
+    }
+    let asked = json!({ "idempotencyKey": "move", "before": ids[0] });
+    let moved = daemon.call("POST", "/v1/projects/gamma/move", Some(&asked))?;
+    daemon.crash()?;
+    daemon.restart()?;
+    let listed = daemon.bazhen_within(&["projects"], &[], UP)?;
+    let names: Vec<&str> = listed
+        .stdout
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert_eq!(moved.status, 200);
+    assert_eq!(names, ["gamma", "alpha", "beta"], "{}", printed(&listed));
     Ok(())
 }

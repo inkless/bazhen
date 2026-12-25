@@ -3,7 +3,16 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { workDir } from "./env.ts";
 import { closableAgents, closeAgents } from "./daemons.ts";
-import { appPage, daemonHome, expect, post, screen, test, uniqueName } from "./page.ts";
+import {
+  appPage,
+  daemonHome,
+  expect,
+  post,
+  savedProjects,
+  screen,
+  test,
+  uniqueName,
+} from "./page.ts";
 import { launchProbe, launchProbeIn } from "./probe.ts";
 
 // The web app's dialog that starts an agent, end to end: the page, the daemon and a holder.
@@ -252,11 +261,8 @@ async function closeAllAgents(): Promise<void> {
 
 /** Forgets every saved project, those that other specs left too. */
 async function forgetProjects(page: Page): Promise<void> {
-  const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
-  const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
-  const projects: unknown = Reflect.get(Object(lists), "projects");
-  for (const project of Array.isArray(projects) ? projects : []) {
-    await post(page, `/v1/projects/${String(Reflect.get(Object(project), "id"))}/forget`, {});
+  for (const id of await savedProjects(page)) {
+    await post(page, `/v1/projects/${id}/forget`, {});
   }
 }
 

@@ -266,8 +266,9 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `mod+/`.
 
 `[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
-`agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until you give it one. An action it doesn't name keeps
-its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
+`agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
+project at that place in your order, and `settings`, which has no key until you give it one. An
+action it doesn't name keeps its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
 they are now, and names each entry it couldn't apply and why. It lists `[terminal]`'s chords too,
 without the text they send, and says where the app or the browser takes one first. At most 200
 actions and 200 terminal chords are served.
@@ -284,7 +285,7 @@ Only the human reads the file through the daemon: an agent is refused `GET /v1/k
 ### On each device
 
 The web app's own settings stay in the browser that sets them, in its local storage, and nothing
-syncs them. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
+syncs them. Only the projects' order, set there too, is the daemon's and the same on every device. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
 change there applies at once, in the browser's other tabs too, and each setting can go back to its
 default. A terminal already open takes a new font, text size, key map or Option key as it is. Light or
 Dark as the terminal theme also changes every running shell, on every device; a running agent keeps

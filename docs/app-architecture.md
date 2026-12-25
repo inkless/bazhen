@@ -334,11 +334,13 @@ one waits behind a button. A path no route takes shows a not-found state in the 
 
 **The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so
-one picked after stays picked; otherwise it is the one this device had last, or the list's
-first: those with live agents, then those saved that have none.
-It stays current though the fleet's order changes or its agents end. The device keeps its id alone,
-through the host's storage (`host/device-storage.ts`), but not a first one shown only as the last
-may be among live agents that weren't read. The Tasks screen starts in it, until the person picks
+one picked after stays picked; otherwise it is the one this device had last, or the list's first
+with an agent. The list has the projects the person saved, in the order they keep them in, which the
+daemon holds and Settings changes; then other names live agents run under, by name; then agents of no
+project. The first nine saved have a key each, by place (`shell/keys/ProjectKeys.tsx`). The current
+one stays though the order changes or its agents end. The device keeps its id alone, through the
+host's storage (`host/device-storage.ts`), but not a first one shown only as the last may be among
+live agents that weren't read. The Tasks screen starts in it, until the person picks
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
 
