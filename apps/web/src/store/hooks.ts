@@ -78,19 +78,14 @@ export function useViewBody(ref: ViewRef): Async<ViewBody> {
 }
 
 /**
- * Keeps the view open until the task its reader leaves in ends, so that a reader drawn in its place
- * finds it ready: React takes the old one's wait away before it starts the new one's. Called before
- * the reader's own wait on the view, which ends in the same order.
+ * Keeps the view open a while once its reader leaves, so that one drawn in its place, or back at it
+ * later, finds it ready. Called before the reader's own wait on the view, which ends in the same
+ * order.
  */
 export function useKeptView(named: ViewRef): void {
   const { views } = useStores();
   const ref = useHeld(named);
-  useEffect(
-    () => () => {
-      queueMicrotask(views.watch(ref, topics.body, () => undefined));
-    },
-    [views, ref],
-  );
+  useEffect(() => () => views.keep(ref), [views, ref]);
 }
 
 /** The event the view's body was read at, null before one comes. */

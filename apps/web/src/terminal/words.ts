@@ -45,7 +45,10 @@ export function liveWords({ behind }: Follow): string {
   return `${behind} new ${behind === 1 ? "line" : "lines"} · Live ↓`;
 }
 
-/** The grid's size in the status row, and how this view shows it when another drives. */
+/**
+ * The grid's size in the status row, and how this view shows it when another drives. Of a grid that
+ * is this view's own it says no more, so that taking the terminal over moves nothing in the row.
+ */
 export function gridWords(
   status: StreamStatus,
   grid: GridSize | null,
@@ -53,7 +56,7 @@ export function gridWords(
 ): string | null {
   if (status.kind !== "attached" || grid === null) return null;
   const size = `${grid.cols}×${grid.rows}`;
-  if (status.driving) return `${size} · this window`;
+  if (status.driving) return size;
   const how = [
     ...(sight.scaled ? ["scaled"] : []),
     ...(sight.clipped && !sight.byHand ? ["follows the cursor"] : []),

@@ -125,7 +125,10 @@ function Shown({ terminalId, generation, kind, theme, label, head }: TerminalPro
         data-cursor-high={sight.high || undefined}
       >
         {place !== null && <p>{place}</p>}
-        <span className="terminal-size">
+        <span
+          className="terminal-size"
+          data-driving={(status.kind === "attached" && status.driving) || undefined}
+        >
           {sight.byHand && (
             <Button preventFocusOnPress onPress={() => view.current?.session()?.followCursor()}>
               Follow the cursor

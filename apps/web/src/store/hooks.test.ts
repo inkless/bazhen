@@ -149,15 +149,15 @@ describe("the store's hooks", () => {
     expect([seen, fake.sent.map((s) => s.type)]).toEqual([["ready"], ["open"]]);
   });
 
-  it("close a kept view once the task its last reader left in ends", async () => {
+  it("keep a view for a reader that comes back to it", async () => {
     const { fake, render } = mount();
+    const seen: string[] = [];
     render(createElement(Kept, { seen: [] }));
     act(() => fake.view(1, BODY));
-    const sent = () => fake.sent.map((s) => s.type);
     render(null);
-    const before = sent();
     await Promise.resolve();
-    expect([before, sent()]).toEqual([["open"], ["open", "close"]]);
+    render(createElement(Kept, { seen }));
+    expect([seen, fake.sent.map((s) => s.type)]).toEqual([["ready"], ["open"]]);
   });
 
   it("throw when used outside a StoresContext", () => {

@@ -41,8 +41,8 @@ const messageReader = rowReader(VIEW, ObservedRow);
 const countReader = fieldsReader(VIEW, AgentPageFields);
 
 /**
- * One agent, rendering again on each change; its rows keep their identity. Kept for a screen drawn
- * in this one's place, as when the window becomes compact.
+ * One agent, rendering again on each change; its rows keep their identity. Kept for a while after,
+ * so that going back to an agent, or the window becoming compact, draws it at once.
  */
 export function useAgent(id: string): Async<AgentDetail> {
   const stores = useStores();
