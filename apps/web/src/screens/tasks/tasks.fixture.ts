@@ -27,14 +27,17 @@ export const taskAgent = (id: string, over: Partial<TaskAgent> = {}): TaskAgent 
 /** An open task held by `agents`, of `more` besides that the row doesn't name. */
 export const heldTask = (id: string, agents: readonly string[], more = 0): HeldTaskRow => ({
   id,
+  shortId: null,
   title: `Task ${id}`,
   holders: agents.map((agentId) => ({ agentId, role: "worker" })),
   holderCount: agents.length + more,
+  parentShortId: null,
   project: "lark",
 });
 
 export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) => ({
   id,
+  shortId: null,
   title: `Task ${id}`,
   ownerAgentId: null,
   createdAt: ago(3600),
@@ -46,6 +49,7 @@ export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) 
 
 export const finishedTask = (id: string, over: Partial<FinishedTaskRow> = {}): FinishedTaskRow => ({
   id,
+  shortId: null,
   title: `Task ${id}`,
   outcome: "done",
   finishedAt: ago(7200),
@@ -85,6 +89,7 @@ export function readTask(
   return {
     card: {
       id: wireId("task", 1),
+      shortId: null,
       title: "Sync conflicts resolve without a reload",
       state: "open",
       brief: "Two windows can edit one note.\n\nMerge them as they come in.",
@@ -93,6 +98,8 @@ export function readTask(
       noteCut: false,
       ownerAgentId: null,
       parentTaskId: null,
+      parentShortId: null,
+      lastAgentId: null,
       createdAt: ago(7200),
       finishedAt: null,
       ...card,
@@ -126,6 +133,7 @@ export const pastRow = (n: number, endReason: TaskPastRow["endReason"]): TaskPas
 
 export const subtaskRow = (n: number, over: Partial<SubtaskRow> = {}): SubtaskRow => ({
   id: wireId("task", n),
+  shortId: null,
   title: `Task ${n}`,
   state: "open",
   ...over,

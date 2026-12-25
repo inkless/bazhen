@@ -12,7 +12,8 @@
             "folder": "/w/bazhen",
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "prefix": "BZ"
           }
         ]
       }
@@ -28,7 +29,8 @@
             "folder": "/w/bazhen",
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "prefix": "BZ"
           }
         ]
       }
@@ -99,7 +101,8 @@
             "folder": "/w/bazhen",
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "prefix": "BZ"
           }
         ]
       }
@@ -135,7 +138,8 @@
             "folder": "/w/bazhen",
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "prefix": "BZ"
           }
         ]
       }

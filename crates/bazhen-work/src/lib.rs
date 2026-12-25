@@ -33,8 +33,9 @@ mod views;
 
 pub use asked::{AskedFirst, ChooseAskedRequest, PROJECT_MAX_CHARS};
 pub use projects::{
-    ChangeProjectFolderRequest, CreateProjectRequest, ForgetProjectRequest,
-    PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project, ProjectCommandResponse, ProjectId,
+    ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
+    ForgetProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project,
+    ProjectCommandResponse, ProjectId,
 };
 pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
@@ -54,11 +55,13 @@ pub use views::{
 use bazhen_daemon::layer::Layer;
 
 /// What the layer does as the daemon starts, before it takes any command: files the notes agents
-/// wrote before it filed each with the core, then lifts what the store was left holding stranded.
+/// wrote before it filed each with the core, gives each task without a short id one, then lifts what
+/// the store was left holding stranded.
 fn at_start(
     tx: &bazhen_daemon::layer::StartTx<'_, '_>,
 ) -> Result<(), bazhen_daemon::layer::HookError> {
     earlier_notes::file(tx)?;
+    store::short_ids::number_tasks(tx)?;
     task_lift::at_start(tx)
 }
 

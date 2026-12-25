@@ -13,6 +13,7 @@
         "task": [
           {
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-214",
             "title": "Ship the release",
             "state": "open",
             "brief": "Ship it.\n\nThen say so.",
@@ -21,8 +22,10 @@
             "noteCut": false,
             "ownerAgentId": null,
             "parentTaskId": null,
+            "parentShortId": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
-            "finishedAt": null
+            "finishedAt": null,
+            "lastAgentId": null
           }
         ],
         "holders": [
@@ -73,16 +76,19 @@
         "subtasks": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build",
             "state": "open"
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Bump the version",
             "state": "done"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "title": "Try the other way",
             "state": "cancelled"
           }
@@ -134,6 +140,7 @@
         "task": [
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Bump the version",
             "state": "done",
             "brief": "Bump it",
@@ -142,8 +149,10 @@
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentShortId": "LK-9",
             "createdAt": "2026-12-22T11:29:29.000Z",
-            "finishedAt": "2026-12-22T11:40:00.000Z"
+            "finishedAt": "2026-12-22T11:40:00.000Z",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
           }
         ],
         "holders": [],
@@ -168,6 +177,7 @@
         "task": [
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Bump the version",
             "state": "cancelled",
             "brief": "Bump it",
@@ -176,8 +186,10 @@
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "parentShortId": "LK-9",
             "createdAt": "2026-12-22T11:29:29.000Z",
-            "finishedAt": null
+            "finishedAt": null,
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177"
           }
         ],
         "holders": [],
@@ -205,6 +217,7 @@
         "task": [
           {
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-214",
             "title": "Ship the release",
             "state": "open",
             "brief": "Ship it.\n\nThen say so.",
@@ -213,8 +226,10 @@
             "noteCut": false,
             "ownerAgentId": null,
             "parentTaskId": null,
+            "parentShortId": null,
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
+            "lastAgentId": null,
             "fieldFromANewerDaemon": {
               "any": [1]
             }
@@ -289,6 +304,7 @@
         "subtasks": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build",
             "state": "open",
             "fieldFromANewerDaemon": {
@@ -297,6 +313,7 @@
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Bump the version",
             "state": "done",
             "fieldFromANewerDaemon": {
@@ -305,6 +322,7 @@
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "title": "Try the other way",
             "state": "cancelled",
             "fieldFromANewerDaemon": {

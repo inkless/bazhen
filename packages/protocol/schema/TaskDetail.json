@@ -141,6 +141,10 @@
         "null"
       ]
     },
+    "parentShortId": {
+      "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+      "type": "string"
+    },
     "parentTaskId": {
       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
       "type": [
@@ -154,6 +158,10 @@
     "putOff": {
       "default": false,
       "type": "boolean"
+    },
+    "shortId": {
+      "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+      "type": "string"
     },
     "state": {
       "enum": [
@@ -183,6 +191,10 @@
               "string",
               "null"
             ]
+          },
+          "shortId": {
+            "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+            "type": "string"
           },
           "state": {
             "enum": [
@@ -231,6 +243,10 @@
               "string",
               "null"
             ]
+          },
+          "shortId": {
+            "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+            "type": "string"
           },
           "state": {
             "enum": [

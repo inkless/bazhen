@@ -1776,6 +1776,20 @@
       "type": "object"
     }
   },
+  "project.prefix_chosen": {
+    "entity": "project",
+    "payload": {
+      "properties": {
+        "prefix": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prefix"
+      ],
+      "type": "object"
+    }
+  },
   "task.created": {
     "entity": "task",
     "payload": {

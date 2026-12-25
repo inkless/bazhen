@@ -274,7 +274,15 @@ fn escalates_sends_by_name_renames_and_notes_with_the_fleet_told_in_the_system_p
             .into_iter()
             .find(|a| a.id.as_str() == worker)
             .and_then(|a| a.headline)
-            .map(|h| (h.text, h.task_id.to_string()));
+            .map(|h| (h.text, h.task_id));
+        let noted = (daemon.state()?.tasks.into_iter())
+            .find(|t| {
+                t.short_id
+                    .as_ref()
+                    .is_some_and(|short| short.to_string() == noted)
+            })
+            .ok_or("no noted task")?
+            .id;
         let pinged = daemon.as_agent(
             &lead,
             &[
@@ -523,7 +531,7 @@ fn assigns_a_task_made_with_no_one_and_a_brief_too_long_to_carry_cutting_it_shor
                 })),
             )?
             .json()?;
-        let task = created.task_id.to_string();
+        let task = created.short_id.ok_or("no short id")?.to_string();
         let assigned = daemon.call(
             "POST",
             &format!("/v1/tasks/{task}/assign"),
@@ -581,7 +589,7 @@ fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_
             ),
             done.code,
             shown.contains("; put off") && shown.contains(&format!("waits for {first}")),
-            row["id"] == *then && row["waitsOn"][0]["id"] == *first,
+            row["shortId"] == *then && row["waitsOn"][0]["shortId"] == *first,
             row["waitsOn"][0]["stands"].clone(),
         ))
     };

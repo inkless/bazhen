@@ -7610,6 +7610,46 @@
     }
   },
   {
+    "name": "a project's prefix chosen",
+    "wire": {
+      "type": "project.prefix_chosen",
+      "payload": {
+        "prefix": "LK"
+      }
+    },
+    "parsed": {
+      "type": "project.prefix_chosen",
+      "payload": {
+        "prefix": "LK"
+      }
+    }
+  },
+  {
+    "name": "a project's prefix chosen, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.prefix_chosen",
+      "payload": {
+        "prefix": "LK",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.prefix_chosen",
+      "payload": {
+        "prefix": "LK"
+      }
+    }
+  },
+  {
     "name": "a project forgotten",
     "wire": {
       "type": "project.forgotten",

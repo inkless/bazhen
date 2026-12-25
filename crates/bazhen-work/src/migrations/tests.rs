@@ -576,3 +576,8 @@ fn puts_each_task_there_is_in_its_maker_s_project_its_parent_s_or_its_first_agen
         ]
     );
 }
+
+#[test]
+fn upgrades_through_tasks_short_ids() {
+    upgrades_through("2026-12-25-task-short-ids");
+}

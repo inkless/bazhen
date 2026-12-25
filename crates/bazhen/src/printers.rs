@@ -3,10 +3,11 @@
 use bazhen_protocol::agents::{
     Agent, FleetAgent, FleetAttention, FleetHeadline, FleetSignal, FleetTask, StateSnapshot,
 };
-use bazhen_protocol::ids::AgentId;
+use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::mail::AttentionState;
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
@@ -200,7 +201,11 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
                 .or_else(|| task.and_then(|t| t.owner_agent_id.clone()));
             let to = giver.map_or_else(|| "the human".to_owned(), |g| shown(s, &g));
             let title = task.map_or_else(String::new, |t| literal(&t.title));
-            format!("  {}  {title}  as {}, reporting to {to}", a.task_id, a.role)
+            format!(
+                "  {}  {title}  as {}, reporting to {to}",
+                task_shown(s, &a.task_id),
+                a.role
+            )
         })
         .collect();
     let mut lines = vec![
@@ -221,6 +226,16 @@ pub(crate) fn whoami(s: &StateSnapshot, agent: &str) -> Result<String, NoSuchAge
         lines.extend(tasks);
     }
     Ok(lines.join("\n"))
+}
+
+/// A task's id as a person says it: the short one, or the long one of a task without.
+fn id_shown(task: &Task) -> String {
+    called(task.short_id.as_ref(), &task.id)
+}
+
+/// The id of the task `id` as [`id_shown`] gives it, the long one for a task `s` doesn't have.
+pub(crate) fn task_shown(s: &StateSnapshot, id: &TaskId) -> String {
+    (s.tasks.iter().find(|t| t.id == *id)).map_or_else(|| id.to_string(), id_shown)
 }
 
 /// Open tasks, each with its assignees. Given an agent, only the tasks it is assigned or owns.
@@ -266,8 +281,8 @@ pub(crate) fn list_tasks(s: &StateSnapshot, agent: Option<&str>) -> String {
             let parent = t
                 .parent_task_id
                 .as_ref()
-                .map_or_else(String::new, |p| format!("  (part of {p})"));
-            format!("{}  {}  [{who}]{parent}", t.id, literal(&t.title))
+                .map_or_else(String::new, |p| format!("  (part of {})", task_shown(s, p)));
+            format!("{}  {}  [{who}]{parent}", id_shown(t), literal(&t.title))
         })
         .collect();
     lines.join("\n")
@@ -288,17 +303,19 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         .owner_agent_id
         .as_ref()
         .map_or_else(|| "the human".to_owned(), |o| shown(s, o));
-    let parent = d
-        .parent_task_id
-        .as_ref()
-        .map_or_else(String::new, |p| format!("; part of {p}"));
+    let parent = d.parent_task_id.as_ref().map_or_else(String::new, |p| {
+        format!("; part of {}", called(d.parent_short_id.as_ref(), p))
+    });
     let project = d
         .project
         .as_ref()
         .map_or_else(String::new, |p| format!("; project: {}", printable(p)));
     let put_off = if d.put_off { "; put off" } else { "" };
     let mut lines = vec![
-        format!("{}  {}", d.id, literal(&d.title)),
+        d.short_id.as_ref().map_or_else(
+            || format!("{}  {}", d.id, literal(&d.title)),
+            |short| format!("{short}  {}  {}", literal(&d.title), d.id),
+        ),
         format!(
             "state: {}; owner: {owner}{parent}{project}{put_off}",
             d.state.as_str()
@@ -307,7 +324,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
     for t in &d.waits_on {
         lines.push(format!(
             "  waits for {}  {}  {}",
-            t.id,
+            id_shown(t),
             literal(&t.title),
             t.state.as_str()
         ));
@@ -329,7 +346,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
     for t in &d.subtasks {
         lines.push(format!(
             "  subtask {}  {}  {}",
-            t.id,
+            id_shown(t),
             literal(&t.title),
             t.state.as_str()
         ));

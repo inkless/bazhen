@@ -169,7 +169,7 @@ impl Daemon {
                 })),
             )?
             .json()?;
-        Ok(created.task_id.to_string())
+        Ok(created.short_id.ok_or("no short id")?.to_string())
     }
 
     /// Mail from the human to the agent, keyed by `key`: the message's id.

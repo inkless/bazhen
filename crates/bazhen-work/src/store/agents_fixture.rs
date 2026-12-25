@@ -28,7 +28,14 @@ use crate::testing::{acting, daemon, latest_event, on_store, system};
 const TABLES: &[(&str, &[&str], &[&str])] = &[
     (
         "tasks",
-        &["created_by", "finished_at", "project", "put_off"],
+        &[
+            "created_by",
+            "finished_at",
+            "project",
+            "put_off",
+            "short_number",
+            "short_prefix",
+        ],
         &["created_event_id", "updated_event_id"],
     ),
     ("task_notes", &["at"], &["event_id"]),
@@ -67,7 +74,7 @@ fn take(daemon: &Daemon, step: &Value) -> Result<u64, AppendError> {
             // The human made it, as the core names the human in a task; TypeScript named the
             // human `user`.
             let maker = if actor == "user" { "human" } else { &actor };
-            record_created(tx, &id, &decode(&payload), maker)
+            record_created(tx, &id, &decode(&payload), maker, None).map(|(event, _)| event)
         }
         "task.finished" => change_task(tx, &entity, None, &TaskChange::Finished(decode(&payload))),
         "task.owner_changed" => change_task(
@@ -315,7 +322,7 @@ fn adds_to_v1_state_the_tasks_and_assignments_the_typescript_store_snapshotted_o
     let request = axum::http::Request::get("/v1/state")
         .body(axum::body::Body::empty())
         .unwrap();
-    let (status, state) = daemon.runtime.block_on(async {
+    let (status, mut state) = daemon.runtime.block_on(async {
         let response = tower::ServiceExt::oneshot(router, request).await.unwrap();
         let status = response.status().as_u16();
         let body = axum::body::to_bytes(response.into_body(), usize::MAX)
@@ -327,8 +334,20 @@ fn adds_to_v1_state_the_tasks_and_assignments_the_typescript_store_snapshotted_o
         .join("../../packages/protocol/fixtures/agents/snapshot.json");
     let want: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let want = &want["snapshot"];
+    // The short id is the layer's own since the fixture was frozen.
+    let short: Vec<Option<Value>> = state["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .map(|task| task.as_object_mut().unwrap().remove("shortId"))
+        .collect();
     assert_eq!(
-        (status, &state["tasks"], &state["assignments"]),
-        (200, &want["tasks"], &want["assignments"])
+        (status, short, &state["tasks"], &state["assignments"]),
+        (
+            200,
+            ["T-1", "PX-1", "T-2"].map(|id| Some(id.into())).to_vec(),
+            &want["tasks"],
+            &want["assignments"]
+        )
     );
 }

@@ -291,6 +291,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ChooseAskedRequest.json"),
     ),
     (
+        "ChooseProjectPrefixRequest.json",
+        include_str!("../../../../packages/protocol/schema/ChooseProjectPrefixRequest.json"),
+    ),
+    (
         "ClientEventFrame.json",
         include_str!("../../../../packages/protocol/schema/ClientEventFrame.json"),
     ),

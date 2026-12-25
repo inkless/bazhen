@@ -17,7 +17,8 @@ use std::thread;
 
 use bazhen_client::Caller;
 use bazhen_protocol::agents::{CallerResponse, PermissionMode};
-use bazhen_protocol::ids::{AgentId, TaskId, is_id};
+use bazhen_protocol::ids::{AgentId, is_id, kind};
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tools::{AGENT_TOOL_WAIT_MAX_S, AgentTool, tools_for};
 use serde_json::{Map, Value, json};
 
@@ -566,7 +567,7 @@ fn argument(p: &Param, value: &Value) -> Result<Given, String> {
         Kind::Text => text(value).map(Given::Text),
         Kind::Task => {
             let given = text(value)?;
-            if TaskId::parse(&given).is_some() {
+            if Named::<kind::Task>::parse(&given).is_some() {
                 Ok(Given::Text(given))
             } else {
                 Err(format!("is a task's id, not {given}"))
@@ -962,6 +963,20 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_task_is_given_by_either_of_its_ids_and_by_nothing_else() {
+        let param = AGENT_TOOLS
+            .iter()
+            .flat_map(|t| spec(t.name).unwrap().params)
+            .find(|p| matches!(p.kind, Kind::Task))
+            .unwrap();
+        let read = |given: &str| argument(param, &json!(given)).is_ok();
+        assert_eq!(
+            [TASK, "LK-214", "lk-214", "T-1", ASGN, "LK-0", "the first"].map(read),
+            [true, true, true, true, false, false, false]
+        );
     }
 
     #[test]

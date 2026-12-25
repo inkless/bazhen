@@ -6,6 +6,7 @@ use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
 use crate::ids::{AgentId, AssignmentId, AttentionId, MessageId, TaskId};
 use crate::names::{AgentName, AgentRef, LauncherName, Role};
+use crate::short_ids::ShortId;
 use crate::text::trim;
 
 /// Whether `title` is one a task is stored with: trimmed, and as long as the edge holds a title
@@ -107,6 +108,14 @@ impl AssignmentEndReason {
 #[serde(remote = "Task", rename_all = "camelCase")]
 pub struct Task {
     pub id: TaskId,
+    /// Its short id, by which a request may name it too.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub short_id: Option<ShortId>,
     pub title: String,
     pub state: TaskState,
     #[cfg_attr(
@@ -181,6 +190,14 @@ impl std::fmt::Debug for TaskNote {
 #[serde(remote = "TaskDetail", rename_all = "camelCase")]
 pub struct TaskDetail {
     pub id: TaskId,
+    /// Its short id, by which a request may name it too.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub short_id: Option<ShortId>,
     pub title: String,
     pub state: TaskState,
     #[cfg_attr(
@@ -190,6 +207,14 @@ pub struct TaskDetail {
     pub owner_agent_id: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<TaskId>"))]
     pub parent_task_id: Option<TaskId>,
+    /// That task's short id.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub parent_short_id: Option<ShortId>,
     pub brief: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
     pub note: Option<String>,
@@ -218,10 +243,12 @@ impl std::fmt::Debug for TaskDetail {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TaskDetail")
             .field("id", &self.id)
+            .field("short_id", &self.short_id)
             .field("title", &self.title)
             .field("state", &self.state)
             .field("owner_agent_id", &self.owner_agent_id)
             .field("parent_task_id", &self.parent_task_id)
+            .field("parent_short_id", &self.parent_short_id)
             .field("brief", &self.brief.len())
             .field("note", &self.note.as_ref().map(String::len))
             .field("assignments", &self.assignments)
@@ -259,7 +286,10 @@ pub struct CreateTaskRequest {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::ids::TaskId"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::short_ids::Named<crate::ids::kind::Task>")
+    )]
     pub parent_task_id: Option<String>,
     #[serde(
         default,
@@ -288,6 +318,14 @@ impl std::fmt::Debug for CreateTaskRequest {
 #[serde(remote = "CreateTaskResponse", rename_all = "camelCase")]
 pub struct CreateTaskResponse {
     pub task_id: TaskId,
+    /// The task's short id; none in an answer first given before tasks had one.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
+    pub short_id: Option<ShortId>,
     /// Null when the request assigned no one.
     #[cfg_attr(
         feature = "schema",
@@ -448,7 +486,10 @@ pub struct DelegateTaskRequest {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::ids::TaskId"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::short_ids::Named<crate::ids::kind::Task>")
+    )]
     pub from_task_id: Option<String>,
     #[serde(
         default,
@@ -501,7 +542,10 @@ pub struct EscalateRequest {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "crate::ids::TaskId"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "crate::short_ids::Named<crate::ids::kind::Task>")
+    )]
     pub task_id: Option<String>,
     /// What kind of question it is, in a word its asker chose, as `plan`. The daemon compares it
     /// and never reads it.

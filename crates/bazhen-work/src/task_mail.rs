@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use bazhen_daemon::layer::{MAIL_LIMIT, length, whole};
-use bazhen_protocol::ids::{AgentId, AttentionId, TaskId};
+use bazhen_protocol::ids::{AgentId, AttentionId};
 use bazhen_protocol::names::Role;
+use bazhen_protocol::short_ids::called;
 use bazhen_protocol::tasks::{Task, TaskDetail, TaskOutcome};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
@@ -146,7 +147,7 @@ fn brief_mail(
         pointer.push(format!(
             "{} is too long to carry here: bazhen tasks show {} has it.",
             handoff_head(handoff),
-            task.id
+            called(task.short_id.as_ref(), &task.id)
         ));
     }
     let uncut = mail(&pointer, None);
@@ -168,7 +169,7 @@ fn brief_mail(
 }
 
 /// The line after a brief cut short, Bazhen's own, never among the quoted lines of an agent's.
-pub(crate) fn brief_cut(task: &TaskId) -> String {
+pub(crate) fn brief_cut(task: &str) -> String {
     format!(
         "The brief is cut short here, to fit in one message: bazhen tasks show {task} has all of it."
     )
@@ -252,7 +253,10 @@ fn brief(task: &TaskDetail, by: Who<'_>, kept: Option<usize>) -> String {
     };
     match kept {
         None => brief,
-        Some(_) => format!("{brief}\n\n{}", brief_cut(&task.id)),
+        Some(_) => format!(
+            "{brief}\n\n{}",
+            brief_cut(&called(task.short_id.as_ref(), &task.id))
+        ),
     }
 }
 
@@ -265,11 +269,12 @@ fn assigned(
     handoff: &[String],
     kept: Option<usize>,
 ) -> String {
-    let id = &task.id;
+    let id = called(task.short_id.as_ref(), &task.id);
     let part = task
         .parent_task_id
         .as_ref()
         .map_or_else(String::new, |parent| {
+            let parent = called(task.parent_short_id.as_ref(), parent);
             format!(" It is part of task {parent}.")
         });
     let mut lines = vec![
@@ -286,7 +291,7 @@ fn assigned(
         "  bazhen tasks done {id} --note \"<what you did, in a sentence or two>\""
     ));
     if !grants.is_empty() {
-        lines.push(delegate(id.as_str(), grants));
+        lines.push(delegate(&id, grants));
     }
     lines.push(format!(
         "If you are stuck, or need a decision: bazhen inbox escalate \"<question>\" \
@@ -336,12 +341,17 @@ fn or_list(items: &[String]) -> String {
     }
 }
 
+/// What `task` is called in mail.
+fn task_named(task: &Task) -> String {
+    called(task.short_id.as_ref(), &task.id)
+}
+
 /// To the agent that owns a task, when the human opens it again and gives it to `to`.
 pub(crate) fn owner_opened_mail(task: &Task, to: Agent<'_>) -> String {
     format!(
         "Task {} ({}) is open again: the human gave it back to {}. It is still yours to finish or \
          cancel.",
-        task.id,
+        task_named(task),
         literal(&task.title),
         agent_named(to)
     )
@@ -351,7 +361,7 @@ pub(crate) fn owner_opened_mail(task: &Task, to: Agent<'_>) -> String {
 pub(crate) fn unassigned_mail(task: &Task, from: Who<'_>) -> String {
     format!(
         "You are no longer assigned to task {} ({}); {} took it away. Stop working on it.",
-        task.id,
+        task_named(task),
         literal(&task.title),
         by(from)
     )
@@ -362,7 +372,7 @@ pub(crate) fn line_ended_mail(task: &Task) -> String {
     format!(
         "Your assignment on task {} ({}) has ended: whoever gave it to you no longer holds the \
          work. Stop working on it.",
-        task.id,
+        task_named(task),
         literal(&task.title)
     )
 }
@@ -372,7 +382,7 @@ pub(crate) fn owned_mail(task: &Task) -> String {
     format!(
         "Task {} ({}) is now yours: whoever it was delegated by no longer holds the work it is \
          part of. Assign it, finish it or cancel it.",
-        task.id,
+        task_named(task),
         literal(&task.title)
     )
 }
@@ -394,7 +404,7 @@ pub(crate) fn finished_mail(
 ) -> String {
     let head = format!(
         "Task {} ({}) was marked {} by {}.",
-        task.id,
+        task_named(task),
         literal(&task.title),
         outcome.as_str(),
         by(from)
@@ -414,7 +424,7 @@ pub(crate) fn owner_told(
     let how = format!(
         "\n\nIf something in it must change, open it again: bazhen tasks reopen {} --note \
          \"<what to change>\"",
-        task.id
+        task_named(task)
     );
     if outcome == TaskOutcome::Done && length(&told) + length(&how) <= MAIL_LIMIT {
         told + &how
@@ -428,7 +438,7 @@ pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>)
     let head = format!(
         "{} finished its part of task {} ({}).",
         agent_named(worker),
-        task.id,
+        task_named(task),
         literal(&task.title)
     );
     with_note(head, note)
@@ -438,7 +448,7 @@ pub(crate) fn completed_mail(task: &Task, worker: Agent<'_>, note: Option<&str>)
 pub(crate) fn cancelled_mail(task: &Task, from: Who<'_>) -> String {
     format!(
         "Task {} ({}) was cancelled by {}. Stop working on it.",
-        task.id,
+        task_named(task),
         literal(&task.title),
         by(from)
     )
@@ -468,7 +478,11 @@ pub(crate) fn asked_mail(
         .name
         .map_or_else(String::new, |name| format!(", named {name}"));
     let about = task.map_or_else(String::new, |task| {
-        format!(", about task {} ({})", task.id, literal(&task.title))
+        format!(
+            ", about task {} ({})",
+            task_named(task),
+            literal(&task.title)
+        )
     });
     let passed = passed_by.map_or_else(String::new, |by| {
         format!(" {} passes it on to you.", agent_named(by))
@@ -530,7 +544,7 @@ pub(crate) fn fell_to_the_human(task: &Task, previous: &AgentId) -> String {
     format!(
         "Task {} ({}) is yours now: {previous}, who delegated it, no longer holds the work it is \
          part of.",
-        task.id,
+        task_named(task),
         literal(&task.title)
     )
 }

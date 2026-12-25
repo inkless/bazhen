@@ -17,6 +17,7 @@ use bazhen_protocol::agents::{AgentState, PermissionMode};
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::{NameOrNone, Role};
+use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{
     CreateTaskResponse, DelegateTaskRequest, Launch as Launching, TaskDetail, TaskState,
 };
@@ -25,7 +26,10 @@ use bazhen_work_config::Snapshot;
 use rusqlite::OptionalExtension as _;
 use serde::Serialize;
 
-use super::{Grant, Granting, Under, answer, brief_of, check_caller, check_role, once_in, roles};
+use super::{
+    Grant, Granting, Under, answer, brief_of, check_caller, check_role, given, once_in, roles,
+    task_kept, task_of,
+};
 use crate::roles::role_labels;
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
@@ -104,9 +108,10 @@ async fn delegate_to_named(
                 .reads()
                 .resolve_agent(reference)?
                 .ok_or_else(|| Undelivered::unnamed(reference))?;
+            let from_task = task_kept(tx, req.from_task_id.as_deref())?;
             let kept = serde_json::to_string(&KeptDelegate {
                 caller: by.as_ref().map(AgentId::as_str),
-                from_task_id: req.from_task_id.as_deref(),
+                from_task_id: from_task.as_deref(),
                 agent_id: Some(&agent),
                 launch: None,
                 role: req.role.as_str(),
@@ -141,40 +146,40 @@ async fn launch_and_delegate(
 ) -> Result<CreateTaskResponse, Granting> {
     let roles = roles(core).await?;
     let by = caller.agent().cloned();
-    let kept = serde_json::to_string(&KeptDelegate {
-        caller: by.as_ref().map(AgentId::as_str),
-        from_task_id: req.from_task_id.as_deref(),
-        agent_id: None,
-        launch: Some(&launch),
-        role: req.role.as_str(),
-        title: &req.title,
-        brief: &req.brief,
-    })?;
     let acting = core.acting_for(caller);
     let prepared = {
-        let (req, launch, kept, roles) = (
-            req.clone(),
-            launch.clone(),
-            kept.clone(),
-            Arc::clone(&roles),
-        );
+        let (req, launch, roles) = (req.clone(), launch.clone(), Arc::clone(&roles));
         acting
             .write(move |tx| {
+                let from_task = task_kept(tx, req.from_task_id.as_deref())?;
+                let kept = serde_json::to_string(&KeptDelegate {
+                    caller: by.as_ref().map(AgentId::as_str),
+                    from_task_id: from_task.as_deref(),
+                    agent_id: None,
+                    launch: Some(&launch),
+                    role: req.role.as_str(),
+                    title: &req.title,
+                    brief: &req.brief,
+                })?;
                 if let Some(prior) = replayed(tx, &req.idempotency_key, &kept)?
                     && settled(tx, &prior)?
                 {
                     return Ok::<_, Granting>(Err(prior));
                 }
-                Ok(Ok(prepare(tx, by.as_ref(), &req, &launch, roles.book())?))
+                let prepared = prepare(tx, by.as_ref(), &req, &launch, roles.book())?;
+                Ok(Ok((prepared, kept)))
             })
             .await??
     };
-    let Prepared {
-        by,
-        cwd,
-        project,
-        mode,
-    } = match prepared {
+    let (
+        Prepared {
+            by,
+            cwd,
+            project,
+            mode,
+        },
+        kept,
+    ) = match prepared {
         Ok(prepared) => prepared,
         Err(prior) => return Ok(prior),
     };
@@ -281,14 +286,16 @@ fn prepare(
     check_role(book, &req.role)?;
     let Delegation { by, parent, .. } =
         check_delegation(gated, caller, req.from_task_id.as_deref(), &req.role, book)?;
-    // The subtask as its grant will tell it. Its id is as long as the one it will get, and names
-    // no task the store has, so no handoff note is read for it.
+    // The subtask as its grant will tell it. Its ids are as long as any it can get, and name no
+    // task the store has, so no handoff note is read for it.
     let subtask = TaskDetail {
         id: TaskId::mint(0, [0; 16]),
+        short_id: ShortId::new("TTTT", 999_999_999),
         title: req.title.clone(),
         state: TaskState::Open,
         owner_agent_id: Some(by.clone()),
         parent_task_id: Some(parent),
+        parent_short_id: ShortId::new("TTTT", 999_999_999),
         brief: req.brief.clone(),
         note: None,
         assignments: Vec::new(),
@@ -367,8 +374,9 @@ impl Delegating<'_> {
                 key: self.key.to_owned(),
                 title: self.title.to_owned(),
                 brief: self.brief.to_owned(),
-                parent: Some(parent.clone()),
+                parent: Some(Named::Long(parent.clone())),
             },
+            Some(self.agent),
             book,
         )?;
         let granted = Grant {
@@ -389,6 +397,7 @@ impl Delegating<'_> {
         event_ids.extend(granted.event_ids);
         Ok(CreateTaskResponse {
             task_id: made.task_id,
+            short_id: Some(made.short_id),
             assignment_id: Some(granted.assignment_id),
             event_ids,
         })
@@ -448,7 +457,7 @@ fn check_delegation<'a>(
     };
     check_caller(gated, Some(by))?;
     let parent = match from_task {
-        Some(id) => TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?,
+        Some(id) => task_of(gated, &given(id)?)?,
         None => delegating_task(gated, by, book)?,
     };
     let view = TaskReads(gated)

@@ -9,6 +9,16 @@
     }
   },
   {
+    "name": "a prefix chosen",
+    "wire": {
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+      "name": "Bazhen",
+      "folder": "/home/me/bazhen",
+      "prefix": "BZ",
+      "eventIds": [8]
+    }
+  },
+  {
     "name": "nothing changed",
     "wire": {
       "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d",

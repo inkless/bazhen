@@ -29,6 +29,7 @@ pub mod roles;
 pub mod schema;
 pub mod semantics;
 pub mod shells;
+pub mod short_ids;
 pub mod stream;
 pub mod task_events;
 pub mod tasks;

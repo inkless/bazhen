@@ -9,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::agents::Agent;
-use crate::ids::{AgentId, MessageId, TaskId, TerminalId};
+use crate::ids::{AgentId, MessageId, TerminalId, kind};
 use crate::shells::Shell;
+use crate::short_ids::Named;
 
 /// What an agent is waited on to be: a lifecycle state; `ended`, closed or failed; `ready`, its
 /// harness up, as `running` says; or `idle`, its harness reporting an ended turn that came after
@@ -144,7 +145,7 @@ pub enum WaitCondition {
     /// [`WaitCondition::layer`] hands it to.
     Task {
         #[serde(rename = "taskId")]
-        task_id: TaskId,
+        task_id: Named<kind::Task>,
         until: TaskCondition,
     },
     Reply {
@@ -175,10 +176,7 @@ impl WaitCondition {
                 until: TaskCondition::Done,
             } => {
                 let mut fields = Map::new();
-                fields.insert(
-                    "taskId".to_owned(),
-                    Value::String(task_id.as_str().to_owned()),
-                );
+                fields.insert("taskId".to_owned(), Value::String(task_id.to_string()));
                 fields.insert("until".to_owned(), Value::String("done".to_owned()));
                 Some(LayerWait {
                     on: "task".to_owned(),

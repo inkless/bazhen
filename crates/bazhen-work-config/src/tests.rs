@@ -533,7 +533,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch lead",
-            "575bfce5a67189769e9961bf4fd89fd3b549eea0b1d42df761077a4aa74baddf",
+            "c6e07c6106c743d44437e81ea38c4acde7592921b0d3deb5fa630913af53b0be",
         ),
         (
             "launch worker",
@@ -545,7 +545,7 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "mail lead",
-            "f2605ee9810d8885857f13285f7ad8b466b280750ec70eb65a2aaf5ea556ba22",
+            "e4aa8602d08006f1a730fcf45b1ced4c78387f87b4f66a6d79173aba43c7a0b1",
         ),
         (
             "mail worker",

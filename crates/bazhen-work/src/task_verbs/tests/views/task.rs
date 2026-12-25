@@ -4,6 +4,7 @@ use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
 use super::super::routes::{router, send};
 use super::super::*;
+use super::longest_short_ids;
 use crate::views::{
     BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES, NOTE_MAX_BYTES, TASK_ROWS_SHOWN, TASK_TITLE_MAX_BYTES,
     TITLE_MAX_BYTES,
@@ -76,6 +77,7 @@ fn shows_an_open_task_with_its_brief_as_written() {
             "lists": {
                 "task": [{
                     "id": task,
+                    "shortId": "T-1",
                     "title": "Ship the release",
                     "state": "open",
                     "brief": "Ship it.\n\n\tThen say so.",
@@ -84,6 +86,8 @@ fn shows_an_open_task_with_its_brief_as_written() {
                     "noteCut": false,
                     "ownerAgentId": null,
                     "parentTaskId": null,
+                    "parentShortId": null,
+                    "lastAgentId": null,
                     "createdAt": view["lists"]["task"][0]["createdAt"],
                     "finishedAt": null,
                 }],
@@ -190,8 +194,8 @@ fn lists_a_tasks_own_subtasks_and_every_open_one_below_it_even_under_one_done() 
         ),
         (
             &json!([
-                { "id": build, "title": "Fix the build", "state": "done" },
-                { "id": docs, "title": "Write the docs", "state": "open" },
+                { "id": build, "shortId": "T-4", "title": "Fix the build", "state": "done" },
+                { "id": docs, "shortId": "T-5", "title": "Write the docs", "state": "open" },
             ]),
             &json!([
                 { "id": docs, "title": "Write the docs" },
@@ -328,7 +332,7 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
                 ),
             )?;
         }
-        Ok(())
+        longest_short_ids(db)
     });
     let view = page(&f, &id);
     let card = &view["lists"]["task"][0];
@@ -356,8 +360,8 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             &json!(true),
         )
     );
-    // A parent's id writes 39 bytes, quoted, where this one's null writes 4.
-    assert!(bytes + 35 <= VIEW_BUDGET_BYTES, "{bytes} bytes");
+    // A parent's id writes 39 bytes, quoted, and its short one 16, where this one's nulls write 4.
+    assert!(bytes + 35 + 12 <= VIEW_BUDGET_BYTES, "{bytes} bytes");
 }
 
 #[test]
@@ -397,7 +401,8 @@ fn sends_an_open_tasks_page_each_change_to_it_as_it_commits() {
         (
             vec![json!(task)],
             vec!["put notes".to_owned()],
-            vec!["put holders".to_owned()],
+            // The card says who was last on it.
+            vec!["put holders".to_owned(), "put task".to_owned()],
             vec!["drop holders".to_owned(), "put past".to_owned()],
             vec!["put task".to_owned()],
         )

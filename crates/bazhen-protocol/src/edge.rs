@@ -16,7 +16,8 @@ use crate::agents::{
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
-use crate::ids::{AssignmentId, TaskId};
+use crate::ids::AssignmentId;
+use crate::ids::kind::Task;
 use crate::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest,
     MESSAGE_WAIT_MAX_MESSAGES, MESSAGE_WAIT_MAX_MS, ReplyAttentionRequest, ResendAttentionRequest,
@@ -31,6 +32,7 @@ use crate::shells::{
     SHELL_NAME_MAX_CHARS, ShellDecline, ShellPrompt, ShellReport, ShellsThemeRequest,
     UnlinkShellRequest,
 };
+use crate::short_ids::Named;
 use crate::stream::VIEW_SIDE;
 use crate::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
@@ -328,7 +330,7 @@ impl EdgeCheck for CreateTaskRequest {
         holds(
             self.parent_task_id
                 .as_deref()
-                .is_none_or(|id| TaskId::parse(id).is_some()),
+                .is_none_or(|id| Named::<Task>::parse(id).is_some()),
             PARENT_RULE,
         )?;
         Ok(self)
@@ -381,7 +383,7 @@ impl EdgeCheck for DelegateTaskRequest {
         holds(
             self.from_task_id
                 .as_deref()
-                .is_none_or(|id| TaskId::parse(id).is_some()),
+                .is_none_or(|id| Named::<Task>::parse(id).is_some()),
             FROM_TASK_RULE,
         )?;
         holds(
@@ -414,7 +416,7 @@ impl EdgeCheck for EscalateRequest {
         holds(
             self.task_id
                 .as_deref()
-                .is_none_or(|id| TaskId::parse(id).is_some()),
+                .is_none_or(|id| Named::<Task>::parse(id).is_some()),
             ESCALATION_TASK_RULE,
         )?;
         holds(

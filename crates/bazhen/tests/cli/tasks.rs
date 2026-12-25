@@ -348,6 +348,80 @@ fn list_shows_the_tasks_of_the_agent_the_daemon_takes_the_call_for() -> Res<()> 
 }
 
 #[test]
+fn says_each_task_by_its_short_id_and_takes_one_in_either_case_wherever_it_takes_a_task() -> Res<()>
+{
+    let s = Scene::new()?;
+    let of = |id: &str, short: &str, over: Value| {
+        let mut row = task(id, "t", over);
+        row["shortId"] = json!(short);
+        row
+    };
+    let made =
+        json!({ "taskId": TASK, "shortId": "LK-214", "assignmentId": null, "eventIds": [1] });
+    s.daemon
+        .takes(Some(AGENT))?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", made.clone())?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", made)?
+        .answer::<tasks::TaskCommandResponse>("POST /v1/tasks/lk-214/set", json!({ "eventIds": [3] }))?
+        .answer::<tasks::TaskCommandResponse>("POST /v1/tasks/lk-214/notes", json!({ "eventIds": [4] }))?
+        .answer::<tasks::TaskDetail>(
+            "GET /v1/tasks/lk-214",
+            detail(json!({
+                "shortId": "LK-214",
+                "parentTaskId": TASK2,
+                "parentShortId": "LK-7",
+                "waitsOn": [of(TASK2, "LK-7", json!({}))],
+                "subtasks": [of(TASK2, "LK-8", json!({}))],
+            })),
+        )?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({
+                "tasks": [of(TASK, "LK-214", json!({ "parentTaskId": TASK2 })), of(TASK2, "LK-7", json!({}))],
+                "assignments": [assigned(TASK, AGENT, json!({}))],
+                "agents": [agent(AGENT, "dev-27", json!({}))],
+            })),
+        )?;
+    let run = |argv: &[&str]| s.bazhen_with(argv, AS_AGENT).map(|r| r.stdout);
+    let created = run(&["tasks", "create", "--title", "t", "--brief", "b"])?;
+    let delegated = run(&["tasks", "delegate", OTHER, "--title", "t", "--brief", "b"])?;
+    let set = run(&["tasks", "set", "lk-214", "--waits-on", "lk-7"])?;
+    run(&["tasks", "note", "lk-214", "half", "done"])?;
+    let shown = run(&["tasks", "show", "lk-214"])?;
+    let listed = run(&["tasks", "list"])?;
+    assert_eq!(
+        [created, delegated, set, listed],
+        [
+            format!("created LK-214 ({TASK})\n"),
+            format!("delegated LK-214 ({TASK}) to {OTHER}\n"),
+            "lk-214 waits for LK-7\n".to_owned(),
+            "LK-214  \"t\"  [worker dev-27]  (part of LK-7)\n".to_owned(),
+        ]
+    );
+    let lines: Vec<&str> = shown.lines().collect();
+    let first = format!("LK-214  \"t\"  {TASK}");
+    assert_eq!(lines.first().copied(), Some(first.as_str()));
+    for part in [
+        "; part of LK-7",
+        "waits for LK-7  \"t\"  open",
+        "subtask LK-8  \"t\"  open",
+    ] {
+        assert!(shown.contains(part), "{part:?} in {shown}");
+    }
+    assert_eq!(
+        (
+            masked(&s.daemon.body("POST /v1/tasks/lk-214/set", 0)?),
+            masked(&s.daemon.body("POST /v1/tasks/lk-214/notes", 0)?)["text"].clone(),
+        ),
+        (
+            json!({ "idempotencyKey": KEY, "waitsOn": ["LK-7"] }),
+            json!("half done")
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn list_all_shows_every_open_task_a_live_assignee_by_name_an_ended_one_by_id() -> Res<()> {
     let s = Scene::new()?;
     s.daemon

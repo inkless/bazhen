@@ -512,18 +512,33 @@ fn makes_moves_and_forgets_the_humans_projects_and_refuses_an_agent_one() -> Res
     };
     let added = said(&["projects", "add", "My app", "/tmp"])?;
     let moved = said(&["projects", "folder", "my APP", "/"])?;
+    let chosen = said(&["projects", "prefix", "my app", "lk"])?;
     let listed = said(&["projects"])?;
     let by_agent = daemon.as_agent(&agent, &["projects", "add", "Theirs", "/tmp"])?;
+    let chosen_by_agent = daemon.as_agent(&agent, &["projects", "prefix", "My app", "AB"])?;
     let forgot = said(&["projects", "forget", "My app"])?;
     let left = said(&["projects"])?;
     assert_eq!(added.0, Some(0), "{}", added.1);
     assert_eq!(moved, (Some(0), "My app now starts in /\n".to_owned()));
     assert!(
-        listed.1.starts_with("My app  proj_") && listed.1.ends_with("  /\n"),
+        listed.1.starts_with("My app  proj_") && listed.1.ends_with("  /  tasks LK-\n"),
         "{}",
         listed.1
     );
+    assert_eq!(
+        chosen,
+        (
+            Some(0),
+            "new tasks of My app are LK-<number>; those there are keep their ids\n".to_owned()
+        )
+    );
     assert_eq!(by_agent.code, Some(1), "{}", printed(&by_agent));
+    assert_eq!(
+        chosen_by_agent.code,
+        Some(1),
+        "{}",
+        printed(&chosen_by_agent)
+    );
     assert_eq!(forgot, (Some(0), "forgot My app\n".to_owned()));
     assert_eq!(left, (Some(0), "no projects\n".to_owned()));
     Ok(())

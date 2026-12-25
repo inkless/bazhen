@@ -6,13 +6,15 @@ use bazhen_core::task::{TaskRefused, granting_assignment};
 use bazhen_daemon::layer::{LayerTx, Unavailable};
 use bazhen_protocol::edge::is_task_brief;
 use bazhen_protocol::events::TaskCreated;
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::nullable::Nullable;
+use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 
+use super::short_ids::{next_short_id, task_named};
 use super::task_events::{fields, int};
 use super::task_reads::{TaskReadError, TaskReads};
 
@@ -24,7 +26,7 @@ pub(crate) struct NewTask {
     pub(crate) key: String,
     pub(crate) title: String,
     pub(crate) brief: String,
-    pub(crate) parent: Option<TaskId>,
+    pub(crate) parent: Option<Named<kind::Task>>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -49,7 +51,7 @@ struct Kept<'a> {
     title: &'a str,
     brief: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    parent_task_id: Option<&'a str>,
+    parent_task_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     assign: Option<&'a Assigning<'a>>,
 }
@@ -67,6 +69,7 @@ pub(crate) struct Assigning<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MadeTask {
     pub(crate) task_id: TaskId,
+    pub(crate) short_id: ShortId,
     /// The `task.created` event's id.
     pub(crate) event: u64,
     /// For an agent's subtask, the assignment on the parent it delegates under; none for one it
@@ -75,6 +78,21 @@ pub(crate) struct MadeTask {
 }
 
 impl NewTask {
+    /// The task it is to be part of, by its long id, there or not.
+    ///
+    /// # Errors
+    ///
+    /// [`CreateTaskError::NoParent`] for a short id no task has; `SQLite`'s.
+    pub(crate) fn parent_in(&self, gated: &Gated<'_>) -> Result<Option<TaskId>, CreateTaskError> {
+        let Some(named) = &self.parent else {
+            return Ok(None);
+        };
+        let found = task_named(gated, named)?;
+        Ok(Some(found.ok_or_else(|| {
+            CreateTaskError::NoParent(named.to_string())
+        })?))
+    }
+
     /// The text a repeat of this request must match when it also asks for `assign`.
     ///
     /// # Errors
@@ -88,7 +106,7 @@ impl NewTask {
             caller: self.caller.as_ref().map(AgentId::as_str),
             title: &self.title,
             brief: &self.brief,
-            parent_task_id: self.parent.as_ref().map(TaskId::as_str),
+            parent_task_id: self.parent.as_ref().map(ToString::to_string),
             assign,
         })
     }
@@ -132,7 +150,8 @@ impl From<serde_json::Error> for CreateTaskError {
 /// authority delegating would: it is made under the assignment on the parent that grants, which
 /// `granting_assignment` picks, and is refused one where the agent has none and doesn't own the
 /// parent. Who made it is kept with it as its event names its maker: the agent, or the human as
-/// `human`.
+/// `human`. `given_to` is the agent the same write gives it to, if any, whose project is the
+/// task's where neither its maker nor its parent has one.
 ///
 /// # Errors
 ///
@@ -140,6 +159,7 @@ impl From<serde_json::Error> for CreateTaskError {
 pub(crate) fn create_task(
     tx: &LayerTx<'_>,
     task: &NewTask,
+    given_to: Option<&str>,
     book: &RoleBook,
 ) -> Result<MadeTask, CreateTaskError> {
     if let Some(caller) = &task.caller
@@ -148,7 +168,8 @@ pub(crate) fn create_task(
         return Err(CreateTaskError::NoCaller(caller.as_str().to_owned()));
     }
     let mut delegated_from = None;
-    if let Some(parent) = &task.parent {
+    let parent = task.parent_in(tx)?;
+    if let Some(parent) = &parent {
         let view = TaskReads(tx)
             .task_view(parent)?
             .ok_or_else(|| CreateTaskError::NoParent(parent.as_str().to_owned()))?;
@@ -175,22 +196,24 @@ pub(crate) fn create_task(
         title: task.title.clone(),
         brief: task.brief.clone(),
         owner_agent_id: task.caller.clone(),
-        parent_task_id: task.parent.clone(),
+        parent_task_id: parent,
         delegated_from: delegated_from
             .clone()
             .map_or(Nullable::Null, Nullable::Value),
     };
     let maker = task.caller.as_ref().map_or("human", AgentId::as_str);
-    let event = record_created(tx, &id, &payload, maker)?;
+    let (event, short_id) = record_created(tx, &id, &payload, maker, given_to)?;
     Ok(MadeTask {
         task_id: id,
+        short_id,
         event,
         delegated_from,
     })
 }
 
 /// Appends `task.created` for the task `id`, made by `maker` as its event names it, and lays down
-/// its row, in the project of the agent that made it, else in its parent's; answers the event's id.
+/// its row, in the project of the agent that made it, else in its parent's, else in that of the
+/// agent it is `given_to`; answers the event's id and the short id it gave the task.
 ///
 /// # Errors
 ///
@@ -200,8 +223,9 @@ pub(crate) fn record_created(
     id: &TaskId,
     payload: &TaskCreated,
     maker: &str,
-) -> Result<u64, AppendError> {
-    let project = match agent_project(tx, maker)? {
+    given_to: Option<&str>,
+) -> Result<(u64, ShortId), AppendError> {
+    let mut project = match agent_project(tx, maker)? {
         Some(project) => Some(project),
         None => match &payload.parent_task_id {
             Some(parent) => tx
@@ -215,6 +239,10 @@ pub(crate) fn record_created(
             None => None,
         },
     };
+    if let (None, Some(agent)) = (&project, given_to) {
+        project = agent_project(tx, agent)?;
+    }
+    let short_id = next_short_id(tx, project.as_deref())?;
     let event = tx
         .append(&LayerEvent {
             kind: "task.created",
@@ -224,8 +252,9 @@ pub(crate) fn record_created(
         .id;
     tx.execute(
         "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-           delegated_from, created_event_id, updated_event_id, created_by, project)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
+           delegated_from, created_event_id, updated_event_id, created_by, project,
+           short_prefix, short_number)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             id.as_str(),
             &payload.title,
@@ -237,9 +266,11 @@ pub(crate) fn record_created(
             int(event)?,
             maker,
             project,
+            short_id.prefix(),
+            short_id.number(),
         ),
     )?;
-    Ok(event)
+    Ok((event, short_id))
 }
 
 /// The project `agent` was launched in; none for one in no project, or one the store doesn't know.
@@ -283,8 +314,9 @@ mod tests {
         let key = task.key.clone();
         acting
             .once(&key, &request, move |tx| {
-                let made = create_task(tx, &task, &book)?;
+                let made = create_task(tx, &task, None, &book)?;
                 Ok(CreateTaskResponse {
+                    short_id: Some(made.short_id),
                     task_id: made.task_id,
                     assignment_id: None,
                     event_ids: vec![made.event],
@@ -312,7 +344,7 @@ mod tests {
             brief: request["brief"].as_str().unwrap().to_owned(),
             parent: request["parentTaskId"]
                 .as_str()
-                .map(|id| TaskId::parse(id).unwrap()),
+                .map(|id| Named::parse(id).unwrap()),
         }
     }
 
@@ -400,6 +432,7 @@ mod tests {
         let parent = asked(&fixture()["log"]["requests"][0]);
         let answered = CreateTaskResponse {
             task_id: TaskId::mint(1, [7; 16]),
+            short_id: None,
             assignment_id: None,
             event_ids: vec![1],
         };
@@ -455,7 +488,7 @@ mod tests {
             .unwrap()
             .task_id;
         let under = |key: &str, parent: &TaskId| NewTask {
-            parent: Some(parent.clone()),
+            parent: Some(Named::Long(parent.clone())),
             ..task(key, None)
         };
         let missing = TaskId::mint(1, [9; 16]);

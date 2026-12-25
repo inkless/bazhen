@@ -47,8 +47,18 @@ const TASKS = taskLists({
       availableTask("10", {
         project: "lark",
         waitsOn: [
-          { id: "1", title: "Move the sync tables to the new schema", stands: "held" },
-          { id: "2", title: "Sync conflicts resolve without a reload", stands: "held" },
+          {
+            id: "1",
+            shortId: null,
+            title: "Move the sync tables to the new schema",
+            stands: "held",
+          },
+          {
+            id: "2",
+            shortId: null,
+            title: "Sync conflicts resolve without a reload",
+            stands: "held",
+          },
         ],
         waitsOnCount: 2,
       }),
@@ -63,7 +73,9 @@ const TASKS = taskLists({
       "Empty-state pictures",
       availableTask("12", {
         project: "fern",
-        waitsOn: [{ id: "6", title: "Import: drop a whole folder", stands: "available" }],
+        waitsOn: [
+          { id: "6", shortId: null, title: "Import: drop a whole folder", stands: "available" },
+        ],
         waitsOnCount: 1,
       }),
     ),

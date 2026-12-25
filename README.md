@@ -786,6 +786,11 @@ a task mails it the brief and the commands to answer with:
 | `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
 | `bazhen tasks delegate --launch <harness> [--launcher …] [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
 
+`<task>` is a task's short id, as `LK-214`, in capitals or not, or its long one. Each task gets one
+when it is made, however it is made, and keeps it: its project's letters, taken from the project's
+name until you choose others with `bazhen projects prefix`, and the project's next number. A task in
+no project starts with `T`.
+
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
 twice. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the case, as they mean
@@ -1012,6 +1017,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen projects [list]`                                                                                                                            | The projects you made, each with its id and the folder its agents start in                                                                                                                                                                                                             |
 | `bazhen projects add <name> <folder>`                                                                                                               | Make a project: a name to start agents under and the folder they start in                                                                                                                                                                                                              |
 | `bazhen projects folder <project> <folder>`                                                                                                         | Give a project, named by its name in any case or its id, another folder                                                                                                                                                                                                                |
+| `bazhen projects prefix <project> <letters>`                                                                                                        | Choose the 2 to 4 letters its new tasks' short ids start with, as `LK` in `LK-214`; those given stay                                                                                                                                                                                   |
 | `bazhen projects forget <project>`                                                                                                                  | Forget a project; its agents, its folder and what is in it stay as they are                                                                                                                                                                                                            |
 | `bazhen events follow [--after <event>]`                                                                                                            | Each event as it happens, until Ctrl-C; it tries again while the daemon is away                                                                                                                                                                                                        |
 

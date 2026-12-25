@@ -1,4 +1,5 @@
-//! `bazhen projects`: list the projects, make one, give one another folder and forget one.
+//! `bazhen projects`: list the projects, make one, give one another folder, choose the letters its
+//! tasks' ids start with and forget one.
 
 use bazhen::bazhen_protocol::views::ViewResponse;
 use serde_json::{Value, json};
@@ -120,11 +121,41 @@ fn folder_and_forget_name_the_project_in_the_path_and_say_what_changed() -> Res<
 }
 
 #[test]
+fn prefix_sends_the_letters_and_says_those_the_daemon_kept_and_list_shows_them() -> Res<()> {
+    let s = Scene::new()?;
+    let route = "POST /v1/projects/my%20APP/prefix";
+    s.daemon.answer::<Value>(
+        route,
+        json!({ "projectId": P1, "name": "My app", "folder": "/kept", "prefix": "LK", "eventIds": [8] }),
+    )?;
+    showing(
+        &s,
+        &json!([{ "id": P1, "name": "My app", "folder": "/kept", "prefix": "LK" }]),
+        1,
+    )?;
+    let chosen = s.bazhen(&["projects", "prefix", "my APP", "lk"])?;
+    let listed = s.bazhen(&["projects", "list"])?;
+    assert_eq!(
+        (chosen.stdout.as_str(), listed.stdout.contains("tasks LK-")),
+        (
+            "new tasks of My app are LK-<number>; those there are keep their ids\n",
+            true
+        )
+    );
+    assert_eq!(
+        masked(&s.daemon.body(route, 0)?),
+        json!({ "idempotencyKey": KEY, "prefix": "lk" })
+    );
+    Ok(())
+}
+
+#[test]
 fn refuses_a_missing_folder_a_word_too_many_and_an_option_it_hasnt_sending_nothing() -> Res<()> {
     let s = Scene::new()?;
     let refused: &[(&[&str], &str)] = &[
         (&["projects", "add", "a"], "missing the project's folder"),
         (&["projects", "folder"], "missing the project"),
+        (&["projects", "prefix", "a"], "missing the letters"),
         (
             &["projects", "add", "a", "/w", "b"],
             "projects add takes no b",

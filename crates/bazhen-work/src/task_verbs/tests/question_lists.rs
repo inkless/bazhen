@@ -79,8 +79,11 @@ fn asks_each_agent_listed_in_its_turn_and_the_human_after_them() {
         "{first}"
     );
     assert!(
-        second.contains(&format!("({}) asks you a question, about task {sub}", f.to))
-            && second.contains("\n> Pin 24?\n")
+        second.contains(&format!(
+            "({}) asks you a question, about task {}",
+            f.to,
+            f.called(&sub)
+        )) && second.contains("\n> Pin 24?\n")
             && second.ends_with("The human is asked too unless you answer within an hour."),
         "{second}"
     );

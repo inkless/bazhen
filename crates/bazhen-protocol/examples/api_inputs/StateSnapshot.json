@@ -238,6 +238,7 @@
       "tasks": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
           "title": "t",
           "state": "open",
           "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -245,6 +246,7 @@
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "shortId": "LK-215",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,
@@ -4259,6 +4261,7 @@
       "tasks": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "shortId": "LK-214",
           "title": "t",
           "state": "open",
           "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4269,6 +4272,7 @@
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "shortId": "LK-215",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,

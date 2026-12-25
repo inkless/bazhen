@@ -1,0 +1,19 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "idempotencyKey": "k-4",
+      "prefix": "lk"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-4",
+      "prefix": "lk",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

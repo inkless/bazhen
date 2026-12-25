@@ -237,6 +237,25 @@ fn waits_on_a_shell_named_and_on_a_task_printing_the_daemons_whole_answer_with_j
     Ok(())
 }
 
+#[test]
+fn waits_on_a_task_by_its_short_id_in_either_case() -> Res<()> {
+    let s = Scene::new()?;
+    answers(
+        &s,
+        vec![json!({ "verdict": "met", "said": "\"ship it\" (LK-214) is done" })],
+    )?;
+    let ran = s.bazhen(&["tasks", "wait", "lk-214", "done"])?;
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert_eq!(
+        asked(&s)
+            .into_iter()
+            .map(|b| b["condition"].clone())
+            .collect::<Vec<_>>(),
+        [json!({ "on": "task", "taskId": "LK-214", "until": "done" })]
+    );
+    Ok(())
+}
+
 /// Each is refused before any wait: a usage error exits 2, a target the daemon hasn't 1, and no
 /// daemon 3.
 #[test]

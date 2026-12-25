@@ -141,7 +141,7 @@ fn makes_a_subtask_the_delegator_owns_under_its_task_and_mails_the_worker_what_i
         (
             tasks(&f),
             granted_under(&f, &answer.1["assignmentId"]),
-            last.contains(&format!("part of task {parent}"))
+            last.contains(&format!("part of task {}.", f.called(&parent)))
         ),
         (
             vec![
@@ -226,12 +226,10 @@ fn tells_the_delegator_when_the_worker_finishes_the_subtask() {
         &finishing("f", "done", None, false),
     );
     assert_eq!(finished.0, 200, "{}", finished.1);
-    assert!(
-        bodies(&f)
-            .last()
-            .unwrap()
-            .contains(&format!("Task {sub} (\"Pin Node\") was marked done by"))
-    );
+    assert!(bodies(&f).last().unwrap().contains(&format!(
+        "Task {} (\"Pin Node\") was marked done by",
+        f.called(&sub)
+    )));
 }
 
 #[test]
@@ -544,9 +542,10 @@ fn moves_a_delegated_subtask_up_to_the_parents_owner_when_its_delegator_is_unass
     assert_eq!(
         (
             owner,
-            bodies(&f)
-                .iter()
-                .any(|body| body.contains(&format!("Task {sub} (\"Pin Node\") is now yours")))
+            bodies(&f).iter().any(|body| body.contains(&format!(
+                "Task {} (\"Pin Node\") is now yours",
+                f.called(&sub)
+            )))
         ),
         (Some(f.to.as_str().to_owned()), true)
     );
@@ -637,7 +636,7 @@ fn delegates_a_brief_too_long_to_carry_cutting_it_short_in_the_workers_mail() {
     body["brief"] = json!("x".repeat(TASK_BRIEF_MAX_CHARS));
     let task = subtask(&delegate_as(&f, Some(&f.to), &body));
     let mail = bodies(&f).pop().unwrap_or_default();
-    let cut = crate::task_mail::brief_cut(&TaskId::parse(&task).unwrap());
+    let cut = crate::task_mail::brief_cut(&f.called(&task));
     assert_eq!(
         (
             tasks(&f).len(),
