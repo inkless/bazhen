@@ -1,5 +1,5 @@
 //! What the binary does with its arguments: serve in the foreground with none; `start` to detach
-//! a daemon that serves in a session of its own.
+//! a daemon that serves in a session of its own; `check` to say what is wrong with the config file.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use bazhen_client::paths::Inputs;
 use bazhen_host_guard::Kept;
 
+use crate::config::check::check;
 use crate::config::{InvalidConfig, OriginsFrom, Settings, load_settings};
 use crate::detach::{Detach, SESSION_ARG, WAITS, detach};
 use crate::env::Env;
@@ -17,7 +18,7 @@ use crate::private_dir::ensure_private_dir;
 use crate::serve::{Startup, serve};
 use crate::session::leads_own_session;
 
-const USAGE: &str = "usage: bazhen-daemon [start]";
+const USAGE: &str = "usage: bazhen-daemon [start | check]";
 const NOT_DETACHED: &str = "bazhen-daemon --session serves only as the daemon `bazhen-daemon start` starts, which leads a \
      session of its own";
 
@@ -28,6 +29,8 @@ enum Verb {
     /// Serve as the daemon `start` detached, which leads a session of its own from the fork.
     Detached,
     Start,
+    /// Say what is wrong with the config file, and start nothing.
+    Check,
 }
 
 fn verb(args: &[OsString]) -> Option<Verb> {
@@ -35,6 +38,7 @@ fn verb(args: &[OsString]) -> Option<Verb> {
         [] => Some(Verb::Serve),
         [one] if one == SESSION_ARG => Some(Verb::Detached),
         [one] if one == "start" => Some(Verb::Start),
+        [one] if one == "check" => Some(Verb::Check),
         _ => None,
     }
 }
@@ -62,6 +66,18 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
     let uid = rustix::process::getuid().as_raw();
     let lookup = |name: &str| std::env::var_os(name).as_deref().map(as_node_reads);
     let inputs = Inputs::current(None, uid);
+    if verb == Verb::Check {
+        return match check(&inputs, &lookup) {
+            Ok(report) => {
+                let _ = write!(std::io::stdout(), "{report}");
+                ExitCode::from(u8::from(!report.is_clean()))
+            }
+            Err(InvalidConfig(message)) => {
+                let _ = writeln!(err, "{message}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let settings = match load_settings(&inputs, &lookup) {
         Ok(settings) => settings,
         Err(InvalidConfig(message)) => {
@@ -75,7 +91,7 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
         }
-        Verb::Detached | Verb::Serve => serve(&startup(settings, uid, inputs.home, layers)),
+        _ => serve(&startup(settings, uid, inputs.home, layers)),
     }
 }
 
@@ -169,13 +185,15 @@ mod tests {
     }
 
     #[test]
-    fn serves_with_no_argument_and_starts_with_start_and_nothing_else() {
+    fn serves_with_no_argument_starts_with_start_checks_with_check_and_takes_nothing_else() {
         let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
         assert_eq!(
             [
                 verb(&args(&[])),
                 verb(&args(&["start"])),
                 verb(&args(&["--session"])),
+                verb(&args(&["check"])),
+                verb(&args(&["check", "now"])),
                 verb(&args(&["start", "now"])),
                 verb(&args(&["stop"])),
             ],
@@ -183,6 +201,8 @@ mod tests {
                 Some(Verb::Serve),
                 Some(Verb::Start),
                 Some(Verb::Detached),
+                Some(Verb::Check),
+                None,
                 None,
                 None
             ]

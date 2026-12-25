@@ -60,9 +60,9 @@ and runs in `make test-real ARGS=rust` (§ Hermeticity).
 `make check` runs the small and medium tests, the benchmarks' tests and the Rust tests that
 signal nothing (`make test-rust`) on the host. None of them runs an agent or signals a process it
 didn't start, and only one runs the daemon: `crates/bazhen-daemon-bin/tests/refusals.rs`, which
-starts it on a home it must refuse, so it exits before it serves. The Rust tests that start a
-holder, close a child or sweep the ledger do signal such processes, as a closing holder signals its
-child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
+starts it on a home it must refuse, or only to check its config file, so it exits before it
+serves. The Rust tests that start a holder, close a child or sweep the ledger do signal such
+processes, as a closing holder signals its child's session, so they run only on a disposable host: `make test-real ARGS=holder` (the holder's
 tests and the stand-in daemon's chaos tests, `make test-holder`) and `make test-real ARGS=rust`
 (all of them but `make dev`'s and the fleet, which have suites of their own), or CI. Either suite
 takes `--test <name>,…` to run only the tests whose paths

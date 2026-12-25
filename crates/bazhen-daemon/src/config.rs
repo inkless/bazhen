@@ -4,6 +4,7 @@
 //! the words the TypeScript daemon used; only `[programs]` doesn't ([`NamedPrograms`]). `packages/protocol/fixtures/config/` holds what that
 //! daemon made of each case, and this one is held to it.
 
+pub(crate) mod check;
 pub(crate) mod js;
 mod launchers;
 mod schema;
@@ -17,7 +18,9 @@ use std::collections::BTreeMap;
 use bazhen_client::paths::{self, Inputs, Paths};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
+use toml::de::DeTable;
 
+pub use check::{Mistake, mistakes};
 pub use launchers::{NamedLauncher, NamedLaunchers};
 
 /// Everything the daemon starts from: where it lives, how it is configured, and which file said so.
@@ -263,13 +266,23 @@ pub const NOT_A_RUNTIME: &str = "tmux is not a runtime of this daemon; its termi
 /// a leap second, a key the file doesn't take, or a value its key doesn't, with the first such key.
 pub fn parse_config(file: &str, bytes: &[u8]) -> Result<FileConfig, InvalidConfig> {
     let text = String::from_utf8_lossy(bytes);
-    let (table, errors) = toml::de::DeTable::parse_recoverable(&text);
-    if let Some(err) = errors.iter().find(|err| !schema::rolls_over(&text, err)) {
-        return Err(InvalidConfig(format!(
-            "{file}: Invalid TOML document: {err}"
-        )));
+    let table = document(&text)
+        .map_err(|err| InvalidConfig(format!("{file}: Invalid TOML document: {err}")))?;
+    let (config, issues) = schema::file_config(&table);
+    match issues.into_iter().next() {
+        None => Ok(config),
+        Some(issue) => Err(InvalidConfig(format!("{file}: {}", issue.message))),
     }
-    schema::file_config(table.get_ref()).map_err(|issue| InvalidConfig(format!("{file}: {issue}")))
+}
+
+/// `text` as TOML, or the first thing that keeps it from being any.
+fn document(text: &str) -> Result<DeTable<'_>, toml::de::Error> {
+    let (table, errors) = DeTable::parse_recoverable(text);
+    let broken = |err: &toml::de::Error| !schema::rolls_over(text, err);
+    match errors.into_iter().find(broken) {
+        None => Ok(table.into_inner()),
+        Some(err) => Err(err),
+    }
 }
 
 /// The file's settings, or `None` when there is no file.
@@ -479,6 +492,17 @@ fn login_shell(shell: Shell, user_shell: Option<String>) -> Result<Option<String
     }
 }
 
+fn locate(inputs: &Inputs) -> Result<Paths, InvalidConfig> {
+    paths::resolve(inputs).map_err(|e| InvalidConfig(e.to_string()))
+}
+
+/// Where everything lives before the config file is read, and that file's path.
+fn config_file(inputs: &Inputs) -> Result<(Paths, String), InvalidConfig> {
+    let located = locate(inputs)?;
+    let path = format!("{}/{CONFIG_FILE}", located.config);
+    Ok((located, path))
+}
+
 /// Where everything lives and how the daemon is configured. The config file sits in the config
 /// directory, which itself never comes from the file; the file can then move the notebook.
 ///
@@ -491,15 +515,12 @@ pub fn load_settings(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Settings, InvalidConfig> {
-    let resolve =
-        |inputs: &Inputs| paths::resolve(inputs).map_err(|e| InvalidConfig(e.to_string()));
-    let located = resolve(inputs)?;
-    let path = format!("{}/{CONFIG_FILE}", located.config);
+    let (located, path) = config_file(inputs)?;
     let file = read_config_file(&path)?;
     let config = resolve_config(file.as_ref().unwrap_or(&FileConfig::default()), env)?;
     let paths = match &config.notebook {
         None => located,
-        Some(notebook) => resolve(&Inputs {
+        Some(notebook) => locate(&Inputs {
             config_notebook: Some(notebook.clone()),
             ..inputs.clone()
         })?,
