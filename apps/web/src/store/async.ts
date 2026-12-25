@@ -1,5 +1,7 @@
 import type { Problem } from "../client/problem.ts";
 
+export type { FileText } from "../client/http.ts";
+
 /**
  * What every subject hook returns: one shape for loading, ready and failed. `stale` data was kept
  * from before the connection dropped, and shows under the offline banner.

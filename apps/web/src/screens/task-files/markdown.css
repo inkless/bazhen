@@ -1,0 +1,158 @@
+.md {
+  color: var(--color-text);
+  font: var(--typography-body-prose);
+  letter-spacing: var(--typography-body-prose-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.md > :first-child {
+  margin-block-start: 0;
+}
+
+.md :is(h2, h3, h4, h5, h6) {
+  margin: var(--space-20) 0 var(--space-8);
+  font: var(--typography-body-bold);
+  letter-spacing: var(--typography-body-bold-letter-spacing);
+}
+
+.md [data-level="1"] {
+  font: var(--typography-heading);
+  letter-spacing: var(--typography-heading-letter-spacing);
+}
+
+.md [data-level="2"] {
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+}
+
+.md :is(p, ul, ol, blockquote, pre, hr, .md-table) {
+  margin: 0 0 var(--space-12);
+}
+
+.md :is(ul, ol) {
+  padding-inline-start: var(--space-24);
+}
+
+.md li {
+  margin-block: var(--space-4);
+}
+
+.md li > :is(ul, ol) {
+  margin-block: var(--space-4) 0;
+}
+
+.md li > p:last-child {
+  margin-block-end: 0;
+}
+
+/* A step's box stands where a list's mark would. */
+.md li[data-task] {
+  list-style: none;
+}
+
+.md-box {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-inline: calc(-1 * var(--space-24)) var(--space-6);
+  border: var(--stroke-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--color-tone-positive-fg);
+  vertical-align: -4px;
+}
+
+.md-box[data-done] {
+  border-color: transparent;
+  background: var(--color-tone-positive-subtle);
+}
+
+.md blockquote {
+  padding-inline-start: var(--space-12);
+  border-inline-start: var(--space-2) solid var(--color-border-strong);
+  color: var(--color-text-secondary);
+}
+
+.md hr {
+  border: 0;
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.md :is(code, .md-block, .md-written) {
+  font: var(--typography-code);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-letter-spacing);
+}
+
+.md code {
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+}
+
+.md :is(.md-block, .md-written) {
+  tab-size: 4;
+  white-space: pre-wrap;
+}
+
+.md .md-block {
+  padding: var(--space-10) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  font: var(--typography-code-block);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-block-letter-spacing);
+}
+
+.md-table {
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.md :is(th, td) {
+  min-inline-size: 9ch;
+  padding: var(--space-6) var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.md th {
+  background: var(--color-surface);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+.md [data-align="center"] {
+  text-align: center;
+}
+
+.md [data-align="right"] {
+  text-align: end;
+}
+
+.md :is(a, .md-link) {
+  color: var(--color-link);
+}
+
+.md-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.md-picture {
+  color: var(--color-text-muted);
+}

@@ -12,7 +12,9 @@ import type {
   TaskNoteRow,
   TaskPastRow,
 } from "../../subjects/task.ts";
+import type { FolderFiles, Read } from "../../subjects/task-files.ts";
 import { ago, lampOf, since } from "../fleet/line.ts";
+import { FilesSection } from "../task-files/FilesSection.tsx";
 import type { TaskCommands } from "./commands.ts";
 import { useFocusKept } from "./focus-kept.ts";
 import type { TaskAgent } from "./sections.ts";
@@ -44,6 +46,8 @@ export type TaskPageProps = {
   task: ReadTask;
   /** The fleet's agents, which name those on the task; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
+  /** The files in its folder; left out where they aren't read. */
+  files?: Read<FolderFiles>;
   /** The clock the page's ages are counted to. */
   now: number;
   /** What the person can do to it; left out while the page can't tell where it stands. */
@@ -52,8 +56,8 @@ export type TaskPageProps = {
   children?: ReactNode;
 };
 
-/** One task: how it ended, its brief, who is on it, its subtasks and its notes. */
-export function TaskPage({ task, agents, now, commands, children }: TaskPageProps) {
+/** One task: how it ended, its brief, who is on it, its subtasks, its files and its notes. */
+export function TaskPage({ task, agents, files, now, commands, children }: TaskPageProps) {
   const id = useId();
   const { card, holders, holderCount, past, pastCount } = task;
   const { subtasks, subtaskCount, notes, noteCount } = task;
@@ -100,6 +104,7 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
               </Rows>
             </Section>
           )}
+          {files && <FilesSection taskId={card.id} read={files} saysNone={open} now={now} />}
           {(open || notes.length > 0 || (noteCount ?? 0) > 0) && (
             <Section title="Notes">
               <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet.">

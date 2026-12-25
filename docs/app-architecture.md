@@ -317,7 +317,7 @@ the packaged build on a stock machine.
 **Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed
 search params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to
 `/needs-you`): `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
-`/tasks/:id`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
+`/tasks/:id`, `/tasks/:id/files/*path`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
 `/assets` or `/files`. The daemon never answers a path under `/v1` or `/files` with the page,
 so `/files/…` _(planned, with `/v1/files`)_ is its sandboxed-file route's alone: a grant URL
 reaches its file or a 404, never the app. Under `/assets` a path is the bundle's file or a 404.
@@ -343,6 +343,19 @@ host's storage (`host/device-storage.ts`), but not a first one shown only as the
 live agents that weren't read. The Tasks screen starts in it, until the person picks
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
+
+**A task's files.** The task's page lists what its folder holds, and each file opens in the reader
+(`screens/task-files/`), in the centre. Agents write these files, so what one holds is never trusted.
+The reader opens only a path in the task's current list, at the address the list gives, and reads at
+most 1 MiB. Markdown is read by `marked`'s lexer alone and drawn as the app's own elements
+(`Markdown.tsx`): HTML in it shows as it is written, no picture loads, and only an http(s) address, a
+file of the same folder or a heading of the page is a link. HTML is drawn in a frame with an empty
+`sandbox`, from its text (`framed.ts`): what could load or open an address is taken out of it first,
+and a policy of ours in front lets only its own styles and written-in pictures show, so a link
+out of it is plain words. One to a place in the page goes there, and opened in a tab of its own shows
+nothing of the file. A button shows the file as its text. `index.html`'s own `frame-src 'none'` holds a
+frame to what the app writes in it. Any other text shows as it is, and so does Markdown or HTML that
+would come to more than the app can draw at once, as a few kilobytes can.
 
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.

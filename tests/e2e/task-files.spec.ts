@@ -1,0 +1,254 @@
+import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, join } from "node:path";
+import type { Page } from "@playwright/test";
+import { appPage, expect, test, uniqueName } from "./page.ts";
+import { actOf, startOn } from "./tasks.ts";
+
+/** Makes an open task whose folder holds `files`, by their paths, and answers its id and title. */
+async function taskWith(page: Page, files: Readonly<Record<string, string>>) {
+  const name = uniqueName("files");
+  const title = `Read what ${name} wrote`;
+  await page.goto(appPage("/tasks"));
+  const act = actOf(page);
+  const { taskId } = await act("/v1/tasks", { title, brief: "Write it down." });
+  await startOn(page, taskId, name);
+  const shown: unknown = await (await page.request.get(appPage(`/v1/tasks/${taskId}`))).json();
+  const folder = String(Reflect.get(Object(shown), "folder"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  // Every spec shares the daemon, and one of them expects no open task.
+  const finish = () => act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
+  return { taskId: String(taskId), title, finish };
+}
+
+const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
+
+test("opens a task's file from its page, goes about in it, and back", async ({ page }) => {
+  const odd = "files/a b#c%2e?.txt";
+  const { taskId, title, finish } = await taskWith(page, {
+    "plan.md": `# The plan\n\nSee [the notes](notes.md).\n\n${LONG}\n\n## The end\n`,
+    "notes.md": "# The notes\n",
+    [odd]: "<b>as it is</b>",
+    "files/a.bin": "a\0b",
+  });
+  await page.goto(appPage(`/tasks/${taskId}`));
+  const listed = page.getByRole("article", { name: title }).getByRole("region", { name: "Files" });
+  await expect(listed.getByRole("link")).toHaveText(["plan.md", "notes.md", odd, "files/a.bin"]);
+  await listed.getByRole("link", { name: "plan.md" }).click();
+
+  const plan = page.getByRole("article", { name: "plan.md" });
+  const files = page.getByRole("navigation", { name: "Files of the task" });
+  await expect(plan.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
+  const end = plan.getByRole("heading", { name: "The end" });
+  await expect(end).not.toBeInViewport();
+  await page
+    .getByRole("navigation", { name: "On this page" })
+    .getByRole("button", { name: "The end" })
+    .click();
+  await expect(end).toBeInViewport();
+  await expect(end).toBeFocused();
+
+  await plan.getByRole("link", { name: "the notes" }).click();
+  await expect(page.getByRole("heading", { name: "The notes" })).toBeVisible();
+  await files.getByRole("link", { name: odd }).click();
+  await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
+  // The address names the file alone, so it opens the same one on its own.
+  await page.reload();
+  await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
+  await files.getByRole("link", { name: "files/a.bin" }).click();
+  await expect(page.getByText("It isn't text, so it can't be shown here.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the task" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await finish();
+});
+
+test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
+  const { taskId, finish } = await taskWith(page, {
+    "plan.md": `# The plan\n\n${"w".repeat(300)}\n\n${wide}\n\n${LONG}\n\n## The end\n`,
+    "handoff.md": "# Where it stands\n",
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Files of the task" })).toBeHidden();
+  const past = await page
+    .locator("html, .bz-scroll-pane")
+    .evaluateAll((all) => all.map((e) => e.scrollWidth - e.clientWidth));
+  expect(past).toEqual([0, 0]);
+
+  await page.getByRole("button", { name: "Outline" }).click();
+  const outline = page.getByRole("dialog", { name: "On this page" });
+  // Playwright scrolls to what it presses, which can push a sheet off as it slides in; a person
+  // presses it once it rests.
+  await expect
+    .poll(async () => {
+      const box = await outline.boundingBox();
+      return box === null ? Infinity : Math.abs(box.y + box.height - 844);
+    })
+    .toBeLessThanOrEqual(1);
+  await outline.getByRole("button", { name: "The end" }).click();
+  await expect(outline).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "The end" })).toBeFocused();
+
+  const main = page.getByRole("navigation", { name: "Main files" });
+  await main.getByRole("link", { name: "handoff.md" }).click();
+  await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
+  await main.getByRole("link", { name: "All 2 files" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await finish();
+});
+
+/** A server outside the app, at `url`, and what it was asked for. */
+async function outside() {
+  const asked: string[] = [];
+  let connections = 0;
+  const server = createServer((req, res) => {
+    asked.push(req.url ?? "");
+    res.setHeader("content-type", "text/html").end("<h1>Outside</h1>");
+  });
+  server.on("connection", () => (connections += 1));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (typeof address !== "object" || address === null) throw new Error("no port");
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    asked: () => ({ asked, connections }),
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+const TALL = '<div style="height: 3000px"></div>';
+
+/** Pages that would load, run or open something of `url`, each with a `#go` to click. */
+const hostile = (url: string): Readonly<Record<string, string>> => ({
+  "loads.html":
+    `<meta http-equiv="refresh" content="0;url=${url}/refresh"><base href="${url}/">` +
+    ["prerender", "prefetch", "preload", "preconnect", "stylesheet", "icon"]
+      .map((rel) => `<link rel="${rel}" as="image" href="${url}/${rel}">`)
+      .join("") +
+    `<style>@import "${url}/import"; p { background: url(${url}/background) }</style>` +
+    `<img src="${url}/img" srcset="${url}/set 2x"><video src="${url}/video" poster="${url}/p"></video>` +
+    `<iframe src="${url}/frame"></iframe><iframe srcdoc="<link rel=prerender href='${url}/n'>"></iframe>` +
+    `<object data="${url}/object"></object><embed src="${url}/embed">` +
+    `<svg><image href="${url}/svg"/><use href="${url}/use#a"/></svg>` +
+    `<div><template shadowrootmode="open"><link rel="prerender" href="${url}/shadow"></template></div>` +
+    `<script>document.body.textContent = "It ran"; fetch("${url}/script")</script>` +
+    `<body onload="location = '${url}/onload'"><p id="go">Drawn</p>`,
+  "links.html": `<base href="${url}/" target="_top"><a id="go" href="${url}/link">Drawn</a>`,
+  "pictures.html": `<a id="go" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">Drawn</a>`,
+  "drawing.html":
+    `<svg width="99" height="40"><a href="${url}/a" xlink:href="${url}/b">` +
+    `<set attributeName="href" to="${url}/set"/><rect id="go" width="99" height="40"/></a></svg>Drawn`,
+  "form.html": `<form action="${url}/form"><button id="go" formtarget="_top">Drawn</button></form>`,
+  // Read once, its link is a style's text; written out without its script and read again, it is a link.
+  "twice.html":
+    `<script></script><form><math><mtext></form><form><mglyph><style></math>` +
+    `<link rel="prerender" href="${url}/twice"><a id="go" href="${url}/link">Drawn</a>`,
+  // Read without the start the frame's page has, its link is a style's text; with it, it is a link.
+  "start.html":
+    `<math><mtext><p><table></table><mglyph><style><img>` +
+    `<link rel="prerender" href="${url}/start"><a id="go" href="${url}/link">Drawn</a>`,
+  // Its link is in a title where no script may run, as in the frame; where one may, it is a link.
+  "noscript.html":
+    `<noscript><p title="</noscript><link rel=prerender href='${url}/noscript'>">Drawn</p></noscript>` +
+    `<a id="go" href="${url}/link">Go</a>`,
+});
+
+test("draws an HTML file that can run nothing, load nothing and take no one anywhere", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const server = await outside();
+  const files = hostile(server.url);
+  const { taskId, finish } = await taskWith(page, files);
+  const opened: Page[] = [];
+  context.on("page", (other) => opened.push(other));
+  for (const path of Object.keys(files)) {
+    const address = appPage(`/tasks/${taskId}/files/${path}`);
+    await page.goto(address);
+    const drawn = page.frameLocator("iframe");
+    await expect(drawn.locator("body")).toContainText("Drawn");
+    await expect(drawn.locator("script, link, iframe, object, embed")).toHaveCount(0);
+    const go = drawn.locator("#go");
+    for (const how of [
+      {},
+      { modifiers: ["ControlOrMeta"] },
+      { modifiers: ["Shift"] },
+      { modifiers: ["Alt"] },
+      { button: "middle" },
+    ] satisfies Parameters<typeof go.click>[0][]) {
+      await go.click({ ...how, force: true });
+    }
+    // Long enough for a load or a new page to start; there is nothing to wait for if none does.
+    await page.waitForTimeout(1000);
+    await expect(drawn.locator("body")).toContainText("Drawn");
+    expect([path, page.url(), opened.length, server.asked()]).toEqual([
+      path,
+      address,
+      0,
+      { asked: [], connections: 0 },
+    ]);
+  }
+  // It would have heard: the same server answers one that does ask.
+  await page.request.get(`${server.url}/heard`);
+  expect(server.asked().asked).toEqual(["/heard"]);
+  server.close();
+  await finish();
+});
+
+test("follows a link within an HTML file, and shows the file as its text when asked", async ({
+  page,
+}) => {
+  const server = await outside();
+  const text =
+    `<style>p { color: rgb(1, 2, 3) }</style>` +
+    `<a href="#end" ping="${server.url}/ping">Down</a>${TALL}<p id="end">End</p>`;
+  const { taskId, finish } = await taskWith(page, { "page.html": text });
+  await page.goto(appPage(`/tasks/${taskId}/files/page.html`));
+  const drawn = page.frameLocator("iframe");
+  const end = drawn.getByText("End", { exact: true });
+  await expect(end).toHaveCSS("color", "rgb(1, 2, 3)");
+  await expect(end).not.toBeInViewport();
+  await drawn.getByRole("link", { name: "Down" }).click();
+  await expect(end).toBeInViewport();
+  expect(server.asked()).toEqual({ asked: [], connections: 0 });
+  server.close();
+  await page.getByRole("button", { name: "Show as text" }).click();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await finish();
+});
+
+/** Small pages that would take the browser long to read, to draw or to write out again. */
+const HEAVY: Readonly<Record<string, string>> = {
+  "deep.html": "<div>".repeat(2000),
+  "attributes.html": `<p ${Array.from({ length: 2000 }, (_, i) => `a${i}`).join(" ")}>`,
+  "copies.html": `<a href="x">y</a><p><b class="${"x".repeat(50_000)}">${"<p>x".repeat(45_000)}`,
+  "many.html": `<p>${Array.from({ length: 200 }, (_, i) => `<b id=${i}>`).join("")}${"<p>x".repeat(3000)}`,
+  "elements.html": "<p>".repeat(100_001),
+  "attributes-in-all.html":
+    `<p ${Array.from({ length: 400 }, (_, i) => `a${i}`).join(" ")}>`.repeat(501),
+};
+
+test("shows an HTML file that would hold the app up as its text", async ({ page }) => {
+  const { taskId, finish } = await taskWith(page, HEAVY);
+  for (const [path, text] of Object.entries(HEAVY)) {
+    await page.goto(appPage(`/tasks/${taskId}/files/${path}`));
+    await expect(page.locator(".reader-text")).toHaveText(text);
+    await expect(page.getByText("It can't be drawn here as a page")).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(0);
+  }
+  await finish();
+});

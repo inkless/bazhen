@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { fileAt } from "../task-files/task-files.fixture.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskAgent } from "./tasks.fixture.ts";
 
@@ -16,12 +17,14 @@ const LARK = taskAgent(wireId("agent", 1), { name: "lark-1", needsYou: true });
 
 function page(
   task: TaskPageProps["task"],
-  { agents }: Pick<TaskPageProps, "agents"> = { agents: [LARK] },
+  { agents, files }: Pick<TaskPageProps, "agents" | "files"> = { agents: [LARK] },
 ) {
   const element = document.createElement("div");
   document.body.append(element);
   const root = createRoot(element);
-  act(() => root.render(createElement(TaskPage, { task, agents, now: NOW })));
+  act(() =>
+    root.render(createElement(TaskPage, { task, agents, ...(files && { files }), now: NOW })),
+  );
   unmount = () => {
     act(() => root.unmount());
     element.remove();
@@ -54,6 +57,36 @@ describe("TaskPage", () => {
     const { section, element } = page(readTask({ card: { brief } }));
     expect(section("What you asked for").says).toEqual([brief]);
     expect(element.querySelector("b")).toBeNull();
+  });
+
+  it("lists the files in its folder, each opening in the reader, and says there may be more", () => {
+    const list = [fileAt("plan.md"), fileAt("files/a b.png", { bytes: 217_000 })];
+    const files = { status: "ready", data: { files: list, more: true } } as const;
+    const { section, texts } = page(readTask(), { files });
+    expect(section("Files")).toEqual({
+      says: ["There may be more files than these."],
+      links: [
+        ["plan.md", `${taskPath(1)}/files/plan.md`],
+        ["files/a b.png", `${taskPath(1)}/files/files/a%20b.png`],
+      ],
+    });
+    expect(texts(".file-facts")).toEqual(["2.1 KB1h", "212 KB1h"]);
+  });
+
+  it("says an open task has no files yet, and nothing of files on an ended one without", () => {
+    const files = { status: "ready" as const, data: { files: [], more: false } };
+    expect(page(readTask(), { files }).section("Files").says).toEqual(["No files yet."]);
+    unmount();
+    expect(page(readTask({ card: { state: "done" } }), { files }).texts("h2")).not.toContain(
+      "Files",
+    );
+  });
+
+  it("says why its files can't be listed, over those listed before", () => {
+    const data = { files: [fileAt("plan.md")], more: false };
+    const files = { status: "failed", message: "no answer", data } as const;
+    const { says, links } = page(readTask(), { files }).section("Files");
+    expect([says, links.length]).toEqual([["Can't list the task's files: no answer"], 1]);
   });
 
   it("says where a brief, a finish note or a listed note is cut", () => {

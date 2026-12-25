@@ -2,6 +2,7 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type Serve, wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { fileAt, holding } from "../task-files/task-files.fixture.ts";
 import { taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskBody } from "./tasks.fixture.ts";
@@ -17,11 +18,13 @@ const FLEET = fleetBody([
 const Shown = ({
   task,
   fleet = { body: FLEET },
+  answer = taken,
 }: {
   task: ReturnType<Serve>;
   fleet?: ReturnType<Serve>;
+  answer?: (path: string) => unknown;
 }) => (
-  <FakeApp answer={taken} serve={({ view }) => (view === "agents" ? fleet : task)}>
+  <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
     <TaskScreen id={wireId("task", 1)} now={NOW} />
   </FakeApp>
 );
@@ -46,8 +49,18 @@ const FULL = readTask({
   ],
 });
 
-/** An open task with everything a task can have. */
-export const Open = () => <Shown task={{ body: taskBody(FULL) }} />;
+const FILES = [
+  fileAt("plan.md", { modifiedAt: ago(240) }),
+  fileAt("notes.md", { bytes: 6_540 }),
+  fileAt("handoff.md", { bytes: 3_080 }),
+  fileAt("files/what-the-page-looked-like-before-the-merge-step.png", { bytes: 217_000 }),
+  fileAt("scratch/run.log", { bytes: 1_468_006, modifiedAt: ago(10_800) }),
+];
+
+/** An open task with everything a task can have, and more files than are listed. */
+export const Open = () => (
+  <Shown task={{ body: taskBody(FULL) }} answer={holding(FILES, {}, true)} />
+);
 
 /** One just made: nobody on it, no notes. */
 export const JustMade = () => (

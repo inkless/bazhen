@@ -1,6 +1,17 @@
-import { type Arbitrary, constant, constantFrom, oneof, sample, string, tuple } from "fast-check";
+import {
+  type Arbitrary,
+  array,
+  constant,
+  constantFrom,
+  oneof,
+  sample,
+  string,
+  tuple,
+} from "fast-check";
 import { describe, expect, it } from "vitest";
 import { HOME, parseRoute, pathOf, type Route } from "./routes.ts";
+
+const isName = (name: string) => name !== "." && name !== ".." && !name.includes("/");
 
 const anyRoute: Arbitrary<Route> = oneof(
   constant<Route>({ name: "needs-you" }),
@@ -10,7 +21,14 @@ const anyRoute: Arbitrary<Route> = oneof(
     constantFrom("agent", "shell", "task"),
     string({ minLength: 1 }).filter((id) => id !== "." && id !== ".."),
   ).map(([name, id]): Route => ({ name, id })),
+  tuple(
+    string({ minLength: 1 }).filter(isName),
+    array(string({ minLength: 1 }).filter(isName), { minLength: 1, maxLength: 4 }),
+  ).map(([id, names]): Route => ({ name: "task-file", id, path: names.join("/") })),
 );
+
+/** The route of the file whose path, as sent, is `rest` below a task's files. */
+const readFile = (rest: string) => parseRoute(`/tasks/tsk_2/files${rest}`);
 
 describe("the routes", () => {
   it("read each path the app links to as its route", () => {
@@ -26,6 +44,23 @@ describe("the routes", () => {
       { name: "task", id: "tsk_2" },
       { name: "settings" },
     ]);
+  });
+
+  it("read a path below a task's files as the file at that path of its folder", () => {
+    expect(parseRoute("/tasks/tsk_2/files/files/a%20b%2525.md")).toEqual({
+      name: "task-file",
+      id: "tsk_2",
+      path: "files/a b%25.md",
+    });
+  });
+
+  it("take a path to a file only if it names one and never steps out of the folder", () => {
+    expect(["/..a/b", "/a/..."].map(readFile)).toEqual([
+      { name: "task-file", id: "tsk_2", path: "..a/b" },
+      { name: "task-file", id: "tsk_2", path: "a/..." },
+    ]);
+    const refused = ["", "/", "/%2e%2e/x", "/a/%2E%2E", "/a%2F..%2Fb", "/a//b", "/%E0", "/."];
+    expect(refused.map(readFile)).toEqual(refused.map(() => undefined));
   });
 
   it("read a path with a trailing slash as the path without it", () => {

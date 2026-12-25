@@ -8,6 +8,8 @@ export type Route =
   | { readonly name: "shell"; readonly id: string }
   | { readonly name: "tasks" }
   | { readonly name: "task"; readonly id: string }
+  /** A file in the task's folder, by its path there. */
+  | { readonly name: "task-file"; readonly id: string; readonly path: string }
   | { readonly name: "settings" };
 
 export type RouteName = Route["name"];
@@ -56,11 +58,25 @@ export function parseRoute(path: string): Route | undefined {
   const [, first = "", second, ...rest] = (path.endsWith("/") ? path.slice(0, -1) : path).split(
     "/",
   );
+  if (first === "tasks" && second !== undefined && rest[0] === "files") {
+    return taskFile(second, rest.slice(1));
+  }
   if (rest.length > 0) return undefined;
   if (second === undefined) return Object.hasOwn(FIXED, first) ? FIXED[first] : undefined;
   const id = decoded(second);
   if (!isById(first) || id === undefined || NOT_IDS.has(id)) return undefined;
   return BY_ID[first](id);
+}
+
+/** The file that `parts`, each as sent, name below the task sent as `task`. */
+function taskFile(task: string, parts: readonly string[]): Route | undefined {
+  const id = decoded(task);
+  const names = parts.map(decoded);
+  if (id === undefined || NOT_IDS.has(id) || names.length === 0) return undefined;
+  if (names.some((name) => name === undefined || NOT_IDS.has(name) || name.includes("/"))) {
+    return undefined;
+  }
+  return { name: "task-file", id, path: names.join("/") };
 }
 
 /** The path each route's own segment, or the one before its id, starts with. */
@@ -70,10 +86,14 @@ const BASE: Readonly<Record<RouteName, string>> = {
   shell: "/shells",
   tasks: "/tasks",
   task: "/tasks",
+  "task-file": "/tasks",
   settings: "/settings",
 };
 
 /** The path of `route`, which `parseRoute` reads back as the same route. */
 export function pathOf(route: Route): string {
-  return "id" in route ? `${BASE[route.name]}/${encodeURIComponent(route.id)}` : BASE[route.name];
+  if (!("id" in route)) return BASE[route.name];
+  const own = `${BASE[route.name]}/${encodeURIComponent(route.id)}`;
+  if (route.name !== "task-file") return own;
+  return `${own}/files/${route.path.split("/").map(encodeURIComponent).join("/")}`;
 }

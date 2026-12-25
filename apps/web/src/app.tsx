@@ -18,6 +18,7 @@ import { StartAgent } from "./screens/start-agent/StartAgent.tsx";
 import { BoardChoicesProvider } from "./screens/tasks/choices.tsx";
 import { TaskScreen } from "./screens/tasks/TaskScreen.tsx";
 import { TasksScreen } from "./screens/tasks/TasksScreen.tsx";
+import { ReaderScreen } from "./screens/task-files/ReaderScreen.tsx";
 import {
   createDeviceStore,
   DeviceContext,
@@ -74,6 +75,10 @@ const SCREENS: Screens = {
   tasks: { centre: () => <TasksScreen /> },
   task: {
     centre: (route) => route.name === "task" && <TaskScreen key={route.id} id={route.id} />,
+  },
+  "task-file": {
+    centre: (route) =>
+      route.name === "task-file" && <ReaderScreen key={route.id} id={route.id} path={route.path} />,
   },
   settings: { centre: () => <SettingsScreen /> },
 };

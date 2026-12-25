@@ -109,6 +109,7 @@ const TITLES: Readonly<Record<RouteName, string>> = {
   shell: "Shell",
   tasks: "Tasks",
   task: "Task",
+  "task-file": "File",
   settings: "Settings",
 };
 
@@ -119,6 +120,7 @@ const TAB_ICONS: Readonly<Record<RouteName, IconName>> = {
   shell: "square-terminal",
   tasks: "list-checks",
   task: "list-checks",
+  "task-file": "list-checks",
   settings: "settings",
 };
 
@@ -268,7 +270,8 @@ type Tab = "needs-you" | "fleet" | "screen" | "tasks";
 /** The tab the page's own screen is under. */
 function tabOf(route: Route | undefined): Tab {
   if (route?.name === "needs-you") return "needs-you";
-  return route?.name === "tasks" || route?.name === "task" ? "tasks" : "screen";
+  const isTasks = route?.name === "tasks" || route?.name === "task" || route?.name === "task-file";
+  return isTasks ? "tasks" : "screen";
 }
 
 /**

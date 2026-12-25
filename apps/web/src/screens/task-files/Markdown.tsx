@@ -1,0 +1,215 @@
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import type { MarkedToken, Token, Tokens } from "marked";
+import { type ReactNode, createElement, memo } from "react";
+import { RouteLink } from "../../shell/router.tsx";
+import type { Route } from "../../shell/routes.ts";
+import { outsideLink, pathFrom, unescaped } from "./files.ts";
+import { type Page, withCharacters, wordsOf } from "./page.ts";
+import "./markdown.css";
+
+/** How far lists and quotes are drawn within each other; what is deeper is shown as it is written. */
+const DEEPEST = 24;
+
+/** The longest address that is a link, in characters: one can be written once and used by thousands. */
+const LONGEST_LINK = 2048;
+
+export type MarkdownProps = {
+  page: Page;
+  /** The file's path in its folder, which its links to other files start from. */
+  path: string;
+  /** The id of the element of the heading that `slug` names. */
+  idOf: (slug: string) => string;
+  /** The route of the file at a path of the same folder, if there is one. */
+  routeTo: (path: string) => Route | undefined;
+  /** Goes to a heading of this page. */
+  onHeading: (slug: string) => void;
+};
+
+type Drawing = MarkdownProps & { readonly depth: number };
+
+/**
+ * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
+ * HTML shows as it is written. No picture is loaded, and a link leads to an http(s) address, a file
+ * of the same folder or a heading of the page, or is only words.
+ */
+export const Markdown = memo((props: MarkdownProps) => (
+  <div className="md">{props.page.blocks.map((token, i) => draw(token, i, props, 0))}</div>
+));
+
+/** Each kind of part this draws; any other the lexer may give one day shows as it is written. */
+const KINDS: ReadonlySet<string> = new Set<MarkedToken["type"]>([
+  "blockquote",
+  "br",
+  "checkbox",
+  "code",
+  "codespan",
+  "def",
+  "del",
+  "em",
+  "escape",
+  "heading",
+  "hr",
+  "html",
+  "image",
+  "link",
+  "list",
+  "list_item",
+  "paragraph",
+  "space",
+  "strong",
+  "table",
+  "text",
+]);
+const isKnown = (token: Token): token is MarkedToken => KINDS.has(token.type);
+
+/** What is within `tokens`, or as it is written once that is too deep. */
+const within = (tokens: readonly Token[], props: MarkdownProps, depth: number): ReactNode =>
+  depth >= DEEPEST
+    ? tokens.map(({ raw }) => raw).join("")
+    : tokens.map((token, i) => draw(token, i, props, depth + 1));
+
+function draw(token: Token, key: number, props: MarkdownProps, depth: number): ReactNode {
+  if (!isKnown(token)) return token.raw;
+  const inner = (tokens: readonly Token[]) => within(tokens, props, depth);
+  switch (token.type) {
+    case "space":
+    case "def":
+      return null;
+    case "heading":
+      return <Heading key={key} token={token} {...props} depth={depth} />;
+    case "paragraph":
+      return <p key={key}>{inner(token.tokens)}</p>;
+    case "blockquote":
+      return <blockquote key={key}>{inner(token.tokens)}</blockquote>;
+    case "list":
+      return <List key={key} token={token} {...props} depth={depth} />;
+    case "list_item":
+      return <li key={key}>{inner(token.tokens)}</li>;
+    case "checkbox":
+      return <Box key={key} isDone={token.checked} />;
+    case "table":
+      return <Table key={key} token={token} {...props} depth={depth} />;
+    case "code":
+      return (
+        <pre key={key} className="md-block">
+          {token.text}
+        </pre>
+      );
+    case "hr":
+      return <hr key={key} />;
+    case "html":
+      return token.block ? (
+        <pre key={key} className="md-written">
+          {token.raw.trimEnd()}
+        </pre>
+      ) : (
+        token.raw
+      );
+    case "text":
+      return token.tokens === undefined ? withCharacters(token.text) : inner(token.tokens);
+    case "escape":
+      return token.text;
+    case "strong":
+      return <strong key={key}>{inner(token.tokens)}</strong>;
+    case "em":
+      return <em key={key}>{inner(token.tokens)}</em>;
+    case "del":
+      return <del key={key}>{inner(token.tokens)}</del>;
+    case "codespan":
+      return <code key={key}>{token.text}</code>;
+    case "br":
+      return <br key={key} />;
+    case "image":
+      return (
+        <span key={key} className="md-picture">
+          {`Picture: ${wordsOf(token.tokens) || withCharacters(token.text) || token.href.slice(0, LONGEST_LINK)}`}
+        </span>
+      );
+    case "link":
+    default:
+      return <Link key={key} token={token} {...props} depth={depth} />;
+  }
+}
+
+/** A heading, one level under what it is written as, since the file's name heads the page. */
+function Heading({ token, ...props }: Drawing & { token: Tokens.Heading }) {
+  const { page, idOf, depth } = props;
+  const heading = page.headings.get(token);
+  return createElement(
+    `h${Math.min(token.depth + 1, 6)}`,
+    {
+      "data-level": token.depth,
+      ...(heading === undefined ? {} : { id: idOf(heading.slug), tabIndex: -1 }),
+    },
+    within(token.tokens, props, depth),
+  );
+}
+
+function List({ token, ...props }: Drawing & { token: Tokens.List }) {
+  const items = token.items.map((item, i) => (
+    <li key={i} data-task={item.task || undefined}>
+      {within(item.tokens, props, props.depth)}
+    </li>
+  ));
+  if (!token.ordered) return <ul>{items}</ul>;
+  return <ol start={token.start === "" ? undefined : token.start}>{items}</ol>;
+}
+
+/** A step's box, which only shows how it stands: the file is the agents' to write. */
+const Box = ({ isDone }: { isDone: boolean }) => (
+  <span className="md-box" data-done={isDone || undefined}>
+    {isDone ? <Icon name="check" size="sm" /> : null}
+    <span className="visually-hidden">{isDone ? "Done: " : "To do: "}</span>
+  </span>
+);
+
+/** A table, which scrolls by itself where it is wider than the page. */
+function Table({ token, ...props }: Drawing & { token: Tokens.Table }) {
+  const cells = (row: readonly Tokens.TableCell[], Cell: "td" | "th") =>
+    row.map((cell, i) => (
+      <Cell key={i} data-align={cell.align ?? undefined}>
+        {within(cell.tokens, props, props.depth)}
+      </Cell>
+    ));
+  return (
+    <div className="md-table" role="region" aria-label="Table" tabIndex={0}>
+      <table>
+        <thead>
+          <tr>{cells(token.header, "th")}</tr>
+        </thead>
+        <tbody>
+          {token.rows.map((row, i) => (
+            <tr key={i}>{cells(row, "td")}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
+  const { page, path, routeTo, onHeading, depth } = props;
+  const words = within(token.tokens, props, depth);
+  if (token.href.length > LONGEST_LINK) return words;
+  const href = withCharacters(token.href);
+  const outside = outsideLink(href);
+  if (outside !== undefined) {
+    return (
+      <a href={outside} target="_blank" rel="noopener noreferrer">
+        {words}
+      </a>
+    );
+  }
+  if (href.startsWith("#")) {
+    const slug = unescaped(href.slice(1)).toLowerCase();
+    if (!page.slugs.has(slug)) return words;
+    return (
+      <button type="button" className="md-link" onClick={() => onHeading(slug)}>
+        {words}
+      </button>
+    );
+  }
+  const to = pathFrom(path, href);
+  const route = to === undefined ? undefined : routeTo(to);
+  return route === undefined ? words : <RouteLink to={route}>{words}</RouteLink>;
+}

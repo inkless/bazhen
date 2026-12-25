@@ -6,6 +6,7 @@ import {
   type ViewOp,
 } from "@bazhen/protocol/web";
 import type { Client, ReadOptions, ViewFrame, ViewRequest } from "../client/client.ts";
+import { readText } from "../client/http.ts";
 import { createCloseTimes } from "./close-times.ts";
 import { createConnection } from "./connection.ts";
 import { createDock } from "./dock.ts";
@@ -19,7 +20,7 @@ import { createViewStores } from "./views.ts";
 export type Sent =
   | ({ type: "open" } & ViewRequest)
   | { type: "close"; sub: number }
-  | { type: "get"; path: string }
+  | { type: "get" | "text"; path: string }
   | { type: "act"; path: string; body: object; key: string }
   | { type: "pair"; body: object };
 
@@ -74,6 +75,13 @@ export function fakeStores(
       return Promise.resolve()
         .then(() => reply(path))
         .then((made) => schema.parse(made));
+    },
+    text: (path, most, options) => {
+      sent.push({ type: "text", path });
+      reads.push(options);
+      return Promise.resolve()
+        .then(() => reply(path))
+        .then((made) => readText(new Response(String(made)), most));
     },
     act: (path, body, key, schema) => {
       sent.push({ type: "act", path, body, key });

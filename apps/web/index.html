@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The app frames only what it writes into a frame itself, such as an agent's HTML file, and
+         nothing in one may take it to an address. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <title>Bazhen</title>
     <!-- Before the first paint, so a device's pinned theme never flashes the system's. Storage
          can throw (site data blocked), and then the system's theme stands. -->

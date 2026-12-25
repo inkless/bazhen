@@ -8,12 +8,14 @@ import {
   parseJson,
 } from "@bazhen/protocol/web";
 import {
+  type FileText,
   ProblemError,
   type Schema,
   UNREACHABLE,
   againInMs,
   readBody,
   readRefusal,
+  readText,
   refusal,
 } from "./http.ts";
 
@@ -85,6 +87,8 @@ export interface Client {
    * rejects with the last try's ProblemError.
    */
   get<T>(path: string, schema: Schema<T>, options?: ReadOptions): Promise<T>;
+  /** Reads the file at `path` as text, as `get` reads, but no more of it than `most` bytes. */
+  text(path: string, most: number, options?: ReadOptions): Promise<FileText>;
   /**
    * Posts `body` to `path` with the idempotency key `key`; rejects with a ProblemError. A retry of
    * the same action passes the same key, so an action that landed doesn't run twice.
@@ -155,6 +159,12 @@ function emit<T>(listeners: Listeners<T>, value: T): void {
   for (const listener of listeners) listener(value);
 }
 
+/** Reads a body as the JSON `schema` takes. */
+const bodyOf =
+  <T>(schema: Schema<T>) =>
+  async (res: Response) =>
+    readBody(await res.text(), schema);
+
 function adder<T>(listeners: Listeners<T>) {
   return (listener: (value: T) => void) => {
     listeners.add(listener);
@@ -208,7 +218,7 @@ export function createClient(env: ClientEnv): Client {
   async function request<T>(
     path: string,
     init: RequestInit | undefined,
-    schema: Schema<T>,
+    read: (res: Response) => Promise<T>,
     refused = (res: Response, text: string) => refusal(res.status, text),
   ) {
     let res: Response;
@@ -219,9 +229,8 @@ export function createClient(env: ClientEnv): Client {
       throw new ProblemError(UNREACHABLE);
     }
     if (res.status === 401) tell(unpaired, undefined);
-    const text = await res.text();
-    if (!res.ok) throw new ProblemError(refused(res, text));
-    return readBody(text, schema);
+    if (!res.ok) throw new ProblemError(refused(res, await res.text()));
+    return read(res);
   }
 
   /** Waits `ms`, or until `signal` aborts or the client stops. */
@@ -238,9 +247,9 @@ export function createClient(env: ClientEnv): Client {
       signal?.addEventListener("abort", end);
     });
 
-  async function get<T>(
+  async function reading<T>(
     path: string,
-    schema: Schema<T>,
+    read: (res: Response) => Promise<T>,
     { signal, once = false }: ReadOptions = {},
   ): Promise<T> {
     const init = signal === undefined ? undefined : { signal };
@@ -249,7 +258,7 @@ export function createClient(env: ClientEnv): Client {
       /** The least wait before another try; null where one won't help. */
       let least: number | null = null;
       try {
-        return await request(path, init, schema, (res, text) => {
+        return await request(path, init, read, (res, text) => {
           least = againInMs(res);
           return readRefusal(res, text);
         });
@@ -264,8 +273,11 @@ export function createClient(env: ClientEnv): Client {
         if (stopped) throw err;
       }
     }
-    return request(path, init, schema, readRefusal);
+    return request(path, init, read, readRefusal);
   }
+
+  const get = <T>(path: string, schema: Schema<T>, options?: ReadOptions) =>
+    reading(path, bodyOf(schema), options);
 
   const act = <T>(path: string, body: object, key: string, schema: Schema<T>) =>
     request(
@@ -275,7 +287,7 @@ export function createClient(env: ClientEnv): Client {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...body, idempotencyKey: key }),
       },
-      schema,
+      bodyOf(schema),
     );
 
   /**
@@ -287,7 +299,7 @@ export function createClient(env: ClientEnv): Client {
     const reached = () => {
       if (down && !up) probedDown = true;
     };
-    request("/v1/health", undefined, HealthResponse).then(
+    request("/v1/health", undefined, bodyOf(HealthResponse)).then(
       (health) => {
         reached();
         tell(anotherBuild, health.protocolId !== env.protocol);
@@ -429,6 +441,7 @@ export function createClient(env: ClientEnv): Client {
 
   return {
     get,
+    text: (path, most, options) => reading(path, (res) => readText(res, most), options),
     act,
     async pair(asked) {
       await request(
@@ -438,7 +451,7 @@ export function createClient(env: ClientEnv): Client {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(asked),
         },
-        PairResponse,
+        bodyOf(PairResponse),
       );
       if (!running) return;
       dropOpen();

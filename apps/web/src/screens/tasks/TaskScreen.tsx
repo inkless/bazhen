@@ -1,12 +1,12 @@
-import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
-import { RouteLink } from "../../shell/router.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { useTask } from "../../subjects/task.ts";
+import { useTaskFiles } from "../../subjects/task-files.ts";
 import { isMissing } from "../agent/agent.ts";
 import { useClock } from "../live.ts";
 import { useTaskCommands } from "./commands.ts";
+import { NoSuchTask } from "./NoSuchTask.tsx";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 
 /** How often the page's ages move on. */
@@ -23,13 +23,7 @@ export function TaskScreen({ id, now }: { id: string; now?: number }) {
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
   const problem = live.status === "error" ? live.error : null;
-  if (problem !== null && isMissing(problem.code)) {
-    return (
-      <EmptyState title="There's no such task.">
-        <RouteLink to={{ name: "tasks" }}>Go to Tasks</RouteLink>
-      </EmptyState>
-    );
-  }
+  if (problem !== null && isMissing(problem.code)) return <NoSuchTask />;
   if (live.status === "loading" || (problem === null && fleet.status === "loading")) {
     return <Skeleton label="Loading the task" />;
   }
@@ -52,12 +46,13 @@ export function TaskScreen({ id, now }: { id: string; now?: number }) {
   );
 }
 
-type LiveTaskProps = Omit<TaskPageProps, "commands"> & {
+type LiveTaskProps = Omit<TaskPageProps, "commands" | "files"> & {
   /** It can't be read now, so nothing is asked of it: the page couldn't show what came of it. */
   isStale: boolean;
 };
 
 function LiveTask({ isStale, ...page }: LiveTaskProps) {
   const commands = useTaskCommands(page.task);
-  return <TaskPage {...page} commands={isStale ? undefined : commands} />;
+  const files = useTaskFiles(page.task.card.id);
+  return <TaskPage {...page} files={files} commands={isStale ? undefined : commands} />;
 }

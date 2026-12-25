@@ -33,6 +33,7 @@ const everywhere = (screen: Screen): Screens => ({
   shell: screen,
   tasks: screen,
   task: screen,
+  "task-file": screen,
   settings: screen,
 });
 

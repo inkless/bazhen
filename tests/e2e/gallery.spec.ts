@@ -123,6 +123,16 @@ async function passesAxe(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/** The story of an HTML file, drawn in a frame whose sandbox runs no script. */
+const FRAMED = "task-s-file--html";
+/**
+ * What the browser says of a script such a frame doesn't run. Playwright and axe add some to every
+ * frame, an empty one too, so it doesn't fail that story, which is held to have no script of its own.
+ */
+const SCRIPT_KEPT_OUT =
+  "Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed and the " +
+  "'allow-scripts' permission is not set.";
+
 /**
  * The one test of `id` in one scheme at one size, which opens it once for every check. Once the
  * story has drawn each check is soft, so one that fails hides none after it. A story `drawn` gives
@@ -141,7 +151,9 @@ function holds(id: string, scheme: Scheme, size: Size): void {
     page.on("pageerror", (error) => errors.push(error.message));
     // A widget reports a misuse it survives, such as an icon button's blank label, on the console.
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      if (message.type() !== "error") return;
+      if (id === FRAMED && message.text() === SCRIPT_KEPT_OUT) return;
+      errors.push(message.text());
     });
     // No fade is sampled half-way: axe reads colours as they end.
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -157,6 +169,11 @@ function holds(id: string, scheme: Scheme, size: Size): void {
         await expect
           .soft(page, "the story's picture")
           .toHaveScreenshot(shotName(id, scheme, size), { fullPage: true });
+      }
+      if (id === FRAMED) {
+        const framed = page.frameLocator("iframe");
+        await expect(framed.getByText("No script ran.")).toBeVisible();
+        await expect.soft(framed.locator("script"), "the frame's scripts").toHaveCount(0);
       }
       await passesAxe(page);
     } finally {

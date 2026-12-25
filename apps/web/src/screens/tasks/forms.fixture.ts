@@ -1,8 +1,9 @@
 import { act } from "react";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 
-/** What the daemon answers a task's action that it takes. */
+/** What the daemon answers a task's action that it takes, and a read of a folder with no files. */
 export function taken(path: string) {
+  if (path.endsWith("/files")) return { files: [], more: false };
   const assignmentId = path.endsWith("/reopen") ? wireId("asgn", 9) : null;
   return { eventIds: [], assignmentId, role: "worker" };
 }
