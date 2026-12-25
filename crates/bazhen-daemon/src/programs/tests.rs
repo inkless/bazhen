@@ -19,6 +19,9 @@ struct Fixture {
 
 const SCRIPT: &str = "#!/bin/sh\necho one\n";
 
+/// A layer the store is opened with.
+const LAYER: &str = "asking";
+
 impl Fixture {
     /// `[programs.notify]` and `[programs.other]` naming `~/bin/alert.sh`, which holds `text`, run in
     /// `env`.
@@ -28,8 +31,9 @@ impl Fixture {
         std::fs::create_dir_all(home.join("bin")).unwrap();
         std::fs::write(home.join("bin/alert.sh"), text).unwrap();
         let path = dir.path().join("a.db");
-        let (store, _thread) =
-            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let layers = [crate::layer::Layer::named(LAYER).segment()];
+        let opened = bazhen_store::Store::open_layered(&path, &layers).unwrap();
+        let (store, _thread) = crate::writer::start(opened, &path).unwrap();
         let rt = runtime();
         let phone = rt.block_on(paired(&store, "Phone"));
         let named = NamedPrograms {
@@ -240,6 +244,35 @@ fn an_alert_is_the_confirmed_program_given_the_words_and_how_it_ended_without_wh
             Ran::Sent,
             Ran::Failed("it exited with 7".to_owned()),
             Ran::Failed("it didn't end within 1 seconds".to_owned()),
+        ]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_layer_is_answered_what_the_confirmed_program_printed_even_by_a_run_that_failed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let text = "#!/bin/sh\nread -r word\necho \"said $word\"\n[ \"$word\" = good ]\n";
+    let w = Fixture::new("program-layer", text, 10, &[("PATH", "/usr/bin:/bin")]);
+    let core = crate::layer::WorkCore::new(
+        w.store.clone(),
+        w.store.owner(LAYER).unwrap(),
+        LAYER,
+        crate::layer::Launcher::default(),
+        Arc::clone(&w.programs),
+    );
+    let run = |words: &str| {
+        let ran = w.rt.block_on(core.run_program("notify", words));
+        ran.map(|printed| (printed.stdout, printed.failure))
+    };
+    let unconfirmed = run("good\n");
+    w.confirm_what_is_shown();
+    assert_eq!(
+        [unconfirmed, run("good\n"), run("bad\n")],
+        [
+            None,
+            Some(("said good\n".to_owned(), None)),
+            Some(("said bad\n".to_owned(), Some("it exited with 1".to_owned()))),
         ]
     );
 }

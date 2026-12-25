@@ -939,13 +939,7 @@ async fn listen(
     }
     Step::Agents.begins();
     let_go(&shared, &tracker, startup, commands.as_ref()).await;
-    let (ran, token) = (shared.agents.as_ref(), stop.token());
-    Step::Layers.begins();
-    layer::at_start(&store, startup.layers, ran)
-        .await
-        .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
-    layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
-        .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
+    start_layers(startup, &shared, &launcher, stop.token(), &tracker).await?;
     let gate = gate(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
     let web = match shared.web.clone() {
@@ -1014,6 +1008,23 @@ async fn listen(
     drain(&tracker, serving.drain, &hurry).await;
     end_terminals(streams, ending, serving.drain, &hurry).await;
     Ok(stop.reason().unwrap_or(Reason::Requested))
+}
+
+/// Runs each layer's hook at start, then starts the layers' own work, which launches agents through
+/// `launcher` and ends with `token`.
+async fn start_layers(
+    startup: &Startup,
+    shared: &Shared,
+    launcher: &Launcher,
+    token: &CancellationToken,
+    tracker: &TaskTracker,
+) -> Result<(), Refused> {
+    let refused = |why: String| Refused::Said(format!("bazhen won't start: {why}"));
+    let (store, layers, ran) = (&shared.store, startup.layers, shared.agents.as_ref());
+    Step::Layers.begins();
+    layer::at_start(store, layers, ran).await.map_err(refused)?;
+    let programs = &shared.programs;
+    layer::start(store, layers, launcher, ran, programs, token, tracker).map_err(refused)
 }
 
 /// Lets go of what the daemon before this one held, which went with its sockets, then times each
