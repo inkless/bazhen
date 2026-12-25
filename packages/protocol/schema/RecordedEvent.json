@@ -2032,6 +2032,9 @@
       "properties": {
         "payload": {
           "properties": {
+            "because": {
+              "type": "string"
+            },
             "decision": {
               "enum": [
                 "allow",

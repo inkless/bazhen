@@ -6,7 +6,9 @@
         "openCount": 7,
         "openings": [43, 41],
         "closedCount": 2,
-        "unansweredAt": ["2026-12-14T09:10:00.000Z"]
+        "unansweredAt": ["2026-12-14T09:10:00.000Z"],
+        "approverOn": true,
+        "approverConfirmed": true
       },
       "lists": {
         "open": [

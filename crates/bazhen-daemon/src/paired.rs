@@ -1349,6 +1349,46 @@ mod tests {
     }
 
     #[test]
+    fn switches_the_approver_on_only_from_a_paired_device_and_off_from_the_socket() {
+        let daemon = over_a_store(false);
+        let (cookie, _) = daemon.paired();
+        let on = || {
+            let store = daemon.shared.store.reader().unwrap();
+            store.reads().approver_on().unwrap()
+        };
+        let switched = |router, on: Value, cookie: Option<&str>| {
+            let mut headers = vec![("host", HOST), ("origin", OWN)];
+            headers.extend(cookie.map(|cookie| ("cookie", cookie)));
+            let body = Some(json!({ "on": on }));
+            let answer = send(router, "POST", "/v1/approver", &headers, body);
+            (answer.status, answer.body)
+        };
+        let unpaired = (
+            403,
+            json!({
+                "error": "forbidden",
+                "message": "only a paired device can do this: pair this browser first",
+            }),
+        );
+        let refused = [
+            switched(&daemon.socket, json!(true), None),
+            switched(&daemon.http, json!(true), None),
+        ];
+        assert_eq!((refused, on()), ([unpaired.clone(), unpaired], false));
+        let unread = switched(&daemon.http, json!("yes"), Some(&cookie));
+        assert_eq!((unread.0, on()), (400, false));
+        let done = (200, json!({}));
+        assert_eq!(
+            (switched(&daemon.http, json!(true), Some(&cookie)), on()),
+            (done.clone(), true)
+        );
+        assert_eq!(
+            (switched(&daemon.socket, json!(false), None), on()),
+            (done, false)
+        );
+    }
+
+    #[test]
     fn revokes_a_device_so_its_cookie_no_longer_passes_and_lists_it_no_more() {
         let daemon = over_a_store(true);
         let (cookie, device) = daemon.paired();

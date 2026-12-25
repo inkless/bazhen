@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use bazhen::bazhen_protocol::{agents, daemon, events, mail, notices, shells, tasks, waits, wire};
+use bazhen::bazhen_protocol::{
+    agents, daemon, events, mail, notices, programs, shells, tasks, waits, wire,
+};
 use rustix::event::{PollFd, PollFlags, poll};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -793,6 +795,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/messages/wait", is::<mail::WaitMessagesRequest>),
     ("POST /v1/waits", is::<waits::WaitRequest>),
     ("POST /v1/daemon/env", is::<daemon::EnvRefreshRequest>),
+    ("POST /v1/approver", is::<programs::SwitchApproverRequest>),
     (
         "POST /v1/notices/*/dismiss",
         is::<notices::DismissNoticeRequest>,

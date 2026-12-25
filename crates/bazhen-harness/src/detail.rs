@@ -1,7 +1,10 @@
 //! What a permission request asks to do, as the inbox shows it.
 
+use std::fmt;
+
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles};
 
+use crate::js::Js;
 use crate::text::{utf16_len, whole};
 
 /// The longest tool name kept, in UTF-16 units.
@@ -36,6 +39,43 @@ pub(crate) fn approval(
         files: None,
         cut,
     }
+}
+
+/// What a request asks beside what its [`ApprovalDetail`] shows, as JSON.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ToolInput {
+    pub text: String,
+    /// Whether that is only the start of it.
+    pub cut: bool,
+}
+
+/// It may hold anything a person or an agent wrote: it shows only how long it is.
+impl fmt::Debug for ToolInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolInput")
+            .field("text", &self.text.len())
+            .field("cut", &self.cut)
+            .finish()
+    }
+}
+
+/// `text` as a tool's input, cut to [`TEXT_MAX`].
+pub(crate) fn input(text: &str) -> ToolInput {
+    let kept = whole(text, TEXT_MAX);
+    ToolInput {
+        text: kept.to_owned(),
+        cut: kept.len() < text.len(),
+    }
+}
+
+/// What `asked`, an object, holds beside the fields `shown` elsewhere, if anything.
+pub(crate) fn rest(asked: &Js, shown: impl Fn(&str, &Js) -> bool) -> Option<ToolInput> {
+    let Js::Object(fields) = asked else {
+        return None;
+    };
+    let others = fields.iter().filter(|(name, value)| !shown(name, value));
+    let others: Vec<_> = others.cloned().collect();
+    (!others.is_empty()).then(|| input(&Js::Object(others).stringify()))
 }
 
 /// The first of `names` that fit [`TEXT_MAX`] together, each whole, and how many there are.

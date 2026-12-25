@@ -8,6 +8,7 @@ mod agent_events_fixture;
 mod agent_notes;
 mod agent_snapshot;
 mod agents;
+mod approver;
 mod attachments;
 mod attention;
 #[cfg(test)]
@@ -56,7 +57,8 @@ pub use agent_events::AgentChange;
 pub use agent_notes::EarlierNote;
 pub use agent_snapshot::{AgentView, AttentionView, Evidence, Listener, OpenAttention};
 pub use agents::{AgentLaunch, LabelRefused, LiveTerminal, Rename, RenameError};
-pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered};
+pub use approver::Approver;
+pub use attention::{Asked, AttentionItem, AttentionKindSpec, Unanswered, mint as mint_attention};
 /// Every event type, with the payload keys a frame of it keeps.
 pub use bazhen_protocol::events::{EVENT_KINDS, EventKind, HumanActor};
 pub use copies::copy_to_go_back_to;

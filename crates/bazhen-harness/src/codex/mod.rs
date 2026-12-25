@@ -361,14 +361,16 @@ impl Codex {
             (None, Some(q)) => (&q.thread_id, &q.key, &q.summary),
             (None, None) => return Ingested::nothing(),
         };
+        let call = call_key(thread, tool);
+        let own = approval.as_ref().and_then(|a| a.own_id.as_deref());
         let key = ToolKey {
-            key: call_key(thread, tool),
+            key: own.map_or_else(|| call.clone(), |own| call_key(&call, own)),
             caller: None,
             prompt_id: None,
         };
         let mut detail = approval.as_ref().map(|a| a.detail.clone());
         if approvals::changes_files(method) {
-            let files = self.threads().files.get(&key.key).cloned();
+            let files = self.threads().files.get(&call).cloned();
             let (_, files) = files.unwrap_or_default();
             detail = detail.map(|detail| crate::detail::changing(detail, files));
         }
@@ -383,6 +385,7 @@ impl Codex {
                 summary: summary.clone(),
                 question: answers.is_some(),
                 detail,
+                input: approval.as_ref().and_then(|a| a.input.clone()),
             },
         };
         let mut t = self.threads();

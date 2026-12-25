@@ -42,7 +42,10 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
-use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
+use bazhen_protocol::programs::{
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
+    TryProgramResponse,
+};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -398,6 +401,14 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     (
         "ConfirmProgramRequest",
         round_trips_at_edge::<ConfirmProgramRequest>,
+    ),
+    (
+        "SwitchApproverRequest",
+        round_trips_at_edge::<SwitchApproverRequest>,
+    ),
+    (
+        "SwitchApproverResponse",
+        round_trips::<SwitchApproverResponse>,
     ),
     ("ProgramOffer", round_trips::<ProgramOffer>),
     ("TryProgramResponse", round_trips::<TryProgramResponse>),

@@ -162,6 +162,18 @@ impl Fixture {
             .unwrap();
     }
 
+    /// Has the event that closed `item` be `actor`'s, holding `payload`.
+    fn closed_by(&self, item: &str, actor: &str, payload: &str) {
+        self.store
+            .db
+            .execute(
+                "UPDATE events SET actor = ?2, payload = ?3
+                   WHERE id = (SELECT updated_event_id FROM attention_items WHERE id = ?1)",
+                (item, actor, payload),
+            )
+            .unwrap();
+    }
+
     fn device(&self, n: u16, name: &str) -> String {
         let device = id("dev", n);
         self.store
@@ -502,6 +514,46 @@ fn says_when_each_request_nobody_answered_became_no_among_as_many_closed_as_it_s
     }
     let many = f.owner(0).fields.unanswered_at;
     assert_eq!((few, many), (vec![at(3), at(1)], vec![at(3)]));
+}
+
+#[test]
+fn says_what_the_approver_answered_and_why() {
+    let f = Fixture::new("approver-said");
+    let agent = f.agent(1, Some("lead"), "running");
+    let said = [
+        (r#"{"decision":"allow","because":"it reads"}"#, "approver"),
+        (r#"{"decision":"deny","because":"it wipes"}"#, "approver"),
+        (r#"{"decision":"allow","because":"it reads"}"#, "user"),
+    ];
+    let texts = (1..).zip(said).map(|(n, (payload, actor))| {
+        let item = f.item(n, &agent, "approval", 1);
+        f.close_item(&item, Some("answered"), 2);
+        f.closed_by(&item, actor, payload);
+        row(&f.owner(20).lists.closed, &item).close_text.clone()
+    });
+    assert_eq!(
+        texts.collect::<Vec<_>>(),
+        [
+            "the approver said yes: it reads",
+            "the approver said no: it wipes",
+            "answered here"
+        ]
+        .map(|text| Some(text.to_owned()))
+    );
+}
+
+#[test]
+fn counts_a_request_nobody_answered_however_many_the_approver_answers_after_it() {
+    let f = Fixture::new("unanswered-approver");
+    let agent = f.agent(1, Some("lead"), "running");
+    let unanswered = f.item(1, &agent, "approval", 1);
+    f.close_item(&unanswered, Some("timed_out"), 1);
+    for n in 2..=u16::try_from(CLOSED_MAX).unwrap() + 1 {
+        let item = f.item(n, &agent, "approval", 2);
+        f.close_item(&item, Some("answered"), 2);
+        f.closed_by(&item, "approver", r#"{"decision":"allow","because":"x"}"#);
+    }
+    assert_eq!(f.owner(0).fields.unanswered_at, [at(1)]);
 }
 
 #[test]

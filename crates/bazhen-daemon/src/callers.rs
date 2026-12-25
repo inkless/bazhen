@@ -429,6 +429,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/v1/shells/:id/report"),
     ("POST", "/v1/shells/:id/prompt"),
     ("POST", "/v1/shells/:id/decline"),
+    // Off alone: the route refuses an agent that would turn it on.
+    ("POST", "/v1/approver"),
 ];
 
 /// The human's routes, on any method, each with what an agent is told it can't do.
@@ -2628,6 +2630,7 @@ mod tests {
         }
 
         const HOST: (&str, &str) = ("host", "127.0.0.1:7900");
+        const ORIGIN: (&str, &str) = ("origin", "http://127.0.0.1:7900");
 
         /// The loopback listener's routes over `store`, its callers read by `peers`.
         fn http(store: &Writer, peers: Peers, pairing_required: bool) -> Router {
@@ -3084,6 +3087,42 @@ mod tests {
                 ],
                 [refusal.clone(), refusal]
             );
+            thread.finish();
+        }
+
+        #[test]
+        fn lets_an_agent_turn_the_approver_off_but_never_on_though_it_holds_a_device_s_cookie() {
+            let (_dir, store, thread) = daemon();
+            let token = crate::devices::token_of([7; 32]);
+            let cookie = format!("bazhen_device={token}");
+            let device = bazhen_store::NewDevice {
+                name: "Phone".to_owned(),
+                token_hash: crate::devices::hash_token(&token),
+                secure: false,
+                origin: ORIGIN.1.to_owned(),
+                address: None,
+                forwarded: false,
+            };
+            let paired = store.run(move |store| {
+                let phone = store.pair_device(&device).unwrap().device_id;
+                store.switch_approver(Some(&phone)).unwrap();
+            });
+            let runtime = crate::testing::try_runtime().unwrap();
+            runtime.block_on(paired).unwrap();
+            let on = || {
+                let reader = store.reader().unwrap();
+                reader.reads().approver_on().unwrap()
+            };
+            let switch = |to: bool| {
+                let agent = reading(Ok(peer(150, &[100, 10, 1], None)));
+                let headers = [HOST, ORIGIN, ("cookie", cookie.as_str())];
+                let body = Some(json!({ "on": to }));
+                let router = http(&store, agent, true);
+                ask(router, "POST", "/v1/approver", &headers, body, true)
+            };
+            assert_eq!((switch(false), on()), ((200, json!({})), false));
+            let refusal = refused("forbidden", "an agent can't turn on the automatic approver");
+            assert_eq!((switch(true), on()), (refusal, false));
             thread.finish();
         }
 

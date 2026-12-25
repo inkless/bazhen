@@ -155,6 +155,18 @@ fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_f
 }
 
 #[test]
+fn a_try_gives_the_approver_a_request_that_changes_nothing() {
+    let given: serde_json::Value = serde_json::from_str(&sample("approver", None)).unwrap();
+    assert_eq!(
+        given,
+        serde_json::json!({
+            "project": null, "lastNote": null, "tool": "Bash", "command": "ls",
+            "path": null, "cwd": "/tmp", "files": null, "input": null, "cut": [],
+        })
+    );
+}
+
+#[test]
 fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
     assert_eq!(
         [
@@ -426,7 +438,7 @@ fn a_run_that_fails_is_made_up_for_a_minute_later_and_after_three_a_notice_says_
         given_up,
         (
             5,
-            vec!["program_failed: The program notify keeps failing: it exited with 4".to_owned()]
+            vec!["program_failed: The program notify fails: it exited with 4".to_owned()]
         )
     );
 }

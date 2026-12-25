@@ -705,3 +705,9 @@ fn reads_agents_from_before_launchers_as_launched_through_none() {
     assert_eq!(launch.launcher, None);
     assert!(!store.reads().person_started_launcher("d1").unwrap());
 }
+
+#[test]
+fn has_the_approver_off_in_a_database_from_before_its_switch() {
+    let store = crate::fixture::upgrades_through("2026-12-24-approver-switch").store;
+    assert!(!store.reads().approver_on().unwrap());
+}

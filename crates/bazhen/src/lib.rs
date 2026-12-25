@@ -187,6 +187,8 @@ tries again until it is back.";
 const DAEMON_USAGE: &str =
     "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]";
 
+const APPROVER_USAGE: &str = "usage: bazhen approver off";
+
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]";
 
 pub(crate) const TERMINALS_USAGE: &str = r"usage:
@@ -204,6 +206,7 @@ pub(crate) fn usage() -> String {
     [
         DAEMON_USAGE,
         DEVICES_USAGE,
+        APPROVER_USAGE,
         TERMINALS_USAGE,
         AGENTS_USAGE,
         TASKS_USAGE,
@@ -218,7 +221,7 @@ pub(crate) fn usage() -> String {
 }
 
 /// Each namespace, with the usage a verb it doesn't have is answered with.
-const NAMESPACES: [(&str, &str); 10] = [
+const NAMESPACES: [(&str, &str); 11] = [
     ("agents", AGENTS_USAGE),
     ("tasks", TASKS_USAGE),
     ("inbox", INBOX_USAGE),
@@ -227,6 +230,7 @@ const NAMESPACES: [(&str, &str); 10] = [
     ("projects", PROJECTS_USAGE),
     ("events", EVENTS_USAGE),
     ("devices", DEVICES_USAGE),
+    ("approver", APPROVER_USAGE),
     ("terminals", TERMINALS_USAGE),
     ("env", DAEMON_USAGE),
 ];
@@ -250,6 +254,7 @@ enum Handler {
     Pair,
     Devices,
     EnvRefresh,
+    ApproverOff,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
 }
@@ -258,8 +263,8 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair, Projects, Screen,
-        Shells, Start, Status, Stop, Wait,
+        ApproverOff, Attach, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle, Mcp, Pair,
+        Projects, Screen, Shells, Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -294,6 +299,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("devices", Some("pair")) => (Pair, 0),
         ("devices", None | Some("list" | "revoke" | "dismiss")) => (Devices, 0),
         ("env", Some("refresh")) => (EnvRefresh, 0),
+        ("approver", Some("off")) => (ApproverOff, 0),
         _ => return None,
     })
 }
@@ -301,11 +307,12 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// The most words `handler` takes, with what it is called and the usage a word past them gets,
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
-    use Handler::{Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop};
+    use Handler::{ApproverOff, Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop};
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
+        ApproverOff => Some((2, APPROVER_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Devices => match p.word(1) {
             None => None,
@@ -434,6 +441,7 @@ fn dispatch(
         Handler::Pair => daemon_verbs::pair(daemon, out),
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
         Handler::EnvRefresh => daemon_verbs::env_refresh(daemon, out),
+        Handler::ApproverOff => daemon_verbs::approver_off(daemon, out),
         Handler::Mcp => Ok(mcp::serve(v, socket, out)),
     };
     match result {

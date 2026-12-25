@@ -1,7 +1,8 @@
-//! `bazhen env refresh` and `bazhen devices`: the daemon's environment taken again from this
-//! shell, and the devices paired with the daemon, paired, listed, revoked and dismissed.
+//! `bazhen env refresh`, `bazhen devices` and `bazhen approver off`: the daemon's environment taken
+//! again from this shell, the devices paired with the daemon, paired, listed, revoked and dismissed,
+//! and the approver switched off.
 
-use bazhen::bazhen_protocol::{agents, daemon, notices};
+use bazhen::bazhen_protocol::{agents, daemon, notices, programs};
 use serde_json::{Value, json};
 
 use crate::support::fixtures::{AGENT, OTHER, snapshot};
@@ -178,6 +179,33 @@ fn devices_dismiss_dismisses_a_devices_open_pairing_notice_and_fails_when_it_has
         refused(format!("no open pairing notice for {DEV2}\n"))
     );
     assert_eq!(s.daemon.calls(&dismiss).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn approver_off_switches_it_off_and_there_is_no_verb_to_switch_it_on() -> Res<()> {
+    let s = Scene::new()?;
+    let route = "POST /v1/approver";
+    s.daemon
+        .answer::<programs::SwitchApproverResponse>(route, json!({}))?;
+    let on = s.bazhen(&["approver", "on"])?;
+    assert_eq!(
+        (on.code, on.stderr.as_str(), s.daemon.calls(route).len()),
+        (
+            2,
+            "approver has no verb on\nusage: bazhen approver off\n",
+            0
+        )
+    );
+    assert_eq!(
+        s.bazhen(&["approver", "off"])?,
+        Ran {
+            code: 0,
+            stdout: "the automatic approver is off; permission requests come to you\n".to_owned(),
+            stderr: String::new()
+        }
+    );
+    assert_eq!(s.daemon.body(route, 0)?, json!({ "on": false }));
     Ok(())
 }
 

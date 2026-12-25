@@ -1,5 +1,6 @@
 //! What a harness reports, and the facts and reply an adapter reads from it.
 
+use crate::detail::ToolInput;
 use crate::launch::SessionRef;
 use bazhen_core::cost::Spent;
 use bazhen_protocol::agent_events::{CompactedSign, ReadySign};
@@ -251,6 +252,8 @@ pub enum Observed {
         question: bool,
         /// What it asks to do, where the harness says.
         detail: Option<bazhen_protocol::mail::ApprovalDetail>,
+        /// What the tool is called with, where its harness says it.
+        input: Option<ToolInput>,
     },
     /// A question only the TUI can take an answer to.
     QuestionAsked {
@@ -354,12 +357,14 @@ impl std::fmt::Debug for Observed {
                 summary,
                 question,
                 detail,
+                input,
             } => f
                 .debug_struct("ApprovalAsked")
                 .field("key", key)
                 .field("summary", &summary.len())
                 .field("question", question)
                 .field("detail", detail)
+                .field("input", input)
                 .finish(),
             Self::QuestionAsked { key, summary } => f
                 .debug_struct("QuestionAsked")
@@ -544,8 +549,9 @@ mod tests {
             summary: "export TOKEN=s3cret".to_owned(),
             question: false,
             detail: None,
+            input: Some(crate::detail::input("export TOKEN=s3cret")),
         };
-        hides_the_secret(&asked, &["summary: 19", "question: false"]);
+        hides_the_secret(&asked, &["summary: 19", "question: false", "text: 19"]);
         let question = Observed::QuestionAsked {
             key,
             summary: "export TOKEN=s3cret".to_owned(),

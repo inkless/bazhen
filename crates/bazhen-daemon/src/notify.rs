@@ -206,6 +206,11 @@ fn opened(reads: bazhen_store::Reads<'_>, event: &bazhen_store::StoredEvent) -> 
                 })
             }),
         "attention.opened" => {
+            // One the approver answered opened closed: there is nothing to do about it.
+            let there = reads.attention_item(&event.entity_id).ok().flatten();
+            if there.is_some_and(|item| !item.open) {
+                return None;
+            }
             let item = serde_json::from_str::<AttentionOpened>(&event.payload).ok()?;
             Some(Opened::Item {
                 project: reads

@@ -4,6 +4,14 @@
   "properties": {
     "fields": {
       "properties": {
+        "approverConfirmed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "approverOn": {
+          "default": false,
+          "type": "boolean"
+        },
         "closedCount": {
           "format": "uint64",
           "maximum": 9007199254740991,

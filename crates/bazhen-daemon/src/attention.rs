@@ -29,6 +29,7 @@ use bazhen_protocol::mail::{
     ReplyAttentionRequest, ReplyAttentionResponse, ResendAttentionRequest, ResendAttentionResponse,
 };
 use bazhen_protocol::mail_events::{ApprovalDecision, AttentionClosedReason};
+use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::text::trim;
 use bazhen_store::{
     AppendError, AttentionItem, AttentionView, Kinds, NewMail, OnceError, OpenAttention,
@@ -38,6 +39,7 @@ use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
+use crate::approver::Asking;
 use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
 use crate::devices::{control_or_format, whole};
@@ -271,7 +273,7 @@ async fn decided(
             let outcome = store.once(&req.idempotency_key, &kept, |w| {
                 deciding.take(w, &mut taken, |told| {
                     let given = req.reason.is_some().then_some(told);
-                    let event = w.answer_attention(&attention, req.decision, given, actor)?;
+                    let event = w.answer_attention(&attention, req.decision, given, actor, None)?;
                     Ok(AnswerAttentionResponse {
                         event_ids: vec![event],
                         reason_given: given,
@@ -301,11 +303,16 @@ pub(crate) async fn nobody_answered(
     attention: &AttentionId,
     time: Duration,
 ) -> bool {
-    match unanswered(shared, agents, attention, time).await {
+    went(unanswered(shared, agents, attention, time).await)
+}
+
+/// Whether an answer the daemon gave by itself went: not where another came first.
+fn went(answered: Result<(), Refusal>) -> bool {
+    match answered {
         Ok(()) => true,
         Err(Refusal::Refused { .. } | Refusal::Closed(_) | Refusal::Gone) => false,
         Err(err) => {
-            tracing::warn!("bazhen: a request nobody answered couldn't be refused: {err:?}");
+            tracing::warn!("bazhen: a request couldn't be answered for the human: {err:?}");
             false
         }
     }
@@ -339,6 +346,61 @@ async fn unanswered(
                 deciding.take(w, &mut taken, |_| {
                     let timed_out = AttentionClosedReason::TimedOut;
                     w.close_attention(&deciding.attention, timed_out, "system")
+                })
+            });
+            deciding.end(taken, outcome.is_ok());
+            outcome.map(drop)
+        })
+        .await
+        .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+/// Opens the item the approver was `asked` about and answers it with its `decision`, in one write.
+/// Whether it did: not once the approver isn't the one that was asked, or the request has ended.
+pub(crate) async fn approver_answered(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    asked: &Asking,
+    decision: ApprovalDecision,
+    because: &str,
+) -> bool {
+    went(answered_first(shared, agents, asked, decision, because).await)
+}
+
+async fn answered_first(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    asked: &Asking,
+    decision: ApprovalDecision,
+    because: &str,
+) -> Result<(), Refusal> {
+    let (by, card) = (asked.by, asked.card.clone());
+    let still = move |reads: bazhen_store::Reads<'_>| {
+        Ok::<_, rusqlite::Error>(reads.approver()? == Some(by))
+    };
+    let dropped = Refusal::Closed(asked.id.as_str().to_owned());
+    // Read before the agent is told why as well, which can't be taken back.
+    let holds = shared.store.run(move |store| still(store.reads())).await;
+    if !holds.map_err(|err| Refusal::Internal(err.to_string()))?? {
+        return Err(dropped);
+    }
+    let words = format!("The automatic approver refused this: {because}");
+    let denied = decision == ApprovalDecision::Deny;
+    let why = denied.then_some(Why::Daemon(&words));
+    let deciding = Deciding::on(shared, agents, &asked.id, decision, why).await?;
+    let because = because.to_owned();
+    shared
+        .store
+        .run(move |store| {
+            let mut taken = Taken::default();
+            let outcome = store.write(|w| {
+                if !still(w.reads())? || !card.open(w, &deciding.attention)? {
+                    return Err(dropped);
+                }
+                deciding.take(w, &mut taken, |told| {
+                    let given = denied.then_some(told);
+                    let id = &deciding.attention;
+                    w.answer_attention(id, decision, given, APPROVER, Some(&because))
                 })
             });
             deciding.end(taken, outcome.is_ok());

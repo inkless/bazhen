@@ -220,6 +220,16 @@ impl Reads<'_> {
     }
 }
 
+/// An id for an item yet to open.
+///
+/// # Errors
+///
+/// No random bytes for it.
+pub fn mint() -> Result<AttentionId, AppendError> {
+    let random = crate::urandom().map_err(AppendError::NoId)?;
+    Ok(AttentionId::mint(crate::now_ms(), random))
+}
+
 impl Writer<'_> {
     /// Opens an item for the human; answers its id and its event's.
     ///
@@ -230,16 +240,21 @@ impl Writer<'_> {
         &self,
         opened: AttentionOpened,
     ) -> Result<(AttentionId, u64), AppendError> {
-        let attention = AttentionId::mint(
-            crate::now_ms(),
-            crate::urandom().map_err(AppendError::NoId)?,
-        );
-        let id = self.append(&NewEvent::Attention {
+        let attention = mint()?;
+        let id = self.open_as(&attention, opened)?;
+        Ok((attention, id))
+    }
+
+    fn open_as(
+        &self,
+        attention: &AttentionId,
+        opened: AttentionOpened,
+    ) -> Result<u64, AppendError> {
+        self.append(&NewEvent::Attention {
             attention: attention.clone(),
             actor: "system".to_owned(),
             change: AttentionChange::Opened(Box::new(opened)),
-        })?;
-        Ok((attention, id))
+        })
     }
 
     /// Opens an item of the kind `kind` that `owner` raises, about `agent`, from `actor`, saying
@@ -264,10 +279,7 @@ impl Writer<'_> {
                 event: "attention.opened",
                 reason: "the layer doesn't raise that kind".to_owned(),
             })?;
-        let attention = AttentionId::mint(
-            crate::now_ms(),
-            crate::urandom().map_err(AppendError::NoId)?,
-        );
+        let attention = mint()?;
         let opened = raised(
             agent,
             AttentionKind::Unknown(spec.name.to_owned()),
@@ -337,7 +349,7 @@ impl Writer<'_> {
     }
 
     /// Records the decision on the open item `id`, by `actor`, which closes it, and whether the
-    /// agent was given the reason that came with it, if one did.
+    /// agent was given the reason that came with it, if one did. `because` is the approver's.
     ///
     /// # Errors
     ///
@@ -348,6 +360,7 @@ impl Writer<'_> {
         decision: ApprovalDecision,
         reason_given: Option<bool>,
         actor: &str,
+        because: Option<&str>,
     ) -> Result<u64, AppendError> {
         self.append(&NewEvent::Attention {
             attention: id.clone(),
@@ -355,6 +368,7 @@ impl Writer<'_> {
             change: AttentionChange::Answered(AttentionAnswered {
                 decision,
                 reason_given,
+                because: because.map(str::to_owned),
             }),
         })
     }
@@ -431,6 +445,22 @@ impl Writer<'_> {
         agent: &AgentId,
         asked: Asked<'_>,
     ) -> Result<Option<AttentionId>, AppendError> {
+        let id = mint()?;
+        Ok(self.ask_attention_as(&id, agent, asked)?.then_some(id))
+    }
+
+    /// Opens the item `agent`'s harness asks as `id`; whether it did, which it doesn't for an agent
+    /// gone or going.
+    ///
+    /// # Errors
+    ///
+    /// The read's and the append's.
+    pub fn ask_attention_as(
+        &self,
+        id: &AttentionId,
+        agent: &AgentId,
+        asked: Asked<'_>,
+    ) -> Result<bool, AppendError> {
         let Asked {
             kind,
             summary,
@@ -447,7 +477,7 @@ impl Writer<'_> {
             )
             .optional()?;
         if state.is_none_or(|state| ["closing", "closed", "failed"].contains(&state.as_str())) {
-            return Ok(None);
+            return Ok(false);
         }
         let opened = AttentionOpened {
             tool_use_id,
@@ -455,7 +485,8 @@ impl Writer<'_> {
             detail,
             ..raised(agent, kind, summary, None)
         };
-        Ok(Some(self.open_attention(opened)?.0))
+        self.open_as(id, opened)?;
+        Ok(true)
     }
 
     /// The agent started a turn of its own, so the failure before it no longer holds it up.
@@ -1103,7 +1134,9 @@ mod tests {
         for given in [None, Some(true), Some(false)] {
             let approval = open(&mut store, AttentionKind::Approval);
             store
-                .write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, given, "user"))
+                .write(|w| {
+                    w.answer_attention(&approval, ApprovalDecision::Deny, given, "user", None)
+                })
                 .unwrap();
         }
         let mut events = store
@@ -1131,10 +1164,10 @@ mod tests {
         let mut store = store(&dir, "running");
         let approval = open(&mut store, AttentionKind::Approval);
         let question = open(&mut store, AttentionKind::Question);
-        let answered =
-            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, None, "user"));
-        let again =
-            store.write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, None, "user"));
+        let answered = store
+            .write(|w| w.answer_attention(&approval, ApprovalDecision::Deny, None, "user", None));
+        let again = store
+            .write(|w| w.answer_attention(&approval, ApprovalDecision::Allow, None, "user", None));
         let settled = store.write(|w| {
             let first =
                 w.settle_attention(&question, AttentionClosedReason::AnsweredInTui, "system")?;

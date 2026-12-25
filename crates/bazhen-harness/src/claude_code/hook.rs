@@ -2,6 +2,7 @@
 //! never sees Claude Code's formats.
 
 use super::APPROVAL_WAIT_MS;
+use crate::detail::ToolInput;
 use crate::js::Js;
 use crate::text::{count, iso_of_unix_seconds, utf16_len, whole};
 use crate::{
@@ -37,6 +38,7 @@ pub(super) enum Hook {
         summary: String,
         tool: ToolKey,
         detail: Option<ApprovalDetail>,
+        input: Option<ToolInput>,
     },
     /// The agent asks the human a question, which only the TUI can take an answer to.
     Question {
@@ -100,11 +102,13 @@ impl std::fmt::Debug for Hook {
                 summary,
                 tool,
                 detail,
+                input,
             } => f
                 .debug_struct("Permission")
                 .field("summary", &summary.len())
                 .field("tool", tool)
                 .field("detail", detail)
+                .field("input", input)
                 .finish(),
             Self::Question { summary, tool } => f
                 .debug_struct("Question")
@@ -257,6 +261,7 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
             summary,
             tool,
             detail,
+            input,
         } => {
             facts.push((
                 none,
@@ -265,6 +270,7 @@ fn facts_of(hook: Hook, offered: &[String]) -> Said {
                     summary,
                     question: false,
                     detail,
+                    input,
                 },
             ));
             reply = Reply::Hold(Held::Approval {
@@ -386,6 +392,7 @@ pub(super) fn read_hook(event: &str, payload: &Js) -> Hook {
             summary: approval_summary(payload),
             tool: tool_key(payload),
             detail: approval_detail(payload),
+            input: approval_input(payload),
         },
         "UserPromptSubmit" => Hook::PromptStarted {
             prompt: str_field(payload, "prompt").unwrap_or_default().to_owned(),
@@ -569,6 +576,13 @@ fn approval_detail(payload: &Js) -> Option<ApprovalDetail> {
     ))
 }
 
+/// What the tool is called with but for the command the detail has; none where that is all.
+fn approval_input(payload: &Js) -> Option<ToolInput> {
+    crate::detail::rest(payload.field("tool_input")?, |name, value| {
+        name == "command" && matches!(value, Js::String(_))
+    })
+}
+
 /// A `SendMessage` the agent itself made, not one of its subagents. A structured message is a
 /// teammate protocol request, not words for a peer.
 fn sent_of(payload: &Js) -> Option<SentMessage> {
@@ -711,8 +725,9 @@ mod tests {
             summary: "export TOKEN=s3cret".to_owned(),
             tool: tool.clone(),
             detail: None,
+            input: Some(crate::detail::input("export TOKEN=s3cret")),
         };
-        hides_the_secret(&permission, &["summary: 19", "Permission"]);
+        hides_the_secret(&permission, &["summary: 19", "Permission", "text: 19"]);
         let question = Hook::Question {
             summary: "export TOKEN=s3cret".to_owned(),
             tool,

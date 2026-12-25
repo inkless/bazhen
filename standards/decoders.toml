@@ -563,6 +563,9 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-daemon/src/program_routes.rs::confirm" = """\
   hands its body to bazhen_protocol::edge::edge for ConfirmProgramRequest, which the protocol's \
   edge target fuzzes; decodes nothing itself"""
+"crates/bazhen-daemon/src/program_routes.rs::switch_approver" = """\
+  hands its body to bazhen_protocol::edge::edge for SwitchApproverRequest, which the protocol's \
+  edge target fuzzes; decodes nothing itself"""
 "crates/bazhen-daemon/src/programs.rs::Programs::run" = """\
   writes the bytes it takes to a program's stdin as they are; reads none of them"""
 "crates/bazhen-daemon/src/programs.rs::answer" = """\

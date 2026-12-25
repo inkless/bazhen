@@ -715,6 +715,7 @@ fn core_routes(on: On) -> Listed {
         .http_only("/programs/{name}/confirm", post(program_routes::confirm))
         .http_only("/programs/{name}/stop", post(program_routes::stop))
         .http_only("/programs/{name}/try", post(program_routes::try_now))
+        .both("/approver", post(program_routes::switch_approver))
         .both("/notices/{id}/dismiss", post(paired::dismiss))
         .both("/agents", post(agent_routes::launch))
         .both("/agents/default-name", post(agent_routes::default_name))

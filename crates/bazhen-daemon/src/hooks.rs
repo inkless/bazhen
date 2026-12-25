@@ -30,7 +30,7 @@ use axum::response::{IntoResponse, Response};
 use bazhen_core::cost::Spent;
 use bazhen_harness::{
     Gate, HarnessActivity, HarnessId, Harnesses, Held, IngestContext, Key, Observed, Origin, Reply,
-    Report, ServerId, SessionRef, Settled, ToolKey,
+    Report, ServerId, SessionRef, Settled, ToolInput, ToolKey,
 };
 use bazhen_peer::Peer;
 use bazhen_protocol::agent_events::{CompactedHook, CompactedSign, ReadySign};
@@ -42,7 +42,8 @@ use bazhen_protocol::mail::{
     HookRequest, OfferToken,
 };
 use bazhen_protocol::mail_events::AttentionClosedReason;
-use bazhen_store::{AgentBinding, Asked, Store};
+use bazhen_store::{AgentBinding, Store};
+use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::activity::RESTARTED;
 use self::activity::{Change, Tracker};
@@ -53,6 +54,7 @@ use self::mailbox::{Deadlines, Mailbox};
 use self::waiters::{Waiters, Waiting};
 use crate::accept::{Arrived, Held as Place, Holdable};
 use crate::answers::Clock;
+use crate::approver::Card;
 use crate::callers::{Identity, Presented, identified, presented_by};
 use crate::channels::follow::shows_untracked;
 use crate::layer::MemoryMoment;
@@ -700,6 +702,7 @@ struct Asking<'a> {
     key: &'a ToolKey,
     summary: &'a str,
     detail: Option<&'a ApprovalDetail>,
+    input: Option<&'a ToolInput>,
     kind: AttentionKind,
     session: Option<&'a str>,
     /// The server that asks it, none for a hook.
@@ -1220,6 +1223,7 @@ impl Hooks {
                 summary,
                 question,
                 detail,
+                input,
             } => {
                 let kind = if *question {
                     AttentionKind::Question
@@ -1235,6 +1239,7 @@ impl Hooks {
                     key,
                     summary,
                     detail: detail.as_ref(),
+                    input: input.as_ref(),
                     kind,
                     session,
                     served,
@@ -1248,6 +1253,7 @@ impl Hooks {
                     key,
                     summary,
                     detail: None,
+                    input: None,
                     kind: AttentionKind::Question,
                     session,
                     served,
@@ -1286,7 +1292,8 @@ impl Hooks {
     /// Opens the item `agent`'s harness asks under `key`, about the earliest call started under
     /// it that no request has taken, holding what its hold makes; none for an agent gone or going.
     /// One its server asks again opens nothing: the item it opened before is marked asked again
-    /// and holds the new request. Answers the item, and its hook's holding where it holds one.
+    /// and holds the new request. An approval the approver is asked about first is held with no item
+    /// open yet. Answers the item, and its hook's holding where it holds one.
     async fn ask(
         &self,
         shared: &Shared,
@@ -1303,61 +1310,89 @@ impl Hooks {
         let use_id = self.approvals.take_use_id(agent, asking.key);
         // Started here, as the writer's thread has no clock of tokio's.
         let (clock, running) = time.map(Clock::start).unzip();
+        let card = Card {
+            agent: agent.clone(),
+            kind: asking.kind,
+            summary: asking.summary.to_owned(),
+            detail: asking.detail.cloned(),
+            use_id: use_id.clone(),
+            main_agent: asking.key.main_agent(),
+        };
         let mut entry = Entry {
             agent: agent.clone(),
             key: asking.key.clone(),
             session: asking.session.map(str::to_owned),
-            use_id: use_id.clone(),
+            use_id,
             responder: None,
             served: asking.served.map(|server| approvals::Served {
                 server: server.clone(),
                 asked_since: true,
             }),
             clock,
+            asking: None,
         };
-        let (asker, kind, summary) = (agent.clone(), asking.kind, asking.summary.to_owned());
-        let detail = asking.detail.cloned();
         let (approvals, served, mut hold) = (
             Arc::clone(&self.approvals),
             asking.served.cloned(),
             asking.hold,
         );
-        let main_agent = entry.key.main_agent();
+        let input = asking.input.cloned();
+        let may_ask_first = card.kind == AttentionKind::Approval
+            && card.detail.is_some()
+            && hold.is_some()
+            && shared.agents.is_some();
         // In one job on the writer, so that no claim comes between finding an item asked before
         // and marking it, nor between opening one and registering it, and no reader sees an item
         // open before what answers it is held.
         let found = shared
             .store
             .run(move |store: &mut Store| {
-                if let Some(again) =
+                if let Some((id, holding)) =
                     served.and_then(|server| approvals.asked_again(&server, &entry.key, &mut hold))
                 {
-                    return Ok(Some(again));
+                    return Ok(Some((id, holding, None)));
                 }
-                let item = Asked {
-                    kind,
-                    summary: &summary,
-                    detail,
-                    tool_use_id: use_id,
-                    main_agent,
-                };
-                let opened = store.write(|w| w.ask_attention(&asker, item))?;
-                let Some(id) = opened else {
+                let id = bazhen_store::mint_attention()?;
+                let by = may_ask_first
+                    .then(|| crate::approver::in_force(store))
+                    .flatten();
+                if by.is_none() && !store.write(|w| card.open(w, &id))? {
                     return Ok(None);
-                };
+                }
                 let (responder, holding) = hold.map(|hold| approvals.holder(&id, hold)).unzip();
                 entry.responder = responder;
+                let first = by.map(|by| {
+                    let over = CancellationToken::new();
+                    entry.asking = Some(over.clone().drop_guard());
+                    entry.clock = None;
+                    crate::approver::Asking {
+                        id: id.clone(),
+                        card,
+                        input,
+                        by,
+                        time,
+                        over,
+                    }
+                });
                 approvals.opened(id.clone(), entry);
-                Ok(Some((id, holding.flatten())))
+                Ok(Some((id, holding.flatten(), first)))
             })
             .await
             .map_err(|err| err.to_string())?
             .map_err(|err: bazhen_store::AppendError| err.to_string())?;
-        // One asked again keeps the clock it has: the new one went with its entry, so it ends here.
-        if let (Some((id, _)), Some(running), Some(agents)) = (&found, running, &shared.agents) {
-            agents.spawn(running.run(shared.clone(), Arc::clone(agents), id.clone()));
+        let Some((id, holding, first)) = found else {
+            return Ok(None);
+        };
+        // One asked again keeps the clock it has: the new one went with its entry, so it ends
+        // here, as does that of one the approver is asked about first.
+        if let Some(agents) = &shared.agents {
+            if let Some(first) = first {
+                agents.spawn(first.run(shared.clone(), Arc::clone(agents)));
+            } else if let Some(running) = running {
+                agents.spawn(running.run(shared.clone(), Arc::clone(agents), id.clone()));
+            }
         }
-        Ok(found)
+        Ok(Some((id, holding)))
     }
 
     /// Closes `agent`'s open items that `settles` picks, for `reason`.

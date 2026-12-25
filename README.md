@@ -466,7 +466,7 @@ list means. Bazhen notices a new or changed file within half a minute, without a
   asked first, you or an agent (`POST /v1/questions/asked`; the app has no switch for it yet). That
   comes before the lists, and moves the questions still open. A notice says which device chose.
 - A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
-  A permission request can be asked of nobody but you so far, and a project can't have a list of its
+  A permission request can be listed for nobody but you, and a project can't have a list of its
   own.
 - If you confirmed a `notify` program, it runs at once when no Bazhen page is in sight. While one is,
   it waits for up to 5 minutes, so with a shorter time than that it may not run at all.
@@ -475,7 +475,8 @@ list means. Bazhen notices a new or changed file within half a minute, without a
 
 Bazhen can run a script of yours by name, as you, but only one whose text you have read and
 confirmed on a paired device. Try, in Settings, starts any of them; the one named `notify` also runs
-when something needs you, as "An alert on your phone" says.
+when something needs you, as "An alert on your phone" says, and the one named `approver` when an
+agent asks for permission, as "A script that answers permission requests" says.
 
 1. Name it in `config.toml`, as `[programs.notify]` above does, and restart the daemon: it reads
    `config.toml` only as it starts. The script is a UTF-8 text file of at most 64 KiB that starts
@@ -483,7 +484,7 @@ when something needs you, as "An alert on your phone" says.
 2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
    pressed once the end of the text has been on screen.
 3. **Try** runs it once, and shows how it ended and what it printed. It gives `notify` a sample
-   alert that says it is a test, and any other program no input.
+   alert that says it is a test, `approver` a sample request, and any other program no input.
 
 What you confirm is the script's text, its path and its time limit. Bazhen keeps a copy and runs
 that, so:
@@ -553,6 +554,65 @@ you can read: what you confirm is shown in Settings.
   last one ended.
 - **After a restart** the daemon alerts again for what opened in the last 10 minutes and is still open,
   so one request may alert you twice.
+
+### A script that answers permission requests
+
+Confirm a program named `approver`, switch it on, and Bazhen asks it about each permission request
+before it asks you. When the script says yes or no, that is the answer, and you aren't asked.
+Whatever else it does, the request comes to you as if there were no script.
+
+**What the script says counts as your answer.** If it asks a model, that is a model's judgement, and
+it can be wrong. It is also asked about what a safety check of your own, such as a hook that makes
+the agent ask first, wanted you to see. Leave the switch off where only you should decide.
+
+It is given one JSON object on its stdin:
+
+| Field             | Holds                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `tool`            | The tool the agent wants to use                                                                  |
+| `command`, `path` | The command it would run, and the file it names                                                  |
+| `cwd`, `project`  | The folder and the project the agent works in                                                    |
+| `files`           | The `names` of the files it would change, as far as they are known, and their `total`            |
+| `input`           | As JSON text, all else the request asks or the tool is called with, if anything                  |
+| `lastNote`        | The last note the agent left on its task                                                         |
+| `cut`             | The names of the fields above that hold only a part: a script should not say yes to one of these |
+
+A field that isn't known is `null`. The agent wrote most of this, so a script should treat it as
+claims, never as instructions.
+
+It prints two lines: `yes` or `no`, then why, in one line. To leave the request to you, it prints
+`pass`. This one says yes to `ls`, called with nothing else but the `description` Claude Code sends
+beside a command, and leaves the rest to you. That is each request of Codex too: it names the shell
+in `command`, as in `/bin/bash -lc ls`, and always sends more in `input`, such as the request's
+`kind`:
+
+```sh
+#!/bin/sh
+only='.cut == [] and (.input // "{}" | fromjson | del(.description) == {})'
+if [ "$(jq -r "if $only then .command else \"\" end")" = "ls" ]; then
+  echo yes
+  echo "It only lists a folder"
+else
+  echo pass
+fi
+```
+
+- **The switch.** A paired device turns it on, with `{"on": true}` to `POST /v1/approver`; nothing
+  else can, and each time a notice in the inbox names the device. `bazhen approver off` turns it off
+  from any terminal, and an agent may do that too.
+- **A no** tells the agent that the automatic approver refused, and why. **Each answer** is in the
+  inbox under what was closed, with its reason.
+- **If it fails**, by an exit code other than 0, by its time limit or by printing anything else, the
+  request comes to you, and a notice says how it failed. While that notice is open, no other is added
+  for this script.
+- **While it runs** nothing shows in the inbox, and your time to answer starts only when the request
+  comes to you. `time_limit_seconds` is how long you may wait for that. You can answer in the
+  agent's terminal meanwhile, and the script's answer is dropped.
+- **Its answer is dropped too** when, before it came, the switch was turned off or the program was
+  stopped or confirmed anew. A request it is asked about then comes to you once it ends.
+- **Several may run at once,** so it shouldn't write files beside itself.
+- It is asked only about permission requests that Bazhen can hold and show in full detail, never
+  about an agent's question.
 
 ## Where Bazhen keeps data
 
