@@ -28,6 +28,7 @@ use super::{
     roles, task_of,
 };
 use crate::roles::role_labels;
+use crate::store::projects::labelled;
 use crate::store::task_reads::TaskReads;
 use crate::store::tasks::{NewTask, create_task};
 use crate::task_mail::named;
@@ -185,7 +186,7 @@ struct Given {
 /// and directory.
 struct Place {
     cwd: String,
-    /// None for the launch's own, its directory's name.
+    /// None for the launch's own, found by where it starts.
     project: Option<NameOrNone>,
 }
 
@@ -273,7 +274,8 @@ impl Starting {
     }
 
     /// The agent is in the project its task is in: an open one's own, before that of the agent
-    /// starting it; and for a new one, that of the agent making it, before its parent's.
+    /// starting it; and for a new one, that of the agent making it, before its parent's. A label whose
+    /// project was forgotten names none.
     fn place(&self, gated: &Gated<'_>) -> Result<Place, Granting> {
         let within = match &self.what {
             What::New(task) => task.parent_in(gated)?,
@@ -283,7 +285,7 @@ impl Starting {
             Some(task) => {
                 let reads = TaskReads(gated);
                 reads.task(task)?.ok_or_else(|| no_such(task))?;
-                reads.project(task)?
+                labelled(gated, reads.project(task)?)?
             }
             None => None,
         };
@@ -301,7 +303,7 @@ impl Starting {
             .reads()
             .launched_with(by.as_str())?
             .ok_or_else(|| Granting::NoCaller(by.clone()))?;
-        let owns = Some(own.project).filter(|own| !own.is_empty());
+        let owns = labelled(gated, Some(own.project))?;
         let project = match &self.what {
             What::New(_) => owns.or(project),
             What::Open(_) => project.or(owns),

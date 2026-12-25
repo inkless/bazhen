@@ -391,7 +391,7 @@ fn gives_the_script_what_the_request_asks_and_who_asks_it() {
     assert_eq!(
         fetch,
         json!({
-            "project": "repo", "lastNote": null, "tool": "WebFetch", "command": null,
+            "project": "", "lastNote": null, "tool": "WebFetch", "command": null,
             "path": null, "cwd": "/w", "files": null, "input": null, "cut": ["input"],
         })
     );

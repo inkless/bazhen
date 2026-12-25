@@ -340,12 +340,13 @@ impl Granting {
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
             Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
             Self::AgentNeeds(agent, NeedUnmet { role, need }) => {
-                format!("the role {role} needs {need}, and agent {agent} is in none")
+                format!("the role {role} needs a {need}, and agent {agent} is in none")
             }
             Self::LaunchNeeds(NeedUnmet { role, need }) => {
                 format!(
-                    "the role {role} needs {need}, and this launch is in none: name one, or \
-                     launch it in a named folder"
+                    "the role {role} needs a {need}, and this launch is in none: make one for its \
+                     folder (bazhen projects add <name> <folder>, or New project in the app), or \
+                     name one (bazhen agents launch --project <name>)"
                 )
             }
             Self::Refused(refused) => refused.to_string(),

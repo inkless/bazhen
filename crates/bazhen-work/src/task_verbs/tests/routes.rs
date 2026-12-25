@@ -600,21 +600,41 @@ fn starts_nothing_in_no_project_for_a_role_that_needs_one_and_leaves_the_key_unu
             409,
             refusal(
                 "need_unmet",
-                "the role lead needs project, and this launch is in none: name one, or launch it in a named \
-                 folder"
+                "the role lead needs a project, and this launch is in none: make one for its folder \
+                 (bazhen projects add <name> <folder>, or New project in the app), or name one \
+                 (bazhen agents launch --project <name>)"
             )
         )
     );
     assert_eq!(started(&f), before);
     let launched = [
-        launch("lead", "l", json!("atlas")),
+        launch("lead", "l", json!("repo")),
         launch("worker", "w", none),
     ];
     assert_eq!(launched.each_ref().map(|l| l.0), [200, 200], "{launched:?}");
     assert_eq!(started(&f).3, before.3 + 2);
 }
 
-/// The root has no name to take a project from, so a launch there that names none is in none.
+#[test]
+fn refuses_a_launch_naming_no_project_there_is_and_leaves_its_key_unused() {
+    let f = fixture();
+    let socket = router(&f, true);
+    let launch = |project: &str| {
+        let ask = json!({
+            "idempotencyKey": "k", "harness": "claude-code", "cwd": "~/repo", "project": project,
+        });
+        send(&f, &socket, "POST", "/v1/roles/worker/agents", Some(&ask))
+    };
+    let before = started(&f);
+    let answer = launch("wren");
+    f.settle();
+    let said = "no project is named \"wren\"; the projects are repo";
+    assert_eq!(answer, (400, refusal("invalid_request", said)));
+    assert_eq!(started(&f), before);
+    assert_eq!(launch("repo").0, 200);
+}
+
+/// No project's folder holds the root, so a launch there that names none is in none.
 #[test]
 fn takes_a_launchs_project_as_recorded_for_what_its_role_needs() {
     let f = fixture();

@@ -87,6 +87,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
+        places: crate::layer::Places::default(),
         harnesses: Arc::new(production_for_test()),
         live: crate::in_force::Live::new(crate::in_force::InForce {
             launchers: crate::agents::tests::gateway(&["wrapper", "claude"]),

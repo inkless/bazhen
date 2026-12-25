@@ -104,6 +104,7 @@ fn agents_over(
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
+        places: crate::layer::Places::default(),
         harnesses: Arc::new(harnesses),
         live: crate::in_force::Live::default(),
         hook_built: true,

@@ -34,7 +34,7 @@ fn is_sent_its_roles_prompt_by_claude_code_which_read_it_from_its_file() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn is_refused_a_role_that_needs_a_project_in_none_and_launched_in_its_folders() -> Res<()> {
+fn is_refused_a_role_that_needs_a_project_in_none_and_launched_in_its_folders_project() -> Res<()> {
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
     let ask = json!({
@@ -45,14 +45,14 @@ fn is_refused_a_role_that_needs_a_project_in_none_and_launched_in_its_folders() 
     });
     let refused = daemon.call("POST", "/v1/roles/lead/agents", Some(&ask))?;
     let none_started = daemon.state()?.agents.is_empty();
+    daemon.make_work_project("lark")?;
     let lead = daemon.launch_agent_with(json!({ "idempotencyKey": "lead", "role": "lead" }))?;
     let shown = daemon.shown_agent(&lead.agent_id.to_string())?;
-    let folder = daemon.work().rsplit('/').next().map(str::to_owned);
     assert_eq!((refused.status, none_started), (409, true));
     assert_eq!(refused.error()?.error, ErrorCode::NeedUnmet);
     assert_eq!(
-        (json!(shown.labels), Some(shown.project)),
-        (json!({ "role": "lead" }), folder)
+        (json!(shown.labels), shown.project),
+        (json!({ "role": "lead" }), "lark".to_owned())
     );
     Ok(())
 }

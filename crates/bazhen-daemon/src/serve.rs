@@ -463,6 +463,7 @@ async fn shells(
         tracker: tracker.clone(),
         told: shared.told.clone(),
         folders: shared.folders.clone(),
+        places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
         live: runner.live,
         hook_built: runner.hook.is_some(),
@@ -836,6 +837,7 @@ pub(crate) fn brought(
         .map_err(refused)?
         .unwrap_or_else(layer::Reminds::nothing);
     layer::asked(layers).map_err(refused)?;
+    layer::Places::of(store, layers).map_err(refused)?;
     let folders = layer::folders(layers, served, bazhen_fs_trust::beneath_supported().is_ok())
         .map_err(refused)?;
     let views = crate::views::Views::of(store, layers).map_err(refused)?;

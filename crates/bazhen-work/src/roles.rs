@@ -24,6 +24,7 @@ use bazhen_protocol::roles::RolesResponse;
 use bazhen_store::Gated;
 use bazhen_work_config::role_file::PROJECT;
 
+use crate::store::projects::labelled;
 use crate::task_verbs::{Granting, granting};
 
 /// The label key of the role an agent was launched in.
@@ -67,7 +68,8 @@ pub(crate) fn check_needs(
     agent: &AgentId,
 ) -> Result<Result<(), NeedUnmet>, rusqlite::Error> {
     let launched = gated.reads().launched_with(agent.as_str())?;
-    let in_a_project = launched.is_some_and(|launched| !launched.project.is_empty());
+    let project = labelled(gated, launched.map(|launched| launched.project))?;
+    let in_a_project = project.is_some();
     let unmet = book.unmet(role, |need| need == PROJECT && in_a_project);
     Ok(unmet.map_or(Ok(()), |need| {
         Err(NeedUnmet {

@@ -71,7 +71,7 @@ fn pair(name: &str, folder: &str) -> (String, String) {
 
 #[test]
 fn makes_a_project_with_its_name_trimmed_and_its_folder_found_as_a_launch_finds_one() {
-    let f = fixture();
+    let f = with_no_project();
     let repo = folder(&f, "repo");
     let (status, made) = make(&f, "a", "  Bazhen ", "~/repo/");
     let rows = shown(&f);
@@ -101,7 +101,7 @@ fn makes_a_project_with_its_name_trimmed_and_its_folder_found_as_a_launch_finds_
 
 #[test]
 fn refuses_a_name_another_project_has_in_any_case() {
-    let f = fixture();
+    let f = with_no_project();
     let repo = folder(&f, "repo");
     assert_eq!(make(&f, "a", "Žluť", &repo).0, 200);
     let taken = make(&f, "b", "žLUŤ", &repo);
@@ -117,7 +117,7 @@ fn refuses_a_name_another_project_has_in_any_case() {
 
 #[test]
 fn refuses_a_name_a_row_cant_show_whole_or_that_reads_as_an_id() {
-    let f = fixture();
+    let f = with_no_project();
     let id = "proj_01a29b14fb667dcc9ca4bfa06814e42d";
     let answers: Vec<u16> = ["", "  ", "a\nb", "a\u{202e}b", &"é".repeat(61), id]
         .iter()
@@ -130,7 +130,7 @@ fn refuses_a_name_a_row_cant_show_whole_or_that_reads_as_an_id() {
 
 #[test]
 fn refuses_a_name_that_is_another_projects_id_in_capitals() {
-    let f = fixture();
+    let f = with_no_project();
     let made = make(&f, "a", "p", "~/repo");
     let id = made.1["projectId"].as_str().unwrap().to_uppercase();
     let shadow = make(&f, "b", &id, "~/repo");
@@ -139,7 +139,7 @@ fn refuses_a_name_that_is_another_projects_id_in_capitals() {
 
 #[test]
 fn refuses_a_folder_a_launch_would_and_one_too_long_for_a_row() {
-    let f = fixture();
+    let f = with_no_project();
     let repo = folder(&f, "repo");
     std::fs::write(format!("{repo}/file"), "").unwrap();
     let mut long = repo.clone();
@@ -172,7 +172,7 @@ fn refuses_a_folder_a_launch_would_and_one_too_long_for_a_row() {
 
 #[test]
 fn answers_a_repeated_key_as_first_though_its_folder_has_gone_and_refuses_it_for_another() {
-    let f = fixture();
+    let f = with_no_project();
     let gone = folder(&f, "gone");
     let first = make(&f, "a", "p", &gone);
     std::fs::remove_dir(&gone).unwrap();
@@ -192,7 +192,7 @@ fn answers_a_repeated_key_as_first_though_its_folder_has_gone_and_refuses_it_for
 
 #[test]
 fn gives_a_project_another_folder_by_its_id_or_name_recording_only_a_change() {
-    let f = fixture();
+    let f = with_no_project();
     let (one, two) = (folder(&f, "one"), folder(&f, "two"));
     let made = make(&f, "a", "A b/c", &one);
     let id = made.1["projectId"].as_str().unwrap();
@@ -224,7 +224,7 @@ fn gives_a_project_another_folder_by_its_id_or_name_recording_only_a_change() {
 
 #[test]
 fn answers_404_for_a_project_there_isnt() {
-    let f = fixture();
+    let f = with_no_project();
     let folder = post(
         &f,
         "/v1/projects/p/folder",
@@ -241,7 +241,8 @@ fn answers_404_for_a_project_there_isnt() {
 
 #[test]
 fn forgets_a_project_leaving_its_agents_as_they_were_and_its_name_free() {
-    let f = fixture();
+    let f = with_no_project();
+    labelled(&f);
     let repo = folder(&f, "repo");
     let before = view(&f, "agents");
     let label = before["lists"]["groups"][0]["project"]
@@ -265,7 +266,8 @@ fn forgets_a_project_leaving_its_agents_as_they_were_and_its_name_free() {
 
 #[test]
 fn shows_each_project_with_the_id_of_its_agents_group() {
-    let f = fixture();
+    let f = with_no_project();
+    labelled(&f);
     let groups = view(&f, "agents")["lists"]["groups"].clone();
     let label = groups[0]["project"].as_str().unwrap();
     for (key, name) in [("a", "zeta"), ("b", label), ("c", "Alpha")] {
@@ -308,7 +310,7 @@ fn move_to(f: &Fixture, key: &str, project: &str, before: Option<&str>) -> (u16,
 
 #[test]
 fn puts_a_new_project_after_the_others_whatever_its_name_even_once_one_is_forgotten() {
-    let f = fixture();
+    let f = with_no_project();
     make_all(&f, &["zeta", "mid", "alpha"]);
     let made = order(&f);
     let forget = post(
@@ -329,7 +331,7 @@ fn puts_a_new_project_after_the_others_whatever_its_name_even_once_one_is_forgot
 
 #[test]
 fn moves_a_project_before_another_or_to_the_end_by_name_or_id_and_answers_it() {
-    let f = fixture();
+    let f = with_no_project();
     make_all(&f, &["a", "b", "c", "d"]);
     let id = shown(&f)[3]["id"].as_str().unwrap().to_owned();
     let up = move_to(&f, "1", &id, Some("b"));
@@ -350,7 +352,7 @@ fn moves_a_project_before_another_or_to_the_end_by_name_or_id_and_answers_it() {
 
 #[test]
 fn records_a_move_with_what_it_went_before_and_none_where_it_stays() {
-    let f = fixture();
+    let f = with_no_project();
     make_all(&f, &["a", "b", "c"]);
     let ids: Vec<Value> = shown(&f).iter().map(|row| row["id"].clone()).collect();
     let events = |answer: &(u16, Value)| answer.1["eventIds"].as_array().map(Vec::len);
@@ -392,7 +394,7 @@ fn records_a_move_with_what_it_went_before_and_none_where_it_stays() {
 
 #[test]
 fn moves_nothing_for_a_project_there_isnt_on_either_side_or_a_before_that_is_no_id() {
-    let f = fixture();
+    let f = with_no_project();
     make_all(&f, &["a", "b"]);
     let none = |name: &str| {
         let message = format!("no project {name}");
@@ -409,7 +411,7 @@ fn moves_nothing_for_a_project_there_isnt_on_either_side_or_a_before_that_is_no_
 
 #[test]
 fn shows_as_many_projects_as_fit_a_layer_views_budget_each_whole_and_counts_all() {
-    let f = fixture();
+    let f = with_no_project();
     sql(&f, |db| {
         for n in 0..300 {
             db.execute(
@@ -440,7 +442,7 @@ fn shows_as_many_projects_as_fit_a_layer_views_budget_each_whole_and_counts_all(
 
 #[test]
 fn refuses_a_project_with_no_terminals_to_find_its_folder_through() {
-    let f = fixture();
+    let f = with_no_project();
     let (status, answer) = send(
         &f,
         &router(&f, false),

@@ -43,7 +43,7 @@ pub use bazhen_store::{
     AppendError, AttentionItem, AttentionKindSpec, EarlierNote, EventKind, LayerActor, LayerEvent,
     OnceError, Recorded, ViewError,
 };
-use bazhen_store::{Gated, LabelRefused, Migration, Owner, Segment};
+use bazhen_store::{Gated, LabelRefused, Migration, Owner, Reader, Segment};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::watch;
@@ -124,6 +124,9 @@ pub struct Layer {
     /// The folder an agent may use beyond the one it is launched in. At most one layer gives it, or
     /// the daemon refuses to start; with none, an agent is given no other.
     pub folder: Option<FolderOf>,
+    /// The project an agent starts in, which the core records as a plain label. At most one layer
+    /// gives it, or the daemon refuses to start; with none, it is the one the start names, or none.
+    pub project: Option<PlaceOf>,
     /// Which files' old versions are kept, under the folder whose files the daemon serves, where the
     /// user's `[[keep]]` names none.
     pub keep: &'static [Keep],
@@ -197,6 +200,7 @@ impl Layer {
             mail: None,
             reminds: None,
             folder: None,
+            project: None,
             keep: &[],
             on_close: None,
             on_attention: None,
@@ -428,6 +432,77 @@ pub type StateRows = BTreeMap<&'static str, Vec<JsonObject>>;
 /// A folder, given the one whose files the daemon serves and an agent's project, empty for an agent
 /// in none ([`Layer::folder`]).
 pub type FolderOf = fn(&Path, &str) -> PathBuf;
+
+/// What a start says of the project its agent is in ([`Layer::project`]).
+#[derive(Debug, Clone, Copy)]
+pub struct PlaceAsked<'a> {
+    pub asked: Option<&'a NameOrNone>,
+    /// The agent starting it, none for a person.
+    pub by: Option<&'a AgentId>,
+    /// Where it starts, a full path.
+    pub cwd: &'a str,
+}
+
+/// The project a start's agent is in, empty for none, or why the start is refused
+/// ([`Layer::project`]). It runs off the async threads, and may look at the disk between its reads.
+pub type PlaceOf = fn(&PlaceReads<'_>, &PlaceAsked<'_>) -> rusqlite::Result<Result<String, String>>;
+
+/// A layer's reads as it finds a start's project, through its gate.
+#[derive(Debug)]
+pub struct PlaceReads<'r> {
+    reader: &'r Reader,
+    owner: Owner,
+}
+
+impl PlaceReads<'_> {
+    /// What `job` reads, in a transaction it keeps open: it does its reads and returns.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn reading<T>(
+        &self,
+        job: impl FnOnce(&Gated<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.reader.gated(self.owner, job)?
+    }
+}
+
+/// The project each agent starts in, as the layer that knows projects says it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Places(Option<(PlaceOf, Owner)>);
+
+impl Places {
+    /// The hook of the one of `layers` that has it.
+    ///
+    /// # Errors
+    ///
+    /// A line naming the first two layers that both have it, or a layer the store didn't open with.
+    pub(crate) fn of(store: &Writer, layers: &[Layer]) -> Result<Self, String> {
+        given_by_one(layers, "an agent's project", |layer| layer.project)?;
+        let given = owners(store, layers)?
+            .into_iter()
+            .find_map(|(layer, owner)| layer.project.map(|of| (of, owner)));
+        Ok(Self(given))
+    }
+
+    /// The project of the agent `start` starts, empty for none. It may look at the disk, so never
+    /// call it on the async threads.
+    pub(crate) fn find(self, store: &Writer, start: &PlaceAsked<'_>) -> Result<String, AgentError> {
+        let Some((of, owner)) = self.0 else {
+            return Ok(match start.asked {
+                Some(NameOrNone::Name(project)) => project.clone(),
+                Some(NameOrNone::None) | None => String::new(),
+            });
+        };
+        let reader = store.reader()?;
+        let reads = PlaceReads {
+            reader: &reader,
+            owner,
+        };
+        of(&reads, start)?.map_err(AgentError::Invalid)
+    }
+}
 
 /// One rule of [`Layer::keep`], its words as `[[keep]]` in `config.toml` takes them.
 #[derive(Debug, Clone, Copy)]
@@ -774,7 +849,7 @@ pub struct Launch {
     pub idempotency_key: String,
     pub harness: HarnessId,
     pub cwd: String,
-    /// The project it is in: its directory's name when not said.
+    /// The project it is in, found by [`Layer::project`] when not said.
     pub project: Option<NameOrNone>,
     /// Its name, the next default name of its project, or of its directory in none, when none.
     pub name: Option<AgentName>,
@@ -3054,6 +3129,23 @@ mod tests {
     }
 
     #[test]
+    fn refuses_two_layers_that_both_say_which_project_an_agent_is_in() {
+        const fn layer(name: &'static str) -> Layer {
+            Layer {
+                project: Some(|_, _| Ok(Ok(String::new()))),
+                ..Layer::named(name)
+            }
+        }
+        let both = [layer("a"), layer("b")];
+        let started = crate::testing::try_start_layers(&both).map_err(|err| err.to_string());
+        let clash = "layers a and b both give an agent's project, which one layer gives";
+        assert!(
+            matches!(&started, Err(why) if why.contains(clash)),
+            "{started:?}"
+        );
+    }
+
+    #[test]
     fn refuses_two_layers_that_both_name_the_agents_folder() {
         const fn layer(name: &'static str) -> Layer {
             Layer {
@@ -4811,8 +4903,12 @@ mod tests {
             actor: LayerActor::User,
         };
         let [first, again] = [(); 2].map(|()| {
+            let launch = Launch {
+                project: Some(NameOrNone::Name("lark".to_owned())),
+                ..launch("k-1")
+            };
             runtime()
-                .block_on(launch_naming(&core, launch("k-1"), "T-1"))
+                .block_on(launch_naming(&core, launch, "T-1"))
                 .unwrap()
         });
         assert_eq!(
@@ -4825,7 +4921,7 @@ mod tests {
             ),
             (
                 vec!["T-1".to_owned()],
-                Some("repo".to_owned()),
+                Some("lark".to_owned()),
                 true,
                 None,
                 2

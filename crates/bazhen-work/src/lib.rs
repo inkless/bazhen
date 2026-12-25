@@ -13,11 +13,13 @@ mod events;
 pub mod fuzzed;
 mod mail;
 mod migrations;
+mod names_made;
 mod notebook;
 mod projects;
 mod questions;
 mod reminders;
 mod roles;
+mod starts_in;
 mod state;
 mod store;
 mod tables;
@@ -55,12 +57,14 @@ pub use views::{
 use bazhen_daemon::layer::Layer;
 
 /// What the layer does as the daemon starts, before it takes any command: files the notes agents
-/// wrote before it filed each with the core, gives each task without a short id one, then lifts what
-/// the store was left holding stranded.
+/// wrote before it filed each with the core, makes a project of each name agents ran under before only
+/// the human's were projects, gives each task without a short id one, then lifts what the store was
+/// left holding stranded.
 fn at_start(
     tx: &bazhen_daemon::layer::StartTx<'_, '_>,
 ) -> Result<(), bazhen_daemon::layer::HookError> {
     earlier_notes::file(tx)?;
+    names_made::make(tx)?;
     store::short_ids::number_tasks(tx)?;
     task_lift::at_start(tx)
 }
@@ -98,6 +102,7 @@ pub const fn layer() -> Layer {
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),
+        project: Some(starts_in::project),
         keep: &notebook::KEEP,
         waits: task_wait::WAITS,
         views: views::VIEWS,

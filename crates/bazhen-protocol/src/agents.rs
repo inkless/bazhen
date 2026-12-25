@@ -721,8 +721,8 @@ pub struct LaunchAgentRequest {
     pub harness: HarnessId,
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub cwd: String,
-    /// The agent's project, its folder's name when absent. An agent in none has an empty `project`
-    /// in the daemon's messages.
+    /// The project the agent is asked to be in, or none. Left out, the daemon says which it is in.
+    /// An agent in none has an empty `project` in the daemon's messages.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -867,8 +867,8 @@ pub struct LaunchAgentResponse {
 pub struct DefaultAgentNameRequest {
     #[cfg_attr(feature = "schema", schemars(length(min = 1)))]
     pub cwd: String,
-    /// The agent's project, its folder's name when absent. An agent in none has an empty `project`
-    /// in the daemon's messages.
+    /// The project the agent is asked to be in, or none. Left out, the daemon says which it is in.
+    /// An agent in none has an empty `project` in the daemon's messages.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",

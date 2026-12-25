@@ -275,7 +275,6 @@ fn refuses_a_short_id_no_task_has_naming_it() {
 fn starts_a_project_s_new_tasks_with_the_letters_chosen_and_leaves_the_ids_already_given() {
     let f = fixture();
     let lead = agent_in(&f, "lead", "Lark");
-    project(&f, "Lark");
     let (task, first) = makes(&f, Some(&lead), "a");
     let chosen = chooses(&f, "lark", "c", "lk");
     let same = chooses(&f, "lark", "d", "LK");
@@ -314,10 +313,15 @@ fn never_gives_one_project_s_letters_to_another_even_once_it_is_forgotten() {
     assert_eq!(forgotten.0, 200, "{}", forgotten.1);
     let loro = agent_in(&f, "loro", "loro");
     let other = makes(&f, Some(&loro), "b").1;
-    project(&f, "loro");
     let taken = refused(&chooses(&f, "loro", "c", "LR"));
-    let again = makes(&f, Some(&lark), "d").1;
-    assert_eq!([first, other, again], ["LR-1", "LO-1", "LR-2"]);
+    let without = makes(&f, Some(&lark), "d").1;
+    let anew = json!({ "idempotencyKey": "h", "name": "lark", "folder": "~" });
+    assert_eq!(post(&f, "/v1/projects", &anew).0, 200);
+    let again = makes(&f, Some(&lark), "i").1;
+    assert_eq!(
+        [first, other, without, again],
+        ["LR-1", "LO-1", "T-1", "LR-2"]
+    );
     assert_eq!(taken, (409, "LR is already used by lark".to_owned()));
 }
 
@@ -367,7 +371,7 @@ fn starts_a_project_s_tasks_with_the_letters_it_was_made_with_and_answers_a_repe
 
 #[test]
 fn makes_no_project_with_another_s_letters_or_ones_a_prefix_cant_be() {
-    let f = fixture();
+    let f = with_no_project();
     assert_eq!(makes_with(&f, "a", "lark", "LK").0, 200);
     let taken = refused(&makes_with(&f, "b", "loro", "lk"));
     let bad = makes_with(&f, "c", "fern", "F").0;
@@ -383,7 +387,7 @@ fn makes_no_project_with_another_s_letters_or_ones_a_prefix_cant_be() {
 
 #[test]
 fn keeps_neither_a_project_nor_its_event_where_its_letters_were_taken() {
-    let f = fixture();
+    let f = with_no_project();
     makes_with(&f, "a", "lark", "LK");
     let before = events(&f);
     makes_with(&f, "b", "loro", "LK");
@@ -422,7 +426,7 @@ fn refuses_letters_a_prefix_cant_be_and_a_project_the_human_didnt_make() {
 
 #[test]
 fn shows_a_project_s_letters_once_it_has_some() {
-    let f = fixture();
+    let f = with_no_project();
     project(&f, "lark");
     let shown = || {
         let path = "/v1/views/work.projects";
