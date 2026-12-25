@@ -421,7 +421,7 @@ fn claude_code_answers_by_the_users_rules_from_the_switch_on_until_the_switch_of
         let asks_the_human = |agent: &str, id: &str| -> Res<_> {
             daemon.mail(agent, id, &format!("[[fake:bash:touch {id}]]"))?;
             let item = daemon.open_item_for(&format!("touch {id}"))?;
-            daemon.answer(&item, "allow", "allow")?;
+            daemon.answer(&item, &format!("allow-{id}"), "allow")?;
             wait_within("the command the human allowed", UP, || {
                 Ok(daemon.has_file(id))
             })?;
