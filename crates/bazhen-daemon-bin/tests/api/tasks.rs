@@ -1,6 +1,6 @@
 //! Tasks, delegation and talk between Claude Code agents, through the CLI they are taught.
 
-use bazhen_protocol::agents::FleetAgent;
+use bazhen_protocol::agents::{Agent, FleetAgent};
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
 use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse, TaskDetail};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
@@ -74,7 +74,7 @@ fn launch_for_a_subtask(daemon: &Daemon, lead: &str) -> Res<(Option<i32>, bool, 
         ],
     )?;
     let agents = daemon.state()?.agents;
-    let launched: Vec<&FleetAgent> = agents
+    let launched: Vec<&Agent> = agents
         .iter()
         .filter(|a| a.launched_by.as_ref().is_some_and(|by| by.as_str() == lead))
         .collect();

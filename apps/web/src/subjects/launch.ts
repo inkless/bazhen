@@ -53,11 +53,15 @@ export interface ProjectFacts {
    */
   readonly name: string | null;
   /**
-   * The folder every one of them is in; null when they differ, as where each has a worktree of its
-   * own, or when not all could be read.
+   * The folder every one of them is in that a person started, or every one where no person started
+   * any; null when they differ, as where each has a worktree of its own, or when not all could be
+   * read.
    */
   readonly folder: string | null;
-  /** The folders of those read, each once, the one an agent last started in first. */
+  /**
+   * The folders of those read, each once: those of agents a person started before the others, the
+   * one last started in first.
+   */
   readonly folders: readonly string[];
 }
 
@@ -104,18 +108,17 @@ export function useLaunchActions(): LaunchActions {
           throw reads.find((read) => read.status === "rejected")?.reason ?? new Error("no agent");
         }
         const bytes = new TextEncoder().encode(JSON.stringify(first.project)).length;
-        const isOneFolder =
-          cards.length === ids.length && cards.every(({ cwd }) => cwd === first.cwd);
+        const latest = cards.toSorted((a, b) =>
+          (b.lastStartedAt ?? "").localeCompare(a.lastStartedAt ?? ""),
+        );
+        const byPeople = latest.filter(({ launchedBy }) => launchedBy === null);
+        const byAgents = latest.filter(({ launchedBy }) => launchedBy !== null);
+        const shared = new Set((byPeople.length === 0 ? byAgents : byPeople).map(({ cwd }) => cwd));
+        const [folder = null] = shared;
         return {
           name: bytes > WHOLE_NAME_BYTES ? null : first.project,
-          folder: isOneFolder ? first.cwd : null,
-          folders: [
-            ...new Set(
-              cards
-                .toSorted((a, b) => (b.lastStartedAt ?? "").localeCompare(a.lastStartedAt ?? ""))
-                .map(({ cwd }) => cwd),
-            ),
-          ],
+          folder: cards.length === ids.length && shared.size === 1 ? folder : null,
+          folders: [...new Set([...byPeople, ...byAgents].map(({ cwd }) => cwd))],
         };
       },
     };

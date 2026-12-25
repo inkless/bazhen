@@ -138,7 +138,7 @@ the task's owner may. send sends to everyone else on the task, and exits 4 if it
 with --wait, as agents send --wait. wait exits 0 once the task is done, 1 if it is cancelled, and 5
 if the timeout runs out, as agents wait. delegate --launch starts the agent in --dir, which must lie
 in the delegating agent's own directory or under it; without --dir, in that directory. The new agent
-is in the delegating agent's project. --launcher
+is in the delegating agent's project, or in none if that agent is in none. --launcher
 starts it through a command config.toml names, once a person has started an agent through it. It
 waits for the agent's harness to start, as agents launch, and exits 5 if the delegation is under
 way still.";
