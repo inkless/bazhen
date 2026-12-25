@@ -1,7 +1,9 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { useScrollFocus } from "@bazhen/web-ui/scroll-focus.ts";
-import { type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { useApprover } from "../../subjects/needs-you.ts";
 import {
+  APPROVER,
   LIST,
   type ProgramChangeRow,
   type ProgramRow,
@@ -11,6 +13,7 @@ import {
   waits,
 } from "../../subjects/programs.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
+import { ApproverSwitch } from "./ApproverSwitch.tsx";
 import { PairFirst, ProgramSheet } from "./ProgramSheet.tsx";
 import { changeOf, messageOf, standing, stopWords, tried, when } from "./program-words.ts";
 import "./programs.css";
@@ -25,15 +28,27 @@ const NONE = {
 };
 
 /**
- * Who is asked, which always holds and so always stands, and the programs the person lets Bazhen
- * run, drawn once one is named or was ever confirmed.
+ * Who is asked, which always holds and so always stands, then the approver and the other programs
+ * the person lets Bazhen run, each drawn once one is named or was ever confirmed. The approver's
+ * switch is there while a script is confirmed, or while it is on without one, as the next script
+ * confirmed would then answer at once.
  */
 export function Programs() {
   const read = usePrograms();
+  const approver = useApprover();
   if (read.status === "loading") return null;
   const { problem, mayAct, asked, askedFile, programs, changes } = read.data ?? NONE;
   const failed = read.status === "error" ? read.error.message : null;
-  const list = programs.find(({ id }) => id === LIST);
+  const sorts = [LIST, APPROVER];
+  const list = programs.filter(({ id }) => id === LIST);
+  const script = programs.filter(({ id }) => id === APPROVER);
+  const hasSwitch = approver !== undefined && (approver.isOn || approver.isConfirmed);
+  // The one section that asks the browser to pair: the first with something only a paired one can do.
+  const asksToPair = [
+    { id: LIST, asks: list.length > 0 },
+    { id: APPROVER, asks: script.length > 0 || hasSwitch },
+    { id: "programs", asks: true },
+  ].find(({ asks }) => !mayAct && asks)?.id;
   return (
     <>
       <Confirmed
@@ -43,10 +58,21 @@ export function Programs() {
         asked={asked}
         askedFile={askedFile}
         mayAct={mayAct}
-        asksToPair={!mayAct && list !== undefined}
-        rows={list === undefined ? [] : [list]}
+        asksToPair={asksToPair === LIST}
+        rows={list}
         changes={changes.filter(({ name }) => name === LIST)}
       />
+      <Confirmed
+        id="approver"
+        title="Approver"
+        about="A script of yours that is asked about each permission request before you are. Its yes or no is your answer, and anything else comes to you."
+        mayAct={mayAct}
+        asksToPair={asksToPair === APPROVER}
+        rows={script}
+        changes={changes.filter(({ name }) => name === APPROVER)}
+      >
+        {hasSwitch && <ApproverSwitch approver={approver} mayTurnOn={mayAct} />}
+      </Confirmed>
       <Confirmed
         id="programs"
         title="Programs"
@@ -54,9 +80,9 @@ export function Programs() {
         failed={failed}
         problem={problem}
         mayAct={mayAct}
-        asksToPair={!mayAct && list === undefined}
-        rows={programs.filter(({ id }) => id !== LIST)}
-        changes={changes.filter(({ name }) => name !== LIST)}
+        asksToPair={asksToPair === "programs"}
+        rows={programs.filter(({ id }) => !sorts.includes(id))}
+        changes={changes.filter(({ name }) => !sorts.includes(name))}
       />
     </>
   );
@@ -76,6 +102,8 @@ interface ConfirmedProps {
   readonly asksToPair: boolean;
   readonly rows: readonly ProgramRow[];
   readonly changes: readonly ProgramChangeRow[];
+  /** A setting of what is confirmed, over it; false where there is none. */
+  readonly children?: ReactNode;
 }
 
 /** What the person confirms of one sort, with its latest changes; nothing when there is none. */
@@ -91,9 +119,10 @@ function Confirmed({
   asksToPair,
   rows,
   changes,
+  children = false,
 }: ConfirmedProps) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const isEmpty = rows.length === 0 && changes.length === 0;
+  const isEmpty = rows.length === 0 && changes.length === 0 && children === false;
   if (failed === null && problem === null && asked === null && isEmpty) return null;
   return (
     <section className="programs" aria-labelledby={`${id}-heading`}>
@@ -118,7 +147,8 @@ function Confirmed({
           The programs in config.toml can&apos;t be used: {problem}.
         </p>
       )}
-      {asksToPair && <PairFirst />}
+      {children !== false && <Setting heading={heading}>{children}</Setting>}
+      {asksToPair && <PairFirst isSaid={children !== false} />}
       {rows.length > 0 && (
         <ul className="programs-list">
           {rows.map((program) => (
@@ -128,6 +158,28 @@ function Confirmed({
       )}
       {changes.length > 0 && <Latest changes={changes} words={stopWords(changes[0]?.name ?? "")} />}
     </section>
+  );
+}
+
+/** A setting that goes once it has nothing to set: focus in it goes to the heading then. */
+function Setting({
+  heading,
+  children,
+}: {
+  readonly heading: RefObject<HTMLElement | null>;
+  readonly children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const [drawn, title] = [box.current, heading.current];
+    return () => {
+      if (drawn?.contains(document.activeElement)) title?.focus();
+    };
+  }, [heading]);
+  return (
+    <div ref={box} className="program-setting">
+      {children}
+    </div>
   );
 }
 

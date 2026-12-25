@@ -597,9 +597,11 @@ else
 fi
 ```
 
-- **The switch.** A paired device turns it on, with `{"on": true}` to `POST /v1/approver`; nothing
-  else can, and each time a notice in the inbox names the device. `bazhen approver off` turns it off
-  from any terminal, and an agent may do that too.
+- **The switch** is in Settings, over the script, once that is confirmed. Only a paired device can
+  turn it on, and each time a notice in the inbox names the device. Any browser can turn it off, and
+  so can `bazhen approver off` from any terminal, which an agent may run too.
+- **If you stop the script** while the switch is on, the switch stays on: nothing is answered, and
+  the next script you confirm under that name answers at once.
 - **A no** tells the agent that the automatic approver refused, and why. **Each answer** is in the
   inbox under what was closed, with its reason.
 - **If it fails**, by an exit code other than 0, by its time limit or by printing anything else, the

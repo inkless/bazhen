@@ -1,5 +1,6 @@
 .programs,
 .program,
+.program-setting,
 .program-sheet {
   display: flex;
   flex-direction: column;
@@ -70,6 +71,10 @@
 
 .programs details > p {
   padding-block-end: var(--space-8);
+}
+
+.program-setting {
+  align-items: start;
 }
 
 .program-pair {
