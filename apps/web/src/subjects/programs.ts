@@ -32,6 +32,9 @@ export interface Programs {
 /** The list of who is asked, which a device confirms as it does a program. */
 export const LIST = "answers.toml";
 
+/** The program asked about each permission request while the approver is on. */
+export const APPROVER = "approver";
+
 const VIEW = "programs";
 const REF = viewRef(VIEW, {});
 

@@ -308,12 +308,19 @@ function Part({ part }: { part: DiffLine | Skipped }) {
  * Tells a browser that was let in without pairing to pair before it acts on a program, and once it
  * asks, takes the code. It goes once the programs say that it may. With `foot`, it is a sheet's.
  */
-export function PairFirst({ foot }: { foot?: Ref<HTMLDivElement> }) {
+export function PairFirst({
+  foot,
+  isSaid = false,
+}: {
+  foot?: Ref<HTMLDivElement>;
+  /** Whether what only a paired browser can do is said beside it already. */
+  isSaid?: boolean;
+}) {
   const [isPairing, setPairing] = useState(false);
   if (isPairing) return <PairForm title="h3" />;
   return (
     <div ref={foot} className={foot === undefined ? "program-pair" : "program-foot"}>
-      <p>Only a paired browser can confirm or change what is here.</p>
+      {!isSaid && <p>Only a paired browser can confirm or change what is here.</p>}
       <Button onPress={() => setPairing(true)}>Pair this browser</Button>
     </div>
   );

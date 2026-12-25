@@ -8,6 +8,7 @@ import {
   NeedsYouFields,
   ReplyAttentionResponse,
   ResendAttentionResponse,
+  SwitchApproverResponse,
   type ViewBody,
 } from "@bazhen/protocol/web";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
@@ -18,6 +19,12 @@ import { type Read, fieldsReader, rowReader } from "./rows.ts";
 
 export type { NeedRow };
 export { DISMISSED_MS, type Outcome } from "../store/drafts.ts";
+
+/** Whether the person's approver is switched on, and whether a script is confirmed for it to run. */
+export interface ApproverState {
+  readonly isOn: boolean;
+  readonly isConfirmed: boolean;
+}
 
 /** What needs the person: the open rows the daemon shows, the closed ones asked for, and how many
  * there are of each. */
@@ -31,6 +38,8 @@ export interface NeedsYou {
   readonly closedCount: number | null;
   /** When each request nobody answered became no, of the latest closed. */
   readonly unansweredAt: readonly string[];
+  /** Off with none confirmed when unreadable. */
+  readonly approver: ApproverState;
   readonly open: readonly NeedRow[];
   readonly closed: readonly NeedRow[];
 }
@@ -52,6 +61,10 @@ function needsYou(body: ViewBody, read: Read<NeedRow>, fields: Read<NeedsYouFiel
       open.filter((row) => row.source === "attention").map((row) => row.openedEvent),
     closedCount: counts?.closedCount ?? null,
     unansweredAt: counts?.unansweredAt ?? [],
+    approver: {
+      isOn: counts?.approverOn ?? false,
+      isConfirmed: counts?.approverConfirmed ?? false,
+    },
     open,
     closed: rows("closed"),
   };
@@ -75,6 +88,12 @@ export function useNeedsYou(closed = 0): Async<NeedsYou> {
 export function useOpenCount(): number | undefined {
   const needs = useNeedsYou(0);
   return needs.status === "loading" ? undefined : needs.data?.openCount;
+}
+
+/** Whether the approver is on and has a script to run, once known. */
+export function useApprover(): ApproverState | undefined {
+  const needs = useNeedsYou(0);
+  return needs.status === "loading" ? undefined : needs.data?.approver;
 }
 
 /** The event `useNeedsYou` of the same `closed` was read at: no opening in it is later. */
@@ -184,4 +203,15 @@ export function useNeedActions(): NeedActions {
         post(`/v1/needs/${encodeURIComponent(id)}/reopen`, {}, key, ReopenNeedResponse),
     };
   }, [client]);
+}
+
+/** Switches the approver on, which only a paired browser may, or off. Rejects with a ProblemError. */
+export function useSwitchApprover(): (on: boolean) => Promise<void> {
+  const { client } = useStores();
+  return useCallback(
+    async (on) => {
+      await client.act("/v1/approver", { on }, client.newKey(), SwitchApproverResponse);
+    },
+    [client],
+  );
 }
