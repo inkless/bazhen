@@ -1,0 +1,309 @@
+/* A file's kind, then its path, then its size over its age. */
+.task-row.file-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.file-row .task-row-title {
+  grid-row: 1 / span 2;
+}
+
+.file-row .file-kind {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+}
+
+.file-facts {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+.file-kind {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 44px;
+  padding: var(--space-2) 0;
+  border-radius: var(--radius-s);
+  background: var(--tone-subtle);
+  color: var(--tone-fg);
+  font: var(--typography-tag);
+  letter-spacing: var(--typography-tag-letter-spacing);
+  text-align: center;
+}
+
+.reader {
+  container: reader / inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.reader-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+}
+
+.reader-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+  white-space: pre;
+}
+
+.reader-back:hover {
+  background: var(--color-surface-hover);
+}
+
+.reader-title {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.reader-title h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--typography-title);
+  letter-spacing: var(--typography-title-letter-spacing);
+}
+
+.reader-title p {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-8);
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.reader-task {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-facts {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-room {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.reader :is(.reader-files, .reader-outline, .reader-wide) {
+  display: none;
+}
+
+:is(.reader-files, .reader-outline, .reader-outline-sheet) > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reader-main {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-16);
+  border-block-end: var(--stroke-hairline) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.reader-main:empty {
+  display: none;
+}
+
+.reader-chip {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--size-control);
+  padding-inline: var(--space-12);
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+  text-decoration: none;
+}
+
+.reader-chip:hover {
+  background: var(--color-surface-hover);
+}
+
+.reader-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  min-block-size: var(--size-row);
+  margin-block: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-m);
+  color: var(--color-text);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-decoration: none;
+}
+
+.reader-file > span:last-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-file:hover {
+  background: var(--color-surface-hover);
+}
+
+:is(.reader-file, .reader-chip)[aria-current="page"] {
+  box-shadow: var(--selection-edge);
+  background: var(--color-surface-selected);
+}
+
+:is(.reader-file, .reader-chip)[aria-current="page"]:hover {
+  background: var(--color-surface-selected-hover);
+}
+
+.reader-outline p {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--color-text-muted);
+  font: var(--typography-caption-bold);
+  letter-spacing: var(--typography-caption-bold-letter-spacing);
+}
+
+.reader-files p {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.reader-heading {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--size-hit-min);
+  margin-block: var(--space-4);
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  color: var(--color-text-secondary);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.reader-heading:hover {
+  background: var(--color-surface-hover);
+}
+
+[data-level="1"] > .reader-heading {
+  color: var(--color-text);
+  font: var(--typography-label);
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+[data-level="2"] > .reader-heading {
+  padding-inline-start: var(--space-20);
+}
+
+[data-level="3"] > .reader-heading {
+  padding-inline-start: calc(2 * var(--space-16));
+}
+
+.reader-page {
+  box-sizing: border-box;
+  max-inline-size: 860px;
+  padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+.reader-page:empty {
+  display: none;
+}
+
+.reader-said {
+  margin: 0 0 var(--space-12);
+  color: var(--color-text-muted);
+  font: var(--typography-body-sm);
+  letter-spacing: var(--typography-body-sm-letter-spacing);
+}
+
+.reader-text {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--typography-code-block);
+  font-variant-ligatures: none;
+  letter-spacing: var(--typography-code-block-letter-spacing);
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  white-space: pre-wrap;
+}
+
+@container reader (width >= 840px) {
+  .reader :is(.reader-main, .reader-narrow) {
+    display: none;
+  }
+
+  .reader .reader-wide {
+    display: inline;
+  }
+
+  .reader :is(.reader-files, .reader-outline) {
+    display: block;
+    flex: none;
+    box-sizing: border-box;
+    padding: var(--space-8);
+    overflow: auto;
+  }
+
+  .reader .reader-files {
+    inline-size: 240px;
+    border-inline-end: var(--stroke-hairline) solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .reader .reader-outline {
+    inline-size: 220px;
+    border-inline-start: var(--stroke-hairline) solid var(--color-border);
+  }
+
+  .reader-page {
+    padding-inline: var(--space-24);
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.reader-file, .reader-chip)[aria-current="page"] {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  :is(.reader-file, .reader-chip)[aria-current="page"]:focus-visible {
+    outline: calc(3 * var(--focus-ring-width)) double Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}

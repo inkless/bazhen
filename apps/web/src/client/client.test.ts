@@ -89,6 +89,72 @@ const triedAt = async (random: number) => {
   return [await problem, tried];
 };
 
+/** What `client.text` gives of a body of `parts`, of at most 8 bytes. */
+const textOf = (...parts: readonly (string | readonly number[])[]) => {
+  const body = new Blob(parts.map((p) => (typeof p === "string" ? p : Uint8Array.from(p))));
+  return reader(() => new Response(body)).client.text("/v1/a", 8);
+};
+
+describe("a file's text", () => {
+  it("is given whole up to the most asked for, and not at all past it", async () => {
+    expect(await Promise.all([textOf("12345678"), textOf("123456789"), textOf()])).toEqual([
+      { is: "text", text: "12345678" },
+      { is: "too-large" },
+      { is: "text", text: "" },
+    ]);
+  });
+
+  it("is only UTF-8 with no NUL, a character split between two parts too", async () => {
+    const split = new ReadableStream({
+      start(controller) {
+        for (const bytes of [[0xc3], [0xab, 0x21]]) controller.enqueue(Uint8Array.from(bytes));
+        controller.close();
+      },
+    });
+    const { client } = reader(() => new Response(split));
+    expect(
+      await Promise.all([
+        client.text("/v1/a", 8),
+        textOf([0xff, 0xfe, 0x41]),
+        textOf([0xc3]),
+        textOf("a\0b"),
+      ]),
+    ).toEqual([
+      { is: "text", text: "ë!" },
+      { is: "not-text" },
+      { is: "not-text" },
+      { is: "not-text" },
+    ]);
+  });
+
+  it("stops reading once it is past the most, however much more there is", async () => {
+    let given = 0;
+    let isStopped = false;
+    const endless = new ReadableStream({
+      pull(controller) {
+        given += 4;
+        controller.enqueue(new Uint8Array(4));
+      },
+      cancel() {
+        isStopped = true;
+      },
+    });
+    const { client } = reader(() => new Response(endless));
+    expect(await client.text("/v1/a", 8)).toEqual({ is: "too-large" });
+    expect([isStopped, given < 64]).toEqual([true, true]);
+  });
+
+  it("is refused in the daemon's words", async () => {
+    const { client } = reader(() =>
+      Response.json(
+        { error: "forbidden", message: "someone else could change it" },
+        { status: 403 },
+      ),
+    );
+    await expect(client.text("/v1/a", 8)).rejects.toThrow("someone else could change it");
+  });
+});
+
 describe("a read", () => {
   it("is tried again no sooner than it says, and gives the answer it then gets", async () => {
     const { fake, client, askedAt } = reader(tooLate, tooLate, () => Response.json("ok"));

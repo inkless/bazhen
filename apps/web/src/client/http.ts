@@ -81,6 +81,40 @@ export const UNREADABLE: Problem = {
   retryable: false,
 };
 
+/** A file's text, or why it isn't given: it is larger than was asked for, or it isn't text. */
+export type FileText =
+  | { readonly is: "text"; readonly text: string }
+  | { readonly is: "too-large" }
+  | { readonly is: "not-text" };
+
+/**
+ * The body of `res` as text, once all of it is in, and no more of it than `most` bytes: a file may
+ * have grown since its size was read. Only UTF-8 with no NUL in it is text.
+ */
+export async function readText(res: Response, most: number): Promise<FileText> {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const reader = res.body?.getReader();
+  const parts: Uint8Array[] = [];
+  let bytes = 0;
+  for (;;) {
+    const next = await reader?.read();
+    if (next === undefined || next.done) break;
+    bytes += next.value.byteLength;
+    if (bytes > most) {
+      await reader?.cancel();
+      return { is: "too-large" };
+    }
+    parts.push(next.value);
+  }
+  try {
+    const text = parts.map((part) => decoder.decode(part, { stream: true })).join("");
+    const whole = text + decoder.decode();
+    return whole.includes("\0") ? { is: "not-text" } : { is: "text", text: whole };
+  } catch {
+    return { is: "not-text" };
+  }
+}
+
 /** `text` of a successful response, read by `schema`; throws a ProblemError when it can't be. */
 export function readBody<T>(text: string, schema: Schema<T>): T {
   try {

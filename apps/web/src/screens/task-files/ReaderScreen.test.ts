@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { wireId } from "../../subjects/subjects.fixture.ts";
+import { NOW } from "../fleet/fleet.fixture.ts";
+import { mounted } from "../needs-you/needs.fixture.ts";
+import { press, settle } from "../tasks/forms.fixture.ts";
+import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
+import { ReaderScreen } from "./ReaderScreen.tsx";
+import { fileAt, holding } from "./task-files.fixture.ts";
+
+const { mount, unmount } = mounted();
+afterEach(unmount);
+
+const ID = wireId("task", 1);
+const MB = 1024 * 1024;
+
+/** The reader at `path`, over a folder that `answer` answers for. */
+async function reader(path: string, answer: (path: string) => unknown) {
+  const page = mount(answer);
+  page.render(createElement(ReaderScreen, { id: ID, path, now: NOW }));
+  await settle();
+  const texts = (selector: string) =>
+    [...page.element.querySelectorAll(selector)].map((e) => e.textContent);
+  const asked = () => page.fake.sent.flatMap((sent) => (sent.type === "text" ? [sent.path] : []));
+  const sub = page.fake.sent.flatMap((sent) => (sent.type === "open" ? [sent.sub] : []))[0] ?? 0;
+  return { ...page, texts, asked, sub };
+}
+
+describe("ReaderScreen", () => {
+  it("opens the file at the address the task's list gives it", async () => {
+    const odd = fileAt("a b/100%.txt", { address: "projects/lark/tasks/LK-214/a%20b/100%25.txt" });
+    const { texts, asked } = await reader("a b/100%.txt", holding([odd], { [odd.path]: "hello" }));
+    expect(asked()).toEqual(["/v1/files/projects/lark/tasks/LK-214/a%20b/100%25.txt"]);
+    expect(texts("h1, .reader-text")).toEqual(["a b/100%.txt", "hello"]);
+  });
+
+  it.each(["../../secret.txt", "tasks/LK-9/plan.md", "Plan.md", "%70lan.md"])(
+    "asks for nothing at an address the list doesn't name: %s",
+    async (path) => {
+      const { texts, asked, element } = await reader(path, holding([fileAt("plan.md")]));
+      expect(asked()).toEqual([]);
+      expect(texts(".empty-state-title")).toEqual(["There's no such file in the task's folder."]);
+      expect(element.querySelector("a")?.getAttribute("href")).toBe(`/tasks/${ID}`);
+    },
+  );
+
+  it("says so of a file that is too large, without asking for it, and of one that grew so since", async () => {
+    const large = fileAt("a.log", { bytes: MB + 1 });
+    const grown = fileAt("b.log", { bytes: MB });
+    const answer = holding([large, grown], { "b.log": "x".repeat(MB + 1) });
+    const first = await reader("a.log", answer);
+    expect([first.asked(), first.texts(".reader-said")]).toEqual([
+      [],
+      ["It is too large to show here: 1 MB is the most."],
+    ]);
+    unmount();
+    const second = await reader("b.log", answer);
+    expect(second.texts(".reader-said")[0]).toContain("It is too large to show here");
+    expect(second.texts(".reader-text")).toEqual([]);
+  });
+
+  it("doesn't say there is no such file where the list may not be whole", async () => {
+    const { texts } = await reader("z.txt", holding([fileAt("plan.md")], {}, true));
+    expect(texts(".empty-state-title")).toEqual([
+      "The file isn't among those listed, and there may be more than these.",
+    ]);
+  });
+
+  it("says a file isn't text, is empty, or can't be read, in the daemon's words", async () => {
+    const files = ["a.png", "b.txt", "c.txt"].map((path) => fileAt(path));
+    const refused = Promise.reject(new Error("someone else could change it"));
+    refused.catch(() => undefined);
+    const answer = holding(files, { "a.png": "PNG\0", "b.txt": "", "c.txt": refused });
+    const said: unknown[] = [];
+    for (const { path } of files) {
+      const { texts } = await reader(path, answer);
+      said.push(texts(".reader-said"));
+      unmount();
+    }
+    expect(said).toEqual([
+      ["It isn't text, so it can't be shown here."],
+      ["The file is empty."],
+      ["Can't read the file: someone else could change it"],
+    ]);
+  });
+
+  it("draws Markdown with its outline, and any other file as its text", async () => {
+    const files = [fileAt("plan.md"), fileAt("page.xml")];
+    const text = "# One\n\n## Two\n";
+    const answer = holding(files, { "plan.md": text, "page.xml": "<b>x</b>" });
+    const page = await reader("plan.md", answer);
+    expect(page.texts(".md h2, .md h3")).toEqual(["One", "Two"]);
+    expect(page.texts(".reader-outline button")).toEqual(["One", "Two"]);
+    unmount();
+    const xml = await reader("page.xml", answer);
+    expect(xml.texts(".reader-text")).toEqual(["<b>x</b>"]);
+    expect(xml.element.querySelector("b")).toBeNull();
+  });
+
+  it("goes to a heading its Markdown links to, however the link writes it", async () => {
+    const text = "# Café\n\n[a](#caf%C3%A9) [b](#café) [c](#tea)\n";
+    const { element, texts } = await reader("a.md", holding([fileAt("a.md")], { "a.md": text }));
+    expect(texts(".md-link")).toEqual(["a", "b"]);
+    await press("a");
+    expect(document.activeElement).toBe(element.querySelector(".md h2"));
+  });
+
+  it("says there is no such task at an address of none", async () => {
+    const { fake, sub, texts } = await reader("plan.md", holding([fileAt("plan.md")]));
+    act(() => fake.gone(sub, "not_found"));
+    expect(texts(".empty-state-title")).toEqual(["There's no such task."]);
+  });
+
+  it("names the task once it can be read", async () => {
+    const { fake, sub, texts } = await reader(
+      "a.txt",
+      holding([fileAt("a.txt")], { "a.txt": "x" }),
+    );
+    const task = readTask({ card: { title: "Keep the cart" } });
+    act(() => fake.view(sub, taskBody(task)));
+    expect(texts(".reader-title p")).toEqual(["Keep the cart2.1 KB · written 1h ago"]);
+  });
+});
