@@ -68,7 +68,7 @@ impl Store {
                 return Ok(());
             }
             if let Some(device) = on_from {
-                w.asked_changed(device, "The automatic approver was turned on")?
+                w.asked_changed(device, "The automatic approver is asked first, set")?
                     .ok_or_else(|| ProgramError::NotPaired(device.clone()))?;
             }
             w.connection().execute(
@@ -210,8 +210,8 @@ mod tests {
             told,
             [(
                 "asked_changed".to_owned(),
-                "The automatic approver was turned on on a device paired less than a minute \
-                 ago: Phone"
+                "The automatic approver is asked first, set on a device paired less than a \
+                 minute ago: Phone"
                     .to_owned()
             )]
         );

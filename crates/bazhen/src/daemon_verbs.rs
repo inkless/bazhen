@@ -15,6 +15,7 @@ use bazhen_protocol::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, NoticeState, PairingCodeResponse,
     RevokeDeviceResponse,
 };
+use bazhen_protocol::programs::{SwitchApproverRequest, SwitchApproverResponse};
 use bazhen_protocol::record::Record;
 
 use crate::absent::{Presence, presence, unanswering_text, unbound_text};
@@ -334,6 +335,13 @@ fn open_pairings(daemon: &Daemon) -> Result<Vec<(String, String)>, Failed> {
                 .map(|d| (d.id.to_string(), n.id.to_string()))
         })
         .collect())
+}
+
+pub(crate) fn approver_off(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+    let request = SwitchApproverRequest { on: false };
+    let _: SwitchApproverResponse = daemon.post("/v1/approver", &request, CALL)?;
+    out.line("the automatic approver is off; permission requests come to you");
+    Ok(Exit::Done)
 }
 
 pub(crate) fn devices(

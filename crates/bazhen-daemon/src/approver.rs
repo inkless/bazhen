@@ -236,3 +236,6 @@ fn said(ran: &TryProgramResponse) -> Said {
 fn not_an_answer() -> Said {
     Said::Failed("what it printed isn't an answer".to_owned())
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

@@ -6,12 +6,10 @@ use std::path::PathBuf;
 
 use bazhen_protocol::programs::APPROVER;
 use bazhen_store::AttentionView;
-use tokio_util::sync::CancellationToken;
 
 use super::*;
+use crate::approver::tests::{confirmed, put_on, switched};
 use crate::attention::Inbox;
-use crate::config::NamedPrograms;
-use crate::programs::{Programs, World};
 
 const YES: &str = "#!/bin/sh\necho yes\necho it only reads\n";
 
@@ -19,51 +17,15 @@ impl Fixture {
     /// Has a phone confirm `text` as the approver, which a run may take `seconds` over, and switch
     /// it on.
     async fn approver(&mut self, text: &str, seconds: u32) {
-        let programs = Programs::new(
-            NamedPrograms::default(),
-            World {
-                home: self.dir.path().join("home"),
-                config: None,
-                folder: self.dir.path().join("programs"),
-                uid: rustix::process::getuid().as_raw(),
-                env: [("PATH".into(), "/usr/bin:/bin".into())].into(),
-                origin: None,
-                asked: None,
-                tracker: TaskTracker::new(),
-                stop: CancellationToken::new(),
-            },
-        );
-        self.shared = self.shared.clone().with_programs(programs);
-        self.confirmed(text, seconds).await;
-        self.switched(true).await;
+        self.shared = put_on(&self.shared, self.dir.path(), text, seconds).await;
     }
 
-    /// Has a phone confirm `text` as the approver.
     async fn confirmed(&self, text: &str, seconds: u32) {
-        let confirmed = Confirmation {
-            name: APPROVER.to_owned(),
-            file: "~/bin/approver".to_owned(),
-            time_limit_seconds: seconds,
-            sha256: crate::devices::sha256_hex(text),
-            text: text.to_owned(),
-        };
-        let phone = phone(&self.shared.store).await;
-        self.shared
-            .store
-            .run(move |store| store.confirm_program(&confirmed, &phone))
-            .await
-            .unwrap()
-            .unwrap();
+        confirmed(&self.shared.store, text, seconds).await;
     }
 
     async fn switched(&self, on: bool) {
-        let phone = phone(&self.shared.store).await;
-        self.shared
-            .store
-            .run(move |store| store.switch_approver(on.then_some(&phone)))
-            .await
-            .unwrap()
-            .unwrap();
+        switched(&self.shared.store, on).await;
     }
 
     fn file(&self, name: &str) -> PathBuf {
@@ -101,19 +63,6 @@ impl Fixture {
             .map(|notice| notice["summary"].as_str().unwrap().to_owned())
             .collect()
     }
-}
-
-async fn phone(store: &Writer) -> bazhen_protocol::ids::DeviceId {
-    let phone = NewDevice {
-        name: "Phone".to_owned(),
-        token_hash: bazhen_store::mint_attention().unwrap().to_string(),
-        secure: true,
-        origin: "https://h".to_owned(),
-        address: None,
-        forwarded: false,
-    };
-    let paired = store.run(move |store| store.pair_device(&phone)).await;
-    paired.unwrap().unwrap().device_id
 }
 
 /// Asks the permission request `payload` on a task of its own.

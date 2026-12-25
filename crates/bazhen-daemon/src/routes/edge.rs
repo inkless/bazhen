@@ -93,6 +93,7 @@ const ROUTES: &[(&str, &str, bool)] = &[
     ("EnvRefreshRequest", "/v1/daemon/env", false),
     ("PairRequest", "/v1/pairing", true),
     ("ConfirmProgramRequest", "/v1/programs/notify/confirm", true),
+    ("SwitchApproverRequest", "/v1/approver", false),
 ];
 
 fn route(message: &str) -> Option<(&'static str, bool)> {

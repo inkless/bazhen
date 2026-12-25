@@ -109,6 +109,12 @@ pub struct SwitchApproverRequest {
     pub on: bool,
 }
 
+/// `POST /v1/approver`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "SwitchApproverResponse")]
+pub struct SwitchApproverResponse {}
+
 /// `POST /v1/programs/:name/try`, from a paired device: how one run of the confirmed copy ended.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -141,6 +147,7 @@ crate::object::objects!(
     ProgramText,
     ConfirmProgramRequest,
     SwitchApproverRequest,
+    SwitchApproverResponse,
     TryProgramResponse,
 );
 

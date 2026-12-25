@@ -1367,6 +1367,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SwitchApproverRequest.json"),
     ),
     (
+        "SwitchApproverResponse.json",
+        include_str!("../../../../packages/protocol/schema/SwitchApproverResponse.json"),
+    ),
+    (
         "Task.json",
         include_str!("../../../../packages/protocol/schema/Task.json"),
     ),

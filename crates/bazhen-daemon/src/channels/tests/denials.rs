@@ -103,6 +103,31 @@ fn gives_the_turn_that_asked_the_reason_then_denies_and_says_the_agent_was_told(
     );
 }
 
+/// The approver's no, once the server is told why: the item was never open for the human.
+#[test]
+fn gives_the_turn_that_asked_the_approvers_reason_then_denies() {
+    let mut f = fixture();
+    let (told, sent) = runtime().block_on(async {
+        let script = "#!/bin/sh\necho no\necho it writes outside the project\n";
+        f.shared = crate::approver::tests::put_on(&f.shared, f.dir.path(), script, 10).await;
+        let (mut server, _) = f.picked_up().await;
+        say(&mut server, asking(7, "call-1")).await;
+        let told = frame(&mut server).await;
+        taken(&mut server, &told["id"]).await;
+        (told, frame(&mut server).await)
+    });
+    let text = told["params"]["input"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("The automatic approver refused this: it writes outside the project"),
+        "{text}"
+    );
+    assert_eq!(sent, decided(7, "decline"));
+    let because = json!({
+        "decision": "deny", "reasonGiven": true, "because": "it writes outside the project",
+    });
+    assert_eq!(f.of("attention.answered"), [because]);
+}
+
 /// Codex's error may quote the reason, so the log names the method and the code alone.
 #[test]
 fn denies_without_the_reason_its_server_refuses_and_logs_none_of_its_words() {

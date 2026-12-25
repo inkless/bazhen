@@ -567,6 +567,9 @@ export type SubtaskRow = z.infer<typeof SubtaskRow>;
 export const SwitchApproverRequest = z.object({ on: z.boolean() });
 export type SwitchApproverRequest = z.infer<typeof SwitchApproverRequest>;
 
+export const SwitchApproverResponse = z.object({});
+export type SwitchApproverResponse = z.infer<typeof SwitchApproverResponse>;
+
 export const TaskArgs = z.object({ id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type TaskArgs = z.infer<typeof TaskArgs>;
 

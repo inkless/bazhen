@@ -576,12 +576,13 @@ fn approval_detail(payload: &Js) -> Option<ApprovalDetail> {
     ))
 }
 
-/// What the tool is called with but for its command, which the detail has; none where that is all.
+/// What the tool is called with but for the command the detail has; none where that is all.
 fn approval_input(payload: &Js) -> Option<ToolInput> {
     let Js::Object(fields) = payload.field("tool_input")? else {
         return None;
     };
-    let others = fields.iter().filter(|(name, _)| name != "command");
+    let shown = |name: &str, value: &Js| name == "command" && matches!(value, Js::String(_));
+    let others = fields.iter().filter(|(name, value)| !shown(name, value));
     let others: Vec<_> = others.cloned().collect();
     (!others.is_empty()).then(|| crate::detail::input(&Js::Object(others).stringify()))
 }

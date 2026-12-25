@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::notices::NoticeState;
-use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
+use bazhen_protocol::programs::{
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+};
 use bazhen_protocol::views::ViewResponse;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde::Serialize;
@@ -357,6 +359,59 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
             "A tool call needs your approval".to_owned(),
             format!("https://bazhen.example.com/needs-you#{item}")
         ]
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn the_confirmed_approver_answers_a_request_before_the_human_until_it_is_switched_off() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let toml = "[programs.approver]\nfile = \"~/alert.sh\"\n";
+    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], toml).unwrap();
+    let run = || -> Res<_> {
+        write(
+            &daemon,
+            "#!/bin/sh\ncat > \"$HOME/asked\"\necho yes\necho it is a test\n",
+        )?;
+        let phone = daemon.pair_browser("Phone", &daemon.url())?;
+        let offer: ProgramOffer =
+            ask_of(&daemon, &phone, "GET", "approver/offer", None::<&()>)?.json()?;
+        let body = ConfirmProgramRequest {
+            digest: offer.digest,
+        };
+        ask_of(&daemon, &phone, "POST", "approver/confirm", Some(&body))?;
+        let switch = |on: bool| SwitchApproverRequest { on };
+        let on_from_the_socket = daemon.call("POST", "/v1/approver", Some(&switch(true)))?;
+        let url = daemon.url();
+        let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+        let on = daemon.browser("POST", "/v1/approver", &headers, Some(&switch(true)))?;
+        let agent = daemon.launch_up("asks")?.agent_id;
+        daemon.agent_running(agent.as_str())?;
+        daemon.mail(agent.as_str(), "one", "[[fake:bash:touch by-script]]")?;
+        wait_within("the command the approver allowed", UP, || {
+            Ok(daemon.has_file("by-script"))
+        })?;
+        let asked: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(daemon.home.join("asked"))?)?;
+        let opened = daemon.open_naming("touch by-script")?.len();
+        let off = daemon.call("POST", "/v1/approver", Some(&switch(false)))?;
+        daemon.mail(agent.as_str(), "two", "[[fake:bash:touch by-hand]]")?;
+        let item = daemon.open_item_for("touch by-hand")?;
+        let ran = daemon.has_file("by-hand");
+        daemon.answer(&item, "allow", "allow")?;
+        let statuses = [on_from_the_socket.status, on.status, off.status];
+        Ok((statuses, asked["command"].clone(), opened, ran))
+    };
+    let seen = daemon.explained(run()).unwrap();
+    assert_eq!(
+        seen,
+        (
+            [403, 200, 200],
+            serde_json::json!("touch by-script"),
+            0,
+            false
+        )
     );
 }
 

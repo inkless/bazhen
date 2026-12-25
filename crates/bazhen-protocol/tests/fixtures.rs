@@ -43,7 +43,8 @@ use bazhen_protocol::notices::{
     RevokeDeviceResponse,
 };
 use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
+    TryProgramResponse,
 };
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
@@ -404,6 +405,10 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     (
         "SwitchApproverRequest",
         round_trips_at_edge::<SwitchApproverRequest>,
+    ),
+    (
+        "SwitchApproverResponse",
+        round_trips::<SwitchApproverResponse>,
     ),
     ("ProgramOffer", round_trips::<ProgramOffer>),
     ("TryProgramResponse", round_trips::<TryProgramResponse>),

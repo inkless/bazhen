@@ -155,6 +155,18 @@ fn gives_the_script_the_project_the_kind_and_a_link_to_the_card_or_to_the_list_f
 }
 
 #[test]
+fn a_try_gives_the_approver_a_request_that_changes_nothing() {
+    let given: serde_json::Value = serde_json::from_str(&sample("approver", None)).unwrap();
+    assert_eq!(
+        given,
+        serde_json::json!({
+            "project": null, "lastNote": null, "tool": "Bash", "command": "ls",
+            "path": null, "cwd": "/tmp", "files": null, "input": null, "cut": [],
+        })
+    );
+}
+
+#[test]
 fn the_sample_alert_says_it_is_a_test_and_no_other_program_is_given_one() {
     assert_eq!(
         [

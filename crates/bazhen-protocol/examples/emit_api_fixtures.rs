@@ -51,7 +51,8 @@ use bazhen_protocol::notices::{
     RevokeDeviceResponse,
 };
 use bazhen_protocol::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
+    TryProgramResponse,
 };
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
@@ -139,6 +140,7 @@ const MESSAGES: &[Message] = &[
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
     message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
     message("SwitchApproverRequest", at_edge::<SwitchApproverRequest>),
+    message("SwitchApproverResponse", read::<SwitchApproverResponse>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
     message("ProgramOffer", read::<ProgramOffer>),
     message("TryProgramResponse", read::<TryProgramResponse>),

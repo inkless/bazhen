@@ -759,7 +759,9 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
                 summary: asked["summary"].as_str().unwrap_or_default().to_owned(),
                 question: false,
                 detail: Some(crate::detail::approval("Bash", None, None, None)),
-                input: None,
+                input: Some(crate::detail::input(
+                    r#"{"1":1e+21,"2":true,"b":1,"a":[1.5,null,"x"]}"#
+                )),
             },
         ]
     );
@@ -831,6 +833,36 @@ fn tells_the_inbox_the_command_the_file_and_the_directory_a_permission_request_n
         Some(crate::detail::approval("Bash", None, None, Some("/w/tree")))
     );
     assert_eq!(detail(r#""tool_input":{"command":"ls"}"#), None);
+}
+
+#[test]
+fn gives_all_a_tool_is_called_with_that_the_detail_doesnt_show_as_its_command() {
+    let input = |tool_input: &str| {
+        let payload = format!(r#"{{"prompt_id":"p","tool_name":"T","tool_input":{tool_input}}}"#);
+        facts(&ingest("PermissionRequest", &payload))
+            .into_iter()
+            .find_map(|fact| match fact {
+                Observed::ApprovalAsked { input, .. } => Some(input),
+                _ => None,
+            })
+            .flatten()
+            .map(|input| (input.text, input.cut))
+    };
+    let whole = |text: &str| Some((text.to_owned(), false));
+    assert_eq!(
+        [
+            input(r#"{"command":"ls"}"#),
+            input(r#"{"command":"ls","sandbox":false}"#),
+            input(r#"{"command":["not","a","string"]}"#),
+            input(r#"{"url":"https://example.com"}"#),
+        ],
+        [
+            None,
+            whole(r#"{"sandbox":false}"#),
+            whole(r#"{"command":["not","a","string"]}"#),
+            whole(r#"{"url":"https://example.com"}"#),
+        ]
+    );
 }
 
 #[test]

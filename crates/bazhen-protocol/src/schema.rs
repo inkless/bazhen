@@ -32,7 +32,8 @@ use crate::notices::{
     PairingCodeResponse, RevokeDeviceResponse,
 };
 use crate::programs::{
-    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, SwitchApproverResponse,
+    TryProgramResponse,
 };
 use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
@@ -130,6 +131,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DismissNoticeRequest>(),
         generator.subschema_for::<ConfirmProgramRequest>(),
         generator.subschema_for::<SwitchApproverRequest>(),
+        generator.subschema_for::<SwitchApproverResponse>(),
         generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<TryProgramResponse>(),
         generator.subschema_for::<DismissNoticeResponse>(),

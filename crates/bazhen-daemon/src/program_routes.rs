@@ -1,16 +1,20 @@
 //! The programs' routes, over HTTP alone: what is confirmed is what a paired device read, so
 //! confirming, stopping and trying one are a paired device's, and its text is only the human's.
-//! `answers.toml` is confirmed and stopped by them too, under that name.
+//! `answers.toml` is confirmed and stopped by them too, under that name. The approver's switch is
+//! here too, on both listeners.
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
-use bazhen_protocol::programs::ConfirmProgramRequest;
+use bazhen_protocol::programs::{
+    ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
+};
 
+use crate::callers::{Caller, caller_of};
 use crate::paired::{NotPaired, PairedDevice};
 use crate::programs::ProgramError;
 use crate::routes::{PathId, Shared, fail, internal};
@@ -96,6 +100,38 @@ pub(crate) async fn try_now(
     };
     match tried.await {
         Ok(ran) => Json(ran).into_response(),
+        Err(err) => refusal(&err),
+    }
+}
+
+/// `POST /v1/approver`: on from a paired device alone, and never by an agent, whatever cookie it
+/// holds; off from anyone.
+pub(crate) async fn switch_approver(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+    caller: Option<Extension<Caller>>,
+    body: Bytes,
+) -> Response {
+    let on_from = match edge(&body) {
+        Ok(SwitchApproverRequest { on: false }) => None,
+        Ok(SwitchApproverRequest { on: true }) if caller_of(caller).is_some() => {
+            let why = "an agent can't turn on the automatic approver";
+            return fail(StatusCode::FORBIDDEN, ErrorCode::Forbidden, why);
+        }
+        Ok(SwitchApproverRequest { on: true }) => match device {
+            Ok(PairedDevice(device)) => Some(device),
+            Err(err) => return err.into_response(),
+        },
+        Err(Refused(rule)) => {
+            return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &rule);
+        }
+    };
+    match shared
+        .programs
+        .switch_approver(&shared.store, on_from)
+        .await
+    {
+        Ok(()) => Json(SwitchApproverResponse {}).into_response(),
         Err(err) => refusal(&err),
     }
 }
