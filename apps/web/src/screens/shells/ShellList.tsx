@@ -1,7 +1,8 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RouteLink } from "../../shell/router.tsx";
+import { useRevealedLines } from "../../shell/reveal.ts";
+import { RouteLink, usePath } from "../../shell/router.tsx";
 import { since } from "../fleet/line.ts";
 import { type ShellFolderRow, type ShellLineRow, standaloneGroups } from "./folders.ts";
 import { useHeldGroups } from "./hold.ts";
@@ -97,6 +98,9 @@ export function ShellList({
   onShowMore,
 }: ShellListProps) {
   const id = useId();
+  const box = useRevealedLines();
+  // Drawn again on a move, for the newly selected line to be brought into view.
+  usePath();
   const open = useMemo(() => standaloneGroups(folders, shells), [folders, shells]);
   const count = open.reduce((sum, group) => sum + group.shells.length, 0);
   const more = shellCount === null || shells.length < shellCount;
@@ -131,40 +135,42 @@ export function ShellList({
           New shell
         </Button>
       </header>
-      {groups.map((group) => (
-        <section key={group.id} aria-labelledby={`${id}-${group.id}`}>
-          <h3 id={`${id}-${group.id}`} className="shell-list-folder">
-            {group.path}
-          </h3>
-          <ul>
-            {group.shells.map((shell) => (
-              <li key={shell.id}>
-                <ShellLine
-                  shell={shell}
-                  now={now}
-                  closedAt={closedAt?.get(shell.id)}
-                  pending={pending?.has(shell.id) ?? false}
-                  onOffer={offered}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {more && (
-        <div className="shell-list-more">
-          <p>
-            {shellCount === null
-              ? "More shells may be open: how many are can't be read."
-              : `From the newest ${shells.length} of ${shellCount} open shells, agents' included.`}
-          </p>
-          {onShowMore !== undefined && (
-            <Button size="sm" onPress={onShowMore}>
-              Show more
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="shell-list-body" {...box}>
+        {groups.map((group) => (
+          <section key={group.id} aria-labelledby={`${id}-${group.id}`}>
+            <h3 id={`${id}-${group.id}`} className="shell-list-folder">
+              {group.path}
+            </h3>
+            <ul>
+              {group.shells.map((shell) => (
+                <li key={shell.id}>
+                  <ShellLine
+                    shell={shell}
+                    now={now}
+                    closedAt={closedAt?.get(shell.id)}
+                    pending={pending?.has(shell.id) ?? false}
+                    onOffer={offered}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {more && (
+          <div className="shell-list-more">
+            <p>
+              {shellCount === null
+                ? "More shells may be open: how many are can't be read."
+                : `From the newest ${shells.length} of ${shellCount} open shells, agents' included.`}
+            </p>
+            {onShowMore !== undefined && (
+              <Button size="sm" onPress={onShowMore}>
+                Show more
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
