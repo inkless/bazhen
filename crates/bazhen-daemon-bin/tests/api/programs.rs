@@ -369,6 +369,7 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
         tried(&daemon, &phone)?.map_err(|status| format!("the try was refused: {status}"))?;
         let sample = fs::read_to_string(&alerted)?;
         fs::remove_file(&alerted)?;
+        daemon.make_work_project("lark")?;
         let agent = daemon.launch_up("alerts")?.agent_id;
         daemon.agent_running(agent.as_str())?;
         daemon.mail(agent.as_str(), "tool", "[[fake:bash:touch s3cret]]")?;
@@ -381,14 +382,9 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
         let given = || fs::read_to_string(&alerted).unwrap_or_default();
         wait_within("the alert", ALERTED, || Ok(given().lines().count() >= 3))?;
         daemon.answer(&item, "allow", "allow")?;
-        Ok((
-            sample,
-            given(),
-            daemon.shown_agent(agent.as_str())?.project,
-            item.id,
-        ))
+        Ok((sample, given(), item.id))
     };
-    let (sample, given, project, item) = daemon.explained(run()).unwrap();
+    let (sample, given, item) = daemon.explained(run()).unwrap();
     assert_eq!(
         sample,
         "Bazhen\nThis is a test alert\nhttps://bazhen.example.com/needs-you\n"
@@ -396,7 +392,7 @@ fn a_request_with_no_page_open_runs_the_confirmed_notify_with_its_project_and_a_
     assert_eq!(
         given.lines().collect::<Vec<_>>(),
         [
-            project,
+            "lark".to_owned(),
             "A tool call needs your approval".to_owned(),
             format!("https://bazhen.example.com/needs-you#{item}")
         ]

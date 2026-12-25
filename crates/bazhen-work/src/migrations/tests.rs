@@ -702,3 +702,60 @@ fn keeps_a_note_marked_as_a_handoff_as_a_note_like_any_other() {
     assert_eq!(before.len(), 4);
     assert_eq!(rows(&db, notes), before);
 }
+
+#[test]
+fn upgrades_through_the_names_made_projects() {
+    upgrades_through("2026-12-25-names-made-projects");
+}
+
+#[test]
+fn keeps_aside_each_name_live_agents_run_under_with_each_folder_and_the_first_agent_there() {
+    let name = "2026-12-25-names-made-projects";
+    let at = work().migrations.iter().position(|m| m.name == name);
+    let dir = TempDir::try_new("names-made").unwrap();
+    let path = cores(&dir);
+    drop(Store::open_layered(&path, &[work_before(at.unwrap())]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute("UPDATE agent_sessions SET state = 'closed'", ())
+        .unwrap();
+    let mut started = Vec::new();
+    for (n, (project, cwd, state)) in [
+        ("playground", "/w/playground", "closed"),
+        ("playground", "/w/playground", "running"),
+        ("bazhen-uat", "/bazhen-uat", "lost"),
+        ("playground", "/w/playground", "starting"),
+        ("playground", "/w/tree", "running"),
+        ("", "/w/playground", "running"),
+        ("ended", "/w/ended", "failed"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let agent = format!("agent_0190a7b2c3d47e8f9a0b1c2d3e4f5b{n:02}");
+        let ts = "2026-12-02T10:00:00.000Z";
+        let launched = event(&db, ts, "agent.launched", &agent, "user");
+        db.execute(
+            "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               created_event_id, updated_event_id)
+             VALUES (?1, 'env_local', 'claude', ?2, ?3, ?4, ?5, ?5)",
+            (&agent, project, cwd, state, launched),
+        )
+        .unwrap();
+        started.push(launched.to_string());
+    }
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let kept = rows(
+        &Connection::open(&path).unwrap(),
+        "SELECT name, folder, CAST(started AS TEXT) FROM project_names_to_make ORDER BY started",
+    );
+    assert_eq!(
+        kept,
+        [
+            ["playground", "/w/playground", &started[1]],
+            ["bazhen-uat", "/bazhen-uat", &started[2]],
+            ["playground", "/w/tree", &started[4]],
+        ]
+        .map(|row| row.map(|column| Some(column.to_owned())))
+    );
+}

@@ -21,7 +21,7 @@ export interface Probe {
 export const launchProbe = (page: Page, ...options: string[]) =>
   launchProbeIn(page, work, ...options);
 
-/** {@link launchProbe} in the folder `cwd`, whose name is the agent's project. */
+/** {@link launchProbe} in the folder `cwd`, in the project made of it, if one is. */
 export async function launchProbeIn(page: Page, cwd: string, ...options: string[]): Promise<Probe> {
   const log = join(work, `keys-${Date.now().toString(36)}.log`);
   const agentId = await runAsNextAgent(

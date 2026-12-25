@@ -148,6 +148,7 @@ impl Daemon {
         let opened = bazhen_store::Store::open_layered(&path, segments)?;
         let (store, thread) = crate::writer::start(opened, &path)?;
         let on_close = crate::layer::OnCloses::of(&store, layers).map_err(Failed::from)?;
+        let places = crate::layer::Places::of(&store, layers).map_err(Failed::from)?;
         let on_items = crate::layer::OnItems::of(&store, layers).map_err(Failed::from)?;
         let waits = crate::layer::wait_kinds(&store, layers).map_err(Failed::from)?;
         let home = dir.path().join("home");
@@ -174,6 +175,7 @@ impl Daemon {
             told: super::told(),
             folders: crate::layer::folders(layers, &dir.path().join("notebook"), true)
                 .map_err(Failed::from)?,
+            places,
             harnesses: Arc::new(stub.served_as(harness)),
             live: crate::in_force::Live::default(),
             hook_built: true,

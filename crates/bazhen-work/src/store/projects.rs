@@ -59,7 +59,7 @@ pub(crate) enum ProjectError {
 }
 
 /// A name as no other project's may be: in lower case.
-fn name_key(name: &str) -> String {
+pub(crate) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
@@ -84,6 +84,49 @@ fn find(gated: &Gated<'_>, reference: &str) -> rusqlite::Result<Option<Found>> {
             },
         )
         .optional()
+}
+
+/// A project, by its name and folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) name: String,
+    pub(crate) folder: String,
+}
+
+/// Every project, in the human's order.
+pub(crate) fn all(gated: &Gated<'_>) -> rusqlite::Result<Vec<Named>> {
+    gated.query_map(
+        "SELECT name, folder FROM projects ORDER BY place, name_key",
+        (),
+        |row| {
+            Ok(Named {
+                name: row.get(0)?,
+                folder: row.get(1)?,
+            })
+        },
+    )
+}
+
+/// The project named `name` in any case, as it is written, if there is one.
+pub(crate) fn spelled(gated: &Gated<'_>, name: &str) -> rusqlite::Result<Option<String>> {
+    gated
+        .query_row(
+            "SELECT name FROM projects WHERE name_key = ?",
+            [name_key(name)],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
+/// `label`, what an agent or a task says its project is, where a project has that name still.
+pub(crate) fn labelled(
+    gated: &Gated<'_>,
+    label: Option<String>,
+) -> rusqlite::Result<Option<String>> {
+    match label {
+        Some(label) => Ok(spelled(gated, &label)?.map(|_| label)),
+        None => Ok(None),
+    }
 }
 
 fn append(
@@ -155,7 +198,7 @@ fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandRespon
     }
 }
 
-fn create(
+pub(crate) fn create(
     tx: &LayerTx<'_>,
     name: &str,
     folder: &str,

@@ -146,6 +146,11 @@ fn project_name(text: &str) -> Option<&str> {
     })
 }
 
+/// Whether `name` is one a project can have, as it stands.
+pub(crate) fn is_project_name(name: &str) -> bool {
+    project_name(name) == Some(name)
+}
+
 fn chosen_prefix(typed: &str) -> Result<String, Refused> {
     is_chosen_prefix(typed)
         .then(|| typed.to_ascii_uppercase())

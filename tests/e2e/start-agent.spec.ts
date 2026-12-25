@@ -7,6 +7,7 @@ import {
   appPage,
   daemonHome,
   expect,
+  makeProject,
   post,
   savedProjects,
   screen,
@@ -105,12 +106,11 @@ test("an agent is started from another's terminal, through Go to, and its page o
   await expect(dialog.getByRole("textbox", { name: "Directory" })).toHaveValue(workDir());
 });
 
-test("an agent is started in a project, as a Worker, in the folder of its agents", async ({
-  page,
-}) => {
+test("an agent is started in a project, as a Worker, in the project's folder", async ({ page }) => {
   const project = uniqueName("lark");
   const folder = join(workDir(), project);
   mkdirSync(folder);
+  const made = await makeProject(page, folder);
   const { agentId } = await launchProbeIn(page, folder);
   await page.goto(appPage(`/agents/${agentId}`));
   await page.getByRole("button", { name: "Start an agent" }).click();
@@ -153,6 +153,7 @@ test("an agent is started in a project, as a Worker, in the folder of its agents
       permissionMode: "plan",
     }),
   );
+  await post(page, `/v1/projects/${made}/forget`, {});
 });
 
 /** Leaves a conversation of Claude Code's in `folder`, as it keeps them, titled `title`. */

@@ -957,8 +957,11 @@ fn refuses_a_launch_of_a_harness_not_run_here_launching_and_making_nothing() {
     );
 }
 
-/// Records `agent` as launched in `project`, none for the empty string.
+/// Records `agent` as launched in `project`, one there is, none for the empty string.
 fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
+    if !project.is_empty() {
+        with_project(f, project, &format!("/nowhere/{project}"));
+    }
     let id = agent.as_str().to_owned();
     sql(f, move |db| {
         db.execute(
@@ -1004,6 +1007,86 @@ fn launches_it_in_no_project_for_a_starter_in_none() {
     put_in(&f, &f.to, "");
     let answer = create_as(&f, Some(&f.to), &launching("d", "worker", None));
     assert_eq!(project_and_name(&f, &assignee(&f, &answer)).0, "");
+}
+
+/// Forgets the project named `name`, its agents and tasks keeping their label.
+fn forgotten(f: &Fixture, name: &'static str) {
+    sql(f, move |db| {
+        db.execute("DELETE FROM projects WHERE name = ?", [name])
+    });
+}
+
+#[test]
+fn starts_a_task_whose_project_was_forgotten_as_one_in_none_whoever_starts_it() {
+    let f = fixture();
+    let maker = f.launched_in_root("launch-3");
+    let tasks = ["c1", "c2"].map(|key| {
+        let body = json!({ "idempotencyKey": key, "title": "t", "brief": "b" });
+        subtask(&create_as(&f, Some(&maker), &body))
+    });
+    forgotten(&f, "atlas");
+    let in_repo = json!({ "cwd": "~/repo", "role": "worker" });
+    let by_person = start_as(&f, None, &tasks[0], "s1", &in_repo);
+    let by_agent = start_as(&f, Some(&maker), &tasks[1], "s2", &in_repo);
+    assert_eq!(
+        [&by_person, &by_agent].map(|answer| project_and_name(&f, &assignee(&f, answer)).0),
+        ["repo", ""]
+    );
+}
+
+/// The project of the task an answer names, as its row has it.
+fn project_of(f: &Fixture, answer: &(u16, Value)) -> Option<String> {
+    let task = subtask(answer);
+    sql(f, move |db| {
+        db.query_row("SELECT project FROM tasks WHERE id = ?", [task], |row| {
+            row.get(0)
+        })
+    })
+}
+
+#[test]
+fn makes_a_task_in_none_once_its_makers_or_its_parents_project_was_forgotten() {
+    let f = fixture();
+    let maker = f.launched_in_root("launch-3");
+    let ask = |by: Option<&AgentId>, key: &str, parent: Option<&str>| {
+        let mut body = json!({ "idempotencyKey": key, "title": "t", "brief": "b" });
+        if let Some(parent) = parent {
+            body["parentTaskId"] = json!(parent);
+        }
+        create_as(&f, by, &body)
+    };
+    let before = ask(Some(&maker), "c1", None);
+    forgotten(&f, "atlas");
+    let after = [
+        ask(Some(&maker), "c2", None),
+        ask(None, "c3", Some(&subtask(&before))),
+        ask(None, "c4", None),
+    ];
+    granted_id(&assign_as(
+        &f,
+        None,
+        &subtask(&after[2]),
+        "a",
+        maker.as_str(),
+        "worker",
+    ));
+    assert_eq!(project_of(&f, &before).as_deref(), Some("atlas"));
+    assert_eq!(
+        after.each_ref().map(|made| project_of(&f, made)),
+        [None, None, None]
+    );
+}
+
+#[test]
+fn gives_no_role_that_needs_a_project_to_an_agent_whose_project_was_forgotten() {
+    let f = fixture();
+    let agent = f.launched_in_root("launch-3");
+    let task = made(&f, "t", "b");
+    let lead = |key: &str| assign_as(&f, None, &task, key, agent.as_str(), "lead");
+    forgotten(&f, "atlas");
+    assert_eq!(lead("a"), (409, lacks_a_project(&agent)));
+    put_in(&f, &agent, "atlas");
+    granted_id(&lead("b"));
 }
 
 #[test]

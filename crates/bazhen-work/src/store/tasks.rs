@@ -13,6 +13,7 @@ use bazhen_protocol::tasks::{Launch, TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
 use serde::Serialize;
 
+use super::projects::labelled;
 use super::short_ids::{next_short_id, task_named};
 use super::task_events::{fields, int};
 use super::task_reads::{TaskReadError, TaskReads};
@@ -217,7 +218,7 @@ pub(crate) fn record_created(
     let of = match agent_project(tx, maker)? {
         Some(project) => Some(project),
         None => match &payload.parent_task_id {
-            Some(parent) => TaskReads(tx).project(parent)?,
+            Some(parent) => labelled(tx, TaskReads(tx).project(parent)?)?,
             None => None,
         },
     };
@@ -253,10 +254,10 @@ pub(crate) fn record_created(
     Ok((event, short_id))
 }
 
-/// The project `agent` was launched in; none for one in no project, or one the store doesn't know.
+/// The project `agent` was launched in; none for one in no project or in one forgotten since, or
+/// one the store doesn't know.
 pub(crate) fn agent_project(gated: &Gated<'_>, agent: &str) -> rusqlite::Result<Option<String>> {
-    let project = gated.reads().agent_project(agent)?;
-    Ok(project.filter(|project| !project.is_empty()))
+    labelled(gated, gated.reads().agent_project(agent)?)
 }
 
 /// Whether `agent` can act: it is known, and not closing or gone.

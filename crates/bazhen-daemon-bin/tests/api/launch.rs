@@ -202,11 +202,11 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
             .name
             .clone())
     };
+    daemon.make_work_project("lark-song").unwrap();
     let before: DefaultAgentNameResponse = preview(&daemon.work()).unwrap().json().unwrap();
     let launched = daemon.launch_agent("first").unwrap();
     let after: DefaultAgentNameResponse = preview(&daemon.work()).unwrap().json().unwrap();
     let missing = preview("~/bazhen-api-no-such-dir").unwrap();
-    let project = before.project.clone();
     assert_eq!(
         (
             named(launched.agent_id.as_str()).unwrap(),
@@ -215,10 +215,10 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
             after.project,
         ),
         (
-            format!("{project}-1"),
-            format!("{project}-1"),
-            format!("{project}-2"),
-            project,
+            "lark-song-1".to_owned(),
+            "lark-song-1".to_owned(),
+            "lark-song-2".to_owned(),
+            "lark-song".to_owned(),
         )
     );
     assert_eq!(
@@ -229,7 +229,8 @@ fn previews_the_name_the_next_launch_asking_for_none_takes_and_refuses_a_folder_
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn launches_an_agent_in_no_project_when_asked_for_none_and_in_its_folders_otherwise() -> Res<()> {
+fn launches_an_agent_in_its_folders_project_and_in_none_when_asked_or_where_none_has_it() -> Res<()>
+{
     bazhen_test_signal::require_sandbox()?;
     let daemon = Daemon::start()?;
     let none = json!({ "none": true });
@@ -241,16 +242,25 @@ fn launches_an_agent_in_no_project_when_asked_for_none_and_in_its_folders_otherw
         )?
         .json()?;
     let alone = daemon.launch_agent_with(json!({ "idempotencyKey": "alone", "project": none }))?;
+    let before = daemon.launch_agent("before")?;
+    daemon.make_work_project("lark-song")?;
     let other = daemon.launch_agent("other")?;
     let state = daemon.state()?;
-    let recorded = [&alone, &other].map(|launched| {
+    let recorded = [&alone, &before, &other].map(|launched| {
         let agent = state.agents.iter().find(|a| a.id == launched.agent_id);
         agent.map(|a| (a.project.clone(), a.name.clone()))
     });
     let work = daemon.work();
     let folder = work.rsplit('/').next().unwrap_or_default();
-    let named = |project: &str, n: u32| Some((project.to_owned(), format!("{folder}-{n}")));
-    assert_eq!(recorded, [named("", 1), named(folder, 2)]);
+    let named = |project: &str, name: String| Some((project.to_owned(), name));
+    assert_eq!(
+        recorded,
+        [
+            named("", format!("{folder}-1")),
+            named("", format!("{folder}-2")),
+            named("lark-song", "lark-song-1".to_owned()),
+        ]
+    );
     assert_eq!(
         (preview.project, preview.name),
         (String::new(), format!("{folder}-1"))

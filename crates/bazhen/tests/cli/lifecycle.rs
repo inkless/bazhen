@@ -88,6 +88,8 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
         "claude-code",
         "--name",
         "reviewer",
+        "--project",
+        "Lark",
         "--role",
         "worker",
     ])?;
@@ -125,7 +127,7 @@ fn launch_starts_the_harness_where_it_runs_or_in_dir_named_with_the_role_and_win
     assert_eq!(
         bodies[..6],
         [
-            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "name": "reviewer" }),
+            json!({ "idempotencyKey": KEY, "harness": "claude-code", "cwd": dir, "project": "Lark", "name": "reviewer" }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": dir, "compactWindowTokens": 300_000 }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": format!("{dir}/app") }),
             json!({ "idempotencyKey": KEY, "harness": "codex", "cwd": "~/app" }),

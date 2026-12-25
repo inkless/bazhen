@@ -146,7 +146,7 @@ fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
                     ),
                 )?;
                 // An agent's launch makes its row, as the core's projection does, so what the
-                // layer files of an agent is of one the store has.
+                // layer files of an agent is of one the store has, in a project it has.
                 if row["type"] == "agent.launched" {
                     let id = row["id"].as_i64().unwrap() + base;
                     w.connection().execute(
@@ -160,6 +160,11 @@ fn lay_down(daemon: &Daemon, row: &Value, base: u64) {
                          VALUES (?1, 'env_0190000000007000800000000000000f', 'codex', 'p', '/',
                            'running', ?2, ?2)",
                         (row["entity_id"].as_str(), id),
+                    )?;
+                    w.connection().execute(
+                        "INSERT OR IGNORE INTO projects (id, name, name_key, folder, created_at)
+                         VALUES ('proj_0190000000007000800000000000000f', 'p', 'p', '/', '')",
+                        (),
                     )?;
                 }
                 Ok::<_, rusqlite::Error>(())

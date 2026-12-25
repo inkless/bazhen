@@ -92,6 +92,19 @@ impl Daemon {
         reply.json()
     }
 
+    /// Makes the work directory a project called `name`, so that what a person launches there is in
+    /// it.
+    pub(crate) fn make_work_project(&self, name: &str) -> Res<()> {
+        let asked = serde_json::json!({
+            "idempotencyKey": format!("project-{name}"), "name": name, "folder": self.work(),
+        });
+        let made = self.call("POST", "/v1/projects", Some(&asked))?;
+        if made.status != 200 {
+            return Err(format!("making it answered {}: {}", made.status, made.text()).into());
+        }
+        Ok(())
+    }
+
     /// Launches Claude Code keyed by `key` and waits for its TUI.
     pub(crate) fn launch_up(&self, key: &str) -> Res<LaunchAgentResponse> {
         let launched = self.launch_agent(key)?;
@@ -171,8 +184,11 @@ impl Daemon {
     }
 
     /// A task the human makes, keyed by `key`, started on a new agent on `harness` as `role`, its
-    /// TUI up.
+    /// TUI up. A lead's is in the project `lark`, made of the work directory.
     pub(crate) fn started(&self, key: &str, harness: &str, role: &str) -> Res<Started> {
+        if role == "lead" {
+            self.make_work_project("lark")?;
+        }
         let slot = match harness {
             "codex" => Some(super::codex::start_slot()?),
             _ => None,

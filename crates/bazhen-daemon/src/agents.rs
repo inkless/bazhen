@@ -49,6 +49,7 @@ use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
 use crate::in_force::{InForce, Live};
 use crate::launchers::Found;
+use crate::layer::PlaceAsked;
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -213,7 +214,7 @@ impl Asked {
         Self {
             harness: req.harness,
             cwd: req.cwd.clone(),
-            project: project_of(req.project.as_ref(), &req.cwd),
+            project: asked_for(req.project.as_ref(), &req.cwd),
             name: req.name.as_ref().map(|name| name.as_str().to_owned()),
             model: req.model.as_ref().map(|model| model.as_str().to_owned()),
             permission_mode: req.permission_mode,
@@ -270,9 +271,9 @@ fn bound_in(environment: EnvironmentId, session: SessionRef) -> ExternalRef {
     }
 }
 
-/// The project a launch records: the one asked for, none as the empty string, or else the
-/// folder's last part.
-fn project_of(asked: Option<&NameOrNone>, cwd: &str) -> String {
+/// The project a launch asks for, as its key keeps it: the folder's name for one that says nothing,
+/// as launches recorded before projects were the layer's keep it, so a repeat of one still matches.
+fn asked_for(asked: Option<&NameOrNone>, cwd: &str) -> String {
     match asked {
         Some(NameOrNone::Name(project)) => project.clone(),
         Some(NameOrNone::None) => String::new(),
@@ -392,6 +393,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) told: crate::layer::Told,
     /// The folder each agent may use beyond its own.
     pub(crate) folders: crate::layer::Folders,
+    /// The project each agent starts in.
+    pub(crate) places: crate::layer::Places,
     pub(crate) harnesses: Arc<Harnesses>,
     /// The launchers, and the size a launch that names none has its harness compact at.
     pub(crate) live: Live,
@@ -770,6 +773,32 @@ impl Agents {
             })
     }
 
+    /// The project of an agent `by` starts in `cwd`, having `asked` for one, taken off the routes'
+    /// threads.
+    async fn project(
+        &self,
+        asked: Option<NameOrNone>,
+        by: Option<&AgentId>,
+        cwd: &str,
+    ) -> Result<String, AgentError> {
+        let (store, places) = (self.deps.store.clone(), self.deps.places);
+        let (by, cwd) = (by.cloned(), cwd.to_owned());
+        self.deps
+            .tracker
+            .spawn_blocking(move || {
+                let start = PlaceAsked {
+                    asked: asked.as_ref(),
+                    by: by.as_ref(),
+                    cwd: &cwd,
+                };
+                places.find(&store, &start)
+            })
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!("an agent's project {}", crate::joined::ended(&err)))
+            })?
+    }
+
     /// The folder an agent in `project` may use beyond its own, taken off the routes' threads, as it
     /// is made if it isn't there.
     async fn folder_beyond(&self, project: &str) -> Result<Option<String>, AgentError> {
@@ -858,6 +887,7 @@ impl Agents {
             tracker: TaskTracker::new(),
             told: deps.told.clone(),
             folders: deps.folders.clone(),
+            places: deps.places,
             harnesses: Arc::clone(&deps.harnesses),
             live,
             hook_built,
@@ -906,11 +936,17 @@ impl Agents {
         req: DefaultAgentNameRequest,
     ) -> Result<DefaultAgentNameResponse, AgentError> {
         let (store, home) = (self.deps.store.clone(), self.deps.home.clone());
+        let places = self.deps.places;
         self.deps
             .tracker
             .spawn_blocking(move || {
                 let cwd = resolve_directory(&req.cwd, &home)?;
-                let project = project_of(req.project.as_ref(), &cwd);
+                let start = PlaceAsked {
+                    asked: req.project.as_ref(),
+                    by: None,
+                    cwd: &cwd,
+                };
+                let project = places.find(&store, &start)?;
                 let (name, _) = store.reader()?.reads().next_default_name(&project, &cwd)?;
                 Ok(DefaultAgentNameResponse { name, project })
             })
@@ -1112,7 +1148,7 @@ impl Agents {
         check_past(harness, &server, req.session.as_ref())?;
         let channel = self.channel(&server)?;
         let cwd = self.launch_folder(req, by).await?;
-        let project = project_of(req.project.as_ref(), &cwd);
+        let project = self.project(req.project.clone(), by, &cwd).await?;
         let agent: AgentId = minted()?;
         let terminal: TerminalId = minted()?;
         // A given prompt is the launch's instructions, so a request with one can't also ask for none.
@@ -1883,6 +1919,8 @@ pub(crate) mod tests {
         pub(crate) told: crate::layer::Told,
         /// The folder each agent may use beyond its own.
         pub(crate) folders: crate::layer::Folders,
+        /// The layer that says which project each agent starts in, among `layers`.
+        pub(crate) placing: &'static [crate::layer::Layer],
         /// Leaves a database at its store's path before the store opens.
         pub(crate) stored: fn(&std::path::Path),
     }
@@ -1902,6 +1940,7 @@ pub(crate) mod tests {
                 closing: &[],
                 told: crate::testing::told(),
                 folders: crate::layer::Folders::default(),
+                placing: &[],
                 stored: |_| {},
             }
         }
@@ -1935,6 +1974,7 @@ pub(crate) mod tests {
             tracker: TaskTracker::new(),
             told: setup.told,
             folders: setup.folders,
+            places: crate::layer::Places::of(&store, setup.placing).unwrap(),
             harnesses: Arc::new(setup.harnesses),
             live: Live::new(InForce {
                 launchers: setup.launchers,
@@ -2504,7 +2544,7 @@ pub(crate) mod tests {
                 &launched["runtime"],
             ],
             [
-                &serde_json::json!("repo"),
+                &serde_json::json!(""),
                 &serde_json::json!(format!("{}/repo", f.home)),
                 &serde_json::json!(answer.terminal_id.as_ref().unwrap().as_str()),
                 &serde_json::json!("holder"),
@@ -3501,8 +3541,51 @@ pub(crate) mod tests {
         assert_eq!(stub.launches.lock().unwrap().len(), 0);
     }
 
+    /// The project and name of each agent launched, in order.
+    fn placed(f: &Fixture) -> Vec<(String, String)> {
+        let text = |p: &serde_json::Value, field: &str| p[field].as_str().unwrap().to_owned();
+        f.events()
+            .into_iter()
+            .filter(|(kind, _)| kind == "agent.launched")
+            .map(|(_, p)| (text(&p, "project"), text(&p, "name")))
+            .collect()
+    }
+
+    fn in_project(name: &str, key: &str) -> LaunchAgentRequest {
+        LaunchAgentRequest {
+            project: Some(NameOrNone::Name(name.to_owned())),
+            ..request(key)
+        }
+    }
+
+    /// Says what it is told of a start as the project, and refuses one that asks for "unknown".
+    const TELLING: crate::layer::Layer = crate::layer::Layer {
+        project: Some(|_, start| {
+            let asked = match start.asked {
+                Some(NameOrNone::Name(name)) if name == "unknown" => {
+                    return Ok(Err("no project is named unknown".to_owned()));
+                }
+                Some(NameOrNone::Name(name)) => name.as_str(),
+                Some(NameOrNone::None) => "none",
+                None => "unsaid",
+            };
+            let by = start.by.map_or("a person", |_| "an agent");
+            Ok(Ok(format!("{asked} by {by} in {}", folder_name(start.cwd))))
+        }),
+        ..crate::layer::Layer::named("work")
+    };
+
+    fn placing() -> Fixture {
+        const SEGMENTS: &[bazhen_store::Segment] = &[TELLING.segment()];
+        setup_with(Setup {
+            layers: SEGMENTS,
+            placing: &[TELLING],
+            ..Setup::default()
+        })
+    }
+
     #[test]
-    fn names_its_project_by_the_directory_asked_unless_the_request_names_one() {
+    fn is_in_the_project_its_launch_names_or_in_none_where_no_layer_knows_projects() {
         let f = setup();
         runtime().block_on(async {
             f.launch(LaunchAgentRequest {
@@ -3511,25 +3594,12 @@ pub(crate) mod tests {
             })
             .await
             .unwrap();
-            f.launch(LaunchAgentRequest {
-                project: Some(NameOrNone::Name("bazhen".to_owned())),
-                ..request("k-2")
-            })
-            .await
-            .unwrap();
+            f.launch(in_project("bazhen", "k-2")).await.unwrap();
         });
-        let launched: Vec<_> = f
-            .events()
-            .into_iter()
-            .filter(|(kind, _)| kind == "agent.launched")
-            .map(|(_, p)| (p["project"].clone(), p["name"].clone()))
-            .collect();
         assert_eq!(
-            launched,
-            [
-                (serde_json::json!("repo"), serde_json::json!("repo-agent-1")),
-                (serde_json::json!("bazhen"), serde_json::json!("bazhen-1")),
-            ]
+            placed(&f),
+            [("", "repo-agent-1"), ("bazhen", "bazhen-1")]
+                .map(|(project, name)| (project.to_owned(), name.to_owned()))
         );
         assert_eq!(
             [
@@ -3540,6 +3610,72 @@ pub(crate) mod tests {
             ],
             ["", "b", "~", "x"]
         );
+    }
+
+    #[test]
+    fn is_in_the_project_the_layer_says_told_what_was_asked_who_starts_it_and_where() {
+        let f = placing();
+        let previewed = runtime().block_on(async {
+            let by = f.launch(request("k-1")).await.unwrap().agent_id;
+            f.launch(in_project("lark", "k-2")).await.unwrap();
+            let none = LaunchAgentRequest {
+                project: Some(NameOrNone::None),
+                ..request("k-3")
+            };
+            f.agents.launch_as(&none, Some(&by)).await.unwrap();
+            f.agents
+                .default_name(DefaultAgentNameRequest {
+                    cwd: "~/repo".to_owned(),
+                    project: None,
+                })
+                .await
+                .unwrap()
+        });
+        let projects: Vec<_> = placed(&f).into_iter().map(|(project, _)| project).collect();
+        assert_eq!(
+            projects,
+            [
+                "unsaid by a person in repo",
+                "lark by a person in repo",
+                "none by an agent in repo"
+            ]
+        );
+        assert_eq!(previewed.project, projects[0]);
+    }
+
+    #[test]
+    fn records_nothing_for_a_launch_whose_project_the_layer_refuses_and_leaves_its_key_unused() {
+        let f = placing();
+        let before = f.types();
+        let refused = runtime().block_on(f.launch(in_project("unknown", "k-1")));
+        assert_eq!(
+            refused,
+            Err(AgentError::Invalid(
+                "no project is named unknown".to_owned()
+            ))
+        );
+        assert_eq!(f.types(), before);
+        runtime()
+            .block_on(f.launch(in_project("lark", "k-1")))
+            .unwrap();
+        assert_eq!(placed(&f).len(), 1);
+    }
+
+    #[test]
+    fn answers_a_launch_repeated_that_a_daemon_before_projects_were_the_layers_recorded() {
+        let f = placing();
+        let kept = || {
+            runtime()
+                .block_on(f.store.run(|store| store.write(|w| w.recall("k-1"))))
+                .unwrap()
+                .unwrap()
+                .unwrap()
+        };
+        let first = runtime().block_on(f.launch(request("k-1"))).unwrap();
+        // The folder's name, as that daemon kept it, where the agent's own project is another.
+        assert_eq!(kept()["request"]["project"], "repo");
+        assert_eq!(runtime().block_on(f.launch(request("k-1"))).unwrap(), first);
+        assert_eq!(placed(&f).len(), 1);
     }
 
     #[test]
@@ -3574,7 +3710,7 @@ pub(crate) mod tests {
             launched,
             [
                 ("", "repo-agent-1"),
-                ("repo", "repo-agent-2"),
+                ("", "repo-agent-2"),
                 ("", "repo-agent-3")
             ]
             .map(|(project, name)| (serde_json::json!(project), serde_json::json!(name)))
@@ -3662,9 +3798,9 @@ pub(crate) mod tests {
         assert_eq!(
             [first, after_a_launch, past_a_live_name, asked_for_a_project],
             [
-                owned("repo-agent-1", "repo"),
-                owned("repo-agent-2", "repo"),
-                owned("repo-agent-3", "repo"),
+                owned("repo-agent-1", ""),
+                owned("repo-agent-2", ""),
+                owned("repo-agent-3", ""),
                 owned("bazhen-1", "bazhen"),
             ]
         );

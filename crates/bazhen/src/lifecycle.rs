@@ -13,7 +13,7 @@ use bazhen_protocol::agents::{
     StartDetail, StateSnapshot, typed,
 };
 use bazhen_protocol::names::{
-    LauncherName, MODEL_NAME_RULE, ModelName, PAST_SESSION_ID_RULE, PastSessionId, Role,
+    LauncherName, MODEL_NAME_RULE, ModelName, NameOrNone, PAST_SESSION_ID_RULE, PastSessionId, Role,
 };
 use serde::Serialize;
 
@@ -33,6 +33,7 @@ fn options(verb: &str) -> &'static [&'static str] {
         "launch" => &[
             "dir",
             "name",
+            "project",
             "role",
             "compact-window",
             "model",
@@ -519,7 +520,9 @@ fn launch(p: &Parsed, daemon: &Daemon, out: &mut Out) -> Step<Said> {
         idempotency_key: key()?,
         harness,
         cwd: start_dir(p.value("dir").unwrap_or(".")),
-        project: None,
+        project: p
+            .value("project")
+            .map(|name| NameOrNone::Name(name.to_owned())),
         theme: None,
         cols: None,
         rows: None,

@@ -86,7 +86,7 @@ pub(crate) const AGENTS_USAGE: &str = "usage:
   bazhen agents whoami
   bazhen agents rename <agent> <name>
   bazhen agents send <agent> (<text> | --file <path>) [--wait | --reply] [--timeout <seconds>] [--json]
-  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
+  bazhen agents launch claude-code|codex|<launcher> [--dir <dir>] [--name <name>] [--project <project>] [--role <role>] [--compact-window <tokens>] [--model <model>] [--permission-mode <mode>] [--session <id>] [--json]
   bazhen agents sessions claude-code|codex [--dir <dir>] [--json]
   bazhen agents close <agent> [--confirm-busy] [--force] [--json]
   bazhen agents respawn <agent> [--json]
@@ -101,8 +101,10 @@ and the reply's id; the reply arrives as mail. An agent may send to itself, as a
 but not with --wait or --reply.
 <launcher> is a name config.toml gives a command of yours that starts a harness; every start of
 the agent goes through it.
-launch starts in --dir, else where it runs, and --compact-window sets the tokens of context the
-harness compacts at, on every start of the agent. --model names the harness's model, and
+launch starts in --dir, else where it runs, in the project --project names, else in the one whose
+folder it starts in or under: one started in a git worktree outside that folder is in no project
+unless --project says which. --compact-window sets the tokens of context the harness compacts at, on every start of the
+agent. --model names the harness's model, and
 --permission-mode what the agent may do unasked: ask, acceptEdits or plan for claude-code, ask,
 auto or readOnly for codex; each holds on every start of the agent. --session starts it on a copy
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent

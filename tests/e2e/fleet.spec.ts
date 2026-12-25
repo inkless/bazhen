@@ -9,6 +9,7 @@ import {
   giveAgentTranscript,
   kill,
   launch,
+  makeProject,
   savedProjects,
   screen,
   test,
@@ -173,14 +174,15 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   page,
 }) => {
   const dir = projectDir("fernhill");
-  const [here, there] = [basename(workDir()), basename(dir)];
+  const there = basename(dir);
+  const made = await makeProject(page, dir);
   const { agentId: first } = await launchProbe(page);
   const { agentId: second } = await launchProbeIn(page, dir);
   await page.goto(appPage(`/agents/${first}`));
   const rail = page.getByRole("navigation", { name: "Rail" });
   const line = (id: string) => rail.locator(`[data-agent="${id}"]`);
   const switcher = page.getByRole("banner").getByRole("button", { name: /^Project: / });
-  await expect(switcher).toHaveAccessibleName(new RegExp(`^Project: ${here} `));
+  await expect(switcher).toHaveAccessibleName(/^Project: No project /);
   await expect(line(first)).toBeVisible();
   await expect(line(second)).toHaveCount(0);
 
@@ -204,25 +206,24 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   await expect(line(second)).toBeVisible();
   await page.keyboard.press("Control+Shift+ArrowDown");
   await expect(page).toHaveURL(new RegExp(`/agents/${second}$`));
+  await post(page, `/v1/projects/${made}/forget`, {});
 });
 
-/** Saves the project of the folder `dir`, before every other, and answers its name. */
-async function saveFirst(page: Page, dir: string): Promise<string> {
-  const name = basename(dir);
+/** Makes the folder `dir` a project, before every other, and answers its name. */
+async function makeFirst(page: Page, dir: string): Promise<string> {
   const [first] = await savedProjects(page);
-  await post(page, "/v1/projects", { name, folder: dir });
-  await post(page, `/v1/projects/${name}/move`, { before: first });
-  return name;
+  await post(page, `/v1/projects/${await makeProject(page, dir)}/move`, { before: first });
+  return basename(dir);
 }
 
 test("a key switches to the project at its place, typing nothing in the terminal, and Settings changes the place", async ({
   page,
 }) => {
   const [aspenDir, birchDir] = [projectDir("aspen"), projectDir("birch")];
+  const aspen = await makeFirst(page, aspenDir);
+  const birch = await makeFirst(page, birchDir);
   const { agentId: inBirch } = await launchProbeIn(page, birchDir);
   const program = await launchProbeIn(page, aspenDir);
-  const aspen = await saveFirst(page, aspenDir);
-  const birch = await saveFirst(page, birchDir);
   await page.goto(appPage(`/agents/${program.agentId}`));
   const terminal = page.getByRole("textbox", { name: "Terminal input" });
   const switcher = page.getByRole("banner").getByRole("button", { name: /^Project: / });
@@ -277,7 +278,9 @@ for (const { width, hints } of [
   test(`a long project name is cut to fit a top bar ${width}px wide, with ${hints} of its keys`, async ({
     page,
   }) => {
-    await launchProbeIn(page, projectDir("a-project-with-a-name-far-too-long-for-the-bar"));
+    const dir = projectDir("a-project-with-a-name-far-too-long-for-the-bar");
+    const made = await makeProject(page, dir);
+    await launchProbeIn(page, dir);
     await page.setViewportSize({ width, height: 900 });
     await page.goto(appPage("/tasks"));
     const bar = page.getByRole("banner");
@@ -294,6 +297,7 @@ for (const { width, hints } of [
     // Room for some 11 letters, enough to tell one project from another.
     expect(name?.width ?? 0).toBeGreaterThan(80);
     expect((cut?.x ?? 0) + (cut?.width ?? 0)).toBeLessThanOrEqual(next?.x ?? 0);
+    await post(page, `/v1/projects/${made}/forget`, {});
   });
 }
 

@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test as routedTest } from "./page-base.ts";
 import { giveTranscript } from "../support/transcript.ts";
@@ -124,6 +125,12 @@ export async function savedProjects(page: Page): Promise<string[]> {
   const projects: unknown = Reflect.get(Object(lists), "projects");
   const rows: unknown[] = Array.isArray(projects) ? projects : [];
   return rows.map((project) => String(Reflect.get(Object(project), "id")));
+}
+
+/** Makes the folder `dir` a project named as it is, and answers the project's id. */
+export async function makeProject(page: Page, dir: string): Promise<string> {
+  const made = await post(page, "/v1/projects", { name: basename(dir), folder: dir });
+  return String(Reflect.get(made, "projectId"));
 }
 
 /** Starts Claude Code in `cwd` over the API, under `name` if given, and answers the agent's id. */

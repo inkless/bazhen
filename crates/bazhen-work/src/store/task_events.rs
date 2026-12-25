@@ -18,6 +18,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 use serde::Serialize;
 
+use super::projects::labelled;
 use super::tasks::agent_project;
 
 /// A change to a task after its creation.
@@ -153,18 +154,26 @@ pub(crate) fn end_assignments(
     Ok(())
 }
 
-/// The project `task` is in once `agent` is given it: its own, else its parent's, else the agent's.
+/// The project `task` is in once `agent` is given it: its own, else its parent's, else the agent's,
+/// either if it is a project still.
 pub(crate) fn project_given(
     gated: &Gated<'_>,
     task: &TaskId,
     agent: &AgentId,
 ) -> rusqlite::Result<Option<String>> {
-    gated.query_row(
-        "SELECT coalesce(t.project, (SELECT p.project FROM tasks p WHERE p.id = t.parent_task_id), ?)
+    let (own, parents): (Option<String>, Option<String>) = gated.query_row(
+        "SELECT t.project, (SELECT p.project FROM tasks p WHERE p.id = t.parent_task_id)
          FROM tasks t WHERE t.id = ?",
-        (agent_project(gated, agent.as_str())?, task.as_str()),
-        |row| row.get(0),
-    )
+        [task.as_str()],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if own.is_some() {
+        return Ok(own);
+    }
+    match labelled(gated, parents)? {
+        Some(project) => Ok(Some(project)),
+        None => agent_project(gated, agent.as_str()),
+    }
 }
 
 /// Has the task `granted` gives out no longer put off, and in a project if it was in none

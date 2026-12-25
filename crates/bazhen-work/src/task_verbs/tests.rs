@@ -26,6 +26,7 @@ mod routes;
 mod set;
 mod short_ids;
 mod start;
+mod starts_in;
 mod state;
 mod subtasks;
 mod views;
@@ -104,7 +105,11 @@ impl Fixture {
         self.launched(key, "worker", "/", Some(project))
     }
 
+    /// An agent the human launched, running, the project it names there.
     fn launched(&self, key: &str, role: &str, cwd: &str, project: Option<NameOrNone>) -> AgentId {
+        if let Some(NameOrNone::Name(name)) = &project {
+            with_project(self, name, &format!("/nowhere/{name}"));
+        }
         let launch = Launch {
             idempotency_key: key.to_owned(),
             harness: HarnessId::ClaudeCode,
@@ -162,11 +167,50 @@ pub(super) fn fixture_with(stub: StubHarness) -> Fixture {
 }
 
 /// The fixture, its agents' harness `stub`, their launches held to `limits`, with room for
-/// `terminals` open at once.
+/// `terminals` open at once, its two agents in the project of the folder they are in, `repo`.
 pub(super) fn fixture_on(stub: StubHarness, limits: LaunchLimits, terminals: u64) -> Fixture {
+    let f = with_no_project_on(stub, limits, terminals);
+    let agent = f.to.to_string();
+    let folder = on_store(&f, move |store| store.reads().agent_cwd(&agent)).unwrap();
+    with_project(&f, "repo", &folder.unwrap());
+    labelled(&f);
+    f
+}
+
+/// Labels every agent there is `repo`, whether or not that is a project.
+pub(super) fn labelled(f: &Fixture) {
+    on_store(f, |store| {
+        let label = "UPDATE agent_sessions SET project = 'repo'";
+        store.write(|w| w.connection().execute(label, ()))
+    })
+    .unwrap();
+}
+
+/// The fixture before the human makes any project, its agents in none.
+pub(super) fn with_no_project() -> Fixture {
+    with_no_project_on(pull(), LaunchLimits::default(), 100)
+}
+
+fn with_no_project_on(stub: StubHarness, limits: LaunchLimits, terminals: u64) -> Fixture {
     let daemon = Daemon::try_layered(stub, limits, terminals, &[crate::layer()]).unwrap();
     let core = daemon.try_route_core("work").unwrap();
     Fixture { daemon, core }
+}
+
+/// Has a project named `name` there, of `folder` where it wasn't.
+pub(super) fn with_project(f: &Fixture, name: &str, folder: &str) {
+    let (name, folder) = (name.to_owned(), folder.to_owned());
+    on_store(f, move |store| {
+        store.write(|w| {
+            w.connection().execute(
+                "INSERT OR IGNORE INTO projects (id, name, name_key, folder, created_at, place)
+                 VALUES ('proj_01900000000070008' || substr(lower(hex(randomblob(16))), 1, 15), ?1, lower(?1), ?2, '',
+                   (SELECT count(*) + 1 FROM projects))",
+                (name, folder),
+            )
+        })
+    })
+    .unwrap();
 }
 
 /// A task the human made, with `brief`.
@@ -320,7 +364,7 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
 pub(super) fn lacks_a_project(agent: &AgentId) -> Value {
     json!({
         "error": "need_unmet",
-        "message": format!("the role lead needs project, and agent {agent} is in none"),
+        "message": format!("the role lead needs a project, and agent {agent} is in none"),
     })
 }
 
