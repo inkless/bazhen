@@ -1,9 +1,9 @@
 import { type FolderFile, FolderFiles } from "@bazhen/protocol/web";
 import { useEffect, useMemo, useState } from "react";
-import type { FileText } from "../store/async.ts";
+import type { FileContent } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
 
-export type { FileText, FolderFile, FolderFiles };
+export type { FileContent, FolderFile, FolderFiles };
 
 /** What was read, or why it couldn't be, with what had been read before if anything had. */
 export type Read<T> =
@@ -12,7 +12,7 @@ export type Read<T> =
   | { readonly status: "failed"; readonly message: string; readonly data?: T };
 
 /** The most of a file that is read, in bytes. */
-export const MOST_BYTES = 1024 * 1024;
+const MOST = { text: 1024 * 1024, picture: 10 * 1024 * 1024 };
 
 /** How often a task's files are listed again while the page is in sight, as nothing tells of a change. */
 const PACE_MS = 15_000;
@@ -84,22 +84,22 @@ export function useTaskFiles(id: string): Read<FolderFiles> {
 
 /**
  * What `file` of a task's list holds, read again once the list says it was written to, and every so
- * often while it can't be read; what was read stands meanwhile. One listed as larger than
- * `MOST_BYTES` isn't asked for.
+ * often while it can't be read; what was read stands meanwhile. One listed as larger than a picture
+ * may be isn't asked for.
  */
-export function useTaskFile({ address, bytes, modifiedAt }: FolderFile): Read<FileText> {
+export function useTaskFile({ address, bytes, modifiedAt }: FolderFile): Read<FileContent> {
   const { client } = useStores();
   const asked = useMemo(() => ({ address, bytes, modifiedAt }), [address, bytes, modifiedAt]);
-  const [held, setHeld] = useState<{ address: string; read: Read<FileText> } | null>(null);
+  const [held, setHeld] = useState<{ address: string; read: Read<FileContent> } | null>(null);
   useEffect(() => {
-    if (asked.bytes > MOST_BYTES) return undefined;
+    if (asked.bytes > MOST.picture) return undefined;
     let reading = new AbortController();
     let hasFailed = false;
     const ask = () => {
       reading.abort();
       reading = new AbortController();
       const { signal } = reading;
-      const land = (next: (last: Read<FileText>) => Read<FileText>) => {
+      const land = (next: (last: Read<FileContent>) => Read<FileContent>) => {
         if (signal.aborted) return;
         setHeld((last) => ({
           address: asked.address,
@@ -107,7 +107,7 @@ export function useTaskFile({ address, bytes, modifiedAt }: FolderFile): Read<Fi
         }));
       };
       hasFailed = false;
-      client.text(`/v1/files/${asked.address}`, MOST_BYTES, { signal }).then(
+      client.file(`/v1/files/${asked.address}`, MOST, { signal }).then(
         (data) => land(() => ({ status: "ready", data })),
         (error: unknown) => {
           if (!signal.aborted) hasFailed = true;
@@ -124,6 +124,6 @@ export function useTaskFile({ address, bytes, modifiedAt }: FolderFile): Read<Fi
       reading.abort();
     };
   }, [client, asked]);
-  if (bytes > MOST_BYTES) return { status: "ready", data: { is: "too-large" } };
+  if (bytes > MOST.picture) return { status: "ready", data: { is: "too-large" } };
   return held?.address === address ? held.read : READING;
 }

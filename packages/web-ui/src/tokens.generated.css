@@ -37,6 +37,7 @@
   --color-inverse-hover: light-dark(oklch(0.334 0.009 248.1), oklch(0.844 0.008 139.4));
   --color-on-inverse: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));
   --color-backdrop: light-dark(oklch(0.199 0.005 248.1 / 0.32), oklch(0 0 0 / 0.5));
+  --color-paper: oklch(1 0 0);
   --color-link: light-dark(oklch(0.464 0.167 265.2), oklch(0.753 0.126 272.1));
   --color-focus-ring: light-dark(oklch(0.204 0.007 258.4), oklch(0.946 0.006 128.5));
   --color-focus-ring-on-inverse: light-dark(oklch(0.991 0.003 106.4), oklch(0.185 0.005 248.1));

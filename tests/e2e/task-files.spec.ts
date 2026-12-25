@@ -7,7 +7,7 @@ import { appPage, expect, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 /** Makes an open task whose folder holds `files`, by their paths, and answers its ids and title. */
-async function taskWith(page: Page, files: Readonly<Record<string, string>>) {
+async function taskWith(page: Page, files: Readonly<Record<string, string | Uint8Array>>) {
   const name = uniqueName("files");
   const title = `Read what ${name} wrote`;
   await page.goto(appPage("/tasks"));
@@ -61,7 +61,7 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await page.reload();
   await expect(page.getByText("<b>as it is</b>", { exact: true })).toBeVisible();
   await files.getByRole("link", { name: "files/a.bin" }).click();
-  await expect(page.getByText("It isn't text, so it can't be shown here.")).toBeVisible();
+  await expect(page.getByText("It is neither text nor a kind of picture")).toBeVisible();
   await page.getByRole("link", { name: "Back to the task" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
@@ -103,6 +103,31 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
   await main.getByRole("link", { name: "All 2 files" }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
+  await finish();
+});
+
+/** A picture 2 pixels wide and 1 high. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC",
+  "base64",
+);
+
+test("shows a picture a page leads to, and takes no page for one by its name", async ({ page }) => {
+  const { taskId, finish } = await taskWith(page, {
+    "plan.md": "# The plan\n\n![How it looks](files/look.png)\n",
+    "files/look.png": PNG,
+    "files/page.png": "<script>document.title = 'It ran'</script>",
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  await page.getByRole("link", { name: "How it looks" }).click();
+  await expect(page.getByText("2 × 1 pixels")).toBeVisible();
+  const picture = page.getByRole("img", { name: "files/look.png" });
+  await expect(picture).toHaveJSProperty("naturalWidth", 2);
+  await page.goto(appPage(`/tasks/${taskId}/files/files/page.png`));
+  await expect(page.locator(".reader-text")).toHaveText(
+    "<script>document.title = 'It ran'</script>",
+  );
+  await expect(page.getByRole("img", { name: "files/page.png" })).toHaveCount(0);
   await finish();
 });
 

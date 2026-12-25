@@ -4,7 +4,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeSubjects } from "./subjects.fixture.ts";
 import {
-  type FileText,
+  type FileContent,
   type FolderFile,
   type FolderFiles,
   type Read,
@@ -89,7 +89,7 @@ describe("a task's files", () => {
   });
 });
 
-const open = (props: FolderFile): Read<FileText> => useTaskFile(props);
+const open = (props: FolderFile): Read<FileContent> => useTaskFile(props);
 const holds = (text: string) => ({ status: "ready", data: { is: "text", text } });
 
 describe("a file of a task", () => {

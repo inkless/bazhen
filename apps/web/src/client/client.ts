@@ -8,14 +8,15 @@ import {
   parseJson,
 } from "@bazhen/protocol/web";
 import {
-  type FileText,
+  type FileContent,
+  type Most,
   ProblemError,
   type Schema,
   UNREACHABLE,
   againInMs,
   readBody,
+  readFile,
   readRefusal,
-  readText,
   refusal,
 } from "./http.ts";
 
@@ -87,8 +88,8 @@ export interface Client {
    * rejects with the last try's ProblemError.
    */
   get<T>(path: string, schema: Schema<T>, options?: ReadOptions): Promise<T>;
-  /** Reads the file at `path` as text, as `get` reads, but no more of it than `most` bytes. */
-  text(path: string, most: number, options?: ReadOptions): Promise<FileText>;
+  /** Reads the file at `path`, as `get` reads, but no more of it than `most` says. */
+  file(path: string, most: Most, options?: ReadOptions): Promise<FileContent>;
   /**
    * Posts `body` to `path` with the idempotency key `key`; rejects with a ProblemError. A retry of
    * the same action passes the same key, so an action that landed doesn't run twice.
@@ -441,7 +442,7 @@ export function createClient(env: ClientEnv): Client {
 
   return {
     get,
-    text: (path, most, options) => reading(path, (res) => readText(res, most), options),
+    file: (path, most, options) => reading(path, (res) => readFile(res, most), options),
     act,
     async pair(asked) {
       await request(

@@ -29,8 +29,9 @@ type Drawing = MarkdownProps & { readonly depth: number };
 
 /**
  * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
- * HTML shows as it is written. No picture is loaded, and a link leads to an http(s) address, a file
- * of the same folder or a heading of the page, or is only words.
+ * HTML shows as it is written. No picture is loaded, but the words of one of the same folder lead to
+ * it. A link leads to an http(s) address, a file of the same folder or a heading of the page, or is
+ * only words.
  */
 export const Markdown = memo((props: MarkdownProps) => (
   <div className="md">{props.page.blocks.map((token, i) => draw(token, i, props, 0))}</div>
@@ -120,11 +121,7 @@ function draw(token: Token, key: number, props: MarkdownProps, depth: number): R
     case "br":
       return <br key={key} />;
     case "image":
-      return (
-        <span key={key} className="md-picture">
-          {`Picture: ${wordsOf(token.tokens) || withCharacters(token.text) || token.href.slice(0, LONGEST_LINK)}`}
-        </span>
-      );
+      return <Picture key={key} token={token} {...props} depth={depth} />;
     case "link":
     default:
       return <Link key={key} token={token} {...props} depth={depth} />;
@@ -187,9 +184,31 @@ function Table({ token, ...props }: Drawing & { token: Tokens.Table }) {
   );
 }
 
+/** The route of the file of the same folder that `href` leads to, if it leads to one. */
+function routeOf(href: string, { path, routeTo }: MarkdownProps): Route | undefined {
+  const to = href.length > LONGEST_LINK ? undefined : pathFrom(path, withCharacters(href));
+  return to === undefined ? undefined : routeTo(to);
+}
+
+/** What a picture shows, in words, which lead to it where it is a file of the same folder. */
+function Picture({ token, ...props }: Drawing & { token: Tokens.Image }) {
+  const { tokens, text, href } = token;
+  const shows = wordsOf(tokens) || withCharacters(text) || href.slice(0, LONGEST_LINK);
+  const route = routeOf(href, props);
+  return (
+    <span className="md-picture">
+      {"Picture: "}
+      {route === undefined ? shows : <RouteLink to={route}>{shows}</RouteLink>}
+    </span>
+  );
+}
+
+/** Leads nowhere: a picture within a link is only words of it. */
+const nowhere = () => undefined;
+
 function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
-  const { page, path, routeTo, onHeading, depth } = props;
-  const words = within(token.tokens, props, depth);
+  const { page, onHeading, depth } = props;
+  const words = within(token.tokens, { ...props, routeTo: nowhere }, depth);
   if (token.href.length > LONGEST_LINK) return words;
   const href = withCharacters(token.href);
   const outside = outsideLink(href);
@@ -209,7 +228,6 @@ function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
       </button>
     );
   }
-  const to = pathFrom(path, href);
-  const route = to === undefined ? undefined : routeTo(to);
+  const route = routeOf(token.href, props);
   return route === undefined ? words : <RouteLink to={route}>{words}</RouteLink>;
 }

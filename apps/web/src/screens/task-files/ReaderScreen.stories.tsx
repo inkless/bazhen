@@ -3,7 +3,7 @@ import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
 import { ReaderScreen } from "./ReaderScreen.tsx";
-import { PAGE, PLAN, fileAt, holding } from "./task-files.fixture.ts";
+import { PAGE, PICTURE, PLAN, fileAt, holding } from "./task-files.fixture.ts";
 
 export default { title: "Task's file", component: ReaderScreen } satisfies StoryMeta;
 
@@ -15,13 +15,17 @@ const FILES = [
   fileAt("notes.md", { bytes: 6_540 }),
   fileAt("handoff.md", { bytes: 3_080 }),
   fileAt("files/compare.html", { bytes: 812 }),
-  fileAt("files/before.png", { bytes: 217_000, modifiedAt: ago(7200) }),
+  fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
+  fileAt("files/after.png", { bytes: 40 }),
+  fileAt("scratch/cart.db", { bytes: 12_288 }),
   fileAt("scratch/run.log", { bytes: 1_468_006, modifiedAt: ago(10_800) }),
   fileAt("scratch/totals.csv", { bytes: 96 }),
 ];
 const TEXTS = {
   "plan.md": PLAN,
-  "files/before.png": "PNG\0",
+  "files/before.png": PICTURE,
+  "files/after.png": PICTURE.slice(0, 40),
+  "scratch/cart.db": "SQLite format 3\0",
   "files/compare.html": PAGE,
   "scratch/totals.csv": "payment,before,after\nsettled,0,0\nrefused,0,3\n",
 };
@@ -43,10 +47,16 @@ export const Html = () => <Shown path="files/compare.html" />;
 /** Any other text, as it is; the list may not be whole. */
 export const Text = () => <Shown path="scratch/totals.csv" more />;
 
-/** One that isn't text. */
-export const NotText = () => <Shown path="files/before.png" />;
+/** A picture, which stands still here, as less motion is asked for. */
+export const Picture = () => <Shown path="files/before.png" />;
 
-/** One larger than is read. */
+/** A picture that ends before anything of it can be drawn. */
+export const BrokenPicture = () => <Shown path="files/after.png" />;
+
+/** One that is neither text nor a picture. */
+export const Neither = () => <Shown path="scratch/cart.db" />;
+
+/** One larger than is read of a text, which is read no further. */
 export const TooLarge = () => <Shown path="scratch/run.log" />;
 
 /** An address of no file the list names. */

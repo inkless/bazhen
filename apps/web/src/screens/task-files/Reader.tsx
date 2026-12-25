@@ -5,13 +5,14 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } fr
 import { RouteLink } from "../../shell/router.tsx";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type { Route } from "../../shell/routes.ts";
-import type { FileText, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
+import type { FileContent, FolderFile, FolderFiles, Read } from "../../subjects/task-files.ts";
 import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, mainFiles, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
 import { framed } from "./framed.ts";
 import { type Heading, readMarkdown } from "./page.ts";
+import { Picture } from "./Picture.tsx";
 import "./files.css";
 
 export type ReaderProps = {
@@ -21,7 +22,7 @@ export type ReaderProps = {
   /** The one of `list` that is open. */
   file: FolderFile;
   /** What it holds. */
-  read: Read<FileText>;
+  read: Read<FileContent>;
   now: number;
   /** Why the list couldn't be read again, if it couldn't. */
   problem?: string | null;
@@ -116,10 +117,14 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
           )}
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (
-              <p className="reader-said">It is too large to show here: 1 MB is the most.</p>
+              <p className="reader-said">
+                It is too large to show here: 1 MB is the most, or 10 MB for a picture.
+              </p>
             )}
-            {"data" in read && read.data?.is === "not-text" && (
-              <p className="reader-said">It isn't text, so it can't be shown here.</p>
+            {"data" in read && read.data?.is === "neither" && (
+              <p className="reader-said">
+                It is neither text nor a kind of picture that can be shown here.
+              </p>
             )}
             {text === "" && <p className="reader-said">The file is empty.</p>}
             {page !== undefined && (
@@ -141,6 +146,11 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
               </>
             )}
           </div>
+          {"data" in read && read.data?.is === "picture" && (
+            <div className="reader-picture">
+              <Picture blob={read.data.blob} name={path} />
+            </div>
+          )}
         </ScrollPane>
         {headings.length > 0 && (
           <nav className="reader-outline" aria-label="On this page">

@@ -55,7 +55,7 @@ function fakeClient() {
   const paireds = new Set<() => void>();
   const client: Client = {
     get: () => Promise.reject(new Error("the stores ask no request")),
-    text: () => Promise.reject(new Error("the stores ask no request")),
+    file: () => Promise.reject(new Error("the stores ask no request")),
     act: () => Promise.reject(new Error("the stores ask no request")),
     pair: () => Promise.resolve(),
     newKey: () => "key",
