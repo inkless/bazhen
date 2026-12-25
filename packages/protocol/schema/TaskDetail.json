@@ -148,6 +148,13 @@
         "null"
       ]
     },
+    "project": {
+      "type": "string"
+    },
+    "putOff": {
+      "default": false,
+      "type": "boolean"
+    },
     "state": {
       "enum": [
         "open",
@@ -202,6 +209,51 @@
     },
     "title": {
       "type": "string"
+    },
+    "waitsOn": {
+      "default": [],
+      "items": {
+        "properties": {
+          "id": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "ownerAgentId": {
+            "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentTaskId": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "open",
+              "done",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "state",
+          "ownerAgentId",
+          "parentTaskId"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     }
   },
   "required": [

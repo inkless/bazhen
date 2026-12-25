@@ -31,6 +31,7 @@ export const heldTask = (id: string, agents: readonly string[], more = 0): HeldT
   title: `Task ${id}`,
   holders: agents.map((agentId) => ({ agentId, role: "worker" })),
   holderCount: agents.length + more,
+  project: null,
 });
 
 export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) => ({
@@ -38,6 +39,9 @@ export const availableTask = (id: string, over: Partial<AvailableTaskRow> = {}) 
   title: `Task ${id}`,
   ownerAgentId: null,
   createdAt: ago(3600),
+  project: null,
+  waitsOn: [],
+  waitsOnCount: 0,
   ...over,
 });
 
@@ -46,18 +50,21 @@ export const finishedTask = (id: string, over: Partial<FinishedTaskRow> = {}): F
   title: `Task ${id}`,
   outcome: "done",
   finishedAt: ago(7200),
+  project: null,
   ...over,
 });
 
 /** The view's lists, each counted as it is long, or what `over` makes of them. */
 export function taskLists(over: Partial<TaskLists> = {}): TaskLists {
-  const { held = [], available = [], finished = [] } = over;
+  const { held = [], available = [], putOff = [], finished = [] } = over;
   return {
     held,
     available,
+    putOff,
     finished,
     heldCount: held.length,
     availableCount: available.length,
+    putOffCount: putOff.length,
     finishedCount: finished.length,
     ...over,
   };

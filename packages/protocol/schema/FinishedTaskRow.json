@@ -17,6 +17,12 @@
       ],
       "type": "string"
     },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "title": {
       "type": "string"
     }
@@ -25,7 +31,8 @@
     "id",
     "title",
     "outcome",
-    "finishedAt"
+    "finishedAt",
+    "project"
   ],
   "type": "object"
 }

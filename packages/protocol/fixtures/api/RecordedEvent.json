@@ -1704,6 +1704,44 @@
     }
   },
   {
+    "name": "a task set to wait for another and put off",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ],
+        "putOff": true
+      }
+    },
+    "parsed": {
+      "type": "task.set",
+      "payload": {
+        "putOff": true,
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ]
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [],
+        "putOff": false
+      }
+    },
+    "parsed": {
+      "type": "task.set",
+      "payload": {
+        "putOff": false,
+        "waitsOn": []
+      }
+    }
+  },
+  {
     "name": "example 87",
     "wire": {
       "type": "task.noted",
@@ -6676,6 +6714,64 @@
         "delegatedFrom": null,
         "note": null,
         "ownerAgentId": null
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for another and put off, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ],
+        "putOff": true,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.set",
+      "payload": {
+        "putOff": true,
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ]
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [],
+        "putOff": false,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "task.set",
+      "payload": {
+        "putOff": false,
+        "waitsOn": []
       }
     }
   },

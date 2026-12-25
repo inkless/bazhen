@@ -14,10 +14,11 @@ afterEach(() => unmount());
 
 const LARK = wireId("agent", 1);
 const TASKS = {
-  fields: { heldCount: 1, availableCount: 1, finishedCount: 0 },
+  fields: { heldCount: 1, availableCount: 1, putOffCount: 0, finishedCount: 0 },
   lists: {
     held: [{ ...heldTask(wireId("task", 1), [LARK]), title: "Sync" }],
     available: [{ ...availableTask(wireId("task", 2)), title: "Import" }],
+    putOff: [],
     finished: [],
   },
 };

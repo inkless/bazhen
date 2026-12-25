@@ -739,6 +739,17 @@ struct Reopen {
     note: Option<String>,
 }
 
+/// What a task waits for and whether it is put off, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Setting {
+    idempotency_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    waits_on: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    put_off: Option<bool>,
+}
+
 /// Each command's request body, by the type the daemon reads it as; `*` is one path segment. A
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
@@ -751,6 +762,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ),
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
     ("POST /v1/tasks/*/reopen", is::<Reopen>),
+    ("POST /v1/tasks/*/set", is::<Setting>),
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
     (
         "POST /v1/tasks/*/messages",

@@ -7,7 +7,7 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
     AssignmentEnded, AssignmentEndedReason, AssignmentGranted, OpenedAgain, TaskFinished,
-    TaskNoted, TaskOwnerChanged,
+    TaskNoted, TaskOwnerChanged, WaitsSet,
 };
 use bazhen_protocol::tasks::{TaskCommandResponse, TaskOutcome};
 use bazhen_store::{AppendError, OnceError};
@@ -233,6 +233,15 @@ pub(crate) fn reopen_task(
     reopened: OpenedAgain,
 ) -> Result<u64, AppendError> {
     change_task(tx, task.as_str(), by, &TaskChange::Reopened(reopened))
+}
+
+/// Records in `tx` what `task` waits for and whether it is put off, as `set` says.
+///
+/// # Errors
+///
+/// [`AppendError`].
+pub(crate) fn set_task(tx: &LayerTx<'_>, task: &TaskId, set: WaitsSet) -> Result<u64, AppendError> {
+    change_task(tx, task.as_str(), None, &TaskChange::Set(set))
 }
 
 /// Moves `task` to `owner`, the human as `None`, delegated from `delegated_from`, in `tx`, as a

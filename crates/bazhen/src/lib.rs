@@ -127,6 +127,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--to <agent>] [--note <text>]
+  bazhen tasks set <task> [--waits-on <task>,<task>|none] [--later|--now]
   bazhen tasks note [<task>] <text> [--handoff]
   bazhen tasks send <task> (<text> | --file <path>) [--wait [--timeout <seconds>]]
   bazhen tasks delegate (<agent> | --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--name <name>]) --title <title> (--brief <text> | --brief-file <path>) [--task <task>] [--role <role>]
@@ -134,14 +135,16 @@ pub(crate) const TASKS_USAGE: &str = "usage:
 <agent> is an agent's name or id, and <role> one of the roles bazhen roles lists. done from a worker
 ends only its own part while others are on the task. reopen opens a done or cancelled task again and
 gives it to <agent>, or to the last agent on it, with the note as what to change; only the human or
-the task's owner may. send sends to everyone else on the task, and exits 4 if it skipped anyone;
-with --wait, as agents send --wait. wait exits 0 once the task is done, 1 if it is cancelled, and 5
-if the timeout runs out, as agents wait. delegate --launch starts the agent in --dir, which must lie
-in the delegating agent's own directory or under it; without --dir, in that directory. The new agent
-is in the delegating agent's project, or in none if that agent is in none. --launcher
-starts it through a command config.toml names, once a person has started an agent through it. It
-waits for the agent's harness to start, as agents launch, and exits 5 if the delegation is under
-way still.";
+the task's owner may. set says what the task waits for, in place of what was said before, and with
+--later puts it off until --now or until an agent is given it; it holds nothing back, and only
+whoever may assign the task may. send sends to everyone else on the task, and exits 4 if it skipped
+anyone; with --wait, as agents send --wait. wait exits 0 once the task is done, 1 if it is
+cancelled, and 5 if the timeout runs out, as agents wait. delegate --launch starts the agent in
+--dir, which must lie in the delegating agent's own directory or under it; without --dir, in that
+directory. The new agent is in the delegating agent's project, or in none if that agent is in none.
+--launcher starts it through a command config.toml names, once a person has started an agent through
+it. It waits for the agent's harness to start, as agents launch, and exits 5 if the delegation is
+under way still.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--name <name>] [--task <task>]
@@ -275,7 +278,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
             None
             | Some(
                 "list" | "show" | "create" | "assign" | "unassign" | "done" | "cancel" | "reopen"
-                | "note" | "send",
+                | "set" | "note" | "send",
             ),
         ) => (Fleet(TASKS_USAGE), 0),
         ("tasks", Some("delegate")) => (Fleet(TASKS_USAGE), 1),

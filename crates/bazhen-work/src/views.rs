@@ -21,7 +21,8 @@ pub use task::{
 };
 pub use tasks::{
     AVAILABLE_SHOWN, AvailableTaskRow, FINISHED_SHOWN, FinishedTaskRow, HELD_SHOWN, HOLDERS_SHOWN,
-    HeldTaskRow, TASKS, TaskHolder, TasksArgs, TasksFields, TasksLists, TasksView,
+    HeldTaskRow, PUT_OFF_SHOWN, TASKS, TaskHolder, TaskStands, TaskWait, TasksArgs, TasksFields,
+    TasksLists, TasksView, WAITS_SHOWN,
 };
 
 /// The view of the assignments in force: who holds which task, in what role.
@@ -114,6 +115,21 @@ pub struct TaskAssignmentRow {
     pub title: String,
     /// The role the agent holds the task in.
     pub role: String,
+}
+
+/// The first of `rows`, as many as `most` bytes hold, as JSON writes them.
+fn fitting<T: Serialize>(mut rows: Vec<T>, most: usize) -> serde_json::Result<Vec<T>> {
+    let mut bytes = 0;
+    let mut fit = 0;
+    for row in &rows {
+        bytes += serde_json::to_string(row)?.len() + 1;
+        if bytes > most {
+            break;
+        }
+        fit += 1;
+    }
+    rows.truncate(fit);
+    Ok(rows)
 }
 
 /// The id in column `at` of `row`, or a conversion error if what is stored there isn't one.

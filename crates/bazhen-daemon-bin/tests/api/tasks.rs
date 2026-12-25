@@ -549,3 +549,51 @@ fn assigns_a_task_made_with_no_one_and_a_brief_too_long_to_carry_cutting_it_shor
     };
     assert_eq!(daemon.explained(run()).unwrap(), (200, true));
 }
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_agent() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let (lead, worker) = fleet(&daemon)?;
+        let first = daemon.task("first", &worker, "worker")?;
+        let made = daemon.as_agent(
+            &lead,
+            &["tasks", "create", "--title", "Then", "--brief", "b"],
+        )?;
+        let then = printed_after(&made.out(), "created ")?;
+        let set = ["tasks", "set", &then, "--waits-on", &first, "--later"];
+        let refused = daemon.as_agent(&worker, &set)?;
+        let done = daemon.as_agent(&lead, &set)?;
+        let shown = daemon.as_agent(&lead, &["tasks", "show", &then])?.out();
+        let view: serde_json::Value = daemon
+            .call("GET", "/v1/views/work.tasks", None::<&()>)?
+            .json()?;
+        let row = &view["body"]["lists"]["putOff"][0];
+        Ok((
+            (
+                refused.code,
+                refused
+                    .out()
+                    .contains("only the task's lead or owner can set it"),
+            ),
+            done.code,
+            shown.contains("; put off") && shown.contains(&format!("waits for {first}")),
+            row["id"] == *then && row["waitsOn"][0]["id"] == *first,
+            row["waitsOn"][0]["stands"].clone(),
+        ))
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            (Some(1), true),
+            Some(0),
+            true,
+            true,
+            serde_json::json!("held")
+        ),
+        "refused the worker, set for the owner, shown, and listed as put off with what it waits for"
+    );
+}

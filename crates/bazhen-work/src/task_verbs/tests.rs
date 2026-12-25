@@ -25,6 +25,7 @@ mod question_lists;
 mod questions;
 mod reopen;
 mod routes;
+mod set;
 mod state;
 mod views;
 mod wait;

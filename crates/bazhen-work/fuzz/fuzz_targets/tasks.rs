@@ -1,12 +1,14 @@
 #![no_main]
 
-use bazhen_work::fuzzed::{answering, asked, choosing, note_reopening, passing};
+use bazhen_work::WAITS_ON_MAX;
+use bazhen_work::fuzzed::{answering, asked, choosing, note_reopening, passing, waiting_for};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a body POST /v1/tasks could be sent: reading them never panics, and a task
 // taken holds to the rules, its title trimmed, and is kept as JSON that names the human as its
 // caller. As one that opens a task again, a note taken is trimmed and says something;
-// as one that answers a question, a text taken is one a message may hold.
+// as one that answers a question, a text taken is one a message may hold; as one that says what a
+// task waits for, it names each once and no more than a task may.
 fuzz_target!(|bytes: &[u8]| {
     if let Some(task) = asked(bytes).unwrap() {
         assert!((1..=200).contains(&task.key.chars().count()));
@@ -18,6 +20,13 @@ fuzz_target!(|bytes: &[u8]| {
     if let Some(note) = note_reopening(bytes) {
         assert!(!note.is_empty());
         assert_eq!(note.trim(), note);
+    }
+    if let Some(mut on) = waiting_for(bytes) {
+        let named = on.len();
+        assert!(named <= WAITS_ON_MAX);
+        on.sort();
+        on.dedup();
+        assert_eq!(on.len(), named);
     }
     if let Some(text) = answering(bytes) {
         assert!((1..=20_000).contains(&text.chars().count()));

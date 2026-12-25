@@ -294,6 +294,9 @@ fn prepare(
         assignments: Vec::new(),
         subtasks: Vec::new(),
         notes: Vec::new(),
+        project: None,
+        waits_on: Vec::new(),
+        put_off: false,
     };
     brief_of(gated, &subtask, &req.role, book, (Some(by), Some(by)), None)?;
     let delegator = gated

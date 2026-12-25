@@ -2887,6 +2887,72 @@
     }
   },
   {
+    "name": "a task set to wait for another and put off",
+    "wire": {
+      "id": 5804,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ],
+        "putOff": true
+      }
+    },
+    "parsed": {
+      "id": 5804,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "putOff": true,
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ]
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none",
+    "wire": {
+      "id": 5805,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "waitsOn": [],
+        "putOff": false
+      }
+    },
+    "parsed": {
+      "id": 5805,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "putOff": false,
+        "waitsOn": []
+      }
+    }
+  },
+  {
     "name": "example 86",
     "wire": {
       "id": 5900,
@@ -10684,6 +10750,92 @@
       "payload": {
         "delegatedFrom": null,
         "ownerAgentId": null
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for another and put off, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5804,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ],
+        "putOff": true,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5804,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "user",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "putOff": true,
+        "waitsOn": [
+          "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        ]
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 5805,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "waitsOn": [],
+        "putOff": false,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 5805,
+      "ts": "2026-12-24T12:00:00.000Z",
+      "type": "task.set",
+      "entityType": "task",
+      "entityId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "putOff": false,
+        "waitsOn": []
       }
     }
   },

@@ -10,7 +10,7 @@ use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::tasks::{Assignment, AssignmentState, Task, TaskDetail, TaskNote, TaskState};
 use bazhen_protocol::text::{literal, note_escaped, quote_note};
 
-use crate::fmt::{age_seconds, ago, seconds_until};
+use crate::fmt::{age_seconds, ago, printable, seconds_until};
 
 /// An agent's active assignments, in the snapshot's order.
 pub(crate) fn active_for<'a>(s: &'a StateSnapshot, agent: &str) -> Vec<&'a Assignment> {
@@ -292,10 +292,26 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
         .parent_task_id
         .as_ref()
         .map_or_else(String::new, |p| format!("; part of {p}"));
+    let project = d
+        .project
+        .as_ref()
+        .map_or_else(String::new, |p| format!("; project: {}", printable(p)));
+    let put_off = if d.put_off { "; put off" } else { "" };
     let mut lines = vec![
         format!("{}  {}", d.id, literal(&d.title)),
-        format!("state: {}; owner: {owner}{parent}", d.state.as_str()),
+        format!(
+            "state: {}; owner: {owner}{parent}{project}{put_off}",
+            d.state.as_str()
+        ),
     ];
+    for t in &d.waits_on {
+        lines.push(format!(
+            "  waits for {}  {}  {}",
+            t.id,
+            literal(&t.title),
+            t.state.as_str()
+        ));
+    }
     for a in &d.assignments {
         let state = if a.state == AssignmentState::Active {
             "active".to_owned()

@@ -197,6 +197,20 @@ pub struct TaskDetail {
     pub subtasks: Vec<Task>,
     #[serde(default)]
     pub notes: Vec<TaskNote>,
+    /// The project it is part of, by the name its agents carry; none for one in no project.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub project: Option<String>,
+    /// Every task it was said to wait for, finished ones too, in the order said.
+    #[serde(default)]
+    pub waits_on: Vec<Task>,
+    /// Whether it is put off until someone takes it up again.
+    #[serde(default)]
+    pub put_off: bool,
 }
 
 /// A brief and a note are text agents are told and write: each shows only how long it is.
@@ -213,6 +227,9 @@ impl std::fmt::Debug for TaskDetail {
             .field("assignments", &self.assignments)
             .field("subtasks", &self.subtasks)
             .field("notes", &self.notes)
+            .field("project", &self.project)
+            .field("waits_on", &self.waits_on)
+            .field("put_off", &self.put_off)
             .finish()
     }
 }

@@ -10,7 +10,7 @@ use bazhen_work::{
     AnswerEscalationRequest, AskedArgs, AskedView, AssignmentsArgs, AssignmentsView,
     ChangeProjectFolderRequest, ChooseAskedRequest, CreateProjectRequest, ForgetProjectRequest,
     PassEscalationRequest, ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest,
-    ReopenTaskResponse, TaskArgs, TaskPage, TasksArgs, TasksView,
+    ReopenTaskResponse, SetTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -31,6 +31,7 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<ProjectCommandResponse>(),
         generator.subschema_for::<ReopenTaskRequest>(),
         generator.subschema_for::<ReopenTaskResponse>(),
+        generator.subschema_for::<SetTaskRequest>(),
         generator.subschema_for::<AnswerEscalationRequest>(),
         generator.subschema_for::<PassEscalationRequest>(),
         generator.subschema_for::<ChooseAskedRequest>(),

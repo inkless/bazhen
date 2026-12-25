@@ -710,6 +710,7 @@ a task mails it the brief and the commands to answer with:
 | `bazhen tasks done [<task>] [--note …] [--cascade]`                           | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks   |
 | `bazhen tasks cancel <task> [--note …] [--cascade]`                           | Cancel it                                                                                 |
 | `bazhen tasks reopen <task> [--to <agent>] [--note …]`                        | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
+| `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`        | Say what it waits for, or put it off; it can still be given out                           |
 | `bazhen tasks send <task> <text>\|--file …`                                   | Message everyone else on the task                                                         |
 | `bazhen tasks wait <task> done`                                               | Wait until the task is done                                                               |
 | `bazhen agents list [--json]`                                                 | The agents running, by name and id, to delegate to                                        |

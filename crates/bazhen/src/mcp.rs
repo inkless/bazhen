@@ -193,7 +193,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -310,6 +310,23 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
                 "the agent to give it to; the last on it unless given",
             ),
             option("note", Text, false, "what to change"),
+        ],
+        &[],
+    ),
+    (
+        "tasks_set",
+        "Say which tasks a task waits for, in place of those said before, or put it off. It holds \
+             nothing back: the task can still be given to an agent.",
+        &[
+            word("task", Task, true, "the task's id"),
+            option(
+                "waits-on",
+                Text,
+                false,
+                "the ids of the tasks it waits for, with commas between them, or none",
+            ),
+            option("later", Flag, false, "put it off"),
+            option("now", Flag, false, "take it up again"),
         ],
         &[],
     ),

@@ -17,12 +17,15 @@ export type { AvailableTaskRow, FinishedTaskRow, HeldTaskRow };
 export interface Tasks {
   /** The open tasks an agent holds, the oldest first, of `heldCount`. */
   readonly held: readonly HeldTaskRow[];
-  /** The open tasks nobody holds, the oldest first, of `availableCount`. */
+  /** The open tasks nobody holds, those that wait for none first, of `availableCount`. */
   readonly available: readonly AvailableTaskRow[];
+  /** The open tasks put off, the oldest first, of `putOffCount`. */
+  readonly putOff: readonly AvailableTaskRow[];
   /** The tasks finished in the last 24 hours, the newest first, of `finishedCount`. */
   readonly finished: readonly FinishedTaskRow[];
   readonly heldCount: number | null;
   readonly availableCount: number | null;
+  readonly putOffCount: number | null;
   readonly finishedCount: number | null;
 }
 
@@ -38,14 +41,16 @@ export function useTasks(): Async<Tasks> {
   const stores = useStores();
   const select = useCallback(
     (body: ViewBody): Tasks => {
-      const { held = [], available = [], finished = [] } = body.lists;
+      const { held = [], available = [], putOff = [], finished = [] } = body.lists;
       const counts = countReader(stores)(body.fields);
       return {
         held: held.flatMap((raw) => heldReader(stores)(raw) ?? []),
         available: available.flatMap((raw) => availableReader(stores)(raw) ?? []),
+        putOff: putOff.flatMap((raw) => availableReader(stores)(raw) ?? []),
         finished: finished.flatMap((raw) => finishedReader(stores)(raw) ?? []),
         heldCount: counts?.heldCount ?? null,
         availableCount: counts?.availableCount ?? null,
+        putOffCount: counts?.putOffCount ?? null,
         finishedCount: counts?.finishedCount ?? null,
       };
     },

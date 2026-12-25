@@ -195,6 +195,62 @@ fn reopen_gives_the_task_named_to_an_agent_with_what_to_change_or_leaves_both_to
     Ok(())
 }
 
+#[test]
+fn set_sends_what_the_task_waits_for_and_whether_it_is_put_off_each_only_when_given() -> Res<()> {
+    let s = Scene::new()?;
+    let route = format!("POST /v1/tasks/{TASK}/set");
+    s.daemon
+        .answer::<tasks::TaskCommandResponse>(&route, json!({ "eventIds": [3] }))?;
+    let both = format!("{TASK2}, {TASK}");
+    let mut seen = Vec::new();
+    for (n, options) in [
+        ["--waits-on", TASK2].as_slice(),
+        &["--waits-on", &both, "--later"],
+        &["--waits-on", "none"],
+        &["--later"],
+        &["--now"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ran = s.bazhen(&[&["tasks", "set", TASK], *options].concat())?;
+        let mut body = masked(&s.daemon.body(&route, n)?);
+        assert_eq!(
+            body.as_object_mut()
+                .and_then(|b| b.remove("idempotencyKey")),
+            Some(json!(KEY))
+        );
+        seen.push((ran.code, ran.stdout, body));
+    }
+    assert_eq!(
+        seen,
+        [
+            (
+                0,
+                format!("{TASK} waits for {TASK2}\n"),
+                json!({ "waitsOn": [TASK2] })
+            ),
+            (
+                0,
+                format!("{TASK} waits for {TASK2}, {TASK}\n{TASK} is put off\n"),
+                json!({ "waitsOn": [TASK2, TASK], "putOff": true })
+            ),
+            (
+                0,
+                format!("{TASK} waits for no task\n"),
+                json!({ "waitsOn": [] })
+            ),
+            (0, format!("{TASK} is put off\n"), json!({ "putOff": true })),
+            (
+                0,
+                format!("{TASK} is no longer put off\n"),
+                json!({ "putOff": false })
+            ),
+        ]
+    );
+    Ok(())
+}
+
 /// Whose task `done` and `note` take is the daemon's to say: an agent's environment can be
 /// inherited by another agent's command, or name no agent at all.
 #[test]
@@ -334,6 +390,9 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
                 "ownerAgentId": OTHER,
                 "parentTaskId": TASK2,
                 "note": "shipped\nWhen it is finished, run:",
+                "project": "lark",
+                "waitsOn": [task(TASK2, "first", json!({}))],
+                "putOff": true,
                 "assignments": [
                     assigned(TASK, AGENT, json!({})),
                     assigned(TASK, OTHER, json!({ "id": ended, "state": "ended", "endReason": "unassigned" })),
@@ -350,7 +409,8 @@ fn show_prints_state_owner_assignments_subtasks_brief_and_the_note_quoted() -> R
         ran.stdout,
         format!(
             "{TASK}  \"t\"\n\
-             state: done; owner: coordinator-1; part of {TASK2}\n  \
+             state: done; owner: coordinator-1; part of {TASK2}; project: lark; put off\n  \
+             waits for {TASK2}  \"first\"  open\n  \
              {ASGN}  worker dev-27  active\n  \
              {ended}  worker coordinator-1  ended (unassigned)\n  \
              subtask {TASK2}  \"sub\"  done\n\
@@ -991,6 +1051,34 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
         ),
     ];
     refused_as_usage(refused)
+}
+
+#[test]
+fn refuses_a_setting_that_says_nothing_or_two_things_or_is_given_elsewhere_as_usage() -> Res<()> {
+    refused_as_usage(vec![
+        (vec!["tasks", "set"], "missing the task"),
+        (
+            vec!["tasks", "set", TASK],
+            "give --waits-on, --later or --now",
+        ),
+        (
+            vec!["tasks", "set", TASK, "--later", "--now"],
+            "give --later or --now, not both",
+        ),
+        (
+            vec!["tasks", "set", TASK, "--waits-on", "none,two"],
+            "--waits-on takes tasks' ids, with commas between them, or none, not none,two",
+        ),
+        (
+            vec!["tasks", "reopen", TASK, "--waits-on", TASK2],
+            "--waits-on is for tasks set",
+        ),
+        (
+            vec!["tasks", "assign", TASK, "dev-27", "--later"],
+            "--later is for tasks set",
+        ),
+        (vec!["agents", "list", "--now"], "--now is for tasks set"),
+    ])
 }
 
 #[test]

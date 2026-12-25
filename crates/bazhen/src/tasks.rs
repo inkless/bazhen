@@ -11,7 +11,7 @@ use bazhen_client::Regular;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{AssignmentId, MessageId, is_id};
+use bazhen_protocol::ids::{AssignmentId, MessageId, TaskId, is_id};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
@@ -117,6 +117,17 @@ struct Reopen {
     note: Option<String>,
 }
 
+/// What a task waits for and whether it is put off, the work layer's message as [`Reopen`] is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Setting {
+    idempotency_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    waits_on: Option<Vec<TaskId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    put_off: Option<bool>,
+}
+
 /// An answer to a question another agent asked, the work layer's message as [`Reopen`] is.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -215,6 +226,26 @@ pub(crate) fn new_name(value: &str) -> Step<AgentName> {
 
 pub(crate) fn key() -> Step<String> {
     uuid().map_err(|e| Stop::Unreadable(format!("can't read the system's random source: {e}")))
+}
+
+/// The tasks `--waits-on` names, none for `none`.
+fn waits_on(given: &str) -> Step<Vec<TaskId>> {
+    if given == "none" {
+        return Ok(Vec::new());
+    }
+    let ids: Option<Vec<TaskId>> = given
+        .split(',')
+        .map(|id| TaskId::parse(id.trim()))
+        .collect();
+    ids.map_or_else(
+        || {
+            usage(format!(
+                "--waits-on takes tasks' ids, with commas between them, or none, not {}",
+                printable(given)
+            ))
+        },
+        Ok,
+    )
 }
 
 /// The most of a file a brief or a message is read from: past any the daemon takes, so a file
@@ -387,6 +418,7 @@ impl Verb<'_> {
     fn run(&self, out: &mut Out) -> Step<Answer> {
         let name = self.word(0).unwrap_or_default();
         let sub = self.word(1);
+        let sets = name == "tasks" && sub == Some("set");
         let sends = name == "send" || (name == "tasks" && sub == Some("send"));
         if !sends && self.has("file") {
             return usage("--file is for agents send and tasks send; a brief takes --brief-file");
@@ -408,6 +440,9 @@ impl Verb<'_> {
                 name == "tasks" && sub == Some("reopen"),
                 "tasks reopen",
             ),
+            ("waits-on", sets, "tasks set"),
+            ("later", sets, "tasks set"),
+            ("now", sets, "tasks set"),
         ] {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
@@ -967,6 +1002,7 @@ impl Verb<'_> {
                 }
             }
             Some("reopen") => self.reopen(),
+            Some("set") => self.set(),
             Some("note") => self.note(),
             Some("send") => self.task_send(out),
             _ => {
@@ -1044,6 +1080,43 @@ impl Verb<'_> {
             r.assignment_id, r.role
         )
         .into())
+    }
+
+    fn set(&self) -> Step<Answer> {
+        let task = need(self.word(2), "the task")?;
+        let waits_on = self.value("waits-on").map(waits_on).transpose()?;
+        let put_off = match (self.has("later"), self.has("now")) {
+            (true, true) => return usage("give --later or --now, not both"),
+            (false, false) => None,
+            (later, _) => Some(later),
+        };
+        let mut said = Vec::new();
+        if let Some(on) = &waits_on {
+            let on: Vec<&str> = on.iter().map(TaskId::as_str).collect();
+            said.push(if on.is_empty() {
+                format!("{task} waits for no task")
+            } else {
+                format!("{task} waits for {}", on.join(", "))
+            });
+        }
+        match put_off {
+            Some(true) => said.push(format!("{task} is put off")),
+            Some(false) => said.push(format!("{task} is no longer put off")),
+            None => {}
+        }
+        if said.is_empty() {
+            return usage("give --waits-on, --later or --now");
+        }
+        let _: TaskCommandResponse = self.daemon.post(
+            &format!("/v1/tasks/{task}/set"),
+            &Setting {
+                idempotency_key: key()?,
+                waits_on,
+                put_off,
+            },
+            CALL,
+        )?;
+        Ok(said.join("\n").into())
     }
 
     /// The one task the asking agent is assigned, read from the state.
