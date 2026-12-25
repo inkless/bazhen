@@ -192,7 +192,8 @@ fn leaves_a_request_to_the_human_unless_the_script_says_yes_or_no_and_why() {
 fn asks_the_script_nothing_while_it_is_off() {
     let mut f = fixture();
     runtime().block_on(async {
-        f.approver(&f.waits("echo yes; echo x"), 10).await;
+        f.approver(&f.waits("echo pass"), 10).await;
+        f.go();
         f.switched(false).await;
         let (held, _) = asked(&f, to_run("ls")).await;
         held.abort();
