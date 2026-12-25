@@ -396,6 +396,35 @@ impl TaskReads<'_, '_> {
         Ok(rows.into_iter().map(|r| r.id).collect())
     }
 
+    /// Whether any agent is on `task`.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub(crate) fn anyone_on(self, task: &TaskId) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments WHERE task_id = ? AND state = 'active')",
+            [task.as_str()],
+            |row| row.get(0),
+        )
+    }
+
+    /// Whether the last to come off `task` did so because an agent ended, closed or failed to
+    /// start.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub(crate) fn left_by_an_end(self, task: &TaskId) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM assignments
+               WHERE task_id = ?1 AND end_reason = 'agent_closed' AND updated_event_id =
+                 (SELECT max(updated_event_id) FROM assignments WHERE task_id = ?1))",
+            [task.as_str()],
+            |row| row.get(0),
+        )
+    }
+
     /// Agent `agent`'s active assignments, oldest first: the roles it holds, which a role's limit
     /// counts.
     ///

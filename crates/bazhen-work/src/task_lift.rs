@@ -1,17 +1,18 @@
 //! Moves each subtask whose owner no longer holds it up to its parent's owner, in the write that
 //! stranded it: a finish's, a reopening's, a close's, and once at start for what a store was left
-//! holding.
+//! holding. A close and a start also tell each owner whose task an agent's end left with no one.
 
 use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};
 use bazhen_protocol::agents::AgentState;
 use bazhen_protocol::ids::AgentId;
-use bazhen_protocol::tasks::AssignmentEndReason;
+use bazhen_protocol::tasks::{Assignment, AssignmentEndReason};
 
 use crate::attention::ESCALATION;
 use crate::store::task_events::{end_assignments, end_descendants};
 use crate::store::task_reads::{Stranded, TaskReadError, TaskReads};
 use crate::store::task_verbs::change_owner;
-use crate::task_mail::{fell_to_the_human, line_ended_mail, owned_mail};
+use crate::task_mail::{Agent, abandoned_mail, fell_to_the_human, line_ended_mail, owned_mail};
+use crate::task_verbs::name_of;
 use crate::telling::{Tell, reachable, tell, tell_each};
 
 /// Why a lift wrote nothing.
@@ -110,9 +111,9 @@ fn lift(tx: &LayerTx<'_>, lifted: &Stranded) -> Result<Vec<u64>, LiftError> {
 
 /// Ends what agent `agent` held when it ended, by event `ended`, closed or failed to start: its
 /// assignments, and those granted under them, however deep. Each agent whose line that ends is
-/// told so, then what the end stranded is lifted, all in the write that recorded the end, so no
-/// restart between them leaves a subtask stranded or an agent untold. A lift that outruns its
-/// bound keeps what it lifted.
+/// told so, then what the end stranded is lifted and the owner of each task it left with no one on
+/// it told, all in the write that recorded the end, so no restart between them leaves a subtask
+/// stranded or an agent untold. A lift that outruns its bound keeps what it lifted.
 ///
 /// # Errors
 ///
@@ -122,6 +123,7 @@ pub(crate) fn on_close(
     agent: &AgentId,
     ended: u64,
 ) -> Result<Vec<u64>, HookError> {
+    let held = TaskReads(tx).active_assignments_of(agent)?;
     let reason = AssignmentEndReason::AgentClosed.as_str();
     end_assignments(tx, ended, "agent_session_id", agent.as_str(), reason)?;
     end_descendants(tx, ended)?;
@@ -141,18 +143,59 @@ pub(crate) fn on_close(
         tracing::warn!("bazhen: subtasks are still stranded after an end lifted every level");
     }
     event_ids.extend(lifted.event_ids);
+    event_ids.extend(tell_owners(tx, &held)?);
     Ok(event_ids)
+}
+
+/// Tells the agent that owns each task of `held`, assignments their agents' end ended, that no one
+/// is on it, where no one is: it may be waiting for the task, and no one else would say. An owner
+/// that closed the agent itself knows. Run after the lift, so the owner told is the one the task is
+/// left with. Told once: what ended isn't held at the next start. The key is of the agent and the
+/// task, clear of the event's keys `tell` uses, which the same write may have used for this owner.
+///
+/// # Errors
+///
+/// [`LiftError`].
+fn tell_owners(tx: &LayerTx<'_>, held: &[Assignment]) -> Result<Vec<u64>, LiftError> {
+    let mut to = Vec::new();
+    for on in held {
+        let agent = &on.agent_id;
+        let task = TaskReads(tx)
+            .task(&on.task_id)?
+            .ok_or_else(|| LiftError::NoTask(on.task_id.to_string()))?;
+        let Some(owner) = task.owner_agent_id.clone() else {
+            continue;
+        };
+        if TaskReads(tx).anyone_on(&task.id)? || tx.reads().closed_by(agent, &owner)? {
+            continue;
+        }
+        let state = tx.reads().agent_state(agent.as_str())?;
+        let failed = state.as_deref() == Some(AgentState::Failed.as_str());
+        let name = name_of(tx, Some(agent))?;
+        let named = Agent {
+            id: agent,
+            name: &name,
+        };
+        to.push((
+            format!("abandoned:{agent}:{}", task.id),
+            Tell {
+                body: abandoned_mail(&task, named, failed),
+                agent: owner,
+            },
+        ));
+    }
+    Ok(tell_each(tx, to)?)
 }
 
 /// Ends what agents that have ended still hold, as their end would have had its hook not failed:
 /// their assignments, and those granted under them, as of the newest event, telling each agent
 /// whose line that ends. What it strands, the start's lift lifts. It finds nothing to end once it
-/// has run, so each start runs it again to no effect.
+/// has run, so each start runs it again to no effect. Answers what those agents held.
 ///
 /// # Errors
 ///
 /// [`LiftError`].
-fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<(), LiftError> {
+fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<Vec<Assignment>, LiftError> {
     let holders: Vec<String> = tx.query_map(
         "SELECT DISTINCT agent_session_id FROM assignments WHERE state = 'active'",
         (),
@@ -169,19 +212,15 @@ fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<(), LiftError> {
         }
     }
     if ended.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let event = tx.reads().latest_event_id()?;
     let mut held = Vec::new();
     for agent in &ended {
-        held.extend(
-            TaskReads(tx)
-                .active_assignments_of(agent)?
-                .into_iter()
-                .map(|a| a.id),
-        );
+        held.extend(TaskReads(tx).active_assignments_of(agent)?);
     }
-    let under = TaskReads(tx).active_under(&held)?;
+    let ids: Vec<_> = held.iter().map(|on| on.id.clone()).collect();
+    let under = TaskReads(tx).active_under(&ids)?;
     let reason = AssignmentEndReason::AgentClosed.as_str();
     for agent in &ended {
         end_assignments(tx, event, "agent_session_id", agent.as_str(), reason)?;
@@ -203,22 +242,23 @@ fn end_held_by_the_ended(tx: &LayerTx<'_>) -> Result<(), LiftError> {
         ));
     }
     tell_each(tx, to)?;
-    Ok(())
+    Ok(held)
 }
 
 /// Lifts what the store was left holding stranded, before the daemon takes any command: by a
-/// daemon that stopped between writes of its own, or one that didn't lift in each. Its mail goes
-/// once the start's write commits. A lift that outruns its bound is logged, and what it lifted is
-/// kept.
+/// daemon that stopped between writes of its own, or one that didn't lift in each. Then tells the
+/// owners of the tasks that ended agents still held. Its mail goes once the start's write commits.
+/// A lift that outruns its bound is logged, and what it lifted is kept.
 ///
 /// # Errors
 ///
 /// [`LiftError`]; the daemon logs it, keeps nothing the lift wrote, and starts all the same.
 pub(crate) fn at_start(tx: &LayerTx<'_>) -> Result<(), HookError> {
-    end_held_by_the_ended(tx)?;
+    let held = end_held_by_the_ended(tx)?;
     if lift_stranded(tx)?.outran {
         tracing::warn!("bazhen: subtasks are still stranded after lifting every level");
     }
+    tell_owners(tx, &held)?;
     Ok(())
 }
 

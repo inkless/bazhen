@@ -909,8 +909,8 @@ a turn ended, and the wait says so. `ready` is `running`, its harness up.
 the first message the agent sends back after yours reached it: one it wrote before then crossed
 yours. Only the agent that sent a message may wait for its reply.
 
-Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise or the
-task was cancelled; 4 when a `--reply` message bounced; 5 when `--timeout` ran out first (60 s
+Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the
+task was cancelled, or the last agent on the task closed or failed to start; 4 when a `--reply` message bounced; 5 when `--timeout` ran out first (60 s
 unless given, and at least 1 s), counting the time to find the name and to send; and 3 when no
 daemon is running. While the daemon is away it tries again until it is back or the timeout runs
 out. `--json` prints the daemon's whole answer. A caller may wait on any agent, shell or task it
@@ -1026,7 +1026,9 @@ longer limits an agent that owns a task, which grants what lead grants: to limit
 `lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes it only when no one else is on it, and until then only its own
 part, with its note kept on the task, so a role file that drops a role's grants also takes away its
-say over the task. Ending an assignment ends everything granted under it. Every agent
+say over the task. Ending an assignment ends everything granted under it. When the last agent on a
+task is closed or fails to start, the agent that owns the task is mailed that no one is on it, with
+the command that starts another, unless it closed that agent itself. Every agent
 Bazhen launches is told these commands as it starts, beside its harness's own instructions. When a
 subtask falls to you, it shows in your inbox; a finished task shows in the list of tasks.
 

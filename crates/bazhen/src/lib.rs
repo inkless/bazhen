@@ -139,8 +139,8 @@ done or cancelled task again, with the note as what to change, and gives it back
 that one is still there and on no other task, else leaves nobody on it; only the human or the task's
 owner may. set says what the task waits for, in place of what was said before, and with --later puts
 it off until --now or until an agent is given it; it holds nothing back, and only whoever may start
-the task may. wait exits 0 once the task is done, 1 if it is cancelled, and 5 if the timeout runs
-out, as agents wait.";
+the task may. wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent
+on it closed or failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--name <name>] [--task <task>]

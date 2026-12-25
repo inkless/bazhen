@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::testing::{acting, on_store};
 
+mod closed;
 mod edge;
 mod escalate;
 mod projects;
