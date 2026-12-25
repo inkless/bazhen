@@ -874,13 +874,14 @@ impl Handle {
         self.store.committed()
     }
 
-    async fn launch<T, E>(
+    async fn launch<A, T, E>(
         &self,
         actor: LayerActor,
         launch: Launch,
-        also: impl FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E> + Send + 'static,
+        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<(Option<AgentName>, A), E> + Send + 'static,
     ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
     where
+        A: FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E>,
         T: Send + 'static,
         E: Send + 'static,
     {
@@ -929,10 +930,21 @@ impl Handle {
             by_person: matches!(actor, LayerActor::User) && by.is_none(),
         };
         let mailer = Arc::clone(&agents);
-        let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
+        let naming = move |w: &bazhen_store::Writer<'_>, project: &str| {
             let queued = RefCell::new(Vec::new());
-            let out = also(
-                &LayerTx {
+            let tx = LayerTx {
+                gated: w.gated(owner),
+                writer: w,
+                owner,
+                layer,
+                actor: actor.clone(),
+                launching: None,
+                harnesses: Some(mailer.harnesses()),
+                queued: &queued,
+            };
+            let (name, also) = naming(&tx, project)?;
+            let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
+                let tx = LayerTx {
                     gated: w.gated(owner),
                     writer: w,
                     owner,
@@ -941,16 +953,17 @@ impl Handle {
                     launching: Some(agent),
                     harnesses: Some(mailer.harnesses()),
                     queued: &queued,
-                },
-                agent,
-            )?;
-            Ok((out, queued.into_inner()))
+                };
+                let out = also(&tx, agent)?;
+                Ok((out, queued.into_inner()))
+            };
+            Ok((name, also))
         };
         // Handed in the launch's own task, which runs on when its caller leaves, as a write's
         // mail is: what committed is told.
         let launched = agents
             .completing(move |agents| async move {
-                let launched = agents.launch_given(&req, given, by.as_ref(), also).await;
+                let launched = agents.launch_given(&req, given, by.as_ref(), naming).await;
                 Ok(launched.map(|(answer, wrote)| {
                     let out = wrote.map(|(out, queued)| {
                         agents.hand(queued);
@@ -1120,7 +1133,29 @@ impl ActingCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.handle.launch(self.actor.clone(), launch, also).await
+        self.launch_named(launch, |_, _| Ok((None, also))).await
+    }
+
+    /// Launches an agent as [`ActingCore::launch`] does, named in the write that records it, so
+    /// its name can come from something that write makes. `naming` runs first there, told the
+    /// project the agent is in, and answers the name, or none for the one the launch would take,
+    /// and what to run once the agent is recorded. The name is refused as any other is, one in
+    /// use too, and a refusal at any point leaves nothing either wrote.
+    ///
+    /// # Errors
+    ///
+    /// [`LaunchError`].
+    pub async fn launch_named<A, T, E>(
+        &self,
+        launch: Launch,
+        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<(Option<AgentName>, A), E> + Send + 'static,
+    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+    where
+        A: FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E>,
+        T: Send + 'static,
+        E: Send + 'static,
+    {
+        self.handle.launch(self.actor.clone(), launch, naming).await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -1194,7 +1229,9 @@ impl WorkCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0.launch(LayerActor::System, launch, also).await
+        self.0
+            .launch(LayerActor::System, launch, |_, _| Ok((None, also)))
+            .await
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -4510,6 +4547,86 @@ mod tests {
         );
     }
 
+    /// `launch`, its agent named `named` in the launch's write, which keeps a note as it is named
+    /// and another once it is recorded; answers the project it was told.
+    async fn launch_naming(
+        core: &ActingCore,
+        launch: Launch,
+        named: &'static str,
+    ) -> Result<(LaunchAgentResponse, Option<String>), LaunchError<AppendError>> {
+        core.launch_named(launch, move |tx, project| {
+            tx.execute("INSERT INTO notes (body) VALUES (?)", [project])
+                .map_err(AppendError::from)?;
+            let project = project.to_owned();
+            let also = move |tx: &LayerTx<'_>, agent: &AgentId| {
+                keeping(tx, agent)?;
+                Ok(project)
+            };
+            Ok((AgentName::parse(named).ok(), also))
+        })
+        .await
+    }
+
+    /// The names of the agents there are, in the order they were launched.
+    fn names_of(f: &Fixture) -> Vec<String> {
+        let reader = f.store.reader().unwrap();
+        let events = reader.reads().events(0, 1000).unwrap();
+        events
+            .into_iter()
+            .filter(|e| e.kind == "agent.launched")
+            .map(|e| serde_json::from_str::<serde_json::Value>(&e.payload).unwrap())
+            .map(|payload| payload["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn names_the_agent_in_the_write_that_records_it_once_told_its_project() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let core = ActingCore {
+            handle: core.0,
+            actor: LayerActor::User,
+        };
+        let [first, again] = [(); 2].map(|()| {
+            runtime()
+                .block_on(launch_naming(&core, launch("k-1"), "agent-T-1"))
+                .unwrap()
+        });
+        assert_eq!(
+            (
+                names_of(&f),
+                first.1,
+                again.0 == first.0,
+                again.1,
+                notes_of(&f)
+            ),
+            (
+                vec!["agent-T-1".to_owned()],
+                Some("repo".to_owned()),
+                true,
+                None,
+                2
+            )
+        );
+    }
+
+    #[test]
+    fn launches_nothing_and_keeps_nothing_its_naming_wrote_where_the_name_is_in_use() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let core = ActingCore {
+            handle: core.0,
+            actor: LayerActor::User,
+        };
+        let named = |key: &str| launch_naming(&core, launch(key), "agent-T-1");
+        runtime().block_on(named("k-1")).unwrap();
+        let refused = refusal(runtime().block_on(named("k-2")));
+        assert_eq!(
+            (refused, names_of(&f).len(), notes_of(&f)),
+            (Some(AgentError::NameTaken("agent-T-1".to_owned())), 1, 2)
+        );
+    }
+
     /// An agent the human launched in `~/repo`, in permission mode `mode`, for a layer's launch to
     /// be by.
     fn launcher(f: &Fixture, key: &str, mode: Option<PermissionMode>) -> AgentId {
@@ -4631,8 +4748,8 @@ mod tests {
             (
                 vec![
                     Some(AgentError::Conflict(
-                        "1 agents you launched are still open, the most at once (1): close one \
-                         you no longer need to launch another"
+                        "1 agents you launched are still open, the most at once (1): ask the \
+                         human to close those that are done, or to raise agents.max_launched"
                             .to_owned()
                     )),
                     Some(AgentError::Forbidden(format!(

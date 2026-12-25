@@ -2183,7 +2183,7 @@ pub(crate) mod tests {
                     by_person: true,
                 },
                 None,
-                nothing,
+                crate::agents::unnamed(nothing),
             ))
             .unwrap()
             .0
@@ -2278,7 +2278,7 @@ pub(crate) mod tests {
                     by_person: true,
                 },
                 None,
-                nothing,
+                crate::agents::unnamed(nothing),
             ))
             .unwrap()
             .0

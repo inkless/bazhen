@@ -233,8 +233,8 @@ fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
         (
             (
                 409,
-                "1 agents you launched are still open, the most at once (1): close one you no \
-                 longer need to launch another"
+                "1 agents you launched are still open, the most at once (1): ask the human to \
+                 close those that are done, or to raise agents.max_launched"
                     .to_owned()
             ),
             count,
@@ -274,8 +274,8 @@ fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
         )),
         (
             409,
-            "you were launched 1 launches down, the deepest that may launch: delegate to an \
-             agent that is already running"
+            "you were launched 1 launches down, the deepest that may launch \
+             (agents.max_launch_depth)"
                 .to_owned()
         )
     );
@@ -446,8 +446,8 @@ fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it(
             200,
             (
                 409,
-                "1 agents you launched are still open, the most at once (1): close one you no \
-                 longer need to launch another"
+                "1 agents you launched are still open, the most at once (1): ask the human to \
+                 close those that are done, or to raise agents.max_launched"
                     .to_owned()
             ),
             count + 1
