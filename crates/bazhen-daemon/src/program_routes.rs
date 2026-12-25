@@ -130,8 +130,50 @@ pub(crate) async fn switch_approver(
         .store
         .run(move |store| store.switch_approver(on_from.as_ref()));
     match switched.await {
-        Ok(Ok(())) => Json(SwitchApproverResponse {}).into_response(),
+        Ok(Ok(())) => {
+            // Off records no event for a view to follow.
+            shared.hooks.approvals.nudge.nudge();
+            Json(SwitchApproverResponse {}).into_response()
+        }
         Ok(Err(err)) => refusal(&of_the_store(err)),
         Err(err) => internal(&err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::routes::Stop;
+    use crate::testing::{TempDir, try_runtime};
+    use bazhen_store::{NewDevice, Store};
+
+    #[test]
+    fn has_the_open_views_read_the_approver_s_switch_again_after_each_press() {
+        let dir = TempDir::new("approver-views");
+        let path = dir.path().join("bazhen.db");
+        let mut store = Store::open(&path).unwrap();
+        let phone = NewDevice {
+            name: "Phone".to_owned(),
+            token_hash: "h".to_owned(),
+            secure: true,
+            origin: "https://h".to_owned(),
+            address: None,
+            forwarded: false,
+        };
+        let phone = store.pair_device(&phone).unwrap().device_id;
+        let (store, thread) = crate::writer::start(store, &path).unwrap();
+        let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
+        let nudge = shared.hooks.approvals.nudge.clone();
+        let press = async |on: bool| {
+            let device = Ok(PairedDevice(phone.clone()));
+            let body = Bytes::from(format!(r#"{{"on":{on}}}"#));
+            let answer = switch_approver(State(shared.clone()), device, None, body).await;
+            (answer.status(), nudge.was_nudged())
+        };
+        let pressed = try_runtime()
+            .unwrap()
+            .block_on(async { [press(true).await, press(false).await] });
+        assert_eq!(pressed, [(StatusCode::OK, true); 2]);
+        thread.finish();
     }
 }
