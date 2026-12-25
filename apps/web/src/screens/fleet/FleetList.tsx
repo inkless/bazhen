@@ -2,7 +2,7 @@ import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
-import { projectName } from "../../shell/project.tsx";
+import { projectName, useProjectName } from "../../shell/project.tsx";
 import { RailHead, useStartFirst } from "../../shell/RailLists.tsx";
 import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
@@ -38,8 +38,8 @@ type LineProps = {
 };
 
 export type FleetListProps = LineProps & {
-  /** The project they are of; undefined when none is known. */
-  project: string | undefined;
+  /** The project they are of. */
+  project: string;
   agents: readonly FleetRow[];
   /** How many of all projects' live agents were read, of how many; null when that can't be read. */
   read: number;
@@ -60,6 +60,7 @@ export function FleetList({
   ...lineProps
 }: FleetListProps) {
   const id = useId();
+  const nameOf = useProjectName();
   const complete = read === liveCount;
   /** Whether the keyboard is in the list: a press leaves focus on a line too, but doesn't use it. */
   const [isKeyed, setKeyed] = useState(false);
@@ -102,7 +103,7 @@ export function FleetList({
             <AgentLine
               line={line}
               role={definitionOf(line, lineProps.roles)}
-              project={named ? projectName(line.project) : undefined}
+              project={named ? projectName(nameOf(line.project) ?? "") : undefined}
               delta={since(changedAt(line), lineProps.now)}
               current={line.id === lineProps.current}
               tabStop={line.id === keys.stop}
@@ -133,7 +134,7 @@ export function FleetList({
       <header className="fleet-list-head">
         {/* What waits takes the head's place, as a row of its own would move the lines. */}
         <h2 id={id} className={shown.updates > 0 ? "visually-hidden" : undefined}>
-          {project ?? "Agents"}
+          {project}
         </h2>
         {shown.updates > 0 ? (
           <Button
@@ -149,18 +150,15 @@ export function FleetList({
         ) : (
           <span className="fleet-list-count">{countOf(agents.length, more)}</span>
         )}
-        <RailHead isEmpty={isEmpty && project !== undefined} />
+        <RailHead isEmpty={isEmpty} />
       </header>
       {shown.live.length > 0 && lines(shown.live, id)}
-      {isEmpty &&
-        (project === undefined ? (
-          <p className="fleet-list-note">No agents are running.</p>
-        ) : (
-          <div className="fleet-list-empty">
-            <p className="fleet-list-note">No agents yet.</p>
-            {startFirst}
-          </div>
-        ))}
+      {isEmpty && (
+        <div className="fleet-list-empty">
+          <p className="fleet-list-note">No agents yet.</p>
+          {startFirst}
+        </div>
+      )}
       {more && (
         <p className="fleet-list-note">
           {liveCount === null

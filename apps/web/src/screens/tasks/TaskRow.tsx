@@ -9,15 +9,15 @@ export type TaskRowProps = {
   row: BoardRow;
   /** The clock its age is counted to. */
   now: number;
-  /** Names the task's project, on a board of more than one. */
-  withProject?: boolean;
+  /** What it says of the task's project, if anything. */
+  project?: string | null | undefined;
 };
 
 /** One task on the board: a link to it over the whole row, named by who holds it too. */
-export function TaskRow({ row, now, withProject = false }: TaskRowProps) {
+export function TaskRow({ row, now, project }: TaskRowProps) {
   const { who, says, ended, at } = row;
   const end = ended && [ended, at !== null && ago(at, now)].filter(Boolean).join(" ");
-  const under = [withProject && row.project, says, end].filter(Boolean);
+  const under = [project, says, end].filter(Boolean);
   return (
     <div className="task-row" data-task={row.id}>
       {row.shortId !== null && <span className="task-row-id">{row.shortId}</span>}

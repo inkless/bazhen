@@ -1,6 +1,6 @@
 import {
   ProjectCommandResponse,
-  ProjectRow,
+  ProjectRow as Row,
   type ViewBody,
   ViewResponse,
 } from "@bazhen/protocol/web";
@@ -10,14 +10,15 @@ import { useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { rowReader } from "./rows.ts";
 
-export type SavedProject = Pick<ProjectRow, "id" | "name" | "folder" | "groupId">;
+/** A project, or No project in its place among them, whose name and folder are empty. */
+export type ProjectRow = Pick<Row, "id" | "name" | "folder">;
 
 const VIEW = "work.projects";
-const reader = rowReader(VIEW, ProjectRow);
+const reader = rowReader(VIEW, Row);
 const REF = viewRef(VIEW, {});
 
-/** The projects the person saved, in the order they keep them in, whether or not they have agents. */
-export function useSavedProjects(): Async<readonly SavedProject[]> {
+/** The person's projects and No project, in the order they keep them in, whether or not they have agents. */
+export function useProjectRows(): Async<readonly ProjectRow[]> {
   const read = reader(useStores());
   const select = useCallback(
     (body: ViewBody) => (body.lists.projects ?? []).flatMap((raw) => read(raw) ?? []),
@@ -26,15 +27,15 @@ export function useSavedProjects(): Async<readonly SavedProject[]> {
   return useView(REF, select);
 }
 
-/** A project to save, with the letters its tasks' short ids start with; the daemon's pick if none. */
-export interface NewProject extends Pick<SavedProject, "name" | "folder"> {
+/** A project to make, with the letters its tasks' short ids start with; the daemon's pick if none. */
+export interface NewProject extends Pick<ProjectRow, "name" | "folder"> {
   readonly prefix?: string;
 }
 
-/** Saving and moving projects. Each posts once under the key given, and rejects with a ProblemError. */
+/** Making and moving projects. Each posts once under the key given, and rejects with a ProblemError. */
 export interface ProjectActions {
   newKey(): string;
-  save(project: NewProject, key: string): Promise<SavedProject>;
+  make(project: NewProject, key: string): Promise<ProjectRow>;
   /** Puts the project of `id` before the one of `before`, or last, in the person's order. */
   move(id: string, before: string | null, key: string): Promise<void>;
 }
@@ -44,7 +45,7 @@ export function useProjectActions(): ProjectActions {
   return useMemo(
     () => ({
       newKey: () => client.newKey(),
-      save: async (project, key) => {
+      make: async (project, key) => {
         const made = await client.act("/v1/projects", project, key, ProjectCommandResponse);
         return { id: made.projectId, name: made.name, folder: made.folder };
       },

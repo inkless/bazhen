@@ -6,7 +6,7 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../project.tsx";
-import { projectsBody } from "../projects.fixture.ts";
+import { projectsBody, rowsBody } from "../projects.fixture.ts";
 import { navigate } from "../router.tsx";
 import { useBackToTerminal } from "./back-to-terminal.ts";
 
@@ -93,6 +93,7 @@ describe("useBackToTerminal", () => {
     const { view, fromTasks } = drawBack();
     const agent = wireId("agent", 1);
     act(() => navigate({ name: "agent", id: agent }));
+    view("work.projects", rowsBody([[1, "lark"]]));
     view("agents", projectsBody([["lark", [1, 2]]]));
     const seen = [fromTasks()];
     view("agents", projectsBody([["lark", [2]]]));

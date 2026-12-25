@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { type ProjectChoice, ProjectField } from "./ProjectField.tsx";
+import { aProject, noProject } from "../../shell/projects.fixture.ts";
+import { ProjectField } from "./ProjectField.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -12,10 +13,11 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const CHOICES: readonly ProjectChoice[] = [
-  { id: "lark", name: "lark", note: "No live agent", isOff: true },
-  { id: "larch", name: "larch", note: "1 agent running" },
-  { id: "fern", name: "fern", note: "2 agents running" },
+const CHOICES = [
+  aProject("lark", [1]),
+  aProject("larch"),
+  noProject([4]),
+  aProject("fern", [2, 3]),
 ];
 
 const button = () => document.querySelector<HTMLButtonElement>("[aria-expanded]");
@@ -40,11 +42,9 @@ function draw() {
   const heard: string[] = [];
   const field = createElement(ProjectField, {
     choices: CHOICES,
-    currentId: "fern",
-    label: "fern",
-    describedBy: undefined,
+    current: CHOICES[3],
     isDisabled: false,
-    onChoose: ({ id }) => void chosen.push(id),
+    onChoose: ({ name }) => void chosen.push(name),
   });
   const page = createElement("div", { onKeyDown: (event) => void heard.push(event.key) }, field);
   act(() => root.render(page));
@@ -69,27 +69,39 @@ describe("ProjectField", () => {
     ]).toEqual(["false", "true", true]);
   });
 
-  it("chooses the row pressed, closes, and gives focus back; one that is off does nothing", () => {
+  it("lists the projects and No project in the order given, with what choosing each means", () => {
+    draw();
+    toggle();
+    expect(
+      rows().map((row) => [...row.querySelectorAll("span")].map((e) => e.textContent)),
+    ).toEqual(
+      [
+        ["lark", "1 agent"],
+        ["larch", "No agents running"],
+        ["No project", "Pick a directory"],
+        ["fern", "2 agents"],
+      ].map((texts) => expect.arrayContaining(texts)),
+    );
+  });
+
+  it("chooses the row pressed, closes, and gives focus back", () => {
     const { chosen } = draw();
     toggle();
-    act(() => rows()[0]?.click());
-    const open = rows().length;
     act(() => rows()[1]?.click());
-    expect([open, chosen, rows().length, document.activeElement === button()]).toEqual([
-      3,
+    expect([chosen, rows().length, document.activeElement === button()]).toEqual([
       ["larch"],
       0,
       true,
     ]);
   });
 
-  it("chooses the first found that isn't off on Enter, and keeps Enter from the form", () => {
+  it("chooses the first found on Enter, and keeps Enter from the form", () => {
     const { chosen, heard, key } = draw();
     toggle();
     filter("LAR");
     const found = rows().length;
     key("Enter");
-    expect([found, chosen, heard]).toEqual([2, ["larch"], ["Enter", "Enter stopped"]]);
+    expect([found, chosen, heard]).toEqual([2, ["lark"], ["Enter", "Enter stopped"]]);
   });
 
   it("closes on Escape, which goes no further", () => {
@@ -106,6 +118,6 @@ describe("ProjectField", () => {
     const found = rows().length;
     toggle();
     toggle();
-    expect([found, filterField()?.value, rows().length]).toEqual([1, "", 3]);
+    expect([found, filterField()?.value, rows().length]).toEqual([1, "", 4]);
   });
 });

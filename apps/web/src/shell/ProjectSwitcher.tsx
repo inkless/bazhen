@@ -111,8 +111,8 @@ export interface ProjectSwitcherProps {
 }
 
 /**
- * The current project, and the way to another or to a new one. With no project at all, it is the
- * way to make the first; it draws nothing until that is known.
+ * The current project, and the way to another or to a new one. With no project and no agent at all,
+ * it is the way to make the first project; it draws nothing until that is known.
  */
 export function ProjectSwitcher({
   isCompact,
@@ -120,7 +120,7 @@ export function ProjectSwitcher({
   onOpenChange: setOpen,
   onNew,
 }: ProjectSwitcherProps) {
-  const { projects, current, isRead } = useProjects();
+  const { projects, current } = useProjects();
   const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState("");
@@ -136,8 +136,11 @@ export function ProjectSwitcher({
     button.current?.focus();
     switchTo(project);
   };
-  if (current === undefined) {
-    if (onNew === undefined || !isRead || projects.length > 0) return null;
+  if (current === undefined) return null;
+  if (
+    onNew !== undefined &&
+    projects.every(({ isNone, agents }) => isNone && agents.length === 0)
+  ) {
     return (
       <div className="project-switcher">
         <Button ref={button} aria-haspopup="dialog" onPress={makeNew}>

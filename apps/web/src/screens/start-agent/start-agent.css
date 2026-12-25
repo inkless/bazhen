@@ -164,12 +164,7 @@
   cursor: pointer;
 }
 
-.start-agent-projects li > button[aria-disabled] {
-  color: var(--color-text-muted);
-  cursor: default;
-}
-
-.start-agent-projects li > button:hover:not([aria-disabled]) {
+.start-agent-projects li > button:hover {
   background: var(--color-surface-hover);
 }
 
@@ -178,7 +173,7 @@
   background: var(--color-surface-selected);
 }
 
-.start-agent-projects li > button[aria-current]:hover:not([aria-disabled]) {
+.start-agent-projects li > button[aria-current]:hover {
   background: var(--color-surface-selected-hover);
 }
 

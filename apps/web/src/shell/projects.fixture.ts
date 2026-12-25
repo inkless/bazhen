@@ -1,4 +1,5 @@
 import type { AgentListRow, ViewBody } from "@bazhen/protocol/web";
+import type { Project } from "./project.tsx";
 import { wireId } from "../subjects/subjects.fixture.ts";
 
 /** Projects by name, in the fleet's order, each with the numbers of its live agents. */
@@ -44,19 +45,41 @@ export const projectsBody = (
   },
 });
 
-/** A project saved: its number, its name, and the group its agents are under, if it has one. */
-export type Saved = readonly [n: number, name: string, groupId?: string];
+/** A project the person made, by its number and its name; or No project. */
+export type Listed = readonly [n: number, name: string] | "none";
 
-/** The saved projects' view's body with `projects`. */
-export const savedBody = (projects: readonly Saved[]): ViewBody => ({
+/** No project's id, the same in every daemon. */
+export const NONE_ID = "proj_01900000000070008000000000000000";
+
+/** The projects' view's body with `projects`, and No project last where they don't say its place. */
+export const rowsBody = (projects: readonly Listed[]): ViewBody => ({
   fields: {},
   lists: {
-    projects: projects.map(([n, name, groupId]) => ({
-      id: wireId("proj", n),
-      name,
-      folder: `/saved/${name}`,
-      createdAt: "2026-12-20T10:00:00.000Z",
-      ...(groupId === undefined ? {} : { groupId }),
-    })),
+    projects: (projects.includes("none") ? projects : [...projects, "none" as const]).map(
+      (one) => ({
+        ...(one === "none"
+          ? { id: NONE_ID, name: "", folder: "" }
+          : { id: wireId("proj", one[0]), name: one[1], folder: `/made/${one[1]}` }),
+        createdAt: "2026-12-20T10:00:00.000Z",
+      }),
+    ),
   },
+});
+
+/** A project the person made, first of theirs, with the agents numbered in `agents` live. */
+export const aProject = (name: string, agents: readonly number[] = []): Project => ({
+  id: `proj-${name}`,
+  name,
+  folder: `/made/${name}`,
+  isNone: false,
+  place: 1,
+  agents: agents.map((n) => row(n, name, false)),
+});
+
+/** No project, with the agents numbered in `agents` live. */
+export const noProject = (agents: readonly number[] = []): Project => ({
+  ...aProject("No project", agents),
+  id: NONE_ID,
+  folder: "",
+  isNone: true,
 });

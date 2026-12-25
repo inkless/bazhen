@@ -5,7 +5,7 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelLists } from "../../subjects/models.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
-import { type FolderStatus, MoreField } from "./MoreField.tsx";
+import { MoreField } from "./MoreField.tsx";
 import { CLAUDE_CODE, HARNESSES } from "./start-with.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -36,7 +36,6 @@ function pressEach(harness: HarnessId) {
         model: null,
         onModel: () => undefined,
         cwd: "",
-        folderStatus: "ready",
         gone: 0,
         continued: null,
         isDisabled: false,
@@ -90,11 +89,7 @@ const LAST = {
 const unreadable = () => Promise.reject(new Error("no such folder"));
 
 /** What Conversation says of `cwd`, whose past conversations are `reply`, and what it lets pick. */
-async function conversationIn(
-  cwd: string,
-  reply: () => unknown,
-  folderStatus: FolderStatus = "ready",
-) {
+async function conversationIn(cwd: string, reply: () => unknown) {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
@@ -105,7 +100,6 @@ async function conversationIn(
     model: null,
     onModel: () => undefined,
     cwd,
-    folderStatus,
     gone: 0,
     continued: null,
     isDisabled: false,
@@ -180,19 +174,6 @@ describe("MoreField", () => {
       says: "An agent is on each of this directory's past conversations.",
       offers: [true, false],
     });
-  });
-
-  it("says that the project is being read, or couldn't be, and not that a folder is wanted", async () => {
-    const reading = await conversationIn("", () => ({ sessions: [LAST] }), "reading");
-    document.body.replaceChildren();
-    const failed = await conversationIn("~/lark", () => ({ sessions: [LAST] }), "failed");
-    expect([reading, failed]).toEqual([
-      { says: "Reading the project first…", offers: [true, false] },
-      {
-        says: "The project couldn't be read, so its conversations aren't looked for.",
-        offers: [true, false],
-      },
-    ]);
   });
 
   it("cuts a long title, so the line keeps the room it has", async () => {

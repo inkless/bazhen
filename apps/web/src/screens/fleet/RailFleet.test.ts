@@ -3,7 +3,7 @@ import type { RoleDefinition } from "@bazhen/protocol/web";
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider, useProjects } from "../../shell/project.tsx";
-import { savedBody } from "../../shell/projects.fixture.ts";
+import { type Listed, rowsBody } from "../../shell/projects.fixture.ts";
 import { RailLists } from "../../shell/RailLists.tsx";
 import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { wireId } from "../../subjects/subjects.fixture.ts";
@@ -32,19 +32,20 @@ function type(field: HTMLInputElement | null, text: string) {
 /** A button that makes `fern` the current project, outside the rail's lists. */
 const PickFern = () => {
   const { pick } = useProjects();
-  return createElement(
-    "button",
-    { onClick: () => pick({ id: "group_fern", name: "fern" }) },
-    "Pick fern",
-  );
+  return createElement("button", { onClick: () => pick({ id: wireId("proj", 2) }) }, "Pick fern");
 };
 
-/** A button that has just saved `willow`. */
+/** A button that has just made `willow`. */
 const AddWillow = () => {
   const { add } = useProjects();
-  const willow = { id: wireId("proj", 1), name: "willow", folder: "/willow" };
+  const willow = { id: wireId("proj", 3), name: "willow", folder: "/willow" };
   return createElement("button", { onClick: () => add(willow) }, "Add willow");
 };
+
+const MADE: readonly Listed[] = [
+  [1, "lark"],
+  [2, "fern"],
+];
 
 const WAYS = { startFirst: createElement("button", null, "Start the first") };
 
@@ -80,8 +81,10 @@ function rail(answer?: (path: string) => unknown, roles?: readonly RoleDefinitio
           .querySelector(".bz-shell-fleet")
           ?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })),
     );
-  const noneSaved = () => act(() => page.fake.view(sub("work.projects"), savedBody([])));
-  return { ...page, opens, acts, sub, press, titles, buttons, point, noneSaved };
+  const list = (...projects: readonly Listed[]) =>
+    act(() => page.fake.view(sub("work.projects"), rowsBody(projects)));
+  list(...MADE);
+  return { ...page, opens, acts, sub, press, titles, buttons, point, list };
 }
 
 /** `n` ended agents, "@lark-1" first. */
@@ -91,8 +94,7 @@ const endedAgents = (n: number) =>
 /** The rail of a fleet with `count` ended agents, 20 of them shown and more asked for. */
 async function endedPage(count: number) {
   const page = rail();
-  const { fake, sub, press, element, noneSaved } = page;
-  noneSaved();
+  const { fake, sub, press, element } = page;
   act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: count })));
   await press("Show ended");
   act(() => fake.view(sub("agents", 1), fleetBody([], endedAgents(20))));
@@ -151,7 +153,7 @@ describe("RailFleet", () => {
     await press("Add willow");
     const first = element.querySelector<HTMLElement>(".fleet-list-empty button");
     first?.focus();
-    act(() => fake.view(sub("work.projects"), savedBody([[1, "willow", "grp_willow"]])));
+    act(() => fake.view(sub("work.projects"), rowsBody([...MADE, [3, "willow"]])));
     expect([document.activeElement?.textContent, document.activeElement === first]).toEqual([
       "Start the first",
       true,
@@ -170,13 +172,15 @@ describe("RailFleet", () => {
     expect([before, titles(), buttons()]).toEqual([["Start the first"], ["@wren"], []]);
   });
 
-  it("doesn't say no agents are running before it knows of every project", () => {
-    const { fake, sub, element, noneSaved } = rail();
-    const said = () => element.querySelector(".fleet-list-note")?.textContent;
-    act(() => fake.view(sub("agents"), fleetBody([])));
-    const before = said();
-    noneSaved();
-    expect([before, said()]).toEqual([undefined, "No agents are running."]);
+  it("lists every agent that is in none of the projects under No project", () => {
+    const { fake, sub, titles, element, list } = rail();
+    list();
+    const none = wireAgent(3, { name: "wren", project: "" });
+    act(() => fake.view(sub("agents"), fleetBody([wireAgent(1), none])));
+    expect([element.querySelector("h2")?.textContent, titles()]).toEqual([
+      "No project",
+      ["@lark-1", "@wren"],
+    ]);
   });
 
   it("opens the agent pressed, and marks it as the one open", async () => {
@@ -208,8 +212,7 @@ describe("RailFleet", () => {
   });
 
   it("says whether the ended agents are shown", async () => {
-    const { fake, sub, press, element, noneSaved } = rail();
-    noneSaved();
+    const { fake, sub, press, element } = rail();
     act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: 1 })));
     const expanded = () => element.querySelector("[aria-expanded]")?.getAttribute("aria-expanded");
     const before = expanded();
@@ -227,18 +230,20 @@ describe("RailFleet", () => {
     const focused = [document.activeElement?.textContent];
     act(() => fake.view(sub("agents", 2), fleetBody([], endedAgents(30))));
     focused.push(document.activeElement?.querySelector(".agent-line-title")?.textContent);
-    expect([focused, buttons()]).toEqual([["Show more", "@lark-21"], ["Hide ended"]]);
+    expect([focused, buttons()]).toEqual([
+      ["Show more", "@lark-21"],
+      ["Start the first", "Hide ended"],
+    ]);
   });
 
-  it("offers no ended agents where there are none, and no more than the daemon gave", async () => {
-    const { fake, sub, press, buttons, noneSaved } = rail();
-    noneSaved();
+  it("offers only a first agent where none has ended, and no more than the daemon gave", async () => {
+    const { fake, sub, press, buttons } = rail();
     act(() => fake.view(sub("agents"), fleetBody([])));
     const none = buttons();
     act(() => fake.view(sub("agents"), fleetBody([], [], { endedCount: 30 })));
     await press("Show ended");
     act(() => fake.view(sub("agents", 1), fleetBody([], endedAgents(19))));
-    expect([none, buttons()]).toEqual([[], ["Hide ended"]]);
+    expect([none, buttons()]).toEqual([["Start the first"], ["Start the first", "Hide ended"]]);
   });
 
   it("says why the agents can't be read, in place of a list", () => {

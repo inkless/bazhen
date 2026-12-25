@@ -108,9 +108,12 @@ export function openTerminal(card: ReadAgent["card"]): { id: string; generation:
   return { id: terminalId, generation };
 }
 
-/** What the head says of an agent its view shows. */
-export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSummary {
-  const { state, project, cwd, harness, launcher, starting } = card;
+/** What the head says of an agent its view shows, in the project named `project`, or in none. */
+export function summaryOf(
+  { card, live, attentionCount }: ReadAgent,
+  project: string | null,
+): AgentSummary {
+  const { state, cwd, harness, launcher, starting } = card;
   return {
     label: agentLabel(card, false),
     state,
@@ -119,7 +122,7 @@ export function summaryOf({ card, live, attentionCount }: ReadAgent): AgentSumma
     harness,
     launcher,
     starting,
-    project: project === "" ? null : project,
+    project,
     activity: live?.activity?.value ?? null,
     needsYou: (attentionCount ?? 0) > 0,
   };

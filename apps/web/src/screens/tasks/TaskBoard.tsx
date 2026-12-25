@@ -7,6 +7,7 @@ import { stepRows } from "../row-keys.ts";
 import { taskName } from "../../subjects/tasks.ts";
 import { useBoardChoices } from "./choices.tsx";
 import {
+  type BoardProject,
   type BoardSection,
   type RowGroup,
   type SectionId,
@@ -14,6 +15,7 @@ import {
   type TaskLists,
   boardSections,
   groupsOf,
+  projectSaid,
   projectsOf,
   scopedTo,
 } from "./sections.ts";
@@ -55,9 +57,9 @@ const HEADINGS: Readonly<Record<Exclude<SectionId, "backlog">, Heading>> = {
   },
 };
 
+/** The segment of every project, which is no project's id. */
 const ALL = "all";
-/** A project's segment, kept apart from `ALL` whatever the project is called. */
-const segmentOf = (project: string) => `project:${project}`;
+const NO_PROJECTS: readonly BoardProject[] = [];
 
 const TITLE = "a.task-row-title";
 
@@ -74,7 +76,9 @@ export type TaskBoardProps = {
   tasks?: TaskLists | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
-  /** The project it draws until the person picks: the one the rest of the app is at. */
+  /** The projects and No project, in the person's order; left out until they are read. */
+  projects?: readonly BoardProject[] | undefined;
+  /** The id of the project it draws until the person picks: the one the rest of the app is at. */
   startsIn?: string | undefined;
   /** The clock the rows' ages are counted to. */
   now: number;
@@ -86,7 +90,14 @@ export type TaskBoardProps = {
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
  * move among the tasks.
  */
-export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardProps) {
+export function TaskBoard({
+  tasks,
+  agents,
+  projects: every = NO_PROJECTS,
+  startsIn,
+  now,
+  children,
+}: TaskBoardProps) {
   const id = useId();
   const focus = useFocusKept(sameTask);
   const { picked, pick, isUnfolded, unfold } = useBoardChoices();
@@ -95,15 +106,13 @@ export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardP
     [tasks, agents],
   );
   const projects = useMemo(
-    () => (tasks === undefined ? [] : projectsOf(sections, startsIn)),
-    [tasks, sections, startsIn],
+    () => (tasks === undefined ? [] : projectsOf(sections, every, startsIn)),
+    [tasks, sections, every, startsIn],
   );
   const switched = projects.length > 1;
   // A project whose last task went leaves the switch, and the board shows all of them again.
-  const project = switched
-    ? projects.find((name) => (picked === null ? name === startsIn : segmentOf(name) === picked))
-    : undefined;
-  const shown = project === undefined ? sections : scopedTo(sections, project);
+  const project = switched ? projects.find(({ id: of }) => of === (picked ?? startsIn)) : undefined;
+  const shown = project === undefined ? sections : scopedTo(sections, every, project.id);
   const backlog = shown.find((section) => section.id === "backlog");
   return (
     <section
@@ -119,10 +128,10 @@ export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardP
             mode="radio"
             label="Project"
             items={[
-              ...projects.map((name) => ({ id: segmentOf(name), label: name })),
+              ...projects.map(({ id: of, name }) => ({ id: of, label: name })),
               { id: ALL, label: "All projects" },
             ]}
-            selected={project === undefined ? ALL : segmentOf(project)}
+            selected={project?.id ?? ALL}
             onSelect={pick}
           />
         )}
@@ -141,7 +150,7 @@ export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardP
                 onUnfold={unfold}
                 now={now}
                 scoped={project !== undefined}
-                withProject={switched && project === undefined}
+                named={switched && project === undefined ? every : undefined}
               />
             ),
           )}
@@ -151,15 +160,20 @@ export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardP
   );
 }
 
-type GroupsProps = { groups: readonly RowGroup[]; now: number; withProject: boolean };
+type GroupsProps = {
+  groups: readonly RowGroup[];
+  now: number;
+  /** The projects its rows name theirs from, on a board of more than one; left out where none does. */
+  named: readonly BoardProject[] | undefined;
+};
 
-function Groups({ groups, now, withProject }: GroupsProps) {
+function Groups({ groups, now, named }: GroupsProps) {
   return groups.map(({ row, under }) => (
     <li key={row.id}>
-      <TaskRow row={row} now={now} withProject={withProject} />
+      <TaskRow row={row} now={now} project={named && projectSaid(row, named)} />
       {under.length > 0 && (
         <ul className="task-subrows" aria-label={`Subtasks of ${taskName(row)}`}>
-          <Groups groups={under} now={now} withProject={withProject} />
+          <Groups groups={under} now={now} named={named} />
         </ul>
       )}
     </li>
@@ -176,7 +190,7 @@ type SectionProps = {
   now: number;
   /** Only one project's tasks are drawn. */
   scoped: boolean;
-  withProject: boolean;
+  named: GroupsProps["named"];
 };
 
 function Section({
@@ -187,21 +201,17 @@ function Section({
   onUnfold,
   now,
   scoped,
-  withProject,
+  named,
 }: SectionProps) {
   const id = useId();
   const unfolded = isUnfolded ? backlog : undefined;
   const { cut } = section;
   const rows = [...section.rows, ...(unfolded?.rows ?? [])];
   const isWhole = cut === null && !unfolded?.cut;
-  const unplaced = section.unplaced + (unfolded?.unplaced ?? 0);
   const { title, hint, tone, empty, end = "oldest", of = "" } = heading;
   const among = scoped ? " in all projects" : "";
-  const left = scoped ? unplaced : 0;
   const more = backlog?.rows.length ?? 0;
-  const hasBacklog =
-    more > 0 ||
-    (backlog !== undefined && (backlog.cut !== null || (scoped && backlog.unplaced > 0)));
+  const hasBacklog = more > 0 || (backlog !== undefined && backlog.cut !== null);
   return (
     <section className="task-section" aria-labelledby={id}>
       <header className="task-section-head">
@@ -213,13 +223,10 @@ function Section({
       </header>
       {rows.length > 0 && (
         <ul className="task-rows" aria-labelledby={id}>
-          <Groups groups={groupsOf(rows)} now={now} withProject={withProject} />
+          <Groups groups={groupsOf(rows)} now={now} named={named} />
         </ul>
       )}
-      {rows.length === 0 && left === 0 && isWhole && <p>{empty}</p>}
-      {left > 0 && (
-        <p>{`${left} with no project ${left === 1 ? "is" : "are"} under All projects.`}</p>
-      )}
+      {rows.length === 0 && isWhole && <p>{empty}</p>}
       {cut !== null && <p>{`Only the ${end} ${cut.read} of ${cut.of}${of}${among} were read.`}</p>}
       {unfolded?.cut && (
         <p>{`Only the oldest ${unfolded.cut.read} of ${unfolded.cut.of} in the backlog${among} were read.`}</p>

@@ -1,52 +1,44 @@
 import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
-import {
-  type PointerEvent,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type PointerEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useAppBindings } from "../../shell/keys/AppKeys.tsx";
 import { chordFor, PROJECT_PLACES } from "../../shell/keys/table.ts";
 import { useNewProject } from "../../shell/new-project.ts";
-import { type Project, useProjects } from "../../shell/project.tsx";
-import { mayBeDone, useLaunchActions } from "../../subjects/launch.ts";
-import { type SavedProject, useProjectActions, useSavedProjects } from "../../subjects/projects.ts";
+import { projectName } from "../../shell/project.tsx";
+import { mayBeDone } from "../../subjects/launch.ts";
+import { type ProjectRow, useProjectActions, useProjectRows } from "../../subjects/projects.ts";
 import { type Move, orderAfter, toPlace } from "./moves.ts";
 import { messageOf } from "./program-words.ts";
 import "./programs.css";
 import "./project-order.css";
 
 /**
- * The person's projects in their order, which the daemon keeps for every device, each to be moved
- * by its buttons or dragged by its handle, and the names agents run under that aren't projects
- * yet, each to be added. Nothing while there is neither.
+ * The way to a new project, and the person's projects in their order, which the daemon keeps for
+ * every device, No project among them: each moved by its buttons or dragged by its handle.
  */
 export function ProjectOrder() {
-  const read = useSavedProjects();
-  const { projects } = useProjects();
-  const others = projects.filter(
-    ({ savedId, agents }) => savedId === undefined && (agents[0]?.project ?? "") !== "",
-  );
+  const read = useProjectRows();
+  const openNew = useNewProject();
   if (read.status === "loading") return null;
-  const saved = read.data ?? [];
+  const rows = read.data ?? [];
   const failed = read.status === "error" ? read.error.message : null;
-  if (failed === null && saved.length === 0 && others.length === 0) return null;
+  const hasProject = rows.some(({ name }) => name !== "");
   return (
     <section className="programs" aria-labelledby="projects-heading">
-      <h2 id="projects-heading">Projects</h2>
+      <div className="project-order-head">
+        <h2 id="projects-heading">Projects</h2>
+        {openNew !== null && <Button onPress={openNew}>New project</Button>}
+      </div>
       {failed !== null && (
         <p role="alert" className="settings-problem">
           Your projects can&apos;t be shown: {failed}
         </p>
       )}
-      {saved.length > 0 && <Order saved={saved} />}
-      {failed === null && others.length > 0 && (
-        <Others projects={others} isAfter={saved.length > 0} />
+      {failed === null && !hasProject && (
+        <p>A project is a name and a folder. Agents started in that folder are in it.</p>
       )}
+      {hasProject && <Order rows={rows} />}
     </section>
   );
 }
@@ -67,22 +59,23 @@ function KeysHint() {
 }
 
 /** The order shown: the daemon's, with the moves it doesn't show yet. */
-function useOrder(saved: readonly SavedProject[]) {
+function useOrder(rows: readonly ProjectRow[]) {
   const actions = useProjectActions();
   const [moves, setMoves] = useState<readonly Move[]>([]);
   const [problem, setProblem] = useState<{ readonly id: string; readonly text: string } | null>(
     null,
   );
-  const [seen, setSeen] = useState(saved);
+  const [seen, setSeen] = useState(rows);
   /** Resolves once every move asked for has its answer, so they are done in the order asked. */
   const last = useRef(Promise.resolve());
-  if (seen !== saved) {
-    setSeen(saved);
+  if (seen !== rows) {
+    setSeen(rows);
     setMoves(moves.filter(({ isSettled }) => !isSettled));
   }
-  const order = orderAfter(saved, moves);
-  const move = (project: SavedProject, to: number) => {
-    const { id, name } = project;
+  const order = orderAfter(rows, moves);
+  const move = (project: ProjectRow, to: number) => {
+    const { id } = project;
+    const name = projectName(project.name);
     const before = toPlace(order, id, to);
     const key = actions.newKey();
     setProblem(null);
@@ -94,8 +87,8 @@ function useOrder(saved: readonly SavedProject[]) {
     };
     const fail = (error: unknown) => {
       setMoves((all) => all.filter((one) => one.key !== key));
-      const what = mayBeDone(error) ? `${name} may not have moved` : `${name} wasn't moved`;
-      setProblem({ id, text: `${what}: ${messageOf(error)}` });
+      const what = mayBeDone(error) ? "The move may not have been made" : "Couldn't move it";
+      setProblem({ id, text: `${name}: ${what}. ${messageOf(error)}` });
     };
     last.current = last.current.then(() => actions.move(id, before, key)).then(settle, fail);
   };
@@ -108,15 +101,15 @@ interface Drag {
   readonly to: number;
 }
 
-function Order({ saved }: { saved: readonly SavedProject[] }) {
-  const { order, move, problem } = useOrder(saved);
+function Order({ rows }: { rows: readonly ProjectRow[] }) {
+  const { order, move, problem } = useOrder(rows);
   const [said, setSaid] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const pressed = useRef<Pressed | null>(null);
-  const moveTo = (project: SavedProject, to: number) => {
+  const moveTo = (project: ProjectRow, to: number) => {
     move(project, to);
-    setSaid(`${project.name} is ${to + 1} of ${order.length}.`);
+    setSaid(`${projectName(project.name)}: place ${to + 1} of ${order.length}.`);
   };
   const dragged = order.findIndex(({ id }) => id === drag?.id);
   /** The side of the row at `at` that the dragged one would land on. */
@@ -176,7 +169,7 @@ interface Pressed {
 }
 
 interface RowProps {
-  readonly project: SavedProject;
+  readonly project: ProjectRow;
   /** The list's last press, whose row keeps focus as it moves. */
   readonly pressed: RefObject<Pressed | null>;
   readonly at: number;
@@ -201,7 +194,8 @@ function Row({
   onDrag,
   onDrop,
 }: RowProps) {
-  const { id, name, folder } = project;
+  const { id, folder } = project;
+  const name = projectName(project.name);
   const up = useRef<HTMLButtonElement>(null);
   const down = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -243,7 +237,9 @@ function Row({
       <span className="project-order-place">{at + 1}</span>
       <span className="project-order-name">
         {name}
-        <span className="project-order-folder">{folder}</span>
+        <span className="project-order-folder">
+          {project.name === "" ? "Agents in none of your projects" : folder}
+        </span>
       </span>
       <IconButton
         ref={up}
@@ -261,74 +257,6 @@ function Row({
         isDisabled={at === count - 1}
         onPress={step("down")}
       />
-    </li>
-  );
-}
-
-/** The names agents run under that aren't projects, which have no place to move from. */
-function Others({
-  projects,
-  isAfter,
-}: {
-  projects: readonly Project[];
-  /** Whether there are projects for these to come after. */
-  isAfter: boolean;
-}) {
-  return (
-    <>
-      <p>
-        Agents run under these names, which aren&apos;t projects of yours yet
-        {isAfter && ", so they come after them"}. Add one to give it a place and a key.
-      </p>
-      <ul className="project-order">
-        {projects.map((project) => (
-          <Other key={project.id} project={project} />
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function Other({ project }: { project: Project }) {
-  const { name, agents } = project;
-  const openNew = useNewProject();
-  const launches = useLaunchActions();
-  const [isPending, setPending] = useState(false);
-  const reading = useRef<AbortController | null>(null);
-  useEffect(() => () => reading.current?.abort(), []);
-  const add = () => {
-    if (openNew === null) return;
-    const { signal } = (reading.current = new AbortController());
-    setPending(true);
-    void launches
-      .projectOf(
-        agents.map(({ id }) => id),
-        signal,
-      )
-      .then(
-        // The list may cut a long name.
-        (facts) => ({ name: facts.name ?? name, folder: facts.folder ?? undefined }),
-        () => ({ name }),
-      )
-      .then((start) => {
-        if (signal.aborted) return;
-        setPending(false);
-        openNew(start);
-      });
-  };
-  return (
-    <li className="project-order-row">
-      <span className="project-order-name">
-        {name}
-        <span className="project-order-folder">
-          {agents.length} {agents.length === 1 ? "agent" : "agents"}
-        </span>
-      </span>
-      {openNew !== null && (
-        <Button aria-label={`Add ${name}`} isPending={isPending} onPress={add}>
-          Add
-        </Button>
-      )}
     </li>
   );
 }

@@ -4,9 +4,8 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
-import { NewProjectContext, type ProjectStart } from "../../shell/new-project.ts";
-import { ProjectsProvider } from "../../shell/project.tsx";
-import { type Groups, projectsBody, type Saved, savedBody } from "../../shell/projects.fixture.ts";
+import { NewProjectContext } from "../../shell/new-project.ts";
+import { type Listed, NONE_ID, rowsBody } from "../../shell/projects.fixture.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 
@@ -19,9 +18,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const LARK: Saved = [1, "lark"];
-const FERN: Saved = [2, "fern"];
-const WREN: Saved = [3, "wren"];
+const LARK: Listed = [1, "lark"];
+const FERN: Listed = [2, "fern"];
+const WREN: Listed = [3, "wren"];
 const DONE = { projectId: wireId("proj", 1), name: "", folder: "", eventIds: [1] };
 
 /** Answers each move with the next of `answers`, and anything else as done. */
@@ -30,31 +29,26 @@ const answering =
   (path: string) =>
     path.endsWith("/move") ? answers.shift() : DONE;
 
-/** The part of Settings over `saved` and the agents of `groups`, each action answered by `answer`. */
-function open(
-  saved: readonly Saved[],
-  groups: Groups = [],
-  answer: (path: string) => unknown = () => DONE,
-) {
+/** The part of Settings over `listed`, null for a read that fails, each action answered by `answer`. */
+function open(listed: readonly Listed[] | null, answer: (path: string) => unknown = () => DONE) {
   const fake = fakeSubjects(answer);
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   roots.push(root);
-  const starts: (ProjectStart | undefined)[] = [];
-  const asks = { value: (start?: ProjectStart) => void starts.push(start) };
-  const part = createElement(NewProjectContext, asks, createElement(ProjectOrder));
-  const page = createElement(fake.Provide, null, createElement(ProjectsProvider, null, part));
-  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
-  const show = (...now: readonly Saved[]) => {
-    const asked = fake.sent.filter((s) => s.type === "open");
-    for (const { sub, view } of asked) {
-      act(() => fake.view(sub, view === "agents" ? projectsBody(groups) : savedBody(now)));
-    }
+  let asked = 0;
+  const asks = {
+    value: () => {
+      asked++;
+    },
   };
-  show(...saved);
+  const part = createElement(NewProjectContext, asks, createElement(ProjectOrder));
+  const page = createElement(fake.Provide, null, part);
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
+  const show = (...now: readonly Listed[]) => act(() => fake.view(1, rowsBody(now)));
+  if (listed === null) act(() => fake.gone(1, "unknown_view"));
+  else show(...listed);
   const moves = () =>
     fake.sent.flatMap((s) => (s.type === "act" ? [[s.path.split("/")[3], s.body]] : []));
-  const leave = () => act(() => root.render(null));
-  return { show, moves, starts, leave };
+  return { show, moves, opened: () => asked };
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("ol > li")];
@@ -99,12 +93,12 @@ describe("the projects in Settings", () => {
     const seen = names();
     show(WREN, FERN, LARK);
     expect([seen, names(), moves()]).toEqual([
-      ["wren", "fern", "lark"],
-      ["wren", "fern", "lark"],
+      ["wren", "fern", "lark", "No project"],
+      ["wren", "fern", "lark", "No project"],
       [
         [wireId("proj", 3), { before: wireId("proj", 2) }],
         [wireId("proj", 3), { before: wireId("proj", 1) }],
-        [wireId("proj", 1), {}],
+        [wireId("proj", 1), { before: NONE_ID }],
       ],
     ]);
   });
@@ -113,7 +107,7 @@ describe("the projects in Settings", () => {
     const { show } = open([LARK, FERN, WREN]);
     await press("Move wren up");
     show(FERN, LARK, WREN);
-    expect(names()).toEqual(["fern", "lark", "wren"]);
+    expect(names()).toEqual(["fern", "lark", "wren", "No project"]);
   });
 
   it("keeps focus on the project moved, on its other button at either end, and says its place", async () => {
@@ -122,7 +116,12 @@ describe("the projects in Settings", () => {
     const seen = [focused(), said("status")];
     await press("Move wren up");
     seen.push(focused(), said("status"));
-    expect(seen).toEqual(["Move wren up", "wren is 2 of 3.", "Move wren down", "wren is 1 of 3."]);
+    expect(seen).toEqual([
+      "Move wren up",
+      "wren: place 2 of 4.",
+      "Move wren down",
+      "wren: place 1 of 4.",
+    ]);
   });
 
   it("follows the project moved last, and never takes focus back from elsewhere", async () => {
@@ -141,31 +140,31 @@ describe("the projects in Settings", () => {
   it("puts one back that the daemon refused to move, and says why", async () => {
     const problem = { code: "not_found", message: "no such project" };
     const refuse = () => Promise.reject(Object.assign(new Error(problem.message), { problem }));
-    open([LARK, FERN], [], refuse);
+    open([LARK, FERN], refuse);
     await press("Move fern up");
     expect([names(), said("alert"), focused()]).toEqual([
-      ["lark", "fern"],
-      "fern wasn't moved: no such project",
+      ["lark", "fern", "No project"],
+      "fern: Couldn't move it. no such project",
       "Move fern up",
     ]);
   });
 
   it("no longer says why one wasn't moved once a later move of it is done", async () => {
     const first = Promise.withResolvers<unknown>();
-    open([LARK, FERN, WREN], [], answering(first.promise, DONE));
+    open([LARK, FERN, WREN], answering(first.promise, DONE));
     await press("Move wren up");
     await press("Move wren up");
     await act(async () => first.reject(new Error("the daemon is away")));
-    expect([names(), said("alert")]).toEqual([["wren", "lark", "fern"], undefined]);
+    expect([names(), said("alert")]).toEqual([["wren", "lark", "fern", "No project"], undefined]);
   });
 
   it("moves one dragged by its handle to where it is let go, shown as it goes", async () => {
     const { moves } = open([LARK, FERN, WREN]);
     const landing = await drag(0, 26, "pointerup");
     expect([landing, names(), moves()]).toEqual([
-      [undefined, undefined, "after"],
-      ["fern", "wren", "lark"],
-      [[wireId("proj", 1), {}]],
+      [undefined, undefined, "after", undefined],
+      ["fern", "wren", "lark", "No project"],
+      [[wireId("proj", 1), { before: NONE_ID }]],
     ]);
   });
 
@@ -173,36 +172,35 @@ describe("the projects in Settings", () => {
     const { moves } = open([LARK, FERN, WREN]);
     await drag(2, 2, "pointercancel");
     await drag(1, 14, "pointerup");
-    expect([names(), moves()]).toEqual([["lark", "fern", "wren"], []]);
+    expect([names(), moves()]).toEqual([["lark", "fern", "wren", "No project"], []]);
   });
 
-  it("offers to add each name agents run under that is no project, and never agents of none", async () => {
-    const { starts } = open(
-      [LARK],
-      [
-        ["", [4]],
-        ["birch", [2]],
-        ["lark", [1]],
-      ],
-    );
-    const offered = [...document.querySelectorAll("ul button")].map((b) =>
-      b.getAttribute("aria-label"),
-    );
-    await press("Add birch");
-    expect([offered, starts]).toEqual([["Add birch"], [{ name: "birch" }]]);
+  it("moves No project as it moves the others", async () => {
+    const { moves } = open([LARK, FERN]);
+    await press("Move No project up");
+    expect([names(), said("status"), moves()]).toEqual([
+      ["lark", "No project", "fern"],
+      "No project: place 2 of 3.",
+      [[NONE_ID, { before: wireId("proj", 2) }]],
+    ]);
   });
 
-  it("opens no form once Settings is left before the folder is read", async () => {
-    const read = Promise.withResolvers<unknown>();
-    const { starts, leave } = open([], [["birch", [2]]], () => read.promise);
-    await press("Add birch");
-    leave();
-    await act(async () => read.reject(new Error("the daemon is away")));
-    expect(starts).toEqual([]);
+  it("says what a project is where there is none, and opens the form for one", async () => {
+    const { opened } = open([]);
+    const text = document.querySelector("section p")?.textContent;
+    await act(async () => document.querySelector<HTMLElement>("section button")?.click());
+    expect([text, rows().length, opened()]).toEqual([
+      "A project is a name and a folder. Agents started in that folder are in it.",
+      0,
+      1,
+    ]);
   });
 
-  it("draws nothing with neither a project nor an agent", () => {
-    open([]);
-    expect(document.querySelector("section")).toBeNull();
+  it("says why the projects can't be shown, and not that there are none", () => {
+    open(null);
+    expect([said("alert"), document.querySelectorAll("section p").length]).toEqual([
+      expect.stringMatching(/^Your projects can't be shown: /),
+      1,
+    ]);
   });
 });

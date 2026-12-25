@@ -118,8 +118,11 @@ export async function post(page: Page, path: string, body: object): Promise<obje
   return Object(await res.json());
 }
 
-/** The ids of the saved projects, in their order. */
-export async function savedProjects(page: Page): Promise<string[]> {
+/** No project's id, which every daemon's order has. */
+export const NO_PROJECT = "proj_01900000000070008000000000000000";
+
+/** The ids of the projects and No project, in their order. */
+export async function projectIds(page: Page): Promise<string[]> {
   const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
   const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
   const projects: unknown = Reflect.get(Object(lists), "projects");

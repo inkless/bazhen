@@ -343,12 +343,13 @@ state in the centre.
 **The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so
 one picked after stays picked; otherwise it is the one this device had last, or the list's first
-with an agent. The list has the projects the person saved, in the order they keep them in, which the
-daemon holds and Settings changes; then other names live agents run under, by name; then agents of no
-project. The first nine saved have a key each, by place (`shell/keys/ProjectKeys.tsx`). The current
-one stays though the order changes or its agents end. The device keeps its id alone, through the
-host's storage (`host/device-storage.ts`), but not a first one shown only as the last may be among
-live agents that weren't read. The Tasks screen starts in it, until the person picks
+with an agent. The list is the daemon's: the projects the person made, and No project, in the order
+they keep them in, which Settings changes. Nothing else is a project: an agent is under the one it
+is labelled with, in any case, and else under No project, and a screen names a label only through
+`useProjectName()` or `projectOf()`. The first nine have a key each, by place
+(`shell/keys/ProjectKeys.tsx`). The current one stays though the order changes or its agents end.
+The device keeps its id alone, through the host's storage (`host/device-storage.ts`), but not No
+project shown only as the list can't be read. The Tasks screen starts in it, until the person picks
 there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not on the device. Ended
 agents aren't narrowed by it.
 

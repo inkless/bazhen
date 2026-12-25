@@ -48,18 +48,8 @@ function titleOf({ title }: Conversation): string {
     .trimEnd()}…`;
 }
 
-/** Where the folder to start in stands: known, being read from the project, or unreadable. */
-export type FolderStatus = "ready" | "reading" | "failed";
-
 /** What a new agent may go on from in the folder, or why it can't. */
-function wordsOf(
-  { cwd, folderStatus, continued }: ConversationFieldProps,
-  found: LastConversation,
-): string {
-  if (folderStatus === "reading") return "Reading the project first…";
-  if (folderStatus === "failed") {
-    return "The project couldn't be read, so its conversations aren't looked for.";
-  }
+function wordsOf({ cwd, continued }: ConversationFieldProps, found: LastConversation): string {
   if (continued !== null) {
     return `Goes on from a copy of: ${titleOf(continued)}`;
   }
@@ -81,7 +71,6 @@ interface ConversationFieldProps {
   readonly harness: HarnessId;
   /** The folder the agent will start in; empty until it is known. */
   readonly cwd: string;
-  readonly folderStatus: FolderStatus;
   /** The conversation to go on from, or null to start afresh. */
   readonly continued: Conversation | null;
   readonly isDisabled: boolean;
@@ -90,9 +79,9 @@ interface ConversationFieldProps {
 
 /** Whether to go on from the folder's last conversation, which is asked for as this is drawn. */
 function ConversationField(props: ConversationFieldProps) {
-  const { harness, cwd, folderStatus, continued, isDisabled, onContinue } = props;
+  const { harness, cwd, continued, isDisabled, onContinue } = props;
   const id = useId();
-  const found = useLastConversation(harness, folderStatus === "ready" ? cwd : "");
+  const found = useLastConversation(harness, cwd);
   const last = continued ?? (found.status === "ready" ? found.last : null);
   return (
     <div className="start-agent-field">

@@ -7,17 +7,13 @@ const MOST_CHARS = 60;
 const FITS = new RegExp(`^.{1,${MOST_CHARS}}$`, "su");
 const LETTERS = /^[A-Z]{2,4}$/;
 
-/** The project of `projects` that has `name`, in any case; not one that only agents now gone had. */
+/** The project of `projects` that has `name`, in any case. */
 const namedIn = (projects: readonly Project[], name: string) =>
-  projects.find(
-    (project) =>
-      (project.savedId !== undefined || (project.agents[0]?.project ?? "") !== "") &&
-      project.name.toLowerCase() === name.toLowerCase(),
-  );
+  projects.find((project) => !project.isNone && project.name.toLowerCase() === name.toLowerCase());
 
 /**
  * Reads what was typed as a new project's name, as the daemon would, or says why it can't be one.
- * A name in the list is refused in any case: the daemon knows only of the projects saved.
+ * A name in the list is refused in any case.
  */
 export function checkProjectName(typed: string, projects: readonly Project[]): Checked<string> {
   const read = NewTaskTitle.safeParse(typed);
