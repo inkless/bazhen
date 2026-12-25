@@ -26,6 +26,7 @@ mod questions;
 mod reopen;
 mod routes;
 mod set;
+mod short_ids;
 mod state;
 mod views;
 mod wait;
@@ -132,6 +133,11 @@ impl Fixture {
         launched.agent_id
     }
 
+    /// What mail calls `task`: its short id.
+    pub(super) fn called(&self, task: &str) -> String {
+        self.detail(task).short_id.unwrap().to_string()
+    }
+
     /// Task `task` as `GET /v1/tasks/:id` reads it.
     pub(super) fn detail(&self, task: &str) -> TaskDetail {
         let task = TaskId::parse(task).unwrap();
@@ -235,10 +241,14 @@ fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over
     assert_eq!(answer.0, 200, "{}", answer.1);
     let mail = bodies(&f);
     assert_eq!(mail.len(), 2, "{mail:?}");
-    assert!(mail[0].starts_with(&format!("## Your role on task {task}: Worker\n\n")));
+    assert!(mail[0].starts_with(&format!(
+        "## Your role on task {}: Worker\n\n",
+        f.called(&task)
+    )));
     assert!(mail[1].starts_with(&format!(
-        "You are assigned to task {task} as its worker, by the human.\n\nTitle: \"Fix the build\"\
-         \n\nIt fails on Node 26.\n\n"
+        "You are assigned to task {} as its worker, by the human.\n\nTitle: \"Fix the build\"\
+         \n\nIt fails on Node 26.\n\n",
+        f.called(&task)
     )));
     assert_eq!(f.handed_to(), [f.to.clone(), f.to.clone()]);
     let detail = f.detail(&task);
@@ -277,6 +287,7 @@ fn sends_a_roles_prompt_only_to_an_agent_neither_launched_in_it_nor_holding_it_b
         .iter()
         .map(|body| body.lines().next().unwrap().to_owned())
         .collect();
+    let [one, two] = [one, two].map(|task| f.called(&task));
     assert_eq!(
         heads,
         [
@@ -512,7 +523,7 @@ fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_
     let task = made(&f, "c", &"x".repeat(TASK_BRIEF_MAX_CHARS));
     let status = assign_as(&f, None, &task, "a", f.to.as_str(), "worker").0;
     let mail = bodies(&f).pop().unwrap_or_default();
-    let cut = crate::task_mail::brief_cut(&TaskId::parse(&task).unwrap());
+    let cut = crate::task_mail::brief_cut(&f.called(&task));
     assert_eq!(
         (
             status,
@@ -710,8 +721,11 @@ fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_a
         (heads, f.handed_to().len()),
         (
             vec![
-                format!("## Your role on task {task}: Worker"),
-                format!("You are assigned to task {task} as its worker, by the human."),
+                format!("## Your role on task {}: Worker", f.called(task)),
+                format!(
+                    "You are assigned to task {} as its worker, by the human.",
+                    f.called(task)
+                ),
             ],
             2
         )

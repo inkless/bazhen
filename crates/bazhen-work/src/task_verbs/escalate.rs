@@ -18,7 +18,7 @@ use bazhen_protocol::tasks::{EscalateRequest, EscalateResponse, TaskCommandRespo
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
-use super::{Granting, answer, check_caller, once_in};
+use super::{Granting, answer, check_caller, given, once_in, task_kept, task_of};
 use crate::asked::turns_for;
 use crate::questions::{self, Asking, First};
 use crate::store::task_reads::TaskReads;
@@ -59,10 +59,11 @@ async fn escalated(
     let by = caller.agent().cloned();
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_kept(tx, req.task_id.as_deref())?;
             let kept = serde_json::to_string(&KeptEscalate {
                 caller: by.as_ref().map(AgentId::as_str),
                 summary: &req.summary,
-                task_id: req.task_id.as_deref(),
+                task_id: task.as_deref(),
                 name: req.name.as_deref(),
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
@@ -95,8 +96,7 @@ impl Escalating<'_> {
         check_caller(tx, Some(caller))?;
         let mut about = None;
         if let Some(task_id) = self.task_id {
-            let task =
-                TaskId::parse(task_id).ok_or_else(|| Granting::NoTask(task_id.to_owned()))?;
+            let task = task_of(tx, &given(task_id)?)?;
             let view = TaskReads(tx)
                 .task_view(&task)?
                 .ok_or_else(|| Granting::NoTask(task_id.to_owned()))?;

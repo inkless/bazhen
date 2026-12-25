@@ -2689,6 +2689,30 @@
     {
       "properties": {
         "payload": {
+          "properties": {
+            "prefix": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "prefix"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "project.prefix_chosen",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
           "type": "object"
         },
         "type": {

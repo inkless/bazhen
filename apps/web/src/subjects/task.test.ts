@@ -36,6 +36,7 @@ function mount() {
 
 const CARD = {
   id: ID,
+  shortId: "LK-214",
   title: "Sync",
   state: "open",
   brief: "One.\nTwo.",
@@ -44,6 +45,8 @@ const CARD = {
   noteCut: false,
   ownerAgentId: null,
   parentTaskId: null,
+  parentShortId: null,
+  lastAgentId: null,
   createdAt: AT,
   finishedAt: null,
 };
@@ -56,6 +59,7 @@ const holder = (n: number, over: object = {}) => ({
 const past = (n: number, over: object = {}) => ({ ...holder(n), endReason: "unassigned", ...over });
 const subtask = (n: number, over: object = {}) => ({
   id: wireId("task", n),
+  shortId: `LK-${n}`,
   title: `Task ${n}`,
   state: "open",
   ...over,

@@ -13,7 +13,7 @@ use bazhen_protocol::edge::{
     BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, new_brief_broken,
     task_title,
 };
-use bazhen_protocol::ids::TaskId;
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tasks::Grant;
 use serde_json::Value;
 
@@ -67,7 +67,7 @@ pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
     let brief = text("brief").filter(|_| brief_broken.is_none());
     let parent = match body.get("parentTaskId") {
         None => Some(None),
-        Some(Value::String(id)) => TaskId::parse(id).map(Some),
+        Some(Value::String(id)) => Named::parse(id).map(Some),
         Some(_) => None,
     };
     let assign = match body.get("assign") {
@@ -155,7 +155,7 @@ mod tests {
         request["extra"] = json!(1);
         let (task, assign) = asked(&body(&request)).unwrap();
         assert_eq!((task.title.as_str(), assign), ("Ship\u{a0}it", None));
-        assert_eq!(task.parent.unwrap().as_str(), parent);
+        assert_eq!(task.parent.unwrap().to_string(), parent);
     }
 
     #[test]

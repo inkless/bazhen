@@ -11623,6 +11623,74 @@
     }
   },
   {
+    "name": "a project's prefix chosen",
+    "wire": {
+      "id": 7004,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.prefix_chosen",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "prefix": "LK"
+      }
+    },
+    "parsed": {
+      "id": 7004,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.prefix_chosen",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "prefix": "LK"
+      }
+    }
+  },
+  {
+    "name": "a project's prefix chosen, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 7004,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.prefix_chosen",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "prefix": "LK",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 7004,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.prefix_chosen",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "prefix": "LK"
+      }
+    }
+  },
+  {
     "name": "a project forgotten",
     "wire": {
       "id": 7003,

@@ -3,6 +3,7 @@
 
 use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text, view_args};
 use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
+use bazhen_protocol::short_ids::ShortId;
 use serde::{Deserialize, Serialize};
 
 mod asked;
@@ -88,6 +89,40 @@ pub(crate) fn id_schema<K: Kind>(_: &mut schemars::SchemaGenerator) -> schemars:
         "type": "string",
         "pattern": format!("^{}_{}$", K::PREFIX, bazhen_protocol::ids::ID_BODY_PATTERN),
     })
+}
+
+/// What a request may name something of a kind by: its long id, or its short one in either case.
+#[cfg(feature = "schema")]
+pub(crate) fn named_schema<K: Kind>(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let short = bazhen_protocol::short_ids::TYPED_SHORT_ID_PATTERN;
+    schemars::json_schema!({
+        "type": "string",
+        "pattern": format!(
+            "^{}_{}$|{short}",
+            K::PREFIX,
+            bazhen_protocol::ids::ID_BODY_PATTERN
+        ),
+    })
+}
+
+/// A short id, or null: required, as an `Option`'s own schema isn't.
+#[cfg(feature = "schema")]
+fn short_id_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            { "type": "string", "pattern": bazhen_protocol::short_ids::SHORT_ID_PATTERN },
+            { "type": "null" },
+        ],
+    })
+}
+
+/// The short id in columns `at` and `at + 1` of `row`, its prefix and its number; none for a null.
+fn short_id_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<ShortId>> {
+    let prefix: Option<String> = row.get(at)?;
+    let number: Option<u32> = row.get(at + 1)?;
+    Ok(prefix
+        .zip(number)
+        .and_then(|(prefix, number)| ShortId::new(&prefix, number)))
 }
 
 /// An assignment in force: an agent holding a task in a role.

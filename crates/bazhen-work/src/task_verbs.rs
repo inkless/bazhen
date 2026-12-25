@@ -18,9 +18,10 @@ use bazhen_daemon::layer::{
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::roles::RoleDefinition;
+use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::task_events::{AssignmentEndedReason, TaskNoted};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
@@ -34,6 +35,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::roles::{NeedUnmet, check_needs, role_of, undefined};
+use crate::store::short_ids::task_named;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
@@ -95,6 +97,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             post(crate::projects::change_folder).with_state(core.clone()),
         )
         .both(
+            "/projects/{id}/prefix",
+            post(crate::projects::choose_prefix).with_state(core.clone()),
+        )
+        .both(
             "/projects/{id}/forget",
             post(crate::projects::forget).with_state(core),
         )
@@ -143,6 +149,36 @@ fn refused(err: &TaskVerbError) -> Response {
     fail(status, code, &err.to_string())
 }
 
+/// What a verb's path names a task by, one of its ids.
+///
+/// # Errors
+///
+/// [`Granting::NoTask`] for text that is neither.
+fn given(id: &str) -> Result<Named<kind::Task>, Granting> {
+    Named::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))
+}
+
+/// The task `named`: a long id as it is, for the verb to look up.
+///
+/// # Errors
+///
+/// [`Granting::NoTask`] for a short id no task has.
+fn task_of(gated: &Gated<'_>, named: &Named<kind::Task>) -> Result<TaskId, Granting> {
+    task_named(gated, named)?.ok_or_else(|| Granting::NoTask(named.to_string()))
+}
+
+/// The task a request names as its key keeps it: by its long id, so a repeat by its other id is the
+/// same request. One no task has is kept as it was given.
+fn task_kept(gated: &Gated<'_>, given: Option<&str>) -> rusqlite::Result<Option<String>> {
+    given
+        .map(|id| {
+            let named = Named::parse(id).map(|named| task_named(gated, &named));
+            let task = named.transpose()?.flatten();
+            Ok(task.map_or_else(|| id.to_owned(), |task| task.to_string()))
+        })
+        .transpose()
+}
+
 /// What a key first used for another request is refused with, `key` as its caller gave it.
 pub(crate) fn conflict(key: &str) -> String {
     format!("idempotency key {key} was first used for a different request")
@@ -159,11 +195,14 @@ fn no_task(id: &str) -> Response {
 /// `GET /v1/tasks/:id`: the task in full, to any caller: its brief and note, every assignment it
 /// has had, its subtasks and its notes.
 pub(crate) async fn show(State(core): State<RouteCore>, PathId(id): PathId) -> Response {
-    let Some(task) = TaskId::parse(&id) else {
+    let Some(named) = Named::parse(&id) else {
         return no_task(&id);
     };
     let read = core
-        .read(move |gated| Ok(TaskReads(gated).task_detail(&task)))
+        .read(move |gated| {
+            Ok(task_named(gated, &named)?
+                .map_or(Ok(None), |task| TaskReads(gated).task_detail(&task)))
+        })
         .await;
     match read {
         Ok(Ok(Ok(Some(detail)))) => axum::Json(detail).into_response(),
@@ -191,8 +230,14 @@ pub(crate) async fn note(
             );
         }
     };
-    let Some(task) = TaskId::parse(&id) else {
+    let Some(named) = Named::parse(&id) else {
         return no_task(&id);
+    };
+    let task = match core.read(move |gated| task_named(gated, &named)).await {
+        Ok(Ok(Some(task))) => task,
+        Ok(Ok(None)) => return no_task(&id),
+        Ok(Err(err)) => return internal(&err),
+        Err(err) => return internal(&err),
     };
     let note = NewNote {
         caller: caller.agent().cloned(),
@@ -443,11 +488,12 @@ async fn assigned(
     body: &[u8],
 ) -> Result<AssignTaskResponse, Granting> {
     let req = edge::<AssignTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let by = caller.agent().cloned();
     let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
             let reference = req.agent_id.as_str();
             let agent = tx
                 .reads()
@@ -509,11 +555,12 @@ async fn broadcasted(
 ) -> Result<BroadcastMessageResponse, Granting> {
     let req =
         edge::<BroadcastMessageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let from = caller.agent().cloned();
     let wording = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
             let kept = serde_json::to_string(&KeptBroadcast {
                 caller: from.as_ref().map(AgentId::as_str),
                 task_id: task.as_str(),
@@ -549,19 +596,20 @@ fn broadcast_in(
     if to.is_empty() {
         return Err(Granting::Refused(TaskRefused {
             refusal: Refusal::Conflict,
-            message: format!("task {task} has no one else on it to send to"),
+            message: format!(
+                "task {} has no one else on it to send to",
+                reads.called(task)?
+            ),
         }));
     }
     let named = reads.task(task)?.ok_or_else(no_task)?;
     // Said, so each reader knows the others on the task have it too, and answers once.
     let title = literal(&named.title);
+    let called = called(named.short_id.as_ref(), &named.id);
     let text = match from {
-        None => format!(
-            "To everyone on task {} ({title}):\n\n{}",
-            named.id, req.body
-        ),
+        None => format!("To everyone on task {called} ({title}):\n\n{}", req.body),
         Some(from) => {
-            let everyone = format!("to everyone on task {} ({title})", named.id);
+            let everyone = format!("to everyone on task {called} ({title})");
             agent_words(tx, wording, from, &everyone, &req.body)?
         }
     };
@@ -644,6 +692,11 @@ pub(crate) async fn create(
                 }
                 None => None,
             };
+            let parent = task.parent_in(tx)?;
+            let task = NewTask {
+                parent: parent.clone().map(Named::Long),
+                ..task
+            };
             let assigning = assign
                 .as_ref()
                 .zip(agent.as_deref())
@@ -653,10 +706,11 @@ pub(crate) async fn create(
                 });
             let kept = task.request_text_assigning(assigning.as_ref())?;
             once_in(tx, &task.key, &kept, || {
-                let made = create_task(tx, &task, roles.book())?;
+                let made = create_task(tx, &task, agent.as_deref(), roles.book())?;
                 let (Some(grant), Some(agent)) = (&assign, &agent) else {
                     return Ok(CreateTaskResponse {
                         task_id: made.task_id,
+                        short_id: Some(made.short_id),
                         assignment_id: None,
                         event_ids: vec![made.event],
                     });
@@ -669,7 +723,7 @@ pub(crate) async fn create(
                     role: &grant.role,
                     roles: &roles,
                     key: &task.key,
-                    under: match (&task.parent, &task.caller) {
+                    under: match (&parent, &task.caller) {
                         (Some(parent), Some(by)) => Under::Delegated { parent, by },
                         _ => Under::Checked,
                     },
@@ -680,6 +734,7 @@ pub(crate) async fn create(
                 event_ids.extend(granted.event_ids);
                 Ok(CreateTaskResponse {
                     task_id: made.task_id,
+                    short_id: Some(made.short_id),
                     assignment_id: Some(granted.assignment_id),
                     event_ids,
                 })
@@ -717,12 +772,13 @@ async fn unassigned(
 ) -> Result<TaskCommandResponse, Granting> {
     let req =
         edge::<UnassignTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let assignment = AssignmentId::parse(&req.assignment_id)
         .ok_or_else(|| Undelivered::invalid(format!("no assignment {}", req.assignment_id)))?;
     let by = caller.agent().cloned();
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
             let kept = serde_json::to_string(&KeptUnassign {
                 caller: by.as_ref().map(AgentId::as_str),
                 task_id: task.as_str(),
@@ -833,11 +889,12 @@ async fn finished(
     body: &[u8],
 ) -> Result<TaskCommandResponse, Granting> {
     let req = edge::<FinishTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let by = caller.agent().cloned();
     let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
             let cascade = req.cascade == Some(true);
             let kept = serde_json::to_string(&KeptFinish {
                 caller: by.as_ref().map(AgentId::as_str),
@@ -1175,7 +1232,9 @@ impl Grant<'_> {
         let mut event_ids = vec![granted];
         if let Some(definition) = new_role {
             let key = format!("{}:role", self.key);
-            let prompt = self.roles.role_mail(detail.id.as_str(), definition);
+            let prompt = self
+                .roles
+                .role_mail(&called(detail.short_id.as_ref(), &detail.id), definition);
             event_ids.extend(tx.deliver(&agent, &key, &prompt)?.event_ids);
         }
         let key = format!("{}:assigned", self.key);

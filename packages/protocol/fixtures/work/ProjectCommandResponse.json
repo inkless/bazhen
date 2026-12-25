@@ -19,6 +19,27 @@
     }
   },
   {
+    "name": "a prefix chosen",
+    "parsed": {
+      "eventIds": [
+        8
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "prefix": "BZ",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    },
+    "wire": {
+      "eventIds": [
+        8
+      ],
+      "folder": "/home/me/bazhen",
+      "name": "Bazhen",
+      "prefix": "BZ",
+      "projectId": "proj_01a29b14fb667dcc9ca4bfa06814e42d"
+    }
+  },
+  {
     "name": "nothing changed",
     "parsed": {
       "eventIds": [],

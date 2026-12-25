@@ -281,6 +281,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
     of_work("assignment.ended", "assignment", &["reason"]),
     of_work("project.created", "project", &["name", "folder"]),
     of_work("project.folder_changed", "project", &["folder"]),
+    of_work("project.prefix_chosen", "project", &["prefix"]),
     of_work("project.forgotten", "project", &[]),
 ];
 
@@ -703,6 +704,14 @@ pub struct FolderChanged {
     pub folder: String,
 }
 
+/// The payload of `project.prefix_chosen`: the letters its new tasks' short ids start with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PrefixChosen")]
+pub struct PrefixChosen {
+    pub prefix: String,
+}
+
 /// The payload of `attachment.started`: a view of a terminal, watching or driving it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -773,6 +782,7 @@ crate::object::objects!(
     Noted,
     FolderNamed,
     FolderChanged,
+    PrefixChosen,
     AttachmentStarted,
     AttachmentEnded,
     LeaseGranted,

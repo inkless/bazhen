@@ -10,6 +10,7 @@ use bazhen_daemon::layer::{Caller, LaunchError, PathId, RouteCore, fail, interna
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key, task_title};
 use bazhen_protocol::ids::{Id, Kind};
+use bazhen_protocol::short_ids::is_chosen_prefix;
 use bazhen_store::OnceError;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +35,8 @@ pub const PROJECT_FOLDER_MAX_BYTES: usize = 1000;
 
 const NAME_RULE: &str = "name is 1 to 60 characters once trimmed, with no control characters, \
      bidirectional overrides or invisible ones, and isn't a project's id in any case";
+
+const PREFIX_RULE: &str = "prefix is 2 to 4 of the letters A to Z";
 
 /// `POST /v1/projects`: a project named `name`, in any case the only one, whose agents start in
 /// `folder`, a full path or one under `~/`.
@@ -67,7 +70,19 @@ pub struct ForgetProjectRequest {
     pub idempotency_key: String,
 }
 
-/// What each of the three answers.
+/// `POST /v1/projects/{id}/prefix`, of the project with that id or name: the letters the short ids
+/// of the tasks made in it from now on start with. A task there is keeps its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ChooseProjectPrefixRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    #[cfg_attr(feature = "schema", schemars(regex(pattern = "^[A-Za-z]{2,4}$")))]
+    pub prefix: String,
+}
+
+/// What each of the four answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -76,7 +91,11 @@ pub struct ProjectCommandResponse {
     /// Its name and folder as they are now kept, or were when it was forgotten.
     pub name: String,
     pub folder: String,
-    /// The events it recorded: none for a folder that was the project's already.
+    /// The letters its new tasks' short ids start with; left out before it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub prefix: Option<String>,
+    /// The events it recorded: none for a folder or a prefix that was the project's already.
     pub event_ids: Vec<u64>,
 }
 
@@ -110,6 +129,17 @@ impl EdgeCheck for ChangeProjectFolderRequest {
     }
 }
 
+impl EdgeCheck for ChooseProjectPrefixRequest {
+    fn checked(mut self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        if !is_chosen_prefix(&self.prefix) {
+            return Err(Refused(PREFIX_RULE.to_owned()));
+        }
+        self.prefix = self.prefix.to_ascii_uppercase();
+        Ok(self)
+    }
+}
+
 impl EdgeCheck for ForgetProjectRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -123,7 +153,9 @@ fn invalid(why: &str) -> Response {
 
 fn refused(err: &ProjectError) -> Response {
     let (status, code) = match err {
-        ProjectError::Taken(_) => (StatusCode::CONFLICT, ErrorCode::Conflict),
+        ProjectError::Taken(_) | ProjectError::PrefixTaken(..) => {
+            (StatusCode::CONFLICT, ErrorCode::Conflict)
+        }
         ProjectError::NoProject(_) => (StatusCode::NOT_FOUND, ErrorCode::NotFound),
         ProjectError::Once(OnceError::Conflict(key)) => {
             return fail(
@@ -174,6 +206,7 @@ async fn folder(core: &RouteCore, asked: String) -> Result<String, Box<Response>
 enum Asked {
     Create { name: String, folder: String },
     SetFolder { project: String, folder: String },
+    ChoosePrefix { project: String, prefix: String },
     Forget { project: String },
 }
 
@@ -198,6 +231,9 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
         } => folder(core, at)
             .await
             .map(|folder| ProjectChange::SetFolder { project, folder }),
+        Asked::ChoosePrefix { project, prefix } => {
+            Ok(ProjectChange::ChoosePrefix { project, prefix })
+        }
         Asked::Forget { project } => Ok(ProjectChange::Forget { project }),
     };
     let wanted = match wanted {
@@ -241,6 +277,24 @@ pub(crate) async fn change_folder(
     let asked = Asked::SetFolder {
         project,
         folder: req.folder,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /v1/projects/:id/prefix`.
+pub(crate) async fn choose_prefix(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<ChooseProjectPrefixRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::ChoosePrefix {
+        project,
+        prefix: req.prefix,
     };
     run(&core, &caller, &req.idempotency_key, asked).await
 }

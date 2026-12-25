@@ -533,7 +533,10 @@ fn refuses_a_task_it_can_give_no_one_and_leaves_it_finished() {
             ),
             (
                 409,
-                format!("no agent was ever on task {never}: name one to give it to, with --to")
+                format!(
+                    "no agent was ever on task {}: name one to give it to, with --to",
+                    f.called(&never)
+                )
             ),
             (404, "no agent nobody by that name".to_owned()),
             (404, format!("no task {unknown}")),
@@ -545,8 +548,9 @@ fn refuses_a_task_it_can_give_no_one_and_leaves_it_finished() {
             (
                 409,
                 format!(
-                    "{named} was the last on task {task}, and is gone: name another to give it to, \
-                     with --to"
+                    "{named} was the last on task {}, and is gone: name another to give it to, \
+                     with --to",
+                    f.called(&task)
                 )
             ),
             (404, format!("no agent {to} that can take a task")),

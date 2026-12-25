@@ -3,10 +3,12 @@
     "name": "example 1",
     "wire": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
       "title": "t",
       "state": "open",
       "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "parentShortId": "LK-9",
       "brief": "b",
       "note": "shipped",
       "assignments": [
@@ -32,6 +34,7 @@
       "subtasks": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "shortId": "LK-215",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,
@@ -62,6 +65,7 @@
       "waitsOn": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "shortId": "LK-215",
           "title": "t",
           "state": "open",
           "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -69,6 +73,7 @@
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "shortId": "LK-216",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,
@@ -1171,10 +1176,12 @@
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
       "title": "t",
       "state": "open",
       "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "parentShortId": "LK-9",
       "brief": "b",
       "note": "shipped",
       "assignments": [
@@ -1206,6 +1213,7 @@
       "subtasks": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "shortId": "LK-215",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,
@@ -1245,6 +1253,7 @@
       "waitsOn": [
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "shortId": "LK-215",
           "title": "t",
           "state": "open",
           "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1255,6 +1264,7 @@
         },
         {
           "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "shortId": "LK-216",
           "title": "t",
           "state": "done",
           "ownerAgentId": null,

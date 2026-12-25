@@ -2,11 +2,12 @@
 //! and each recording its event.
 
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
-use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted};
+use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted, PrefixChosen};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError, Recorded};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 
+use super::short_ids::{current_prefix, take_prefix};
 use super::task_events::fields;
 use crate::projects::{ProjectCommandResponse, ProjectId};
 
@@ -15,6 +16,7 @@ use crate::projects::{ProjectCommandResponse, ProjectId};
 pub(crate) enum ProjectChange {
     Create { name: String, folder: String },
     SetFolder { project: String, folder: String },
+    ChoosePrefix { project: String, prefix: String },
     Forget { project: String },
 }
 
@@ -24,6 +26,9 @@ pub(crate) enum ProjectError {
     /// The name is another project's, in any case: that project's, as it is written.
     #[error("there is a project named {0} already")]
     Taken(String),
+    /// The prefix is another project's, or was: that project's name in lower case.
+    #[error("{0} is the prefix of the tasks of {1}, for good")]
+    PrefixTaken(String, String),
     #[error("no project {0}")]
     NoProject(String),
     #[error(transparent)]
@@ -123,6 +128,7 @@ fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandRespon
     match change {
         ProjectChange::Create { name, folder } => create(tx, name, folder),
         ProjectChange::SetFolder { project, folder } => set_folder(tx, project, folder),
+        ProjectChange::ChoosePrefix { project, prefix } => choose_prefix(tx, project, prefix),
         ProjectChange::Forget { project } => forget(tx, project),
     }
 }
@@ -153,6 +159,7 @@ fn create(
         project_id: id.as_str().to_owned(),
         name: name.to_owned(),
         folder: folder.to_owned(),
+        prefix: current_prefix(tx, name)?,
         event_ids: vec![recorded.id],
     })
 }
@@ -176,8 +183,34 @@ fn set_folder(
     }
     Ok(ProjectCommandResponse {
         project_id: found.id,
+        prefix: current_prefix(tx, &found.name)?,
         name: found.name,
         folder: folder.to_owned(),
+        event_ids,
+    })
+}
+
+fn choose_prefix(
+    tx: &LayerTx<'_>,
+    project: &str,
+    prefix: &str,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let mut event_ids = Vec::new();
+    if current_prefix(tx, &found.name)?.as_deref() != Some(prefix) {
+        if let Err(other) = take_prefix(tx, &found.name, prefix)? {
+            return Err(ProjectError::PrefixTaken(prefix.to_owned(), other));
+        }
+        let chosen = PrefixChosen {
+            prefix: prefix.to_owned(),
+        };
+        event_ids.push(append(tx, "project.prefix_chosen", &found.id, &chosen)?.id);
+    }
+    Ok(ProjectCommandResponse {
+        project_id: found.id,
+        name: found.name,
+        folder: found.folder,
+        prefix: Some(prefix.to_owned()),
         event_ids,
     })
 }
@@ -188,6 +221,7 @@ fn forget(tx: &LayerTx<'_>, project: &str) -> Result<ProjectCommandResponse, Pro
     tx.execute("DELETE FROM projects WHERE id = ?", [&found.id])?;
     Ok(ProjectCommandResponse {
         project_id: found.id,
+        prefix: current_prefix(tx, &found.name)?,
         name: found.name,
         folder: found.folder,
         event_ids: vec![recorded.id],

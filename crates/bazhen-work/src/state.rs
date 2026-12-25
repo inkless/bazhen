@@ -18,7 +18,8 @@ fn state(reads: ViewReads<'_, '_>) -> Result<StateRows, ViewError> {
             "tasks",
             rows(
                 reads,
-                "SELECT id, title, state, owner_agent_id AS ownerAgentId,
+                "SELECT id, short_prefix || '-' || short_number AS shortId, title, state,
+                   owner_agent_id AS ownerAgentId,
                    parent_task_id AS parentTaskId FROM tasks ORDER BY created_event_id",
             )?,
         ),
@@ -45,7 +46,10 @@ fn rows(reads: ViewReads<'_, '_>, sql: &str) -> Result<Vec<JsonObject>, ViewErro
                 ValueRef::Real(r) => r.into(),
                 ValueRef::Null | ValueRef::Blob(_) => Value::Null,
             };
-            object.insert(row.as_ref().column_name(at)?.to_owned(), value);
+            let name = row.as_ref().column_name(at)?;
+            if !(value.is_null() && name == "shortId") {
+                object.insert(name.to_owned(), value);
+            }
         }
         Ok(object)
     })?)

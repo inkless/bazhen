@@ -7,8 +7,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bazhen_protocol::agents::StateSnapshot;
-use bazhen_protocol::ids::{MessageId, TaskId};
+use bazhen_protocol::ids::MessageId;
 use bazhen_protocol::mail::MESSAGE_WAIT_MAX_MS;
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::waits::{
     AgentCondition, ShellCondition, TaskCondition, WaitCondition, WaitRequest, WaitResponse,
     WaitVerdict,
@@ -169,7 +170,7 @@ fn wait(p: &Parsed, noun: Noun, daemon: &Daemon, out: &mut Out) -> Step<Exit> {
             if until != "done" {
                 return usage(format!("a task is waited on to be done; not {until}"));
             }
-            let Some(task_id) = TaskId::parse(given) else {
+            let Some(task_id) = Named::parse(given) else {
                 return usage(format!("<task> is a task's id, not {given}"));
             };
             WaitCondition::Task {

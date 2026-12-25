@@ -97,6 +97,7 @@ const PAST_THE_GOLDEN: &[&str] = &[
     "task.set",
     "project.created",
     "project.folder_changed",
+    "project.prefix_chosen",
     "project.forgotten",
 ];
 

@@ -2,11 +2,13 @@
 //! Its answer names the task by its title, quoted, and its id, and carries the task.
 
 use bazhen_daemon::layer::{LayerJudged, LayerVerdict, WaitCall, WaitKindSpec, WaitRefused};
-use bazhen_protocol::ids::TaskId;
+use bazhen_protocol::ids::kind;
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tasks::{AssignmentState, TaskState};
 use serde_json::Value;
 
-use crate::store::task_reads::TaskReads;
+use crate::store::short_ids::task_named;
+use crate::store::task_reads::{TaskReadError, TaskReads};
 
 /// The layer's kinds of wait.
 pub(crate) const WAITS: &[WaitKindSpec] = &[WaitKindSpec {
@@ -21,11 +23,11 @@ pub(crate) const WAITS: &[WaitKindSpec] = &[WaitKindSpec {
 /// [`WaitRefused`]: fields that aren't a task's wait, a task that isn't there, or a read that
 /// failed.
 pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused> {
-    let Some(id) = call
+    let Some(named) = call
         .fields
         .get("taskId")
         .and_then(Value::as_str)
-        .and_then(TaskId::parse)
+        .and_then(Named::<kind::Task>::parse)
     else {
         return Err(WaitRefused::Invalid("taskId names the task by its id"));
     };
@@ -34,10 +36,15 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
             "until is done, what a task is waited on for",
         ));
     }
-    let failed = |_| WaitRefused::Failed("its task couldn't be read");
-    let Some(task) = TaskReads(call.store).task(&id).map_err(failed)? else {
-        return Err(WaitRefused::Unknown("no such task"));
-    };
+    let failed = |_: TaskReadError| WaitRefused::Failed("its task couldn't be read");
+    let unknown = || WaitRefused::Unknown("no such task");
+    let id = task_named(call.store, &named)
+        .map_err(|err| failed(err.into()))?
+        .ok_or_else(unknown)?;
+    let task = TaskReads(call.store)
+        .task(&id)
+        .map_err(failed)?
+        .ok_or_else(unknown)?;
     let judged = |verdict, said| {
         Ok(LayerJudged {
             verdict,

@@ -33,24 +33,28 @@ function mount() {
 
 const held = (n: number, over: object = {}) => ({
   id: wireId("task", n),
+  shortId: `LK-${n}`,
   title: `Task ${n}`,
   holders: [{ agentId: wireId("agent", n), role: "worker" }],
   holderCount: 1,
+  parentShortId: null,
   project: "lark",
   ...over,
 });
 const available = (n: number, over: object = {}) => ({
   id: wireId("task", n),
+  shortId: `LK-${n}`,
   title: `Task ${n}`,
   ownerAgentId: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   project: null,
-  waitsOn: [{ id: wireId("task", 9), title: "Task 9", stands: "put_off" }],
+  waitsOn: [{ id: wireId("task", 9), shortId: null, title: "Task 9", stands: "put_off" }],
   waitsOnCount: 1,
   ...over,
 });
 const finished = (n: number, over: object = {}) => ({
   id: wireId("task", n),
+  shortId: `LK-${n}`,
   title: `Task ${n}`,
   outcome: "done",
   finishedAt: "2026-12-20T11:00:00.000Z",

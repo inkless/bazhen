@@ -172,7 +172,10 @@ fn refuses_what_a_task_cant_be_set_to_and_records_nothing() {
                 (404, format!("no task {unknown}")),
                 (
                     409,
-                    format!("an agent is on task {held}: only a task nobody is on can be put off")
+                    format!(
+                        "an agent is on task {}: only a task nobody is on can be put off",
+                        f.called(&held)
+                    )
                 ),
                 (409, "the task is done".to_owned()),
                 (404, format!("no task {unknown}")),
@@ -192,7 +195,7 @@ fn takes_as_many_tasks_to_wait_for_as_one_may_and_refuses_one_more() {
         idempotency_key: "k".to_owned(),
         waits_on: Some(
             (0..n)
-                .map(|n| TaskId::mint(1, [u8::try_from(n).unwrap(); 16]))
+                .map(|n| Named::Long(TaskId::mint(1, [u8::try_from(n).unwrap(); 16])))
                 .collect(),
         ),
         put_off: None,

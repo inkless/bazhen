@@ -129,12 +129,12 @@ describe("boardSections", () => {
 describe("a task nobody holds", () => {
   it("says what it waits on, and where each of those stands as the board draws it", () => {
     const waitsOn: TaskWait[] = [
-      { id: "asked", title: "The schema", stands: "held" },
-      { id: "worked", title: "The rail", stands: "held" },
-      { id: "free", title: "The docs", stands: "available" },
+      { id: "asked", shortId: null, title: "The schema", stands: "held" },
+      { id: "worked", shortId: null, title: "The rail", stands: "held" },
+      { id: "free", shortId: null, title: "The docs", stands: "available" },
     ];
     const held = [heldTask("asked", ["asks"]), heldTask("worked", ["busy"])];
-    const put: TaskWait = { id: "put", title: "The export", stands: "put_off" };
+    const put: TaskWait = { id: "put", shortId: null, title: "The export", stands: "put_off" };
     expect(
       saysOf({
         held,

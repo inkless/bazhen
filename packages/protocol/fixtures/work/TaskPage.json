@@ -88,16 +88,19 @@
         "subtasks": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "state": "open",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -109,10 +112,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": null,
             "note": null,
             "noteCut": false,
             "ownerAgentId": null,
+            "parentShortId": null,
             "parentTaskId": null,
+            "shortId": "LK-214",
             "state": "open",
             "title": "Ship the release"
           }
@@ -206,16 +212,19 @@
         "subtasks": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "state": "open",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -227,10 +236,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": null,
             "note": null,
             "noteCut": false,
             "ownerAgentId": null,
+            "parentShortId": null,
             "parentTaskId": null,
+            "shortId": "LK-214",
             "state": "open",
             "title": "Ship the release"
           }
@@ -261,10 +273,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           }
@@ -292,10 +307,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           }
@@ -326,10 +344,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
@@ -357,10 +378,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "note": "Bumped",
             "noteCut": true,
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
@@ -457,16 +481,19 @@
         "subtasks": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "state": "open",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -478,10 +505,13 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "finishedAt": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": null,
             "note": null,
             "noteCut": false,
             "ownerAgentId": null,
+            "parentShortId": null,
             "parentTaskId": null,
+            "shortId": "LK-214",
             "state": "open",
             "title": "Ship the release"
           }
@@ -650,6 +680,7 @@
               ]
             },
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "state": "open",
             "title": "Fix the build"
           },
@@ -660,6 +691,7 @@
               ]
             },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "state": "done",
             "title": "Bump the version"
           },
@@ -670,6 +702,7 @@
               ]
             },
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-4",
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -686,10 +719,13 @@
             },
             "finishedAt": null,
             "id": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": null,
             "note": null,
             "noteCut": false,
             "ownerAgentId": null,
+            "parentShortId": null,
             "parentTaskId": null,
+            "shortId": "LK-214",
             "state": "open",
             "title": "Ship the release"
           }

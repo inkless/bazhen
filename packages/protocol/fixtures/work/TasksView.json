@@ -15,6 +15,7 @@
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
             "project": null,
+            "shortId": "LK-2",
             "title": "Fix the build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -24,20 +25,24 @@
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
+            "shortId": null,
             "title": "Test the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -51,6 +56,7 @@
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
             "project": "lark",
+            "shortId": "LK-4",
             "title": "Bump the version"
           },
           {
@@ -58,6 +64,7 @@
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
             "project": null,
+            "shortId": null,
             "title": "Try the other way"
           }
         ],
@@ -71,7 +78,9 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
             "project": "lark",
+            "shortId": "LK-1",
             "title": "Ship the release"
           },
           {
@@ -83,8 +92,10 @@
               }
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "parentShortId": "LK-1",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
+            "shortId": null,
             "title": "Write the release notes"
           }
         ],
@@ -94,6 +105,7 @@
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": null,
             "project": "lark",
+            "shortId": "LK-3",
             "title": "Drop the old build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -103,20 +115,24 @@
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
+            "shortId": null,
             "title": "Rename the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -140,6 +156,7 @@
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
             "project": null,
+            "shortId": "LK-2",
             "title": "Fix the build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -149,20 +166,24 @@
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
+            "shortId": null,
             "title": "Test the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -176,6 +197,7 @@
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
             "project": "lark",
+            "shortId": "LK-4",
             "title": "Bump the version"
           },
           {
@@ -183,6 +205,7 @@
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
             "project": null,
+            "shortId": null,
             "title": "Try the other way"
           }
         ],
@@ -196,7 +219,9 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
             "project": "lark",
+            "shortId": "LK-1",
             "title": "Ship the release"
           },
           {
@@ -208,8 +233,10 @@
               }
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
+            "parentShortId": "LK-1",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "project": null,
+            "shortId": null,
             "title": "Write the release notes"
           }
         ],
@@ -219,6 +246,7 @@
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": null,
             "project": "lark",
+            "shortId": "LK-3",
             "title": "Drop the old build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -228,20 +256,24 @@
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
+            "shortId": null,
             "title": "Rename the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -299,6 +331,7 @@
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
             "project": null,
+            "shortId": "LK-2",
             "title": "Fix the build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -308,20 +341,24 @@
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
+            "shortId": null,
             "title": "Test the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -335,6 +372,7 @@
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
             "project": "lark",
+            "shortId": "LK-4",
             "title": "Bump the version"
           },
           {
@@ -342,6 +380,7 @@
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
             "project": null,
+            "shortId": null,
             "title": "Try the other way"
           }
         ],
@@ -355,7 +394,9 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
             "project": "lark",
+            "shortId": "LK-1",
             "title": "Ship the release"
           }
         ],
@@ -365,6 +406,7 @@
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": null,
             "project": "lark",
+            "shortId": "LK-3",
             "title": "Drop the old build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -374,20 +416,24 @@
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
+            "shortId": null,
             "title": "Rename the build",
             "waitsOn": [
               {
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
               {
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
               {
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -426,6 +472,7 @@
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
             "project": null,
+            "shortId": "LK-2",
             "title": "Fix the build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -440,6 +487,7 @@
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": "lark",
+            "shortId": null,
             "title": "Test the build",
             "waitsOn": [
               {
@@ -449,6 +497,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
@@ -459,6 +508,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
@@ -469,6 +519,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }
@@ -492,6 +543,7 @@
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
             "project": "lark",
+            "shortId": "LK-4",
             "title": "Bump the version"
           },
           {
@@ -504,6 +556,7 @@
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
             "project": null,
+            "shortId": null,
             "title": "Try the other way"
           }
         ],
@@ -527,7 +580,9 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "parentShortId": null,
             "project": "lark",
+            "shortId": "LK-1",
             "title": "Ship the release"
           }
         ],
@@ -542,6 +597,7 @@
             "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": null,
             "project": "lark",
+            "shortId": "LK-3",
             "title": "Drop the old build",
             "waitsOn": [],
             "waitsOnCount": 0
@@ -556,6 +612,7 @@
             "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "project": null,
+            "shortId": null,
             "title": "Rename the build",
             "waitsOn": [
               {
@@ -565,6 +622,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-1",
                 "stands": "held",
                 "title": "Ship the release"
               },
@@ -575,6 +633,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "shortId": null,
                 "stands": "available",
                 "title": "Fix the build"
               },
@@ -585,6 +644,7 @@
                   ]
                 },
                 "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "shortId": "LK-3",
                 "stands": "put_off",
                 "title": "Drop the old build"
               }

@@ -1,4 +1,5 @@
-//! The projects: list them, make one, give one another folder and forget one. Each is one call to
+//! The projects: list them, make one, give one another folder, choose the letters its tasks' ids
+//! start with and forget one. Each is one call to
 //! the daemon. The messages are the work layer's, which this client can't build, so each is written
 //! here as it goes on the wire.
 
@@ -21,6 +22,8 @@ struct Request<'a> {
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     folder: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefix: Option<&'a str>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -29,6 +32,8 @@ struct Response {
     project_id: String,
     name: String,
     folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prefix: Option<String>,
     event_ids: Vec<u64>,
 }
 
@@ -43,7 +48,7 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<String> {
         return usage(format!("projects {sub} takes no --{other}"));
     }
     let words = match sub {
-        "add" | "folder" => 4,
+        "add" | "folder" | "prefix" => 4,
         "forget" => 3,
         _ => 2,
     };
@@ -54,6 +59,7 @@ fn verb(p: &Parsed, daemon: &Daemon) -> Step<String> {
         "list" => list(p, daemon),
         "add" => add(p, daemon),
         "folder" => folder(p, daemon),
+        "prefix" => prefix(p, daemon),
         _ => forget(p, daemon),
     }
 }
@@ -80,12 +86,13 @@ fn list(p: &Parsed, daemon: &Daemon) -> Step<String> {
     let mut lines: Vec<String> = rows
         .iter()
         .map(|row| {
+            let text = |field| row.get(field).and_then(|v| v.as_str()).map(printable);
+            let tasks = text("prefix").map(|prefix| format!("tasks {prefix}-"));
             ["name", "id", "folder"]
-                .map(|field| {
-                    row.get(field)
-                        .and_then(|v| v.as_str())
-                        .map_or_else(String::new, printable)
-                })
+                .map(|field| text(field).unwrap_or_default())
+                .into_iter()
+                .chain(tasks)
+                .collect::<Vec<_>>()
                 .join("  ")
         })
         .collect();
@@ -105,6 +112,7 @@ fn add(p: &Parsed, daemon: &Daemon) -> Step<String> {
             idempotency_key: key()?,
             name: Some(name),
             folder: Some(folder),
+            prefix: None,
         },
         CALL,
     )?;
@@ -129,6 +137,7 @@ fn folder(p: &Parsed, daemon: &Daemon) -> Step<String> {
             idempotency_key: key()?,
             name: None,
             folder: Some(folder),
+            prefix: None,
         },
         CALL,
     )?;
@@ -141,6 +150,28 @@ fn folder(p: &Parsed, daemon: &Daemon) -> Step<String> {
     said(p, &r, line)
 }
 
+fn prefix(p: &Parsed, daemon: &Daemon) -> Step<String> {
+    let project = need(p.word(2), "the project")?;
+    let letters = need(p.word(3), "the letters")?;
+    let r: Response = daemon.post(
+        &format!("/v1/projects/{}/prefix", encode_uri_component(project)),
+        &Request {
+            idempotency_key: key()?,
+            name: None,
+            folder: None,
+            prefix: Some(letters),
+        },
+        CALL,
+    )?;
+    let given = r.prefix.as_deref().unwrap_or(letters);
+    let line = format!(
+        "new tasks of {} are {given}-<number>; those there are keep their ids",
+        printable(&r.name),
+        given = printable(given)
+    );
+    said(p, &r, line)
+}
+
 fn forget(p: &Parsed, daemon: &Daemon) -> Step<String> {
     let project = need(p.word(2), "the project")?;
     let r: Response = daemon.post(
@@ -149,6 +180,7 @@ fn forget(p: &Parsed, daemon: &Daemon) -> Step<String> {
             idempotency_key: key()?,
             name: None,
             folder: None,
+            prefix: None,
         },
         CALL,
     )?;

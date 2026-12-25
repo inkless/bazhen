@@ -43,7 +43,7 @@ pub fn note_reopening(body: &[u8]) -> Option<String> {
 pub fn waiting_for(body: &[u8]) -> Option<Vec<String>> {
     let set = bazhen_protocol::edge::edge::<crate::SetTaskRequest>(body).ok()?;
     let waits_on = set.waits_on?;
-    Some(waits_on.iter().map(|on| on.as_str().to_owned()).collect())
+    Some(waits_on.iter().map(ToString::to_string).collect())
 }
 
 /// The answer `body` gives to a question, read as `POST /v1/escalations/{id}/answer` reads it:
@@ -86,7 +86,10 @@ pub fn is_project_id(text: &str) -> bool {
 
 /// `body` read as each of the routes under `POST /v1/projects` reads it, for those that take it.
 pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
-    use crate::projects::{ChangeProjectFolderRequest, CreateProjectRequest, ForgetProjectRequest};
+    use crate::projects::{
+        ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
+        ForgetProjectRequest,
+    };
     use bazhen_protocol::edge::edge;
 
     let create = edge::<CreateProjectRequest>(body).map(|req| AskedOfProjects {
@@ -97,11 +100,15 @@ pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
         key: req.idempotency_key,
         name: None,
     });
+    let prefix = edge::<ChooseProjectPrefixRequest>(body).map(|req| AskedOfProjects {
+        key: req.idempotency_key,
+        name: None,
+    });
     let forget = edge::<ForgetProjectRequest>(body).map(|req| AskedOfProjects {
         key: req.idempotency_key,
         name: None,
     });
-    [create, folder, forget]
+    [create, folder, prefix, forget]
         .into_iter()
         .filter_map(Result::ok)
         .collect()

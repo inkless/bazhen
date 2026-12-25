@@ -9,12 +9,14 @@ use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{Refusal, TaskRefused, granting_assignment};
 use bazhen_daemon::layer::{Caller, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
-use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::ids::{AgentId, TaskId, kind};
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::task_events::WaitsSet;
 use bazhen_protocol::tasks::{TaskCommandResponse, TaskState};
+use bazhen_store::Gated;
 use serde::{Deserialize, Serialize};
 
-use super::{Granting, answer, check_caller, no_such, once_in, roles};
+use super::{Granting, answer, check_caller, given, no_such, once_in, roles, task_of};
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::set_task;
 
@@ -36,7 +38,7 @@ pub struct SetTaskRequest {
         skip_serializing_if = "Option::is_none"
     )]
     #[cfg_attr(feature = "schema", schemars(schema_with = "waits_on_schema"))]
-    pub waits_on: Option<Vec<TaskId>>,
+    pub waits_on: Option<Vec<Named<kind::Task>>>,
     /// Whether it is put off. Without it, that stays as it is.
     #[serde(
         default,
@@ -51,7 +53,7 @@ pub struct SetTaskRequest {
 fn waits_on_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "array",
-        "items": crate::views::id_schema::<bazhen_protocol::ids::kind::Task>(generator),
+        "items": crate::views::named_schema::<kind::Task>(generator),
         "maxItems": WAITS_ON_MAX,
     })
 }
@@ -72,10 +74,10 @@ impl EdgeCheck for SetTaskRequest {
                     "a task waits for {WAITS_ON_MAX} others at most"
                 )));
             }
-            let mut once: Vec<TaskId> = Vec::new();
-            for task in waits_on.drain(..) {
-                if !once.contains(&task) {
-                    once.push(task);
+            let mut once = Vec::new();
+            for named in waits_on.drain(..) {
+                if !once.contains(&named) {
+                    once.push(named);
                 }
             }
             *waits_on = once;
@@ -112,22 +114,27 @@ async fn was_set(
     body: &[u8],
 ) -> Result<TaskCommandResponse, Granting> {
     let req = edge::<SetTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let by = caller.agent().cloned();
     let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
+            let waits_on = match &req.waits_on {
+                Some(waits_on) => Some(each_once(tx, waits_on)?),
+                None => None,
+            };
             let kept = serde_json::to_string(&KeptSet {
                 caller: by.as_ref().map(AgentId::as_str),
                 task_id: task.as_str(),
-                waits_on: req.waits_on.as_deref(),
+                waits_on: waits_on.as_deref(),
                 put_off: req.put_off,
             })?;
             once_in(tx, &req.idempotency_key, &kept, || {
                 Setting {
                     caller: by.as_ref(),
                     task: &task,
-                    waits_on: req.waits_on.as_deref(),
+                    waits_on: waits_on.as_deref(),
                     put_off: req.put_off,
                     book: roles.book(),
                 }
@@ -135,6 +142,18 @@ async fn was_set(
             })
         })
         .await?
+}
+
+/// The tasks `given`, each once, however often and by whichever of its ids it is named.
+fn each_once(gated: &Gated<'_>, given: &[Named<kind::Task>]) -> Result<Vec<TaskId>, Granting> {
+    let mut once: Vec<TaskId> = Vec::new();
+    for named in given {
+        let task = task_of(gated, named)?;
+        if !once.contains(&task) {
+            once.push(task);
+        }
+    }
+    Ok(once)
 }
 
 /// A task a verb sets, as its caller asks.
@@ -171,7 +190,7 @@ impl Setting<'_> {
         if self.put_off == Some(true) && !view.active.is_empty() {
             return Err(conflict(format!(
                 "an agent is on task {}: only a task nobody is on can be put off",
-                self.task
+                reads.called(self.task)?
             )));
         }
         let stands = reads

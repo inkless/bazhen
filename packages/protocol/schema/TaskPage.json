@@ -196,6 +196,17 @@
                 "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
               },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "state": {
                 "enum": [
                   "open",
@@ -210,6 +221,7 @@
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "state"
             ],
@@ -246,6 +258,17 @@
                 "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
               },
+              "lastAgentId": {
+                "anyOf": [
+                  {
+                    "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "note": {
                 "anyOf": [
                   {
@@ -270,10 +293,32 @@
                   }
                 ]
               },
+              "parentShortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "parentTaskId": {
                 "anyOf": [
                   {
                     "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
                     "type": "string"
                   },
                   {
@@ -295,6 +340,7 @@
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "state",
               "brief",
@@ -303,6 +349,8 @@
               "noteCut",
               "ownerAgentId",
               "parentTaskId",
+              "parentShortId",
+              "lastAgentId",
               "createdAt",
               "finishedAt"
             ],

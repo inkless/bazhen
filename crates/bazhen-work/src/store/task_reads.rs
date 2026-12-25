@@ -10,6 +10,7 @@ use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{ActiveAssignment, TaskView};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
+use bazhen_protocol::short_ids::{ShortId, called};
 use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskNote, TaskState};
 use serde::Deserialize;
 
@@ -35,12 +36,25 @@ const STRANDED: &str = "t.state = 'open' AND t.owner_agent_id IS NOT NULL
 const ASSIGNMENT: &str = "SELECT id, task_id AS taskId, agent_session_id AS agentId, role,
     parent_assignment_id AS parentAssignmentId, state, end_reason AS endReason FROM assignments";
 
-const TASK: &str = "SELECT id, title, state, owner_agent_id AS ownerAgentId,
+const TASK: &str = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state, owner_agent_id AS ownerAgentId,
     parent_task_id AS parentTaskId FROM tasks";
 
 const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
     n.agent_session_id AS agentId, n.author_role AS role, n.text, n.handoff, n.at
     FROM task_notes n";
+
+/// The agent that was last on the task it is bound to, as [`TaskReads::last_on`] picks it. The
+/// finish is the last change to its task and to each assignment it ended.
+pub(crate) const LAST_ON: &str = "SELECT a.agent_session_id AS agent,
+      CASE WHEN a.end_reason = 'task_finished' AND a.updated_event_id = t.updated_event_id THEN 0
+           WHEN a.end_reason = 'completed' THEN 1
+           ELSE 2 END AS standing,
+      EXISTS (SELECT 1 FROM assignments g WHERE g.id = a.parent_assignment_id
+                AND g.task_id = a.task_id) AS givenOnIt
+    FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.id = ?
+    ORDER BY standing, CASE standing WHEN 0 THEN givenOnIt END,
+      CASE standing WHEN 0 THEN a.created_event_id ELSE a.updated_event_id END DESC
+    LIMIT 1";
 
 /// A task read that failed.
 #[derive(Debug, thiserror::Error)]
@@ -106,6 +120,7 @@ struct ViewRow {
 struct DetailRow {
     #[serde(flatten)]
     task: Task,
+    parent_short_id: Option<ShortId>,
     brief: String,
     note: Option<String>,
     project: Option<String>,
@@ -248,6 +263,17 @@ impl TaskReads<'_, '_> {
                 .into_iter()
                 .next(),
         )
+    }
+
+    /// What task `task` is called where a person or an agent reads it: its short id, or the long one
+    /// where there is no such task.
+    ///
+    /// # Errors
+    ///
+    /// [`TaskReadError`].
+    pub(crate) fn called(self, task: &TaskId) -> Result<String, TaskReadError> {
+        let short = self.task(task)?.and_then(|task| task.short_id);
+        Ok(called(short.as_ref(), task))
     }
 
     /// How many tasks are open, which bounds how many levels a subtask can move up.
@@ -439,22 +465,7 @@ impl TaskReads<'_, '_> {
     ///
     /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
     pub(crate) fn last_on(self, task: &TaskId) -> Result<Option<AgentId>, TaskReadError> {
-        // The finish is the last change to its task and to each assignment it ended.
-        let rows: Vec<AgentRow> = rows(
-            self.0,
-            "SELECT a.agent_session_id AS agent,
-               CASE WHEN a.end_reason = 'task_finished'
-                      AND a.updated_event_id = t.updated_event_id THEN 0
-                    WHEN a.end_reason = 'completed' THEN 1
-                    ELSE 2 END AS standing,
-               EXISTS (SELECT 1 FROM assignments g WHERE g.id = a.parent_assignment_id
-                         AND g.task_id = a.task_id) AS givenOnIt
-             FROM assignments a JOIN tasks t ON t.id = a.task_id WHERE t.id = ?
-             ORDER BY standing, CASE standing WHEN 0 THEN givenOnIt END,
-               CASE standing WHEN 0 THEN a.created_event_id ELSE a.updated_event_id END DESC
-             LIMIT 1",
-            [task.as_str()],
-        )?;
+        let rows: Vec<AgentRow> = rows(self.0, LAST_ON, [task.as_str()])?;
         Ok(rows.into_iter().next().map(|r| r.agent))
     }
 
@@ -498,18 +509,22 @@ impl TaskReads<'_, '_> {
 /// transaction.
 fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
     let id = task.as_str();
-    let task_row = "SELECT id, title, state, owner_agent_id AS ownerAgentId,
-        parent_task_id AS parentTaskId, brief, note, project, put_off AS putOff
+    let task_row = "SELECT id, short_prefix || '-' || short_number AS shortId, title, state, owner_agent_id AS ownerAgentId,
+        parent_task_id AS parentTaskId, brief, note, project, put_off AS putOff,
+        (SELECT p.short_prefix || '-' || p.short_number FROM tasks p
+          WHERE p.id = tasks.parent_task_id) AS parentShortId
         FROM tasks WHERE id = ?";
     let Some(row) = rows::<DetailRow>(db, task_row, [id])?.into_iter().next() else {
         return Ok(None);
     };
     Ok(Some(TaskDetail {
         id: row.task.id,
+        short_id: row.task.short_id,
         title: row.task.title,
         state: row.task.state,
         owner_agent_id: row.task.owner_agent_id,
         parent_task_id: row.task.parent_task_id,
+        parent_short_id: row.parent_short_id,
         brief: row.brief,
         note: row.note,
         assignments: rows(
@@ -530,8 +545,8 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
         project: row.project,
         waits_on: rows(
             db,
-            "SELECT t.id, t.title, t.state, t.owner_agent_id AS ownerAgentId,
-               t.parent_task_id AS parentTaskId
+            "SELECT t.id, t.short_prefix || '-' || t.short_number AS shortId, t.title, t.state,
+               t.owner_agent_id AS ownerAgentId, t.parent_task_id AS parentTaskId
              FROM task_waits w JOIN tasks t ON t.id = w.waits_on WHERE w.task_id = ?
              ORDER BY w.place",
             [id],
@@ -542,6 +557,9 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
 
 /// A column that holds a boolean as 0 or 1.
 const BOOLEAN_COLUMNS: [&str; 2] = ["handoff", "putOff"];
+
+/// The columns a row leaves out where they are null, as the protocol does.
+const OMITTED_NULL: [&str; 2] = ["shortId", "parentShortId"];
 
 /// Each row `sql` reads, as the type its columns name; a column of `BOOLEAN_COLUMNS` is a boolean.
 fn rows<T: DeserializeOwned>(
@@ -565,7 +583,9 @@ fn rows<T: DeserializeOwned>(
                 rusqlite::types::ValueRef::Real(r) => r.into(),
                 rusqlite::types::ValueRef::Null | rusqlite::types::ValueRef::Blob(_) => Value::Null,
             };
-            object.insert(name.to_owned(), value);
+            if !(value.is_null() && OMITTED_NULL.contains(&name)) {
+                object.insert(name.to_owned(), value);
+            }
         }
         Ok(Value::Object(object))
     })?;

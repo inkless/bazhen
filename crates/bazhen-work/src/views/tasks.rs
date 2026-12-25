@@ -8,10 +8,11 @@ use bazhen_daemon::layer::{
     JsonObject, LayerView, VIEW_BUDGET_BYTES, ViewError, ViewReads, row_text, view_args,
 };
 use bazhen_protocol::ids::{AgentId, TaskId};
+use bazhen_protocol::short_ids::ShortId;
 use bazhen_protocol::tasks::TaskOutcome;
 use serde::{Deserialize, Serialize};
 
-use super::{TITLE_MAX_BYTES, fitting, id_at};
+use super::{TITLE_MAX_BYTES, fitting, id_at, short_id_at};
 
 /// The view of the tasks.
 pub const TASKS: &str = "work.tasks";
@@ -37,9 +38,9 @@ pub const FINISHED_SHOWN: usize = 60;
 
 /// What each list's rows may take, as JSON writes them, so long rows in one leave the others
 /// theirs: together what a view may hold, less what is around the rows.
-const HELD_MAX_BYTES: usize = 40 * 1024;
+const HELD_MAX_BYTES: usize = 38 * 1024;
 const AVAILABLE_MAX_BYTES: usize = 46 * 1024;
-const PUT_OFF_MAX_BYTES: usize = 20 * 1024;
+const PUT_OFF_MAX_BYTES: usize = 22 * 1024;
 const FINISHED_MAX_BYTES: usize = 20 * 1024;
 const _: () = assert!(
     HELD_MAX_BYTES + AVAILABLE_MAX_BYTES + PUT_OFF_MAX_BYTES + FINISHED_MAX_BYTES + 1024
@@ -105,6 +106,9 @@ pub struct HeldTaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     /// The first of its assignments in force, as they were given.
@@ -119,6 +123,9 @@ pub struct HeldTaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub parent_task_id: Option<TaskId>,
+    /// That task's short id; null with none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub parent_short_id: Option<ShortId>,
     /// The project it is part of, its name cut as a title is; none for one in no project.
     #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
     pub project: Option<String>,
@@ -147,6 +154,9 @@ pub struct AvailableTaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     /// The agent that owns it; none when the human does.
@@ -175,6 +185,9 @@ pub struct TaskWait {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     pub stands: TaskStands,
@@ -200,6 +213,9 @@ pub struct FinishedTaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "outcome_schema"))]
@@ -302,8 +318,10 @@ const FINISHED_WITHIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(2
 fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
     let assignments = gated.query_map(
         &format!(
-            "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id, t.project
+            "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id, t.project,
+                    t.short_prefix, t.short_number, p.short_prefix, p.short_number
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
+               LEFT JOIN tasks p ON p.id = t.parent_task_id
               WHERE t.id IN (SELECT t.id FROM tasks t WHERE {HELD}
                               ORDER BY t.created_event_id, t.id LIMIT ?)
               ORDER BY t.created_event_id, t.id, a.created_event_id, a.id"
@@ -322,11 +340,12 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
                 row.get::<_, String>(1)?,
                 holder,
                 (parent, project_at(row, 5)?),
+                (short_id_at(row, 6)?, short_id_at(row, 8)?),
             ))
         },
     )?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
-    for (id, title, holder, (parent_task_id, project)) in assignments {
+    for (id, title, holder, (parent_task_id, project), (short_id, parent_short_id)) in assignments {
         if let Some(row) = rows.last_mut().filter(|row| row.id == id) {
             row.holder_count += 1;
             if row.holders.len() < HOLDERS_SHOWN {
@@ -336,10 +355,12 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
         }
         rows.push(HeldTaskRow {
             id,
+            short_id,
             title: row_text(&title, TITLE_MAX_BYTES),
             holders: vec![holder],
             holder_count: 1,
             parent_task_id,
+            parent_short_id,
             project,
         });
     }
@@ -362,8 +383,8 @@ fn unheld(
     let mut waits = waits(gated, which, order, shown)?;
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.owner_agent_id, t.project FROM tasks t WHERE {which}
-              ORDER BY {order} LIMIT ?"
+            "SELECT t.id, t.title, t.owner_agent_id, t.project, t.short_prefix, t.short_number
+               FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?"
         ),
         [limit(shown)],
         |row| {
@@ -373,6 +394,7 @@ fn unheld(
             Ok(AvailableTaskRow {
                 created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                 id,
+                short_id: short_id_at(row, 4)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 owner_agent_id: owner.is_some().then(|| id_at(row, 2)).transpose()?,
                 project: project_at(row, 3)?,
@@ -392,7 +414,7 @@ fn waits(
 ) -> rusqlite::Result<HashMap<TaskId, (Vec<TaskWait>, u64)>> {
     let open = gated.query_map(
         &format!(
-            "SELECT w.task_id, t.id, t.title, {HELD}, t.put_off
+            "SELECT w.task_id, t.id, t.title, {HELD}, t.put_off, t.short_prefix, t.short_number
                FROM task_waits w JOIN tasks t ON t.id = w.waits_on AND t.state = 'open'
               WHERE w.task_id IN (SELECT t.id FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?)
               ORDER BY w.task_id, w.place"
@@ -408,6 +430,7 @@ fn waits(
                 id_at(row, 0)?,
                 TaskWait {
                     id: id_at(row, 1)?,
+                    short_id: short_id_at(row, 5)?,
                     title: row_text(&row.get::<_, String>(2)?, TITLE_MAX_BYTES),
                     stands,
                 },
@@ -428,7 +451,8 @@ fn waits(
 fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<FinishedTaskRow>> {
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.state, t.finished_at, t.project FROM tasks t WHERE {FINISHED}
+            "SELECT t.id, t.title, t.state, t.finished_at, t.project, t.short_prefix, t.short_number
+               FROM tasks t WHERE {FINISHED}
               ORDER BY t.finished_at DESC, t.updated_event_id DESC, t.id LIMIT ?"
         ),
         (after, limit(FINISHED_SHOWN)),
@@ -436,6 +460,7 @@ fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<Finis
             let state: String = row.get(2)?;
             Ok(FinishedTaskRow {
                 id: id_at(row, 0)?,
+                short_id: short_id_at(row, 5)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 outcome: TaskOutcome::ALL
                     .into_iter()

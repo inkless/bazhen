@@ -6,6 +6,7 @@ use super::super::delegate::{delegate_as, delegating, led, subtask};
 use super::super::routes::{router, send};
 use super::super::set::set_as;
 use super::super::*;
+use super::longest_short_ids;
 use crate::views::{
     AVAILABLE_SHOWN, FINISHED_SHOWN, HELD_SHOWN, HOLDERS_SHOWN, PUT_OFF_SHOWN, TITLE_MAX_BYTES,
     WAITS_SHOWN,
@@ -78,17 +79,20 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                 "lists": {
                     "held": [{
                         "id": held,
+                        "shortId": "T-3",
                         "title": "Ship the release",
                         "holders": [
                             { "agentId": f.to.as_str(), "role": "lead" },
                             { "agentId": f.peer.as_str(), "role": "worker" },
                         ],
                         "holderCount": 2,
+                        "parentShortId": null,
                         "project": "repo",
                     }],
                     "available": [
                         {
                             "id": free,
+                            "shortId": "T-1",
                             "title": "Fix the build",
                             "ownerAgentId": null,
                             "createdAt": made_at(0),
@@ -98,6 +102,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                         },
                         {
                             "id": once,
+                            "shortId": "T-2",
                             "title": "Test the build",
                             "ownerAgentId": f.peer.as_str(),
                             "createdAt": made_at(1),
@@ -267,7 +272,7 @@ fn fills_each_list(f: &Fixture, long: bool) -> [usize; 4] {
                 )?;
             }
         }
-        Ok(())
+        longest_short_ids(db)
     });
     made
 }
@@ -422,9 +427,9 @@ fn names_the_first_three_open_tasks_one_waits_for_and_how_each_stands_and_counts
         (&row["waitsOn"], &row["waitsOnCount"]),
         (
             &json!([
-                { "id": later, "title": "Later", "stands": "put_off" },
-                { "id": held, "title": "Held", "stands": "held" },
-                { "id": free, "title": "Free", "stands": "available" },
+                { "id": later, "shortId": f.called(&later), "title": "Later", "stands": "put_off" },
+                { "id": held, "shortId": f.called(&held), "title": "Held", "stands": "held" },
+                { "id": free, "shortId": f.called(&free), "title": "Free", "stands": "available" },
             ]),
             &json!(4)
         )

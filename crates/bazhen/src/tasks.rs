@@ -11,13 +11,14 @@ use bazhen_client::Regular;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{AssignmentId, MessageId, TaskId, is_id};
+use bazhen_protocol::ids::{AssignmentId, MessageId, is_id, kind};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
 };
 use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherName, Role};
 use bazhen_protocol::roles::RolesResponse;
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
     BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
@@ -33,7 +34,9 @@ use crate::call::{ANOTHER_BUILD, CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::confine::{Outside, beneath};
 use crate::fmt::{encode_uri_component, printable, uuid};
 use crate::out::Out;
-use crate::printers::{active_for, fleet, list_agents, list_roles, list_tasks, show_task, whoami};
+use crate::printers::{
+    active_for, fleet, list_agents, list_roles, list_tasks, show_task, task_shown, whoami,
+};
 use crate::waits;
 use bazhen_client::paths::normalize;
 
@@ -123,7 +126,7 @@ struct Reopen {
 struct Setting {
     idempotency_key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    waits_on: Option<Vec<TaskId>>,
+    waits_on: Option<Vec<Named<kind::Task>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     put_off: Option<bool>,
 }
@@ -229,14 +232,11 @@ pub(crate) fn key() -> Step<String> {
 }
 
 /// The tasks `--waits-on` names, none for `none`.
-fn waits_on(given: &str) -> Step<Vec<TaskId>> {
+fn waits_on(given: &str) -> Step<Vec<Named<kind::Task>>> {
     if given == "none" {
         return Ok(Vec::new());
     }
-    let ids: Option<Vec<TaskId>> = given
-        .split(',')
-        .map(|id| TaskId::parse(id.trim()))
-        .collect();
+    let ids: Option<Vec<_>> = given.split(',').map(|id| Named::parse(id.trim())).collect();
     ids.map_or_else(
         || {
             usage(format!(
@@ -936,10 +936,10 @@ impl Verb<'_> {
             }
         };
         Ok(match launched {
-            None => format!("delegated {} to {}", r.task_id, sub.unwrap_or_default()),
+            None => format!("delegated {} to {}", made(&r), sub.unwrap_or_default()),
             Some(h) => format!(
                 "delegated {} to a new {} agent, as {}",
-                r.task_id,
+                made(&r),
                 h.as_str(),
                 r.assignment_id
                     .as_ref()
@@ -1035,9 +1035,9 @@ impl Verb<'_> {
             },
             CALL,
         )?;
-        Ok(match r.assignment_id {
-            None => format!("created {}", r.task_id),
-            Some(a) => format!("created {}, assigned as {a}", r.task_id),
+        Ok(match &r.assignment_id {
+            None => format!("created {}", made(&r)),
+            Some(a) => format!("created {}, assigned as {a}", made(&r)),
         }
         .into())
     }
@@ -1092,7 +1092,7 @@ impl Verb<'_> {
         };
         let mut said = Vec::new();
         if let Some(on) = &waits_on {
-            let on: Vec<&str> = on.iter().map(TaskId::as_str).collect();
+            let on: Vec<String> = on.iter().map(Named::to_string).collect();
             said.push(if on.is_empty() {
                 format!("{task} waits for no task")
             } else {
@@ -1127,10 +1127,10 @@ impl Verb<'_> {
         let s = self.state()?;
         let mine = active_for(&s, &me);
         match mine.as_slice() {
-            [only] => Ok(only.task_id.to_string()),
+            [only] => Ok(task_shown(&s, &only.task_id)),
             [] => usage("you are assigned no task"),
             several => {
-                let ids: Vec<String> = several.iter().map(|a| a.task_id.to_string()).collect();
+                let ids: Vec<String> = several.iter().map(|a| task_shown(&s, &a.task_id)).collect();
                 usage(format!("name one of {}", ids.join(", ")))
             }
         }
@@ -1138,7 +1138,7 @@ impl Verb<'_> {
 
     fn note(&self) -> Step<Answer> {
         let first = self.word(2);
-        let named = first.filter(|f| is_id("task", f));
+        let named = first.filter(|f| Named::<kind::Task>::parse(f).is_some());
         let words = if named.is_some() {
             self.p.words_from(3)
         } else {
@@ -1168,6 +1168,14 @@ impl Verb<'_> {
         };
         Ok(format!("noted on {task}{suffix}").into())
     }
+}
+
+/// The task `r` made, by its short id, then its long one.
+fn made(r: &CreateTaskResponse) -> String {
+    r.short_id.as_ref().map_or_else(
+        || r.task_id.to_string(),
+        |short| format!("{short} ({})", r.task_id),
+    )
 }
 
 /// The directory a new agent starts in: one under the daemon user's home as given, for the daemon

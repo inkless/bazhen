@@ -17,6 +17,9 @@
     "name": {
       "type": "string"
     },
+    "prefix": {
+      "type": "string"
+    },
     "projectId": {
       "type": "string"
     }

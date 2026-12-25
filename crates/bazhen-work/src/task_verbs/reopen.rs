@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 
 use super::delegate::check_hands_down;
 use super::{
-    Grant, Granting, Reopening, Under, answer, check_caller, check_role, name_of, no_such, once_in,
-    roles,
+    Grant, Granting, Reopening, Under, answer, check_caller, check_role, given, name_of, no_such,
+    once_in, roles, task_of,
 };
 use crate::roles::role_of;
 use crate::store::task_reads::TaskReads;
@@ -125,11 +125,12 @@ async fn reopened(
     body: &[u8],
 ) -> Result<ReopenTaskResponse, Granting> {
     let req = edge::<ReopenTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let task = TaskId::parse(id).ok_or_else(|| Granting::NoTask(id.to_owned()))?;
+    let given = given(id)?;
     let by = caller.agent().cloned();
     let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
+            let task = task_of(tx, &given)?;
             let named = match &req.agent_id {
                 Some(reference) => {
                     let agent = tx.reads().resolve_agent(reference.as_str())?;
@@ -263,7 +264,7 @@ impl Opening<'_> {
         let Some(last) = TaskReads(gated).last_on(self.task)? else {
             return Err(conflict(format!(
                 "no agent was ever on task {}: name one to give it to, with --to",
-                self.task
+                TaskReads(gated).called(self.task)?
             )));
         };
         if reachable(gated, &last)? {
@@ -272,7 +273,7 @@ impl Opening<'_> {
         Err(conflict(format!(
             "{} was the last on task {}, and is gone: name another to give it to, with --to",
             named(last.as_str(), &name_of(gated, Some(&last))?),
-            self.task
+            TaskReads(gated).called(self.task)?
         )))
     }
 

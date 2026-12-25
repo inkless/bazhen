@@ -406,7 +406,7 @@ fn launches_for_a_brief_whose_mail_is_past_the_limit_cutting_it_short_in_the_mai
         &with("d2", MAIL_LIMIT - around + 1),
     ));
     let past_mail = bodies(&f).pop().unwrap();
-    let cut = |task: &str| crate::task_mail::brief_cut(&TaskId::parse(task).unwrap());
+    let cut = |task: &str| crate::task_mail::brief_cut(&f.called(task));
     assert_eq!(
         (
             (at_mail.contains(&cut(&at)), length(&at_mail)),

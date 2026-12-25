@@ -156,8 +156,10 @@ fn asks_whoever_gave_the_task_in_mail_that_quotes_the_question_and_raises_no_car
     let id = raised_id(&asked);
     let (to, peer) = (f.to.clone(), f.peer.clone());
     let mail = bodies(&f).pop().unwrap();
-    let head =
-        format!("({to}) asks you a question, named plan, about task {sub} (\"Part of it\").");
+    let head = format!(
+        "({to}) asks you a question, named plan, about task {} (\"Part of it\").",
+        f.called(&sub)
+    );
     assert!(mail.contains(&head), "{mail}");
     let rest = mail
         .split_once(" In the asker's words, quoted:\n")
@@ -749,7 +751,11 @@ fn asks_the_agent_a_question_is_passed_to_in_mail_that_says_who_had_it_and_who_a
     assert_eq!(passed.0, 200, "{}", passed.1);
     let mail = bodies(&f).pop().unwrap();
     let (asks, rest) = mail.split_once(". ").unwrap();
-    let asked = format!("({}) asks a question, named plan, about task {sub}", f.to);
+    let asked = format!(
+        "({}) asks a question, named plan, about task {}",
+        f.to,
+        f.called(&sub)
+    );
     assert!(asks.contains(&asked), "{mail}");
     let handed = format!("({}) passes it on to you. In the asker's words", f.peer);
     assert!(rest.contains(&handed), "{mail}");

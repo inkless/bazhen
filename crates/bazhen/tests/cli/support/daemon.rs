@@ -709,6 +709,13 @@ mod projects {
 
     #[derive(Serialize, Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub(super) struct ChoosePrefix {
+        idempotency_key: String,
+        prefix: String,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
     pub(super) struct Forget {
         idempotency_key: String,
     }
@@ -788,6 +795,7 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/shells/*/close", is::<shells::CloseShellRequest>),
     ("POST /v1/projects", is::<projects::Create>),
     ("POST /v1/projects/*/folder", is::<projects::ChangeFolder>),
+    ("POST /v1/projects/*/prefix", is::<projects::ChoosePrefix>),
     ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
     ("POST /v1/escalations/*/answer", is::<Answering>),

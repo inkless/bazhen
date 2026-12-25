@@ -68,6 +68,10 @@ pub struct ProjectRow {
     pub name: String,
     /// The folder its agents start in, whole. It may have gone since it was given.
     pub folder: String,
+    /// The letters its new tasks' short ids start with, as LK in LK-214; left out before it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub prefix: Option<String>,
     /// When it was made.
     #[cfg_attr(
         feature = "schema",
@@ -88,7 +92,9 @@ fn projects(
     let count: i64 = gated.query_row("SELECT count(*) FROM projects", (), |row| row.get(0))?;
     let shown = i64::try_from(PROJECTS_SHOWN).unwrap_or(i64::MAX);
     let projects = gated.query_map(
-        "SELECT id, name, folder, created_at FROM projects ORDER BY name_key LIMIT ?",
+        "SELECT id, name, folder, created_at,
+           (SELECT prefix FROM task_prefixes WHERE project_key = name_key AND current = 1)
+         FROM projects ORDER BY name_key LIMIT ?",
         [shown],
         |row| {
             let name: String = row.get(1)?;
@@ -98,6 +104,7 @@ fn projects(
                 name,
                 folder: row.get(2)?,
                 created_at: row.get(3)?,
+                prefix: row.get(4)?,
             })
         },
     )?;

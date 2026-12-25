@@ -9,6 +9,15 @@ use crate::views::{ASSIGNMENTS_SHOWN, TITLE_MAX_BYTES};
 mod task;
 mod tasks;
 
+/// Gives each task the longest short id one can have.
+fn longest_short_ids(db: &rusqlite::Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE tasks SET short_prefix = 'WXYZ', short_number = 999000000 + rowid",
+        (),
+    )?;
+    Ok(())
+}
+
 /// The `work.assignments` view as `GET /v1/views/work.assignments` answers it.
 fn assignments(f: &Fixture) -> (u16, Value) {
     send(

@@ -67,6 +67,17 @@
                   "null"
                 ]
               },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "title": {
                 "type": "string"
               },
@@ -76,6 +87,17 @@
                     "id": {
                       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                       "type": "string"
+                    },
+                    "shortId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "stands": {
                       "enum": [
@@ -91,6 +113,7 @@
                   },
                   "required": [
                     "id",
+                    "shortId",
                     "title",
                     "stands"
                   ],
@@ -108,6 +131,7 @@
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "ownerAgentId",
               "createdAt",
@@ -144,12 +168,24 @@
                   "null"
                 ]
               },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "title": {
                 "type": "string"
               }
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "outcome",
               "finishedAt",
@@ -193,6 +229,17 @@
                 "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
               },
+              "parentShortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "parentTaskId": {
                 "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                 "type": "string"
@@ -203,15 +250,28 @@
                   "null"
                 ]
               },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "title": {
                 "type": "string"
               }
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "holders",
               "holderCount",
+              "parentShortId",
               "project"
             ],
             "type": "object"
@@ -247,6 +307,17 @@
                   "null"
                 ]
               },
+              "shortId": {
+                "anyOf": [
+                  {
+                    "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "title": {
                 "type": "string"
               },
@@ -256,6 +327,17 @@
                     "id": {
                       "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
                       "type": "string"
+                    },
+                    "shortId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[A-Z]{1,4}-[1-9][0-9]{0,8}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "stands": {
                       "enum": [
@@ -271,6 +353,7 @@
                   },
                   "required": [
                     "id",
+                    "shortId",
                     "title",
                     "stands"
                   ],
@@ -288,6 +371,7 @@
             },
             "required": [
               "id",
+              "shortId",
               "title",
               "ownerAgentId",
               "createdAt",

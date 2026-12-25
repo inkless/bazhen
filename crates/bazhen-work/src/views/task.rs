@@ -4,13 +4,16 @@
 use bazhen_daemon::layer::{
     JsonObject, LayerView, ViewError, ViewReads, cut_exact, row_text, view_args,
 };
-use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
+use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
+use bazhen_protocol::short_ids::{Named, ShortId};
 use bazhen_protocol::tasks::{AssignmentEndReason, TaskState};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
 use super::tasks::{limit, minted_at, unreadable};
-use super::{TITLE_MAX_BYTES, id_at};
+use super::{TITLE_MAX_BYTES, id_at, short_id_at};
+use crate::store::short_ids::BY_SHORT_ID;
+use crate::store::task_reads::LAST_ON;
 
 /// The view of one task.
 pub const TASK: &str = "work.task";
@@ -46,9 +49,9 @@ pub(super) const VIEW: LayerView = LayerView {
 pub struct TaskArgs {
     #[cfg_attr(
         feature = "schema",
-        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+        schemars(schema_with = "super::named_schema::<bazhen_protocol::ids::kind::Task>")
     )]
-    pub id: TaskId,
+    pub id: Named<kind::Task>,
 }
 
 /// The `work.task` view: what an app's page of one task shows.
@@ -105,6 +108,9 @@ pub struct TaskCard {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// Its title, cut to [`TASK_TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
@@ -127,6 +133,15 @@ pub struct TaskCard {
     /// The task it was made under; null with none.
     #[cfg_attr(feature = "schema", schemars(schema_with = "parent_schema"))]
     pub parent_task_id: Option<TaskId>,
+    /// That task's short id; null with none.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub parent_short_id: Option<ShortId>,
+    /// Whom reopening it gives it back to when no one is named; null when no agent was ever on it.
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::tasks::owner_schema")
+    )]
+    pub last_agent_id: Option<AgentId>,
     /// When it was made.
     #[cfg_attr(
         feature = "schema",
@@ -143,6 +158,7 @@ impl std::fmt::Debug for TaskCard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TaskCard")
             .field("id", &self.id)
+            .field("short_id", &self.short_id)
             .field("title", &self.title.len())
             .field("state", &self.state)
             .field("brief", &self.brief.len())
@@ -151,6 +167,8 @@ impl std::fmt::Debug for TaskCard {
             .field("note_cut", &self.note_cut)
             .field("owner_agent_id", &self.owner_agent_id)
             .field("parent_task_id", &self.parent_task_id)
+            .field("parent_short_id", &self.parent_short_id)
+            .field("last_agent_id", &self.last_agent_id)
             .field("created_at", &self.created_at)
             .field("finished_at", &self.finished_at)
             .finish()
@@ -208,6 +226,9 @@ pub struct SubtaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// Its title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
@@ -341,12 +362,17 @@ fn shown(text: String, max: usize) -> (String, bool) {
     }
 }
 
-/// The task `id`; none when there is none.
-fn card(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Option<TaskCard>> {
+/// The task `id`, which `last_agent_id` was on last; none when there is none.
+fn card(
+    gated: ViewReads<'_, '_>,
+    id: &TaskId,
+    last_agent_id: Option<&AgentId>,
+) -> rusqlite::Result<Option<TaskCard>> {
     gated
         .query_row(
-            "SELECT id, title, state, brief, note, owner_agent_id, parent_task_id, finished_at
-               FROM tasks WHERE id = ?",
+            "SELECT t.id, t.title, t.state, t.brief, t.note, t.owner_agent_id, t.parent_task_id,
+                    t.finished_at, t.short_prefix, t.short_number, p.short_prefix, p.short_number
+               FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id WHERE t.id = ?",
             [id.as_str()],
             |row| {
                 let id: TaskId = id_at(row, 0)?;
@@ -358,6 +384,7 @@ fn card(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Option<TaskCa
                 Ok(TaskCard {
                     created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                     id,
+                    short_id: short_id_at(row, 8)?,
                     title: row_text(&row.get::<_, String>(1)?, TASK_TITLE_MAX_BYTES),
                     state: state_at(row, 2)?,
                     brief,
@@ -366,6 +393,8 @@ fn card(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Option<TaskCa
                     note_cut,
                     owner_agent_id: maybe_id_at(row, 5)?,
                     parent_task_id: maybe_id_at(row, 6)?,
+                    parent_short_id: short_id_at(row, 10)?,
+                    last_agent_id: last_agent_id.cloned(),
                     finished_at: row.get(7)?,
                 })
             },
@@ -410,12 +439,13 @@ fn past(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskPastR
 
 fn subtasks(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<SubtaskRow>> {
     gated.query_map(
-        "SELECT id, title, state FROM tasks WHERE parent_task_id = ?
+        "SELECT id, title, state, short_prefix, short_number FROM tasks WHERE parent_task_id = ?
           ORDER BY created_event_id, id LIMIT ?",
         (id.as_str(), limit(TASK_ROWS_SHOWN)),
         |row| {
             Ok(SubtaskRow {
                 id: id_at(row, 0)?,
+                short_id: short_id_at(row, 3)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 state: state_at(row, 2)?,
             })
@@ -479,7 +509,21 @@ fn task(
     args: &JsonObject,
 ) -> Result<Option<serde_json::Value>, ViewError> {
     let TaskArgs { id } = serde_json::from_value(serde_json::Value::Object(args.clone()))?;
-    let Some(card) = card(gated, &id)? else {
+    let id = match id {
+        Named::Long(id) => id,
+        Named::Short(short) => {
+            let bound = (short.prefix(), short.number());
+            let found = gated.query_row(BY_SHORT_ID, bound, |row| id_at(row, 0));
+            let Some(id) = found.optional()? else {
+                return Ok(None);
+            };
+            id
+        }
+    };
+    let last = gated
+        .query_row(LAST_ON, [id.as_str()], |row| id_at(row, 0))
+        .optional()?;
+    let Some(card) = card(gated, &id, last.as_ref())? else {
         return Ok(None);
     };
     let assigned = "SELECT count(*) FROM assignments WHERE task_id = ? AND state =";
@@ -530,6 +574,7 @@ mod tests {
         let text = || "sk-live-0123456789".to_owned();
         let card = TaskCard {
             id: TaskId::parse("task_019b45d24da87000a000000000000001").unwrap(),
+            short_id: None,
             title: text(),
             state: TaskState::Open,
             brief: text(),
@@ -538,6 +583,8 @@ mod tests {
             note_cut: false,
             owner_agent_id: None,
             parent_task_id: None,
+            parent_short_id: None,
+            last_agent_id: None,
             created_at: String::new(),
             finished_at: None,
         };
@@ -553,10 +600,10 @@ mod tests {
         assert_eq!(
             [format!("{card:?}"), format!("{note:?}")],
             [
-                "TaskCard { id: task_019b45d24da87000a000000000000001, title: 18, \
-                 state: Open, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
-                 owner_agent_id: None, parent_task_id: None, created_at: \"\", \
-                 finished_at: None }",
+                "TaskCard { id: task_019b45d24da87000a000000000000001, short_id: None, \
+                 title: 18, state: Open, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
+                 owner_agent_id: None, parent_task_id: None, parent_short_id: None, \
+                 last_agent_id: None, created_at: \"\", finished_at: None }",
                 "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
                  text_cut: false, handoff: false, at: \"\" }",
             ]
