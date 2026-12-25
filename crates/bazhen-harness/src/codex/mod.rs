@@ -383,6 +383,7 @@ impl Codex {
                 summary: summary.clone(),
                 question: answers.is_some(),
                 detail,
+                input: None,
             },
         };
         let mut t = self.threads();

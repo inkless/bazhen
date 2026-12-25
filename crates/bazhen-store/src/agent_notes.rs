@@ -4,7 +4,7 @@
 use bazhen_protocol::ids::AgentId;
 use rusqlite::OptionalExtension;
 
-use crate::events::int;
+use crate::events::{Reads, int};
 use crate::{AppendError, Owner, Writer, id_shaped};
 
 /// A note an agent wrote before its layer filed each one with the core, as the layer kept it. Its
@@ -148,6 +148,24 @@ impl Writer<'_> {
             (event, agent, about, text, at),
         )?;
         Ok(())
+    }
+}
+
+impl Reads<'_> {
+    /// The text of `agent`'s latest note.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn last_note(self, agent: &AgentId) -> rusqlite::Result<Option<String>> {
+        self.0
+            .query_row(
+                "SELECT text FROM agent_notes WHERE agent_session_id = ?
+                 ORDER BY event_id DESC LIMIT 1",
+                [agent.as_str()],
+                |row| row.get(0),
+            )
+            .optional()
     }
 }
 

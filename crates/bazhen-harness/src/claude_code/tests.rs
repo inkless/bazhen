@@ -759,6 +759,7 @@ fn keys_a_permission_request_as_json_stringify_does_its_call_and_holds_it_for_th
                 summary: asked["summary"].as_str().unwrap_or_default().to_owned(),
                 question: false,
                 detail: Some(crate::detail::approval("Bash", None, None, None)),
+                input: None,
             },
         ]
     );
@@ -857,6 +858,7 @@ fn ties_a_permission_request_to_the_call_that_started_it_and_that_calls_result_t
             summary: r#"Bash: {"command":"touch x"}"#.to_owned(),
             question: false,
             detail: Some(crate::detail::approval("Bash", Some("touch x"), None, None)),
+            input: None,
         })
     );
     let failed = ingest(

@@ -122,6 +122,10 @@ const PAST_THE_GOLDEN: &[(&str, &str)] = &[
         "2026-12-24-agent-launchers",
         "reads_agents_from_before_launchers_as_launched_through_none",
     ),
+    (
+        "2026-12-24-approver-switch",
+        "has_the_approver_off_in_a_database_from_before_its_switch",
+    ),
 ];
 
 const MIGRATION_TESTS: &str = include_str!("migrations/tests.rs");

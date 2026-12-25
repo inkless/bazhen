@@ -220,11 +220,15 @@ pub enum ApprovalDecision {
 #[serde(remote = "AttentionAnswered", rename_all = "camelCase")]
 pub struct AttentionAnswered {
     pub decision: ApprovalDecision,
-    /// Whether the agent was given the denial's reason; absent when the answer had none. The
-    /// reason's words are kept nowhere.
+    /// Whether the agent was given the denial's reason; absent when the answer had none. The words
+    /// of a human's reason are kept nowhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "bool"))]
     pub reason_given: Option<bool>,
+    /// The approver's one line of why, where it answered and not the human.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub because: Option<String>,
 }
 
 /// Why an item closed other than by the human's answer, which `attention.answered` records.

@@ -146,7 +146,7 @@ impl Store {
                 notice: NoticeId::mint(crate::now_ms(), crate::urandom()?),
                 payload: NoticeOpened {
                     kind: PROGRAM_FAILED.to_owned(),
-                    summary: format!("The program {name} keeps failing: {how}"),
+                    summary: format!("The program {name} fails: {how}"),
                     device: None,
                 },
             })?;
@@ -590,7 +590,7 @@ mod tests {
             (
                 "program_failed".to_owned(),
                 state.to_owned(),
-                format!("The program notify keeps failing: {how}"),
+                format!("The program notify fails: {how}"),
             )
         };
         assert_eq!((first, again, later), (true, false, true));

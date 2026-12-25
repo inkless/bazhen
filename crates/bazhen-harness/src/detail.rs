@@ -1,5 +1,7 @@
 //! What a permission request asks to do, as the inbox shows it.
 
+use std::fmt;
+
 use bazhen_protocol::mail::{ApprovalDetail, ApprovalDetailField, ApprovalFiles};
 
 use crate::text::{utf16_len, whole};
@@ -35,6 +37,33 @@ pub(crate) fn approval(
         cwd,
         files: None,
         cut,
+    }
+}
+
+/// What a request's tool is called with, less its command, as JSON.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ToolInput {
+    pub text: String,
+    /// Whether that is only the start of it.
+    pub cut: bool,
+}
+
+/// It may hold anything a person or an agent wrote: it shows only how long it is.
+impl fmt::Debug for ToolInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolInput")
+            .field("text", &self.text.len())
+            .field("cut", &self.cut)
+            .finish()
+    }
+}
+
+/// `text` as a tool's input, cut to [`TEXT_MAX`].
+pub(crate) fn input(text: &str) -> ToolInput {
+    let kept = whole(text, TEXT_MAX);
+    ToolInput {
+        text: kept.to_owned(),
+        cut: kept.len() < text.len(),
     }
 }
 

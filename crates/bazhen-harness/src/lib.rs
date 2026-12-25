@@ -28,6 +28,7 @@ pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,
     ServerCall, Why,
 };
+pub use detail::ToolInput;
 pub use launch::{
     Evidence, LaunchError, LaunchRequest, LaunchSpec, Launcher, LauncherFile, SessionRef,
 };

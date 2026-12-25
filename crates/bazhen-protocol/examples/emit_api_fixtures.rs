@@ -50,7 +50,9 @@ use bazhen_protocol::notices::{
     PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PairRequest, PairResponse, PairingCodeResponse,
     RevokeDeviceResponse,
 };
-use bazhen_protocol::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
+use bazhen_protocol::programs::{
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+};
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -136,6 +138,7 @@ const MESSAGES: &[Message] = &[
     ),
     message("DismissAttentionResponse", read::<DismissAttentionResponse>),
     message("ConfirmProgramRequest", at_edge::<ConfirmProgramRequest>),
+    message("SwitchApproverRequest", at_edge::<SwitchApproverRequest>),
     message("DismissNoticeRequest", at_edge::<DismissNoticeRequest>),
     message("ProgramOffer", read::<ProgramOffer>),
     message("TryProgramResponse", read::<TryProgramResponse>),

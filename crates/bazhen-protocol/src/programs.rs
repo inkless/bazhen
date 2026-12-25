@@ -6,6 +6,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+/// The name of the program asked first for each permission request, while its switch is on.
+pub const APPROVER: &str = "approver";
+
 /// The most characters a program's name holds.
 pub const PROGRAM_NAME_MAX: usize = 32;
 
@@ -97,6 +100,15 @@ pub struct ConfirmProgramRequest {
     pub digest: String,
 }
 
+/// `POST /v1/approver`: the switch of the program [`APPROVER`]. Only a paired device turns it on, and
+/// anyone turns it off, an agent too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "SwitchApproverRequest")]
+pub struct SwitchApproverRequest {
+    pub on: bool,
+}
+
 /// `POST /v1/programs/:name/try`, from a paired device: how one run of the confirmed copy ended.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -128,6 +140,7 @@ crate::object::objects!(
     ProgramOffer,
     ProgramText,
     ConfirmProgramRequest,
+    SwitchApproverRequest,
     TryProgramResponse,
 );
 

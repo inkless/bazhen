@@ -13,6 +13,9 @@
 //! connection, so each such item is marked when it's asked, and one not asked again on the next
 //! connection is stale: its request went with the server that held it.
 //!
+//! A request the approver is asked about is held here before its item is open: what ends it then
+//! closes nothing, as the store has no item by its id.
+//!
 //! The registry's lock is never held across an `.await`.
 
 use std::collections::{HashMap, VecDeque};
@@ -26,7 +29,7 @@ use bazhen_protocol::mail_events::AttentionClosedReason;
 use bazhen_store::Store;
 use jiff::Timestamp;
 use tokio::sync::oneshot;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::answers::Clock;
 use crate::channel::rpc::{RequestId, Rpc};
@@ -132,6 +135,8 @@ pub(crate) struct Entry {
     pub(crate) served: Option<Served>,
     /// Its time until the answer is no; none for one that waits until it is answered.
     pub(crate) clock: Option<Clock>,
+    /// While the approver is asked and no item is open yet: what ends its run as this goes.
+    pub(crate) asking: Option<DropGuard>,
 }
 
 #[derive(Debug, Default)]
@@ -223,6 +228,15 @@ impl Approvals {
 
     pub(crate) fn opened(&self, id: AttentionId, entry: Entry) {
         self.registry().open.insert(id, entry);
+        self.nudge.nudge();
+    }
+
+    /// The item `id`, which the approver was asked about, opened for the human, who has `clock`.
+    pub(crate) fn asks_the_human(&self, id: &AttentionId, clock: Option<Clock>) {
+        if let Some(entry) = self.registry().open.get_mut(id) {
+            entry.clock = clock;
+            entry.asking = None;
+        }
         self.nudge.nudge();
     }
 
@@ -616,6 +630,7 @@ mod tests {
                 asked_since: true,
             }),
             clock: None,
+            asking: None,
         }
     }
 

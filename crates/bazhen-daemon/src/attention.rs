@@ -38,6 +38,7 @@ use jiff::Timestamp;
 use sha2::{Digest as _, Sha256};
 
 use crate::agents::Agents;
+use crate::approver::Asking;
 use crate::callers::{Caller, caller_of};
 use crate::channel::rpc::Rpc;
 use crate::devices::{control_or_format, whole};
@@ -339,6 +340,68 @@ async fn unanswered(
                 deciding.take(w, &mut taken, |_| {
                     let timed_out = AttentionClosedReason::TimedOut;
                     w.close_attention(&deciding.attention, timed_out, "system")
+                })
+            });
+            deciding.end(taken, outcome.is_ok());
+            outcome.map(drop)
+        })
+        .await
+        .map_err(|err| Refusal::Internal(err.to_string()))?
+}
+
+/// Opens the item the approver was `asked` about and answers it with its `decision`, in one write.
+/// Whether it did: not once the approver isn't the one that was asked, or the request has ended.
+pub(crate) async fn approver_answered(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    asked: &Asking,
+    decision: ApprovalDecision,
+    because: &str,
+) -> bool {
+    match answered_first(shared, agents, asked, decision, because).await {
+        Ok(()) => true,
+        Err(Refusal::Refused { .. } | Refusal::Closed(_) | Refusal::Gone) => false,
+        Err(err) => {
+            tracing::warn!("bazhen: the approver's answer couldn't be given: {err:?}");
+            false
+        }
+    }
+}
+
+async fn answered_first(
+    shared: &Shared,
+    agents: &Arc<Agents>,
+    asked: &Asking,
+    decision: ApprovalDecision,
+    because: &str,
+) -> Result<(), Refusal> {
+    let (by, card) = (asked.by.clone(), asked.card.clone());
+    let still = move |reads: bazhen_store::Reads<'_>| {
+        Ok::<_, rusqlite::Error>(reads.approver()?.as_ref() == Some(&by))
+    };
+    let dropped = Refusal::Closed(asked.id.as_str().to_owned());
+    // Read before the agent is told why as well, which can't be taken back.
+    let first = still.clone();
+    let holds = shared.store.run(move |store| first(store.reads())).await;
+    if !holds.map_err(|err| Refusal::Internal(err.to_string()))?? {
+        return Err(dropped);
+    }
+    let words = format!("The automatic approver refused this: {because}");
+    let denied = decision == ApprovalDecision::Deny;
+    let why = denied.then_some(Why::Daemon(&words));
+    let deciding = Deciding::on(shared, agents, &asked.id, decision, why).await?;
+    let because = because.to_owned();
+    shared
+        .store
+        .run(move |store| {
+            let mut taken = Taken::default();
+            let outcome = store.write(|w| {
+                if !still(w.reads())? || !card.open(w, &deciding.attention)? {
+                    return Err(dropped);
+                }
+                deciding.take(w, &mut taken, |told| {
+                    let given = denied.then_some(told);
+                    w.approver_answered(&deciding.attention, decision, given, &because)
                 })
             });
             deciding.end(taken, outcome.is_ok());

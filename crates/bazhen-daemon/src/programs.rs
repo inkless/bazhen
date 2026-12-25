@@ -540,8 +540,8 @@ impl Programs {
             .map_err(of_the_store)
     }
 
-    /// Runs the confirmed copy of `name` once, unless it is running: the alert with a sample on its
-    /// stdin, any other with no input. The run is a task of its own, so a phone that goes away
+    /// Runs the confirmed copy of `name` once, unless it is running: the alert and the approver
+    /// with a sample on its stdin, any other with no input. The run is a task of its own, so a phone that goes away
     /// doesn't end it, and the daemon's stop does.
     pub(crate) async fn try_now(
         self: &Arc<Self>,
@@ -589,6 +589,17 @@ impl Programs {
         name: &str,
         words: &str,
         _turn: Turn,
+    ) -> Result<TryProgramResponse, ProgramError> {
+        self.run(store, name.to_owned(), words.as_bytes()).await
+    }
+
+    /// Runs the confirmed copy of `name` once with `words` on its stdin, beside any other run of it.
+    /// Dropping what this answers ends the run.
+    pub(crate) async fn run_beside(
+        self: &Arc<Self>,
+        store: &Writer,
+        name: &str,
+        words: &str,
     ) -> Result<TryProgramResponse, ProgramError> {
         self.run(store, name.to_owned(), words.as_bytes()).await
     }

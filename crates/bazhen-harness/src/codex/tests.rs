@@ -824,6 +824,7 @@ fn an_approval_is_held_for_the_inbox_with_no_deadline() {
                         None,
                         None
                     )),
+                    input: None,
                 }
             )],
             origin: None,
@@ -1070,6 +1071,7 @@ fn a_single_free_text_question_is_answered_with_the_humans_text() {
                 summary: "What should it be called?".to_owned(),
                 question: true,
                 detail: None,
+                input: None,
             }
         )]
     );
@@ -1227,6 +1229,7 @@ fn a_request_for_no_agent_bazhen_runs_or_none_for_the_human_is_left_to_the_tui()
             None,
             None,
         )),
+        input: None,
     };
     assert_eq!(
         unbound,

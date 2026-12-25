@@ -9,10 +9,12 @@ use bazhen_protocol::mail::{
     ApprovalDetail, ApprovalDetailField, ApprovalFiles, AttentionAction, AttentionCloseReason,
     AttentionKind,
 };
+use bazhen_protocol::mail_events::{ApprovalDecision, AttentionAnswered};
 use bazhen_protocol::notices::{
     ASKED_CHANGED, DEVICE_PAIRED, NoticeCloseReason, NoticeCloser, NoticeDevice, PROGRAM_CONFIRMED,
     PROGRAM_FAILED, PROGRAM_STOPPED, device_dismisses,
 };
+use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::{
     CLOSED_MAX, CLOSED_SUMMARY_MAX_BYTES, DETAIL_COMMAND_MAX_BYTES, DETAIL_PATH_MAX_BYTES,
     DETAIL_TOOL_MAX_BYTES, NEED_SUMMARY_MAX_BYTES, NeedRow, NeedSource, NeedsYouArgs,
@@ -40,7 +42,8 @@ enum Urgency {
 /// What each item row reads, as [`ITEM_NEEDS`] does, before the rows it is of.
 const ITEM_COLUMNS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
      i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
-     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project
+     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project,
+     CASE shut.actor WHEN 'approver' THEN shut.payload END
    FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
      JOIN events shut ON shut.id = i.updated_event_id
      LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
@@ -51,7 +54,8 @@ const AGENT_OPEN: &str = "WHERE i.agent_session_id = ?1 AND i.state = 'open'";
 
 pub(crate) const ITEM_NEEDS: &str = "SELECT i.id, i.agent_session_id, i.state, i.close_reason,
      i.summary, i.kind, i.task_id, i.message_id, i.tool_use_id, i.main_agent = 1, i.detail,
-     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project
+     opened.ts, i.created_event_id, shut.ts, i.updated_event_id, a.state, a.name, a.project,
+     CASE shut.actor WHEN 'approver' THEN shut.payload END
    FROM attention_items i JOIN events opened ON opened.id = i.created_event_id
      JOIN events shut ON shut.id = i.updated_event_id
      LEFT JOIN agent_sessions a ON a.id = i.agent_session_id
@@ -116,17 +120,20 @@ impl Reads<'_> {
         )?;
         let mut unanswered = self.0.prepare(
             "SELECT shut.ts FROM (
-               SELECT close_reason, updated_event_id FROM attention_items WHERE state = 'closed'
-               ORDER BY updated_event_id DESC LIMIT ?1) i
-             JOIN events shut ON shut.id = i.updated_event_id
-             WHERE i.close_reason = 'timed_out' ORDER BY i.updated_event_id DESC",
+               SELECT close_reason, updated_event_id, ts
+               FROM attention_items JOIN events ON events.id = updated_event_id
+               WHERE state = 'closed' AND actor != ?2
+               ORDER BY updated_event_id DESC LIMIT ?1) shut
+             WHERE close_reason = 'timed_out' ORDER BY updated_event_id DESC",
         )?;
         let unanswered_at = unanswered
-            .query_map([CLOSED_MAX], |row| row.get(0))?
+            .query_map((CLOSED_MAX, APPROVER), |row| row.get(0))?
             .collect::<Result<_, _>>()?;
         Ok(NeedsYouView {
             fields: NeedsYouFields {
                 unanswered_at,
+                approver_on: self.approver_on()?,
+                approver_confirmed: self.program_in_force(APPROVER)?.is_some(),
                 open_count: u64::try_from(open_count).unwrap_or(u64::MAX),
                 openings,
                 closed_count: u64::try_from(closed_count).unwrap_or(0),
@@ -196,6 +203,7 @@ impl Reads<'_> {
                         None => None,
                     },
                     agent_state: row.get(15)?,
+                    approver_said: row.get(18)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -267,6 +275,8 @@ struct ItemRow {
     agent_state: Option<String>,
     /// None for an agent the store no longer has.
     agent: Option<KnownAgent>,
+    /// The answer's payload, where the approver gave it.
+    approver_said: Option<String>,
 }
 
 /// An item's agent, as the store has it.
@@ -312,7 +322,10 @@ fn item_need(row: ItemRow, kinds: &Kinds, view: &dyn AttentionView) -> Result<Ne
         .map(word::<AttentionCloseReason>)
         .transpose()?;
     let (summary, summary_cut) = summary_of(row.summary, row.open);
-    let close_text = (!row.open).then(|| reason.map_or("closed", item_closed).to_owned());
+    let close_text = (!row.open).then(|| {
+        approver_said(row.approver_said.as_deref())
+            .unwrap_or_else(|| reason.map_or("closed", item_closed).to_owned())
+    });
     Ok(Need {
         urgency,
         event: if row.open {
@@ -450,6 +463,16 @@ fn item_kind<'k>(kind: &'k AttentionKind, kinds: &Kinds) -> (Urgency, &'k str, T
             None => (Urgency::Rest, name, Tone::Neutral),
         },
     }
+}
+
+/// What the approver answered and why, from its answer's payload; none where it gave none.
+fn approver_said(payload: Option<&str>) -> Option<String> {
+    let answered: AttentionAnswered = serde_json::from_str(payload?).ok()?;
+    let said = match answered.decision {
+        ApprovalDecision::Allow => "yes",
+        ApprovalDecision::Deny => "no",
+    };
+    Some(format!("the approver said {said}: {}", answered.because?))
 }
 
 /// Why a closed item ended, as a screen says it.

@@ -13,7 +13,7 @@ use bazhen_protocol::mail::{
     ResendAttentionRequest, SendMessageRequest, WaitMessagesRequest,
 };
 use bazhen_protocol::notices::{DismissNoticeRequest, PairRequest};
-use bazhen_protocol::programs::ConfirmProgramRequest;
+use bazhen_protocol::programs::{ConfirmProgramRequest, SwitchApproverRequest};
 use bazhen_protocol::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest, ShellDecline,
     ShellPrompt, ShellReport, ShellsThemeRequest, UnlinkShellRequest,
@@ -110,6 +110,7 @@ fuzz_target!(|body: &[u8]| {
     settled::<RenameAgentRequest>(body);
     settled::<DismissNoticeRequest>(body);
     settled::<ConfirmProgramRequest>(body);
+    settled::<SwitchApproverRequest>(body);
     settled::<PairRequest>(body);
     settled::<ShellReport>(body);
     settled::<ShellPrompt>(body);

@@ -586,9 +586,15 @@ pub struct NeedsYouFields {
     /// How many items and notices are closed, all of them, of which `closed` shows the newest.
     pub closed_count: u64,
     /// When each item closed with a no because nobody answered it, the newest first, of the
-    /// [`CLOSED_MAX`] items closed last. An app counts those of the last hours by its own clock.
+    /// [`CLOSED_MAX`] items closed last other than by the approver. An app counts those of the last hours by its own clock.
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Timestamp>"))]
     pub unanswered_at: Vec<String>,
+    /// Whether the approver is switched on.
+    #[serde(default)]
+    pub approver_on: bool,
+    /// Whether a device has confirmed a program for it: without one, nothing answers though it is on.
+    #[serde(default)]
+    pub approver_confirmed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

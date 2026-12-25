@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use bazhen_protocol::mail_events::ApprovalDecision;
 use bazhen_store::AppendError;
 use serde_json::json;
 use tokio::sync::Semaphore;
@@ -609,4 +610,38 @@ fn commit_all(store: &Writer, payloads: Vec<String>) {
         }
         Ok(())
     });
+}
+
+#[test]
+fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
+    let dir = TempDir::new("notify-answered");
+    let (store, thread) = store(&dir);
+    commit(&store, |w| {
+        let agent = bazhen_protocol::ids::AgentId::parse(AGENT).unwrap();
+        for answered in [true, false] {
+            let id = bazhen_store::mint_attention()?;
+            let asked = bazhen_store::Asked {
+                kind: bazhen_protocol::mail::AttentionKind::Approval,
+                summary: "x",
+                detail: None,
+                tool_use_id: None,
+                main_agent: true,
+            };
+            assert!(w.ask_attention_as(&id, &agent, asked)?);
+            if answered {
+                w.approver_answered(&id, ApprovalDecision::Allow, None, "it reads")?;
+            }
+        }
+        Ok(())
+    });
+    let (_, read) = runtime()
+        .block_on(page(store.reader().unwrap(), 0))
+        .unwrap();
+    thread.finish();
+    let told: Vec<_> = read
+        .unwrap()
+        .into_iter()
+        .filter_map(|(_, opened)| opened)
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
 }

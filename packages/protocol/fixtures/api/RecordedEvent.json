@@ -7802,6 +7802,23 @@
     }
   },
   {
+    "name": "an answer the approver gave, with why",
+    "wire": {
+      "type": "attention.answered",
+      "payload": {
+        "decision": "allow",
+        "because": "it only reads files"
+      }
+    },
+    "parsed": {
+      "type": "attention.answered",
+      "payload": {
+        "because": "it only reads files",
+        "decision": "allow"
+      }
+    }
+  },
+  {
     "name": "a shell's theme changed",
     "wire": {
       "type": "terminal.theme_changed",

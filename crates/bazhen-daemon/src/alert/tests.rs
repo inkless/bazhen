@@ -426,7 +426,7 @@ fn a_run_that_fails_is_made_up_for_a_minute_later_and_after_three_a_notice_says_
         given_up,
         (
             5,
-            vec!["program_failed: The program notify keeps failing: it exited with 4".to_owned()]
+            vec!["program_failed: The program notify fails: it exited with 4".to_owned()]
         )
     );
 }

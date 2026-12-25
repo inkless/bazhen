@@ -8,6 +8,7 @@ use bazhen_protocol::mail_events::{
     ApprovalDecision, AttentionAnswered, AttentionClosed, AttentionClosedReason, AttentionOpened,
     MailUndeliverable, UndeliverableReason,
 };
+use bazhen_protocol::programs::APPROVER;
 use bazhen_protocol::views::Tone;
 use rusqlite::OptionalExtension as _;
 
@@ -220,6 +221,16 @@ impl Reads<'_> {
     }
 }
 
+/// An id for an item yet to open.
+///
+/// # Errors
+///
+/// No random bytes for it.
+pub fn mint() -> Result<AttentionId, AppendError> {
+    let random = crate::urandom().map_err(AppendError::NoId)?;
+    Ok(AttentionId::mint(crate::now_ms(), random))
+}
+
 impl Writer<'_> {
     /// Opens an item for the human; answers its id and its event's.
     ///
@@ -230,16 +241,21 @@ impl Writer<'_> {
         &self,
         opened: AttentionOpened,
     ) -> Result<(AttentionId, u64), AppendError> {
-        let attention = AttentionId::mint(
-            crate::now_ms(),
-            crate::urandom().map_err(AppendError::NoId)?,
-        );
-        let id = self.append(&NewEvent::Attention {
+        let attention = mint()?;
+        let id = self.open_as(&attention, opened)?;
+        Ok((attention, id))
+    }
+
+    fn open_as(
+        &self,
+        attention: &AttentionId,
+        opened: AttentionOpened,
+    ) -> Result<u64, AppendError> {
+        self.append(&NewEvent::Attention {
             attention: attention.clone(),
             actor: "system".to_owned(),
             change: AttentionChange::Opened(Box::new(opened)),
-        })?;
-        Ok((attention, id))
+        })
     }
 
     /// Opens an item of the kind `kind` that `owner` raises, about `agent`, from `actor`, saying
@@ -264,10 +280,7 @@ impl Writer<'_> {
                 event: "attention.opened",
                 reason: "the layer doesn't raise that kind".to_owned(),
             })?;
-        let attention = AttentionId::mint(
-            crate::now_ms(),
-            crate::urandom().map_err(AppendError::NoId)?,
-        );
+        let attention = mint()?;
         let opened = raised(
             agent,
             AttentionKind::Unknown(spec.name.to_owned()),
@@ -336,6 +349,30 @@ impl Writer<'_> {
         })
     }
 
+    /// Records the approver's decision on the open item `id`, which closes it, with its reason
+    /// `because`, and whether the agent was given that, where it was to be.
+    ///
+    /// # Errors
+    ///
+    /// The append's: an item not open is refused.
+    pub fn approver_answered(
+        &self,
+        id: &AttentionId,
+        decision: ApprovalDecision,
+        reason_given: Option<bool>,
+        because: &str,
+    ) -> Result<u64, AppendError> {
+        self.append(&NewEvent::Attention {
+            attention: id.clone(),
+            actor: APPROVER.to_owned(),
+            change: AttentionChange::Answered(AttentionAnswered {
+                decision,
+                reason_given,
+                because: Some(because.to_owned()),
+            }),
+        })
+    }
+
     /// Records the decision on the open item `id`, by `actor`, which closes it, and whether the
     /// agent was given the reason that came with it, if one did.
     ///
@@ -355,6 +392,7 @@ impl Writer<'_> {
             change: AttentionChange::Answered(AttentionAnswered {
                 decision,
                 reason_given,
+                because: None,
             }),
         })
     }
@@ -431,6 +469,22 @@ impl Writer<'_> {
         agent: &AgentId,
         asked: Asked<'_>,
     ) -> Result<Option<AttentionId>, AppendError> {
+        let id = mint()?;
+        Ok(self.ask_attention_as(&id, agent, asked)?.then_some(id))
+    }
+
+    /// Opens the item `agent`'s harness asks as `id`; whether it did, which it doesn't for an agent
+    /// gone or going.
+    ///
+    /// # Errors
+    ///
+    /// The read's and the append's.
+    pub fn ask_attention_as(
+        &self,
+        id: &AttentionId,
+        agent: &AgentId,
+        asked: Asked<'_>,
+    ) -> Result<bool, AppendError> {
         let Asked {
             kind,
             summary,
@@ -447,7 +501,7 @@ impl Writer<'_> {
             )
             .optional()?;
         if state.is_none_or(|state| ["closing", "closed", "failed"].contains(&state.as_str())) {
-            return Ok(None);
+            return Ok(false);
         }
         let opened = AttentionOpened {
             tool_use_id,
@@ -455,7 +509,8 @@ impl Writer<'_> {
             detail,
             ..raised(agent, kind, summary, None)
         };
-        Ok(Some(self.open_attention(opened)?.0))
+        self.open_as(id, opened)?;
+        Ok(true)
     }
 
     /// The agent started a turn of its own, so the failure before it no longer holds it up.

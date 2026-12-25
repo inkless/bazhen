@@ -31,7 +31,9 @@ use crate::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, PairRequest, PairResponse,
     PairingCodeResponse, RevokeDeviceResponse,
 };
-use crate::programs::{ConfirmProgramRequest, ProgramOffer, TryProgramResponse};
+use crate::programs::{
+    ConfirmProgramRequest, ProgramOffer, SwitchApproverRequest, TryProgramResponse,
+};
 use crate::roles::{AgentColor, AgentIcon, RolesResponse};
 use crate::shells::{
     CloseShellRequest, OpenShellRequest, RenameShellRequest, RestartShellRequest,
@@ -127,6 +129,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<DevicesResponse>(),
         generator.subschema_for::<DismissNoticeRequest>(),
         generator.subschema_for::<ConfirmProgramRequest>(),
+        generator.subschema_for::<SwitchApproverRequest>(),
         generator.subschema_for::<ProgramOffer>(),
         generator.subschema_for::<TryProgramResponse>(),
         generator.subschema_for::<DismissNoticeResponse>(),
@@ -718,6 +721,7 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
+        "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
         "DismissNoticeRequest" => given(edge::<DismissNoticeRequest>(body)),
         "ReopenNeedRequest" => given(edge::<ReopenNeedRequest>(body)),
         "EscalateRequest" => given(edge::<EscalateRequest>(body)),
