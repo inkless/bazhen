@@ -698,6 +698,8 @@ mod projects {
         idempotency_key: String,
         name: String,
         folder: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktrees: Option<bool>,
     }
 
     #[derive(Serialize, Deserialize)]
@@ -712,6 +714,13 @@ mod projects {
     pub(super) struct ChoosePrefix {
         idempotency_key: String,
         prefix: String,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub(super) struct SetWorktrees {
+        idempotency_key: String,
+        worktrees: bool,
     }
 
     #[derive(Serialize, Deserialize)]
@@ -815,6 +824,10 @@ const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/projects", is::<projects::Create>),
     ("POST /v1/projects/*/folder", is::<projects::ChangeFolder>),
     ("POST /v1/projects/*/prefix", is::<projects::ChoosePrefix>),
+    (
+        "POST /v1/projects/*/worktrees",
+        is::<projects::SetWorktrees>,
+    ),
     ("POST /v1/projects/*/forget", is::<projects::Forget>),
     ("POST /v1/escalations", is::<tasks::EscalateRequest>),
     ("POST /v1/escalations/*/answer", is::<Answering>),

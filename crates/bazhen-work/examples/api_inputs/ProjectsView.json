@@ -13,7 +13,8 @@
             "folder": "/w/bazhen",
             "prefix": "BZ",
             "createdAt": "2026-12-22T12:00:00.000Z",
-            "groupId": "grp_0a1b2c3d4e5f6071"
+            "groupId": "grp_0a1b2c3d4e5f6071",
+            "worktrees": true
           }
         ]
       }
@@ -31,7 +32,8 @@
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
             "name": "Bazhen",
             "folder": "/w/bazhen",
-            "createdAt": "2026-12-22T12:00:00.000Z"
+            "createdAt": "2026-12-22T12:00:00.000Z",
+            "worktrees": false
           }
         ]
       }
@@ -68,7 +70,8 @@
             "groupId": "grp_0a1b2c3d4e5f6071",
             "fieldFromANewerDaemon": {
               "any": [1]
-            }
+            },
+            "worktrees": true
           }
         ],
         "fieldFromANewerDaemon": {
@@ -77,6 +80,24 @@
       },
       "fieldFromANewerDaemon": {
         "any": [1]
+      }
+    }
+  },
+  {
+    "name": "from before worktrees",
+    "wire": {
+      "fields": {
+        "projectCount": 1
+      },
+      "lists": {
+        "projects": [
+          {
+            "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+            "name": "Bazhen",
+            "folder": "/w/bazhen",
+            "createdAt": "2026-12-22T12:00:00.000Z"
+          }
+        ]
       }
     }
   }

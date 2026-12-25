@@ -394,6 +394,142 @@ fn moves_nothing_for_a_project_there_isnt_on_either_side_or_a_before_that_is_no_
     assert_eq!(order(&f).concat(), "ab");
 }
 
+/// Turns the worktrees of `project` on or off, under `key`.
+fn turn(f: &Fixture, key: &str, project: &str, on: bool) -> (u16, Value) {
+    let body = json!({ "idempotencyKey": key, "worktrees": on });
+    post(f, &format!("/v1/projects/{project}/worktrees"), &body)
+}
+
+/// The project and the payload of each `project.worktrees_set`, the oldest first.
+fn turned(f: &Fixture) -> Vec<(String, Value)> {
+    let recorded = sql(f, |db| {
+        db.prepare(
+            "SELECT entity_id, payload FROM events WHERE type = 'project.worktrees_set' ORDER BY id",
+        )?
+        .query_map((), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()
+    });
+    recorded
+        .into_iter()
+        .map(|(id, payload)| (id, serde_json::from_str(&payload).unwrap()))
+        .collect()
+}
+
+#[test]
+fn a_new_project_has_worktrees_unless_it_is_made_without() {
+    let f = with_no_project();
+    let made = |key: &str, name: &str, worktrees: Option<bool>| {
+        let mut body = json!({ "idempotencyKey": key, "name": name, "folder": "~/repo" });
+        if let Some(worktrees) = worktrees {
+            body["worktrees"] = json!(worktrees);
+        }
+        let (status, answer) = post(&f, "/v1/projects", &body);
+        (status, answer["worktrees"].clone())
+    };
+    let answers = [
+        made("1", "plain", None),
+        made("2", "with", Some(true)),
+        made("3", "without", Some(false)),
+        made("3", "without", Some(false)),
+    ];
+    let rows: Vec<Value> = shown(&f)
+        .iter()
+        .map(|row| row["worktrees"].clone())
+        .collect();
+    assert_eq!(
+        answers,
+        [true, true, false, false].map(|on| (200, json!(on)))
+    );
+    assert_eq!(rows, [json!(true), json!(true), json!(false)]);
+    assert_eq!(
+        turned(&f),
+        [(id_of(&f, "without"), json!({ "worktrees": false }))]
+    );
+}
+
+#[test]
+fn turns_a_projects_worktrees_off_and_on_by_its_id_or_name_recording_only_a_change() {
+    let f = with_no_project();
+    make_all(&f, &["a", "b"]);
+    let id = id_of(&f, "a");
+    let events = |answer: (u16, Value)| {
+        let worktrees = answer.1["worktrees"].clone();
+        (worktrees, answer.1["eventIds"].as_array().map(Vec::len))
+    };
+    let on = events(turn(&f, "1", "A", true));
+    let off = events(turn(&f, "2", "A", false));
+    let rows = shown(&f);
+    let again = events(turn(&f, "3", &id, false));
+    let moved = post(
+        &f,
+        "/v1/projects/a/folder",
+        &json!({ "idempotencyKey": "4", "folder": "/" }),
+    );
+    let back = events(turn(&f, "5", &id, true));
+    assert_eq!(
+        [on, off, again, back],
+        [
+            (json!(true), Some(0)),
+            (json!(false), Some(1)),
+            (json!(false), Some(0)),
+            (json!(true), Some(1)),
+        ]
+    );
+    assert_eq!(
+        [&rows[0]["worktrees"], &rows[1]["worktrees"]],
+        [&json!(false), &json!(true)]
+    );
+    assert_eq!(moved.1["worktrees"], json!(false), "{}", moved.1);
+    assert_eq!(
+        turned(&f),
+        [
+            (id.clone(), json!({ "worktrees": false })),
+            (id, json!({ "worktrees": true })),
+        ]
+    );
+}
+
+#[test]
+fn turns_nothing_for_a_project_there_isnt_or_a_body_that_doesnt_say_on_or_off() {
+    let f = with_no_project();
+    make_all(&f, &["a"]);
+    let gone = turn(&f, "1", "x", false);
+    let bodies = [
+        json!({}),
+        json!({ "worktrees": null }),
+        json!({ "worktrees": "off" }),
+    ];
+    let refused = bodies.map(|mut body| {
+        body["idempotencyKey"] = json!("2");
+        post(&f, "/v1/projects/a/worktrees", &body).0
+    });
+    assert_eq!(
+        gone,
+        (
+            404,
+            json!({ "error": "not_found", "message": "no project x" })
+        )
+    );
+    assert_eq!(refused, [400; 3]);
+    assert_eq!(shown(&f)[0]["worktrees"], json!(true));
+}
+
+#[test]
+fn answers_a_project_made_before_worktrees_were_as_one_that_has_them() {
+    let f = with_no_project();
+    let first = make(&f, "a", "p", "~/repo");
+    let touched = sql(&f, |db| {
+        db.execute(
+            "UPDATE idempotency_keys SET response = json_remove(response, '$.response.worktrees')
+             WHERE json_extract(response, '$.response.worktrees') IS NOT NULL",
+            (),
+        )
+    });
+    assert_eq!((touched, make(&f, "a", "p", "~/repo")), (1, first));
+}
+
 #[test]
 fn shows_as_many_projects_as_fit_a_layer_views_budget_each_whole_and_counts_all() {
     let f = with_no_project();
@@ -485,6 +621,10 @@ fn counts_no_project_as_no_project_and_changes_nothing_of_it_but_its_place() {
         ),
         ("prefix", json!({ "idempotencyKey": "2", "prefix": "NP" })),
         ("forget", json!({ "idempotencyKey": "3" })),
+        (
+            "worktrees",
+            json!({ "idempotencyKey": "4", "worktrees": false }),
+        ),
     ];
     for (verb, body) in changes {
         let answer = post(&f, &format!("/v1/projects/{none}/{verb}"), &body);

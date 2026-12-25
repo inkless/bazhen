@@ -117,7 +117,7 @@ pub fn is_project_id(text: &str) -> bool {
 pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
     use crate::projects::{
         ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
-        ForgetProjectRequest, MoveProjectRequest,
+        ForgetProjectRequest, MoveProjectRequest, SetProjectWorktreesRequest,
     };
     use bazhen_protocol::edge::edge;
 
@@ -133,6 +133,10 @@ pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
         key: req.idempotency_key,
         name: None,
     });
+    let worktrees = edge::<SetProjectWorktreesRequest>(body).map(|req| AskedOfProjects {
+        key: req.idempotency_key,
+        name: None,
+    });
     let moved = edge::<MoveProjectRequest>(body).map(|req| AskedOfProjects {
         key: req.idempotency_key,
         name: None,
@@ -141,7 +145,7 @@ pub fn asked_of_projects(body: &[u8]) -> Vec<AskedOfProjects> {
         key: req.idempotency_key,
         name: None,
     });
-    [create, folder, prefix, moved, forget]
+    [create, folder, prefix, worktrees, moved, forget]
         .into_iter()
         .filter_map(Result::ok)
         .collect()

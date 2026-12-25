@@ -1,0 +1,19 @@
+{
+  "$id": "SetProjectWorktreesRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "worktrees": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "idempotencyKey",
+    "worktrees"
+  ],
+  "type": "object"
+}

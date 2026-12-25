@@ -56,6 +56,14 @@ pub struct CreateProjectRequest {
     )]
     #[cfg_attr(feature = "schema", schemars(schema_with = "chosen_prefix_schema"))]
     pub prefix: Option<String>,
+    /// Whether each agent started on a task in it gets a git worktree; without it, it does.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
+    pub worktrees: Option<bool>,
 }
 
 /// The letters a request may choose, in either case.
@@ -116,7 +124,18 @@ pub struct ChooseProjectPrefixRequest {
     pub prefix: String,
 }
 
-/// What each of the four answers.
+/// `POST /v1/projects/{id}/worktrees`, of the project with that id or name: whether an agent
+/// started from now on on a task in it gets a git worktree. The worktrees there are stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SetProjectWorktreesRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    pub worktrees: bool,
+}
+
+/// What each of these answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -129,8 +148,16 @@ pub struct ProjectCommandResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub prefix: Option<String>,
-    /// The events it recorded: none for a folder or a prefix that was the project's already.
+    /// Whether an agent started on a task in it gets a git worktree.
+    #[serde(default = "worktrees_on")]
+    pub worktrees: bool,
+    /// The events it recorded: none for what was so already.
     pub event_ids: Vec<u64>,
+}
+
+/// What a project says of worktrees where an answer kept from before they were says nothing.
+pub(crate) const fn worktrees_on() -> bool {
+    true
 }
 
 fn keyed(key: &str) -> Result<(), Refused> {
@@ -179,6 +206,13 @@ impl EdgeCheck for ChooseProjectPrefixRequest {
     fn checked(mut self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         self.prefix = chosen_prefix(&self.prefix)?;
+        Ok(self)
+    }
+}
+
+impl EdgeCheck for SetProjectWorktreesRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
         Ok(self)
     }
 }
@@ -260,6 +294,8 @@ enum Asked {
         /// Left out where none is asked for, as every create kept before could ask for none.
         #[serde(skip_serializing_if = "Option::is_none")]
         prefix: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        worktrees: Option<bool>,
     },
     SetFolder {
         project: String,
@@ -268,6 +304,10 @@ enum Asked {
     ChoosePrefix {
         project: String,
         prefix: String,
+    },
+    SetWorktrees {
+        project: String,
+        worktrees: bool,
     },
     Move {
         project: String,
@@ -295,10 +335,12 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
             name,
             folder: at,
             prefix,
+            worktrees,
         } => folder(core, at).await.map(|folder| ProjectChange::Create {
             name,
             folder,
             prefix,
+            worktrees: worktrees.unwrap_or_else(worktrees_on),
         }),
         Asked::SetFolder {
             project,
@@ -308,6 +350,9 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
             .map(|folder| ProjectChange::SetFolder { project, folder }),
         Asked::ChoosePrefix { project, prefix } => {
             Ok(ProjectChange::ChoosePrefix { project, prefix })
+        }
+        Asked::SetWorktrees { project, worktrees } => {
+            Ok(ProjectChange::SetWorktrees { project, worktrees })
         }
         Asked::Move { project, before } => Ok(ProjectChange::Move { project, before }),
         Asked::Forget { project } => Ok(ProjectChange::Forget { project }),
@@ -336,6 +381,7 @@ pub(crate) async fn create(
         name: req.name,
         folder: req.folder,
         prefix: req.prefix,
+        worktrees: req.worktrees,
     };
     run(&core, &caller, &req.idempotency_key, asked).await
 }
@@ -372,6 +418,24 @@ pub(crate) async fn choose_prefix(
     let asked = Asked::ChoosePrefix {
         project,
         prefix: req.prefix,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /v1/projects/:id/worktrees`.
+pub(crate) async fn set_worktrees(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<SetProjectWorktreesRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::SetWorktrees {
+        project,
+        worktrees: req.worktrees,
     };
     run(&core, &caller, &req.idempotency_key, asked).await
 }

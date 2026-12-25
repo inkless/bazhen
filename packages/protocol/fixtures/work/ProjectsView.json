@@ -12,7 +12,8 @@
             "folder": "/w/bazhen",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
             "name": "Bazhen",
-            "prefix": "BZ"
+            "prefix": "BZ",
+            "worktrees": true
           }
         ]
       }
@@ -29,7 +30,8 @@
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
             "name": "Bazhen",
-            "prefix": "BZ"
+            "prefix": "BZ",
+            "worktrees": true
           }
         ]
       }
@@ -47,7 +49,8 @@
             "createdAt": "2026-12-22T12:00:00.000Z",
             "folder": "/w/bazhen",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "worktrees": false
           }
         ]
       }
@@ -62,7 +65,8 @@
             "createdAt": "2026-12-22T12:00:00.000Z",
             "folder": "/w/bazhen",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
-            "name": "Bazhen"
+            "name": "Bazhen",
+            "worktrees": false
           }
         ]
       }
@@ -100,7 +104,8 @@
             "folder": "/w/bazhen",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
             "name": "Bazhen",
-            "prefix": "BZ"
+            "prefix": "BZ",
+            "worktrees": true
           }
         ]
       }
@@ -137,7 +142,42 @@
             "groupId": "grp_0a1b2c3d4e5f6071",
             "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
             "name": "Bazhen",
-            "prefix": "BZ"
+            "prefix": "BZ",
+            "worktrees": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "from before worktrees",
+    "parsed": {
+      "fields": {
+        "projectCount": 1
+      },
+      "lists": {
+        "projects": [
+          {
+            "createdAt": "2026-12-22T12:00:00.000Z",
+            "folder": "/w/bazhen",
+            "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+            "name": "Bazhen",
+            "worktrees": true
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "projectCount": 1
+      },
+      "lists": {
+        "projects": [
+          {
+            "createdAt": "2026-12-22T12:00:00.000Z",
+            "folder": "/w/bazhen",
+            "id": "proj_01a29b14fb667dcc9ca4bfa06814e42d",
+            "name": "Bazhen"
           }
         ]
       }

@@ -85,6 +85,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/2026-12-25-task-links.sql"),
         run: None,
     },
+    Migration {
+        name: "2026-12-25-project-worktrees",
+        sql: include_str!("migrations/2026-12-25-project-worktrees.sql"),
+        run: None,
+    },
 ];
 
 #[cfg(test)]

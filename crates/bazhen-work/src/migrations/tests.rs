@@ -764,3 +764,35 @@ fn keeps_aside_each_name_live_agents_run_under_with_each_folder_and_the_first_ag
 fn upgrades_through_the_links_on_a_task() {
     upgrades_through("2026-12-25-task-links");
 }
+
+#[test]
+fn upgrades_through_the_projects_worktrees() {
+    upgrades_through("2026-12-25-project-worktrees");
+}
+
+#[test]
+fn turns_worktrees_on_for_the_projects_there_are() {
+    let dir = TempDir::try_new("project-worktrees").unwrap();
+    let path = cores(&dir);
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-25-project-worktrees")
+        .unwrap();
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO projects (id, name, name_key, folder, created_at) VALUES
+               ('p1', 'app', 'app', '/a', '2026-12-22T12:00:00.000Z');",
+        )
+        .unwrap();
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT name, CAST(worktrees AS TEXT) FROM projects"
+        ),
+        [["app", "1"].map(|s| Some(s.to_owned()))]
+    );
+}

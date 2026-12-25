@@ -37,7 +37,7 @@ const VALUED: [&str; 25] = [
 ];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 12] = [
+const SWITCHES: [&str; 13] = [
     "all",
     "cascade",
     "json",
@@ -49,6 +49,7 @@ const SWITCHES: [&str; 12] = [
     "fresh",
     "later",
     "now",
+    "no-worktrees",
     "remove",
 ];
 
