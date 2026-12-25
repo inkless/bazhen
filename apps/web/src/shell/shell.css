@@ -406,15 +406,6 @@ body {
   --edge-left: 0px;
 }
 
-/* The lists take the height they need, and scroll when that is more than the rail has. They reach
-   into its padding for the room a line's focus ring takes, which they would cut. */
-.bz-shell-fleet {
-  min-block-size: 0;
-  margin-inline: calc(-1 * var(--space-4));
-  padding-inline: var(--space-4);
-  overflow: auto;
-}
-
 /* The banner over what the daemon last said, at the head of the centre. */
 .bz-shell-banner {
   display: flex;

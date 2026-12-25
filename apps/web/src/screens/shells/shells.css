@@ -1,6 +1,8 @@
 /* The mockup's rail shells: a ruled-off head, then each folder's path over its shells. */
 .shell-list {
-  margin-block-start: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  margin-block-start: var(--space-12);
   border-block-start: var(--stroke-hairline) solid var(--color-border);
 }
 
@@ -8,6 +10,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Under the head, which stays; into the padding around for a line's focus ring. */
+.shell-list-body {
+  min-block-size: 0;
+  margin-inline: calc(-1 * var(--space-4));
+  padding: 0 var(--space-4) var(--space-4);
+  overflow: auto;
 }
 
 .shell-list-head {

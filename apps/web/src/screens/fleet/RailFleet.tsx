@@ -2,6 +2,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
 import { useProjects } from "../../shell/project.tsx";
+import { useRevealedLines } from "../../shell/reveal.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet, useTaskTitles } from "../../subjects/fleet.ts";
 import { useRoleBook } from "../../subjects/roles.ts";
@@ -34,11 +35,16 @@ export function RailFleet({ now }: { now?: number }) {
   const route = useRoute();
   const rename = useRenameAgent();
   const clock = useClock(paceOf([...agents, ...ended]), now);
+  const box = useRevealedLines();
   if (fleet === undefined || !isOrdered) {
-    return live.status === "error" ? (
-      <ErrorState message={live.error.message} />
-    ) : (
-      <Skeleton label="Loading the agents" />
+    return (
+      <div className="rail-agents" {...box}>
+        {live.status === "error" ? (
+          <ErrorState message={live.error.message} />
+        ) : (
+          <Skeleton label="Loading the agents" />
+        )}
+      </div>
     );
   }
   const { endedCount: count } = fleet;
@@ -48,7 +54,7 @@ export function RailFleet({ now }: { now?: number }) {
   // Kept while more load, so focus stays on it until what they are is known.
   const more = rows > 0 && (loading || mayHoldMore);
   return (
-    <>
+    <div className="rail-agents" {...box}>
       {live.status === "error" && <ErrorState message={live.error.message} />}
       {/* Drawn afresh for another project, so nothing held or being renamed of the last one stays. */}
       <FleetList
@@ -73,6 +79,6 @@ export function RailFleet({ now }: { now?: number }) {
           onShowMore: more ? () => setAsked(asked + ENDED_STEP) : undefined,
         }}
       />
-    </>
+    </div>
   );
 }

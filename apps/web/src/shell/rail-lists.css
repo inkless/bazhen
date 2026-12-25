@@ -1,0 +1,46 @@
+/* The rail's two lists: the agents, which take the room, over the shells, which take what they need
+   up to their most. Each scrolls on its own; where the agents would be left too little, the box
+   scrolls as one. They reach into the rail's padding for the room a line's focus ring takes, which a
+   scrolling box would cut. */
+.bz-shell-fleet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow: auto;
+}
+
+.bz-shell-fleet > * {
+  flex: none;
+}
+
+/* About three lines of agents under their head. */
+.bz-shell-fleet > .rail-agents {
+  flex: 1 1 0;
+  min-block-size: 24rem;
+  margin-inline: calc(-1 * var(--space-4));
+  padding-inline: var(--space-4);
+  overflow: auto;
+}
+
+/* Never so low that the head and a line don't fit. */
+.bz-shell-fleet > .shell-list {
+  max-block-size: max(40%, 9rem);
+}
+
+/* A phone has one list: two that scroll inside one small screen are hard to use with a thumb. */
+[data-size="compact"] .bz-shell-fleet {
+  display: block;
+}
+
+[data-size="compact"] .bz-shell-fleet > .rail-agents {
+  min-block-size: 0;
+  overflow: visible;
+}
+
+[data-size="compact"] .bz-shell-fleet > .shell-list {
+  max-block-size: none;
+  margin-block-start: var(--space-24);
+}

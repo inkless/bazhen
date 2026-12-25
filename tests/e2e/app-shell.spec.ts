@@ -292,6 +292,42 @@ for (const { size, width, height } of LAYOUTS) {
   });
 }
 
+for (const { size, width, height } of LAYOUTS.filter((layout) => layout.size !== "compact")) {
+  test(`the shells stand at the rail's foot and scroll past their most when ${size}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${appPage()}/tasks`);
+    const opener = RAIL_OPENERS[size];
+    await opener(page);
+    const shells = page.getByRole("region", { name: "Shells" });
+    const newShell = shells.getByRole("button", { name: "New shell" });
+    await expect(newShell).toBeVisible();
+    const measure = () =>
+      page.evaluate<{ gap: number; share: number; scrolls: boolean }>(`(() => {
+        const lists = document.querySelector(".bz-shell-fleet").getBoundingClientRect();
+        const shells = document.querySelector(".shell-list").getBoundingClientRect();
+        const body = document.querySelector(".shell-list-body");
+        return {
+          gap: Math.round(lists.bottom - shells.bottom),
+          share: shells.height / lists.height,
+          scrolls: body.scrollHeight > body.clientHeight,
+        };
+      })()`);
+    const few = await measure();
+    expect(few.gap).toBe(0);
+    expect(few.share).toBeLessThan(0.4);
+    await page.evaluate(`(() => {
+      const body = document.querySelector(".shell-list-body");
+      body.appendChild(document.createElement("div")).style.blockSize = "3000px";
+    })()`);
+    const many = await measure();
+    expect(many).toMatchObject({ gap: 0, scrolls: true });
+    expect(many.share).toBeCloseTo(0.4, 2);
+    await expect(newShell).toBeInViewport({ ratio: 1 });
+  });
+}
+
 test("the top bar holds all of its controls in a medium window at its narrowest", async ({
   page,
 }) => {
