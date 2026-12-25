@@ -1,4 +1,4 @@
-import { appPage, expect, test, uniqueName } from "./page.ts";
+import { appPage, expect, launch, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
 test("the Tasks screen moves a task as an agent takes it and it is finished, and leads to that agent", async ({
@@ -6,10 +6,13 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
 }) => {
   const name = uniqueName("tasker");
   const title = `Fix the build for ${name}`;
-  await page.goto(appPage());
+  // The board starts in the current project, and with tasks of two it leaves out those in none. An
+  // agent opened first makes its own current, not one that another spec saved.
+  await launch(page);
   const act = actOf(page);
   const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26." });
 
+  await page.goto(appPage());
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
   const available = page.getByRole("region", { name: "Available" });

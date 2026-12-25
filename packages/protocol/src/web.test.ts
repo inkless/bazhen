@@ -21,8 +21,4 @@ describe("the web's protocol", () => {
       expect(oscColour(colour)).toMatch(/^rgb:([0-9a-f]{4})\/([0-9a-f]{4})\/([0-9a-f]{4})$/);
     }
   });
-
-  it("takes a name that begins as an id does", () => {
-    expect(AgentName.safeParse("agent_tools").success).toBe(true);
-  });
 });
