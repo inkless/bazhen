@@ -25,6 +25,7 @@ use crate::commands::Commands;
 use crate::hooks::approvals::{Hold, ServerHold};
 use crate::hooks::channel::{served_on_each, served_with_session};
 use crate::hooks::quiet::Heard;
+use crate::reminders;
 use crate::routes::Shared;
 use crate::writer::Writer;
 use reload::Clocks;
@@ -353,8 +354,7 @@ async fn inbound(
     if let (Some(session), Some(agent)) = (&session, &agent) {
         for keyed in &ingested.observed {
             if let Observed::Filled { tokens, window } = keyed.fact {
-                let reminders = &shared.reminders;
-                let due = reminders.reading(agent, &session.0, tokens, window);
+                let due = reminders::reading(shared, agent, &session.0, (tokens, window)).await;
                 clocks.filled(shared, agent.clone(), session.clone(), on.clone(), due);
             }
         }

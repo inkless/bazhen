@@ -20,6 +20,7 @@ use crate::agents::{Agents, AgentsDeps, prompts};
 use crate::budget::Budget;
 use crate::budget::tests::{Machine, roomy};
 use crate::callers::Caller;
+use crate::config::RemindAt;
 use crate::routes::{PathId, Stop};
 use crate::terminals::fake::Fake;
 use crate::testing::stub_harness::production_for_test;
@@ -631,7 +632,7 @@ fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened
     f.shared = f
         .shared
         .clone()
-        .with_reminders(crate::testing::reminders(260));
+        .with_reminders(crate::testing::reminders(RemindAt::Percent(26)));
     let bodies = || {
         let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
         let mut read = mail

@@ -1,11 +1,12 @@
-//! What an agent launched in a role is reminded of as its memory fills up and is shortened: the
-//! user's own words, from two files of the config folder, read again at each sending. Bazhen ships
-//! none: with no file, the agent is sent nothing.
+//! What an agent launched in a role is reminded of as its memory fills up and is shortened: Bazhen's
+//! own words, or the user's, from two files of the config folder, read again at each sending. A
+//! blank file turns its reminder off.
 
 use std::path::Path;
 
 use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_daemon::layer::{MemoryMoment, Reminder, Reminds};
+use bazhen_work_config::reminders;
 
 use crate::roles::role_of;
 
@@ -24,11 +25,11 @@ pub(crate) fn reminds(config: &Path) -> Reminds {
     let config = config.to_owned();
     Reminds::new(move |labels, moment| {
         role_of(labels)?;
-        let name = match moment {
-            MemoryMoment::NearlyFull => NEARLY_FULL,
-            MemoryMoment::Shortened => SHORTENED,
+        let (name, shipped) = match moment {
+            MemoryMoment::NearlyFull => (NEARLY_FULL, reminders::NEARLY_FULL),
+            MemoryMoment::Shortened => (SHORTENED, reminders::SHORTENED),
         };
-        match read(&config.join(name)) {
+        match read(&config.join(name), shipped) {
             Ok(text) => text.map(|text| Reminder { text, name }),
             Err(why) => {
                 tracing::warn!("bazhen: {name} is sent to no agent: {why}");
@@ -38,13 +39,15 @@ pub(crate) fn reminds(config: &Path) -> Reminds {
     })
 }
 
-/// The text of the file at `path`, none where there is no file or it is blank; or why it can't be
-/// sent, in words that quote neither the text nor the path.
-fn read(path: &Path) -> Result<Option<String>, String> {
+/// The text of the file at `path`, `shipped` where there is no file, and none where it is blank; or
+/// why it can't be sent, in words that quote neither the text nor the path.
+fn read(path: &Path, shipped: &str) -> Result<Option<String>, String> {
     let too_long = || format!("it is longer than {MAX_CHARS} characters");
     let bytes = match read_regular(path, MAX_BYTES) {
         Ok(bytes) => bytes,
-        Err(Unread::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(Unread::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Some(shipped.to_owned()));
+        }
         Err(Unread::Io(err)) => return Err(format!("it can't be read: {}", errno_name(&err))),
         Err(Unread::NotAFile) => return Err("it is not a regular file".to_owned()),
         Err(Unread::TooLarge { .. }) => return Err(too_long()),
@@ -121,11 +124,33 @@ mod tests {
     }
 
     #[test]
-    fn gives_nothing_for_a_file_that_is_missing_or_blank() {
-        let folder = Folder::new("blank");
+    fn sends_bazhens_own_words_until_a_file_of_the_users_replaces_them_or_a_blank_one_ends_them() {
+        let folder = Folder::new("shipped");
+        let both = || {
+            [MemoryMoment::NearlyFull, MemoryMoment::Shortened]
+                .map(|moment| folder.reminder(moment))
+        };
+        let shipped = both();
+        folder.write(NEARLY_FULL, "Write it down.\n");
         folder.write(SHORTENED, " \n\n");
-        let read = [NEARLY_FULL, SHORTENED].map(|name| super::read(&folder.0.join(name)));
-        assert_eq!(read, [Ok(None), Ok(None)]);
+        let written = both();
+        folder.write(NEARLY_FULL, "");
+        assert_eq!(
+            (shipped, written, both()),
+            (
+                [reminders::NEARLY_FULL, reminders::SHORTENED].map(|text| Some(text.to_owned())),
+                [Some("Write it down.\n".to_owned()), None],
+                [None, None]
+            )
+        );
+    }
+
+    #[test]
+    fn ships_reminders_no_longer_than_a_users_may_be() {
+        for text in [reminders::NEARLY_FULL, reminders::SHORTENED] {
+            let chars = text.encode_utf16().count();
+            assert!((1..=MAX_CHARS).contains(&chars), "{chars}: {text}");
+        }
     }
 
     #[test]
@@ -135,7 +160,7 @@ mod tests {
         folder.write("elsewhere.md", &longest);
         let link = folder.0.join(SHORTENED);
         std::os::unix::fs::symlink(folder.0.join("elsewhere.md"), &link).unwrap();
-        assert_eq!(super::read(&link), Ok(Some(longest)));
+        assert_eq!(super::read(&link, ""), Ok(Some(longest)));
     }
 
     #[test]
@@ -145,7 +170,7 @@ mod tests {
         folder.write("pairs", "😀".repeat(MAX_CHARS / 2 + 1));
         folder.write("bytes", "é".repeat(MAX_CHARS * 3));
         folder.write("binary", b"secret \xff");
-        let why = |name: &str| super::read(&folder.0.join(name)).unwrap_err();
+        let why = |name: &str| super::read(&folder.0.join(name), "").unwrap_err();
         assert_eq!(
             [
                 why("chars"),

@@ -17,7 +17,7 @@ use toml::value::Datetime;
 use super::launchers::launchers;
 use super::{
     FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
-    NamedPrograms, PairingMode, Shell, sizes,
+    NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
 use crate::programs::{hidden, holds_hidden};
@@ -368,20 +368,48 @@ fn swap_max(value: &DeValue<'_>, path: &str) -> Checked<String> {
 /// A count of tokens: digits, with `k` for thousands.
 fn token_count(value: &DeValue<'_>, path: &str) -> Checked<u64> {
     let text = string(value, path, |_| None)?;
-    let (digits, unit) = text
+    tokens(&text).map_or_else(
+        || {
+            let why = "must be a number of tokens above 0, such as 260k";
+            issue(path, format!("{text} {why}"))
+        },
+        Ok,
+    )
+}
+
+/// The tokens `text` counts, none when it isn't a count above 0.
+fn tokens(text: &str) -> Option<u64> {
+    let (count, unit) = text
         .strip_suffix('k')
-        .map_or((text.as_str(), 1), |digits| (digits, 1000));
-    Some(digits)
-        .filter(|digits| digits.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|digits| digits.parse::<u64>().ok()?.checked_mul(unit))
+        .map_or((text, 1), |count| (count, 1000));
+    digits(count)?
+        .checked_mul(unit)
         .filter(|&tokens| tokens > 0)
-        .map_or_else(
-            || {
-                let why = "must be a number of tokens above 0, such as 260k";
-                issue(path, format!("{text} {why}"))
-            },
-            Ok,
-        )
+}
+
+/// The number `text` is, in digits alone.
+fn digits(text: &str) -> Option<u64> {
+    let all = text.bytes().all(|b| b.is_ascii_digit());
+    all.then(|| text.parse().ok()).flatten()
+}
+
+/// When an agent's memory is nearly full: a count of tokens, or a share.
+fn remind_at(value: &DeValue<'_>, path: &str) -> Checked<RemindAt> {
+    let text = string(value, path, |_| None)?;
+    let read = match text.strip_suffix('%') {
+        Some(share) => digits(share)
+            .and_then(|percent| u8::try_from(percent).ok())
+            .filter(|percent| (1..=99).contains(percent))
+            .map(RemindAt::Percent),
+        None => tokens(&text).map(RemindAt::Tokens),
+    };
+    read.map_or_else(
+        || {
+            let why = "must be a share from 1% to 99%, or a number of tokens above 0, such as 260k";
+            issue(path, format!("{text} {why}"))
+        },
+        Ok,
+    )
 }
 
 /// A size a launch may have its harness compact at.
@@ -400,13 +428,13 @@ fn compact_window(value: &DeValue<'_>, path: &str) -> Checked<u32> {
         )
 }
 
-/// Reads the `[memory]` table into `out`, refusing a `remind_at` that an agent's memory is shortened
-/// before it reaches.
+/// Reads the `[memory]` table into `out`, refusing a `remind_at` in tokens that an agent's memory is
+/// shortened before it reaches.
 fn memory_table(memory: &Table<'_, '_>, out: &mut FileConfig) {
-    out.remind_at = memory.field("remind_at", token_count);
+    out.remind_at = memory.field("remind_at", remind_at);
     out.shorten_at = memory.field("shorten_at", compact_window);
     memory.strict(&["remind_at", "shorten_at"]);
-    if let (Some(remind), Some(shorten)) = (out.remind_at, out.shorten_at)
+    if let (Some(RemindAt::Tokens(remind)), Some(shorten)) = (out.remind_at, out.shorten_at)
         && remind >= u64::from(shorten)
     {
         let why = "or no agent is ever reminded that its memory is nearly full";

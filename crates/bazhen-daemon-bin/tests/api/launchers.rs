@@ -139,6 +139,46 @@ fn an_agent_started_through_a_wrapper_gets_mail_asks_the_inbox_and_goes_through_
     );
 }
 
+/// How the reminder Bazhen ships for a memory that was shortened begins.
+const SHORTENED: &str = "Your memory was just shortened";
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_agent_started_through_a_wrapper_is_mailed_bazhens_reminder_once_its_memory_was_shortened() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "shortened",
+            "launcher": "gateway",
+            "launcherDigest": shown(&daemon)?,
+            "role": "worker",
+        }))?;
+        let agent = launched.agent_id.as_str();
+        assert_eq!(started(&daemon, agent)?, AgentState::Running);
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        let heard = |text: &str| {
+            wait_within(&format!("the model sent {text:?}"), UP, || {
+                Ok(model.requests().iter().any(|r| r.contains(text)))
+            })
+        };
+        daemon.prompt(&launched, "hello there")?;
+        heard("hello there")?;
+        daemon.doing_becomes(agent, ActivityValue::Idle, UP)?;
+        daemon.prompt(&launched, "/compact")?;
+        heard(SHORTENED)?;
+        let mail: Vec<(String, String)> =
+            daemon.store_rows("SELECT agent_session_id, body FROM mailbox ORDER BY rowid")?;
+        Ok((mail, agent.to_owned()))
+    };
+    let (mail, agent) = daemon.explained(run()).unwrap();
+    assert!(
+        matches!(&mail[..], [(to, body)] if *to == agent && body.starts_with(SHORTENED)),
+        "{mail:?}"
+    );
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn an_agent_whose_wrapper_refuses_its_model_exits_with_the_wrappers_words_on_its_terminal() {

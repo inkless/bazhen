@@ -68,9 +68,8 @@ pub struct Config {
     /// Whether shells report each line they run, for a restart to type the last one back. Off
     /// unless the user turns it on: a line can hold a secret.
     pub retype_last_command: bool,
-    /// `memory.remind_at`: how many tokens an agent's context holds when it is nearly full. None,
-    /// and no agent is reminded then.
-    pub remind_at: Option<u64>,
+    /// `memory.remind_at`: when an agent's memory is nearly full.
+    pub remind_at: RemindAt,
     /// `memory.shorten_at`: the size a launch that names none has its harness compact at. None,
     /// and the harness decides.
     pub shorten_at: Option<u32>,
@@ -116,6 +115,22 @@ pub struct NamedProgram {
 pub struct EnvRules {
     pub deny: Vec<String>,
     pub passthrough: Vec<String>,
+}
+
+/// When an agent's memory is nearly full, by what its context holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemindAt {
+    /// This many tokens.
+    Tokens(u64),
+    /// This many hundredths, 1 to 99, of what it may hold before it is shortened.
+    Percent(u8),
+}
+
+impl Default for RemindAt {
+    /// Leaves an agent room to act on the reminder.
+    fn default() -> Self {
+        Self::Percent(70)
+    }
 }
 
 /// How far agents may launch agents to delegate to: at once, and down a chain.
@@ -187,8 +202,8 @@ pub struct FileConfig {
     pub desktop_notifications: Option<bool>,
     /// `shells.retype_last_command`.
     pub retype_last_command: Option<bool>,
-    /// `memory.remind_at`, in tokens.
-    pub remind_at: Option<u64>,
+    /// `memory.remind_at`.
+    pub remind_at: Option<RemindAt>,
     /// `memory.shorten_at`, in tokens.
     pub shorten_at: Option<u32>,
     /// `[[keep]]`.
@@ -389,7 +404,7 @@ pub fn resolve_config(
         login_shell,
         desktop_notifications: file.desktop_notifications.unwrap_or(true),
         retype_last_command: file.retype_last_command.unwrap_or(false),
-        remind_at: file.remind_at,
+        remind_at: file.remind_at.unwrap_or_default(),
         shorten_at: file.shorten_at,
         keep: file.keep.clone(),
         launch_limits: LaunchLimits {
@@ -575,8 +590,8 @@ mod tests {
     use bazhen_client::paths::{self, Inputs};
 
     use super::{
-        FileConfig, InvalidConfig, NamedProgram, NamedPrograms, load_settings, parse_config,
-        resolve_config,
+        FileConfig, InvalidConfig, NamedProgram, NamedPrograms, RemindAt, load_settings,
+        parse_config, resolve_config,
     };
 
     /// A directory of the test's own, removed when the test ends, whether or not it passed.
@@ -917,7 +932,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_size_to_remind_at_in_tokens_or_thousands_and_refuses_any_other_word() {
+    fn reads_when_to_remind_as_a_share_or_in_tokens_and_refuses_any_other_word() {
         let read = |value: &str| {
             let file = format!("[memory]\nremind_at = {value}\n");
             let file = parse_config("/c/config.toml", file.as_bytes())?;
@@ -925,7 +940,7 @@ mod tests {
         };
         let refused = |value: &str| {
             Err(InvalidConfig(format!(
-                "/c/config.toml: memory.remind_at: {value} must be a number of tokens above 0, such as 260k"
+                "/c/config.toml: memory.remind_at: {value} must be a share from 1% to 99%, or a number of tokens above 0, such as 260k"
             )))
         };
         assert_eq!(
@@ -936,24 +951,36 @@ mod tests {
                 read("\"0k\""),
                 read("\"k\""),
                 read("\"+5\""),
-                read("\"26%\""),
+                read("\"1%\""),
+                read("\"99%\""),
+                read("\"0%\""),
+                read("\"100%\""),
+                read("\"%\""),
+                read("\"+7%\""),
+                read("\"7.5%\""),
                 read("\"99999999999999999999\""),
                 read("\"18446744073709551615k\""),
             ],
             [
-                Ok(Some(260_000)),
-                Ok(Some(1500)),
+                Ok(RemindAt::Tokens(260_000)),
+                Ok(RemindAt::Tokens(1500)),
                 refused("0"),
                 refused("0k"),
                 refused("k"),
                 refused("+5"),
-                refused("26%"),
+                Ok(RemindAt::Percent(1)),
+                Ok(RemindAt::Percent(99)),
+                refused("0%"),
+                refused("100%"),
+                refused("%"),
+                refused("+7%"),
+                refused("7.5%"),
                 refused("99999999999999999999"),
                 refused("18446744073709551615k"),
             ]
         );
         let unset = resolve_config(&FileConfig::default(), NO_ENV).unwrap();
-        assert_eq!(unset.remind_at, None);
+        assert_eq!(unset.remind_at, RemindAt::Percent(70));
     }
 
     #[test]
@@ -986,6 +1013,7 @@ mod tests {
                 read("shorten_at = \"400k\"\nremind_at = \"399999\""),
                 read("shorten_at = \"400k\"\nremind_at = \"400k\""),
                 read("remind_at = \"500k\"\nshorten_at = \"400k\""),
+                read("remind_at = \"99%\"\nshorten_at = \"400k\""),
             ],
             [
                 Ok(None),
@@ -997,6 +1025,7 @@ mod tests {
                 Ok(Some(400_000)),
                 late("400000"),
                 late("500000"),
+                Ok(Some(400_000)),
             ]
         );
     }
