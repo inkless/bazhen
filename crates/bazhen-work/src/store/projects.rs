@@ -14,10 +14,22 @@ use crate::projects::{ProjectCommandResponse, ProjectId};
 /// What the human asks of their projects, each folder already resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ProjectChange {
-    Create { name: String, folder: String },
-    SetFolder { project: String, folder: String },
-    ChoosePrefix { project: String, prefix: String },
-    Forget { project: String },
+    Create {
+        name: String,
+        folder: String,
+        prefix: Option<String>,
+    },
+    SetFolder {
+        project: String,
+        folder: String,
+    },
+    ChoosePrefix {
+        project: String,
+        prefix: String,
+    },
+    Forget {
+        project: String,
+    },
 }
 
 /// Why a change to the projects did nothing.
@@ -27,7 +39,7 @@ pub(crate) enum ProjectError {
     #[error("there is a project named {0} already")]
     Taken(String),
     /// The prefix is another project's, or was: that project's name in lower case.
-    #[error("{0} is the prefix of the tasks of {1}, for good")]
+    #[error("{0} is already used by {1}")]
     PrefixTaken(String, String),
     #[error("no project {0}")]
     NoProject(String),
@@ -126,7 +138,11 @@ fn as_given(err: ProjectError, key: &str) -> ProjectError {
 
 fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandResponse, ProjectError> {
     match change {
-        ProjectChange::Create { name, folder } => create(tx, name, folder),
+        ProjectChange::Create {
+            name,
+            folder,
+            prefix,
+        } => create(tx, name, folder, prefix.as_deref()),
         ProjectChange::SetFolder { project, folder } => set_folder(tx, project, folder),
         ProjectChange::ChoosePrefix { project, prefix } => choose_prefix(tx, project, prefix),
         ProjectChange::Forget { project } => forget(tx, project),
@@ -137,6 +153,7 @@ fn create(
     tx: &LayerTx<'_>,
     name: &str,
     folder: &str,
+    prefix: Option<&str>,
 ) -> Result<ProjectCommandResponse, ProjectError> {
     if let Some(taken) = find(tx, name)? {
         return Err(ProjectError::Taken(taken.name));
@@ -155,12 +172,16 @@ fn create(
         "INSERT INTO projects (id, name, name_key, folder, created_at) VALUES (?, ?, ?, ?, ?)",
         (id.as_str(), name, name_key(name), folder, recorded.ts),
     )?;
+    let mut event_ids = vec![recorded.id];
+    if let Some(prefix) = prefix {
+        event_ids.extend(give_prefix(tx, id.as_str(), name, prefix)?);
+    }
     Ok(ProjectCommandResponse {
         project_id: id.as_str().to_owned(),
         name: name.to_owned(),
         folder: folder.to_owned(),
         prefix: current_prefix(tx, name)?,
-        event_ids: vec![recorded.id],
+        event_ids,
     })
 }
 
@@ -190,22 +211,35 @@ fn set_folder(
     })
 }
 
+/// Gives the project `id`, named `name`, the letters `prefix`, and says so in the event answered;
+/// none where they are its own already.
+fn give_prefix(
+    tx: &LayerTx<'_>,
+    id: &str,
+    name: &str,
+    prefix: &str,
+) -> Result<Option<u64>, ProjectError> {
+    if current_prefix(tx, name)?.as_deref() == Some(prefix) {
+        return Ok(None);
+    }
+    if let Err(other) = take_prefix(tx, name, prefix)? {
+        return Err(ProjectError::PrefixTaken(prefix.to_owned(), other));
+    }
+    let chosen = PrefixChosen {
+        prefix: prefix.to_owned(),
+    };
+    Ok(Some(append(tx, "project.prefix_chosen", id, &chosen)?.id))
+}
+
 fn choose_prefix(
     tx: &LayerTx<'_>,
     project: &str,
     prefix: &str,
 ) -> Result<ProjectCommandResponse, ProjectError> {
     let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
-    let mut event_ids = Vec::new();
-    if current_prefix(tx, &found.name)?.as_deref() != Some(prefix) {
-        if let Err(other) = take_prefix(tx, &found.name, prefix)? {
-            return Err(ProjectError::PrefixTaken(prefix.to_owned(), other));
-        }
-        let chosen = PrefixChosen {
-            prefix: prefix.to_owned(),
-        };
-        event_ids.push(append(tx, "project.prefix_chosen", &found.id, &chosen)?.id);
-    }
+    let event_ids = give_prefix(tx, &found.id, &found.name, prefix)?
+        .into_iter()
+        .collect();
     Ok(ProjectCommandResponse {
         project_id: found.id,
         name: found.name,

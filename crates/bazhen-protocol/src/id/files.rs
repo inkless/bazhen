@@ -959,6 +959,22 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/PermissionMode.json"),
     ),
     (
+        "PrefixArgs.json",
+        include_str!("../../../../packages/protocol/schema/PrefixArgs.json"),
+    ),
+    (
+        "PrefixFields.json",
+        include_str!("../../../../packages/protocol/schema/PrefixFields.json"),
+    ),
+    (
+        "PrefixLists.json",
+        include_str!("../../../../packages/protocol/schema/PrefixLists.json"),
+    ),
+    (
+        "PrefixView.json",
+        include_str!("../../../../packages/protocol/schema/PrefixView.json"),
+    ),
+    (
         "ProgramChangeRow.json",
         include_str!("../../../../packages/protocol/schema/ProgramChangeRow.json"),
     ),

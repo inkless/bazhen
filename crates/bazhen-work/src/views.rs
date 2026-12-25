@@ -6,10 +6,12 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, Id, Kind, TaskId};
 use bazhen_protocol::short_ids::ShortId;
 use serde::{Deserialize, Serialize};
 
+mod prefix;
 mod projects;
 mod task;
 mod tasks;
 
+pub use prefix::{PREFIX, PrefixArgs, PrefixFields, PrefixLists, PrefixView};
 pub use projects::{
     PROJECTS, PROJECTS_SHOWN, ProjectRow, ProjectsArgs, ProjectsFields, ProjectsLists, ProjectsView,
 };
@@ -43,6 +45,7 @@ pub(crate) const VIEWS: &[LayerView] = &[
     task::VIEW,
     tasks::VIEW,
     projects::VIEW,
+    prefix::VIEW,
 ];
 
 /// The `work.assignments` view's args: it takes none.

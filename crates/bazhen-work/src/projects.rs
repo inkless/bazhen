@@ -39,7 +39,7 @@ const NAME_RULE: &str = "name is 1 to 60 characters once trimmed, with no contro
 const PREFIX_RULE: &str = "prefix is 2 to 4 of the letters A to Z";
 
 /// `POST /v1/projects`: a project named `name`, in any case the only one, whose agents start in
-/// `folder`, a full path or one under `~/`.
+/// `folder`, a full path or one under `~/`, and the letters its tasks' short ids start with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +48,20 @@ pub struct CreateProjectRequest {
     pub idempotency_key: String,
     pub name: String,
     pub folder: String,
+    /// Without it, the project's first task is given letters from its name.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "chosen_prefix_schema"))]
+    pub prefix: Option<String>,
+}
+
+/// The letters a request may choose, in either case.
+#[cfg(feature = "schema")]
+fn chosen_prefix_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": "string", "pattern": "^[A-Za-z]{2,4}$" })
 }
 
 /// `POST /v1/projects/{id}/folder`, of the project with that id or name.
@@ -112,12 +126,19 @@ fn project_name(text: &str) -> Option<&str> {
     })
 }
 
+fn chosen_prefix(typed: &str) -> Result<String, Refused> {
+    is_chosen_prefix(typed)
+        .then(|| typed.to_ascii_uppercase())
+        .ok_or_else(|| Refused(PREFIX_RULE.to_owned()))
+}
+
 impl EdgeCheck for CreateProjectRequest {
     fn checked(mut self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         self.name = project_name(&self.name)
             .ok_or_else(|| Refused(NAME_RULE.to_owned()))?
             .to_owned();
+        self.prefix = self.prefix.as_deref().map(chosen_prefix).transpose()?;
         Ok(self)
     }
 }
@@ -132,10 +153,7 @@ impl EdgeCheck for ChangeProjectFolderRequest {
 impl EdgeCheck for ChooseProjectPrefixRequest {
     fn checked(mut self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
-        if !is_chosen_prefix(&self.prefix) {
-            return Err(Refused(PREFIX_RULE.to_owned()));
-        }
-        self.prefix = self.prefix.to_ascii_uppercase();
+        self.prefix = chosen_prefix(&self.prefix)?;
         Ok(self)
     }
 }
@@ -204,10 +222,24 @@ async fn folder(core: &RouteCore, asked: String) -> Result<String, Box<Response>
 #[derive(Serialize)]
 #[serde(tag = "verb", rename_all = "camelCase")]
 enum Asked {
-    Create { name: String, folder: String },
-    SetFolder { project: String, folder: String },
-    ChoosePrefix { project: String, prefix: String },
-    Forget { project: String },
+    Create {
+        name: String,
+        folder: String,
+        /// Left out where none is asked for, as every create kept before could ask for none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        prefix: Option<String>,
+    },
+    SetFolder {
+        project: String,
+        folder: String,
+    },
+    ChoosePrefix {
+        project: String,
+        prefix: String,
+    },
+    Forget {
+        project: String,
+    },
 }
 
 async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Response {
@@ -222,9 +254,15 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
         Err(err) => return refused(&err),
     }
     let wanted = match asked {
-        Asked::Create { name, folder: at } => folder(core, at)
-            .await
-            .map(|folder| ProjectChange::Create { name, folder }),
+        Asked::Create {
+            name,
+            folder: at,
+            prefix,
+        } => folder(core, at).await.map(|folder| ProjectChange::Create {
+            name,
+            folder,
+            prefix,
+        }),
         Asked::SetFolder {
             project,
             folder: at,
@@ -259,6 +297,7 @@ pub(crate) async fn create(
     let asked = Asked::Create {
         name: req.name,
         folder: req.folder,
+        prefix: req.prefix,
     };
     run(&core, &caller, &req.idempotency_key, asked).await
 }

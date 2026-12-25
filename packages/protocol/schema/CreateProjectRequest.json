@@ -12,6 +12,10 @@
     },
     "name": {
       "type": "string"
+    },
+    "prefix": {
+      "pattern": "^[A-Za-z]{2,4}$",
+      "type": "string"
     }
   },
   "required": [

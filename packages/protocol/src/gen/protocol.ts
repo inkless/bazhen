@@ -138,7 +138,7 @@ export type ConfigFile = z.infer<typeof ConfigFile>;
 export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
 export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
 
-export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string() });
+export const CreateProjectRequest = z.object({ folder: z.string(), idempotencyKey: z.string().min(1).max(200), name: z.string(), prefix: z.string().regex(new RegExp("^[A-Za-z]{2,4}$")).optional() });
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequest>;
 
 export const DaemonHolderStats = z.object({ engineBytes: z.number().int().min(0).max(9007199254740991), engineResets: z.number().int().min(0).max(9007199254740991).optional(), historyLines: z.number().int().min(0).max(9007199254740991), ringBytes: z.number().int().min(0).max(9007199254740991), rss: z.number().int().min(0).max(9007199254740991).nullable() });
@@ -407,6 +407,15 @@ export type PeerReader = z.infer<typeof PeerReader>;
 
 export const PermissionMode = z.enum(["ask", "acceptEdits", "plan", "auto", "readOnly"]);
 export type PermissionMode = z.infer<typeof PermissionMode>;
+
+export const PrefixArgs = z.object({ name: z.string() });
+export type PrefixArgs = z.infer<typeof PrefixArgs>;
+
+export const PrefixFields = z.object({ prefix: z.string().optional() });
+export type PrefixFields = z.infer<typeof PrefixFields>;
+
+export const PrefixLists = z.object({});
+export type PrefixLists = z.infer<typeof PrefixLists>;
 
 export const ProgramPart = z.enum(["text", "path", "time_limit"]);
 export type ProgramPart = z.infer<typeof ProgramPart>;
@@ -878,6 +887,9 @@ export type PairingCodeResponse = z.infer<typeof PairingCodeResponse>;
 
 export const PastSession = z.object({ heldBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), id: PastSessionId, title: z.string().nullable(), updatedAt: Timestamp });
 export type PastSession = z.infer<typeof PastSession>;
+
+export const PrefixView = z.object({ fields: PrefixFields, lists: PrefixLists });
+export type PrefixView = z.infer<typeof PrefixView>;
 
 export const ProgramChangeRow = z.object({ at: Timestamp, deviceId: z.string().regex(new RegExp("^dev_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), deviceName: z.string(), devicePairedAt: Timestamp, file: z.string(), id: z.string(), name: z.string(), stopped: z.boolean() });
 export type ProgramChangeRow = z.infer<typeof ProgramChangeRow>;
