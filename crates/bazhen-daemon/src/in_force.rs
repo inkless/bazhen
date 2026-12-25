@@ -16,6 +16,7 @@ use bazhen_client::paths::Inputs;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::HarnessId;
 use bazhen_protocol::daemon::{ApplyConfigResponse, ReloadConfigResponse};
+use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
@@ -24,6 +25,7 @@ use crate::config::{
     notebook_of, regular_config_bytes,
 };
 use crate::keep::Rule;
+use crate::keys::KEYS;
 use crate::launchers::Launchers;
 use crate::paired::{NotPaired, PairedDevice};
 use crate::routes::{Shared, internal};
@@ -34,6 +36,8 @@ pub(crate) struct InForce {
     /// Whether there was a config file.
     pub(crate) found: bool,
     pub(crate) programs: NamedPrograms,
+    /// The human's key bindings, as they are served.
+    pub(crate) keys: Arc<KeysResponse>,
     pub(crate) launchers: Launchers,
     /// How the automatic approver is asked, from the next request on.
     pub(crate) approver: ApproverSettings,
@@ -54,6 +58,7 @@ impl InForce {
         Self {
             found,
             programs: config.programs.clone(),
+            keys: Arc::new(config.keys.served()),
             launchers,
             approver: config.approver.clone(),
             deny_after: config.deny_after,
@@ -90,6 +95,7 @@ impl InForce {
                 "permissions.deny_after_minutes",
                 self.deny_after != before.deny_after,
             ),
+            (KEYS, self.keys != before.keys),
         ];
         let (now, was) = (&self.programs.named, &before.programs.named);
         let programs: BTreeSet<_> = now.keys().chain(was.keys()).collect();
@@ -332,6 +338,7 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
         remind_at: _,
         shorten_at: _,
         programs: _,
+        keys: _,
         launchers: _,
         approver: _,
         deny_after: _,

@@ -1,4 +1,4 @@
-[app]
+[keys.app]
 Goto = "mod+k"
 goto = "cmd+k"
 "needs-you" = true

@@ -21,7 +21,7 @@ const Handlers = createContext<AppKeyHandlers | null>(null);
 const Served = createContext<ServedKeys>(NOTHING_SERVED);
 
 /**
- * The app's keys, for everything inside it: the defaults under what keys.toml `served`, for its
+ * The app's keys, for everything inside it: the defaults under what config.toml `served`, for its
  * terminals too, one listener, and the handlers its parts register, in `handlers` if given, as a
  * story gives them registered up front.
  */

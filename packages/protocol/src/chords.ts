@@ -1,7 +1,7 @@
 import { z } from "zod";
 import cases from "../fixtures/keys/chords.json" with { type: "json" };
 
-/** A chord as keys.toml could write it, and what each table makes of it: null for refused. */
+/** A chord as config.toml could write it, and what each table makes of it: null for refused. */
 export interface ChordCase {
   readonly chord: string;
   readonly terminal: string | null;

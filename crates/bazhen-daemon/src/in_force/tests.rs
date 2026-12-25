@@ -152,6 +152,41 @@ fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_change
 }
 
 #[test]
+fn applies_the_key_bindings_unless_one_has_a_mistake_which_holds_the_whole_file_back() {
+    let home = Home::started_on(
+        "apply-keys",
+        "[keys.app]\ngoto = \"mod+j\"\nGoto = \"mod+x\"\n",
+    );
+    let bound = || {
+        let keys = Arc::clone(&home.now().keys);
+        let app = keys.app.iter();
+        let app: Vec<_> = app.map(|key| key.chords.join(" ")).collect();
+        (app, keys.problems.len())
+    };
+    let at_start = bound();
+    let applied = home.applying("[keys.app]\ngoto = \"mod+p\"\n");
+    let changed = bound();
+    let wrong = "[memory]\nshorten_at = \"400k\"\n[keys.app]\ngoto = \"mod+o\"\n\
+                 [keys.terminal]\n\"ctrl+a\" = 1\n";
+    let refused = home.applying(wrong);
+    assert_eq!(
+        [at_start, changed, bound()],
+        [
+            (vec!["mod+j".to_owned()], 1),
+            (vec!["mod+p".to_owned()], 0),
+            (vec!["mod+p".to_owned()], 0),
+        ]
+    );
+    assert_eq!(applied, answer(&["keys"], &[]));
+    let why = format!(
+        "{}:6: keys.terminal.\"ctrl+a\": a chord takes the text it sends, or false to unbind it",
+        home.file.display()
+    );
+    assert_eq!((refused.applied, refused.mistakes), (vec![], vec![why]));
+    assert_eq!(home.now().shorten_at, None);
+}
+
+#[test]
 fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
     let home = Home::started_on("apply-mistake", BEFORE);
     let before = home.now();

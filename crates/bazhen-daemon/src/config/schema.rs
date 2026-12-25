@@ -22,6 +22,7 @@ use super::{
     NOT_A_RUNTIME, NamedProgram, NamedPrograms, PairingMode, RemindAt, Shell, sizes,
 };
 use crate::keep::{Rule, When};
+use crate::keys::{KEYS, read_keys};
 use crate::programs::{hidden, holds_hidden};
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
@@ -699,7 +700,7 @@ pub(super) const LAUNCHERS: &str = "launchers";
 pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
     let mut strict = root
         .iter()
-        .filter(|(key, _)| ![PROGRAMS, LAUNCHERS].contains(&key.get_ref().as_ref()));
+        .filter(|(key, _)| ![PROGRAMS, LAUNCHERS, KEYS].contains(&key.get_ref().as_ref()));
     // The parser refused the whole file for one, so nothing else was said of it.
     if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
         let issue = Issue {
@@ -710,11 +711,14 @@ pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
         return (FileConfig::default(), vec![issue]);
     }
     let issues = RefCell::default();
-    let config = read(&Table {
+    let mut config = read(&Table {
         entries: root,
         path: String::new(),
         issues: &issues,
     });
+    config.keys = root
+        .get_key_value(KEYS)
+        .map_or_default(|(at, value)| read_keys(value.get_ref(), at.span().start));
     (config, issues.into_inner())
 }
 
@@ -867,6 +871,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "permissions",
         PROGRAMS,
         LAUNCHERS,
+        KEYS,
     ]);
     out
 }

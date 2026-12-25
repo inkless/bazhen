@@ -38,7 +38,7 @@ export type KeyChanges = ReadonlyMap<string, string | null>;
 export const NO_CHANGES: KeyChanges = new Map();
 
 /**
- * What a terminal's keys send: the platform's built-in ones, under what keys.toml binds on every
+ * What a terminal's keys send: the platform's built-in ones, under what config.toml binds on every
  * device, under the device's `own`. A chord unbound is left to xterm.js.
  */
 export function keyMapFrom(apple: boolean, served: readonly KeyTextRow[], own: KeyChanges): KeyMap {

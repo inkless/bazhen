@@ -64,7 +64,7 @@ function Shortcuts({ apple, desktop }: { apple: boolean; desktop: boolean }) {
   );
 }
 
-/** What of keys.toml wasn't applied, and why: a key missing from the list may be one of these. */
+/** What of `[keys]` in config.toml wasn't applied, and why: a key missing from the list may be one of these. */
 function Problems({ problems, problemCount }: AppBindings) {
   const more = problemCount === null ? 0 : problemCount - problems.length;
   const uncounted = problemCount === null;
@@ -72,8 +72,8 @@ function Problems({ problems, problemCount }: AppBindings) {
     <div className="shortcut-problems">
       <p>
         {uncounted && problems.length === 0
-          ? "Some of keys.toml may not have been applied: what wasn't can't be read."
-          : "Some of keys.toml was not applied"}
+          ? "Some keys in config.toml may not have been applied: what wasn't can't be read."
+          : "Some keys in config.toml were not applied"}
       </p>
       {problems.length > 0 && (
         <ul>

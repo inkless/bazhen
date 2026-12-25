@@ -195,7 +195,7 @@ describe("shortcutGroups", () => {
     ]);
   });
 
-  it("keeps a list's key whatever keys.toml binds under its name", () => {
+  it("keeps a list's key whatever config.toml binds under its name", () => {
     expect(boundRow("list.open", ["mod+j"])?.chords).toEqual(["enter"]);
   });
 

@@ -11,7 +11,7 @@ import { type Stores, useStores, useView } from "../store/hooks.ts";
 import { viewRef } from "../store/views.ts";
 import { type RowSchema, fieldsReader } from "./rows.ts";
 
-/** What keys.toml says, as the daemon serves it. */
+/** What `[keys]` in config.toml says, as the daemon serves it. */
 export interface ServedKeys {
   /** The actions it binds, by any name of an action's form: the app knows which it has. */
   readonly app: readonly KeyBindingRow[];
@@ -21,6 +21,8 @@ export interface ServedKeys {
   readonly problems: readonly KeyProblemRow[];
   /** Null when this build can't read it. */
   readonly problemCount: number | null;
+  /** Whether a keys.toml is still there, which isn't read any more. */
+  readonly keysFileLeft: boolean;
 }
 
 const KEYS = viewRef("keys", {});
@@ -42,7 +44,7 @@ function rows<T>(body: ViewBody, list: string, schema: RowSchema<T>, log: Stores
   });
 }
 
-/** The person's keys, rendering again as keys.toml changes. */
+/** The person's keys, rendering again as they change. */
 export function useKeys(): Async<ServedKeys> {
   const stores = useStores();
   const { log } = stores;
@@ -53,6 +55,7 @@ export function useKeys(): Async<ServedKeys> {
       terminal: rows(body, "terminal", KeyTextRow, log),
       problems: rows(body, "problems", KeyProblemRow, log),
       problemCount: fields(body.fields)?.problemCount ?? null,
+      keysFileLeft: fields(body.fields)?.keysFileLeft ?? false,
     }),
     [log, fields],
   );

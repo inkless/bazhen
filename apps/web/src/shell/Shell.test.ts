@@ -321,8 +321,8 @@ describe("the edge of Details", () => {
   });
 });
 
-describe("keys.toml's keys in the shell", () => {
-  it("draws and does the keys keys.toml gives, as it changes, with no reload", () => {
+describe("config.toml's keys in the shell", () => {
+  it("draws and does the keys config.toml gives, as it changes, with no reload", () => {
     resize(1280, 800);
     const { container, fake } = openShell("/needs-you");
     const sub = fake.sent.filter((s) => s.type === "open").find((s) => s.view === "keys")?.sub;

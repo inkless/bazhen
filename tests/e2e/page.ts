@@ -1,4 +1,5 @@
-import { basename } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test as routedTest } from "./page-base.ts";
 import { giveTranscript } from "../support/transcript.ts";
@@ -11,6 +12,7 @@ import {
   homeOf,
   isRuntime,
   sessionOf,
+  socketCall,
   type Runtime,
 } from "./daemons.ts";
 
@@ -241,6 +243,26 @@ export function generationOf(page: Page, agentId: string): Promise<unknown> {
       : undefined;
     return Reflect.get(Object(agent), "generation");
   }, agentId);
+}
+
+/**
+ * Runs `run` with `toml` at the end of the daemon's config.toml, applied, and then has the daemon as
+ * it was: every spec shares it.
+ */
+export async function withConfig(toml: string, run: () => Promise<void>): Promise<void> {
+  const home = daemonHome();
+  const file = join(home, "config", "config.toml");
+  const before = await readFile(file, "utf8");
+  const apply = async (text: string) => {
+    await writeFile(file, text);
+    return socketCall(home, "POST", "/v1/config/apply");
+  };
+  try {
+    expect(await apply(`${before}\n${toml}`)).toMatchObject({ mistakes: [] });
+    await run();
+  } finally {
+    await apply(before);
+  }
 }
 
 /**

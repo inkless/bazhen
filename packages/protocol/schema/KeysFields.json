@@ -2,6 +2,10 @@
   "$id": "KeysFields",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "keysFileLeft": {
+      "default": false,
+      "type": "boolean"
+    },
     "problemCount": {
       "format": "uint64",
       "maximum": 9007199254740991,

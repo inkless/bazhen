@@ -1,203 +1,178 @@
-//! The user's key bindings, from `keys.toml` in the config directory, read again whenever the
-//! file's modification time or size changes, so an edit takes effect at the next read without a
-//! restart. Nothing in it stops the daemon: a file that can't be read binds nothing, an entry that
-//! can't be used is skipped, and each is named in a problem. A problem names a key, never what it
-//! holds: a terminal's text is what the user wrote for it to send.
+//! The user's key bindings, `[keys]` in `config.toml`: `[keys.app]` binds the app's actions and
+//! `[keys.terminal]` what a chord sends to a terminal's program. Nothing in it stops the daemon: at a
+//! start an entry that can't be used is skipped and named in a problem, while an apply refuses the
+//! whole file for one, as for any mistake. A problem names a key, never what it holds: a terminal's
+//! text is what the user wrote for it to send.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::sync::Arc;
 
-use bazhen_client::{Unread, errno_name, read_regular};
 use bazhen_protocol::keys::{
     ACTION_CHORDS_MAX, ACTION_NAME_MAX, AppKey, Chords, KeysProblem, KeysResponse,
     TERMINAL_TEXT_MAX, TerminalKey, action_name, canonical_chord, chord_press,
 };
 use toml::de::{DeTable, DeValue};
 
-/// The file's name in the config directory, which problems name it by.
-pub(crate) const KEYS_FILE: &str = "keys.toml";
+use crate::config::is_there;
+use crate::in_force::Live;
 
-/// The largest `keys.toml` read, in bytes; a larger one is refused whole.
-pub(crate) const KEYS_FILE_MAX: u64 = 64 * 1024;
+/// The section's name in `config.toml`.
+pub(crate) const KEYS: &str = "keys";
+
+/// Its tables, by their paths.
+const APP: &str = "keys.app";
+const TERMINAL: &str = "keys.terminal";
+
+/// The file in the config directory that held the bindings before, which isn't read any more.
+pub const KEYS_FILE: &str = "keys.toml";
+
+/// What a person who still has a [`KEYS_FILE`] does with it.
+pub(crate) const MOVE_THE_FILE: &str = "keys.toml isn't read any more. Move its tables to [keys] in config.toml, for example [terminal] to [keys.terminal].";
 
 /// The longest key shown in a problem, in bytes; a longer one is named by its length.
 const SHOWN_KEY_MAX: usize = 64;
 
-#[derive(Debug)]
+/// The bindings in force, and whether the file they were in before is still there.
+#[derive(Debug, Default)]
 pub(crate) struct Keys {
-    /// The user's file, or none for a daemon given no config directory.
-    file: Option<PathBuf>,
-    /// The file's signature at the last read, and what it read.
-    last: Mutex<Option<(String, Arc<KeysResponse>)>>,
-    /// How many times the file was read.
-    #[cfg(test)]
-    pub(crate) reads: std::sync::atomic::AtomicUsize,
+    live: Live,
+    /// The config directory, or none for a daemon given none.
+    config: Option<PathBuf>,
 }
 
 impl Keys {
-    pub(crate) fn new(file: Option<PathBuf>) -> Self {
-        Self {
-            file,
-            last: Mutex::new(None),
-            #[cfg(test)]
-            reads: std::sync::atomic::AtomicUsize::new(0),
-        }
-    }
-
-    /// The bindings now, read again if the file changed since the last read.
-    pub(crate) fn current(&self) -> Arc<KeysResponse> {
-        let Some(file) = self.file.as_deref() else {
-            return Arc::default();
-        };
-        let signature = match std::fs::metadata(file) {
-            Ok(meta) => {
-                let modified = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_nanos());
-                format!("{modified}:{}", meta.len())
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => "gone".to_owned(),
-            Err(err) => format!("error:{}", errno_name(&err)),
-        };
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((seen, now)) = last.as_ref()
-            && *seen == signature
-        {
-            return Arc::clone(now);
-        }
-        #[cfg(test)]
-        self.reads
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let now = Arc::new(match read_regular(file, KEYS_FILE_MAX) {
-            Ok(bytes) => parse_keys(&bytes),
-            Err(Unread::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => {
-                KeysResponse::default()
-            }
-            Err(unread) => whole(match unread {
-                Unread::NotAFile => "it isn't a regular file".to_owned(),
-                Unread::TooLarge { max } => format!("it is over {max} bytes"),
-                Unread::Io(err) => format!("can't read it: {}", errno_name(&err)),
-            }),
-        });
+    pub(crate) fn new(live: Live, config: Option<PathBuf>) -> Self {
         // A problem names an entry by its key, which is the human's writing: the log says only how
         // many, and the page shows which.
-        if !now.problems.is_empty() {
+        let problems = live.now().keys.problems.len();
+        if problems > 0 {
             tracing::warn!(
-                "bazhen: {}: {} problems, which the page shows",
-                file.display(),
-                now.problems.len()
+                "bazhen: [{KEYS}] in config.toml: {problems} problems, which the page shows"
             );
         }
-        *last = Some((signature, Arc::clone(&now)));
-        now
+        Self { live, config }
+    }
+
+    pub(crate) fn current(&self) -> Arc<KeysResponse> {
+        Arc::clone(&self.live.now().keys)
+    }
+
+    /// Whether there is still a [`KEYS_FILE`], which isn't read.
+    pub(crate) fn has_keys_file(&self) -> bool {
+        let config = self.config.as_ref();
+        config.is_some_and(|config| is_there(&config.join(KEYS_FILE)))
     }
 }
 
-/// Nothing bound, for `problem` with the whole file.
-fn whole(problem: String) -> KeysResponse {
-    KeysResponse {
-        problems: vec![KeysProblem {
-            key: KEYS_FILE.to_owned(),
-            problem,
-        }],
-        ..KeysResponse::default()
-    }
+/// What `[keys]` binds, and each entry that can't be used.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadKeys {
+    app: Vec<AppKey>,
+    terminal: Vec<TerminalKey>,
+    pub(crate) problems: Vec<Problem>,
 }
 
-/// The TOML table `bytes` hold, or why they hold none, quoting nothing of them.
-fn toml_table(bytes: &[u8]) -> Result<DeTable<'_>, String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| "it isn't UTF-8".to_owned())?;
-    let (table, errors) = DeTable::parse_recoverable(text);
-    match errors.first() {
-        None => Ok(table.into_inner()),
-        // toml's own message quotes the line, which may be a terminal's text.
-        Some(err) => {
-            let line = err.span().map_or(1, |span| {
-                text.bytes()
-                    .take(span.start)
-                    .filter(|&b| b == b'\n')
-                    .count()
-                    + 1
-            });
-            Err(format!("it isn't valid TOML, at line {line}"))
+/// An entry that can't be used, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{key}: {why}")]
+pub(crate) struct Problem {
+    key: String,
+    why: String,
+    /// The table it is in, by its path: the key itself may be anything the user wrote.
+    pub(crate) setting: &'static str,
+    /// Where in the file it starts, in bytes.
+    pub(crate) at: usize,
+}
+
+impl ReadKeys {
+    /// The bindings as they are served, each problem without its place.
+    pub fn served(&self) -> KeysResponse {
+        KeysResponse {
+            app: self.app.clone(),
+            terminal: self.terminal.clone(),
+            problems: self
+                .problems
+                .iter()
+                .map(|Problem { key, why, .. }| KeysProblem {
+                    key: key.clone(),
+                    problem: why.clone(),
+                })
+                .collect(),
         }
     }
 }
 
-/// The bindings `bytes` hold, each entry that can't be used skipped and named.
-pub fn parse_keys(bytes: &[u8]) -> KeysResponse {
-    let table = match toml_table(bytes) {
-        Ok(table) => table,
-        Err(problem) => return whole(problem),
+/// The bindings `section`, the value of `[keys]` that starts `at` this byte, holds, each entry that
+/// can't be used skipped and named.
+pub(crate) fn read_keys(section: &DeValue<'_>, at: usize) -> ReadKeys {
+    let mut read = ReadKeys::default();
+    let problem = |key: String, at: usize, why: String| Problem {
+        key,
+        why,
+        setting: KEYS,
+        at,
     };
-    let mut problems = Vec::new();
-    let mut app = Vec::new();
-    let mut terminal = Vec::new();
-    for (name, value) in &table {
-        let name = name.get_ref().as_ref();
+    let a_table = || format!("it is a table: write [{APP}] or [{TERMINAL}]");
+    let DeValue::Table(tables) = section else {
+        read.problems = vec![problem(KEYS.to_owned(), at, a_table())];
+        return read;
+    };
+    for (name, value) in tables {
+        let (name, at) = (name.get_ref().as_ref(), name.span().start);
         match (name, value.get_ref()) {
-            ("app", DeValue::Table(entries)) => app = app_keys(entries, &mut problems),
+            ("app", DeValue::Table(entries)) => read.app = app_keys(entries, &mut read.problems),
             ("terminal", DeValue::Table(entries)) => {
-                terminal = terminal_keys(entries, &mut problems);
+                read.terminal = terminal_keys(entries, &mut read.problems);
             }
-            ("app" | "terminal", _) => problems.push(KeysProblem {
-                key: shown(None, name),
-                problem: "it is a table: write it [app] or [terminal]".to_owned(),
-            }),
-            _ => problems.push(KeysProblem {
-                key: shown(None, name),
-                problem: "keys.toml holds only [app] and [terminal]".to_owned(),
-            }),
+            _ => {
+                let why = if matches!(name, "app" | "terminal") {
+                    a_table()
+                } else {
+                    format!("[{KEYS}] holds only [{APP}] and [{TERMINAL}]")
+                };
+                read.problems
+                    .push(problem(shown(Some(KEYS), name), at, why));
+            }
         }
     }
-    KeysResponse {
-        app,
-        terminal,
-        problems,
-    }
+    read
 }
 
-fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKey> {
+fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<Problem>) -> Vec<AppKey> {
     let mut flat = Vec::new();
     app_entries("", entries, &mut flat);
     let mut named: BTreeMap<String, usize> = BTreeMap::new();
-    for (name, _) in &flat {
+    for (name, _, _) in &flat {
         *named.entry(name.clone()).or_default() += 1;
     }
-    let mut bound: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
-    for (name, value) in flat {
-        let key = shown(Some("app"), &name);
-        if let Err(problem) = action_name(&name) {
-            problems.push(KeysProblem { key, problem });
-            continue;
-        }
-        if named.get(&name).is_some_and(|n| *n > 1) {
-            problems.push(KeysProblem {
-                key,
-                problem: format!("another key here names the same action, {name}"),
-            });
-            continue;
-        }
-        match app_chords(value) {
-            Ok(chords) => {
-                bound.insert(name, (key, chords));
+    let problem = |name: &str, at: usize, why: String| Problem {
+        key: shown(Some(APP), name),
+        why,
+        setting: APP,
+        at,
+    };
+    let mut bound: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+    for (name, at, value) in flat {
+        let chords = action_name(&name).and_then(|()| {
+            if named.get(&name).is_some_and(|n| *n > 1) {
+                return Err(format!("another key here names the same action, {name}"));
             }
-            Err(problem) => problems.push(KeysProblem { key, problem }),
+            app_chords(value)
+        });
+        match chords {
+            Ok(chords) => {
+                bound.insert(name, (at, chords));
+            }
+            Err(why) => problems.push(problem(&name, at, why)),
         }
     }
     let shared = colliding(&bound);
     bound
         .into_iter()
-        .filter_map(|(action, (key, chords))| match shared.get(&action) {
-            Some(problem) => {
-                problems.push(KeysProblem {
-                    key,
-                    problem: problem.clone(),
-                });
+        .filter_map(|(action, (at, chords))| match shared.get(&action) {
+            Some(why) => {
+                problems.push(problem(&action, at, why.clone()));
                 None
             }
             None => Some(AppKey { action, chords }),
@@ -207,7 +182,7 @@ fn app_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<AppKe
 
 /// Why each action that shares a press with another's, on Apple's platforms or elsewhere, can't
 /// be used: one file serves every device, so a press two actions meet at on any is neither's.
-fn colliding(bound: &BTreeMap<String, (String, Vec<String>)>) -> BTreeMap<String, String> {
+fn colliding(bound: &BTreeMap<String, (usize, Vec<String>)>) -> BTreeMap<String, String> {
     let [off, on] = [false, true].map(|apple| meeting(bound, apple));
     let actions: std::collections::BTreeSet<&str> = off.keys().chain(on.keys()).copied().collect();
     actions
@@ -234,7 +209,7 @@ fn colliding(bound: &BTreeMap<String, (String, Vec<String>)>) -> BTreeMap<String
 /// For each action one of whose chords another action's meets on Apple's platforms or elsewhere,
 /// the first such: its chord, the other action, that one's chord, and the press they share.
 fn meeting(
-    bound: &BTreeMap<String, (String, Vec<String>)>,
+    bound: &BTreeMap<String, (usize, Vec<String>)>,
     apple: bool,
 ) -> BTreeMap<&str, (&str, &str, &str, String)> {
     let mut by_press: BTreeMap<String, Vec<(&str, &str)>> = BTreeMap::new();
@@ -258,21 +233,21 @@ fn meeting(
     met
 }
 
-/// `[app]`'s entries by their whole names, in the file's order. A table there is never an action's
+/// `[keys.app]`'s entries by their whole names, each with where it starts, in the file's order. A table there is never an action's
 /// chords, so it is the start of its actions' names: `shell.new = "mod+t"` writes `shell` as one.
 /// One whose name is already over an action's cap isn't opened, so the names stay short.
 fn app_entries<'t>(
     prefix: &str,
     table: &'t DeTable<'_>,
-    flat: &mut Vec<(String, &'t DeValue<'t>)>,
+    flat: &mut Vec<(String, usize, &'t DeValue<'t>)>,
 ) {
     for (name, value) in table {
-        let name = format!("{prefix}{}", name.get_ref());
+        let (name, at) = (format!("{prefix}{}", name.get_ref()), name.span().start);
         match value.get_ref() {
             DeValue::Table(inner) if name.len() <= ACTION_NAME_MAX => {
                 app_entries(&format!("{name}."), inner, flat);
             }
-            value => flat.push((name, value)),
+            value => flat.push((name, at, value)),
         }
     }
 }
@@ -308,16 +283,26 @@ fn app_chords(value: &DeValue<'_>) -> Result<Vec<String>, String> {
     Ok(chords)
 }
 
-fn terminal_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<TerminalKey> {
-    let mut bound: BTreeMap<String, Vec<(String, Option<String>)>> = BTreeMap::new();
+fn terminal_keys(entries: &DeTable<'_>, problems: &mut Vec<Problem>) -> Vec<TerminalKey> {
+    let problem = |written: &str, at: usize, why: String| Problem {
+        key: shown(Some(TERMINAL), written),
+        why,
+        setting: TERMINAL,
+        at,
+    };
+    // Each text with the problem it has if another key is the same chord.
+    let mut bound: BTreeMap<String, Vec<(Problem, Option<String>)>> = BTreeMap::new();
     for (chord, value) in entries {
-        let written = chord.get_ref().as_ref();
-        let key = shown(Some("terminal"), written);
+        let (written, at) = (chord.get_ref().as_ref(), chord.span().start);
         let checked = canonical_chord(written, Chords::Terminal)
             .and_then(|chord| terminal_text(value.get_ref()).map(|text| (chord, text)));
         match checked {
-            Ok((chord, text)) => bound.entry(chord).or_default().push((key, text)),
-            Err(problem) => problems.push(KeysProblem { key, problem }),
+            Ok((chord, text)) => {
+                let twice = format!("another key here is the same chord, {chord}");
+                let twice = problem(written, at, twice);
+                bound.entry(chord).or_default().push((twice, text));
+            }
+            Err(why) => problems.push(problem(written, at, why)),
         }
     }
     let mut keys = Vec::new();
@@ -328,12 +313,7 @@ fn terminal_keys(entries: &DeTable<'_>, problems: &mut Vec<KeysProblem>) -> Vec<
             keys.push(TerminalKey { chord, text });
             continue;
         }
-        for (key, _) in written {
-            problems.push(KeysProblem {
-                key,
-                problem: format!("another key here is the same chord, {chord}"),
-            });
-        }
+        problems.extend(written.into_iter().map(|(twice, _)| twice));
     }
     keys
 }
@@ -372,11 +352,15 @@ fn shown(table: Option<&str>, name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::Ordering;
-
     use super::*;
+    use crate::config::{mistakes, parse_config};
+    use crate::in_force::InForce;
     use crate::shells::tests::Said;
-    use crate::testing::TempDir;
+
+    /// What a daemon started on `file` as its `config.toml` serves.
+    fn parse_keys(file: &[u8]) -> KeysResponse {
+        parse_config("/c.toml", file).unwrap().keys.served()
+    }
 
     fn problems(response: &KeysResponse) -> Vec<(&str, &str)> {
         response
@@ -411,12 +395,12 @@ mod tests {
     fn reads_each_table_canonical() {
         let read = parse_keys(
             br#"
-            [app]
+            [keys.app]
             goto = "Mod+K"
             "shell.new" = ["mod+t", "ctrl+shift+`", "MOD+T"]
             needs-you = false
 
-            [terminal]
+            [keys.terminal]
             "Shift+Enter" = "\u001b\r"
             "meta+." = false
             "#,
@@ -442,23 +426,17 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_isnt_toml_binds_nothing_and_names_its_line_but_never_its_text() {
-        let read = parse_keys(b"[terminal]\n\"ctrl+a\" = \"s3cret\n");
-        assert_eq!(read.app, []);
-        assert_eq!(read.terminal, []);
-        assert_eq!(
-            problems(&read),
-            [("keys.toml", "it isn't valid TOML, at line 2")]
-        );
-        // Control: the same file, closed, is read.
-        let read = parse_keys(b"[terminal]\n\"ctrl+a\" = \"s3cret\"\n");
-        assert_eq!(terminal(&read), [("ctrl+a", Some("s3cret"))]);
-    }
-
-    #[test]
-    fn a_file_that_isnt_utf8_binds_nothing() {
-        let read = parse_keys(b"[terminal]\n\"ctrl+a\" = \"\xff\"\n");
-        assert_eq!(problems(&read), [("keys.toml", "it isn't UTF-8")]);
+    fn a_section_that_isnt_a_table_or_a_table_that_isnt_one_binds_nothing_and_says_so() {
+        let a_table = "it is a table: write [keys.app] or [keys.terminal]";
+        for (file, key) in [
+            ("keys = \"s3cret\"\n", "keys"),
+            ("[[keys]]\napp = 1\n", "keys"),
+            ("[keys]\nterminal = \"s3cret\"\n", "keys.terminal"),
+        ] {
+            let read = parse_keys(file.as_bytes());
+            assert_eq!(problems(&read), [(key, a_table)], "{file}");
+            assert_eq!((app(&read), terminal(&read)), (vec![], vec![]), "{file}");
+        }
     }
 
     #[test]
@@ -467,62 +445,62 @@ mod tests {
             (
                 "app",
                 "Goto = \"mod+k\"",
-                "app.Goto",
+                "keys.app.Goto",
                 "an action's name is lowercase words joined by dots, as agent.next",
             ),
             (
                 "app",
                 "goto = \"cmd+k\"",
-                "app.goto",
+                "keys.app.goto",
                 "\"cmd\" isn't a modifier",
             ),
             (
                 "app",
                 "goto = true",
-                "app.goto",
+                "keys.app.goto",
                 "an action takes a chord, a list of chords, or false to unbind",
             ),
             (
                 "app",
                 "goto = [\"a\", \"b\", \"c\", \"d\", \"e\"]",
-                "app.goto",
+                "keys.app.goto",
                 "an action takes at most 4 chords",
             ),
             (
                 "app",
                 "goto = [1]",
-                "app.goto",
+                "keys.app.goto",
                 "each of its chords is a string",
             ),
             (
                 "terminal",
                 "\"mod+k\" = \"x\"",
-                "terminal.\"mod+k\"",
+                "keys.terminal.\"mod+k\"",
                 "mod is for app keys; a terminal chord names ctrl or meta",
             ),
             (
                 "terminal",
                 "\"ctrl+a\" = 1",
-                "terminal.\"ctrl+a\"",
+                "keys.terminal.\"ctrl+a\"",
                 "a chord takes the text it sends, or false to unbind it",
             ),
             (
                 "terminal",
                 "\"ctrl+a\" = \"\"",
-                "terminal.\"ctrl+a\"",
+                "keys.terminal.\"ctrl+a\"",
                 "an empty text sends nothing: write false to unbind the chord",
             ),
             (
                 "",
-                "[other]\na = 1",
-                "other",
-                "keys.toml holds only [app] and [terminal]",
+                "[keys.other]\na = 1",
+                "keys.other",
+                "[keys] holds only [keys.app] and [keys.terminal]",
             ),
         ];
         let file = |table: &str, line: &str, fixed: &str| {
             let at = |here: &str| if table == here { line } else { "" };
             format!(
-                "[app]\ntasks = \"mod+o\"\n{}\n[terminal]\n\"ctrl+b\" = \"y\"\n{}\n{}\n",
+                "[keys.app]\ntasks = \"mod+o\"\n{}\n[keys.terminal]\n\"ctrl+b\" = \"y\"\n{}\n{}\n",
                 at("app"),
                 at("terminal"),
                 if table.is_empty() { fixed } else { "" },
@@ -554,35 +532,35 @@ mod tests {
     #[test]
     fn a_terminal_text_past_its_cap_is_refused_whole_and_one_at_it_is_taken() {
         let at = "x".repeat(TERMINAL_TEXT_MAX);
-        let read = parse_keys(format!("[terminal]\n\"ctrl+a\" = \"{at}\"\n").as_bytes());
+        let read = parse_keys(format!("[keys.terminal]\n\"ctrl+a\" = \"{at}\"\n").as_bytes());
         assert_eq!(terminal(&read), [("ctrl+a", Some(at.as_str()))]);
-        let read = parse_keys(format!("[terminal]\n\"ctrl+a\" = \"{at}x\"\n").as_bytes());
+        let read = parse_keys(format!("[keys.terminal]\n\"ctrl+a\" = \"{at}x\"\n").as_bytes());
         assert_eq!(terminal(&read), []);
         assert_eq!(
             problems(&read),
-            [("terminal.\"ctrl+a\"", "its text is over 256 bytes")]
+            [("keys.terminal.\"ctrl+a\"", "its text is over 256 bytes")]
         );
     }
 
     #[test]
     fn two_keys_for_one_chord_are_both_skipped() {
         let read = parse_keys(
-            b"[app]\ngoto = \"mod+k\"\ntasks = [\"mod+o\", \"Mod+K\"]\nshortcuts = \"mod+/\"\n\
-              [terminal]\n\"shift+enter\" = \"a\"\n\"Shift+Enter\" = \"b\"\n\"ctrl+a\" = \"c\"\n",
+            b"[keys.app]\ngoto = \"mod+k\"\ntasks = [\"mod+o\", \"Mod+K\"]\nshortcuts = \"mod+/\"\n\
+              [keys.terminal]\n\"shift+enter\" = \"a\"\n\"Shift+Enter\" = \"b\"\n\"ctrl+a\" = \"c\"\n",
         );
         assert_eq!(app(&read), [("shortcuts", vec!["mod+/"])]);
         assert_eq!(terminal(&read), [("ctrl+a", Some("c"))]);
         assert_eq!(
             problems(&read),
             [
-                ("app.goto", "mod+k is bound to tasks too"),
-                ("app.tasks", "mod+k is bound to goto too"),
+                ("keys.app.goto", "mod+k is bound to tasks too"),
+                ("keys.app.tasks", "mod+k is bound to goto too"),
                 (
-                    "terminal.\"Shift+Enter\"",
+                    "keys.terminal.\"Shift+Enter\"",
                     "another key here is the same chord, shift+enter"
                 ),
                 (
-                    "terminal.\"shift+enter\"",
+                    "keys.terminal.\"shift+enter\"",
                     "another key here is the same chord, shift+enter"
                 ),
             ]
@@ -593,7 +571,7 @@ mod tests {
     fn two_actions_on_the_same_keys_on_either_platform_are_both_skipped_and_named() {
         let read = parse_keys(
             br#"
-            [app]
+            [keys.app]
             goto = "mod+k"
             tasks = "ctrl+shift+k"
             agent.previous = "mod+j"
@@ -613,19 +591,19 @@ mod tests {
             problems(&read),
             [
                 (
-                    "app.\"agent.next\"",
+                    "keys.app.\"agent.next\"",
                     "meta+j is mod+j on Apple's platforms, bound to agent.previous"
                 ),
                 (
-                    "app.\"agent.previous\"",
+                    "keys.app.\"agent.previous\"",
                     "mod+j is meta+j on Apple's platforms, bound to agent.next"
                 ),
                 (
-                    "app.goto",
+                    "keys.app.goto",
                     "mod+k is ctrl+shift+k off Apple's platforms, bound to tasks"
                 ),
                 (
-                    "app.tasks",
+                    "keys.app.tasks",
                     "ctrl+shift+k is mod+k off Apple's platforms, bound to goto"
                 ),
             ]
@@ -667,12 +645,16 @@ mod tests {
             ),
         ];
         for (ours, theirs, our_problem, their_problem) in cases {
-            let read =
-                parse_keys(format!("[app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes());
+            let read = parse_keys(
+                format!("[keys.app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes(),
+            );
             assert_eq!(app(&read), [], "{ours} {theirs}");
             assert_eq!(
                 problems(&read),
-                [("app.goto", our_problem), ("app.tasks", their_problem)],
+                [
+                    ("keys.app.goto", our_problem),
+                    ("keys.app.tasks", their_problem)
+                ],
             );
         }
     }
@@ -698,8 +680,9 @@ mod tests {
             ("space", "shift+space"),
             ("alt+space", "alt+\u{a0}"),
         ] {
-            let read =
-                parse_keys(format!("[app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes());
+            let read = parse_keys(
+                format!("[keys.app]\ngoto = \"{ours}\"\ntasks = \"{theirs}\"\n").as_bytes(),
+            );
             assert_eq!(problems(&read), [], "{ours} {theirs}");
             assert_eq!(app(&read).len(), 2, "{ours} {theirs}");
         }
@@ -708,14 +691,14 @@ mod tests {
     #[test]
     fn mod_beside_shift_is_skipped_and_named() {
         let read = parse_keys(
-            b"[app]
+            b"[keys.app]
 needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
         );
         assert_eq!(app(&read), [("goto", vec!["mod+k"])]);
         assert_eq!(
             problems(&read),
             [(
-                "app.needs-you",
+                "keys.app.needs-you",
                 "mod is ⌘ on Apple's platforms and Ctrl+Shift elsewhere, so it takes no ctrl, \
                  shift or meta beside it: write the keys out, as meta+shift+p"
             )]
@@ -748,7 +731,7 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
             ) else {
                 return Ok(());
             };
-            let read = parse_keys(format!("[app]\ngoto = \"{a}\"\ntasks = \"{b}\"\n").as_bytes());
+            let read = parse_keys(format!("[keys.app]\ngoto = \"{a}\"\ntasks = \"{b}\"\n").as_bytes());
             let meet = |apple| chord_press(&ca, apple) == chord_press(&cb, apple);
             if !meet(false) && !meet(true) {
                 proptest::prop_assert_eq!(read.app.len(), 2, "{:?} {:?}", a, b);
@@ -776,34 +759,30 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
     #[test]
     fn no_problem_holds_what_a_terminal_chord_sends() {
         let bad = [
-            "[terminal]\n\"cmd+a\" = \"s3cret\"",
-            "[terminal]\n\"ctrl+a\" = \"s3cret\"\n\"Ctrl+A\" = \"s3cret\"",
+            "[keys.terminal]\n\"cmd+a\" = \"s3cret\"",
+            "[keys.terminal]\n\"ctrl+a\" = \"s3cret\"\n\"Ctrl+A\" = \"s3cret\"",
             &format!(
-                "[terminal]\n\"ctrl+a\" = \"s3cret{}\"",
+                "[keys.terminal]\n\"ctrl+a\" = \"s3cret{}\"",
                 "x".repeat(TERMINAL_TEXT_MAX)
             ),
-            "[terminal]\n\"ctrl+a\" = \"s3cret",
-            "[terminal]\n\"ctrl+a\" = \"s3cret\\q\"",
-            "terminal = \"s3cret\"",
+            "[keys.terminal]\n\"ctrl+a\" = \"s3cret",
+            "[keys.terminal]\n\"ctrl+a\" = \"s3cret\\q\"",
+            "keys.terminal = \"s3cret\"",
         ];
         for file in bad {
-            let read = parse_keys(file.as_bytes());
-            assert!(!read.problems.is_empty(), "{file}");
-            let shown = format!(
-                "{:?} {}",
-                read.problems,
-                serde_json::to_string(&read.problems).unwrap()
-            );
+            let found = mistakes(file.as_bytes(), &|_| None);
+            assert!(!found.is_empty(), "{file}");
+            let shown = format!("{found:?}");
             assert!(!shown.contains("s3cret"), "{file}: {shown}");
         }
         // Control: a key is shown, so a value in one would be.
-        let read = parse_keys(b"[app]\n\"s3cret!\" = \"mod+k\"\n");
+        let read = parse_keys(b"[keys.app]\n\"s3cret!\" = \"mod+k\"\n");
         assert!(format!("{:?}", read.problems).contains("s3cret"));
     }
 
     #[test]
     fn serves_an_action_of_any_name_of_the_form_for_the_app_to_judge() {
-        let read = parse_keys(b"[app]\n\"pr.open\" = \"mod+p\"\n");
+        let read = parse_keys(b"[keys.app]\n\"pr.open\" = \"mod+p\"\n");
         assert_eq!(app(&read), [("pr.open", vec!["mod+p"])]);
         assert_eq!(problems(&read), []);
     }
@@ -811,50 +790,30 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
     #[test]
     fn a_long_key_is_named_by_its_length() {
         let name = "x".repeat(SHOWN_KEY_MAX + 1);
-        let read = parse_keys(format!("[app]\n{name} = \"mod+k\"\n").as_bytes());
+        let read = parse_keys(format!("[keys.app]\n{name} = \"mod+k\"\n").as_bytes());
         assert_eq!(
             problems(&read),
             [(
-                "app.<a key of 65 bytes>",
+                "keys.app.<a key of 65 bytes>",
                 "an action's name is at most 64 bytes"
             )]
         );
     }
 
     #[test]
-    fn reads_the_file_again_only_once_it_changes() {
-        let dir = TempDir::new("keys");
-        let file = dir.path().join(KEYS_FILE);
-        let keys = Keys::new(Some(file.clone()));
-        assert_eq!(*keys.current(), KeysResponse::default(), "no file");
-        std::fs::write(&file, "[terminal]\n\"ctrl+a\" = \"one\"\n").unwrap();
-        assert_eq!(terminal(&keys.current()), [("ctrl+a", Some("one"))]);
-        let reads = keys.reads.load(Ordering::Relaxed);
-        assert_eq!(terminal(&keys.current()), [("ctrl+a", Some("one"))]);
-        assert_eq!(
-            keys.reads.load(Ordering::Relaxed),
-            reads,
-            "unchanged, not read"
-        );
-        std::fs::write(&file, "[terminal]\n\"ctrl+a\" = \"two!\"\n").unwrap();
-        assert_eq!(terminal(&keys.current()), [("ctrl+a", Some("two!"))]);
-        assert_eq!(keys.reads.load(Ordering::Relaxed), reads + 1);
-    }
-
-    #[test]
     fn logs_how_many_entries_were_skipped_but_never_their_keys() {
-        let dir = TempDir::new("keys");
-        let file = dir.path().join(KEYS_FILE);
-        std::fs::write(
-            &file,
-            "[terminal]\n\"echo a+b\\r\" = \"x\"\n[app]\n\"run.k3y!\" = \"mod+k\"\n",
-        )
-        .unwrap();
+        let read = parse_keys(
+            b"[keys.terminal]\n\"echo a+b\\r\" = \"x\"\n[keys.app]\n\"run.k3y!\" = \"mod+k\"\n",
+        );
+        let live = Live::new(InForce {
+            keys: Arc::new(read.clone()),
+            ..InForce::default()
+        });
         let said = Said::default();
-        let read = {
+        {
             let _logging = said.logging();
-            Keys::new(Some(file)).current()
-        };
+            Keys::new(live, None);
+        }
         let logged = said.text();
         assert!(
             logged.contains("2 problems, which the page shows"),
@@ -874,7 +833,7 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
     #[test]
     fn skips_every_entry_that_names_an_action_another_names_too() {
         let read = parse_keys(
-            b"[app]\n\"shell.new\" = \"mod+t\"\nshell.new = \"mod+n\"\ngoto = \"mod+k\"\n[app.agent]\nlast = \"mod+l\"\n",
+            b"[keys.app]\n\"shell.new\" = \"mod+t\"\nshell.new = \"mod+n\"\ngoto = \"mod+k\"\n[keys.app.agent]\nlast = \"mod+l\"\n",
         );
         assert_eq!(
             app(&read),
@@ -884,11 +843,11 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
             problems(&read),
             [
                 (
-                    "app.\"shell.new\"",
+                    "keys.app.\"shell.new\"",
                     "another key here names the same action, shell.new"
                 ),
                 (
-                    "app.\"shell.new\"",
+                    "keys.app.\"shell.new\"",
                     "another key here names the same action, shell.new"
                 ),
             ]
@@ -898,7 +857,7 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
     #[test]
     fn reads_a_table_under_app_as_the_start_of_its_actions_names() {
         let read = parse_keys(
-            b"[app]\nshell.new = \"mod+t\"\nshell.next = [\"mod+]\"]\n[app.agent]\nlast = false\n",
+            b"[keys.app]\nshell.new = \"mod+t\"\nshell.next = [\"mod+]\"]\n[keys.app.agent]\nlast = false\n",
         );
         assert_eq!(
             app(&read),
@@ -909,38 +868,15 @@ needs-you = \"mod+shift+i\"\ngoto = \"mod+k\"\n",
             ]
         );
         assert_eq!(problems(&read), []);
-        let deep = format!("[app]\n{}.b = \"mod+b\"\n", ["a"; 40].join("."));
+        let deep = format!("[keys.app]\n{}.b = \"mod+b\"\n", ["a"; 40].join("."));
         let read = parse_keys(deep.as_bytes());
         assert_eq!(app(&read), []);
         assert_eq!(
             problems(&read),
             [(
-                "app.<a key of 65 bytes>",
+                "keys.app.<a key of 65 bytes>",
                 "an action's name is at most 64 bytes"
             )]
-        );
-    }
-
-    #[test]
-    fn a_file_too_large_or_not_a_file_binds_nothing() {
-        let dir = TempDir::new("keys");
-        let file = dir.path().join(KEYS_FILE);
-        let at_cap = format!(
-            "# {}\n",
-            "x".repeat(usize::try_from(KEYS_FILE_MAX).unwrap() - 3)
-        );
-        std::fs::write(&file, &at_cap).unwrap();
-        assert_eq!(problems(&Keys::new(Some(file.clone())).current()), []);
-        std::fs::write(&file, format!("{at_cap}#")).unwrap();
-        assert_eq!(
-            problems(&Keys::new(Some(file.clone())).current()),
-            [("keys.toml", "it is over 65536 bytes")]
-        );
-        std::fs::remove_file(&file).unwrap();
-        std::fs::create_dir(&file).unwrap();
-        assert_eq!(
-            problems(&Keys::new(Some(file)).current()),
-            [("keys.toml", "it isn't a regular file")]
         );
     }
 }

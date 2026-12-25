@@ -5,7 +5,7 @@ import { chordFor, DEFAULT_BINDINGS, DESKTOP_BINDINGS } from "./table.ts";
 const MAC = true;
 const LINUX = false;
 
-/** The bindings with `app` in keys.toml, as each action's chords. */
+/** The bindings with `app` in config.toml, as each action's chords. */
 const bound = (app: Record<string, string[]>, apple = LINUX, desktop = false) =>
   bindingsFrom(
     { ...NOTHING_SERVED, app: Object.entries(app).map(([id, chords]) => ({ id, chords })) },
@@ -15,16 +15,16 @@ const bound = (app: Record<string, string[]>, apple = LINUX, desktop = false) =>
 
 const problem = (n: number) => ({ id: String(n), key: `app.K${n}`, problem: "no" });
 
-/** The keys `action` has with `app` in keys.toml. */
+/** The keys `action` has with `app` in config.toml. */
 const keysOf = (action: string, app: Record<string, string[]>, apple = LINUX) =>
   bound(app, apple).keys.find((b) => b.action === action)?.chords;
 
-/** The keys the shortcut list keeps when keys.toml gives `chord` to Go to. */
+/** The keys the shortcut list keeps when config.toml gives `chord` to Go to. */
 const shortcutsUnder = (chord: string, apple: boolean) =>
   keysOf("shortcuts", { goto: [chord] }, apple);
 
 describe("bindingsFrom", () => {
-  it("keeps every default when keys.toml sets nothing", () => {
+  it("keeps every default when config.toml sets nothing", () => {
     expect(bindingsFrom(NOTHING_SERVED, LINUX, false)).toEqual({
       keys: DEFAULT_BINDINGS,
       problems: [],
@@ -32,7 +32,7 @@ describe("bindingsFrom", () => {
     });
   });
 
-  it("gives the desktop window the keys a browser keeps, under keys.toml's as any default", () => {
+  it("gives the desktop window the keys a browser keeps, under config.toml's as any default", () => {
     const keys = (app: Record<string, string[]>) =>
       ["agent.start", "shell.new", "shell.close"].map(
         (action) => bound(app, LINUX, true).keys.find((b) => b.action === action)?.chords,
@@ -44,7 +44,7 @@ describe("bindingsFrom", () => {
     ]);
   });
 
-  it("gives an action keys.toml binds exactly its keys there, and leaves the others theirs", () => {
+  it("gives an action config.toml binds exactly its keys there, and leaves the others theirs", () => {
     const app = { goto: ["mod+j", "mod+p"] };
     expect([keysOf("goto", app), keysOf("needs-you", app)]).toEqual([
       ["mod+j", "mod+p"],
@@ -52,7 +52,7 @@ describe("bindingsFrom", () => {
     ]);
   });
 
-  it("leaves an action keys.toml unbinds with no key", () => {
+  it("leaves an action config.toml unbinds with no key", () => {
     const { keys } = bound({ "fleet.toggle": [] });
     expect([keys.length, chordFor("fleet.toggle", keys)]).toEqual([
       DEFAULT_BINDINGS.length,
@@ -60,7 +60,7 @@ describe("bindingsFrom", () => {
     ]);
   });
 
-  it("takes a default another action's key in keys.toml meets, and only that one", () => {
+  it("takes a default another action's key in config.toml meets, and only that one", () => {
     const app = { goto: ["mod+b"], "needs-you": ["?"] };
     expect([keysOf("fleet.toggle", app), keysOf("shortcuts", app)]).toEqual([[], ["mod+/"]]);
   });
@@ -79,13 +79,13 @@ describe("bindingsFrom", () => {
     expect(bound({ "details.toggle": ["mod+j"] }).keys[0]?.action).toBe("details.toggle");
   });
 
-  it("makes an action the app hasn't a problem, named as keys.toml writes it, and frees its key", () => {
+  it("makes an action the app hasn't a problem, named as config.toml writes it, and frees its key", () => {
     const app = { "shell.rename": ["mod+k"], zoom: ["mod+i"] };
     const { problems, problemCount } = bound(app);
     expect([problems.map(({ key, problem: why }) => [key, why]), problemCount]).toEqual([
       [
-        ['app."shell.rename"', "this app has no such action"],
-        ["app.zoom", "this app has no such action"],
+        ['keys.app."shell.rename"', "this app has no such action"],
+        ["keys.app.zoom", "this app has no such action"],
       ],
       2,
     ]);
@@ -108,7 +108,7 @@ describe("bindingsFrom", () => {
       PROBLEMS_SHOWN,
       32,
     ]);
-    expect(problems.at(-1)?.key).toBe("app.a");
+    expect(problems.at(-1)?.key).toBe("keys.app.a");
   });
 
   it("leaves the count of problems unknown when it can't be read, whatever it finds itself", () => {

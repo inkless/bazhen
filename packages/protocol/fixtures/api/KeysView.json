@@ -3,7 +3,8 @@
     "name": "example 1",
     "wire": {
       "fields": {
-        "problemCount": 21
+        "problemCount": 21,
+        "keysFileLeft": true
       },
       "lists": {
         "app": [
@@ -22,7 +23,7 @@
         "problems": [
           {
             "id": "0",
-            "key": "app.Goto",
+            "key": "keys.app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next"
           }
         ],
@@ -40,7 +41,8 @@
     },
     "parsed": {
       "fields": {
-        "problemCount": 21
+        "problemCount": 21,
+        "keysFileLeft": true
       },
       "lists": {
         "app": [
@@ -69,7 +71,7 @@
         "problems": [
           {
             "id": "0",
-            "key": "app.Goto",
+            "key": "keys.app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next"
           }
         ]
@@ -90,7 +92,8 @@
     },
     "parsed": {
       "fields": {
-        "problemCount": 0
+        "problemCount": 0,
+        "keysFileLeft": false
       },
       "lists": {
         "app": [],
@@ -137,7 +140,7 @@
         "problems": [
           {
             "id": "0",
-            "key": "app.Goto",
+            "key": "keys.app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next",
             "fieldFromANewerDaemon": {
               "any": [
@@ -180,7 +183,8 @@
     },
     "parsed": {
       "fields": {
-        "problemCount": 21
+        "problemCount": 21,
+        "keysFileLeft": false
       },
       "lists": {
         "app": [
@@ -209,7 +213,7 @@
         "problems": [
           {
             "id": "0",
-            "key": "app.Goto",
+            "key": "keys.app.Goto",
             "problem": "an action's name is lowercase words joined by dots, as agent.next"
           }
         ]

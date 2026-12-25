@@ -881,8 +881,11 @@ fn shared(
     .with_folders(folders)
     .with_mail(mail)
     .with_reminders(crate::reminders::Reminders::new(live.clone(), reminds))
+    .with_keys(crate::keys::Keys::new(
+        live.clone(),
+        Some(PathBuf::from(&startup.paths.config)),
+    ))
     .with_live(live)
-    .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
     .with_views(views)

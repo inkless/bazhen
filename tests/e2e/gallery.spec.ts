@@ -2350,7 +2350,7 @@ test("a full-screen program's text is its screen, and says so, with no copy of a
   await context.close();
 });
 
-/** Changes what the story's terminals' keys send, as an edit to keys.toml does. */
+/** Changes what the story's terminals' keys send, as a Reload of config.toml does. */
 const bindInStory = (page: Page, keys: Record<string, string>) =>
   read(page, `globalThis.storyKeys(${JSON.stringify(keys)})`);
 

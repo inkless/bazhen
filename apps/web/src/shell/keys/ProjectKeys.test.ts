@@ -97,7 +97,7 @@ describe("ProjectKeys", () => {
     expect(open()(5)).toEqual([true, "lark", at(1)]);
   });
 
-  it("answers the key keys.toml gives a place in place of its own", () => {
+  it("answers the key config.toml gives a place in place of its own", () => {
     const press = open([{ id: "project.1", chords: ["alt+7"] }]);
     const own = press(1);
     expect([own, press(7, ALT)]).toEqual([

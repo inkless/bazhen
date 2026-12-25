@@ -464,8 +464,8 @@ buttons: React Aria's `GridList` is a selection widget, with `role="grid"`. Nati
 ## App keys
 
 What the app does from a key is one table, `apps/web/src/shell/keys/table.ts`: each action's label,
-its group and its default chords, as key maps write them (`mod+i`, `?`). The app lays keys.toml's `[app]` table, from the daemon's `keys` view, over the defaults
-(`bindingsFrom`): the person's key beats a default it meets. What shows a key there reads
+its group and its default chords, as key maps write them (`mod+i`, `?`). The app lays `[keys.app]` in
+config.toml, from the daemon's `keys` view, over the defaults (`bindingsFrom`): the person's key beats a default it meets. What shows a key there reads
 `useAppBindings()`, never a literal or the table's defaults, so nothing can show a key the app
 doesn't answer. A part of the
 app that can do an action binds it with `useAppKey(action, handler)`, and passes `undefined` while
@@ -518,11 +518,11 @@ and while a modal is open, even one that ignores the key. The fleet's drawer alo
 terminal as its Escape closes it.
 
 The shortcut list shows the page's own key and a screen's list's after the app keys of their group,
-from a table of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: keys.toml can't
-move them, and where it gives one of them to an app key, the list says the app takes it first.
+from a table of their own, `LIST_KEY_TABLE` in `apps/web/src/shell/keys/table.ts`: config.toml
+can't move them, and where it gives one of them to an app key, the list says the app takes it first.
 
 What a terminal's chords send is `keyMapFrom` in `apps/web/src/terminal/keymap.ts`: the platform's
-built-in keys, under keys.toml's `[terminal]` table, under the device's own `bazhen.keyMap`. A
+built-in keys, under `[keys.terminal]` in config.toml, under the device's own `bazhen.keyMap`. A
 terminal reads the map at each key, through `KeyMapContext`, so a change reaches one already open.
 The shortcut list has these chords in a group of their own. The text one sends may be a secret, so
 the list says only "Sends your text", and nothing logs it. The list undoes a US layout's Shift to
@@ -540,7 +540,7 @@ a Mac or elsewhere: `apps/web/src/shell/keys/browser.ts` lists them, with where 
 them, and the table's tests hold the defaults to it. The desktop window has no tabs to lose them
 to, so there an action may have such a key as well (`desktopChords`: a new agent, a new shell, close
 the shell you're in), and the list says neither that a browser keeps a key nor that it may take
-one. The page knows the window by its user agent. The shortcut list names keys.toml's keys
+one. The page knows the window by its user agent. The shortcut list names config.toml's keys
 that won't always fire: an app key the browser keeps, and a terminal key an app key takes first,
 always or, for an action bound only while it has something to act on, at those times. It reads a
 terminal key as a US layout types it, as the terminal's own chords are written, so on another
@@ -548,9 +548,9 @@ layout a punctuation key it names may not be the one the app takes.
 
 A browser extension's keys come before the page's too, and the list of them is the user's: 1Password
 fills on ⌘\ on a Mac, which is New shell's default there, so there that key may never reach
-the page. The shortcut list marks such a default with a caveat, and keys.toml's `[app]` table
-rebinds one. The list also says which of the person's keys never reach the
-page, and names what of keys.toml wasn't applied.
+the page. The shortcut list marks such a default with a caveat, and `[keys.app]` in
+config.toml rebinds one. The list also says which of the person's keys never reach the
+page, and names what of `[keys]` wasn't applied.
 
 Matching by where a key sits means that on Dvorak or Colemak Mod+I is the key where I sits on a US
 keyboard. So a key hint names the key to press by the layout's own label for it,

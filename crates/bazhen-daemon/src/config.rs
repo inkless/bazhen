@@ -29,6 +29,7 @@ pub use check::{Mistake, mistakes};
 pub use launchers::{NamedLauncher, NamedLaunchers};
 
 use crate::keep::Rule;
+use crate::keys::ReadKeys;
 
 /// Everything the daemon starts from: where it lives, how it is configured, and which file said so.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +91,8 @@ pub struct Config {
     pub history_lines: u32,
     pub terminal_caps: TerminalCaps,
     pub programs: NamedPrograms,
+    /// `[keys]`. As with `[programs]`, nothing in it refuses to start: what can't be used is skipped.
+    pub keys: ReadKeys,
     /// The commands of the user's own that agents can be started through.
     pub launchers: NamedLaunchers,
     pub approver: ApproverSettings,
@@ -113,6 +116,11 @@ impl ApproverSettings {
     pub(crate) fn harness(&self) -> HarnessId {
         self.harness.unwrap_or(HarnessId::ClaudeCode)
     }
+}
+
+/// Whether anything is at `path`, a link to nothing too.
+pub(crate) fn is_there(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
 }
 
 /// `[programs]`: what each name holds, and what is wrong with the table itself. Nothing in it
@@ -263,6 +271,8 @@ pub struct FileConfig {
     pub listen: Option<Listen>,
     /// `[programs]`.
     pub programs: NamedPrograms,
+    /// `[keys]`.
+    pub keys: ReadKeys,
     /// `launchers`.
     pub launchers: NamedLaunchers,
     /// `[approver]`.
@@ -478,6 +488,7 @@ pub fn resolve_config(
         external_origins_from: origins.from,
         allow_insecure_origins: origins.allow_insecure,
         programs: file.programs.clone(),
+        keys: file.keys.clone(),
         launchers: file.launchers.clone(),
         approver: file.approver.clone(),
         deny_after: file
@@ -942,6 +953,19 @@ mod tests {
             assert_eq!(read.programs.named["bad"], Err(why.to_owned()), "{entry}");
             assert!(read.programs.named["good"].is_ok(), "{entry}");
         }
+    }
+
+    #[test]
+    fn a_key_binding_that_cant_be_used_is_skipped_and_refuses_nothing() {
+        let text = "[daemon]\nport = 7901\n[keys.terminal]\n\"ctrl+a\" = 99999999999999999999\n\
+                    \"ctrl+b\" = \"y\"\n";
+        let file = parse_config("/c.toml", text.as_bytes()).unwrap();
+        let config = resolve_config(&file, &|_| None).unwrap();
+        let keys = config.keys.served();
+        assert_eq!(
+            (config.port, keys.terminal.len(), keys.problems.len()),
+            (7901, 1, 1)
+        );
     }
 
     #[test]

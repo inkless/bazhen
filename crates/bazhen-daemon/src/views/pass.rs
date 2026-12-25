@@ -399,14 +399,14 @@ mod tests {
     }
 
     #[test]
-    fn sends_an_open_keys_view_an_edit_of_keys_toml_on_the_tick_with_no_commit() {
+    fn sends_an_open_keys_view_the_bindings_as_an_apply_changes_them_with_no_commit() {
         paused().block_on(async {
-            let dir = TempDir::new("views-keys-tick");
+            let dir = TempDir::new("views-keys-apply");
             let path = dir.path().join("bazhen.db");
             let (store, thread) = crate::writer::start(Store::open(&path).unwrap(), &path).unwrap();
-            let file = dir.path().join(crate::keys::KEYS_FILE);
-            let mut shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store);
-            shared.keys = Arc::new(crate::keys::Keys::new(Some(file.clone())));
+            let live = crate::in_force::Live::default();
+            let shared = Shared::new("f".repeat(64).as_str(), Stop::default(), store)
+                .with_keys(crate::keys::Keys::new(live.clone(), None));
             let peer = shared.views.join();
             let args = JsonObject::new();
             shared
@@ -426,22 +426,30 @@ mod tests {
             };
             let stop = CancellationToken::new();
             let edits = async {
-                after(31_000).await;
+                shared.hooks.approvals.nudge.nudge();
+                after(2_000).await;
                 let opened = sent();
-                std::fs::write(&file, "[app]\ngoto = \"mod+j\"\n").unwrap();
-                after(28_000).await;
-                let before = sent();
+                let goto = bazhen_protocol::keys::AppKey {
+                    action: "goto".to_owned(),
+                    chords: vec!["mod+j".to_owned()],
+                };
+                live.replace(crate::in_force::InForce {
+                    keys: Arc::new(bazhen_protocol::keys::KeysResponse {
+                        app: vec![goto],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                });
+                shared.hooks.approvals.nudge.nudge();
                 after(2_000).await;
                 stop.cancel();
-                (opened, before, sent())
+                (opened, sent())
             };
-            let ((), (opened, before, edited)) =
-                tokio::join!(follow(shared.clone(), stop.clone()), edits);
+            let ((), (opened, applied)) = tokio::join!(follow(shared.clone(), stop.clone()), edits);
             assert_eq!(
-                (opened.len(), before, edited),
+                (opened.len(), applied),
                 (
                     1,
-                    vec![],
                     vec![json!({
                         "type": "changes", "sub": 1, "gen": 7, "at": 0,
                         "ops": [{

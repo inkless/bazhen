@@ -261,16 +261,16 @@ must be an absolute path), so your rc files run again at every launch, like a ne
 
 ### On every device
 
-Key bindings in `~/.config/bazhen/keys.toml` (or `<BAZHEN_HOME>/config/keys.toml`) reach every
-device, within 30 seconds of a change to the file, with no restart and no reload, in terminals
-already open too. A device's own `bazhen.keyMap` (below) goes over `[terminal]`, chord by chord.
+Key bindings in `[keys]` in `config.toml` reach every device once you press Reload in Settings or run
+`bazhen config apply`, in terminals already open too. A device's own `bazhen.keyMap` (below) goes
+over `[keys.terminal]`, chord by chord.
 
 ```toml
-[terminal] # what a chord sends to the terminal's program, or false to unbind
+[keys.terminal] # what a chord sends to the terminal's program, or false to unbind
 "shift+enter" = "\u001b\r"
 "meta+." = false
 
-[app] # the key an action has in place of its default, a list of up to 4, or false for none
+[keys.app] # the key an action has in place of its default, a list of up to 4, or false for none
 goto = "mod+j"
 "details.toggle" = ["mod+alt+d", "mod+alt+b"]
 "fleet.toggle" = false
@@ -279,27 +279,28 @@ goto = "mod+j"
 A chord is modifiers (`ctrl`, `alt`, `shift`, `meta`) then a key, one character or a key's name
 such as `enter`, `escape`, `space` or `f5`, joined by `+`.
 
-An `[app]` chord may also write `mod`, which is ⌘ on Apple's platforms and Ctrl+Shift elsewhere.
+A `[keys.app]` chord may also write `mod`, which is ⌘ on Apple's platforms and Ctrl+Shift elsewhere.
 So `mod` takes no `ctrl`, `shift` or `meta` beside it: off Apple, `mod+shift+p` names the same
 modifiers and key as `mod+p`, so write `meta+shift+p` instead. Two actions whose chords are
 one press on any platform are both skipped, however each is written: off Apple, `ctrl+shift+?` is
 `mod+/`.
 
-`[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
+`[keys.app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
 `agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
 project at that place in your order, and `settings`, which has no key until you give it one. An
-action it doesn't name keeps its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
-they are now, and names each entry it couldn't apply and why. It lists `[terminal]`'s chords too,
-without the text they send, and says where the app or the browser takes one first. At most 200
-actions and 200 terminal chords are served.
+action it doesn't name keeps its default keys, but for one you gave to another action. The app's
+shortcut list shows the keys as they are now, and names each entry it couldn't apply and why. It
+lists `[keys.terminal]`'s chords too, without the text they send, and says where the app or the
+browser takes one first. At most 200 actions and 200 terminal chords are served.
 
-A terminal's text is at most 256 bytes and the file at most 64 KiB. A file Bazhen can't read, or an
-entry it can't use, never stops the daemon: it is skipped, and the
-app's shortcut list says what was and why. A mistake in the TOML itself, such as a quote left open,
-skips the whole file: until it is fixed, every key it sets goes back to what it would be without
-it, in open terminals too.
+A terminal's text is at most 256 bytes. An entry Bazhen can't use never stops a start: it is skipped,
+and the app's shortcut list says what was and why. A Reload or an apply takes nothing of a file with
+a mistake anywhere in it, so the keys stay as they were, and `bazhen config check` names each.
 
-Only the human reads the file through the daemon: an agent is refused `GET /v1/keys` and the
+Bindings used to be in a file of their own, `keys.toml`, which isn't read any more. Move its tables to
+`config.toml`: `[app]` is now `[keys.app]`, and `[terminal]` is `[keys.terminal]`.
+
+Only the human reads the bindings through the daemon: an agent is refused `GET /v1/keys` and the
 `keys` view.
 
 ### On each device
@@ -325,7 +326,7 @@ Each is stored under a key of its own:
   such as `monospace`: it draws the text itself, so the bundled font never does.
 - `bazhen.fontSize`: the size of a terminal's text in px, a whole number from 10 to 20. Without it a
   terminal is drawn at 14, or at 12 on a touch device.
-- `bazhen.keyMap`: keys over the app's built-in ones and `keys.toml`'s, as JSON, such as
+- `bazhen.keyMap`: keys over the app's built-in ones and `[keys.terminal]`'s, as JSON, such as
   `{"shift+enter": "\u001b\r"}`; `null` unbinds a key. Settings names the line that isn't JSON, or
   the key that can't be used. What a key sends is stored and shown as you typed it, but curly double
   quotes are made straight where the JSON can't be read with them.
@@ -408,7 +409,8 @@ What a tab can't have:
 | Closing the window          | Quits; what runs goes on | Hides it; ⌘Q quits |
 
 Closing a shell asks first while a program runs in it, and never closes an agent. Ctrl+N, Ctrl+T and
-Ctrl+W reach the terminal. `keys.toml` rebinds the first three.
+Ctrl+W reach the terminal. `[keys.app]` in `config.toml` rebinds the first three, as `agent.start`,
+`shell.new` and `shell.close`.
 
 The Mac app is signed by no one, which macOS accepts from an app built on the same Mac. It has
 run on a Mac in a test only, and no one has used it on one yet.

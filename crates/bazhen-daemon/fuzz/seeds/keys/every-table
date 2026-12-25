@@ -1,8 +1,8 @@
-[app]
+[keys.app]
 goto = "Mod+K"
 "shell.new" = ["mod+t", "ctrl+shift+`"]
 needs-you = false
 
-[terminal]
+[keys.terminal]
 "Shift+Enter" = "\u001b\r"
 "meta+." = false

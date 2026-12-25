@@ -4,7 +4,7 @@ import { type KeyChanges, NO_CHANGES, brief, parseKeyChanges } from "./keymap.ts
 
 /** Where a device keeps its own terminal settings. */
 export const SETTINGS_KEYS = {
-  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over keys.toml's; `null` unbinds. */
+  /** `{ "shift+enter": "\u001b\r", "meta+.": null, … }`, over config.toml's; `null` unbinds. */
   keyMap: "bazhen.keyMap",
   /** `"true"` for Option to send Alt+letter (Esc-prefixed keys), as kitty's `macos_option_as_alt`. */
   optionIsMeta: "bazhen.optionIsMeta",

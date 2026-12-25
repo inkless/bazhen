@@ -16,9 +16,9 @@ afterEach(() => {
 
 const GOTO = { id: "goto", chords: ["mod+j"] };
 const TEXT = { id: "ctrl+j", text: "s3cret" };
-const PROBLEM = { id: "0", key: "app.Goto", problem: "not a name" };
+const PROBLEM = { id: "0", key: "keys.app.Goto", problem: "not a name" };
 const BODY: ViewBody = {
-  fields: { problemCount: 21 },
+  fields: { problemCount: 21, keysFileLeft: true },
   lists: { app: [GOTO], terminal: [TEXT], problems: [PROBLEM] },
 };
 
@@ -38,7 +38,7 @@ function mount() {
 }
 
 describe("useKeys", () => {
-  it("holds what keys.toml says as the daemon serves it, and each change of it", () => {
+  it("holds what [keys] says as the daemon serves it, and each change of it", () => {
     const { fake, seen } = mount();
     act(() => fake.view(1, BODY));
     const first = seen.at(-1);
@@ -46,7 +46,13 @@ describe("useKeys", () => {
       fake.changes(1, [{ op: "put", list: "app", row: { id: "goto", chords: ["mod+p"] } }]),
     );
     const changed = seen.at(-1);
-    const data = { app: [GOTO], terminal: [TEXT], problems: [PROBLEM], problemCount: 21 };
+    const data = {
+      app: [GOTO],
+      terminal: [TEXT],
+      problems: [PROBLEM],
+      problemCount: 21,
+      keysFileLeft: true,
+    };
     expect([fake.opened(1).view, seen[0], first, changed]).toEqual([
       "keys",
       { status: "loading" },
@@ -63,7 +69,7 @@ describe("useKeys", () => {
       {
         status: "ready",
         stale: false,
-        data: { app: [GOTO], terminal: [], problems: [], problemCount: 21 },
+        data: { app: [GOTO], terminal: [], problems: [], problemCount: 21, keysFileLeft: true },
       },
       ["a row of keys couldn't be read; it's left out"],
       false,
@@ -76,7 +82,7 @@ describe("useKeys", () => {
     act(() => fake.view(1, { ...BODY, lists: { app: [], terminal: [odd, TEXT], problems: [] } }));
     expect([seen.at(-1), fake.logged, JSON.stringify(fake.details).includes("s3cret")]).toEqual([
       expect.objectContaining({
-        data: { app: [], terminal: [TEXT], problems: [], problemCount: 21 },
+        data: { app: [], terminal: [TEXT], problems: [], problemCount: 21, keysFileLeft: true },
       }),
       ["a row of keys couldn't be read; it's left out"],
       false,
@@ -88,7 +94,13 @@ describe("useKeys", () => {
     act(() => fake.view(1, { ...BODY, fields: { problemCount: "21" } }));
     expect([seen.at(-1), fake.logged]).toEqual([
       expect.objectContaining({
-        data: { app: [GOTO], terminal: [TEXT], problems: [PROBLEM], problemCount: null },
+        data: {
+          app: [GOTO],
+          terminal: [TEXT],
+          problems: [PROBLEM],
+          problemCount: null,
+          keysFileLeft: false,
+        },
       }),
       ["the fields of keys couldn't be read"],
     ]);

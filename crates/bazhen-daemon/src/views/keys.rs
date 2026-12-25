@@ -1,4 +1,4 @@
-//! The `keys` view: the human's key bindings, read from their file as it is now.
+//! The `keys` view: the human's key bindings, as they are in force now.
 
 use bazhen_protocol::keys::KeysResponse;
 use bazhen_protocol::views::{
@@ -18,14 +18,19 @@ pub(super) fn build(
     _: &JsonObject,
     _: ViewerClass,
 ) -> Result<ViewBody, BuildError> {
-    body_of(&view(&inputs.keys.current()))
+    body_of(&view(&inputs.keys.current(), inputs.keys.has_keys_file()))
 }
 
-fn view(keys: &KeysResponse) -> KeysView {
+fn view(keys: &KeysResponse, keys_file_left: bool) -> KeysView {
     // First, so a file with many problems still says it.
     let capped: Vec<KeyProblemRow> = [
-        past_cap("app", "actions", keys.app.len(), KEY_ACTIONS_MAX),
-        past_cap("terminal", "chords", keys.terminal.len(), KEY_CHORDS_MAX),
+        past_cap("keys.app", "actions", keys.app.len(), KEY_ACTIONS_MAX),
+        past_cap(
+            "keys.terminal",
+            "chords",
+            keys.terminal.len(),
+            KEY_CHORDS_MAX,
+        ),
     ]
     .into_iter()
     .flatten()
@@ -42,6 +47,7 @@ fn view(keys: &KeysResponse) -> KeysView {
     KeysView {
         fields: KeysFields {
             problem_count: (keys.problems.len() + capped.len()) as u64,
+            keys_file_left,
         },
         lists: KeysLists {
             app: keys
@@ -98,41 +104,76 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, ROW_TEXT_MAX_BYTES, build};
-    use crate::keys::{KEYS_FILE, KEYS_FILE_MAX, Keys};
+    use crate::config::parse_config;
+    use crate::in_force::{InForce, Live};
+    use crate::keys::{KEYS_FILE, Keys};
     use crate::testing::TempDir;
     use crate::views::{Inputs, SOCKET_CAP_BYTES};
 
-    /// The view as built once for each of `files`, written in turn over the last.
+    /// More of a file than anyone writes: enough for more of each than is served.
+    const LARGE: usize = 64 * 1024;
+
+    /// What a daemon started on `file` as its `config.toml` has in force.
+    fn in_force(file: &str) -> InForce {
+        let read = parse_config("/c.toml", file.as_bytes()).unwrap();
+        InForce {
+            keys: Arc::new(read.keys.served()),
+            ..InForce::default()
+        }
+    }
+
+    /// The view as built once for each of `files`, applied in turn over the last.
     fn built(files: &[&str]) -> Vec<Value> {
         let dir = TempDir::new("views-keys");
         let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
-        let file = dir.path().join(KEYS_FILE);
+        let live = Live::default();
         let inputs = Inputs {
-            keys: Arc::new(Keys::new(Some(file.clone()))),
+            keys: Arc::new(Keys::new(live.clone(), Some(dir.path().to_owned()))),
             ..Inputs::bare(store.kinds())
         };
         let view = |text: &&str| {
-            std::fs::write(&file, text).unwrap();
-            let body: ViewBody = build(
-                store.reads(),
-                &inputs,
-                &JsonObject::new(),
-                ViewerClass::Owner,
-            )
-            .unwrap();
-            serde_json::to_value(body).unwrap()
+            live.replace(in_force(text));
+            shown(&store, &inputs)
         };
         files.iter().map(view).collect()
+    }
+
+    fn shown(store: &Store, inputs: &Inputs) -> Value {
+        let args = JsonObject::new();
+        let body: ViewBody = build(store.reads(), inputs, &args, ViewerClass::Owner).unwrap();
+        serde_json::to_value(body).unwrap()
+    }
+
+    #[test]
+    fn says_an_old_keys_toml_is_still_there_and_binds_nothing_of_it() {
+        let dir = TempDir::new("views-keys-left");
+        let store = Store::open(&dir.path().join("bazhen.db")).unwrap();
+        let inputs = Inputs {
+            keys: Arc::new(Keys::new(Live::default(), Some(dir.path().to_owned()))),
+            ..Inputs::bare(store.kinds())
+        };
+        let file = dir.path().join(KEYS_FILE);
+        std::fs::write(&file, "[app]\ngoto = \"mod+j\"\n").unwrap();
+        let left = shown(&store, &inputs);
+        std::fs::remove_file(&file).unwrap();
+        let gone = shown(&store, &inputs);
+        let with = |left: bool| {
+            json!({
+                "fields": { "problemCount": 0, "keysFileLeft": left },
+                "lists": { "app": [], "terminal": [], "problems": [] },
+            })
+        };
+        assert_eq!([left, gone], [with(true), with(false)]);
     }
 
     #[test]
     fn shows_the_files_app_and_terminal_keys_and_problems_as_it_changes() {
         let views = built(&[
-            "[app]\ngoto = \"Mod+J\"\n\"fleet.toggle\" = false\nGoto = \"mod+x\"\n[terminal]\n\"Shift+Ctrl+a\" = \"\\u001bx\"\n\"meta+.\" = false\n\"hyper+a\" = \"x\"\n",
-            "[app]\ngoto = \"mod+p\"\n",
+            "[keys.app]\ngoto = \"Mod+J\"\n\"fleet.toggle\" = false\nGoto = \"mod+x\"\n[keys.terminal]\n\"Shift+Ctrl+a\" = \"\\u001bx\"\n\"meta+.\" = false\n\"hyper+a\" = \"x\"\n",
+            "[keys.app]\ngoto = \"mod+p\"\n",
         ]);
         let changed = json!({
-            "fields": { "problemCount": 0 },
+            "fields": { "problemCount": 0, "keysFileLeft": false },
             "lists": {
                 "app": [{ "id": "goto", "chords": ["mod+p"] }],
                 "terminal": [],
@@ -143,7 +184,7 @@ mod tests {
             views,
             [
                 json!({
-                    "fields": { "problemCount": 2 },
+                    "fields": { "problemCount": 2, "keysFileLeft": false },
                     "lists": {
                         "app": [
                             { "id": "fleet.toggle", "chords": [] },
@@ -156,12 +197,12 @@ mod tests {
                         "problems": [
                             {
                                 "id": "0",
-                                "key": "app.Goto",
+                                "key": "keys.app.Goto",
                                 "problem": "an action's name is lowercase words joined by dots, as agent.next",
                             },
                             {
                                 "id": "1",
-                                "key": "terminal.\"hyper+a\"",
+                                "key": "keys.terminal.\"hyper+a\"",
                                 "problem": "\"hyper\" isn't a modifier",
                             },
                         ],
@@ -180,7 +221,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         let [view] = <[Value; 1]>::try_from(built(&[&format!(
-            "[app]\n{}{}{more}",
+            "[keys.app]\n{}{}{more}",
             long('a'),
             long('b')
         )]))
@@ -188,7 +229,7 @@ mod tests {
         let shown = view["lists"]["problems"].as_array().unwrap();
         let twice = shown
             .iter()
-            .filter(|row| row["key"] == "app.<a key of 71 bytes>")
+            .filter(|row| row["key"] == "keys.app.<a key of 71 bytes>")
             .count();
         assert_eq!(
             (&view["fields"]["problemCount"], shown.len(), twice),
@@ -196,25 +237,25 @@ mod tests {
         );
     }
 
-    /// A `keys.toml` as large as one may be: more actions than are served, each with the longest
-    /// name and as many chords as it may have, and problems with the longest texts.
+    /// A large file: more actions than are served, each with the longest name and as many chords as
+    /// it may have, and problems with the longest texts.
     fn largest() -> String {
         let mut text: String = (0..KEY_PROBLEMS_SHOWN)
             .map(|n| char::from(b'a' + u8::try_from(n).unwrap()))
-            .fold(String::new(), |text, last| {
+            .fold("[keys]\n".to_owned(), |text, last| {
                 text + &format!("'{}{last}' = 1\n", "\"".repeat(60))
             });
-        text += "[app]\n";
+        text += "[keys.app]\n";
         let mut keys = ('\u{20000}'..).map(|key| format!("\"ctrl+alt+shift+meta+{key}\""));
         for n in 0.. {
             let chords: Vec<String> = keys.by_ref().take(ACTION_CHORDS_MAX).collect();
             let line = format!("{n:0>ACTION_NAME_MAX$} = [{}]\n", chords.join(","));
-            if text.len() + line.len() > usize::try_from(KEYS_FILE_MAX).unwrap() {
+            if text.len() + line.len() > LARGE {
                 break;
             }
             text += &line;
         }
-        let left = usize::try_from(KEYS_FILE_MAX).unwrap() - text.len();
+        let left = LARGE - text.len();
         text + &"#".repeat(left)
     }
 
@@ -236,8 +277,8 @@ mod tests {
                 Some(ACTION_CHORDS_MAX),
                 KEY_PROBLEMS_SHOWN,
                 &json!({
-                    "id": "app",
-                    "key": "app",
+                    "id": "keys.app",
+                    "key": "keys.app",
                     "problem": "only the first 200 actions, by name, are applied: 162 more aren't",
                 }),
                 &json!(KEY_PROBLEMS_SHOWN + 1),
@@ -247,13 +288,13 @@ mod tests {
         assert!(bytes < SOCKET_CAP_BYTES, "{bytes}");
     }
 
-    /// As many terminal chords as a file may hold, each sending Esc `length` times, which TOML
+    /// As many terminal chords as a large file holds, each sending Esc `length` times, which TOML
     /// writes in two bytes and JSON in six.
     fn chords(length: usize) -> String {
-        let mut text = "[terminal]\n".to_owned();
+        let mut text = "[keys.terminal]\n".to_owned();
         for key in '\u{20000}'.. {
             let line = format!("\"{key}\" = \"{}\"\n", "\\e".repeat(length));
-            if text.len() + line.len() > usize::try_from(KEYS_FILE_MAX).unwrap() {
+            if text.len() + line.len() > LARGE {
                 break;
             }
             text += &line;
@@ -278,8 +319,8 @@ mod tests {
                 KEY_CHORDS_MAX,
                 Some(&json!({ "id": "\u{20000}", "text": "\u{1b}" })),
                 &json!([{
-                    "id": "terminal",
-                    "key": "terminal",
+                    "id": "keys.terminal",
+                    "key": "keys.terminal",
                     "problem": format!(
                         "only the first 200 chords, by name, are applied: {} more aren't",
                         written - KEY_CHORDS_MAX
@@ -298,7 +339,8 @@ mod tests {
     #[test]
     fn cuts_a_problems_key_to_a_rows_length_as_json_writes_it() {
         let [view] =
-            <[Value; 1]>::try_from(built(&[&format!("'{}' = 1\n", "\"".repeat(60))])).unwrap();
+            <[Value; 1]>::try_from(built(&[&format!("[keys]\n'x{}' = 1\n", "\"".repeat(60))]))
+                .unwrap();
         let key = view["lists"]["problems"][0]["key"].to_string();
         // As JSON writes it, less the quotes around it.
         assert_eq!(key.len() - 2, ROW_TEXT_MAX_BYTES, "{key}");

@@ -1,4 +1,4 @@
-//! The user's key bindings, from `keys.toml` in the config directory: the same on every device,
+//! The user's key bindings, from `[keys]` in `config.toml`: the same on every device,
 //! under each device's own overrides. Only the user's changes are here; each app keeps its defaults.
 
 use serde::{Deserialize, Serialize};
@@ -54,12 +54,12 @@ impl std::fmt::Debug for TerminalKey {
     }
 }
 
-/// An entry of `keys.toml` that was skipped, or the whole file, and why; never what it held.
+/// An entry of `[keys]` that was skipped, or the whole section, and why; never what it held.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "KeysProblem")]
 pub struct KeysProblem {
-    /// `app.goto`, `terminal."shift+enter"`, or `keys.toml` for the whole file.
+    /// `keys.app.goto`, `keys.terminal."shift+enter"`, or `keys` for the whole section.
     pub key: String,
     pub problem: String,
 }
@@ -76,7 +76,7 @@ pub struct KeysResponse {
 
 crate::object::objects!(AppKey, TerminalKey, KeysProblem, KeysResponse,);
 
-/// Which chords a table of `keys.toml` takes.
+/// Which chords a table of `[keys]` takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chords {
     /// What the browser sees, as a terminal's key map matches it.
