@@ -243,7 +243,7 @@ mod tests {
                     by_person: true,
                 },
                 None,
-                nothing,
+                crate::agents::unnamed(nothing),
             ))
             .unwrap();
         runtime().block_on(f.launch(request("k-2"))).unwrap();
