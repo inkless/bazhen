@@ -17,7 +17,7 @@ fn prints_every_verbs_usage_for_no_verb_one_it_doesnt_know_or_one_with_no_namesp
     let lines: Vec<&str> = usage.stderr.lines().collect();
     for line in [
         "usage: bazhen <start|stop|status|doctor|env refresh> [--home <dir>] [--port <port>]",
-        "usage: bazhen config check [--home <dir>]",
+        "usage: bazhen config <check | apply> [--home <dir>]",
         "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]",
         "  bazhen terminals attach <agent|shell|terminal> [--direct] [--detach-keys <keys>] [--home <dir>]",
         "  bazhen terminals screen <agent|shell|terminal> [--history <n>] [--json] [--home <dir>]",
@@ -131,11 +131,12 @@ fn refuses_a_verb_a_namespace_hasnt_and_a_word_after_a_verb_that_takes_none_send
         (&["doctor", "x"], &["doctor takes no x"]),
         (&["env", "refresh", "x"], &["env refresh takes no x"]),
         (&["config", "check", "x"], &["config check takes no x"]),
+        (&["config", "apply", "x"], &["config apply takes no x"]),
         (
             &["config"],
             &[
                 "config needs a verb",
-                "usage: bazhen config check [--home <dir>]",
+                "usage: bazhen config <check | apply> [--home <dir>]",
             ],
         ),
         (&["devices", "pair", "x"], &["devices pair takes no x"]),

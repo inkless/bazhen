@@ -64,10 +64,9 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
         return ExitCode::from(2);
     };
     let uid = rustix::process::getuid().as_raw();
-    let lookup = |name: &str| std::env::var_os(name).as_deref().map(as_node_reads);
     let inputs = Inputs::current(None, uid);
     if verb == Verb::Check {
-        return match check(&inputs, &lookup) {
+        return match check(&inputs, &variable) {
             Ok(report) => {
                 let _ = write!(std::io::stdout(), "{report}");
                 ExitCode::from(u8::from(!report.is_clean()))
@@ -78,7 +77,7 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
             }
         };
     }
-    let settings = match load_settings(&inputs, &lookup) {
+    let settings = match load_settings(&inputs, &variable) {
         Ok(settings) => settings,
         Err(InvalidConfig(message)) => {
             let _ = writeln!(err, "{message}");
@@ -91,7 +90,7 @@ pub fn run(args: &[OsString], layers: &'static [Layer]) -> ExitCode {
             let _ = writeln!(err, "{NOT_DETACHED}");
             ExitCode::FAILURE
         }
-        _ => serve(&startup(settings, uid, inputs.home, layers)),
+        _ => serve(&startup(settings, uid, inputs, layers)),
     }
 }
 
@@ -108,13 +107,20 @@ fn as_node_reads(value: &OsStr) -> String {
     value.to_string_lossy().into_owned()
 }
 
-/// What serving needs, from the settings.
-fn startup(settings: Settings, uid: u32, home: String, layers: &'static [Layer]) -> Startup {
+/// The variable `name` of this process's environment.
+fn variable(name: &str) -> Option<String> {
+    std::env::var_os(name).as_deref().map(as_node_reads)
+}
+
+/// What serving needs, from the settings and what they were found from.
+fn startup(settings: Settings, uid: u32, inputs: Inputs, layers: &'static [Layer]) -> Startup {
     let config = settings.config.clone();
     Startup {
         paths: settings.paths.clone(),
         settings,
-        home,
+        home: inputs.home.clone(),
+        inputs,
+        env: variable,
         uid,
         writers: bazhen_fs_trust::Writers::of_user(uid, rustix::process::getgid().as_raw()),
         port: config.port,

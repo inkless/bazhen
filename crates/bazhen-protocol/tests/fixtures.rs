@@ -16,8 +16,8 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot, Usage, UsageLimit,
 };
 use bazhen_protocol::daemon::{
-    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
-    StopResponse,
+    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
+    HealthResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -497,6 +497,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("SignalAgentRequest", round_trips::<SignalAgentRequest>),
     ("TerminalScreen", round_trips::<TerminalScreen>),
     ("StateSnapshot", round_trips::<StateSnapshot>),
+    ("ApplyConfigResponse", round_trips::<ApplyConfigResponse>),
     ("StopResponse", round_trips::<StopResponse>),
     ("StreamClientFrame", round_trips::<StreamClientFrame>),
     ("StreamServerFrame", round_trips::<StreamServerFrame>),

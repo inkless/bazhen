@@ -130,6 +130,8 @@ pub(crate) struct Shared {
     pub(crate) keys: Arc<Keys>,
     /// The programs the human named and confirmed.
     pub(crate) programs: Arc<Programs>,
+    /// What applies the config file, where this daemon runs terminals.
+    pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
@@ -180,6 +182,7 @@ impl Shared {
             reminders: Arc::default(),
             keys: Arc::new(Keys::new(None)),
             programs: Arc::default(),
+            applier: None,
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
             waits: crate::waits::Waits::new(
@@ -257,6 +260,12 @@ impl Shared {
     /// The same, running the human's `programs`.
     pub(crate) fn with_programs(mut self, programs: Programs) -> Self {
         self.programs = Arc::new(programs);
+        self
+    }
+
+    /// The same, its config file applied by `applier`.
+    pub(crate) fn with_applier(mut self, applier: crate::in_force::Applier) -> Self {
+        self.applier = Some(Arc::new(applier));
         self
     }
 
@@ -788,6 +797,8 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/daemon/env", post(crate::doctor::refresh_env))
         // Over HTTP, anything able to send a request could end the daemon.
         .socket_only("/daemon/stop", post(stop))
+        // Only the command on this machine applies it.
+        .socket_only("/config/apply", post(crate::in_force::apply))
 }
 
 /// The core's routes for the listener `on` and `layers`', under `/v1`: each refusing an upgrade
@@ -1950,6 +1961,7 @@ mod tests {
                 "/daemon/doctor",
                 "/daemon/env",
                 "/daemon/stop",
+                "/config/apply",
             ]
         );
         assert_eq!(

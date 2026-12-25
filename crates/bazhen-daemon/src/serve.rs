@@ -12,6 +12,7 @@ use bazhen_host_guard::Kept;
 use bazhen_protocol::daemon::{HttpCallers, SocketConnections};
 use bazhen_store::{AppendError, OpenError, Store};
 
+use crate::in_force::Live;
 use crate::retention;
 use crate::writer::{self, Writer};
 use tokio::net::{TcpListener, UnixListener};
@@ -93,6 +94,9 @@ pub(crate) struct Startup {
     pub(crate) paths: Paths,
     /// The settings as loaded, which the terminals and doctor read.
     pub(crate) settings: Settings,
+    /// What they were found from, for them to be read again: where, and the environment.
+    pub(crate) inputs: bazhen_client::paths::Inputs,
+    pub(crate) env: fn(&str) -> Option<String>,
     /// The daemon user's home: a shell's default directory.
     pub(crate) home: String,
     pub(crate) uid: u32,
@@ -459,7 +463,7 @@ async fn shells(
         told: shared.told.clone(),
         folders: shared.folders.clone(),
         harnesses: Arc::new(runner.harnesses),
-        launchers: runner.launchers,
+        live: runner.live,
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
         prompts: daemon_prompts(run, startup.uid),
@@ -470,7 +474,6 @@ async fn shells(
         on_close: crate::layer::OnCloses::of(store, startup.layers).map_err(Refused::Said)?,
         asked: layer::asked(startup.layers).map_err(Refused::Said)?,
         launch_limits: startup.settings.config.launch_limits,
-        shorten_at: startup.settings.config.shorten_at,
     }));
     let shells = Shells::new(ShellsDeps {
         turns,
@@ -706,16 +709,14 @@ async fn run_on(
     shared: Shared,
 ) -> Result<(Shared, Watched, Arc<Commands>), Refused> {
     // Before anything the start writes, so what it opens is told.
-    let notifier = runner
-        .notifier
-        .take()
-        .filter(|_| startup.settings.config.desktop_notifications)
-        .map(Arc::new);
+    let notifier = runner.notifier.take().map(Arc::new);
+    let live = runner.live.clone();
     if let Some(notifier) = &notifier {
         let on = crate::notify::start(
             Arc::clone(notifier) as Arc<dyn crate::notify::Show>,
             store,
             Arc::clone(&shared.presence),
+            live.clone(),
             tracker,
             stop.clone(),
         )
@@ -739,8 +740,16 @@ async fn run_on(
             Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
         ))
         .with_web(bundle)
+        .with_applier(crate::in_force::Applier {
+            live: live.clone(),
+            inputs: startup.inputs.clone(),
+            env: startup.env,
+            started: startup.settings.clone(),
+            harnesses: Arc::clone(watched.agents.harnesses_shared()),
+            applying: std::sync::Mutex::default(),
+        })
         .with_programs(Programs::new(
-            startup.settings.config.programs.clone(),
+            live,
             crate::programs::World {
                 home: PathBuf::from(&startup.home),
                 config: Some(PathBuf::from(&startup.paths.config)),
@@ -851,6 +860,7 @@ fn shared(
     store: &Writer,
     stop: &Stop,
     (open, (waits, views), (told, mail, reminds, folders)): (layer::AgentOpen, Served, Words),
+    live: Live,
 ) -> Shared {
     Shared::new(
         bazhen_protocol::id::protocol_id(),
@@ -861,10 +871,7 @@ fn shared(
     .with_told(told)
     .with_folders(folders)
     .with_mail(mail)
-    .with_reminders(crate::reminders::Reminders::new(
-        startup.settings.config.remind_at,
-        reminds,
-    ))
+    .with_reminders(crate::reminders::Reminders::new(live, reminds))
     .with_keys(Path::new(&startup.paths.config).join(crate::keys::KEYS_FILE))
     .with_waits(serving.socket.connections, serving.http.connections)
     .with_layer_waits(waits)
@@ -888,8 +895,12 @@ async fn listen(
     let hearing = TaskTracker::new();
     hear_signals(&hearing, &stop, &hurry)?;
     let on_items = layer::OnItems::of(&store, startup.layers).map_err(Refused::Said)?;
+    let live = runner
+        .as_ref()
+        .map_or_else(Live::default, |runner| runner.live.clone());
+    let brought = (open, waits, words);
     let mut shared =
-        shared(startup, &serving, &store, &stop, (open, waits, words)).with_on_items(on_items);
+        shared(startup, &serving, &store, &stop, brought, live).with_on_items(on_items);
     // Made before the shells, whose commands run on it, so the drain waits for them as well.
     let tracker = TaskTracker::new();
     let (mut watching, mut commands) = (None, None);
@@ -1121,6 +1132,7 @@ fn heard(stop: &Stop, hurry: &CancellationToken, reason: Reason) {
 
 #[cfg(test)]
 mod tests {
+    use crate::in_force::InForce;
     use std::os::unix::fs::PermissionsExt as _;
     use std::time::Instant;
 
@@ -1221,6 +1233,8 @@ mod tests {
                     found: false,
                 },
             },
+            inputs: bazhen_client::paths::Inputs::default(),
+            env: |_| None,
             home: at("home"),
             uid: rustix::process::getuid().as_raw(),
             writers: bazhen_fs_trust::Writers::Owner,
@@ -1360,12 +1374,17 @@ mod tests {
             &startup.settings.config.env_rules,
             jiff::Timestamp::UNIX_EPOCH,
         );
+        let live = Live::new(InForce::of(
+            &startup.settings.config,
+            startup.settings.config_file.found,
+            crate::launchers::Launchers::default(),
+        ));
         let doctor = Settled::of(crate::doctor::Settings {
             exe: Path::new("/nowhere/target/release/bazhen-daemon"),
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            launchers: Arc::new(crate::launchers::Launchers::none()),
+            live: live.clone(),
             hook: None,
             notifier: Some(Path::new("/usr/bin/notify-send")),
         });
@@ -1382,7 +1401,7 @@ mod tests {
             streams: None,
             hook: None,
             harnesses: bazhen_harness::Harnesses::new(Vec::new()),
-            launchers: Arc::new(crate::launchers::Launchers::none()),
+            live,
             commands: Arc::new(Commands::new(crate::env::Env::new())),
             notifier: None,
         }
@@ -2191,6 +2210,31 @@ mod tests {
     }
 
     #[test]
+    fn says_notifications_are_off_and_asks_macos_nothing_while_the_settings_have_them_off() {
+        let home = TempDir::new("doctor-off");
+        let mut startup = startup(home.path());
+        startup.settings.config.desktop_notifications = false;
+        let path = home.path().join("bazhen.db");
+        let (store, thread) =
+            crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+        let fake = crate::terminals::fake::Fake::default();
+        let shared = doctored(&startup, &store, &fake).with_permission(Arc::new(Denied));
+        let (_, doctor) = runtime().block_on(answered(crate::doctor::doctor(
+            axum::extract::State(shared),
+            None,
+        )));
+        thread.finish();
+        assert_eq!(
+            doctor["notifications"],
+            serde_json::json!({
+                "desktop": false,
+                "notifier": "/usr/bin/notify-send",
+                "permission": null,
+            })
+        );
+    }
+
+    #[test]
     fn shows_a_person_alone_the_launchers_and_finds_their_commands_where_a_refresh_says() {
         let home = TempDir::new("doctor-launchers");
         let startup = startup(home.path());
@@ -2210,7 +2254,11 @@ mod tests {
             config: &startup.settings,
             install: crate::holder::Install::None("no build".to_owned()),
             capture: &captured,
-            launchers: Arc::new(gateway),
+            live: Live::new(InForce {
+                found: true,
+                launchers: gateway,
+                ..InForce::default()
+            }),
             hook: None,
             notifier: None,
         })));
@@ -2252,6 +2300,7 @@ mod tests {
             )
         );
         assert_eq!((theirs.0, theirs.1.get("launchers")), (200, None));
+        assert_eq!(after["config"]["found"], true, "as the file was last read");
     }
 
     #[test]

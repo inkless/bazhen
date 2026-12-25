@@ -29,7 +29,8 @@ use crate::callers::{Caller, caller_of};
 use crate::env::{Capture, EnvRules};
 use crate::holder::{Install, holder_doctor};
 use crate::hook_link::InstalledHook;
-use crate::launchers::{Launchers, Started};
+use crate::in_force::Live;
+use crate::launchers::Started;
 use crate::notifier::AsksPermission;
 use crate::peer::{PeerRead, PeerSocket, Peers};
 use crate::routes::{Shared, fail, internal};
@@ -51,8 +52,9 @@ pub(crate) struct Settled {
     pub(crate) http_callers: Option<bazhen_protocol::daemon::HttpCallers>,
     /// How many connections the socket serves, as the daemon sized it to start.
     pub(crate) socket: Option<SocketConnections>,
-    /// Whether desktop notifications are on, and the notifier found for them: both as the daemon
-    /// started, so on stays on though a later show finds the notifier missing, as in TypeScript.
+    /// Whether desktop notifications can be shown, and the notifier found for them: both as the
+    /// daemon started, so they still can though a later show finds the notifier missing. Whether
+    /// they are on is for the settings in force to say.
     pub(crate) notifications: Notifications,
 }
 
@@ -64,8 +66,8 @@ pub(crate) struct Settled {
 pub(crate) struct Current {
     exe: PathBuf,
     rules: EnvRules,
-    /// Their commands are looked up in the environment agents are given now.
-    launchers: Arc<Launchers>,
+    /// Whose launchers' commands are looked up in the environment agents are given now.
+    live: Live,
     shown: StdMutex<Shown>,
 }
 
@@ -91,16 +93,11 @@ fn count(n: usize) -> u64 {
 
 impl Current {
     /// What `capture` holds, for the daemon `exe`, refreshed under `rules`.
-    pub(crate) fn of(
-        capture: &Capture,
-        exe: &Path,
-        rules: &EnvRules,
-        launchers: Arc<Launchers>,
-    ) -> Self {
+    pub(crate) fn of(capture: &Capture, exe: &Path, rules: &EnvRules, live: Live) -> Self {
         Self {
             exe: exe.to_owned(),
             rules: rules.clone(),
-            launchers,
+            live,
             shown: StdMutex::new(Shown {
                 env: CapturedEnv {
                     captured_at: capture.at.clone(),
@@ -134,7 +131,7 @@ impl Current {
             removed: Record::new(refreshed.filtered.removed.clone()),
         };
         terminals.replace_env(crate::holder::runtime_env(env));
-        self.launchers.look_in(env);
+        self.live.now().launchers.look_in(env);
         *shown = Shown {
             env: captured.clone(),
             agent_cli: crate::agent_cli::Lookup::of(env, &self.exe),
@@ -165,11 +162,11 @@ fn permitted(
     }
 }
 
-/// What doctor says of desktop notifications: on where the settings ask for them and a notifier was
-/// found, and the notifier found, whether they are on or not.
-fn notifications(asked: bool, notifier: Option<&Path>) -> Notifications {
+/// What doctor says of desktop notifications while the settings ask for them: on where a notifier
+/// was found, and the notifier found.
+fn notifications(notifier: Option<&Path>) -> Notifications {
     Notifications {
-        desktop: asked && notifier.is_some(),
+        desktop: notifier.is_some(),
         notifier: notifier.map(|notifier| notifier.to_string_lossy().into_owned()),
         permission: None,
     }
@@ -182,7 +179,7 @@ pub(crate) struct Settings<'a> {
     pub(crate) config: &'a crate::config::Settings,
     pub(crate) install: Install,
     pub(crate) capture: &'a Capture,
-    pub(crate) launchers: Arc<Launchers>,
+    pub(crate) live: Live,
     /// The hook client this start installed, or none when none is built.
     pub(crate) hook: Option<&'a InstalledHook>,
     /// The desktop notifier this start found, or none where there is none.
@@ -250,13 +247,13 @@ impl Settled {
                 capture,
                 settings.exe,
                 &config.env_rules,
-                settings.launchers,
+                settings.live,
             )),
             // Found once the daemon calls itself, after its settings are read.
             http_callers: None,
             // Sized as the daemon starts to serve.
             socket: None,
-            notifications: notifications(config.desktop_notifications, settings.notifier),
+            notifications: notifications(settings.notifier),
         }
     }
 }
@@ -534,7 +531,8 @@ pub(crate) async fn doctor(
     let (Some(shells), Some(settled)) = (&shared.shells, &shared.doctor) else {
         return internal(&"doctor asked of a daemon that runs no terminals");
     };
-    let of = Arc::clone(&settled.current.launchers);
+    let now = settled.current.live.now();
+    let of = Arc::clone(&now);
     let counts = shared
         .store
         .run(move |store| -> rusqlite::Result<(Counts, Started)> {
@@ -543,7 +541,7 @@ pub(crate) async fn doctor(
                 open: reads.open_terminals()?,
                 starting: reads.starting_terminals()?,
             };
-            Ok((counts, of.started(reads)?))
+            Ok((counts, of.launchers.started(reads)?))
         })
         .await;
     let (counts, started) = match counts {
@@ -573,14 +571,16 @@ pub(crate) async fn doctor(
     let agent = caller_of(caller).is_some();
     let (codex, permission) = futures_util::future::join(codex(&shared, agent), async {
         match &shared.permission {
-            Some(permissions) => permissions.ask(agent).await,
-            None => None,
+            Some(permissions) if now.desktop_notifications => permissions.ask(agent).await,
+            _ => None,
         }
     })
     .await;
+    settled.config.found = now.found;
+    settled.notifications.desktop &= now.desktop_notifications;
     // A launcher's command is the human's to read, as `GET /v1/launchers` is theirs.
     let launchers = (!agent)
-        .then(|| settled.current.launchers.listed(&started))
+        .then(|| now.launchers.listed(&started))
         .filter(|listed| !listed.launchers.is_empty() || listed.problem.is_some());
     let answer = DoctorResponse {
         app_version: shared.health.app_version.clone(),

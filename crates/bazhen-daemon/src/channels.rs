@@ -85,7 +85,7 @@ fn start_retrying(
         let nudge = shared.hooks.approvals.nudge.clone();
         let bound_on = server.clone();
         let launcher = server.launcher.as_ref();
-        let kept = launcher.and_then(|name| agents.launchers().kept(name));
+        let kept = launcher.and_then(|name| agents.in_force().launchers.kept(name));
         let options = Options {
             session,
             bound: Box::new(move || bound(&store, &bound_on)),

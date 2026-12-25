@@ -243,35 +243,34 @@ fn says_in_its_codex_block_which_app_server_shook_hands_and_which_cli_the_agents
 }
 
 #[test]
-fn says_notifications_are_on_only_where_asked_for_and_a_notifier_was_found_naming_it_either_way() {
+fn says_notifications_can_be_shown_only_where_a_notifier_was_found_naming_it() {
     let found = Some(Path::new("/usr/bin/notify-send"));
-    let said = |asked, notifier| {
+    let said = |notifier| {
         let Notifications {
             desktop,
             notifier,
             permission,
-        } = notifications(asked, notifier);
+        } = notifications(notifier);
         (desktop, notifier, permission)
     };
     assert_eq!(
-        [said(true, found), said(false, found), said(true, None)],
+        [said(found), said(None)],
         [
             (true, Some("/usr/bin/notify-send".to_owned()), None),
-            (false, Some("/usr/bin/notify-send".to_owned()), None),
             (false, None, None),
         ]
     );
 }
 
 #[test]
-fn says_notifications_are_off_where_macos_denies_them_and_what_macos_said_either_way() {
+fn says_notifications_are_off_where_macos_denies_them_and_what_macos_said() {
     let app = Some(Path::new("/r/apps/notify-mac/dist/Bazhen.app"));
-    let said = |asked, permission| {
+    let said = |permission| {
         let Notifications {
             desktop,
             permission,
             ..
-        } = permitted(notifications(asked, app), permission);
+        } = permitted(notifications(app), permission);
         (desktop, permission)
     };
     let (allowed, denied, unasked) = (
@@ -280,19 +279,12 @@ fn says_notifications_are_off_where_macos_denies_them_and_what_macos_said_either
         Some(NotificationPermission::NotDetermined),
     );
     assert_eq!(
-        [
-            said(true, allowed),
-            said(true, denied),
-            said(true, unasked),
-            said(true, None),
-            said(false, allowed),
-        ],
+        [said(allowed), said(denied), said(unasked), said(None),],
         [
             (true, allowed),
             (false, denied),
             (true, unasked),
             (true, None),
-            (false, allowed),
         ]
     );
 }

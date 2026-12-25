@@ -175,7 +175,7 @@ impl Daemon {
             folders: crate::layer::folders(layers, &dir.path().join("notebook"), true)
                 .map_err(Failed::from)?,
             harnesses: Arc::new(stub.served_as(harness)),
-            launchers: Arc::new(crate::launchers::Launchers::none()),
+            live: crate::in_force::Live::default(),
             hook_built: true,
             turns: Arc::default(),
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -186,7 +186,6 @@ impl Daemon {
             on_close,
             asked: crate::layer::asked(layers).map_err(Failed::from)?,
             launch_limits: limits,
-            shorten_at: None,
         }));
         let runtime = try_paused()?;
         let launch = |key: &str| -> Result<AgentId, Failed> {

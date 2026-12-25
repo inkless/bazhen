@@ -25,8 +25,8 @@ use bazhen_protocol::agents::{
     RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use bazhen_protocol::daemon::{
-    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
-    StopResponse,
+    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
+    HealthResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -192,6 +192,7 @@ const MESSAGES: &[Message] = &[
     message("ShellReport", at_edge::<ShellReport>),
     message("SignalAgentRequest", read::<SignalAgentRequest>),
     message("StateSnapshot", read::<StateSnapshot>),
+    message("ApplyConfigResponse", read::<ApplyConfigResponse>),
     message("StopResponse", read::<StopResponse>),
     message("StreamClientFrame", read::<StreamClientFrame>),
     message("StreamServerFrame", read::<StreamServerFrame>),

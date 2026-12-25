@@ -188,10 +188,12 @@ const DAEMON_USAGE: &str =
 
 const APPROVER_USAGE: &str = "usage: bazhen approver off";
 
-const CONFIG_USAGE: &str = "usage: bazhen config check [--home <dir>]
+const CONFIG_USAGE: &str = "usage: bazhen config <check | apply> [--home <dir>]
 config check names the mistakes in config.toml, each with its line or its setting, and exits 1 if
 there is one. Run it again once they are put right: settings that clash are named one at a time. It
-only reads, so it needs no running daemon and changes nothing.";
+only reads, so it needs no running daemon and changes nothing.
+config apply has the running daemon take config.toml as it is now, and says which settings count now
+and which after a restart. With a mistake in the file it names them and changes nothing.";
 
 const DEVICES_USAGE: &str = "usage: bazhen devices [list | pair | revoke <id> | dismiss <id>]";
 
@@ -262,6 +264,7 @@ enum Handler {
     EnvRefresh,
     ApproverOff,
     ConfigCheck,
+    ConfigApply,
     /// The agent verbs as MCP tools, for a Codex thread.
     Mcp,
 }
@@ -270,8 +273,8 @@ enum Handler {
 /// that code doesn't read: `agents send` reaches `send` as its first word.
 fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
     use Handler::{
-        ApproverOff, Attach, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow, Lifecycle,
-        Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
+        ApproverOff, Attach, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Fleet, Follow,
+        Lifecycle, Mcp, Pair, Projects, Screen, Shells, Start, Status, Stop, Wait,
     };
     Some(match (p.word(0)?, p.word(1)) {
         ("mcp", _) => (Mcp, 0),
@@ -307,6 +310,7 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
         ("env", Some("refresh")) => (EnvRefresh, 0),
         ("approver", Some("off")) => (ApproverOff, 0),
         ("config", Some("check")) => (ConfigCheck, 0),
+        ("config", Some("apply")) => (ConfigApply, 0),
         _ => return None,
     })
 }
@@ -315,14 +319,15 @@ fn route(p: &args::Parsed) -> Option<(Handler, usize)> {
 /// for the handlers that don't count their own.
 fn most_words(handler: Handler, p: &args::Parsed) -> Option<(usize, &'static str)> {
     use Handler::{
-        ApproverOff, ConfigCheck, Devices, Doctor, EnvRefresh, Mcp, Pair, Start, Status, Stop,
+        ApproverOff, ConfigApply, ConfigCheck, Devices, Doctor, EnvRefresh, Mcp, Pair, Start,
+        Status, Stop,
     };
     match handler {
         Mcp => Some((1, mcp::MCP_USAGE)),
         Start | Stop | Status | Doctor => Some((1, DAEMON_USAGE)),
         EnvRefresh => Some((2, DAEMON_USAGE)),
         ApproverOff => Some((2, APPROVER_USAGE)),
-        ConfigCheck => Some((2, CONFIG_USAGE)),
+        ConfigCheck | ConfigApply => Some((2, CONFIG_USAGE)),
         Pair => Some((2, DEVICES_USAGE)),
         Devices => match p.word(1) {
             None => None,
@@ -454,6 +459,7 @@ fn dispatch(
         Handler::Devices => daemon_verbs::devices(v, daemon, now_ms, out),
         Handler::EnvRefresh => daemon_verbs::env_refresh(daemon, out),
         Handler::ApproverOff => daemon_verbs::approver_off(daemon, out),
+        Handler::ConfigApply => daemon_verbs::config_apply(daemon, out),
         Handler::Mcp => Ok(mcp::serve(v, socket, out)),
     };
     match result {

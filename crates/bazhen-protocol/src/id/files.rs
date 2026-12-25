@@ -143,6 +143,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AppKey.json"),
     ),
     (
+        "ApplyConfigResponse.json",
+        include_str!("../../../../packages/protocol/schema/ApplyConfigResponse.json"),
+    ),
+    (
         "ApprovalDecision.json",
         include_str!("../../../../packages/protocol/schema/ApprovalDecision.json"),
     ),

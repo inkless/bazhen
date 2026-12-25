@@ -15,8 +15,8 @@ use crate::agents::{
     RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest, StateSnapshot,
 };
 use crate::daemon::{
-    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse, HealthResponse,
-    StopResponse,
+    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
+    HealthResponse, StopResponse,
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
@@ -180,6 +180,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<SignalAgentRequest>(),
         generator.subschema_for::<TerminalScreen>(),
         generator.subschema_for::<StateSnapshot>(),
+        generator.subschema_for::<ApplyConfigResponse>(),
         generator.subschema_for::<StopResponse>(),
         generator.subschema_for::<StreamClientFrame>(),
         generator.subschema_for::<StreamServerFrame>(),

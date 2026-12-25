@@ -518,6 +518,15 @@ fn locate(inputs: &Inputs) -> Result<Paths, InvalidConfig> {
     paths::resolve(inputs).map_err(|e| InvalidConfig(e.to_string()))
 }
 
+/// Where the notebook is with `config` read.
+pub(crate) fn notebook_of(inputs: &Inputs, config: &Config) -> Result<String, InvalidConfig> {
+    let located = locate(&Inputs {
+        config_notebook: config.notebook.clone(),
+        ..inputs.clone()
+    });
+    Ok(located?.notebook)
+}
+
 /// Where everything lives before the config file is read, and that file's path.
 fn config_file(inputs: &Inputs) -> Result<(Paths, String), InvalidConfig> {
     let located = locate(inputs)?;

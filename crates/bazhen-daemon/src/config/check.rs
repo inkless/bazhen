@@ -6,7 +6,7 @@ use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
 
 use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
-use super::{FileConfig, InvalidConfig, config_file, document, resolve_config};
+use super::{Config, FileConfig, InvalidConfig, config_file, document, resolve_config};
 
 /// What checking the config file found.
 #[derive(Debug, PartialEq, Eq)]
@@ -28,6 +28,11 @@ pub struct Mistake {
 impl Report {
     pub(crate) fn is_clean(&self) -> bool {
         self.mistakes.is_empty()
+    }
+
+    /// Whether there was a file to check.
+    pub(crate) fn found(&self) -> bool {
+        self.found
     }
 }
 
@@ -71,54 +76,76 @@ pub(crate) fn check(
     inputs: &Inputs,
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Report, InvalidConfig> {
+    Ok(read(inputs, env)?.0)
+}
+
+/// The same, with the settings the very text checked gives, where it has no mistake.
+///
+/// # Errors
+///
+/// [`check`]'s.
+pub(crate) fn read(
+    inputs: &Inputs,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<(Report, Option<Config>), InvalidConfig> {
     let (_, path) = config_file(inputs)?;
     let (found, bytes) = match std::fs::read(&path) {
         Ok(bytes) => (true, bytes),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, Vec::new()),
         Err(err) => return Err(InvalidConfig(format!("{path}: {err}"))),
     };
-    let mistakes = mistakes(&bytes, env);
-    Ok(Report {
+    let (config, mistakes) = match judged(&bytes, env) {
+        Ok(config) => (Some(config), Vec::new()),
+        Err(mistakes) => (None, mistakes),
+    };
+    let report = Report {
         path,
         found,
         mistakes,
-    })
+    };
+    Ok((report, config))
 }
 
 /// What is wrong with the config file `bytes`, by line: one mistake for each key. How its settings
 /// go together is looked at only once each can be read, as a missing one would make others look
 /// wrong, and only the first thing wrong with that is named.
 pub fn mistakes(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Vec<Mistake> {
+    judged(bytes, env).err().unwrap_or_default()
+}
+
+/// The settings the config file `bytes` gives, or [`mistakes`].
+fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, Vec<Mistake>> {
     let text = &String::from_utf8_lossy(bytes);
     let table = match document(text) {
         Ok(table) => table,
         // Its message alone: the error shown whole quotes the line, which may hold a secret.
         Err(err) => {
-            return vec![Mistake {
+            return Err(vec![Mistake {
                 line: err.span().map(|span| line(text, span.start)),
                 message: format!("Invalid TOML document: {}", err.message()),
-            }];
+            }]);
         }
     };
-    let (config, mut issues) = schema::file_config(&table);
-    let together = if issues.is_empty() {
-        resolve_config(&config, env).err()
-    } else {
-        None
-    };
-    issues.extend(unusable(&table, &config));
+    let (file, mut issues) = schema::file_config(&table);
+    let together = issues.is_empty().then(|| resolve_config(&file, env));
+    issues.extend(unusable(&table, &file));
     issues.sort_by_key(|issue| issue.at);
-    issues
+    let clash = match together {
+        Some(Ok(config)) if issues.is_empty() => return Ok(config),
+        Some(Err(clash)) => Some(clash),
+        _ => None,
+    };
+    Err(issues
         .into_iter()
         .map(|issue| Mistake {
             line: issue.at.map(|at| line(text, at)),
             message: issue.message,
         })
-        .chain(together.map(|InvalidConfig(message)| Mistake {
+        .chain(clash.map(|InvalidConfig(message)| Mistake {
             line: None,
             message,
         }))
-        .collect()
+        .collect())
 }
 
 /// What keeps a program or a launcher from being used, which stops no daemon.

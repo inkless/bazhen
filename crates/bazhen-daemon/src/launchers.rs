@@ -1,11 +1,11 @@
 //! The launchers `config.toml` names: each a harness started through the user's own command. An
 //! agent keeps its launcher's name, and each start looks up the command that name has now.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bazhen_harness::{Harnesses, Launcher, LauncherFile};
 use bazhen_protocol::agents::{HarnessId, LauncherStarted, LaunchersResponse, ListedLauncher};
@@ -27,9 +27,23 @@ pub(crate) struct Launchers {
     problem: Option<String>,
     /// Whether agents start through the login shell, whose own `PATH` finds a command.
     login: bool,
-    search: Mutex<Search>,
-    /// The folder of the files that keep where each one's server is, and whose they are.
-    servers: (PathBuf, u32),
+    /// Shared with those `config.toml` names later, which look commands up where these do.
+    search: Arc<Mutex<Search>>,
+    /// The folder of their files, and whose they are.
+    files: (PathBuf, u32),
+}
+
+/// A daemon's whose `config.toml` names none.
+impl Default for Launchers {
+    fn default() -> Self {
+        Self {
+            named: BTreeMap::new(),
+            problem: None,
+            login: false,
+            search: Arc::new(Mutex::new(Search::of(&Env::new()))),
+            files: (PathBuf::new(), 0),
+        }
+    }
 }
 
 /// By its names alone: a command is the user's.
@@ -88,12 +102,24 @@ impl Launchers {
         dir: &Path,
         uid: u32,
     ) -> Self {
+        let none = Self {
+            login,
+            search: Arc::new(Mutex::new(Search::of(env))),
+            files: (dir.to_owned(), uid),
+            ..Self::default()
+        };
+        none.naming(read, harnesses)
+    }
+
+    /// Those `read` names in place of these.
+    pub(crate) fn naming(&self, read: &NamedLaunchers, harnesses: &Harnesses) -> Self {
+        let (dir, uid) = &self.files;
         let mut written: Vec<(HarnessId, Result<String, String>)> = Vec::new();
         let mut files = |tool: HarnessId| {
             if let Some((_, files)) = written.iter().find(|(id, _)| *id == tool) {
                 return files.clone();
             }
-            let files = files_of(tool, harnesses, dir, uid);
+            let files = files_of(tool, harnesses, dir, *uid);
             written.push((tool, files.clone()));
             files
         };
@@ -110,22 +136,21 @@ impl Launchers {
         Self {
             named,
             problem: read.problem.clone(),
-            login,
-            search: Mutex::new(Search::of(env)),
-            servers: (dir.join("servers"), uid),
+            login: self.login,
+            search: Arc::clone(&self.search),
+            files: self.files.clone(),
         }
     }
 
-    /// A daemon's whose `config.toml` names none.
-    #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn none() -> Self {
-        Self {
-            named: BTreeMap::new(),
-            problem: None,
-            login: false,
-            search: Mutex::new(Search::of(&Env::new())),
-            servers: (PathBuf::new(), 0),
-        }
+    /// Each name whose entry isn't as it was `before`.
+    pub(crate) fn changed(&self, before: &Self) -> Vec<LauncherName> {
+        let entry = |of: &Self, name: &LauncherName| {
+            let entry = of.named.get(name);
+            entry.map(|entry| entry.as_ref().map(|ready| ready.read.clone()).ok())
+        };
+        let names: BTreeSet<_> = self.named.keys().chain(before.named.keys()).collect();
+        let differs = |name: &&LauncherName| entry(self, name) != entry(before, name);
+        names.into_iter().filter(differs).cloned().collect()
     }
 
     /// One named `name` that starts `tool` as `command` does, found wherever it is.
@@ -143,7 +168,7 @@ impl Launchers {
         Self {
             named: BTreeMap::from([(LauncherName::parse(name).unwrap(), Ok(ready))]),
             login: true,
-            ..Self::none()
+            ..Self::default()
         }
     }
 
@@ -165,9 +190,9 @@ impl Launchers {
     /// agent can be started through.
     pub(crate) fn kept(&self, name: &LauncherName) -> Option<Box<dyn Kept>> {
         let ready = self.named.get(name)?.as_ref().ok()?;
-        let (dir, uid) = &self.servers;
+        let (dir, uid) = &self.files;
         Some(Box::new(KeptServer {
-            path: dir.join(digest(name, &ready.read)),
+            path: dir.join("servers").join(digest(name, &ready.read)),
             uid: *uid,
         }))
     }
@@ -227,7 +252,7 @@ impl Launchers {
             }
             None => {
                 return Err(format!(
-                    "config.toml names no launcher {name}: add it there, then restart the daemon"
+                    "config.toml names no launcher {name}: add it there, then run `bazhen config apply`"
                 ));
             }
         };
@@ -481,7 +506,7 @@ mod tests {
                 "the launcher gone can't be used: its program isn't on the PATH agents start with \
                  (`bazhen doctor` names it)",
                 "the launcher mine starts claude-code, not codex",
-                "config.toml names no launcher none: add it there, then restart the daemon",
+                "config.toml names no launcher none: add it there, then run `bazhen config apply`",
                 "found",
                 "the launcher whole can't be used: its program isn't a program that can run (`bazhen \
                  doctor` names it)",

@@ -248,8 +248,22 @@ pub(crate) async fn seen_unheld(
     seen
 }
 
-/// Reminders that send every agent words of their own at each moment, its memory nearly full `at`.
-pub(crate) fn reminders(at: crate::config::RemindAt) -> crate::reminders::Reminders {
+/// The settings in force, an agent's memory nearly full `at`.
+pub(crate) fn in_force(at: crate::config::RemindAt) -> crate::in_force::InForce {
+    crate::in_force::InForce {
+        remind_at: at,
+        ..Default::default()
+    }
+}
+
+/// The same, for an apply to replace.
+pub(crate) fn reminding(at: crate::config::RemindAt) -> crate::in_force::Live {
+    crate::in_force::Live::new(in_force(at))
+}
+
+/// Reminders that send every agent words of their own at each moment, its memory nearly full as
+/// `live` says.
+pub(crate) fn reminders(live: crate::in_force::Live) -> crate::reminders::Reminders {
     use crate::layer::{MemoryMoment, Reminder, Reminds};
     let words = |_: &_, moment| {
         let (text, name) = match moment {
@@ -259,5 +273,5 @@ pub(crate) fn reminders(at: crate::config::RemindAt) -> crate::reminders::Remind
         let text = text.to_owned();
         Some(Reminder { text, name })
     };
-    crate::reminders::Reminders::new(at, Reminds::new(words))
+    crate::reminders::Reminders::new(live, Reminds::new(words))
 }

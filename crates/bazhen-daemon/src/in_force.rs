@@ -1,0 +1,310 @@
+//! The settings that count as soon as `config.toml` is applied, as they are now, and what applies
+//! it. Every other setting is what the daemon started with until it is started again.
+//!
+//! An apply reads the whole file, builds every setting in force from it, and then swaps them all in
+//! one step, so nobody reads one from before beside one from after. A file with a mistake changes
+//! nothing. What the owner confirmed is held elsewhere: a program or a launcher whose entry changed
+//! here isn't used until they confirm it again, as after a restart.
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+
+use axum::extract::State;
+use axum::response::{IntoResponse as _, Response};
+use bazhen_client::paths::Inputs;
+use bazhen_harness::Harnesses;
+use bazhen_protocol::agents::HarnessId;
+use bazhen_protocol::daemon::ApplyConfigResponse;
+use bazhen_protocol::names::LauncherName;
+
+use crate::config::check::read;
+use crate::config::{Config, InvalidConfig, NamedLaunchers, NamedPrograms, RemindAt, Settings, notebook_of};
+use crate::launchers::Launchers;
+use crate::routes::{Shared, internal};
+
+/// The settings that count at once, all of one moment.
+#[derive(Debug, Default)]
+pub(crate) struct InForce {
+    /// Whether there was a config file.
+    pub(crate) found: bool,
+    pub(crate) programs: NamedPrograms,
+    pub(crate) launchers: Launchers,
+    /// When an agent's memory is nearly full.
+    pub(crate) remind_at: RemindAt,
+    /// The size a launch that names none has its harness compact at.
+    pub(crate) shorten_at: Option<u32>,
+    pub(crate) desktop_notifications: bool,
+}
+
+impl InForce {
+    pub(crate) fn of(config: &Config, found: bool, launchers: Launchers) -> Self {
+        Self {
+            found,
+            programs: config.programs.clone(),
+            launchers,
+            remind_at: config.remind_at,
+            shorten_at: config.shorten_at,
+            desktop_notifications: config.desktop_notifications,
+        }
+    }
+
+    /// The settings that aren't as they were `before`, by name.
+    fn changed(&self, before: &Self) -> Vec<String> {
+        let single = [
+            ("memory.remind_at", self.remind_at != before.remind_at),
+            ("memory.shorten_at", self.shorten_at != before.shorten_at),
+            (
+                "notifications.desktop",
+                self.desktop_notifications != before.desktop_notifications,
+            ),
+        ];
+        let (now, was) = (&self.programs.named, &before.programs.named);
+        let programs: BTreeSet<_> = now.keys().chain(was.keys()).collect();
+        let programs = programs
+            .into_iter()
+            .filter(|name| now.get(*name) != was.get(*name))
+            .map(|name| format!("programs.{name}"));
+        let launchers = self.launchers.changed(&before.launchers);
+        named(&single)
+            .chain(programs)
+            .chain(launchers.iter().map(launcher))
+            .collect()
+    }
+}
+
+fn named(settings: &[(&str, bool)]) -> impl Iterator<Item = String> {
+    settings
+        .iter()
+        .filter(|(_, differs)| *differs)
+        .map(|(name, _)| (*name).to_owned())
+}
+
+fn launcher(name: &LauncherName) -> String {
+    format!("launchers.{name}")
+}
+
+/// The settings in force, which an apply replaces as one. Whoever needs two that belong together
+/// takes both from one [`Live::now`].
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Live(Arc<RwLock<Arc<InForce>>>);
+
+impl Live {
+    pub(crate) fn new(now: InForce) -> Self {
+        Self(Arc::new(RwLock::new(Arc::new(now))))
+    }
+
+    pub(crate) fn now(&self) -> Arc<InForce> {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn replace(&self, now: InForce) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(now);
+    }
+}
+
+/// What applies the config file to the daemon that runs.
+#[derive(Debug)]
+pub(crate) struct Applier {
+    pub(crate) live: Live,
+    /// What the daemon found its settings from, the environment it started in among it.
+    pub(crate) inputs: Inputs,
+    pub(crate) env: fn(&str) -> Option<String>,
+    /// The settings it started with, which those that need a restart still are.
+    pub(crate) started: Settings,
+    pub(crate) harnesses: Arc<Harnesses>,
+    /// Held through an apply, so two at once can't leave the older file in force.
+    pub(crate) applying: Mutex<()>,
+}
+
+impl Applier {
+    /// Puts into force what the config file says now of the settings that count at once, and says
+    /// which others wait for a restart; with a mistake in the file, says that and changes nothing.
+    pub(crate) fn apply(&self) -> ApplyConfigResponse {
+        let _one_at_a_time = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
+        let refused = |mistakes: Vec<String>| {
+            tracing::warn!(
+                "bazhen: config.toml has {} mistakes, so nothing of it was applied",
+                mistakes.len()
+            );
+            ApplyConfigResponse {
+                applied: Vec::new(),
+                after_restart: Vec::new(),
+                mistakes,
+            }
+        };
+        let (report, config) = match read(&self.inputs, &self.env) {
+            Ok(read) => read,
+            Err(InvalidConfig(message)) => return refused(vec![message]),
+        };
+        let Some(config) = config else {
+            return refused(report.to_string().lines().map(str::to_owned).collect());
+        };
+        let notebook = match notebook_of(&self.inputs, &config) {
+            Ok(notebook) => notebook,
+            Err(InvalidConfig(message)) => return refused(vec![message]),
+        };
+        let (launchers, held) = hold_back(
+            &self.started.config.launchers,
+            config.launchers.clone(),
+            |tool| self.runs_a_server(tool),
+        );
+        let before = self.live.now();
+        let launchers = before.launchers.naming(&launchers, &self.harnesses);
+        let after = InForce::of(&config, report.found(), launchers);
+        let held: Vec<_> = held.iter().map(launcher).collect();
+        let mut applied = after.changed(&before);
+        applied.retain(|name| !held.contains(name));
+        self.live.replace(after);
+        let moved = ("notebook.path", notebook != self.started.paths.notebook);
+        let after_restart: Vec<_> = named(&[moved])
+            .chain(waiting(&config, &self.started.config))
+            .chain(held)
+            .collect();
+        tracing::info!(
+            "bazhen: config.toml was applied: [{}] count now, [{}] after a restart",
+            applied.join(", "),
+            after_restart.join(", ")
+        );
+        ApplyConfigResponse {
+            applied,
+            after_restart,
+            mistakes: Vec::new(),
+        }
+    }
+
+    /// Whether `tool` talks to a server of its own, which the daemon has for each launcher only
+    /// from its start.
+    fn runs_a_server(&self, tool: HarnessId) -> bool {
+        self.harnesses
+            .get(tool)
+            .is_some_and(|harness| harness.session().is_some())
+    }
+}
+
+/// `read` with each launcher that starts a server, or did when the daemon `started`, as it was then:
+/// the server's own command is the start's, so one changed here alone would have the owner confirm a
+/// command that isn't the one that runs. With the names held back.
+fn hold_back(
+    started: &NamedLaunchers,
+    mut read: NamedLaunchers,
+    runs_a_server: impl Fn(HarnessId) -> bool,
+) -> (NamedLaunchers, Vec<LauncherName>) {
+    let names: BTreeSet<_> = started.named.keys().chain(read.named.keys()).collect();
+    let held: Vec<_> = names
+        .into_iter()
+        .filter(|name| {
+            let (was, now) = (started.named.get(*name), read.named.get(*name));
+            let serves = [was, now]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|entry| runs_a_server(entry.tool));
+            serves && was != now
+        })
+        .cloned()
+        .collect();
+    for name in &held {
+        let was = match started.named.get(name) {
+            Some(Ok(was)) if runs_a_server(was.tool) => Ok(was.clone()),
+            _ => Err("it counts once Bazhen is started again".to_owned()),
+        };
+        read.named.insert(name.clone(), was);
+    }
+    (read, held)
+}
+
+/// The settings of `config` that count after a restart and aren't as the daemon `started`, by name.
+/// Each field is named here, so a new one must be given its place.
+fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + use<> {
+    let Config {
+        port,
+        env_rules,
+        login_shell,
+        external_origins,
+        allow_insecure_origins,
+        retype_last_command,
+        pairing,
+        launch_limits,
+        start_deadline_ms,
+        max_open_terminals,
+        history_lines,
+        terminal_caps,
+        // By where it leads, which `BAZHEN_NOTEBOOK` may say.
+        notebook: _,
+        // In force at once.
+        desktop_notifications: _,
+        remind_at: _,
+        shorten_at: _,
+        programs: _,
+        launchers: _,
+        // The environment's alone, which doesn't change while the daemon runs.
+        web_port: _,
+        quiet_after_ms: _,
+        // Of the others.
+        external_origins_from: _,
+        pairing_required: _,
+    } = config;
+    let (caps, limits) = (&started.terminal_caps, &started.launch_limits);
+    let settings = [
+        ("daemon.port", *port != started.port),
+        ("agents.shell", *login_shell != started.login_shell),
+        (
+            "agents.max_launched",
+            launch_limits.max_launched != limits.max_launched,
+        ),
+        (
+            "agents.max_launch_depth",
+            launch_limits.max_depth != limits.max_depth,
+        ),
+        (
+            "agents.start_deadline_seconds",
+            *start_deadline_ms != started.start_deadline_ms,
+        ),
+        ("agents.env", *env_rules != started.env_rules),
+        (
+            "terminals.max_open",
+            *max_open_terminals != started.max_open_terminals,
+        ),
+        (
+            "terminals.memory_max",
+            terminal_caps.terminal != caps.terminal,
+        ),
+        (
+            "terminals.total_memory_max",
+            terminal_caps.total != caps.total,
+        ),
+        ("terminals.swap_max", terminal_caps.swap != caps.swap),
+        (
+            "terminals.history_lines",
+            *history_lines != started.history_lines,
+        ),
+        (
+            "web.external_origins",
+            *external_origins != started.external_origins,
+        ),
+        (
+            "web.allow_insecure_origins",
+            *allow_insecure_origins != started.allow_insecure_origins,
+        ),
+        ("web.pairing", *pairing != started.pairing),
+        (
+            "shells.retype_last_command",
+            *retype_last_command != started.retype_last_command,
+        ),
+    ];
+    named(&settings).collect::<Vec<_>>().into_iter()
+}
+
+/// `POST /v1/config/apply`, on the socket alone: applies the config file as it is now.
+pub(crate) async fn apply(State(shared): State<Shared>) -> Response {
+    let Some(applier) = shared.applier else {
+        return internal(&"the config applied to a daemon that runs no terminals");
+    };
+    match tokio::task::spawn_blocking(move || applier.apply()).await {
+        Ok(answer) => axum::Json(answer).into_response(),
+        Err(err) => internal(&crate::joined::said(&err)),
+    }
+}
+
+#[cfg(test)]
+mod tests;

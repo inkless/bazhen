@@ -210,6 +210,56 @@ fn approver_off_switches_it_off_and_there_is_no_verb_to_switch_it_on() -> Res<()
 }
 
 #[test]
+fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()> {
+    let s = Scene::new()?;
+    let apply = |applied: &[&str], after_restart: &[&str], mistakes: &[&str]| -> Res<Ran> {
+        s.daemon.answer::<daemon::ApplyConfigResponse>(
+            "POST /v1/config/apply",
+            json!({ "applied": applied, "afterRestart": after_restart, "mistakes": mistakes }),
+        )?;
+        s.bazhen(&["config", "apply"])
+    };
+    let done = |stdout: &str| Ran {
+        code: 0,
+        stdout: stdout.to_owned(),
+        stderr: String::new(),
+    };
+    let unused = "what changed in a program or launcher isn't run until you confirm it\n";
+    assert_eq!(
+        apply(
+            &["memory.remind_at", "programs.notify"],
+            &["daemon.port", "launchers.gate"],
+            &[]
+        )?,
+        done(&format!(
+            "counts now: memory.remind_at, programs.notify\n\
+             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{unused}"
+        ))
+    );
+    assert_eq!(
+        apply(&["launchers.gate"], &[], &[])?,
+        done(&format!("counts now: launchers.gate\n{unused}"))
+    );
+    assert_eq!(
+        apply(&["memory.remind_at"], &[], &[])?,
+        done("counts now: memory.remind_at\n")
+    );
+    assert_eq!(
+        apply(&[], &[], &[])?,
+        done("nothing to change: Bazhen runs with config.toml as it is\n")
+    );
+    assert_eq!(
+        apply(&[], &[], &["/c.toml:2: one", "/c.toml:3: two"])?,
+        Ran {
+            code: 1,
+            stdout: "/c.toml:2: one\n/c.toml:3: two\n".to_owned(),
+            stderr: "nothing changed: put that right, then run it again\n".to_owned()
+        }
+    );
+    Ok(())
+}
+
+#[test]
 fn refuses_env_and_devices_without_their_words_or_with_one_more_sending_nothing() -> Res<()> {
     let s = Scene::new()?;
     let cases: &[(&[&str], &str)] = &[

@@ -47,7 +47,8 @@ use crate::channel::reconnect::Channel;
 use crate::channels::Channels;
 use crate::config::LaunchLimits;
 use crate::failure::failure_detail;
-use crate::launchers::{Found, Launchers};
+use crate::in_force::{InForce, Live};
+use crate::launchers::Found;
 use crate::pairing::random_bytes;
 use crate::shells::{RUNTIME, ShellError, resolve_directory};
 use crate::terminals::{Kind, NewTerminal, TerminalError, Terminals};
@@ -392,7 +393,8 @@ pub(crate) struct AgentsDeps {
     /// The folder each agent may use beyond its own.
     pub(crate) folders: crate::layer::Folders,
     pub(crate) harnesses: Arc<Harnesses>,
-    pub(crate) launchers: Arc<Launchers>,
+    /// The launchers, and the size a launch that names none has its harness compact at.
+    pub(crate) live: Live,
     /// Whether a hook client is built, which every agent reports through.
     pub(crate) hook_built: bool,
     pub(crate) tokens: AgentTokens,
@@ -414,8 +416,16 @@ pub(crate) struct AgentsDeps {
     /// How many agents an agent may have launched open at once, and how far down a chain of
     /// launches one may still launch.
     pub(crate) launch_limits: LaunchLimits,
-    /// The size a launch that names none has its harness compact at.
-    pub(crate) shorten_at: Option<u32>,
+}
+
+/// The launcher `name` of the settings `now`, to start an agent on `tool` through, or why none can
+/// be; none for no name.
+fn launcher_of(
+    now: &InForce,
+    name: Option<&LauncherName>,
+    tool: HarnessId,
+) -> Result<Option<Found>, String> {
+    name.map(|name| now.launchers.find(name, tool)).transpose()
 }
 
 /// Refuses a launch by `by` past its limits: as many agents it launched still open as it may
@@ -800,6 +810,10 @@ impl Agents {
         &self.deps.folders
     }
 
+    pub(crate) fn harnesses_shared(&self) -> &Arc<Harnesses> {
+        &self.deps.harnesses
+    }
+
     /// Hands what a write queued for delivery, once it has committed. With the daemon stopping
     /// and nothing left to deliver it, the mail stays queued for the agent's next read of it.
     pub(crate) fn hand(&self, queued: Vec<crate::mail::Queued>) {
@@ -814,7 +828,7 @@ impl Agents {
     /// of this one's turns or tasks, its hook client built or not as `hook_built` says.
     #[cfg(test)]
     pub(crate) fn restarted(&self, hook_built: bool) -> Arc<Self> {
-        self.restarted_naming(hook_built, Arc::clone(&self.deps.launchers))
+        self.restarted_with(hook_built, self.deps.live.clone())
     }
 
     /// The same, its `config.toml` naming `launchers` now.
@@ -822,8 +836,18 @@ impl Agents {
     pub(crate) fn restarted_naming(
         &self,
         hook_built: bool,
-        launchers: Arc<Launchers>,
+        launchers: crate::launchers::Launchers,
     ) -> Arc<Self> {
+        let live = Live::new(InForce {
+            launchers,
+            shorten_at: self.deps.live.now().shorten_at,
+            ..InForce::default()
+        });
+        self.restarted_with(hook_built, live)
+    }
+
+    #[cfg(test)]
+    fn restarted_with(&self, hook_built: bool, live: Live) -> Arc<Self> {
         let deps = &self.deps;
         Arc::new(Self::new(AgentsDeps {
             store: deps.store.clone(),
@@ -835,7 +859,7 @@ impl Agents {
             told: deps.told.clone(),
             folders: deps.folders.clone(),
             harnesses: Arc::clone(&deps.harnesses),
-            launchers,
+            live,
             hook_built,
             tokens: deps.tokens.clone(),
             prompts: deps.prompts.clone(),
@@ -846,7 +870,6 @@ impl Agents {
             asked: deps.asked,
             on_close: deps.on_close.clone(),
             launch_limits: deps.launch_limits,
-            shorten_at: deps.shorten_at,
         }))
     }
 
@@ -1025,13 +1048,12 @@ impl Agents {
         name: Option<&LauncherName>,
         tool: HarnessId,
     ) -> Result<Option<Found>, String> {
-        name.map(|name| self.deps.launchers.find(name, tool))
-            .transpose()
+        launcher_of(&self.in_force(), name, tool)
     }
 
-    /// The launchers `config.toml` names, as `GET /v1/launchers` lists them.
-    pub(crate) fn launchers(&self) -> &Arc<Launchers> {
-        &self.deps.launchers
+    /// The settings that count at once, the launchers among them, as they are now.
+    pub(crate) fn in_force(&self) -> Arc<InForce> {
+        self.deps.live.now()
     }
 
     /// The folder `asked` names, as a launch resolves its own.
@@ -1082,7 +1104,8 @@ impl Agents {
         if !self.deps.hook_built {
             return Err(AgentError::Unavailable(NO_HOOK.to_owned()).into());
         }
-        let found = self.launcher(req.launcher.as_ref(), req.harness);
+        let now = self.in_force();
+        let found = launcher_of(&now, req.launcher.as_ref(), req.harness);
         let found = found.map_err(AgentError::Invalid)?;
         let server = ServerId::of(req.harness, req.launcher.clone());
         let harness = self.harness_at(&server)?;
@@ -1107,7 +1130,7 @@ impl Agents {
         let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
-        let compact_window_tokens = req.compact_window_tokens.or(self.deps.shorten_at);
+        let compact_window_tokens = req.compact_window_tokens.or(now.shorten_at);
         let recording = Recording {
             agent: agent.clone(),
             terminal: terminal.clone(),
@@ -1805,6 +1828,7 @@ impl Agents {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::launchers::Launchers;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
     use std::sync::Mutex as StdMutex;
@@ -1867,7 +1891,7 @@ pub(crate) mod tests {
         fn default() -> Self {
             Self {
                 harnesses: StubHarness::new(pull()).served_as(HarnessId::ClaudeCode),
-                launchers: Launchers::none(),
+                launchers: Launchers::default(),
                 hook_built: true,
                 max: 100,
                 login_shell: None,
@@ -1912,7 +1936,11 @@ pub(crate) mod tests {
             told: setup.told,
             folders: setup.folders,
             harnesses: Arc::new(setup.harnesses),
-            launchers: Arc::new(setup.launchers),
+            live: Live::new(InForce {
+                launchers: setup.launchers,
+                shorten_at: setup.shorten_at,
+                ..InForce::default()
+            }),
             hook_built: setup.hook_built,
             tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
             prompts: prompts::daemon_prompts(&run, uid),
@@ -1923,7 +1951,6 @@ pub(crate) mod tests {
             on_close: crate::layer::OnCloses::of(&store, setup.closing).unwrap(),
             asked: setup.asked,
             launch_limits: setup.launch_limits,
-            shorten_at: setup.shorten_at,
         });
         Fixture {
             agents: Arc::new(agents),
@@ -2686,6 +2713,50 @@ pub(crate) mod tests {
         );
     }
 
+    #[test]
+    fn a_launch_goes_by_the_settings_applied_and_starts_no_changed_launcher_unseen() {
+        let stub = StubHarness::new(pull());
+        let f = behind_gateway(&stub);
+        let digest = |command: &[&str]| Some(gateway_digest(command));
+        runtime()
+            .block_on(f.launch(through_gateway("k-1")))
+            .unwrap();
+        f.agents.deps.live.replace(InForce {
+            launchers: gateway(&["moved", "claude"]),
+            shorten_at: Some(400_000),
+            ..InForce::default()
+        });
+        let unseen = LaunchAgentRequest {
+            launcher_digest: None,
+            ..through_gateway("k-2")
+        };
+        let as_before = through_gateway("k-3");
+        let before = f.events().len();
+        for launch in [unseen, as_before] {
+            let refused = runtime().block_on(f.launch(launch));
+            assert!(
+                matches!(refused, Err(AgentError::LauncherChanged(_))),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(f.events().len(), before, "nothing recorded");
+        let seen = LaunchAgentRequest {
+            launcher_digest: digest(&["moved", "claude"]),
+            ..through_gateway("k-4")
+        };
+        runtime().block_on(f.launch(seen)).unwrap();
+        let launches = stub.launches.lock().unwrap();
+        let last = launches.last().unwrap();
+        assert_eq!(
+            (
+                launches.len(),
+                last.launcher.as_ref().unwrap().command.join(" "),
+                last.compact_window_tokens
+            ),
+            (2, "moved claude".to_owned(), Some(400_000))
+        );
+    }
+
     /// Agents on `stub`, `gateway` in their `config.toml` starting it as `wrapper claude`.
     pub(crate) fn behind_gateway(stub: &StubHarness) -> Fixture {
         setup_with(Setup {
@@ -2741,7 +2812,7 @@ pub(crate) mod tests {
 
             let changed = f
                 .agents
-                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+                .restarted_naming(true, gateway(&["moved", "claude"]));
             let before = f.events().len();
             for (key, digest) in [("k-4", None), ("k-5", shown(&["wrapper", "claude"]))] {
                 let launched = changed.launch(&asked(key, digest)).await;
@@ -2775,7 +2846,7 @@ pub(crate) mod tests {
         let reads = reader.reads();
         assert!(reads.person_started_launcher(&digest).unwrap());
         assert_eq!(
-            f.agents.launchers().started(reads).unwrap(),
+            f.agents.in_force().launchers.started(reads).unwrap(),
             [(
                 LauncherName::parse("gateway").unwrap(),
                 LauncherStarted::Yes
@@ -2819,7 +2890,7 @@ pub(crate) mod tests {
         assert_eq!(
             gone,
             AgentError::Invalid(
-                "config.toml names no launcher gone: add it there, then restart the daemon"
+                "config.toml names no launcher gone: add it there, then run `bazhen config apply`"
                     .to_owned()
             )
         );
@@ -2887,7 +2958,7 @@ pub(crate) mod tests {
 
             let changed = f
                 .agents
-                .restarted_naming(true, Arc::new(gateway(&["wrapper", "--other", "claude"])));
+                .restarted_naming(true, gateway(&["wrapper", "--other", "claude"]));
             let later = changed
                 .launch_as(
                     &LaunchAgentRequest {

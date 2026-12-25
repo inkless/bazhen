@@ -550,6 +550,20 @@ pub struct EnvRefreshResponse {
     pub unchanged: Vec<AgentId>,
 }
 
+/// `POST /v1/config/apply`: what became of applying `config.toml` as it is now. A setting is given
+/// by its name, never its value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ApplyConfigResponse", rename_all = "camelCase")]
+pub struct ApplyConfigResponse {
+    /// Each setting that changed and counts now.
+    pub applied: Vec<String>,
+    /// Each that isn't as the daemon started with, and counts once it is started again.
+    pub after_restart: Vec<String>,
+    /// What is wrong with the file, in the words of `bazhen config check`; with any, nothing changed.
+    pub mistakes: Vec<String>,
+}
+
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -667,6 +681,7 @@ crate::object::objects!(
     DoctorResponse,
     EnvRefreshRequest,
     EnvRefreshResponse,
+    ApplyConfigResponse,
     StopResponse,
     ErrorResponse,
 );

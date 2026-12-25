@@ -20,13 +20,15 @@ use bazhen_store::AgentLaunch;
 
 use crate::channel::rpc::Rpc;
 use crate::config::RemindAt;
+use crate::in_force::Live;
 use crate::layer::{MemoryMoment, Reminder, Reminds};
 use crate::routes::Shared;
 
 /// When agents are reminded, and of what.
 #[derive(Debug)]
 pub(crate) struct Reminders {
-    at: RemindAt,
+    /// Which say when an agent's memory is nearly full.
+    live: Live,
     reminds: Reminds,
     gauges: StdMutex<HashMap<AgentId, Gauge>>,
 }
@@ -35,17 +37,41 @@ pub(crate) struct Reminders {
 #[derive(Debug)]
 struct Gauge {
     session: String,
-    /// The size its launch has its harness shorten it at, which no restart changes.
-    shortened_at: Option<u64>,
+    measure: Measure,
     level: Level,
     /// The window already said to be too small to be reminded in.
     small: Option<u64>,
 }
 
+/// What an agent's memory is measured by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Measure {
+    /// The setting, and not the size it comes to: a share's moves with the model's window, which
+    /// starts nothing over.
+    at: RemindAt,
+    /// The size its launch has its harness shorten it at, which no restart changes. Read for a share
+    /// alone, so none here says nothing of the launch under a number of tokens.
+    shortened_at: Option<u64>,
+}
+
+impl Measure {
+    /// The tokens at which an agent, its model's window `window`, is nearly full; none for a share
+    /// where neither that nor the size it is shortened at is known.
+    fn size(self, window: Option<u64>) -> Option<u64> {
+        match self.at {
+            RemindAt::Tokens(at) => Some(at),
+            RemindAt::Percent(percent) => {
+                let whole = self.shortened_at.into_iter().chain(window).min()?;
+                Some(whole.saturating_mul(percent.into()) / 100)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Level {
-    /// Not seen below the size since the daemon started, the session did, or its memory was
-    /// shortened: a reading above it may be from before that.
+    /// Not seen below the size since the daemon started, the session did, `memory.remind_at` was
+    /// set, or its memory was shortened: a reading above it may be from before that.
     Unseen,
     Below,
     /// Seen to pass the size, for which it was reminded.
@@ -67,14 +93,14 @@ pub(crate) enum Due {
 
 impl Default for Reminders {
     fn default() -> Self {
-        Self::new(RemindAt::default(), Reminds::nothing())
+        Self::new(Live::default(), Reminds::nothing())
     }
 }
 
 impl Reminders {
-    pub(crate) fn new(at: RemindAt, reminds: Reminds) -> Self {
+    pub(crate) fn new(live: Live, reminds: Reminds) -> Self {
         Self {
-            at,
+            live,
             reminds,
             gauges: StdMutex::default(),
         }
@@ -84,37 +110,29 @@ impl Reminders {
         self.gauges.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The tokens at which an agent shortened at `shortened_at`, its model's window `window`, is
-    /// nearly full; none for a share where neither is known.
-    fn size(&self, shortened_at: Option<u64>, window: Option<u64>) -> Option<u64> {
-        match self.at {
-            RemindAt::Tokens(at) => Some(at),
-            RemindAt::Percent(percent) => {
-                let whole = shortened_at.into_iter().chain(window).min()?;
-                Some(whole.saturating_mul(percent.into()) / 100)
-            }
-        }
-    }
-
-    /// Takes in that the context of `agent`, shortened at `shortened_at`, holds `tokens` of its
-    /// model's `window` on `session`, and says what that calls for.
+    /// Takes in that the context of `agent`, measured by `measure`, holds `tokens` of its model's
+    /// `window` on `session`, and says what that calls for.
     fn reading(
         &self,
         agent: &AgentId,
         session: &str,
-        shortened_at: Option<u64>,
+        measure: Measure,
         (tokens, window): (u64, Option<u64>),
     ) -> Due {
-        let Some(at) = self.size(shortened_at, window) else {
+        let Some(at) = measure.size(window) else {
             return Due::Nothing;
         };
         let mut gauges = self.gauges();
-        let gauge = gauges.entry(agent.clone()).or_insert_with(|| Gauge {
+        let fresh = || Gauge {
             session: session.to_owned(),
-            shortened_at,
+            measure,
             level: Level::Unseen,
             small: None,
-        });
+        };
+        let gauge = gauges.entry(agent.clone()).or_insert_with(fresh);
+        if gauge.measure != measure {
+            *gauge = fresh();
+        }
         if gauge.session != session {
             session.clone_into(&mut gauge.session);
             gauge.level = Level::Unseen;
@@ -160,12 +178,14 @@ pub(crate) async fn reading(
     filled: (u64, Option<u64>),
 ) -> Due {
     let reminders = &shared.reminders;
+    let at = reminders.live.now().remind_at;
     let known = reminders
         .gauges()
         .get(agent)
-        .map(|gauge| gauge.shortened_at);
-    let shortened_at = match (known, reminders.at) {
-        (Some(known), _) => known,
+        .map(|gauge| gauge.measure)
+        .filter(|measure| measure.at == at);
+    let shortened_at = match (known, at) {
+        (Some(known), _) => known.shortened_at,
         (None, RemindAt::Tokens(_)) => None,
         (None, RemindAt::Percent(_)) => match launch(shared, agent).await {
             Ok(Some(launch)) => launch.compact_window_tokens.map(u64::from),
@@ -176,7 +196,7 @@ pub(crate) async fn reading(
             }
         },
     };
-    reminders.reading(agent, session, shortened_at, filled)
+    reminders.reading(agent, session, Measure { at, shortened_at }, filled)
 }
 
 /// `agent`'s launch, as the store has it.
@@ -341,12 +361,20 @@ mod tests {
     }
 
     fn reminders(at: RemindAt) -> Reminders {
-        Reminders::new(at, Reminds::nothing())
+        Reminders::new(crate::testing::reminding(at), Reminds::nothing())
+    }
+
+    /// What an agent whose launch names no size is measured by now.
+    fn measure(r: &Reminders) -> Measure {
+        Measure {
+            at: r.live.now().remind_at,
+            shortened_at: None,
+        }
     }
 
     /// Whether each of `tokens`, read in turn on `session`, calls for the reminder.
     fn nearly_full<const N: usize>(r: &Reminders, session: &str, tokens: [u64; N]) -> [bool; N] {
-        tokens.map(|t| r.reading(&agent(), session, None, (t, WINDOW)) == Due::NearlyFull)
+        tokens.map(|t| r.reading(&agent(), session, measure(r), (t, WINDOW)) == Due::NearlyFull)
     }
 
     #[test]
@@ -384,7 +412,7 @@ mod tests {
 
     #[test]
     fn takes_a_share_of_the_size_an_agent_is_shortened_at_or_of_a_smaller_window_or_neither() {
-        let r = reminders(RemindAt::Percent(70));
+        let at = RemindAt::Percent(70);
         let sizes = [
             (Some(200_000), None),
             (Some(200_000), Some(1_000_000)),
@@ -393,7 +421,7 @@ mod tests {
             (None, None),
         ];
         assert_eq!(
-            sizes.map(|(shortened_at, window)| r.size(shortened_at, window)),
+            sizes.map(|(shortened_at, window)| Measure { at, shortened_at }.size(window)),
             [
                 Some(140_000),
                 Some(140_000),
@@ -407,7 +435,7 @@ mod tests {
     #[test]
     fn says_once_per_window_that_it_ends_before_the_size() {
         let r = reminders(RemindAt::Tokens(AT));
-        let read = |window| r.reading(&agent(), "s", None, (10, window));
+        let read = |window| r.reading(&agent(), "s", measure(&r), (10, window));
         let small = |window| Due::TooSmall { window, at: AT };
         assert_eq!(
             [
@@ -424,6 +452,49 @@ mod tests {
                 Due::Nothing,
                 small(100_000),
             ]
+        );
+    }
+
+    #[test]
+    fn goes_by_a_size_set_since_as_a_daemon_started_with_it_would() {
+        let r = reminders(RemindAt::Tokens(AT));
+        let set = |at| r.live.replace(crate::testing::in_force(at));
+        let small = || r.reading(&agent(), "s", measure(&r), (0, Some(1_000)));
+        let before = nearly_full(&r, "s", [0, AT]);
+        set(RemindAt::Tokens(AT + 100));
+        let raised = nearly_full(&r, "s", [AT, AT + 99, AT + 100, AT + 101]);
+        let said = [small(), small()];
+        set(RemindAt::Tokens(AT));
+        let lowered = (nearly_full(&r, "s", [AT + 50, 0, AT]), small());
+        set(RemindAt::Percent(50));
+        let shared = nearly_full(&r, "s", [AT, 499_999, 500_000]);
+        let too_small = |at| Due::TooSmall { window: 1_000, at };
+        assert_eq!(
+            (before, raised, lowered, shared),
+            (
+                [false, true],
+                [false, false, true, false],
+                ([false, false, true], too_small(AT)),
+                [false, false, true]
+            )
+        );
+        assert_eq!(said, [too_small(AT + 100), Due::Nothing]);
+    }
+
+    #[test]
+    fn reminds_once_in_a_filling_at_a_share_of_a_window_that_grows() {
+        let r = reminders(RemindAt::Percent(70));
+        let read = |tokens, window| {
+            r.reading(&agent(), "s", measure(&r), (tokens, Some(window))) == Due::NearlyFull
+        };
+        assert_eq!(
+            [
+                read(0, 200_000),
+                read(140_000, 200_000),
+                read(140_001, 1_000_000),
+                read(700_000, 1_000_000),
+            ],
+            [false, true, false, false]
         );
     }
 
