@@ -60,7 +60,7 @@ async fn given(
         return Ok(());
     }
     let prompt = agents
-        .prompt_of(agent, launch.labels)
+        .prompt_of(agent, &launch)
         .await
         .map_err(|_| "its prompt couldn't be read")?;
     if prompt.text.is_empty() {

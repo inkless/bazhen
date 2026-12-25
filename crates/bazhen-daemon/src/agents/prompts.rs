@@ -9,9 +9,13 @@ use std::path::{Path, PathBuf};
 use bazhen_protocol::ids::AgentId;
 use bazhen_store::Reads;
 
+use crate::layer::FOLDER;
 use crate::pairing::random_bytes;
 use crate::private_dir::ensure_private_dir;
 use crate::tokens::{ForgetError, forget_ended_files, hash_of, is_agent, is_hex};
+
+/// What an agent that goes without a folder is told in its place.
+const NO_FOLDER: &str = "none, it couldn't be given";
 
 /// The system prompt one start of an agent gives it, and its hash, which the start records.
 #[derive(Clone, PartialEq, Eq)]
@@ -31,7 +35,12 @@ impl std::fmt::Debug for Composed {
 }
 
 impl Composed {
-    /// `text` as a layer gave it, which the core files and hashes and never reads.
+    /// `text` as a layer worded it, with `folder` where it names its agent's.
+    pub(crate) fn naming(text: &str, folder: Option<&str>) -> Self {
+        Self::given(&text.replace(FOLDER, folder.unwrap_or(NO_FOLDER)))
+    }
+
+    /// `text` as it is, which the core files and hashes.
     pub(crate) fn given(text: &str) -> Self {
         Self {
             text: text.to_owned(),

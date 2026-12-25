@@ -19,7 +19,6 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::events::RuntimeRefPayload;
 use bazhen_protocol::ids::{AgentId, EnvironmentId, TerminalId};
-use bazhen_protocol::names::LabelWord;
 use bazhen_protocol::record::Record;
 use bazhen_protocol::shells::TuiTheme;
 use bazhen_store::{Actor, AgentChange, AgentLaunch, AgentTerminal, Writer as StoreWriter};
@@ -522,16 +521,16 @@ impl Agents {
         agent: &AgentId,
         launch: &AgentLaunch,
     ) -> Result<(Composed, String), AgentError> {
-        let prompt = self.prompt_of(agent, launch.labels.clone()).await?;
+        let prompt = self.prompt_of(agent, launch).await?;
         let prompt_file = self.file_prompt(agent, &prompt)?;
         Ok((prompt, prompt_file))
     }
 
-    /// The prompt the agent was launched with, `labels` its labels.
+    /// The prompt the agent was launched with, `launch` its launch.
     pub(crate) async fn prompt_of(
         &self,
         agent: &AgentId,
-        labels: BTreeMap<LabelWord, LabelWord>,
+        launch: &AgentLaunch,
     ) -> Result<Composed, AgentError> {
         let (store, reading) = (self.deps.store.clone(), agent.clone());
         let given = self
@@ -545,12 +544,14 @@ impl Agents {
                     crate::joined::ended(&err)
                 ))
             })??;
+        if let Some(text) = given {
+            return Ok(Composed::given(&text));
+        }
         // An agent launched before its prompt was kept is told what one launched now with
         // its labels is: the words it was launched with, if a layer's haven't changed since.
-        Ok(match given {
-            Some(text) => Composed::given(&text),
-            None => Composed::given(&self.told(labels).await?),
-        })
+        let folder = self.folder_beyond(&launch.project).await?;
+        let told = self.told(launch.labels.clone()).await?;
+        Ok(Composed::naming(&told, folder.as_deref()))
     }
 
     /// Whether a session of the agent's harness is one agent's at a time.
@@ -2255,6 +2256,44 @@ pub(crate) mod tests {
             .collect();
         assert!(folders[0].is_some());
         assert_eq!(folders[1], folders[0]);
+    }
+
+    #[test]
+    fn relaunches_an_agent_whose_prompt_wasn_t_kept_told_its_project_s_folder() {
+        let (stub, served) = (
+            StubHarness::new(pull()),
+            crate::testing::TempDir::new("served"),
+        );
+        let f = crate::agents::tests::given_folders(&stub, served.path());
+        let agent = runtime()
+            .block_on(f.launch(request("k-1")))
+            .unwrap()
+            .agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let forgot = agent.as_str().to_owned();
+        runtime()
+            .block_on(f.store.run(move |store| {
+                store.write(|w| {
+                    w.connection()
+                        .execute("DELETE FROM agent_prompts WHERE agent_id = ?", [forgot])
+                })
+            }))
+            .unwrap()
+            .unwrap();
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, Some(true)),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let again = stub.launches.lock().unwrap()[1].clone();
+        let folder = again.folder.unwrap();
+        assert_eq!(
+            (again.instructions, again.instructions_changed),
+            (Some(format!("Your folder: {folder}")), false)
+        );
     }
 
     #[test]

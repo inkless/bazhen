@@ -197,7 +197,8 @@ struct Asked {
 }
 
 /// What a layer gives its launch beyond what a request asks: the prompt, which the core files,
-/// hashes and hands the harness unread, and the labels it records the agent with.
+/// hashes and hands the harness with only its folder filled in, and the labels it records the agent
+/// with.
 #[derive(Clone)]
 pub(crate) struct Given {
     pub(crate) prompt: String,
@@ -1091,14 +1092,14 @@ impl Agents {
             given.is_none() || req.instructions.is_none(),
             "a launch given its prompt names no instructions"
         );
-        // Written before the launch is recorded, so a write that fails records nothing.
-        let prompt = match (&given, req.instructions) {
-            (Some(given), _) => Composed::given(&given.prompt),
-            (None, Some(LaunchInstructions::None)) => Composed::given(""),
-            (None, None) => Composed::given(&self.told(BTreeMap::new()).await?),
-        };
-        let prompt_file = self.file_prompt(&agent, &prompt)?;
         let folder = self.folder_beyond(&project).await?;
+        let prompt = match (&given, req.instructions) {
+            (Some(given), _) => Composed::naming(&given.prompt, folder.as_deref()),
+            (None, Some(LaunchInstructions::None)) => Composed::given(""),
+            (None, None) => Composed::naming(&self.told(BTreeMap::new()).await?, folder.as_deref()),
+        };
+        // Written before the launch is recorded, so a write that fails records nothing.
+        let prompt_file = self.file_prompt(&agent, &prompt)?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
         let compact_window_tokens = req.compact_window_tokens.or(self.deps.shorten_at);
@@ -3224,8 +3225,63 @@ pub(crate) mod tests {
         setup_with(Setup {
             harnesses: stub.served_as(HarnessId::ClaudeCode),
             folders: crate::layer::folders(&[layer], served).unwrap(),
+            told: crate::layer::Told::new(|_| "Your folder: {{folder}}".to_owned()),
             ..Setup::default()
         })
+    }
+
+    /// What each agent `stub` started was told, and what its file says.
+    fn told_and_filed(stub: &StubHarness) -> Vec<(String, String)> {
+        let launches = stub.launches.lock().unwrap();
+        let read = |launch: &LaunchRequest| {
+            let file = launch.instructions_file.clone().unwrap();
+            let told = launch.instructions.clone().unwrap();
+            (told, std::fs::read_to_string(file).unwrap())
+        };
+        launches.iter().map(read).collect()
+    }
+
+    #[test]
+    fn tells_an_agent_its_project_s_folder_where_its_prompt_or_the_default_names_it() {
+        let (stub, served) = (StubHarness::new(pull()), TempDir::new("served"));
+        let f = given_folders(&stub, served.path());
+        let asked = |key| LaunchAgentRequest {
+            project: Some(NameOrNone::Name("larkspur".to_owned())),
+            ..request(key)
+        };
+        runtime().block_on(f.launch(asked("k-1"))).unwrap();
+        let given = Given {
+            prompt: "Write in {{folder}}, only {{folder}}.".to_owned(),
+            labels: BTreeMap::new(),
+            by_person: true,
+        };
+        let nothing = |_: &bazhen_store::Writer<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        runtime()
+            .block_on(
+                f.agents
+                    .launch_given(&asked("k-2"), given, None, unnamed(nothing)),
+            )
+            .unwrap();
+        let folder = served.path().canonicalize().unwrap().join("of/larkspur");
+        let folder = folder.display();
+        assert_eq!(
+            told_and_filed(&stub),
+            [
+                format!("Your folder: {folder}"),
+                format!("Write in {folder}, only {folder}."),
+            ]
+            .map(|text| (text.clone(), text))
+        );
+    }
+
+    #[test]
+    fn tells_an_agent_that_goes_without_a_folder_that_it_has_none() {
+        let (stub, served) = (StubHarness::new(pull()), TempDir::new("served"));
+        std::fs::write(served.path().join("of"), "a file").unwrap();
+        let f = given_folders(&stub, served.path());
+        runtime().block_on(f.launch(request("k-1"))).unwrap();
+        let text = "Your folder: none, it couldn't be given".to_owned();
+        assert_eq!(told_and_filed(&stub), [(text.clone(), text)]);
     }
 
     #[test]

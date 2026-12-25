@@ -36,7 +36,7 @@ impl Kind {
     #[must_use]
     pub const fn names(self) -> &'static [&'static str] {
         match self {
-            Self::Fleet => &[],
+            Self::Fleet => &["folder"],
             Self::Role => &["fleet", "title", "prompt"],
             Self::RoleMail => &["task", "title", "prompt"],
             Self::AgentMail => &["sender", "from", "to", "message"],
@@ -248,7 +248,7 @@ mod tests {
             Template::parse(Kind::Fleet, b"{{title}}")
                 .unwrap_err()
                 .problem(Kind::Fleet),
-            "line 1: a placeholder this template doesn't take; it takes none"
+            "line 1: a placeholder this template doesn't take; it takes {{folder}}"
         );
     }
 

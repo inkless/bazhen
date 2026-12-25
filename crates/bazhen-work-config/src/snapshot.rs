@@ -8,6 +8,9 @@ use bazhen_protocol::text::{literal, quote_note};
 
 use crate::template::Template;
 
+/// What a launch's text holds where its agent's folder goes, for the daemon to put it there.
+const FOLDER: &str = "{{folder}}";
+
 pub struct Snapshot {
     pub(crate) book: RoleBook,
     pub(crate) problems: Vec<RoleProblem>,
@@ -54,10 +57,11 @@ impl Snapshot {
     }
 
     /// The prompt an agent launched in `role` starts with: the fleet's alone for none, or for a
-    /// role no file defines now and that wasn't renamed.
+    /// role no file defines now and that wasn't renamed. It holds [`FOLDER`] where the agent's folder
+    /// goes, which only its launch knows.
     #[must_use]
     pub fn launch_prompt(&self, role: Option<&Role>) -> String {
-        let fleet = self.fleet.render(&[]);
+        let fleet = self.fleet.render(&[("folder", FOLDER)]);
         match role.and_then(|role| self.book.held(role)) {
             None => fleet,
             Some(definition) => self.role.render(&[

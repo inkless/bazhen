@@ -140,6 +140,9 @@ fn claude_code_saves_in_the_notebook_s_folder_it_is_given_unasked_and_asks_besid
 /// The line every agent launched in no role is told, unless its launch asks for no instructions.
 const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
 
+/// How the line that names its project's folder starts, up to the folder's path.
+const FOLDER_LINE: &str = "Your project's folder: /";
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn claude_code_is_sent_bazhens_instructions_unless_its_launch_asks_for_none() {
@@ -155,11 +158,16 @@ fn claude_code_is_sent_bazhens_instructions_unless_its_launch_asks_for_none() {
             let launched = daemon.launch_agent_with(fields)?;
             daemon.agent_running(launched.agent_id.as_str())?;
             let requests = turn(&daemon, &model, &launched, "Say hello.")?;
-            told.push(requests.iter().any(|r| r.contains(FLEET_LINE)));
+            told.push(
+                [FLEET_LINE, FOLDER_LINE].map(|line| requests.iter().any(|r| r.contains(line))),
+            );
         }
         Ok(told)
     };
-    assert_eq!(daemon.explained(run()).unwrap(), [false, true]);
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        [[false, false], [true, true]]
+    );
 }
 
 #[test]

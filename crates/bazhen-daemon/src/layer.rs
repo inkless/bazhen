@@ -473,6 +473,10 @@ fn made(of: FolderOf, served: &Path, project: &str) -> std::io::Result<String> {
         .map_err(|_| Error::other("its path isn't UTF-8"))
 }
 
+/// Where a prompt a layer gives names the folder its agent may use beyond its own: the core puts the
+/// folder's path here as it files the prompt, since only the launch knows the agent's project.
+pub const FOLDER: &str = "{{folder}}";
+
 /// What gives the words an agent is told at a launch that gives it no prompt of its own, in force
 /// now. What an agent is told is the core's, as it files and replays it; only its words come from
 /// a layer. Taking them may read files, so the core takes them off the routes' threads, once per
@@ -680,8 +684,8 @@ struct Handle {
 pub(crate) type Launcher = Arc<OnceLock<Arc<Agents>>>;
 
 /// What a layer launches an agent with. The core files its prompt and hands it to the harness
-/// as given, never reading it, and files it again as given on each restart: a layer that wants
-/// an agent on a new prompt launches another.
+/// as given but for its [`FOLDER`], and files it again as it was on each restart: a layer that
+/// wants an agent on a new prompt launches another.
 pub struct Launch {
     /// A key of the layer's own: a repeat of it answers what the first launch did.
     pub idempotency_key: String,
