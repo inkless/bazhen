@@ -88,9 +88,15 @@ export function useHeldOrder(now: Fleet, isKeyed = false): Arranged & { resort: 
       setLeft(null);
     } else if (left === null) setLeft(orderOf(now));
   }
-  // The ended agents are held from when they are first shown, and let go once they are hidden.
-  if (isUsed && held !== null && (held.ended.length === 0) !== (now.ended.length === 0)) {
-    setHeld({ ...held, ended: now.ended });
+  if (isUsed && held !== null) {
+    // No line was in place to hold until the first agent came.
+    const agents = held.agents.length === 0 ? now.agents : held.agents;
+    // The ended agents are held from when they are first shown, and let go once they are hidden.
+    const isToggled = (held.ended.length === 0) !== (now.ended.length === 0);
+    const ended = isToggled ? now.ended : held.ended;
+    if ((held.agents.length === 0 && agents.length > 0) || isToggled) {
+      setHeld({ ...held, agents, ended });
+    }
   }
   return { ...arranged, resort: () => setHeld(now) };
 }

@@ -10,6 +10,9 @@ import { chordFor } from "./keys/table.ts";
 import { type Project, useProjects, useSwitchProject } from "./project.tsx";
 import "./project-switcher.css";
 
+/** What it says on each of the two buttons that open the form. */
+const NEW_PROJECT = "+ New project";
+
 const agentsWord = ({ agents }: Project) => (agents.length === 1 ? " agent" : " agents");
 
 /** How many of its agents need the person, a number alone on screen and in words to a reader. */
@@ -43,16 +46,36 @@ function GoToToo() {
 export interface ProjectSwitcherProps {
   /** Whether a pick on an agent's page opens the picked project's first agent in its place. */
   readonly opensAgent: boolean;
+  /** Opens the form that makes a project; without it nothing offers one. */
+  readonly onNew?: (() => void) | undefined;
 }
 
-/** The current project, and the way to another. It draws nothing while no project is known. */
-export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
-  const { projects, current } = useProjects();
+/**
+ * The current project, and the way to another or to a new one. With no project at all, it is the
+ * way to make the first; it draws nothing until that is known.
+ */
+export function ProjectSwitcher({ opensAgent, onNew }: ProjectSwitcherProps) {
+  const { projects, current, isRead } = useProjects();
   const switchTo = useSwitchProject(opensAgent);
   const button = useRef<HTMLButtonElement>(null);
   const [isOpen, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
-  if (current === undefined) return null;
+  const makeNew = () => {
+    flushSync(() => setOpen(false));
+    // The form gives focus back to what has it as it opens.
+    button.current?.focus();
+    onNew?.();
+  };
+  if (current === undefined) {
+    if (onNew === undefined || !isRead || projects.length > 0) return null;
+    return (
+      <div className="project-switcher">
+        <Button ref={button} aria-haspopup="dialog" onPress={makeNew}>
+          {NEW_PROJECT}
+        </Button>
+      </div>
+    );
+  }
 
   const wanted = filter.trim().toLowerCase();
   const found = projects.filter(({ name }) => name.toLowerCase().includes(wanted));
@@ -81,7 +104,18 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
         <Needs project={current} />
         <Icon name="chevron-down" size="sm" />
       </Button>
-      <Dialog title="Switch project" isOpen={isOpen} onOpenChange={setOpen}>
+      <Dialog
+        title="Switch project"
+        isOpen={isOpen}
+        onOpenChange={setOpen}
+        headAction={
+          onNew && (
+            <Button size="sm" onPress={makeNew}>
+              {NEW_PROJECT}
+            </Button>
+          )
+        }
+      >
         <form
           className="project-filter"
           onSubmit={(event) => {
@@ -113,8 +147,9 @@ export function ProjectSwitcher({ opensAgent }: ProjectSwitcherProps) {
                   <span className="project-row-name">
                     {project.name}{" "}
                     <span className="project-row-agents">
-                      {project.agents.length}
-                      {agentsWord(project)}
+                      {project.agents.length === 0
+                        ? "No agents yet"
+                        : `${project.agents.length}${agentsWord(project)}`}
                     </span>
                   </span>{" "}
                   <Needs project={project} />

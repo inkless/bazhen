@@ -21,9 +21,8 @@ import {
 } from "../../subjects/launch.ts";
 import { type ModelLists, useModelLists } from "../../subjects/models.ts";
 import type { Conversation } from "../../subjects/conversations.ts";
-import { useRecentFolders } from "../../subjects/folders.ts";
 import { type ReadLaunchers, useLaunchers } from "../../subjects/launchers.ts";
-import { type SavedProject, useProjectActions, useSavedProjects } from "../../subjects/projects.ts";
+import { useSavedProjects } from "../../subjects/projects.ts";
 import { refusalOf } from "../../subjects/refusal.ts";
 import { useRoles } from "../../subjects/roles.ts";
 import { useLastRoom } from "../../terminal/last-room.ts";
@@ -32,9 +31,10 @@ import { CommandOf } from "../agent/LauncherWords.tsx";
 import { checkAgentName } from "../agent/RenameAgent.tsx";
 import { RoleIcon } from "../fleet/RoleIcon.tsx";
 import { failureOf } from "../needs-you/NeedRowView.tsx";
+import { useKeyOf } from "../request-key.ts";
+import { Folders, LastUsed, Problem } from "./fields.tsx";
 import { modelLabel } from "./ModelField.tsx";
 import { modeName, MoreField } from "./MoreField.tsx";
-import { checkProjectName, ProjectNameField } from "./NewProject.tsx";
 import { choiceOf, choicesOf, currentIn, useProjectChoice } from "./project-choice.ts";
 import { ProjectField } from "./ProjectField.tsx";
 import {
@@ -87,7 +87,7 @@ export function StartAgent({ isOpen, ...starting }: Starting) {
 }
 
 /** The field a refusal is about; null for one about the start as a whole. */
-type About = "project" | "directory" | "name" | null;
+type About = "directory" | "name" | null;
 
 /** Why a launch was refused, and what that is about. */
 interface Refused {
@@ -108,65 +108,34 @@ function aboutOf(error: unknown, launch: AgentLaunch): About {
   return code === "conflict" && launch.name !== undefined ? "name" : null;
 }
 
-/** The field a refusal to save a project is about: its name is checked, so only the folder is invalid. */
-function aboutSave(error: unknown): About {
-  const { code } = refusalOf(error);
-  if (code === "invalid_request") return "directory";
-  return code === "conflict" ? "project" : null;
-}
-
-/** Gives a request's key: the same for one asked again as it was, until its outcome is known. */
-function useKeyOf(newKey: () => string) {
-  const unsettled = useRef<{ asked: string; key: string } | null>(null);
-  return {
-    keyOf: (request: object) => {
-      const asked = JSON.stringify(request);
-      const key = unsettled.current?.asked === asked ? unsettled.current.key : newKey();
-      unsettled.current = { asked, key };
-      return key;
-    },
-    settle: () => {
-      unsettled.current = null;
-    },
-  };
-}
-
-type NewProject = Pick<SavedProject, "name" | "folder">;
-
 interface StartEvents extends Pick<Starting, "onStarted"> {
   /** The launch is refused as what it names has gone, and it names a conversation. */
   readonly onGone: () => void;
   /** The launch is refused as its launcher isn't as the person was shown it. */
   readonly onLauncherChanged: () => void;
-  /** The new project is saved, and the agent to start in it isn't started. */
-  readonly onSavedAlone: (project: SavedProject) => void;
 }
 
 /**
  * Asks for the launch, one at a time, at the room the page last had for a terminal, and opens the
- * new agent's page. A launch in a new project saves that first.
+ * new agent's page.
  */
-function useStart({ onStarted, onGone, onLauncherChanged, onSavedAlone }: StartEvents) {
+function useStart({ onStarted, onGone, onLauncherChanged }: StartEvents) {
   const actions = useLaunchActions();
-  const projects = useProjectActions();
   const lastRoom = useLastRoom();
   const { show } = useToast();
   const [pending, setPending] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
-  /** The project whose save had no clear answer: it may be saved, and the list then has it. */
-  const [unsure, setUnsure] = useState<NewProject | null>(null);
   const launches = useKeyOf(() => actions.newKey());
-  const saves = useKeyOf(() => actions.newKey());
   /** Says the agent of `id` started, by the name asked for, or else by the one it was given. */
   const announce = async (id: string, asked: string | undefined) => {
     const name = asked ?? (await actions.nameOf(id).catch(() => "an agent"));
     show(`Started ${name}.`);
   };
-  const open = (
-    launch: AgentLaunch,
-    go: ReturnType<typeof navigateFromHere>,
-    made: SavedProject | null,
-  ) => {
+  const start = (launch: AgentLaunch) => {
+    if (pending) return;
+    const go = navigateFromHere();
+    setPending(true);
+    setRefused(null);
     // Without its size, so a try again from a window resized since is the same launch.
     const key = launches.keyOf(launch);
     actions.launch({ ...launch, ...lastRoom() }, key).then(
@@ -175,17 +144,8 @@ function useStart({ onStarted, onGone, onLauncherChanged, onSavedAlone }: StartE
         void announce(id, launch.name);
       },
       (error: unknown) => {
-        const isUnsure = mayBeDone(error);
-        if (!isUnsure) launches.settle();
-        const why = failureOf(error);
-        const saved = isUnsure
-          ? `Saved ${made?.name}. Its agent may have started: Start is safe to press again, and won't start a second one.`
-          : `Saved ${made?.name}, but its agent didn't start:`;
-        setRefused({
-          why: made === null ? why : `${saved} ${why}`.trimEnd(),
-          about: aboutOf(error, launch),
-        });
-        if (made !== null) onSavedAlone(made);
+        if (!mayBeDone(error)) launches.settle();
+        setRefused({ why: failureOf(error), about: aboutOf(error, launch) });
         const { code } = refusalOf(error);
         if (code === "not_found" && launch.session !== undefined) onGone();
         if (code === "launcher_changed") onLauncherChanged();
@@ -193,82 +153,8 @@ function useStart({ onStarted, onGone, onLauncherChanged, onSavedAlone }: StartE
       },
     );
   };
-  /** Starts `launch`, in a project it saves first where `project` is given. */
-  const start = (launch: AgentLaunch, project?: NewProject) => {
-    if (pending) return;
-    // Before the save too, so nobody who has gone elsewhere during it is taken away from there.
-    const go = navigateFromHere();
-    setPending(true);
-    setRefused(null);
-    if (project === undefined) {
-      open(launch, go, null);
-      return;
-    }
-    projects.save(project, saves.keyOf(project)).then(
-      (made) => {
-        saves.settle();
-        setUnsure(null);
-        // As it was typed, which is what a try again gives.
-        open(launch, go, { ...made, ...project });
-      },
-      (error: unknown) => {
-        if (mayBeDone(error)) setUnsure(project);
-        else saves.settle();
-        setRefused({ why: failureOf(error), about: aboutSave(error) });
-        setPending(false);
-      },
-    );
-  };
-  /** Says that the project whose save had no clear answer is saved, once the list has it. */
-  const foundSaved = (name: string) => {
-    setUnsure(null);
-    setRefused({
-      why: `Saved ${name}, but its agent isn't started yet. Press Start to start it.`,
-      about: null,
-    });
-  };
-  return { start, pending, refused, unsure, foundSaved, forgetRefusal: () => setRefused(null) };
+  return { start, pending, refused, forgetRefusal: () => setRefused(null) };
 }
-
-/** The most folders offered. */
-const MOST_RECENT = 3;
-
-interface FoldersProps {
-  readonly isDisabled: boolean;
-  readonly folders: readonly string[];
-  readonly onPick: (folder: string) => void;
-}
-
-/** Offers the first few of `folders`; none is chosen for the person. */
-function Folders({ isDisabled, folders, onPick }: FoldersProps) {
-  const id = useId();
-  if (folders.length === 0) return null;
-  return (
-    <div role="group" aria-labelledby={id} className="start-agent-recent">
-      <span id={id}>Recent</span>
-      {folders.slice(0, MOST_RECENT).map((folder) => (
-        <Button key={folder} size="sm" isDisabled={isDisabled} onPress={() => onPick(folder)}>
-          {folder}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-/** Offers the folders last used, which are asked for only while this is drawn. */
-function LastUsed(props: Omit<FoldersProps, "folders">) {
-  const live = useRecentFolders();
-  const used = (live.status === "loading" ? undefined : live.data) ?? [];
-  return <Folders {...props} folders={used.map(({ folder }) => folder)} />;
-}
-
-/** What is wrong with a field, or with the start; a field it is about is described by its `id`. */
-const Problem = ({ id, why }: { id: string; why: string | null }) =>
-  why !== null && (
-    <p id={id} className="start-agent-problem" role="alert">
-      {why}
-    </p>
-  );
 
 /** The choice of no role, which no role's key can be. */
 const PLAIN: Pick<RoleDefinition, "key" | "title" | "description" | "needs" | "icon" | "color"> = {
@@ -496,15 +382,13 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const [name, setName] = useState("");
   const [nameProblem, setNameProblem] = useState<string | null>(null);
   const [gone, setGone] = useState(0);
-  const startButton = useRef<HTMLButtonElement>(null);
-  const { start, pending, refused, unsure, foundSaved, forgetRefusal } = useStart({
+  const { start, pending, refused, forgetRefusal } = useStart({
     onStarted,
     onGone: () => {
       setPicked(null);
       setGone((times) => times + 1);
     },
     onLauncherChanged: readLaunchersAgain,
-    onSavedAlone: (saved) => standOn(saved),
   });
   /** Whether the person is done with Directory for now, so what is wrong with it can be said. */
   const [leftDirectory, setLeftDirectory] = useState(false);
@@ -513,31 +397,11 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     setLeftDirectory(true);
     forgetRefusal();
   };
-  const { projects } = useProjects();
-  const saved = useSavedProjects();
-  const savedProjects = (saved.status === "loading" ? undefined : saved.data) ?? [];
-  const choices = choicesOf(projects, savedProjects);
+  const { projects, saved } = useProjects();
+  const savedRead = useSavedProjects();
+  const choices = choicesOf(projects, saved);
   const [first] = useState(() => choiceOf(choices, startsIn));
   const project = useProjectChoice(first, isOpen);
-  const [newName, setNewName] = useState("");
-  const [newNameProblem, setNewNameProblem] = useState<string | null>(null);
-  const standOn = (one: SavedProject) =>
-    project.choose({ id: one.id, name: one.name, note: "", saved: one });
-  /** The new project the list has though its save had no clear answer. */
-  const landed =
-    unsure !== null && project.isNew && !pending
-      ? savedProjects.find((one) => one.name === unsure.name)
-      : undefined;
-  const isLandedNamed = landed !== undefined && newName.trim() === landed.name;
-  // Nothing was changed since the save, or its refusal wouldn't show.
-  if (isLandedNamed && refused !== null) {
-    standOn(landed);
-    foundSaved(landed.name);
-  }
-  // The list has a project being saved before its save is answered, and neither is another's name.
-  const others = pending ? [] : choices.filter(({ id }) => id !== landed?.id);
-  const checkedNew = project.isNew ? checkProjectName(newName, others) : null;
-  const inProject = checkedNew !== null && "name" in checkedNew ? checkedNew.name : project.project;
   const cwd = project.folder ?? directory.trim();
   /** Whether Directory takes focus as it is drawn: not when it is back for another project. */
   const [takesFocus, setTakesFocus] = useState(
@@ -545,12 +409,10 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   );
   const roleChoice = useRoleChoice(isOpen, project.isSolo);
   const { role } = roleChoice;
-  const isNamed = !project.isNew || newName.trim() !== "";
   const isUsable = startWith.problem === null;
-  const canStart = cwd !== "" && project.status === "ready" && role !== null && isNamed && isUsable;
-  const preview = useStartPreview(isOpen && project.status === "ready" ? cwd : "", inProject);
-  // With no project named yet, the daemon names the agent for the folder, which it won't be.
-  const defaultName = inProject === undefined ? null : preview.name;
+  const canStart = cwd !== "" && project.status === "ready" && role !== null && isUsable;
+  const preview = useStartPreview(isOpen && project.status === "ready" ? cwd : "", project.project);
+  const defaultName = preview.name;
   /** Each harness has conversations of its own in each folder, so one picked holds there alone. */
   const lister = `${harness} ${cwd}`;
   const continued = picked?.of === lister ? picked.conversation : null;
@@ -562,7 +424,6 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
   const isOfFolder = folderProblem !== null && refusalFor(null) === folderProblem;
   const saysFolder = project.folder !== undefined || leftDirectory || isOfFolder;
   const directoryProblem = refusalFor("directory") ?? (saysFolder ? folderProblem : null);
-  const newNameWrong = newNameProblem ?? refusalFor("project");
   const nameWrong = nameProblem ?? refusalFor("name");
   /** Marks a field wrong for `why`, and has the words read out with it. */
   const wrong = (field: string, why: string | null) => ({
@@ -570,50 +431,36 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
     "aria-describedby": why === null ? undefined : `${id}-${field}`,
   });
 
-  const newNameField = useRef<HTMLInputElement>(null);
   const directoryField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (refused === null) return;
-    if (refused.about === "project") newNameField.current?.focus();
     if (refused.about === "directory" || isOfFolder) directoryField.current?.focus();
     if (refused.about === "name") nameField.current?.focus();
-    // The fields of a new project go once it is saved, and one of them may have had focus.
-    if (document.activeElement === document.body) startButton.current?.focus();
   }, [refused, isOfFolder]);
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canStart) return;
-    if (isLandedNamed) {
-      standOn(landed);
-      foundSaved(landed.name);
-      return;
-    }
     const checkedName = name.trim() === "" ? null : checkAgentName(name.trim());
-    const isNewWrong = checkedNew !== null && "problem" in checkedNew;
-    const isNameWrong = checkedName !== null && "problem" in checkedName;
-    if (isNewWrong || isNameWrong) {
-      setNewNameProblem(isNewWrong ? checkedNew.problem : null);
-      setNameProblem(isNameWrong ? checkedName.problem : null);
-      const directoryWrong = directoryProblem === null ? null : directoryField.current;
-      (isNewWrong ? newNameField.current : (directoryWrong ?? nameField.current))?.focus();
+    if (checkedName !== null && "problem" in checkedName) {
+      setNameProblem(checkedName.problem);
+      (directoryProblem === null ? nameField : directoryField).current?.focus();
       return;
     }
-    const toSave = checkedNew === null ? undefined : { name: checkedNew.name, folder: cwd };
     const asked = {
       harness,
       ...(launcher === null ? {} : { launcher: launcher.name }),
       ...(launcher?.digest ? { launcherDigest: launcher.digest } : {}),
       cwd,
-      ...(inProject === undefined ? {} : { project: inProject }),
+      ...(project.project === undefined ? {} : { project: project.project }),
       ...(role.key === PLAIN.key ? { instructions: "none" as const } : { role: role.key }),
       ...(model === null ? {} : { model: model.id }),
       ...(mode === null ? {} : { permissionMode: mode }),
       ...(continued === null ? {} : { session: continued.id }),
       ...(checkedName === null ? {} : { name: checkedName.name }),
     };
-    start(asked, toSave);
+    start(asked);
   };
 
   const summary = [
@@ -650,7 +497,6 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
             </p>
           </div>
           <Button
-            ref={startButton}
             type="submit"
             form={`${id}-form`}
             variant="attention"
@@ -679,35 +525,11 @@ function StartForm({ isOpen, onOpenChange, onStarted, project: startsIn }: Start
         <Problem
           id={`${id}-saved`}
           why={
-            saved.status === "error"
-              ? `Couldn't read the saved projects: ${saved.error.message}`
+            savedRead.status === "error"
+              ? `Couldn't read the saved projects: ${savedRead.error.message}`
               : null
           }
         />
-        {project.isNew && (
-          <>
-            <ProjectNameField
-              ref={newNameField}
-              value={newName}
-              isDisabled={pending}
-              wrong={wrong("new", newNameWrong)}
-              onChange={(value) => {
-                setNewName(value);
-                setNewNameProblem(null);
-              }}
-              onBlur={() => {
-                if (newName.trim() === "" || checkedNew === null) return;
-                setNewNameProblem("problem" in checkedNew ? checkedNew.problem : null);
-              }}
-            />
-            <Problem id={`${id}-new`} why={newNameWrong} />
-            {landed !== undefined && (
-              <p className="start-agent-hint" role="status">
-                {landed.name} was saved, and is in the list.
-              </p>
-            )}
-          </>
-        )}
         {project.folder === undefined ? (
           <>
             <label className="start-agent-field">

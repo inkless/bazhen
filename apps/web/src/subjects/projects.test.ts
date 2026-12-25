@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { useProjectActions, useSavedProjects } from "./projects.ts";
+import { useProjectActions, useSavedProjects, useSuggestedLetters } from "./projects.ts";
 import { fakeSubjects, wireId } from "./subjects.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -22,8 +22,10 @@ function mount<Out>(use: () => Out, reply?: () => unknown) {
     seen.push(use());
     return null;
   };
-  act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
-  return { fake, seen };
+  const again = () =>
+    act(() => root.render(createElement(fake.Provide, null, createElement(Probe))));
+  again();
+  return { fake, seen, again };
 }
 
 const row = (n: number, name: unknown) => ({
@@ -67,6 +69,62 @@ describe("useProjectActions", () => {
           key: "key-a",
         },
       ],
+    ]);
+  });
+});
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+describe("useSuggestedLetters", () => {
+  it("reads a name's letters, and says when those it has are of the name before", async () => {
+    const body = { fields: { prefix: "WL" }, lists: {} };
+    let name = "willow & co";
+    const { fake, seen, again } = mount(
+      () => useSuggestedLetters(name, 0),
+      () => ({ at: 1, body }),
+    );
+    await settle();
+    const read = seen.at(-1);
+    name = "wren";
+    again();
+    expect([fake.sent, read, seen.at(-1)]).toEqual([
+      [expect.objectContaining({ path: "/v1/views/work.prefix?name=willow%20%26%20co" })],
+      expect.objectContaining({ letters: "WL", isOfName: true }),
+      expect.objectContaining({ letters: "WL", isOfName: false }),
+    ]);
+  });
+
+  it("asks nothing for no name, and has no letters where they can't be read", async () => {
+    let name = "";
+    const { fake, seen, again } = mount(
+      () => useSuggestedLetters(name, 0),
+      () => Promise.reject(new Error("no answer")),
+    );
+    await settle();
+    const before = fake.sent.length;
+    name = "willow";
+    again();
+    await settle();
+    expect([before, fake.sent.length, seen.at(-1)]).toEqual([
+      0,
+      1,
+      expect.objectContaining({ letters: "", isOfName: false }),
+    ]);
+  });
+
+  it("asks again for a name's letters, those it had not being the name's until then", async () => {
+    const prefixes = ["WL", "WI"];
+    const { seen } = mount(
+      () => useSuggestedLetters("willow", 0),
+      () => ({ at: 1, body: { fields: { prefix: prefixes.shift() }, lists: {} } }),
+    );
+    await settle();
+    act(() => seen.at(-1)?.askAgain());
+    const asked = seen.at(-1);
+    await settle();
+    expect([asked, seen.at(-1)]).toEqual([
+      expect.objectContaining({ letters: "WL", isOfName: false }),
+      expect.objectContaining({ letters: "WI", isOfName: true }),
     ]);
   });
 });

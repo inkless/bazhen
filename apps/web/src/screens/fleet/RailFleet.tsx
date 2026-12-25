@@ -1,7 +1,7 @@
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useState } from "react";
-import { useProjects } from "../../shell/project.tsx";
+import { hasId, useProjects } from "../../shell/project.tsx";
 import { useRevealedLines } from "../../shell/reveal.ts";
 import { navigate, useRoute } from "../../shell/router.tsx";
 import { type AgentListRow, useFleet, useTaskTitles } from "../../subjects/fleet.ts";
@@ -28,7 +28,12 @@ export function RailFleet({ now }: { now?: number }) {
   // read as theirs, which the page then holds once.
   const past = useFleet(asked === 0 ? undefined : { live: 0, ended: asked });
   const ended = useShown(past)?.ended ?? NONE;
-  const { current: project, isOrdered } = useProjects();
+  const { current: project, isOrdered, isRead } = useProjects();
+  /** The project drawn, by the id it had first: one just saved gets its group's after. */
+  const [drawn, setDrawn] = useState(project?.id);
+  if (project?.id !== drawn && (!project || drawn === undefined || !hasId(project, drawn))) {
+    setDrawn(project?.id);
+  }
   const agents = project?.agents ?? NONE;
   const titles = useTaskTitles();
   const roles = useRoleBook();
@@ -36,7 +41,7 @@ export function RailFleet({ now }: { now?: number }) {
   const rename = useRenameAgent();
   const clock = useClock(paceOf([...agents, ...ended]), now);
   const box = useRevealedLines();
-  if (fleet === undefined || !isOrdered) {
+  if (fleet === undefined || !isOrdered || (project === undefined && !isRead)) {
     return (
       <div className="rail-agents" {...box}>
         {live.status === "error" ? (
@@ -58,7 +63,7 @@ export function RailFleet({ now }: { now?: number }) {
       {live.status === "error" && <ErrorState message={live.error.message} />}
       {/* Drawn afresh for another project, so nothing held or being renamed of the last one stays. */}
       <FleetList
-        key={project?.id}
+        key={drawn}
         project={project?.name}
         agents={agents}
         read={fleet.agents.length}

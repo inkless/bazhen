@@ -14,16 +14,41 @@ const PointedContext = createContext(false);
 /** Whether a pointer is over the rail's lists, when a line that moves could be pressed by mistake. */
 export const useRailPointed = () => useContext(PointedContext);
 
-const HeadContext = createContext<ReactNode>(null);
+/** What the shell puts in the rail's first list. */
+interface Ways {
+  /** The buttons in its head, but for the one that starts an agent. */
+  readonly keys?: ReactNode;
+  /** The button in its head that starts an agent. */
+  readonly start?: ReactNode;
+  /** The button that starts a project's first agent, in the list's own place. */
+  readonly startFirst?: ReactNode;
+}
 
-/** What the shell puts in the head of the rail's first list, beside that list's own actions. */
-export const useRailHead = () => useContext(HeadContext);
+const NO_WAYS: Ways = {};
+
+const WaysContext = createContext(NO_WAYS);
+
+/** The shell's buttons in the head of the rail's first list; `isEmpty` where that draws `useStartFirst`'s. */
+export function RailHead({ isEmpty = false }: { isEmpty?: boolean }) {
+  const { keys, start } = useContext(WaysContext);
+  const starting = isEmpty ? undefined : start;
+  if (keys === undefined && starting === undefined) return null;
+  return (
+    <span className="bz-shell-rail-keys">
+      {starting}
+      {keys}
+    </span>
+  );
+}
+
+/** The button that starts an agent where the rail's first list has none. */
+export const useStartFirst = () => useContext(WaysContext).startFirst;
 
 /** How long after a finger lifts its click may still come. */
 const CLICK_MS = 300;
 
-/** The box the rail's lists are in, which tells them whether a pointer is over it, and `head`. */
-export function RailLists({ head, children }: { head?: ReactNode; children?: ReactNode }) {
+/** The box the rail's lists are in, which tells them whether a pointer is over it, and its `ways`. */
+export function RailLists({ ways = NO_WAYS, children }: { ways?: Ways; children?: ReactNode }) {
   const [pointed, setPointed] = useState(false);
   const lifting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(lifting.current), []);
@@ -38,9 +63,9 @@ export function RailLists({ head, children }: { head?: ReactNode; children?: Rea
   };
   return (
     <div className="bz-shell-fleet" onPointerEnter={enter} onPointerLeave={leave}>
-      <HeadContext value={head}>
+      <WaysContext value={ways}>
         <PointedContext value={pointed}>{children}</PointedContext>
-      </HeadContext>
+      </WaysContext>
     </div>
   );
 }

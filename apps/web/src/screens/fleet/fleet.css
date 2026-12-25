@@ -43,6 +43,10 @@
   padding: var(--space-8);
 }
 
+.fleet-list-empty > .button {
+  margin: var(--space-4) var(--space-8) var(--space-8);
+}
+
 .fleet-list-rename {
   padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
 }

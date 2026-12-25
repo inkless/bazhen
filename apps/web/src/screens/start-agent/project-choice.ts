@@ -13,14 +13,6 @@ export const SOLO: ProjectChoice = {
   note: "No project: pick a directory",
 };
 
-/** The choice of a project to be made, whose id no project has. */
-const NEW: ProjectChoice = {
-  id: "new",
-  name: "New project",
-  note: "Name it and pick its folder",
-  isNew: true,
-};
-
 const agentsNote = ({ agents }: Project) =>
   `${agents.length} agent${agents.length === 1 ? "" : "s"}`;
 
@@ -34,16 +26,15 @@ function unsavedChoice(project: Project): ProjectChoice {
 }
 
 /**
- * What may be chosen: Solo, a new project, then the projects by name, each once: those `saved`, and the others
- * with live agents. One that can't be started in is off.
+ * What may be chosen: Solo, then the projects by name: those `saved`, and the others with live
+ * agents. One that can't be started in is off.
  */
 export function choicesOf(
   projects: readonly Project[],
   saved: readonly SavedProject[],
 ): readonly ProjectChoice[] {
-  const groups = new Set(saved.map(({ groupId }) => groupId));
   const kept = saved.map((one): ProjectChoice => {
-    const project = projects.find(({ id }) => id === one.groupId);
+    const project = projects.find(({ savedId }) => savedId === one.id);
     const note =
       project === undefined || project.agents.length === 0
         ? "No agents running"
@@ -52,9 +43,9 @@ export function choicesOf(
   });
   const others = projects
     // A launch can't give an empty name, so Solo is the choice for the agents of none.
-    .filter(({ id, agents }) => !groups.has(id) && agents[0]?.project !== "")
+    .filter(({ savedId, agents }) => savedId === undefined && agents[0]?.project !== "")
     .map(unsavedChoice);
-  return [SOLO, NEW, ...[...kept, ...others].toSorted((a, b) => a.name.localeCompare(b.name))];
+  return [SOLO, ...[...kept, ...others].toSorted((a, b) => a.name.localeCompare(b.name))];
 }
 
 /** The id `chosen` has in `choices`, where a project saved since it was chosen has another. */
@@ -67,7 +58,7 @@ export const currentIn = (choices: readonly ProjectChoice[], chosen: ProjectChoi
 interface Chosen {
   readonly choice: ProjectChoice;
   readonly status: "reading" | "ready" | "failed";
-  /** What a start gives as its project; none for a new one, whose name is still being typed. */
+  /** What a start gives as its project, once known. */
   readonly project?: NameOrNone;
   /** The folders its agents are in, to offer where the start's isn't known; none but for a project not saved. */
   readonly folders?: readonly string[];
@@ -86,7 +77,7 @@ function chosenAs(choice: ProjectChoice): Chosen {
     return { choice, status: "ready", project: name, folder };
   }
   if (choice.project !== undefined) return { choice, status: "reading" };
-  return choice.isNew === true ? { choice, status: "ready" } : IN_NONE;
+  return IN_NONE;
 }
 
 /** The choice of `project` in `choices`, or Solo where it isn't one that can be made. */
@@ -95,7 +86,7 @@ export const choiceOf = (choices: readonly ProjectChoice[], project: Project | u
     (one) =>
       project !== undefined &&
       one.isOff !== true &&
-      (one.project?.id ?? one.saved?.groupId) === project.id,
+      (one.id === project.id || one.id === project.savedId),
   ) ?? SOLO;
 
 /** The project chosen, `first` until the person chooses, read only while `isWanted`. */
@@ -133,7 +124,6 @@ export function useProjectChoice(first: ProjectChoice, isWanted: boolean) {
   return {
     ...chosen,
     isSolo: chosen.choice.id === SOLO.id,
-    isNew: chosen.choice.isNew === true,
     choose: (choice: ProjectChoice) => setChosen(chosenAs(choice)),
     forgetFolder,
   };

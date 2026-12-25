@@ -8,6 +8,7 @@ import { AgentScreen } from "./screens/agent/AgentScreen.tsx";
 import { RailFleet } from "./screens/fleet/RailFleet.tsx";
 import { NeedsYouScreen } from "./screens/needs-you/NeedsYou.tsx";
 import { NeedsYouSignals } from "./screens/needs-you/signals.tsx";
+import { NewProject } from "./screens/new-project/NewProject.tsx";
 import { PairBrowser } from "./screens/pairing/PairBrowser.tsx";
 import { SettingsScreen } from "./screens/settings/SettingsScreen.tsx";
 import { RailShells } from "./screens/shells/RailShells.tsx";
@@ -92,6 +93,7 @@ function PairedPage({ device }: { device: DeviceStore }) {
         <Shell
           screens={SCREENS}
           startAgent={StartAgent}
+          newProject={NewProject}
           settingsProblems={problems}
           rail={
             <>

@@ -3,7 +3,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { projectName } from "../../shell/project.tsx";
-import { useRailHead } from "../../shell/RailLists.tsx";
+import { RailHead, useStartFirst } from "../../shell/RailLists.tsx";
 import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
 import { RenameAgentForm } from "../agent/RenameAgent.tsx";
 import { AgentLine } from "./AgentLine.tsx";
@@ -68,8 +68,9 @@ export function FleetList({
   const shown = useHeldOrder({ agents, complete, ended: ended.lines }, isKeyed);
   const listed = [...shown.live, ...shown.ended];
   const keys = useLineKeys(listed, lineProps.current);
-  const head = useRailHead();
+  const startFirst = useStartFirst();
   const more = liveCount === null || read < liveCount;
+  const isEmpty = complete && shown.live.length === 0;
 
   /** Whether the keyboard pressed Re-sort, until focus is on a line of the order it draws. */
   const resorted = useRef<boolean | null>(null);
@@ -151,14 +152,18 @@ export function FleetList({
         ) : (
           <span className="fleet-list-count">{countOf(agents.length, more)}</span>
         )}
-        {head}
+        <RailHead isEmpty={isEmpty && project !== undefined} />
       </header>
       {shown.live.length > 0 && lines(shown.live, id)}
-      {complete && shown.live.length === 0 && (
-        <p className="fleet-list-note">
-          {liveCount === 0 ? "No agents are running." : "No agents are running in this project."}
-        </p>
-      )}
+      {isEmpty &&
+        (project === undefined ? (
+          <p className="fleet-list-note">No agents are running.</p>
+        ) : (
+          <div className="fleet-list-empty">
+            <p className="fleet-list-note">No agents yet.</p>
+            {startFirst}
+          </div>
+        ))}
       {more && (
         <p className="fleet-list-note">
           {liveCount === null

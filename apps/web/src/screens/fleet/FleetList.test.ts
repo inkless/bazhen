@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { type ReactNode, act, createElement } from "react";
+import { type ComponentProps, act, createElement } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RailLists } from "../../shell/RailLists.tsx";
@@ -32,7 +32,7 @@ const ended: EndedAgents = {
 /** Draws the list, and draws it again with what `show` changes. */
 function draw(
   props: Pick<FleetListProps, "agents"> & Partial<FleetListProps>,
-  head: ReactNode = null,
+  ways: ComponentProps<typeof RailLists>["ways"] = {},
 ) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -45,7 +45,7 @@ function draw(
       root.render(
         createElement(
           RailLists,
-          { head },
+          { ways },
           createElement(FleetList, { ...all, ...line, ended, onRename, ...props, ...over }),
         ),
       ),
@@ -142,9 +142,9 @@ describe("FleetList", () => {
   });
 
   it("says none runs only when it knows that none does, and where", () => {
-    const { show, texts } = draw({ agents: [] });
+    const { show, texts } = draw({ agents: [], project: undefined });
     const said = [texts("p")];
-    show({ read: 2, liveCount: 2 });
+    show({ project: "lark", read: 2, liveCount: 2 });
     said.push(texts("p"));
     show({ read: 1, liveCount: 2 });
     said.push(texts("p"));
@@ -152,9 +152,29 @@ describe("FleetList", () => {
     said.push(texts("p"));
     expect(said).toEqual([
       ["No agents are running."],
-      ["No agents are running in this project."],
+      ["No agents yet."],
       ["More may be live here: 1 of all projects' 2 live agents were read."],
       ["More agents may be live: how many are can't be read."],
+    ]);
+  });
+
+  it("starts a project's first agent from the list's own place, and any more from its head", () => {
+    const [keys, start, startFirst] = ["Keys", "+ Agent", "Start an agent"].map((label) =>
+      createElement("output", null, label),
+    );
+    const { show, texts } = draw({ agents: [] }, { keys, start, startFirst });
+    const places = () => [
+      texts(".fleet-list-head output"),
+      texts(".fleet-list-empty > :is(p, output)"),
+    ];
+    const seen = [places()];
+    show({ liveCount: 1 });
+    seen.push(places());
+    show({ agents: [fleetLine("a")] });
+    expect([...seen, places()]).toEqual([
+      [["Keys"], ["No agents yet.", "Start an agent"]],
+      [["+ Agent", "Keys"], []],
+      [["+ Agent", "Keys"], []],
     ]);
   });
 
@@ -190,7 +210,10 @@ describe("FleetList", () => {
 
   it("keeps what the shell puts in its head, whether or not an order waits there", () => {
     const [a, b] = [fleetLine("a"), fleetLine("b")];
-    const { show, texts, point } = draw({ agents: [a, b] }, createElement("output", null, "Keys"));
+    const { show, texts, point } = draw(
+      { agents: [a, b] },
+      { keys: createElement("output", null, "Keys") },
+    );
     const seen = [texts(".fleet-list-head output")];
     point("pointerover");
     show({ agents: [b, a] });
