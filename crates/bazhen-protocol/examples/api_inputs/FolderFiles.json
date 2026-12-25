@@ -1,0 +1,58 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "files": [
+        {
+          "path": "plan.md",
+          "address": "projects/lark/tasks/LK-214/plan.md",
+          "bytes": 2048,
+          "modifiedAt": "2026-12-25T10:00:00.000Z"
+        },
+        {
+          "path": "files/a b#1.txt",
+          "address": "projects/lark/tasks/LK-214/files/a%20b%231.txt",
+          "bytes": 0,
+          "modifiedAt": "2026-12-25T10:00:00.000Z"
+        }
+      ],
+      "more": true
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "files": [
+        {
+          "path": "plan.md",
+          "address": "projects/lark/tasks/LK-214/plan.md",
+          "bytes": 2048,
+          "modifiedAt": "2026-12-25T10:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        },
+        {
+          "path": "files/a b#1.txt",
+          "address": "projects/lark/tasks/LK-214/files/a%20b%231.txt",
+          "bytes": 0,
+          "modifiedAt": "2026-12-25T10:00:00.000Z",
+          "fieldFromANewerDaemon": {
+            "any": [1]
+          }
+        }
+      ],
+      "more": true,
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "wire": {
+      "files": [],
+      "more": false
+    }
+  }
+]

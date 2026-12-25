@@ -463,6 +463,14 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/FleetTask.json"),
     ),
     (
+        "FolderFile.json",
+        include_str!("../../../../packages/protocol/schema/FolderFile.json"),
+    ),
+    (
+        "FolderFiles.json",
+        include_str!("../../../../packages/protocol/schema/FolderFiles.json"),
+    ),
+    (
         "Foreground.json",
         include_str!("../../../../packages/protocol/schema/Foreground.json"),
     ),

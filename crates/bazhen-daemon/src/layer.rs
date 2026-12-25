@@ -29,6 +29,7 @@ use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::agents::StateSnapshot;
 pub use bazhen_protocol::agents::{HarnessId, LaunchAgentResponse, PermissionMode};
 use bazhen_protocol::edge::{LAYER_KEY_PREFIX, is_key_length};
+use bazhen_protocol::folders::FolderFiles;
 pub use bazhen_protocol::ids::{AgentId, AttentionId};
 pub use bazhen_protocol::mail::{AttentionAction, SendMessageResponse};
 pub use bazhen_protocol::names::{
@@ -57,6 +58,7 @@ pub use crate::callers::Caller;
 pub use crate::devices::whole;
 use crate::keep::Rule;
 pub use crate::keep::When;
+use crate::listing;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 pub use crate::routes::path_id::PathId;
@@ -494,6 +496,34 @@ impl Folders {
         let folder = of(&served.canonicalize().ok()?, project).join(below);
         let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
         folder.into_os_string().into_string().ok().filter(|_| same)
+    }
+
+    /// The files in the folder [`Folders::make`] would make, those named in `first` before any
+    /// other. It reads the disk, so never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// The disk's own error, but for a folder closed to the daemon: that one may hold more.
+    pub fn files(
+        &self,
+        project: &str,
+        below: &Path,
+        first: &[&str],
+    ) -> std::io::Result<FolderFiles> {
+        let Some((of, served)) = &self.0 else {
+            return Ok(FolderFiles::default());
+        };
+        let served = match served.canonicalize() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(FolderFiles::default());
+            }
+            served => served?,
+        };
+        let folder = of(&served, project).join(below);
+        let below = folder
+            .strip_prefix(&served)
+            .map_err(std::io::Error::other)?;
+        listing::list(&served, below, first)
     }
 }
 

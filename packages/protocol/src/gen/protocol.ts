@@ -774,6 +774,9 @@ export type FleetSignal = z.infer<typeof FleetSignal>;
 export const FleetTask = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), role: Role, taskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")) });
 export type FleetTask = z.infer<typeof FleetTask>;
 
+export const FolderFile = z.object({ address: z.string(), bytes: z.number().int().min(0).max(9007199254740991), modifiedAt: Timestamp, path: z.string() });
+export type FolderFile = z.infer<typeof FolderFile>;
+
 export const Foreground = z.object({ command: z.string(), since: Timestamp });
 export type Foreground = z.infer<typeof Foreground>;
 
@@ -1031,6 +1034,9 @@ export type EventEnvelopeFrame = z.infer<typeof EventEnvelopeFrame>;
 
 export const FleetAgent = z.object({ attention: z.array(FleetAttention), cwd: z.string(), harness: HarnessId, headline: FleetHeadline.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), launchedBy: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), listening: z.boolean(), name: z.string(), project: z.string(), signal: FleetSignal.nullable(), state: AgentState, tasks: z.array(FleetTask) });
 export type FleetAgent = z.infer<typeof FleetAgent>;
+
+export const FolderFiles = z.object({ files: z.array(FolderFile), more: z.boolean() });
+export type FolderFiles = z.infer<typeof FolderFiles>;
 
 export const HarnessModelsResponse = z.object({ models: z.array(HarnessModel) });
 export type HarnessModelsResponse = z.infer<typeof HarnessModelsResponse>;
