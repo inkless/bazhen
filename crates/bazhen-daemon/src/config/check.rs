@@ -6,7 +6,9 @@ use bazhen_client::paths::Inputs;
 use toml::de::{DeTable, DeValue};
 
 use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
-use super::{Config, FileConfig, InvalidConfig, config_file, document, resolve_config};
+use super::{
+    Config, FileConfig, InvalidConfig, config_bytes, config_file, document, resolve_config,
+};
 
 /// What checking the config file found.
 #[derive(Debug, PartialEq, Eq)]
@@ -89,12 +91,9 @@ pub(crate) fn read(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Result<(Report, Option<Config>), InvalidConfig> {
     let (_, path) = config_file(inputs)?;
-    let (found, bytes) = match std::fs::read(&path) {
-        Ok(bytes) => (true, bytes),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, Vec::new()),
-        Err(err) => return Err(InvalidConfig(format!("{path}: {err}"))),
-    };
-    let (config, mistakes) = match judged(&bytes, env) {
+    let bytes = config_bytes(&path)?;
+    let found = bytes.is_some();
+    let (config, mistakes) = match judged(&bytes.unwrap_or_default(), env) {
         Ok(config) => (Some(config), Vec::new()),
         Err(mistakes) => (None, mistakes),
     };
@@ -204,6 +203,61 @@ mod tests {
         (Some(line), text.to_owned())
     }
 
+    /// A person may have put a secret there, though the README says not to.
+    #[test]
+    fn a_mistake_in_a_launcher_a_program_or_the_environment_never_quotes_what_it_holds() {
+        for (text, why) in [
+            ("[launchers.mine]\ntool = \"SECRET\"", "its tool is one of"),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = \"SECRET\"",
+                "is a list of",
+            ),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = [\"-SECRET\"]",
+                "starts with a program's name",
+            ),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = [\"x\", \"SECRET\\u200b\"]",
+                "doesn't show: U+200B",
+            ),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = [\"x\", \"SECRET\", \"\"]",
+                "each word of its command",
+            ),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = [\"x\"]\nmodels = [\"SECRET key\"]",
+                "its models: ",
+            ),
+            (
+                "[launchers.mine]\ntool = \"codex\"\ncommand = [\"x\"]\nenv = { KEY = \"SECRET\" }",
+                "it takes tool, command",
+            ),
+            ("[programs.notify]\nfile = \"SECRET\"", "its file is a path"),
+            (
+                "[programs.notify]\nfile = \"/x\"\ntoken = \"SECRET\"",
+                "it takes file and",
+            ),
+            (
+                "[programs.notify]\nfile = \"/x\"\ntime_limit_seconds = \"SECRET\"",
+                "its time_limit_seconds is",
+            ),
+            (
+                "[agents.env]\ndeny = [\"KEY=SECRET\"]",
+                "must be a variable name",
+            ),
+            ("[agents.env]\npassthrough = \"SECRET\"", "expected array"),
+            (
+                "[agents.env]\nKEY = \"SECRET\"",
+                "Unrecognized key: \"KEY\"",
+            ),
+        ] {
+            let said = found(text);
+            assert_eq!(said.len(), 1, "{text}: {said:?}");
+            assert!(said[0].1.contains(why), "{text}: {said:?}");
+            assert!(!said[0].1.contains("SECRET"), "{text}: {said:?}");
+        }
+    }
+
     #[test]
     fn finds_every_mistake_in_every_table_each_with_its_line() {
         let text = r#"[web]
@@ -290,13 +344,26 @@ file = "bin/notify"
 
     #[test]
     fn a_file_that_isnt_toml_names_its_line_and_never_quotes_it() {
-        let broken = found("[daemon]\nport = 7901\n[launchers.mine]\ncommand = [\"hunter2\n");
-        let [(line, text)] = broken.as_slice() else {
-            panic!("{broken:?}");
-        };
-        assert_eq!(*line, Some(4), "{text}");
-        assert!(text.starts_with("Invalid TOML document: "), "{text}");
-        assert!(!text.contains("hunter2"), "{text}");
+        for wrong in [
+            "command = [\"hunter2\n",
+            "command = \"hunter2\n",
+            "command = hunter2\n",
+            "command = [\"x\" \"hunter2\"]\n",
+            "command = \"x\" hunter2\n",
+            "command = \"hunter2\\q\"\n",
+            "command = \"hunter2\u{1}\"\n",
+            "command \"hunter2\"\n",
+            "command = { KEY = \"hunter2\"\n",
+            "command = '''hunter2\n",
+        ] {
+            let broken = found(&format!("[daemon]\nport = 7901\n[launchers.mine]\n{wrong}"));
+            let [(line, text)] = broken.as_slice() else {
+                panic!("{broken:?}");
+            };
+            assert!(line.is_some_and(|line| line >= 4), "{wrong}: {line:?}");
+            assert!(text.starts_with("Invalid TOML document: "), "{text}");
+            assert!(!text.contains("hunter2"), "{wrong}: {text}");
+        }
         assert_eq!(
             found("[daemon]\nport = 99999999999999999999\n"),
             [at(

@@ -175,7 +175,8 @@ fn an_apply_runs_no_program_whose_entry_or_file_changed_until_the_phone_confirms
     bazhen_test_signal::require_sandbox()?;
     let (daemon, phone) = named("")?;
     let count = |name: &str| {
-        let unused = "what changed in a program or launcher isn't run until you confirm it";
+        let unused = "a program runs as you last confirmed it until you confirm the change or press \
+                      Stop in Settings";
         (Some(0), format!("counts now: {name}\n{unused}\n"))
     };
     assert_eq!(applied(&daemon, CONFIG)?, count("programs.notify"));

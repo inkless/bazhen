@@ -224,7 +224,9 @@ fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()
         stdout: stdout.to_owned(),
         stderr: String::new(),
     };
-    let unused = "what changed in a program or launcher isn't run until you confirm it\n";
+    let program = "a program runs as you last confirmed it until you confirm the change or press Stop in Settings\n";
+    let launcher = "a launcher that changed starts nothing until you start it yourself\n";
+    let waiting = "until that restart, such a launcher runs its old command, or nothing if it is new or its tool changed\n";
     assert_eq!(
         apply(
             &["memory.remind_at", "programs.notify"],
@@ -233,12 +235,12 @@ fn config_apply_says_what_counts_now_and_what_waits_or_what_is_wrong() -> Res<()
         )?,
         done(&format!(
             "counts now: memory.remind_at, programs.notify\n\
-             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{unused}"
+             counts after `bazhen stop`, then `bazhen start`: daemon.port, launchers.gate\n{program}{waiting}"
         ))
     );
     assert_eq!(
         apply(&["launchers.gate"], &[], &[])?,
-        done(&format!("counts now: launchers.gate\n{unused}"))
+        done(&format!("counts now: launchers.gate\n{launcher}"))
     );
     assert_eq!(
         apply(&["memory.remind_at"], &[], &[])?,

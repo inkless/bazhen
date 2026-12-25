@@ -14,8 +14,10 @@ mod sizes;
 mod fixture;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use bazhen_client::paths::{self, Inputs, Paths};
+use bazhen_client::{Unread, read_regular};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
@@ -308,9 +310,20 @@ fn document(text: &str) -> Result<DeTable<'_>, toml::de::Error> {
 
 /// The file's settings, or `None` when there is no file.
 fn read_config_file(file: &str) -> Result<Option<FileConfig>, InvalidConfig> {
-    match std::fs::read(file) {
-        Ok(bytes) => parse_config(file, &bytes).map(Some),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    config_bytes(file)?
+        .map(|bytes| parse_config(file, &bytes))
+        .transpose()
+}
+
+/// The largest `config.toml` read, in bytes; a larger one is refused whole.
+const CONFIG_FILE_MAX: u64 = 1024 * 1024;
+
+/// What the file holds, or `None` when there is none. Only a regular file is read, so one that
+/// never ends, or never answers, can't hold up the daemon that applies it.
+fn config_bytes(file: &str) -> Result<Option<Vec<u8>>, InvalidConfig> {
+    match read_regular(Path::new(file), CONFIG_FILE_MAX) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(Unread::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(InvalidConfig(format!("{file}: {err}"))),
     }
 }
@@ -1086,6 +1099,12 @@ mod tests {
         let unreadable = load_settings(&home.inputs(), NO_ENV).unwrap_err().0;
         assert!(unreadable.starts_with(&named), "{unreadable}");
         std::fs::remove_dir(&file).unwrap();
+        let most = usize::try_from(super::CONFIG_FILE_MAX).unwrap();
+        std::fs::write(&file, "#".repeat(most)).unwrap();
+        assert!(load_settings(&home.inputs(), NO_ENV).is_ok());
+        std::fs::write(&file, "#".repeat(most + 1)).unwrap();
+        let too_large = load_settings(&home.inputs(), NO_ENV).unwrap_err().0;
+        assert!(too_large.starts_with(&named), "{too_large}");
         std::fs::write(&file, "[daemon]\nport = 0\n").unwrap();
         assert_eq!(
             load_settings(&home.inputs(), NO_ENV),

@@ -160,7 +160,7 @@ fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
         "[memory]\nremind_at = \"SECRET\"\n",
         "[launchers.kept]\ntool = \"SECRET\"\ncommand = [\"x\"]\n",
         "[programs.kept]\nfile = \"SECRET\"\n",
-        "[memory",
+        "[launchers.kept]\ncommand = [\"SECRET\n",
     ];
     for tail in wrong {
         let answer = home.applying(&format!("[notifications]\ndesktop = false\n{tail}"));
@@ -168,6 +168,11 @@ fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
         assert!(
             answer.mistakes[0].starts_with(&*home.file.to_string_lossy()),
             "{answer:?}"
+        );
+        assert_eq!(
+            answer.mistakes[0].contains("SECRET"),
+            tail.starts_with("[memory]"),
+            "only a size is quoted, and to the caller alone: {answer:?}"
         );
         assert_eq!((answer.applied.len(), answer.after_restart.len()), (0, 0));
         assert!(Arc::ptr_eq(&before, &home.now()));
@@ -179,6 +184,23 @@ fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
         ),
         (wrong.len(), 0)
     );
+}
+
+/// A pipe never ends, and a read of one would hold up every apply after it, and the daemon's stop.
+#[test]
+fn refuses_a_file_that_isnt_one_at_once() {
+    let home = Home::started_on("apply-pipe", BEFORE);
+    let before = home.now();
+    std::fs::remove_file(&home.file).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&home.file)
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo: {made}");
+    let answer = home.applier.apply();
+    assert_eq!(answer.mistakes.len(), 1, "{answer:?}");
+    assert!(answer.mistakes[0].starts_with(&*home.file.to_string_lossy()));
+    assert!(Arc::ptr_eq(&before, &home.now()));
 }
 
 #[test]
@@ -268,7 +290,7 @@ fn starts_no_codex_agent_through_a_launcher_the_daemon_has_no_server_of() {
     let claude = CODEX.replace("codex", "claude-code");
     for (name, before) in [("apply-codex-new", ""), ("apply-codex-was", &claude)] {
         let home = Home::started_on(name, before);
-        assert_eq!(home.applying(CODEX).after_restart, ["launchers.gate"]);
+        assert_eq!(home.applying(CODEX), answer(&[], &["launchers.gate"]));
         for tool in [HarnessId::Codex, HarnessId::ClaudeCode] {
             assert_eq!(
                 home.command("gate", tool),
@@ -283,16 +305,21 @@ fn starts_no_codex_agent_through_a_launcher_the_daemon_has_no_server_of() {
 }
 
 #[test]
-fn answers_a_daemon_that_runs_no_terminals_with_an_error() {
+fn applies_and_has_the_open_pages_read_again_where_the_daemon_runs_terminals_alone() {
     let dir = TempDir::new("apply-none");
     let path = dir.path().join("bazhen.db");
     let (store, thread) =
         crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
     let shared = Shared::new(&"f".repeat(64), crate::routes::Stop::default(), store);
-    let refused = runtime().block_on(apply(State(shared.clone()))).status();
+    let nudge = shared.hooks.approvals.nudge.clone();
+    let asked = async |shared: &Shared| {
+        let status = apply(State(shared.clone())).await.status();
+        (status.as_u16(), nudge.was_nudged())
+    };
+    let refused = runtime().block_on(asked(&shared));
     let home = Home::started_on("apply-route", "");
     let shared = shared.with_applier(home.applier);
-    let applied = runtime().block_on(apply(State(shared))).status();
+    let applied = runtime().block_on(asked(&shared));
     thread.finish();
-    assert_eq!((refused.as_u16(), applied.as_u16()), (500, 200));
+    assert_eq!((refused, applied), ((500, false), (200, true)));
 }

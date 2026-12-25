@@ -925,11 +925,6 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-store/src/views.rs::Reads::as_of" = """\
   runs its caller's reads in one transaction, given the latest event's id as SQLite's integer; \
   parses no bytes"""
-"crates/bazhen-daemon/src/config.rs::read_config_file" = """\
-  reads config.toml only to hand its bytes to parse_config, which its config target fuzzes"""
-"crates/bazhen-daemon/src/config/check.rs::read" = """\
-  reads config.toml only to hand its bytes to judged, which the config target fuzzes through \
-  mistakes"""
 "crates/bazhen-daemon/src/config/check.rs::judged" = """\
   what mistakes does, which the config target fuzzes, before the settings are dropped"""
 "crates/bazhen-daemon/src/in_force.rs::Applier::apply" = """\

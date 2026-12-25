@@ -68,9 +68,21 @@ pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Faile
             "counts after `bazhen stop`, then `bazhen start`: {names}"
         ));
     }
-    let confirmed = |name: &String| name.starts_with("programs.") || name.starts_with("launchers.");
-    if answer.applied.iter().any(confirmed) {
-        out.line("what changed in a program or launcher isn't run until you confirm it");
+    let any = |names: &[String], table: &str| names.iter().any(|name| name.starts_with(table));
+    if any(&answer.applied, "programs.") {
+        out.line(
+            "a program runs as you last confirmed it until you confirm the change or press Stop in \
+             Settings",
+        );
+    }
+    if any(&answer.applied, "launchers.") {
+        out.line("a launcher that changed starts nothing until you start it yourself");
+    }
+    if any(&answer.after_restart, "launchers.") {
+        out.line(
+            "until that restart, such a launcher runs its old command, or nothing if it is new or \
+             its tool changed",
+        );
     }
     Ok(Exit::Done)
 }

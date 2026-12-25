@@ -306,9 +306,9 @@ pub(crate) async fn start(
 }
 
 /// While `live` has notifications on, tells `desktop` of each notice, and of each item for the human
-/// while no page is in sight, that opens after `cursor`, read again on each commit `committed` says of, until `stop`. Nothing is
-/// kept across a restart, so nothing is told twice, and what opened while the daemon was down
-/// isn't news.
+/// while no page is in sight, that opens after `cursor`, read again on each commit `committed` says
+/// of, until `stop`. Nothing is kept across a restart, so nothing is told twice, and what opened
+/// while the daemon was down isn't news.
 pub(crate) async fn watch(
     store: Writer,
     mut committed: watch::Receiver<u64>,

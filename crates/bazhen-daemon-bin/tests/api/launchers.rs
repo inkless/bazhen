@@ -11,7 +11,7 @@ use bazhen_protocol::mail::{AttentionKind, MailboxState};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, UP, terminal, wait_within};
+use crate::support::{Daemon, Res, UP, printed_after, terminal, wait_within};
 
 /// Past a turn that runs a tool once allowed.
 const TURN: Duration = Duration::from_secs(60);
@@ -239,13 +239,15 @@ fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_
     let daemon = daemon(&model, "exec").unwrap();
     let run = || -> Res<_> {
         let launch = |key: &str, digest: Option<&str>| -> Res<u16> {
-            let request = json!({
+            let mut request = json!({
                 "harness": "claude-code",
                 "cwd": daemon.work(),
                 "idempotencyKey": key,
                 "launcher": "gateway",
-                "launcherDigest": digest,
             });
+            if let Some(digest) = digest {
+                request["launcherDigest"] = json!(digest);
+            }
             let answered = daemon.call_within("POST", "/v1/agents", Some(&request), UP)?;
             Ok(answered.status)
         };
@@ -255,6 +257,8 @@ fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_
             .agent_id
             .to_string();
         assert_eq!(started(&daemon, &agent)?, AgentState::Running);
+        let made = daemon.as_agent(&agent, &["tasks", "create", "--title", "t", "--brief", "b"])?;
+        let task = printed_after(&made.out(), "created ")?;
 
         let moved = daemon.home.join("moved");
         fs::copy(daemon.home.join("wrapper"), &moved)?;
@@ -273,19 +277,16 @@ fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_
             "{}",
             applied.stdout
         );
-        let delegate = [
+        let start = [
             "tasks",
-            "delegate",
+            "start",
+            &task,
             "--launch",
             "claude-code",
             "--launcher",
             "gateway",
-            "--title",
-            "t",
-            "--brief",
-            "b",
         ];
-        let theirs = daemon.as_agent(&agent, &delegate)?;
+        let theirs = daemon.as_agent(&agent, &start)?;
         let before = daemon.state()?.agents.len();
         let refused = [launch("unseen", None)?, launch("as-before", Some(&first))?];
         let after = daemon.state()?.agents.len();

@@ -181,9 +181,10 @@ impl Applier {
     }
 }
 
-/// `read` with each launcher that starts a server, or did when the daemon `started`, as it was then:
-/// the server's own command is the start's, so one changed here alone would have the owner confirm a
-/// command that isn't the one that runs. With the names held back.
+/// `read` with each launcher that starts a server, or did when the daemon `started`, held back where
+/// it changed since, with the names of those. One whose server the start began stays as it was: the
+/// command that runs is the start's, so another shown here would have the owner confirm one that
+/// isn't it. Any other has no server, so nothing starts through it until the daemon starts again.
 fn hold_back(
     started: &NamedLaunchers,
     mut read: NamedLaunchers,
@@ -301,7 +302,11 @@ pub(crate) async fn apply(State(shared): State<Shared>) -> Response {
         return internal(&"the config applied to a daemon that runs no terminals");
     };
     match tokio::task::spawn_blocking(move || applier.apply()).await {
-        Ok(answer) => axum::Json(answer).into_response(),
+        Ok(answer) => {
+            // No event says it, and the open pages show the programs.
+            shared.hooks.approvals.nudge.nudge();
+            axum::Json(answer).into_response()
+        }
         Err(err) => internal(&crate::joined::said(&err)),
     }
 }
