@@ -892,7 +892,8 @@ impl Agents {
         req: &LaunchAgentRequest,
         by: Option<&AgentId>,
     ) -> Result<(LaunchAgentResponse, bool), AgentError> {
-        match self.launch_recorded(req, by, None, writes_nothing).await {
+        let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
+        match self.launch_recorded(req, by, None, unnamed(nothing)).await {
             Ok((answer, settled, _)) => Ok((answer, settled)),
             Err(Refusal::Agent(err)) => Err(err),
         }
@@ -929,8 +930,9 @@ impl Agents {
             return Ok((answer, wrote));
         }
         drop(self.deps.turns.take(answer.agent_id.as_str()).await);
+        let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
         match self
-            .launch_recorded(req, Some(by), Some(given), writes_nothing)
+            .launch_recorded(req, Some(by), Some(given), unnamed(nothing))
             .await
         {
             Ok((answer, _, _)) => Ok((answer, None)),
@@ -1403,16 +1405,8 @@ type Recorded = (LaunchAgentResponse, String, EnvironmentId);
 pub(crate) type Named<A> = (Option<AgentName>, A);
 
 /// `also` as the write a launch adds, its agent named as its request says.
-#[cfg(test)]
 pub(crate) fn unnamed<A, E>(also: A) -> impl FnOnce(&StoreWriter<'_>, &str) -> Result<Named<A>, E> {
     |_, _| Ok((None, also))
-}
-
-/// The write of a launch that adds nothing to it.
-type WritesNothing = fn(&StoreWriter<'_>, &AgentId) -> Result<(), Infallible>;
-
-fn writes_nothing(_: &StoreWriter<'_>, _: &str) -> Result<Named<WritesNothing>, Infallible> {
-    Ok((None, |_, _| Ok(())))
 }
 
 /// Why a launch was refused: the core's reason, or what the write its caller added refused.
