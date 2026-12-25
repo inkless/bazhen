@@ -3,7 +3,22 @@
 use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
+use bazhen_daemon::layer::{Keep, When};
 use bazhen_protocol::names::name_base;
+
+/// The files whose old versions are kept: where a piece of work stands, and what was decided.
+pub(crate) const KEEP: [Keep; 2] = [
+    Keep {
+        files: "**/handoff.md",
+        to: "handoffs/{date}.md",
+        when: When::Changed,
+    },
+    Keep {
+        files: "**/standing-decisions.md",
+        to: "old-decisions/{date}.md",
+        when: When::Changed,
+    },
+];
 
 /// The folder of `notebook` that the agents of `project` write in, one of its `projects`, or the one
 /// of the tasks in no project where it is empty. An agent gets its project's folder and not one

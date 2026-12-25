@@ -97,6 +97,7 @@ pub const fn layer() -> Layer {
         mail: Some(mail::word),
         reminds: Some(reminders::reminds),
         folder: Some(notebook::folder),
+        keep: &notebook::KEEP,
         waits: task_wait::WAITS,
         views: views::VIEWS,
         state: Some(state::STATE),

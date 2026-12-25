@@ -19,6 +19,7 @@ use super::{
     FileConfig, HOLDER_MAX_HISTORY_LINES, LOOPBACK_ONLY, Listen, NOT_A_RUNTIME, NamedProgram,
     NamedPrograms, PairingMode, Shell, sizes,
 };
+use crate::keep::{Rule, When};
 use crate::programs::{hidden, holds_hidden};
 
 /// The largest integer JavaScript holds exactly, and so the furthest a TOML integer may go, in
@@ -301,6 +302,7 @@ const LISTENS: [(&str, Listen); 2] = [("loopback", Listen::Loopback), ("lan", Li
 const LAN_LISTENER_KEYS: [&str; 2] = ["lan_port", "lan_allow"];
 /// `runtime.default`'s one value: the key is kept so a config naming the holder still reads.
 const RUNTIMES: [(&str, ()); 1] = [("holder", ())];
+const WHENS: [(&str, When); 2] = [("changed", When::Changed), ("daily", When::Daily)];
 const FLAGS: [(&str, bool); 2] = [("true", true), ("false", false)];
 
 /// `BAZHEN_AGENTS_SHELL`.
@@ -410,6 +412,56 @@ fn memory_table(memory: &Table<'_, '_>, out: &mut FileConfig) {
         let why = "or no agent is ever reminded that its memory is nearly full";
         let sizes = format!("{remind} tokens must be below memory.shorten_at, {shorten}");
         memory.refuse("remind_at", &format!("{sizes}, {why}"));
+    }
+}
+
+/// The `[[keep]]` list: which files' old versions are kept, no two of its rules in one place.
+fn keep_rules(value: &DeValue<'_>, path: &str) -> Checked<Vec<Rule>> {
+    let DeValue::Array(items) = value else {
+        return issue(path, expected("array", value));
+    };
+    let mut rules: Vec<Rule> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let at = child(path, &i.to_string());
+        let rule = keep_rule(item.get_ref(), &at, &rules);
+        rules.push(rule.map_err(|issue| issue.or_at(item.span().start))?);
+    }
+    Ok(rules)
+}
+
+/// One rule of the list, `others` the ones before it.
+fn keep_rule(value: &DeValue<'_>, path: &str, others: &[Rule]) -> Checked<Rule> {
+    let DeValue::Table(entries) = value else {
+        return issue(path, expected("object", value));
+    };
+    let issues = RefCell::default();
+    let table = Table {
+        entries,
+        path: path.to_owned(),
+        issues: &issues,
+    };
+    let text = |key| {
+        let read = table.field(key, |v, p| string(v, p, |_| None));
+        if !entries.contains_key(key) {
+            table.add(Issue::new(&child(path, key), "must be given"));
+        }
+        read.unwrap_or_default()
+    };
+    let (files, to) = (text("files"), text("to"));
+    let when = table.field("when", |v, p| choice(v, p, &WHENS));
+    table.strict(&["files", "to", "when"]);
+    let rule = Rule::new(&files, &to, when.unwrap_or(When::Changed));
+    match &rule {
+        Err((key, why)) => table.refuse(key, why),
+        Ok(rule) if others.iter().any(|other| rule.meets(other)) => {
+            table.refuse("to", "must differ from every other rule's");
+        }
+        Ok(_) => {}
+    }
+    match (issues.into_inner().into_iter().next(), rule) {
+        (None, Ok(rule)) => Ok(rule),
+        (Some(first), _) => Err(first),
+        (None, Err((key, why))) => issue(&child(path, key), why),
     }
 }
 
@@ -649,6 +701,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
     if let Some(memory) = top.table("memory") {
         memory_table(&memory, &mut out);
     }
+    out.keep = top.field("keep", keep_rules);
     if let Some(agents) = top.table("agents") {
         agents_table(&agents, &mut out);
     }
@@ -709,6 +762,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "notifications",
         "shells",
         "memory",
+        "keep",
         "agents",
         "terminals",
         "attach",

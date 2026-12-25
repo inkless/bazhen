@@ -8,6 +8,7 @@ use std::fs::{self, File, Metadata};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 /// Who besides the owner may write what is trusted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,11 +168,83 @@ pub fn ancestry_refusal(path: &Path, root: &Path, uid: u32, writers: Writers) ->
 /// open's own error, as `ELOOP` for a link on the way, `ENOENT` for nothing there, `EXDEV` for a
 /// mount crossed, or `ENOSYS` for a kernel without `openat2`.
 pub fn open_beneath(root: &Path, below: &Path) -> io::Result<File> {
+    plain(below)?;
+    opened(root, below)
+}
+
+/// The folder at `below`, plain names under the folder `root`, each part made if it isn't there and
+/// opened as `open_beneath` opens: no part is a symlink, also one swapped for a link meanwhile, and
+/// nothing is made outside `root`.
+///
+/// # Errors
+///
+/// `InvalidInput` for a `below` that is empty or holds anything but plain names, `ELOOP` for a part
+/// that is a link, `ENOTDIR` for one that is a file; otherwise the error of making or opening it.
+pub fn folder_beneath(root: &Path, below: &Path) -> io::Result<File> {
+    use rustix::io::Errno;
+    plain(below)?;
+    let (mut at, mut path) = (File::open(root)?, PathBuf::new());
+    for part in below {
+        match rustix::fs::mkdirat(&at, part, rustix::fs::Mode::from_raw_mode(0o777)) {
+            Ok(()) | Err(Errno::EXIST) => {}
+            Err(err) => return Err(err.into()),
+        }
+        path.push(part);
+        at = opened(root, &path)?;
+        if !at.metadata()?.is_dir() {
+            return Err(Errno::NOTDIR.into());
+        }
+    }
+    Ok(at)
+}
+
+/// Puts `bytes` in the file at `below`, plain names under the folder `root`, in place of what is
+/// there, with `modified` as its time: whole or not at all. Its folder is made as `folder_beneath`
+/// makes one, and a link in the file's place is replaced, never followed. The file is its owner's
+/// alone.
+///
+/// # Errors
+///
+/// As `folder_beneath`'s, and `InvalidInput` for a file in no folder below `root`; otherwise the
+/// write's own error, with what was there left as it was.
+pub fn put_beneath(
+    root: &Path,
+    below: &Path,
+    bytes: &[u8],
+    modified: SystemTime,
+) -> io::Result<()> {
+    use std::io::Write as _;
+
+    use rustix::fs::{AtFlags, renameat, unlinkat};
+    plain(below)?;
+    let (Some(beside), Some(name)) = (below.parent(), below.file_name()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let folder = folder_beneath(root, beside)?;
+    let mut partial = std::ffi::OsString::from(".");
+    partial.push(name);
+    partial.push(".tmp");
+    // One left by a write that was cut short, which nothing else makes.
+    let _ = unlinkat(&folder, &partial, AtFlags::empty());
+    let mut file = created(root, &beside.join(&partial))?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| file.set_modified(modified))
+        .and_then(|()| file.sync_all())
+        .and_then(|()| Ok(renameat(&folder, &partial, &folder, name)?));
+    if written.is_err() {
+        let _ = unlinkat(&folder, &partial, AtFlags::empty());
+    }
+    written
+}
+
+/// Refuses a `below` that is empty or holds anything but plain names.
+fn plain(below: &Path) -> io::Result<()> {
     let mut parts = below.components().peekable();
     if parts.peek().is_none() || !parts.all(|part| matches!(part, Component::Normal(_))) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    opened(root, below)
+    Ok(())
 }
 
 /// Whether this system can open by `open_beneath` at all, or why not: a Linux kernel without
@@ -227,39 +300,76 @@ fn supported() -> io::Result<()> {
 
 #[cfg(target_os = "linux")]
 fn opened(root: &Path, below: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags};
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY;
+    beneath(root, below, flags, Mode::empty())
+}
+
+/// A new file at `below`, its owner's alone, reached as `opened` reaches one.
+#[cfg(target_os = "linux")]
+fn created(root: &Path, below: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags};
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL;
+    beneath(root, below, flags, Mode::from_raw_mode(0o600))
+}
+
+#[cfg(target_os = "linux")]
+fn beneath(
+    root: &Path,
+    below: &Path,
+    flags: rustix::fs::OFlags,
+    mode: rustix::fs::Mode,
+) -> io::Result<File> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    use rustix::fs::{Mode, OFlags, ResolveFlags};
+    use rustix::fs::{OFlags, ResolveFlags};
     let dir = File::options()
         .read(true)
         .custom_flags(OFlags::DIRECTORY.bits().cast_signed())
         .open(root)?;
-    let flags =
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let flags = flags | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_XDEV;
     Ok(File::from(rustix::fs::openat2(
-        &dir,
-        below,
-        flags,
-        Mode::empty(),
-        resolve,
+        &dir, below, flags, mode, resolve,
     )?))
 }
 
 #[cfg(target_os = "macos")]
 fn opened(root: &Path, below: &Path) -> io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-
     use rustix::fs::OFlags;
+    beneath(
+        root,
+        below,
+        File::options().read(true),
+        OFlags::NONBLOCK | OFlags::NOCTTY,
+    )
+}
+
+/// A new file at `below`, its owner's alone, reached as `opened` reaches one.
+#[cfg(target_os = "macos")]
+fn created(root: &Path, below: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let mut options = File::options();
+    options.write(true).create_new(true).mode(0o600);
+    beneath(root, below, &mut options, rustix::fs::OFlags::empty())
+}
+
+#[cfg(target_os = "macos")]
+fn beneath(
+    root: &Path,
+    below: &Path,
+    options: &mut fs::OpenOptions,
+    flags: rustix::fs::OFlags,
+) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
     // An older kernel may ignore the flag and follow a link: refused, whatever start decided.
     static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*SUPPORTED.get_or_init(|| supported().is_ok()) {
         return Err(io::ErrorKind::Unsupported.into());
     }
     // O_NOFOLLOW_ANY refuses a link at the file too; beside O_NOFOLLOW, macOS answers EINVAL.
-    let flags = OFlags::NOFOLLOW_ANY | OFlags::NONBLOCK | OFlags::NOCTTY;
-    File::options()
-        .read(true)
+    let flags = flags | rustix::fs::OFlags::NOFOLLOW_ANY;
+    options
         .custom_flags(flags.bits().cast_signed())
         .open(fs::canonicalize(root)?.join(below))
 }
@@ -589,5 +699,65 @@ mod tests {
                 .contains(rustix::io::FdFlags::CLOEXEC)),
             [true, true]
         );
+    }
+
+    #[test]
+    fn makes_each_missing_part_of_a_folder_and_opens_it() {
+        let dir = TempDir::new();
+        fs::create_dir(dir.0.join("a")).unwrap();
+        for _ in 0..2 {
+            let made = folder_beneath(&dir.0, Path::new("a/b/c")).unwrap();
+            let there = fs::metadata(dir.0.join("a/b/c")).unwrap();
+            assert_eq!(made.metadata().unwrap().ino(), there.ino());
+        }
+    }
+
+    #[test]
+    fn makes_nothing_through_a_link_at_any_part_and_tells_one_from_a_file() {
+        let (dir, beyond) = (TempDir::new(), TempDir::new());
+        fs::create_dir(dir.0.join("a")).unwrap();
+        fs::create_dir(beyond.0.join("there")).unwrap();
+        for link in ["first", "a/middle", "a/last"] {
+            std::os::unix::fs::symlink(&beyond.0, dir.0.join(link)).unwrap();
+        }
+        fs::write(dir.0.join("a/file"), "").unwrap();
+        let refused = |below: &str| folder_beneath(&dir.0, Path::new(below)).unwrap_err();
+        let link = rustix::io::Errno::LOOP.raw_os_error();
+        for below in ["first/b", "a/middle/there/b", "a/middle/b", "a/last"] {
+            assert_eq!(refused(below).raw_os_error(), Some(link), "{below}");
+        }
+        assert_eq!(refused("a/file/b").kind(), io::ErrorKind::NotADirectory);
+        for below in ["", "../b", "/b", "a/../../b"] {
+            assert_eq!(
+                refused(below).kind(),
+                io::ErrorKind::InvalidInput,
+                "{below}"
+            );
+        }
+        assert_eq!(fs::read_dir(&beyond.0).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn puts_a_file_in_place_of_a_link_leaving_what_it_led_to_with_the_time_given() {
+        let (dir, beyond) = (TempDir::new(), TempDir::new());
+        let theirs = beyond.0.join("theirs");
+        fs::write(&theirs, "theirs").unwrap();
+        let folder = dir.0.join("in");
+        fs::create_dir(&folder).unwrap();
+        for name in ["a", ".a.tmp"] {
+            std::os::unix::fs::symlink(&theirs, folder.join(name)).unwrap();
+        }
+        let time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        put_beneath(&dir.0, Path::new("in/a"), b"ours", time).unwrap();
+        let put = fs::symlink_metadata(folder.join("a")).unwrap();
+        assert!(put.is_file());
+        assert_eq!((put.modified().unwrap(), put.mode() & 0o777), (time, 0o600));
+        let read = |path: &Path| fs::read_to_string(path).unwrap();
+        assert_eq!([read(&folder.join("a")), read(&theirs)], ["ours", "theirs"]);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        for name in ["", "a", "in/..", "/in/a"] {
+            let refused = put_beneath(&dir.0, Path::new(name), b"", time).unwrap_err();
+            assert_eq!(refused.kind(), io::ErrorKind::InvalidInput, "{name}");
+        }
     }
 }

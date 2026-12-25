@@ -907,6 +907,12 @@ async fn listen(
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
     layer::start(&store, startup.layers, &launcher, ran, token, &tracker)
         .map_err(|unopened| Refused::Said(format!("bazhen won't start: {unopened}")))?;
+    let rules: Arc<[crate::keep::Rule]> = match &startup.settings.config.keep {
+        Some(rules) => rules.clone(),
+        None => layer::keep(startup.layers)
+            .map_err(|why| Refused::Said(format!("bazhen won't start: {why}")))?,
+    }
+    .into();
     let gate = gate(startup);
     let url = format!("http://{}:{}", guard::LOOPBACK, startup.port);
     let web = match shared.web.clone() {
@@ -944,6 +950,11 @@ async fn listen(
     tracker.spawn(crate::paired::close_lapsed_every_minute(
         shared.clone(),
         token.clone(),
+    ));
+    tracker.spawn(crate::keep::every_minute(
+        token.clone(),
+        PathBuf::from(&startup.paths.notebook),
+        move || Arc::clone(&rules),
     ));
     tracker.spawn(retention::every_hour(token.clone(), move || {
         let (store, stop) = (store.clone(), retiring.clone());

@@ -23,6 +23,8 @@ use toml::de::DeTable;
 pub use check::{Mistake, mistakes};
 pub use launchers::{NamedLauncher, NamedLaunchers};
 
+use crate::keep::Rule;
+
 /// Everything the daemon starts from: where it lives, how it is configured, and which file said so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -72,6 +74,8 @@ pub struct Config {
     /// `memory.shorten_at`: the size a launch that names none has its harness compact at. None,
     /// and the harness decides.
     pub shorten_at: Option<u32>,
+    /// `[[keep]]`: which files' old versions are kept. None, and the layers' own rules hold.
+    pub keep: Option<Vec<Rule>>,
     pub pairing: PairingMode,
     /// Whether every browser must pair, on loopback too. With an external origin it always must,
     /// since a proxy in front can present any request as loopback's.
@@ -187,6 +191,8 @@ pub struct FileConfig {
     pub remind_at: Option<u64>,
     /// `memory.shorten_at`, in tokens.
     pub shorten_at: Option<u32>,
+    /// `[[keep]]`.
+    pub keep: Option<Vec<Rule>>,
     /// `agents.shell`.
     pub shell: Option<Shell>,
     /// `agents.max_launched`.
@@ -385,6 +391,7 @@ pub fn resolve_config(
         retype_last_command: file.retype_last_command.unwrap_or(false),
         remind_at: file.remind_at,
         shorten_at: file.shorten_at,
+        keep: file.keep.clone(),
         launch_limits: LaunchLimits {
             max_launched: file.max_launched.unwrap_or(DEFAULT_MAX_LAUNCHED),
             max_depth: file.max_launch_depth.unwrap_or(DEFAULT_MAX_LAUNCH_DEPTH),
@@ -1048,5 +1055,54 @@ mod tests {
                 "{named}daemon.port: Too small: expected number to be >=1"
             )))
         );
+    }
+
+    #[test]
+    fn reads_which_old_versions_to_keep_and_refuses_a_rule_by_its_place_and_key() {
+        use crate::keep::Rule;
+        use crate::keep::When::{Changed, Daily};
+        let read = |file: &str| {
+            let file = parse_config("/c/config.toml", file.as_bytes())?;
+            Ok::<_, InvalidConfig>(resolve_config(&file, NO_ENV)?.keep)
+        };
+        let one = |rest: &str| format!("[[keep]]\nfiles = \"**/a.md\"\n{rest}\n");
+        let a = |when| Rule::new("**/a.md", "old/{date}.md", when).unwrap();
+        assert_eq!(read(""), Ok(None));
+        assert_eq!(read("keep = []"), Ok(Some(Vec::new())));
+        assert_eq!(
+            read(&one("to = \"old/{date}.md\"")),
+            Ok(Some(vec![a(Changed)]))
+        );
+        let daily = one("to = \"old/{date}.md\"\nwhen = \"daily\"");
+        assert_eq!(read(&daily), Ok(Some(vec![a(Daily)])));
+        for (file, line, says) in [
+            (one(""), 1, "keep.0.to: must be given"),
+            (
+                one("to = \"old.md\""),
+                3,
+                "keep.0.to: must be a folder beside the file",
+            ),
+            (
+                one("to = \"o/{date}\"\nwhen = \"hourly\""),
+                4,
+                "keep.0.when: Invalid option",
+            ),
+            (
+                one("to = \"o/{date}\"\nlimit = 4"),
+                4,
+                "keep.0: Unrecognized key: \"limit\"",
+            ),
+            (
+                daily.repeat(2),
+                7,
+                "keep.1.to: must differ from every other rule's",
+            ),
+        ] {
+            let refused = read(&file).unwrap_err().to_string();
+            assert!(refused.contains(says), "{refused}");
+            let found = super::check::mistakes(file.as_bytes(), NO_ENV);
+            let lines: Vec<_> = found.iter().map(|mistake| mistake.line).collect();
+            assert_eq!(lines, [Some(line)], "{file}");
+        }
     }
 }

@@ -4,8 +4,9 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
-use crate::support::{Daemon, Reply, Res};
+use crate::support::{Daemon, Reply, Res, UP, wait_within};
 
 const SANDBOX: &str = "sandbox; default-src 'none'; frame-ancestors 'none'";
 
@@ -142,5 +143,55 @@ fn serves_nothing_from_a_folder_others_may_write_and_leaves_its_mode_as_configur
     assert_eq!(
         (refused.status, refused.text().contains("PLAN"), mode),
         (403, false, 0o777)
+    );
+}
+
+/// The folders beside `notes/`'s files that hold a copy with `text` in it.
+fn kept(root: &std::path::Path, text: &str) -> Res<Vec<String>> {
+    let mut kept = Vec::new();
+    for beside in ["handoffs", "old-decisions", "mine"] {
+        let Ok(copies) = fs::read_dir(root.join("notes").join(beside)) else {
+            continue;
+        };
+        for copy in copies {
+            if fs::read_to_string(copy?.path())?.contains(text) {
+                kept.push(beside.to_owned());
+            }
+        }
+    }
+    Ok(kept)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn keeps_handoffs_and_decisions_changed_while_no_daemon_ran_and_by_the_user_s_rules_only_theirs() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let (mut daemon, root) = serving(0o755).unwrap();
+    let mut change = |text: &str, rules: &str, copies: usize| -> Res<Vec<String>> {
+        daemon.crash()?;
+        for name in ["handoff.md", "standing-decisions.md", "plan.md"] {
+            let path = root.join("notes").join(name);
+            fs::write(&path, text)?;
+            let old = SystemTime::now() - Duration::from_mins(10);
+            fs::File::options()
+                .write(true)
+                .open(path)?
+                .set_modified(old)?;
+        }
+        let notebook = format!("[notebook]\npath = \"{}\"\n{rules}", root.display());
+        daemon.write_config(&notebook)?;
+        daemon.restart()?;
+        wait_within("the copies", UP, || Ok(kept(&root, text)?.len() >= copies))?;
+        kept(&root, text)
+    };
+    let shipped = change("FIRST", "", 2).unwrap();
+    let mine = "[[keep]]\nfiles = \"notes/plan.md\"\nto = \"mine/{date}.md\"\n";
+    let own = change("SECOND", mine, 1).unwrap();
+    assert_eq!(
+        (shipped, own),
+        (
+            vec!["handoffs".to_owned(), "old-decisions".to_owned()],
+            vec!["mine".to_owned()],
+        )
     );
 }
