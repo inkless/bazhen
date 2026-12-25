@@ -951,26 +951,67 @@ fn refuses_a_launch_of_a_harness_not_run_here_launching_and_delegating_nothing()
     );
 }
 
+/// Records `agent` as launched in `project`, none for the empty string.
+fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
+    let id = agent.as_str().to_owned();
+    sql(f, move |db| {
+        db.execute(
+            "UPDATE agent_sessions SET project = ? WHERE id = ?",
+            (project, &id),
+        )
+    });
+}
+
+/// The project `agent` was launched in, the empty string for none, and its name.
+fn project_and_name(f: &Fixture, agent: &AgentId) -> (String, String) {
+    let id = agent.as_str().to_owned();
+    sql(f, move |db| {
+        db.query_row(
+            "SELECT project, name FROM agent_sessions WHERE id = ?",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    })
+}
+
 #[test]
-fn launches_no_lead_in_no_project_for_a_delegation_and_leaves_its_key_unused() {
+fn launches_it_in_its_delegators_project_whatever_its_folder_is_called() {
     let f = fixture();
     let lead = f.launched_in_root("launch-3");
     led(&f, "p", &lead);
-    let ask = |cwd: &str| {
-        let mut body = launching("d", "lead", None);
-        body["launch"]["cwd"] = json!(cwd);
-        delegate_as(&f, Some(&lead), &body)
-    };
-    let before = (tasks(&f).len(), started(&f));
-    let answer = ask("/");
-    f.settle();
-    let why = "the role lead needs project, and this launch is in none: name one, or launch it in \
-               a named folder";
+    let mut elsewhere = launching("d1", "worker", None);
+    elsewhere["launch"]["cwd"] = json!("~/repo");
+    let placed = [elsewhere, launching("d2", "worker", None)].map(|body| {
+        let agent = assignee(&f, &delegate_as(&f, Some(&lead), &body));
+        project_and_name(&f, &agent)
+    });
     assert_eq!(
-        answer,
-        (409, json!({ "error": "need_unmet", "message": why }))
+        placed,
+        ["atlas-2", "atlas-3"].map(|name| ("atlas".to_owned(), name.to_owned()))
     );
+}
+
+#[test]
+fn launches_it_in_no_project_for_a_delegator_in_none() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    put_in(&f, &f.to, "");
+    let answer = delegate_as(&f, Some(&f.to), &launching("d", "worker", None));
+    assert_eq!(project_and_name(&f, &assignee(&f, &answer)).0, "");
+}
+
+#[test]
+fn launches_no_lead_for_a_delegator_in_no_project_and_leaves_its_key_unused() {
+    let f = fixture();
+    led(&f, "p", &f.to);
+    put_in(&f, &f.to, "");
+    let before = (tasks(&f).len(), started(&f));
+    let ask = || delegate_as(&f, Some(&f.to), &launching("d", "lead", None));
+    let answer = ask();
+    f.settle();
+    assert_eq!(answer, (409, lacks_a_project(&f.to)));
     assert_eq!((tasks(&f).len(), started(&f)), before);
-    let again = ask("~/repo");
+    put_in(&f, &f.to, "atlas");
+    let again = ask();
     assert_eq!(again.0, 200, "{}", again.1);
 }

@@ -1,6 +1,6 @@
 //! Tasks, delegation and talk between Claude Code agents, through the CLI they are taught.
 
-use bazhen_protocol::agents::FleetAgent;
+use bazhen_protocol::agents::{Agent, FleetAgent};
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
 use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse, TaskDetail};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
@@ -49,10 +49,13 @@ fn escalate(daemon: &Daemon, worker: &str) -> Res<(Option<i32>, bool, Vec<Item>)
     ))
 }
 
-/// The lead delegating a subtask of its task to a new Claude Code agent: its code,
-/// whether it said so, and how many agents it launched, once one has its brief.
-fn launch_for_a_subtask(daemon: &Daemon, lead: &str) -> Res<(Option<i32>, bool, usize)> {
+/// The lead delegating a subtask of its task to a new Claude Code agent in a folder under its own:
+/// its code, whether it said so, how many agents it launched, once one has its brief, and whether
+/// they are in the lead's project.
+fn launch_for_a_subtask(daemon: &Daemon, lead: &str) -> Res<(Option<i32>, bool, usize, bool)> {
     let release = daemon.task("launch-task", lead, "lead")?;
+    let notes = daemon.in_work("notes");
+    std::fs::create_dir(&notes)?;
     let launching = daemon.as_agent(
         lead,
         &[
@@ -60,6 +63,8 @@ fn launch_for_a_subtask(daemon: &Daemon, lead: &str) -> Res<(Option<i32>, bool, 
             "delegate",
             "--launch",
             "claude-code",
+            "--dir",
+            &notes.display().to_string(),
             "--task",
             &release,
             "--title",
@@ -68,22 +73,23 @@ fn launch_for_a_subtask(daemon: &Daemon, lead: &str) -> Res<(Option<i32>, bool, 
             "Draft the release notes.",
         ],
     )?;
-    let launched: Vec<String> = daemon
-        .state()?
-        .agents
-        .into_iter()
+    let agents = daemon.state()?.agents;
+    let launched: Vec<&Agent> = agents
+        .iter()
         .filter(|a| a.launched_by.as_ref().is_some_and(|by| by.as_str() == lead))
-        .map(|a| a.id.to_string())
         .collect();
     if let [new] = launched.as_slice() {
         wait_within("the new agent's brief", UP, || {
-            Ok(mail_to(daemon, new)? == 1)
+            Ok(mail_to(daemon, new.id.as_str())? == 1)
         })?;
     }
+    let project = agents.iter().find(|a| a.id.as_str() == lead);
+    let project = project.map(|a| a.project.as_str());
     Ok((
         launching.code,
         launching.out().contains("to a new claude-code agent"),
         launched.len(),
+        launched.iter().all(|a| Some(a.project.as_str()) == project),
     ))
 }
 
@@ -150,10 +156,10 @@ fn delegates_to_a_worker_or_a_new_agent_tells_the_lead_once_done_and_refuses_a_w
             (Some(0), Some(0), true, Some(0)),
             vec![(worker, Some(AssignmentEndReason::TaskFinished))],
             (Some(1), true),
-            (Some(0), true, 1),
+            (Some(0), true, 1, true),
         ),
         "delegated, listed to the worker and done, completed, refused a worker, and launched one \
-         new agent that got its brief"
+         new agent that got its brief, in its lead's project"
     );
 }
 

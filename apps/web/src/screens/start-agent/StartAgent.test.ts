@@ -222,11 +222,36 @@ const card = (project: string, cwd = "/src/lark", lastStartedAt?: string) => ({
     fields: {},
     lists: {
       agent: [
-        wireCard({ project, cwd, ...(lastStartedAt === undefined ? {} : { lastStartedAt }) }),
+        wireCard({
+          project,
+          cwd,
+          launchedBy: null,
+          launchedByLabel: null,
+          ...(lastStartedAt === undefined ? {} : { lastStartedAt }),
+        }),
       ],
     },
   },
 });
+
+/** The agent whose view is at `path`, started by agent 1 of lark in a worktree. */
+const worker = (path: string) =>
+  wireCard({
+    project: "lark",
+    cwd: `/wt/${path.slice(-1)}`,
+    launchedBy: wireId("agent", 1),
+    lastStartedAt: "2026-07-03T00:00:00.000Z",
+  });
+
+/**
+ * Answers for lark's agents: those of `people`, by number, a person started, and agent 1 has since
+ * started the others, each in a worktree of its own.
+ */
+const larkOf = (people: Readonly<Record<number, ReturnType<typeof card>>>) => {
+  const started = new Map(Object.entries(people).map(([n, said]) => [cardPath(Number(n)), said]));
+  return (path: string) =>
+    started.get(path) ?? { at: 1, body: { fields: {}, lists: { agent: [worker(path)] } } };
+};
 
 const projectRows = () => [
   ...document.querySelectorAll<HTMLButtonElement>(".start-agent-projects li > button"),
@@ -658,6 +683,29 @@ describe("StartAgent", () => {
     expect([shown, launches().map((l) => l.body)]).toEqual([
       ["Starts in /src/shared", undefined],
       [expect.objectContaining({ cwd: "/src/shared", project: "lark" })],
+    ]);
+  });
+
+  it("starts in the folder of the agents people started, whatever folders those agents started others in", async () => {
+    const { fake } = open(() => STARTED, larkOf({ 1: card("lark", "/src/lark") }));
+    fleet(fake, [["lark", [1, 2, 3]]]);
+    await choose("lark");
+    expect(document.querySelector(".start-agent-where p")?.textContent).toBe("Starts in /src/lark");
+  });
+
+  it("offers the folders of the agents people started before those of agents these started", async () => {
+    const people = {
+      1: card("lark", "/src/lark", "2026-07-01T00:00:00.000Z"),
+      2: card("lark", "/src/other", "2026-07-02T00:00:00.000Z"),
+    };
+    const { fake } = open(() => STARTED, larkOf(people));
+    fleet(fake, [["lark", [1, 2, 3, 4]]]);
+    await choose("lark");
+    const offered = [...document.querySelectorAll(".start-agent-recent button")];
+    expect(offered.map(({ textContent }) => textContent)).toEqual([
+      "/src/other",
+      "/src/lark",
+      expect.stringContaining("/wt/"),
     ]);
   });
 

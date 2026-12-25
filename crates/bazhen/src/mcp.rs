@@ -342,7 +342,7 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 21] = [
     (
         "tasks_delegate",
         "Delegate a new task to an agent, or with launch, to a new agent started in your \
-             own directory.",
+             own directory and project.",
         &[
             word("agent", Text, false, "the agent to delegate to"),
             option(
