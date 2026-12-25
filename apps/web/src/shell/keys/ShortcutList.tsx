@@ -98,6 +98,12 @@ function Group({ group, rows, apple }: ShortcutGroup & { apple: boolean }) {
               {row.chords.map((chord) => (
                 <Kbd key={chord} chord={chord} apple={apple} />
               ))}
+              {row.through !== undefined && (
+                <>
+                  {" to "}
+                  <Kbd chord={row.through} apple={apple} />
+                </>
+              )}
               {row.chords.length === 0 && <span className="shortcut-none">No key</span>}
             </dd>
             {row.caveat !== undefined && (

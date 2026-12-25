@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsProvider } from "../../shell/project.tsx";
-import { projectsBody, type Saved, savedBody } from "../../shell/projects.fixture.ts";
+import { type Groups, projectsBody, type Saved, savedBody } from "../../shell/projects.fixture.ts";
 import type { Making } from "../../shell/Shell.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
@@ -31,12 +31,17 @@ const suggests = (prefix: string) => () => ({ at: 1, body: { fields: { prefix },
 const noLetters = () => refused("unavailable", "");
 
 /** The form, open; each save is answered by `reply`, and each read of letters by `letters`. */
-function open(reply: () => unknown, letters: () => unknown = suggests("WL")) {
+function open(
+  reply: () => unknown,
+  letters: () => unknown = suggests("WL"),
+  start?: Making["start"],
+) {
   const made: Parameters<Making["onMade"]>[0][] = [];
   const closed: boolean[] = [];
   const page = mount((path: string) => (path === "/v1/projects" ? reply() : letters()), null);
   const form = createElement(NewProject, {
     isOpen: true,
+    start,
     onOpenChange: (isOpen) => void closed.push(isOpen),
     onMade: (project) => void made.push(project),
   });
@@ -44,13 +49,14 @@ function open(reply: () => unknown, letters: () => unknown = suggests("WL")) {
   const { fake } = page;
   const saves = () =>
     fake.sent.flatMap((s) => (s.type === "act" && s.path === "/v1/projects" ? [s] : []));
-  const list = (...projects: readonly Saved[]) => {
+  const show = (groups: Groups, ...projects: readonly Saved[]) => {
     const asked = fake.sent.filter((s) => s.type === "open");
     for (const { sub, view } of asked) {
-      act(() => fake.view(sub, view === "agents" ? projectsBody([]) : savedBody(projects)));
+      act(() => fake.view(sub, view === "agents" ? projectsBody(groups) : savedBody(projects)));
     }
   };
-  return { made, closed, saves, list };
+  const list = (...projects: readonly Saved[]) => show([], ...projects);
+  return { made, closed, saves, list, show };
 }
 
 const field = (label: string) =>
@@ -100,6 +106,37 @@ describe("NewProject", () => {
       ["WL", "Its tasks will be WL-1, WL-2 and so on."],
       [{ name: "Willow", folder: "~/willow", prefix: "WL" }],
       [expect.objectContaining({ id: MADE.projectId, name: "Willow" })],
+    ]);
+  });
+
+  it("opens on the name and folder it is given, which saves though agents run under the name", async () => {
+    const start = { name: "Willow", folder: "/home/ana/willow" };
+    const { made, saves, show } = open(() => MADE, suggests("WL"), start);
+    show([["Willow", [1]]]);
+    await settle();
+    await press("Create project");
+    expect([alerts(), saves().map((s) => s.body), made.length]).toEqual([
+      [],
+      [{ ...start, prefix: "WL" }],
+      1,
+    ]);
+  });
+
+  it("refuses the name it is given once it is saved, and another that agents run under", async () => {
+    const { saves, show } = open(() => MADE, noLetters, { name: "Willow", folder: "/willow" });
+    show([["Willow", [1]]], [1, "Willow", "grp_Willow"]);
+    await press("Create project");
+    const saved = alerts();
+    show([
+      ["Willow", [1]],
+      ["wren", [2]],
+    ]);
+    type("Name", "wren");
+    await press("Create project");
+    expect([saved, alerts(), saves()]).toEqual([
+      ["Willow is already in the list."],
+      ["wren is already in the list."],
+      [],
     ]);
   });
 

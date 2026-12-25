@@ -9,6 +9,7 @@ import {
   giveAgentTranscript,
   kill,
   launch,
+  savedProjects,
   screen,
   test,
   uniqueName,
@@ -203,6 +204,69 @@ test("the rail keeps to one project, switched from the top bar and kept over a r
   await expect(line(second)).toBeVisible();
   await page.keyboard.press("Control+Shift+ArrowDown");
   await expect(page).toHaveURL(new RegExp(`/agents/${second}$`));
+});
+
+/** Saves the project of the folder `dir`, before every other, and answers its name. */
+async function saveFirst(page: Page, dir: string): Promise<string> {
+  const name = basename(dir);
+  const [first] = await savedProjects(page);
+  await post(page, "/v1/projects", { name, folder: dir });
+  await post(page, `/v1/projects/${name}/move`, { before: first });
+  return name;
+}
+
+test("a key switches to the project at its place, typing nothing in the terminal, and Settings changes the place", async ({
+  page,
+}) => {
+  const [aspenDir, birchDir] = [projectDir("aspen"), projectDir("birch")];
+  const { agentId: inBirch } = await launchProbeIn(page, birchDir);
+  const program = await launchProbeIn(page, aspenDir);
+  const aspen = await saveFirst(page, aspenDir);
+  const birch = await saveFirst(page, birchDir);
+  await page.goto(appPage(`/agents/${program.agentId}`));
+  const terminal = page.getByRole("textbox", { name: "Terminal input" });
+  const switcher = page.getByRole("banner").getByRole("button", { name: /^Project: / });
+  await terminal.focus();
+  await expect(switcher).toHaveAccessibleName(`Project: ${aspen} 1 agent`);
+
+  const since = program.mark();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  const held = page.locator(".project-held > li");
+  await expect(held.first()).toContainText(birch);
+  await expect(held.nth(1)).toContainText(aspen);
+  await page.keyboard.press("Digit1");
+  await expect(held).toHaveCount(0);
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Control");
+  await expect(page).toHaveURL(new RegExp(`/agents/${inBirch}$`));
+  await expect(switcher).toHaveAccessibleName(`Project: ${birch} 1 agent`);
+  await expect(terminal).toBeFocused();
+  await page.keyboard.press("Control+Shift+Digit2");
+  await expect(page).toHaveURL(new RegExp(`/agents/${program.agentId}$`));
+  await expect(terminal).toBeFocused();
+  // Typed after both keys, so it comes after anything they sent. Focus is reported as it moves.
+  await page.keyboard.type("x");
+  await expect.poll(() => program.received(since)).toMatch(/78$/);
+  expect(program.received(since).replaceAll(/1b5b(?:49|4f)/g, "")).toBe("78");
+  await page.keyboard.press("Control+Shift+Digit1");
+  await expect(switcher).toHaveAccessibleName(`Project: ${birch} 1 agent`);
+
+  await page.goto(appPage("/settings"));
+  const places = page.getByRole("region", { name: "Projects" }).getByRole("listitem");
+  await expect(places.first()).toContainText(birch);
+  const before = await savedProjects(page);
+  await page.getByRole("button", { name: `Move ${aspen} up` }).click();
+  await expect(places.first()).toContainText(aspen);
+  await expect.poll(() => savedProjects(page)).toEqual([before[1], before[0], ...before.slice(2)]);
+  // Its dialog lists them as the keys go, by what the daemon last pushed.
+  await switcher.click();
+  const dialog = page.getByRole("dialog", { name: "Switch project" });
+  await expect(dialog.getByRole("listitem").first()).toContainText(aspen);
+  await page.keyboard.press("Control+Shift+Digit1");
+  await expect(dialog).toHaveCount(0);
+  await expect(switcher).toHaveAccessibleName(`Project: ${aspen} 1 agent`);
+  for (const name of [aspen, birch]) await post(page, `/v1/projects/${name}/forget`, {});
 });
 
 for (const { width, hints } of [

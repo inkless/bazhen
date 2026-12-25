@@ -627,3 +627,38 @@ fn drops_who_the_human_chose_to_be_asked_first_and_leaves_each_question_as_it_is
     assert_eq!(before.each_ref().map(Vec::len), [2, 1]);
     assert_eq!(kept(&db), before);
 }
+
+#[test]
+fn upgrades_through_the_projects_places() {
+    upgrades_through("2026-12-25-project-places");
+}
+
+#[test]
+fn puts_the_projects_there_are_in_the_order_of_their_names_in_any_case() {
+    let dir = TempDir::try_new("project-places").unwrap();
+    let path = cores(&dir);
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-25-project-places")
+        .unwrap();
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO projects (id, name, name_key, folder, created_at) VALUES
+               ('p1', 'zeta', 'zeta', '/z', '2026-12-22T12:00:00.000Z'),
+               ('p2', 'Beta', 'beta', '/b', '2026-12-22T12:00:01.000Z'),
+               ('p3', 'alpha', 'alpha', '/a', '2026-12-22T12:00:02.000Z');",
+        )
+        .unwrap();
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let row = |name: &str, place: &str| vec![Some(name.to_owned()), Some(place.to_owned())];
+    assert_eq!(
+        rows(
+            &Connection::open(&path).unwrap(),
+            "SELECT name, CAST(place AS TEXT) FROM projects ORDER BY place"
+        ),
+        [row("alpha", "1"), row("Beta", "2"), row("zeta", "3")]
+    );
+}

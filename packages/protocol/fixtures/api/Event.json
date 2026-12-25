@@ -11691,6 +11691,142 @@
     }
   },
   {
+    "name": "a project moved before another",
+    "wire": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    },
+    "parsed": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    }
+  },
+  {
+    "name": "a project moved before another, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    }
+  },
+  {
+    "name": "a project moved to the end",
+    "wire": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": null
+      }
+    },
+    "parsed": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": null
+      }
+    }
+  },
+  {
+    "name": "a project moved to the end, with a field no version defines in each of its objects",
+    "wire": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "id": 7005,
+      "ts": "2026-12-22T12:00:00.000Z",
+      "type": "project.moved",
+      "entityType": "project",
+      "entityId": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "actor": "human",
+      "causationId": null,
+      "correlationId": null,
+      "payload": {
+        "before": null
+      }
+    }
+  },
+  {
     "name": "a project forgotten",
     "wire": {
       "id": 7003,

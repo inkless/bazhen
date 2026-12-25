@@ -271,8 +271,9 @@ one press on any platform are both skipped, however each is written: off Apple, 
 `mod+/`.
 
 `[app]` binds the web app's actions: `goto`, `needs-you`, `fleet.toggle`, `details.toggle`,
-`agent.previous`, `agent.next`, `shortcuts` and `settings`, which has no key until you give it one. An action it doesn't name keeps
-its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
+`agent.previous`, `agent.next`, `shortcuts`, `"project.1"` to `"project.9"`, which switch to the
+project at that place in your order, and `settings`, which has no key until you give it one. An
+action it doesn't name keeps its default keys, but for one you gave to another action. The app's shortcut list shows the keys as
 they are now, and names each entry it couldn't apply and why. It lists `[terminal]`'s chords too,
 without the text they send, and says where the app or the browser takes one first. At most 200
 actions and 200 terminal chords are served.
@@ -289,7 +290,7 @@ Only the human reads the file through the daemon: an agent is refused `GET /v1/k
 ### On each device
 
 The web app's own settings stay in the browser that sets them, in its local storage, and nothing
-syncs them. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
+syncs them. Only the projects' order, set there too, is the daemon's and the same on every device. Open Settings from the gear in the top bar, from a phone's Fleet tab or from Go to. A
 change there applies at once, in the browser's other tabs too, and each setting can go back to its
 default. A terminal already open takes a new font, text size, key map or Option key as it is. Light or
 Dark as the terminal theme also changes every running shell, on every device; a running agent keeps
@@ -1054,7 +1055,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | `bazhen shells list [--all]`                                                                                                                        | The shells neither closed nor failed, or with `--all` every one                                                                                                                                                                                                                        |
 | `bazhen shells open [<agent> \| --dir …]`                                                                                                           | A shell beside an agent, in its directory, else in `--dir` or where it runs                                                                                                                                                                                                            |
 | `bazhen shells close <shell> [--confirm-busy] [--force]`                                                                                            | Close a shell, named by its id or a name one open shell has, in any case                                                                                                                                                                                                               |
-| `bazhen projects [list]`                                                                                                                            | The projects you made, each with its id and the folder its agents start in                                                                                                                                                                                                             |
+| `bazhen projects [list]`                                                                                                                            | The projects you made, in your order, each with its id and its agents' folder                                                                                                                                                                                                          |
 | `bazhen projects add <name> <folder>`                                                                                                               | Make a project: a name to start agents under and the folder they start in                                                                                                                                                                                                              |
 | `bazhen projects folder <project> <folder>`                                                                                                         | Give a project, named by its name in any case or its id, another folder                                                                                                                                                                                                                |
 | `bazhen projects prefix <project> <letters>`                                                                                                        | Choose the 2 to 4 letters its new tasks' short ids start with, as `LK` in `LK-214`; those given stay. Add a project first if it is there only because agents are in it                                                                                                                 |

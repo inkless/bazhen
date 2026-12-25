@@ -1,8 +1,8 @@
-//! The projects' rows: made, given another folder and forgotten, each once per idempotency key
+//! The projects' rows: made, given another folder or place and forgotten, each once per idempotency key
 //! and each recording its event.
 
 use bazhen_daemon::layer::{ActingCore, LayerTx, Unavailable};
-use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted, PrefixChosen};
+use bazhen_protocol::events::{FolderChanged, FolderNamed, Noted, PlaceChanged, PrefixChosen};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError, Recorded};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -26,6 +26,11 @@ pub(crate) enum ProjectChange {
     ChoosePrefix {
         project: String,
         prefix: String,
+    },
+    /// `before` is a project's id; none for the end.
+    Move {
+        project: String,
+        before: Option<String>,
     },
     Forget {
         project: String,
@@ -145,6 +150,7 @@ fn made(tx: &LayerTx<'_>, change: &ProjectChange) -> Result<ProjectCommandRespon
         } => create(tx, name, folder, prefix.as_deref()),
         ProjectChange::SetFolder { project, folder } => set_folder(tx, project, folder),
         ProjectChange::ChoosePrefix { project, prefix } => choose_prefix(tx, project, prefix),
+        ProjectChange::Move { project, before } => move_before(tx, project, before.as_deref()),
         ProjectChange::Forget { project } => forget(tx, project),
     }
 }
@@ -169,7 +175,8 @@ fn create(
         },
     )?;
     tx.execute(
-        "INSERT INTO projects (id, name, name_key, folder, created_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO projects (id, name, name_key, folder, created_at, place)
+         VALUES (?, ?, ?, ?, ?, (SELECT coalesce(max(place), 0) + 1 FROM projects))",
         (id.as_str(), name, name_key(name), folder, recorded.ts),
     )?;
     let mut event_ids = vec![recorded.id];
@@ -245,6 +252,50 @@ fn choose_prefix(
         name: found.name,
         folder: found.folder,
         prefix: Some(prefix.to_owned()),
+        event_ids,
+    })
+}
+
+/// Puts `project` right before the project whose id is `before`, or last, and numbers them all anew.
+/// Where it is there already it records nothing.
+fn move_before(
+    tx: &LayerTx<'_>,
+    project: &str,
+    before: Option<&str>,
+) -> Result<ProjectCommandResponse, ProjectError> {
+    let found = find(tx, project)?.ok_or_else(|| ProjectError::NoProject(project.to_owned()))?;
+    let was = tx.query_map(
+        "SELECT id FROM projects ORDER BY place, name_key",
+        (),
+        |row| row.get::<_, String>(0),
+    )?;
+    let mut order = was.clone();
+    if before != Some(found.id.as_str()) {
+        order.retain(|id| *id != found.id);
+        let at = match before {
+            None => order.len(),
+            Some(before) => order
+                .iter()
+                .position(|id| id == before)
+                .ok_or_else(|| ProjectError::NoProject(before.to_owned()))?,
+        };
+        order.insert(at, found.id.clone());
+    }
+    let mut event_ids = Vec::new();
+    if order != was {
+        let moved = PlaceChanged {
+            before: before.map(ToOwned::to_owned),
+        };
+        event_ids.push(append(tx, "project.moved", &found.id, &moved)?.id);
+        for (place, id) in (1_i64..).zip(&order) {
+            tx.execute("UPDATE projects SET place = ? WHERE id = ?", (place, id))?;
+        }
+    }
+    Ok(ProjectCommandResponse {
+        project_id: found.id,
+        prefix: current_prefix(tx, &found.name)?,
+        name: found.name,
+        folder: found.folder,
         event_ids,
     })
 }

@@ -10,7 +10,7 @@ The web client's `Icon` draws these through `packages/web-ui/src/icons.generated
 ## Icons
 
 - Marks and chrome: `check`, `x`, `plus`, `minus`, `search`, `menu`, `ellipsis`, `external-link`,
-  `copy`, `trash-2`, `settings`, `keyboard`, `pin`.
+  `copy`, `trash-2`, `settings`, `keyboard`, `pin`, `grip-vertical`.
 - Direction: `chevron-up`, `chevron-down`, `chevron-left`, `chevron-right`, `arrow-left`,
   `arrow-right`.
 - Status: `info`, `circle-alert`, `triangle-alert`, `circle-check`, `circle-x`, `loader-circle`.

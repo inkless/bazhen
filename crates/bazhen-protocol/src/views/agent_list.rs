@@ -81,8 +81,7 @@ pub struct AgentListFields {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "AgentListLists")]
 pub struct AgentListLists {
-    /// The shown live agents' groups: environments as registered; in each, the projects holding an
-    /// agent that needs the human first, then by name.
+    /// The shown live agents' groups: environments as registered; in each, the projects by name.
     pub groups: Vec<AgentListGroup>,
     /// The live agents, as many as the view's `live` args: those that need the human first,
     /// then the one whose lamp moved last first; in the order `groups` lists them.

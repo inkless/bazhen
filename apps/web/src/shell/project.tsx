@@ -15,12 +15,14 @@ export interface Project {
   readonly agents: readonly AgentListRow[];
   /** The id it is saved under, if the person saved it: its `id` too, until its agents have a group. */
   readonly savedId?: string;
+  /** Its place in the person's order, from 1; only one they saved has any. */
+  readonly place?: number;
 }
 
 export interface Projects {
   /**
-   * Those with a live agent, in the fleet's order, then those saved that have none, by name, and
-   * the current one whether or not it is either.
+   * Those the person saved, in the order they keep them in, then other names that live agents run
+   * under, by name, then agents of no project, and the current one whether or not it is any of them.
    */
   readonly projects: readonly Project[];
   /** The one the rail shows; undefined until one is known. */
@@ -42,6 +44,8 @@ interface Chosen {
   readonly name: string | null;
   /** False for one shown only as the one kept may be among live agents that weren't read. */
   readonly kept: boolean;
+  /** Whether it is only the first of those read before the saved ones, which come before it. */
+  readonly early: boolean;
 }
 
 /** The agent the page is at, and whether its project is still to be made the current one. */
@@ -65,27 +69,32 @@ const projectsOf = (
   book: RoleBook,
 ): readonly Project[] => {
   const byId = new Map(agents.map((agent) => [agent.id, agent]));
-  const live = groups.map(({ id, project, agentIds }): Project => {
+  const live = groups.map(({ id, project, agentIds }) => {
     // The fleet may list a saved project's first agent before the saved ones say its group, and
     // cuts a long name.
-    const kept = saved.find(({ groupId, name }) =>
+    const place = saved.findIndex(({ groupId, name }) =>
       groupId === undefined ? name === project : groupId === id,
     );
-    return {
+    const one: Project = {
       id,
       name: projectName(project),
       agents: byPriority(
         agentIds.flatMap((agent) => byId.get(agent) ?? []),
         book,
       ),
-      ...(kept && { savedId: kept.id }),
     };
+    return { one, place, isNamed: project !== "" };
   });
-  const shown = new Set(live.map(({ savedId }) => savedId));
-  const empty = saved
-    .filter(({ id }) => !shown.has(id))
-    .map(({ id, name, groupId }) => ({ id: groupId ?? id, name, agents: [], savedId: id }));
-  return [...live, ...empty];
+  const others = live.filter(({ place }) => place === -1);
+  return [
+    ...saved.flatMap(({ id, name, groupId }, at): Project[] => {
+      const mine = live.filter(({ place }) => place === at).map(({ one }) => one);
+      const all = mine.length === 0 ? [{ id: groupId ?? id, name, agents: [] }] : mine;
+      return all.map((one) => ({ ...one, savedId: id, place: at + 1 }));
+    }),
+    ...others.filter(({ isNamed }) => isNamed).map(({ one }) => one),
+    ...others.filter(({ isNamed }) => !isNamed).map(({ one }) => one),
+  ];
 };
 
 /** Whether `project` is the one of `id`, its saved id if it was read before it had a group. */
@@ -137,7 +146,8 @@ export function useSwitchProject(opensAgent: boolean): (project: Project) => voi
 /**
  * Keeps one project current for everything under it. Opening a live agent makes its project
  * current, once a move, so one picked after stays picked. Otherwise it is the one this device had
- * last, or the list's first, which then stays though the fleet's order changes or its agents end.
+ * last, or the list's first with an agent, which then stays though the order changes or its agents
+ * end.
  * The device keeps it, but for a first one shown while the last may be among agents not read.
  */
 export function ProjectsProvider({ children }: { children: ReactNode }) {
@@ -164,7 +174,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened>({ agent: null, due: false });
   const [chosen, setChosen] = useState<Chosen | null>(() => {
     const id = storage.read(KEY);
-    return id === null ? null : { id, name: null, kept: true };
+    return id === null ? null : { id, name: null, kept: true, early: false };
   });
 
   const due = opened.agent === agent ? opened.due : agent !== null;
@@ -174,18 +184,23 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   if (opened.agent !== agent || followed !== undefined) {
     setOpened({ agent, due: due && followed === undefined });
   }
-  const known = withId(listed, chosen?.id);
+  const isFresh = chosen === null || (chosen.early && isSavedRead);
+  const known = isFresh ? undefined : withId(listed, chosen.id);
   // The one this device had last may be a saved one with no agents.
-  const mayTakeFirst = chosen === null || (chosen.name === null && isSavedRead);
-  const next = followed ?? known ?? (mayTakeFirst ? listed[0] : undefined);
+  const mayTakeFirst = isFresh || (chosen.name === null && isSavedRead);
+  const first = listed.find(({ agents }) => agents.length > 0) ?? listed[0];
+  const next = followed ?? known ?? (mayTakeFirst ? first : undefined);
   const whole = fleet?.agents.length === fleet?.liveCount;
-  const isKept =
-    followed !== undefined || chosen === null || (known === undefined ? whole : chosen.kept);
+  const isKept = followed !== undefined || isFresh || (known === undefined ? whole : chosen.kept);
+  const isEarly = followed === undefined && !isSavedRead && (isFresh || chosen.early);
   if (
     next !== undefined &&
-    (next.id !== chosen?.id || next.name !== chosen.name || isKept !== chosen.kept)
+    (next.id !== chosen?.id ||
+      next.name !== chosen.name ||
+      isKept !== chosen.kept ||
+      isEarly !== chosen.early)
   ) {
-    setChosen({ id: next.id, name: next.name, kept: isKept });
+    setChosen({ id: next.id, name: next.name, kept: isKept, early: isEarly });
   }
 
   const id = chosen?.name == null || !chosen.kept ? null : chosen.id;
@@ -195,7 +210,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo((): Projects => {
     const pick = ({ id: picked, name }: Pick<Project, "id" | "name">) => {
-      setChosen({ id: picked, name, kept: true });
+      setChosen({ id: picked, name, kept: true, early: false });
       setOpened((was) => ({ ...was, due: false }));
     };
     const add = (project: SavedProject) => {

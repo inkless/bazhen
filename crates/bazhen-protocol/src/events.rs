@@ -282,6 +282,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
     of_work("project.created", "project", &["name", "folder"]),
     of_work("project.folder_changed", "project", &["folder"]),
     of_work("project.prefix_chosen", "project", &["prefix"]),
+    of_work("project.moved", "project", &["before"]),
     of_work("project.forgotten", "project", &[]),
 ];
 
@@ -712,6 +713,17 @@ pub struct PrefixChosen {
     pub prefix: String,
 }
 
+/// The payload of `project.moved`: the project it now comes right before in the human's order, or
+/// none where it comes last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "PlaceChanged")]
+pub struct PlaceChanged {
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<String>"))]
+    pub before: Option<String>,
+}
+
 /// The payload of `attachment.started`: a view of a terminal, watching or driving it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -783,6 +795,7 @@ crate::object::objects!(
     FolderNamed,
     FolderChanged,
     PrefixChosen,
+    PlaceChanged,
     AttachmentStarted,
     AttachmentEnded,
     LeaseGranted,

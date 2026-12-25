@@ -1,12 +1,15 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
+import { isApple } from "@bazhen/web-ui/keys.ts";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppBindings } from "./keys/AppKeys.tsx";
-import { chordFor } from "./keys/table.ts";
+import { listenForHold } from "./keys/hold.ts";
+import { behindModal } from "./keys/listen.ts";
+import { chordFor, projectActionAt } from "./keys/table.ts";
 import { type Project, useProjects, useSwitchProject } from "./project.tsx";
 import "./project-switcher.css";
 
@@ -27,6 +30,57 @@ function Needs({ project }: { project: Project }) {
   );
 }
 
+/** The key that switches to a project at its place, as it is bound now. */
+function PlaceKey({ project }: { project: Project }) {
+  const { keys } = useAppBindings();
+  const action = projectActionAt(project.place);
+  const chord = action && chordFor(action, keys);
+  return chord === undefined ? null : (
+    <span className="project-key">
+      <Kbd chord={chord} />
+    </span>
+  );
+}
+
+/**
+ * The projects that have a key, each with it, while Mod alone is held. The same is in the
+ * switcher's dialog, so a screen reader, whose own keys may hold Mod, isn't told of it.
+ */
+function HeldProjects({ current }: { current: Project }) {
+  const { projects } = useProjects();
+  const { keys } = useAppBindings();
+  const [isHeld, setHeld] = useState(false);
+  useEffect(
+    () =>
+      listenForHold(
+        { window, modalOpen: () => behindModal(document.getElementById("root")) },
+        isApple(navigator.userAgent),
+        setHeld,
+      ),
+    [],
+  );
+  const keyed = projects.filter(({ place }) => {
+    const action = projectActionAt(place);
+    return action !== undefined && chordFor(action, keys) !== undefined;
+  });
+  if (!isHeld || keyed.length === 0) return null;
+  return (
+    <ul className="project-list project-held" aria-hidden="true">
+      {keyed.map((project) => (
+        <li
+          key={project.id}
+          className="project-row"
+          aria-current={project.id === current.id ? "true" : undefined}
+        >
+          <span className="project-row-name">{project.name}</span>
+          <Needs project={project} />
+          <PlaceKey project={project} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The other way to switch, with Go to's key as it is bound now. */
 function GoToToo() {
   const chord = chordFor("goto", useAppBindings().keys);
@@ -44,8 +98,14 @@ function GoToToo() {
 }
 
 export interface ProjectSwitcherProps {
-  /** Whether a pick on an agent's page opens the picked project's first agent in its place. */
-  readonly opensAgent: boolean;
+  /**
+   * Whether it is a compact window's, where a pick leaves the page's agent open. Elsewhere it opens
+   * the picked project's first one in its place, and each project shows its key.
+   */
+  readonly isCompact: boolean;
+  /** Whether its dialog is open, which the shell keeps, as the projects' keys answer in it too. */
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
   /** Opens the form that makes a project; without it nothing offers one. */
   readonly onNew?: (() => void) | undefined;
 }
@@ -54,17 +114,27 @@ export interface ProjectSwitcherProps {
  * The current project, and the way to another or to a new one. With no project at all, it is the
  * way to make the first; it draws nothing until that is known.
  */
-export function ProjectSwitcher({ opensAgent, onNew }: ProjectSwitcherProps) {
+export function ProjectSwitcher({
+  isCompact,
+  isOpen,
+  onOpenChange: setOpen,
+  onNew,
+}: ProjectSwitcherProps) {
   const { projects, current, isRead } = useProjects();
-  const switchTo = useSwitchProject(opensAgent);
+  const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
-  const [isOpen, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const makeNew = () => {
     flushSync(() => setOpen(false));
     // The form gives focus back to what has it as it opens.
     button.current?.focus();
     onNew?.();
+  };
+  const choose = (project: Project | undefined) => {
+    if (project === undefined) return;
+    flushSync(() => setOpen(false));
+    button.current?.focus();
+    switchTo(project);
   };
   if (current === undefined) {
     if (onNew === undefined || !isRead || projects.length > 0) return null;
@@ -85,12 +155,6 @@ export function ProjectSwitcher({ opensAgent, onNew }: ProjectSwitcherProps) {
     setFilter("");
     setOpen(true);
   };
-  const choose = (project: Project | undefined) => {
-    if (project === undefined) return;
-    flushSync(() => setOpen(false));
-    button.current?.focus();
-    switchTo(project);
-  };
 
   return (
     <div className="project-switcher">
@@ -104,6 +168,7 @@ export function ProjectSwitcher({ opensAgent, onNew }: ProjectSwitcherProps) {
         <Needs project={current} />
         <Icon name="chevron-down" size="sm" />
       </Button>
+      {!isCompact && <HeldProjects current={current} />}
       <Dialog
         title="Switch project"
         isOpen={isOpen}
@@ -153,6 +218,7 @@ export function ProjectSwitcher({ opensAgent, onNew }: ProjectSwitcherProps) {
                     </span>
                   </span>{" "}
                   <Needs project={project} />
+                  {!isCompact && <PlaceKey project={project} />}
                 </button>
               </li>
             ))}

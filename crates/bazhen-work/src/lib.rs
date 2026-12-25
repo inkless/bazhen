@@ -33,8 +33,8 @@ mod views;
 
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
-    ForgetProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS, Project,
-    ProjectCommandResponse, ProjectId,
+    ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,
+    Project, ProjectCommandResponse, ProjectId,
 };
 pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};

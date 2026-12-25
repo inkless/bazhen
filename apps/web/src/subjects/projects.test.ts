@@ -73,6 +73,21 @@ describe("useProjectActions", () => {
   });
 });
 
+describe("useProjectActions' move", () => {
+  it("puts a project before another, or last, under the key given", async () => {
+    const [id, other] = [wireId("proj", 1), wireId("proj", 2)];
+    const done = { projectId: id, name: "lark", folder: "/lark", eventIds: [] };
+    const { fake, seen } = mount(useProjectActions, () => done);
+    await seen[0]?.move(id, other, "key-a");
+    await seen[0]?.move(id, null, "key-b");
+    const path = `/v1/projects/${id}/move`;
+    expect(fake.sent.filter((s) => s.type === "act")).toEqual([
+      { type: "act", path, body: { before: other }, key: "key-a" },
+      { type: "act", path, body: {}, key: "key-b" },
+    ]);
+  });
+});
+
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 describe("useSuggestedLetters", () => {

@@ -47,9 +47,37 @@ describe("shortcutGroups", () => {
       "In Needs you",
     ]);
     const inTable = KEY_GROUPS.flatMap((group) => APP_KEY_TABLE.filter((r) => r.group === group));
-    const actions = new Set<string>(inTable.map((row) => row.action));
+    const actions = new Set<string>(
+      inTable.map(({ action }) => action.replace(/^project\.\d$/, "projects")),
+    );
     expect(groups.flatMap((g) => g.rows.map((r) => r.id)).filter((id) => actions.has(id))).toEqual([
       ...actions,
+    ]);
+  });
+
+  it("lists the projects' keys as one row, from the first to the last, while they are the defaults", () => {
+    const row = groupsOf("", false, DEFAULT_BINDINGS)
+      .flatMap((g) => g.rows)
+      .find((r) => r.id === "projects");
+    expect(row).toEqual({
+      id: "projects",
+      label: "Switch to project 1 to 9",
+      chords: ["mod+1"],
+      through: "mod+9",
+      unreachable: [],
+    });
+  });
+
+  it("lists each project's key once one of them is another, and those alone that the filter keeps", () => {
+    const others = DEFAULT_BINDINGS.filter(({ action }) => action !== "project.2");
+    const own = [{ action: "project.2", chords: ["alt+2"] }, ...others];
+    const ids = groupsOf("project", false, own).flatMap((g) => g.rows.map((r) => r.id));
+    const kept = (filter: string) =>
+      groupsOf(filter, false, DEFAULT_BINDINGS).flatMap((g) => g.rows.map((r) => r.id));
+    expect([ids, kept("project 3"), kept("project 1 to 9")]).toEqual([
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((place) => `project.${place}`),
+      ["project.3"],
+      ["projects"],
     ]);
   });
 
@@ -73,12 +101,14 @@ describe("shortcutGroups", () => {
     expect([
       caveat(false, "needs-you"),
       caveat(true, "needs-you"),
+      caveat(true, "projects"),
       caveat(false, "tasks"),
       caveat(true, "fleet.toggle"),
       caveat(true, "details.toggle"),
     ]).toEqual([
       "Chrome and Firefox open their developer tools on Ctrl+Shift+I.",
       undefined,
+      "In a tab, a browser may go to another of its tabs on ⌘1 to ⌘9.",
       "Chrome opens its bookmarks on Ctrl+Shift+O, and Firefox its library.",
       undefined,
       "Chrome opens its bookmark manager on ⌘⌥B.",
@@ -121,6 +151,7 @@ describe("shortcutGroups", () => {
         ["Go to", ["mod+k"]],
         ["Needs you", ["mod+i"]],
         ["Tasks", ["mod+o"]],
+        ["Switch to project 1 to 9", ["mod+1"]],
         ["Keyboard shortcuts", ["mod+/", "?"]],
         ["Settings", []],
         ["Back to the terminal", ["escape"]],

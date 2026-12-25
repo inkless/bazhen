@@ -1,5 +1,6 @@
 /* The mockup's project button and its rows. A long name is cut, so the bar keeps its other ways. */
 .project-switcher {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   min-inline-size: 0;
@@ -111,6 +112,40 @@
   min-inline-size: 0;
   font: var(--typography-body-strong);
   letter-spacing: var(--typography-body-strong-letter-spacing);
+}
+
+.project-key {
+  flex: none;
+}
+
+/* While Mod is held: a look at the keys, under the button, that takes no press. */
+.project-held {
+  position: absolute;
+  z-index: var(--z-popover);
+  inset-block-start: calc(100% + var(--space-4));
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: 260px;
+  max-inline-size: 360px;
+  padding: var(--space-8);
+  margin: 0;
+  border: var(--stroke-hairline) solid var(--elevation-2-border);
+  border-radius: var(--radius-m);
+  background: var(--elevation-2-surface);
+  box-shadow: var(--elevation-2-shadow);
+  pointer-events: none;
+}
+
+.project-held > .project-row {
+  min-block-size: 40px;
+}
+
+.project-held .project-row-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .project-foot {

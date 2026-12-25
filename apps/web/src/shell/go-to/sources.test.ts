@@ -75,6 +75,13 @@ describe("goToResults", () => {
     ]);
   });
 
+  it("leaves out the keys that switch project, as it lists the projects themselves", () => {
+    const sources = goToSources({ actions: new Set(["project.1", "shortcuts"]) });
+    expect(shown(goToResults(sources, "", scope("actions")))).toEqual([
+      ["actions", ["Keyboard shortcuts"]],
+    ]);
+  });
+
   it("lists every open shell in their scope, leaving out the lost and the closed", () => {
     const sources = goToSources({
       shells: [

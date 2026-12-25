@@ -3,6 +3,7 @@ import { ShownOnce } from "@bazhen/web-ui/story-kit.tsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
@@ -20,7 +21,9 @@ function Over({ stored, kept = 0 }: { stored?: Record<string, string>; kept?: nu
   return (
     <FakeApp answer={() => ({ kept: shells(kept) })}>
       <DeviceContext value={store}>
-        <SettingsScreen />
+        <ProjectsProvider>
+          <SettingsScreen />
+        </ProjectsProvider>
       </DeviceContext>
     </FakeApp>
   );

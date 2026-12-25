@@ -1,0 +1,52 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "idempotencyKey": "k-5"
+    },
+    "wire": {
+      "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "idempotencyKey": "k-5"
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "idempotencyKey": "k-5"
+    },
+    "wire": {
+      "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "idempotencyKey": "k-5"
+    }
+  },
+  {
+    "name": "to the end",
+    "parsed": {
+      "idempotencyKey": "k-6"
+    },
+    "wire": {
+      "idempotencyKey": "k-6"
+    }
+  },
+  {
+    "name": "to the end, with a field no version defines in each of its objects",
+    "parsed": {
+      "idempotencyKey": "k-6"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "idempotencyKey": "k-6"
+    }
+  }
+]

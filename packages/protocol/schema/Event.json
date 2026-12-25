@@ -5677,6 +5677,76 @@
           "type": "integer"
         },
         "payload": {
+          "properties": {
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "before"
+          ],
+          "type": "object"
+        },
+        "ts": {
+          "type": "string"
+        },
+        "type": {
+          "const": "project.moved",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "type",
+        "entityType",
+        "entityId",
+        "actor",
+        "causationId",
+        "correlationId",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "causationId": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "correlationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entityId": {
+          "type": "string"
+        },
+        "entityType": {
+          "const": "project",
+          "type": "string"
+        },
+        "id": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "payload": {
           "type": "object"
         },
         "ts": {

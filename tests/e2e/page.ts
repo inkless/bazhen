@@ -117,6 +117,15 @@ export async function post(page: Page, path: string, body: object): Promise<obje
   return Object(await res.json());
 }
 
+/** The ids of the saved projects, in their order. */
+export async function savedProjects(page: Page): Promise<string[]> {
+  const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
+  const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
+  const projects: unknown = Reflect.get(Object(lists), "projects");
+  const rows: unknown[] = Array.isArray(projects) ? projects : [];
+  return rows.map((project) => String(Reflect.get(Object(project), "id")));
+}
+
 /** Starts Claude Code in `cwd` over the API, under `name` if given, and answers the agent's id. */
 export async function startAgent(page: Page, name?: string, cwd = workDir()): Promise<string> {
   const body = { harness: "claude-code", cwd, ...(name === undefined ? {} : { name }) };

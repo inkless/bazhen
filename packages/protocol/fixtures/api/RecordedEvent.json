@@ -7650,6 +7650,86 @@
     }
   },
   {
+    "name": "a project moved before another",
+    "wire": {
+      "type": "project.moved",
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    },
+    "parsed": {
+      "type": "project.moved",
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    }
+  },
+  {
+    "name": "a project moved before another, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.moved",
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e",
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.moved",
+      "payload": {
+        "before": "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7e"
+      }
+    }
+  },
+  {
+    "name": "a project moved to the end",
+    "wire": {
+      "type": "project.moved",
+      "payload": {
+        "before": null
+      }
+    },
+    "parsed": {
+      "type": "project.moved",
+      "payload": {
+        "before": null
+      }
+    }
+  },
+  {
+    "name": "a project moved to the end, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "project.moved",
+      "payload": {
+        "before": null,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "type": "project.moved",
+      "payload": {
+        "before": null
+      }
+    }
+  },
+  {
     "name": "a project forgotten",
     "wire": {
       "type": "project.forgotten",
