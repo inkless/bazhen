@@ -2141,12 +2141,13 @@ pub(crate) mod tests {
                     prompt: given.clone(),
                     labels: std::collections::BTreeMap::new(),
                     by_person: true,
+                    worktree: crate::layer::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),
             ))
             .unwrap()
-            .0
+            .answer
             .agent_id;
         f.fake().gone(&f.terminal_of(agent.as_str()));
         let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
@@ -2305,12 +2306,13 @@ pub(crate) mod tests {
                     prompt: words.clone(),
                     labels,
                     by_person: true,
+                    worktree: crate::layer::Worktree::Folder,
                 },
                 None,
                 crate::agents::unnamed(nothing),
             ))
             .unwrap()
-            .0
+            .answer
             .agent_id;
         f.fake().gone(&f.terminal_of(agent.as_str()));
         let forgot = agent.as_str().to_owned();

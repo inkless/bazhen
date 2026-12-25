@@ -303,6 +303,7 @@ mod tests {
                     assignment_id: None,
                     agent_id: None,
                     event_ids: vec![made.event],
+                    notice: None,
                 })
             })
             .await?
@@ -421,6 +422,7 @@ mod tests {
             assignment_id: None,
             agent_id: None,
             event_ids: vec![1],
+            notice: None,
         };
         let (key, request, response) = (
             parent.key.clone(),

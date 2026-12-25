@@ -160,6 +160,7 @@ dependencies = [
  "bazhen-protocol",
  "bazhen-runtime-holder",
  "bazhen-store",
+ "bazhen-worktrees",
  "futures-util",
  "hyper",
  "hyper-util",
@@ -392,6 +393,15 @@ dependencies = [
  "bazhen-work",
  "libfuzzer-sys",
  "serde_json",
+]
+
+[[package]]
+name = "bazhen-worktrees"
+version = "0.1.0"
+dependencies = [
+ "bazhen-fs-trust",
+ "bazhen-harness",
+ "thiserror",
 ]
 
 [[package]]

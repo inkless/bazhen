@@ -1141,5 +1141,72 @@ fn refuses_what_a_launch_takes_with_nothing_to_launch_and_a_launcher_no_name_as_
             create(&["--launch", "codex", "--launcher", "No"]),
             "--launcher: a launcher's name is",
         ),
+        (create(&["--worktree"]), "--worktree is for the agent"),
+        (create(&["--in", "LK-214"]), "--in is for the agent"),
+        (
+            create(&["--launch", "codex", "--no-worktree", "--from", "LK-214"]),
+            "give one of --no-worktree and --from",
+        ),
+        (
+            create(&["--launch", "codex", "--in", "LK-214", "--dir", "work"]),
+            "so it takes no --dir",
+        ),
+        (
+            create(&["--launch", "codex", "--in", "lk 214"]),
+            "--in is a task, not lk 214",
+        ),
+        (
+            vec!["tasks", "done", "--no-worktree"],
+            "--no-worktree is for tasks create and tasks start",
+        ),
     ])
+}
+
+#[test]
+fn start_sends_what_it_is_told_of_worktrees_and_prints_where_the_agent_works() -> Res<()> {
+    let s = Scene::new()?;
+    let mut answer = starts(&s, None)?;
+    answer["notice"] = json!("The agent's folder, /w/LK-214/app, is a git worktree.");
+    let route = start_route();
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&route, answer)?;
+    let start = ["tasks", "start", TASK, "--launch", "codex"];
+    let mut sent = Vec::new();
+    for (n, said) in [
+        &["--worktree"][..],
+        &["--no-worktree"],
+        &["--from", "LK-213"],
+        &["--in", TASK2],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let ran = s.bazhen(&[&start[..], said].concat())?;
+        assert_eq!(
+            (ran.stderr.as_str(), ran.stdout),
+            (
+                "",
+                format!(
+                    "started {TASK} on LK-214 ({OTHER})\nThe agent's folder, /w/LK-214/app, is a git \
+                 worktree.\n"
+                )
+            )
+        );
+        let mut body = s.daemon.body(&route, n)?;
+        let body = body.as_object_mut().ok_or("no object")?;
+        for known in ["idempotencyKey", "harness", "role"] {
+            body.remove(known);
+        }
+        sent.push(json!(body));
+    }
+    assert_eq!(
+        sent,
+        [
+            json!({ "cwd": s.dir, "worktree": true }),
+            json!({ "cwd": s.dir, "worktree": false }),
+            json!({ "cwd": s.dir, "worktreeFrom": "LK-213" }),
+            json!({ "worktreeOf": TASK2 }),
+        ]
+    );
+    Ok(())
 }

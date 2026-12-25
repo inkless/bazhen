@@ -497,9 +497,23 @@ fn launcher_digest(digest: Option<&str>) -> Result<(), Refused> {
 ///
 /// # Errors
 ///
-/// The rule it breaks: its directory is empty, or its launcher's digest isn't one.
+/// The rule it breaks: its directory is empty, its launcher's digest isn't one, or it says twice
+/// where the agent works.
 pub fn task_launch(launch: &Launch) -> Result<(), Refused> {
     holds(launch.cwd.as_deref() != Some(""), LAUNCH_CWD_RULE)?;
+    let said = [
+        launch.worktree.is_some(),
+        launch.worktree_of.is_some(),
+        launch.worktree_from.is_some(),
+    ];
+    holds(
+        said.into_iter().filter(|said| *said).count() <= 1,
+        "a launch takes one of worktree, worktreeOf and worktreeFrom",
+    )?;
+    holds(
+        launch.worktree_of.is_none() || launch.cwd.is_none(),
+        "a launch with worktreeOf takes no cwd: the agent starts in that worktree",
+    )?;
     launcher_digest(launch.launcher_digest.as_deref())
 }
 
@@ -1105,6 +1119,45 @@ mod tests {
                 cols,
                 rows.clone(),
                 rows,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_launch_says_one_thing_of_its_worktree_and_no_directory_beside_another_tasks() {
+        let task = |said: Value| {
+            let mut launch = json!({ "harness": "codex" });
+            launch
+                .as_object_mut()
+                .unwrap()
+                .extend(said.as_object().unwrap().clone());
+            let body = json!({
+                "idempotencyKey": KEY, "title": "t", "brief": "b", "launch": launch,
+            });
+            verdict::<CreateTaskRequest>(&body).err()
+        };
+        let one = Some("a launch takes one of worktree, worktreeOf and worktreeFrom".to_owned());
+        assert_eq!(
+            [
+                task(json!({ "cwd": "/w", "worktree": false })),
+                task(json!({ "cwd": "/w", "worktreeFrom": "LK-1" })),
+                task(json!({ "worktreeOf": "LK-1" })),
+                task(json!({ "worktree": false, "worktreeFrom": "LK-1" })),
+                task(json!({ "worktreeOf": "LK-1", "worktreeFrom": "LK-2" })),
+                task(json!({ "worktree": true, "worktreeOf": "LK-1" })),
+                task(json!({ "cwd": "/w", "worktreeOf": "LK-1" })),
+            ],
+            [
+                None,
+                None,
+                None,
+                one.clone(),
+                one.clone(),
+                one,
+                Some(
+                    "a launch with worktreeOf takes no cwd: the agent starts in that worktree"
+                        .to_owned()
+                ),
             ]
         );
     }

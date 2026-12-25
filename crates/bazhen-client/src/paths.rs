@@ -91,6 +91,8 @@ pub struct Paths {
     pub notebook: String,
     pub state: String,
     pub cache: String,
+    /// The git worktrees agents work in.
+    pub worktrees: String,
     /// Holds the daemon's Unix socket; mode 0700.
     pub run: String,
     pub socket: String,
@@ -129,9 +131,9 @@ pub fn resolve(i: &Inputs) -> Result<Paths, RelativeHome> {
         name,
         path: path.to_owned(),
     };
-    let [config, data, state, cache, run] = match home {
+    let [config, data, state, cache, worktrees, run] = match home {
         Some(home) if !home.starts_with('/') => return Err(relative("BAZHEN_HOME", home)),
-        Some(home) => ["config", "data", "state", "cache", "run"]
+        Some(home) => ["config", "data", "state", "cache", "worktrees", "run"]
             .map(|dir| normalize(&format!("{home}/{dir}"))),
         None if !i.home.starts_with('/') => return Err(relative("HOME", &i.home)),
         None => {
@@ -147,6 +149,7 @@ pub fn resolve(i: &Inputs) -> Result<Paths, RelativeHome> {
                 xdg(&i.xdg_data_home, ".local/share"),
                 xdg(&i.xdg_state_home, ".local/state"),
                 xdg(&i.xdg_cache_home, ".cache"),
+                normalize(&format!("{}/.bazhen/worktrees", i.home)),
                 default_run(i),
             ]
         }
@@ -168,6 +171,7 @@ pub fn resolve(i: &Inputs) -> Result<Paths, RelativeHome> {
         notebook,
         state,
         cache,
+        worktrees,
         run,
     })
 }
@@ -285,6 +289,7 @@ mod tests {
                 notebook: "/a/h/data/notebook".into(),
                 state: "/a/h/state".into(),
                 cache: "/a/h/cache".into(),
+                worktrees: "/a/h/worktrees".into(),
                 run: "/a/h/run".into(),
                 socket: "/a/h/run/bazhen.sock".into(),
             })

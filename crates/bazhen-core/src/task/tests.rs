@@ -549,6 +549,22 @@ fn lets_an_agent_on_the_task_its_owner_and_the_human_note_it_and_no_one_else() {
 }
 
 #[test]
+fn lets_the_human_and_the_owner_start_another_agent_in_a_tasks_worktree_and_not_the_one_on_it() {
+    let [a, b, c, _] = agents();
+    let view = open(vec![asgn(&a, "worker", None)], Some(&b));
+    let done = TaskView {
+        state: TaskState::Done,
+        ..open(Vec::new(), Some(&b))
+    };
+    let start = |view, caller| refusal(check_start_in_worktree(view, caller));
+    assert_eq!(
+        [None, Some(&b), Some(&a), Some(&c)].map(|caller| start(&view, caller)),
+        ["allowed", "allowed", "forbidden", "forbidden"]
+    );
+    assert_eq!(start(&done, Some(&b)), "allowed");
+}
+
+#[test]
 fn refuses_a_note_on_a_finished_task_even_from_the_human() {
     let view = TaskView {
         state: TaskState::Done,

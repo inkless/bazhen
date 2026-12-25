@@ -20,7 +20,7 @@ use bazhen_store::{
 };
 use serde::Serialize;
 
-use super::{AgentError, Agents};
+use super::{AgentError, Agents, Preparing};
 use crate::layer::OnCloses;
 use crate::mail::{Handing, Queued};
 use crate::terminals::{Recorded, TerminalError};
@@ -486,6 +486,12 @@ impl Agents {
                 found.state == AgentState::Closed || offers(AgentCommand::Close)(found)
             }
         };
+        // Its start holds its turn, for as long as git takes.
+        if self.preparing(id) == Some(Preparing::Making) {
+            return Err(AgentError::Conflict(format!(
+                "agent {id}'s worktree is still being made: close it once it has started"
+            )));
+        }
         let _turn = self.deps.turns.take(id).await;
         let found = match self
             .begin(id, key, &request, req.generation, accepts)
@@ -655,7 +661,9 @@ mod tests {
     use bazhen_protocol::agents::Signal;
 
     use super::*;
-    use crate::agents::tests::{Fixture, Setup, request, setup_with};
+    use crate::agents::tests::{
+        Fixture, Setup, launched_in_worktree, making_a_worktree, request, setup_with,
+    };
     use crate::terminals::TerminalError;
     use crate::testing::runtime;
 
@@ -734,6 +742,40 @@ mod tests {
     /// The types of the events recorded after the first `from`.
     fn since(f: &Fixture, from: usize) -> Vec<String> {
         f.types().split_off(from)
+    }
+
+    #[test]
+    #[ignore = "signals processes; runs in make test-real ARGS=rust"]
+    fn refuses_at_once_to_close_an_agent_whose_worktree_is_being_made() {
+        bazhen_test_signal::require_sandbox().unwrap();
+        let held = crate::worktrees::held::Held::new();
+        let f = setup_with(Setup {
+            worktrees: Some(held.worktrees()),
+            ..Setup::default()
+        });
+        crate::worktrees::held::repository(&std::path::Path::new(&f.home).join("repo"));
+        let (refused, launched) = runtime().block_on(async {
+            let starting = {
+                let agents = Arc::clone(&f.agents);
+                tokio_util::task::TaskTracker::new()
+                    .spawn(async move { launched_in_worktree(&agents, &request("k-1")).await })
+            };
+            let agent = making_a_worktree(&f.agents).await;
+            let close = closing("c-1", 0);
+            let closed = f.agents.close(agent.as_str(), &close, None);
+            let refused = tokio::time::timeout(std::time::Duration::from_secs(5), closed).await;
+            held.let_go();
+            (refused, starting.await.unwrap())
+        });
+        let agent = launched.unwrap().agent_id;
+        assert!(
+            matches!(
+                &refused,
+                Ok(Err(AgentError::Conflict(why))) if why.contains("worktree is still being made")
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(f.agents.preparing(agent.as_str()), None);
     }
 
     #[test]

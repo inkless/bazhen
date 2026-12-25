@@ -78,6 +78,7 @@ mod unanswered;
 mod views;
 mod waits;
 mod web;
+mod worktrees;
 mod writer;
 
 pub use channel::{reconnect, rpc};

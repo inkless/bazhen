@@ -35,7 +35,7 @@ use rustix::process::{Pid, RawPid, Signal, WaitId, WaitIdOptions};
 
 pub use bazhen_pid::{Kept, children_kept, keep_exited_children};
 #[cfg(feature = "holders")]
-pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_fed, run_kept};
+pub use group::{Ended, OUTPUT_MAX, Ran, run_bounded, run_fed, run_holding, run_kept};
 
 /// What a signal was meant for: the process group a leader leads, or one process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

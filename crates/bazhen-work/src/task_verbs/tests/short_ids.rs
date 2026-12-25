@@ -4,7 +4,7 @@ use bazhen_protocol::tasks::TaskState;
 
 use super::routes::{router, send};
 use super::set::set_as;
-use super::start::start_as;
+use super::start::{repeated, start_as};
 use super::*;
 
 /// What `POST /v1/tasks` answers `by` for a task under `key`, with what `more` adds to it.
@@ -231,12 +231,13 @@ fn answers_a_start_repeated_by_its_task_s_other_id_as_it_first_did() {
         asks(&f, Some(&lead), key, &more)
     };
     let starts = |id: &str| start_as(&f, Some(&lead), id, "s", &json!({}));
-    let answers = [
+    let started = [
         ["lr-1", "LR-1", &task].map(|id| parts("d", id)),
         [&task, "lr-1", "LR-1"].map(|id| parts("e", id)),
         ["lr-2", "LR-2", &open].map(starts),
-    ];
-    for [first, second, third] in &answers {
+    ]
+    .map(|[first, second, third]| [repeated(first), second, third]);
+    for [first, second, third] in &started {
         assert_eq!((first.0, second, third), (200, first, first));
     }
 }

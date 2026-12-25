@@ -359,6 +359,20 @@ pub fn check_finish<'v>(
     Ok(Finish::Task)
 }
 
+/// Checks that `caller` may start an agent in the task's worktree: the human, or its owner.
+///
+/// # Errors
+///
+/// Forbidden for anyone else.
+pub fn check_start_in_worktree(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused> {
+    if caller.is_some() && !owns(view, caller) {
+        return Err(forbidden(
+            "only its owner or the human can start another agent in the task's worktree",
+        ));
+    }
+    Ok(())
+}
+
 /// Checks that `caller` may note the open task: the human, its owner, or an agent on it.
 ///
 /// # Errors

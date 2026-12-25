@@ -123,8 +123,8 @@ unless given, at least 1) runs out; --json prints the daemon's whole answer.";
 pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks [list] [--all]
   bazhen tasks show <task>
-  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>]]
-  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>]
+  bazhen tasks create --title <title> (--brief <text> | --brief-file <path>) [--parent <task>] [--launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>] [--worktree | --no-worktree | --in <task> | --from <task>]]
+  bazhen tasks start <task> --launch claude-code|codex [--launcher <launcher>] [--dir <dir>] [--role <role>] [--worktree | --no-worktree | --in <task> | --from <task>]
   bazhen tasks done [<task>] [--note <text>] [--cascade]
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
@@ -136,9 +136,14 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 <role> is one of the roles bazhen roles lists. start launches a new agent for an open task nobody is
 on, and create --launch does so for the task it makes. Bazhen names the agent by the task's short
-id, as LK-214, and it works on that task alone. It starts in --dir, else where the command runs; an
-agent's starts in that agent's own directory, and --dir must lie in or under it. --launcher starts
-it through a command config.toml names, which an agent may use once a person has started an agent
+id, as LK-214, and it works on that task alone. In a git repository it gets a worktree of its own,
+~/.bazhen/worktrees/LK-214/<repository>, on a new branch LK-214 from the repository's main branch,
+and what start prints says so. The task's next agent goes on in it. bazhen projects worktrees turns
+that off for a project; --worktree and --no-worktree say it for one start. --in starts the agent in
+the worktree of another task, as to review it, and is for the human and that task's owner; --from
+starts a new worktree from what another task's has committed. --dir names the directory, else it is
+where the command runs; an agent's starts in that agent's own, and --dir must lie in or under it.
+An agent starts others in worktrees only of the repository it was launched in. --launcher starts it through a command config.toml names, which an agent may use once a person has started an agent
 through it. Both wait for the harness to start, as agents launch, and exit 5 if the launch is under
 way still. done from a worker ends only its own part while others are on the task. reopen opens a
 done or cancelled task again, with the note as what to change, and gives it back to its agent if

@@ -44,8 +44,8 @@ pub use bazhen_store::{
     OnceError, Recorded, ViewError,
 };
 use bazhen_store::{Gated, LabelRefused, Migration, Owner, Reader, Segment};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -868,6 +868,64 @@ pub struct Launch {
     /// its launch limits, in a folder beneath its own and in its permission mode, and answered
     /// once it has settled. A launch made for an agent's call is always that agent's own.
     pub by: Option<AgentId>,
+    pub worktree: Worktree,
+}
+
+/// The git worktree a launch starts its agent in, by the name of the agent it was made for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Worktree {
+    /// None: `cwd` itself.
+    #[default]
+    Folder,
+    /// The agent's own, of the repository `cwd` is in: the one an agent of its name had before, or
+    /// a new one where [`Naming::worktree`] says so. A new one starts from the commit checked out
+    /// in that of `from`, or else from the repository's main branch.
+    Own { from: Option<String> },
+    /// The one made for this name, in the folder its last agent works in, whatever `cwd` says.
+    /// Whether the caller may is the layer's to check.
+    Of(String),
+}
+
+impl Worktree {
+    pub(crate) fn is_folder(&self) -> bool {
+        *self == Self::Folder
+    }
+}
+
+/// What a layer decides of its launch in the write that records it.
+#[derive(Debug)]
+pub struct Naming<A> {
+    /// The agent's name, or none for the one the launch would take. It is refused as any other is,
+    /// one in use too.
+    pub name: Option<AgentName>,
+    /// Whether the agent gets a worktree of its own made where none of its name is there. An agent
+    /// not named here gets none.
+    pub worktree: bool,
+    /// What to run once the agent is recorded, which alone can label it.
+    pub also: A,
+}
+
+/// The naming of a launch that takes the name it would have, and runs `also`.
+fn unnamed<A, E>(also: A) -> impl FnOnce(&LayerTx<'_>, &str) -> Result<Naming<A>, E> {
+    |_, _| {
+        Ok(Naming {
+            name: None,
+            worktree: false,
+            also,
+        })
+    }
+}
+
+/// What a layer's launch answers.
+#[derive(Debug)]
+pub struct LaunchedNamed<T> {
+    pub answer: LaunchAgentResponse,
+    /// What [`Naming::also`] answered, none for a repeat of the key.
+    pub wrote: Option<T>,
+    /// What there is to say of the agent's folder, which the agent is told too: none where it is
+    /// the one asked for, or for a repeat of the key.
+    pub folder: Option<String>,
 }
 
 impl fmt::Debug for Launch {
@@ -890,6 +948,7 @@ impl fmt::Debug for Launch {
             .field("prompt_len", &self.prompt.len())
             .field("label_keys", &self.labels.keys().collect::<Vec<_>>())
             .field("by", &self.by)
+            .field("worktree", &self.worktree)
             .finish()
     }
 }
@@ -1092,8 +1151,8 @@ impl Handle {
         &self,
         actor: LayerActor,
         launch: Launch,
-        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<(Option<AgentName>, A), E> + Send + 'static,
-    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<Naming<A>, E> + Send + 'static,
+    ) -> Result<LaunchedNamed<T>, LaunchError<E>>
     where
         A: FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E>,
         T: Send + 'static,
@@ -1142,6 +1201,7 @@ impl Handle {
             prompt: launch.prompt,
             labels: launch.labels,
             by_person: matches!(actor, LayerActor::User) && by.is_none(),
+            worktree: launch.worktree,
         };
         let mailer = Arc::clone(&agents);
         let naming = move |w: &bazhen_store::Writer<'_>, project: &str| {
@@ -1156,7 +1216,7 @@ impl Handle {
                 harnesses: Some(mailer.harnesses()),
                 queued: &queued,
             };
-            let (name, also) = naming(&tx, project)?;
+            let named = naming(&tx, project)?;
             let also = move |w: &bazhen_store::Writer<'_>, agent: &AgentId| {
                 let tx = LayerTx {
                     gated: w.gated(owner),
@@ -1168,27 +1228,32 @@ impl Handle {
                     harnesses: Some(mailer.harnesses()),
                     queued: &queued,
                 };
-                let out = also(&tx, agent)?;
+                let out = (named.also)(&tx, agent)?;
                 Ok((out, queued.into_inner()))
             };
-            Ok((name, also))
+            Ok(Naming {
+                name: named.name,
+                worktree: named.worktree,
+                also,
+            })
         };
         // Handed in the launch's own task, which runs on when its caller leaves, as a write's
         // mail is: what committed is told.
         let launched = agents
             .completing(move |agents| async move {
                 let launched = agents.launch_given(&req, given, by.as_ref(), naming).await;
-                Ok(launched.map(|(answer, wrote)| {
-                    let out = wrote.map(|(out, queued)| {
+                Ok(launched.map(|launched| LaunchedNamed {
+                    answer: launched.answer,
+                    wrote: launched.wrote.map(|(out, queued)| {
                         agents.hand(queued);
                         out
-                    });
-                    (answer, out)
+                    }),
+                    folder: launched.said,
                 }))
             })
             .await;
         match launched {
-            Ok(Ok((answer, wrote))) => Ok((answer, wrote)),
+            Ok(Ok(launched)) => Ok(launched),
             Ok(Err(Refusal::Also(err))) => Err(LaunchError::Also(err)),
             Ok(Err(Refusal::Agent(err))) | Err(err) => Err(LaunchError::Refused(Refused(err))),
         }
@@ -1355,16 +1420,14 @@ impl ActingCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.launch_named(launch, |_, _| Ok((None, also))).await
+        let launched = self.launch_named(launch, unnamed(also)).await?;
+        Ok((launched.answer, launched.wrote))
     }
 
     /// Launches an agent as [`ActingCore::launch`] does, named in the write that records it, so
     /// its name can come from something that write makes. `naming` runs first there, told the
-    /// project the agent is in, empty for none, and answers the name, or none for the one the
-    /// launch would take, and what to run once the agent is recorded, which alone can label it.
-    /// The name is refused as any other is, one in use too. A refusal before that write commits
-    /// leaves nothing either wrote; an agent that fails to start after it, refused too, leaves
-    /// all of it.
+    /// project the agent is in, empty for none. A refusal before that write commits leaves nothing
+    /// either wrote; an agent that fails to start after it, refused too, leaves all of it.
     ///
     /// # Errors
     ///
@@ -1372,8 +1435,8 @@ impl ActingCore {
     pub async fn launch_named<A, T, E>(
         &self,
         launch: Launch,
-        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<(Option<AgentName>, A), E> + Send + 'static,
-    ) -> Result<(LaunchAgentResponse, Option<T>), LaunchError<E>>
+        naming: impl FnOnce(&LayerTx<'_>, &str) -> Result<Naming<A>, E> + Send + 'static,
+    ) -> Result<LaunchedNamed<T>, LaunchError<E>>
     where
         A: FnOnce(&LayerTx<'_>, &AgentId) -> Result<T, E>,
         T: Send + 'static,
@@ -1475,9 +1538,11 @@ impl WorkCore {
         T: Send + 'static,
         E: Send + 'static,
     {
-        self.0
-            .launch(LayerActor::System, launch, |_, _| Ok((None, also)))
-            .await
+        let launched = self
+            .0
+            .launch(LayerActor::System, launch, unnamed(also))
+            .await?;
+        Ok((launched.answer, launched.wrote))
     }
 
     /// Runs `job` on a read-only connection of its own, off the async threads.
@@ -4134,6 +4199,7 @@ mod tests {
             prompt: "Keep the notes short.".to_owned(),
             labels: BTreeMap::new(),
             by: None,
+            worktree: Worktree::Folder,
         }
     }
 
@@ -4878,7 +4944,7 @@ mod tests {
         launch: Launch,
         named: &'static str,
     ) -> Result<(LaunchAgentResponse, Option<String>), LaunchError<AppendError>> {
-        core.launch_named(launch, move |tx, project| {
+        let naming = move |tx: &LayerTx<'_>, project: &str| {
             tx.execute("INSERT INTO notes (body) VALUES (?)", [project])
                 .map_err(AppendError::from)?;
             let project = project.to_owned();
@@ -4886,9 +4952,14 @@ mod tests {
                 keeping(tx, agent)?;
                 Ok(project)
             };
-            Ok((AgentName::parse(named).ok(), also))
-        })
-        .await
+            Ok(Naming {
+                name: AgentName::parse(named).ok(),
+                worktree: true,
+                also,
+            })
+        };
+        let launched = core.launch_named(launch, naming).await?;
+        Ok((launched.answer, launched.wrote))
     }
 
     /// The names of the agents there are, in the order they were launched.
@@ -4971,7 +5042,11 @@ mod tests {
                 tx.deliver(&to, key, "Another agent starts.")
                     .map_err(|e| e.to_string())?;
                 let also = |_: &LayerTx<'_>, _: &AgentId| Ok::<(), String>(());
-                Ok((AgentName::parse("T-1").ok(), also))
+                Ok(Naming {
+                    name: AgentName::parse("T-1").ok(),
+                    worktree: false,
+                    also,
+                })
             };
             let launched = runtime().block_on(core.launch_named(launch(key), naming));
             (launched.is_ok(), f.handed())

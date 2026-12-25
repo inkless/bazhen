@@ -13,7 +13,7 @@ use bazhen_daemon::testing::HeldCreates;
 use super::*;
 
 /// A create of "Pin Node", part of `parent` when it names one, started in `role` on a new agent.
-fn launching(key: &str, role: &str, parent: Option<&str>) -> Value {
+pub(super) fn launching(key: &str, role: &str, parent: Option<&str>) -> Value {
     let mut body = json!({
         "idempotencyKey": key,
         "title": "Pin Node",
@@ -39,14 +39,14 @@ fn limited(max_launched: u64, max_depth: u64) -> Fixture {
 }
 
 /// How many agents the store knows.
-fn agents(f: &Fixture) -> i64 {
+pub(super) fn agents(f: &Fixture) -> i64 {
     sql(f, |db| {
         db.query_row("SELECT count(*) FROM agent_sessions", (), |row| row.get(0))
     })
 }
 
 /// The agent the subtask's assignment went to.
-fn assignee(f: &Fixture, answer: &(u16, Value)) -> AgentId {
+pub(super) fn assignee(f: &Fixture, answer: &(u16, Value)) -> AgentId {
     assert_eq!(answer.0, 200, "{}", answer.1);
     let id = answer.1["assignmentId"].as_str().unwrap().to_owned();
     let agent: String = sql(f, move |db| {
@@ -60,7 +60,7 @@ fn assignee(f: &Fixture, answer: &(u16, Value)) -> AgentId {
 }
 
 /// What an agent was launched as: its launcher, directory, name and role.
-fn launched(
+pub(super) fn launched(
     f: &Fixture,
     agent: &AgentId,
 ) -> (Option<String>, String, Option<String>, Option<String>) {
@@ -210,7 +210,7 @@ fn launches_and_starts_once_for_a_repeated_request_the_cap_notwithstanding() {
     let count = agents(&f);
     assert_eq!(
         (create_as(&f, Some(&f.to), &body), agents(&f)),
-        (first, count)
+        (repeated(first), count)
     );
 }
 
@@ -355,7 +355,10 @@ fn launches_and_starts_once_for_a_request_repeated_while_its_launch_starts() {
     });
     let subtasks = tasks(&f).len() - 1;
     assert_eq!(first.0, 200, "{}", first.1);
-    assert_eq!((again, agents(&f), subtasks), (first, count + 1, 1));
+    assert_eq!(
+        (again, agents(&f), subtasks),
+        (repeated(first), count + 1, 1)
+    );
 }
 
 #[test]
@@ -567,10 +570,8 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
     let f = fixture();
     led(&f, "p", &f.to);
     let before = bodies(&f).len();
-    let reviewer = assignee(
-        &f,
-        &create_as(&f, Some(&f.to), &launching("d", "reviewer", None)),
-    );
+    let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", None));
+    let reviewer = assignee(&f, &answer);
     let told: Vec<String> = bodies(&f).split_off(before);
     let role = Role::parse("reviewer").unwrap();
     let id = reviewer.as_str().to_owned();
@@ -581,16 +582,15 @@ fn launches_it_in_the_role_it_is_started_in_so_it_isnt_sent_that_roles_prompt_ag
             |row| row.get(0),
         )
     });
-    assert_eq!(
-        prompt,
-        crate::config::at(&f.config())
-            .current()
-            .launch_prompt(Some(&role))
-            .replace(
-                bazhen_daemon::layer::FOLDER,
-                &notebook(&f).join("projects/repo").display().to_string()
-            )
-    );
+    let given = crate::config::at(&f.config())
+        .current()
+        .launch_prompt(Some(&role))
+        .replace(
+            bazhen_daemon::layer::FOLDER,
+            &notebook(&f).join("projects/repo").display().to_string(),
+        );
+    let folder = answer.1["notice"].as_str().unwrap();
+    assert_eq!(prompt, format!("{given}\n\n{folder}"));
     assert_eq!(
         (
             launched(&f, &reviewer).3,
@@ -665,6 +665,14 @@ fn launches_and_starts_for_a_caller_gone_while_its_agent_started() {
     );
 }
 
+/// `first`, a start's answer, as a repeat of it is answered: only the start itself says what its
+/// agent's folder is.
+pub(super) fn repeated(mut first: (u16, Value)) -> (u16, Value) {
+    let said = first.1.as_object_mut().and_then(|a| a.remove("notice"));
+    assert!(said.is_some(), "{}", first.1);
+    first
+}
+
 #[test]
 fn answers_a_repeated_launching_create_as_it_first_did_before_any_check() {
     let f = fixture();
@@ -676,7 +684,7 @@ fn answers_a_repeated_launching_create_as_it_first_did_before_any_check() {
         finish_as(&f, None, &parent, &finishing("f", "cancelled", None, true)).0,
         200
     );
-    assert_eq!(create_as(&f, Some(&f.to), &body), first);
+    assert_eq!(create_as(&f, Some(&f.to), &body), repeated(first));
 }
 
 /// A create that launches in `cwd`, under `key`.
@@ -687,12 +695,12 @@ fn launching_in(key: &str, cwd: &Path) -> Value {
 }
 
 /// The directory `agent` was launched in, as its launch recorded it.
-fn root_of(f: &Fixture, agent: &AgentId) -> PathBuf {
+pub(super) fn root_of(f: &Fixture, agent: &AgentId) -> PathBuf {
     PathBuf::from(launched(f, agent).1)
 }
 
 /// Where `path` leads, every link and `..` followed.
-fn real(path: &Path) -> String {
+pub(super) fn real(path: &Path) -> String {
     std::fs::canonicalize(path)
         .unwrap()
         .to_str()
@@ -701,7 +709,7 @@ fn real(path: &Path) -> String {
 }
 
 /// Records `agent` as launched in `cwd`.
-fn moved_to(f: &Fixture, agent: &AgentId, cwd: &Path) {
+pub(super) fn moved_to(f: &Fixture, agent: &AgentId, cwd: &Path) {
     let (id, cwd) = (agent.as_str().to_owned(), cwd.to_str().unwrap().to_owned());
     sql(f, move |db| {
         db.execute(
@@ -927,6 +935,7 @@ fn launches_the_humans_agent_anywhere_recorded_as_asked() {
             prompt: String::new(),
             labels: std::collections::BTreeMap::new(),
             by: None,
+            worktree: Worktree::Folder,
         };
         let (agent, _) = f
             .runtime
@@ -958,7 +967,7 @@ fn refuses_a_launch_of_a_harness_not_run_here_launching_and_making_nothing() {
 }
 
 /// Records `agent` as launched in `project`, one there is, none for the empty string.
-fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
+pub(super) fn put_in(f: &Fixture, agent: &AgentId, project: &'static str) {
     if !project.is_empty() {
         with_project(f, project, &format!("/nowhere/{project}"));
     }
@@ -1199,7 +1208,7 @@ fn answers_a_repeated_start_as_it_first_did_and_refuses_its_key_for_another() {
     assert_eq!(
         (again, other, agents(&f)),
         (
-            first,
+            repeated(first),
             (
                 409,
                 "idempotency key s was first used for a different request".to_owned()

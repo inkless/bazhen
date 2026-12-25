@@ -42,6 +42,7 @@ use crate::starting::Step;
 use crate::terminals::{Event, Events};
 use crate::tokens::{self, AgentTokens};
 use crate::web::State;
+use crate::worktrees::Worktrees;
 
 /// How the daemon serves: each listener's limits, the soft limit on open files that sized the
 /// socket's, how long its connections get to finish once a stop is asked for, and how often it
@@ -465,6 +466,7 @@ async fn shells(
         folders: shared.folders.clone(),
         places: layer::Places::of(store, startup.layers).map_err(Refused::Said)?,
         harnesses: Arc::new(runner.harnesses),
+        worktrees: Worktrees::new(runner.commands.env(), &startup.paths.worktrees),
         live: runner.live,
         hook_built: runner.hook.is_some(),
         tokens: AgentTokens::new(run.join("agents"), startup.uid, store.clone()),
@@ -1244,6 +1246,7 @@ mod tests {
             notebook: at("notebook"),
             state: at("state"),
             cache: at("cache"),
+            worktrees: at("worktrees"),
             run: at("run"),
             socket: at("run/bazhen.sock"),
         };
@@ -1558,6 +1561,7 @@ mod tests {
                     prompt: "p".to_owned(),
                     labels: std::collections::BTreeMap::new(),
                     by: None,
+                    worktree: crate::layer::Worktree::Folder,
                 };
                 let nothing = |_: &LayerTx<'_>, _: &_| Ok::<(), std::convert::Infallible>(());
                 let said = match core.launch(launch, nothing).await {

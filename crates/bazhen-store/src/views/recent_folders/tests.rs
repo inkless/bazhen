@@ -43,7 +43,7 @@ fn shell(f: &Fixture, n: u16, cwd: &str, (minute, state): (u16, &str), linked: b
 fn view(f: &Fixture, shown: u32) -> RecentFoldersView {
     f.store
         .reads()
-        .recent_folders(RecentFoldersArgs { shown })
+        .recent_folders(RecentFoldersArgs { shown }, "/worktrees")
         .unwrap()
 }
 
@@ -174,4 +174,15 @@ fn shows_the_latest_as_many_as_asked_and_counts_them_all_within_its_budget() {
     );
     let bytes = serde_json::to_vec(&all).unwrap().len();
     assert!(bytes < BODY_BUDGET, "{bytes}");
+}
+
+#[test]
+fn leaves_out_the_folder_it_is_told_and_what_is_below_it_alone() {
+    let f = unused("recent-besides");
+    agent(&f, 2, "/worktrees/LK-1/app", (2, "running"), false);
+    shell(&f, 3, "/worktrees/LK-1/app/web", (3, "running"), false);
+    agent(&f, 4, "/worktrees", (4, "exited"), false);
+    agent(&f, 5, "/worktrees-of-mine", (5, "running"), false);
+    let seen = view(&f, 5);
+    assert_eq!(folders(&seen), [("/worktrees-of-mine", "05")]);
 }

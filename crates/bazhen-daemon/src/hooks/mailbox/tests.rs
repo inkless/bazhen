@@ -96,6 +96,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         folders: crate::layer::Folders::default(),
         places: crate::layer::Places::default(),
         harnesses: Arc::new(production_for_test()),
+        worktrees: crate::worktrees::Worktrees::for_test(&home.to_string_lossy()),
         live: crate::in_force::Live::default(),
         hook_built: true,
         turns: Arc::default(),

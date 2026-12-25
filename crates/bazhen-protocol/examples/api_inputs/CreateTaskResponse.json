@@ -59,5 +59,30 @@
         "any": [1]
       }
     }
+  },
+  {
+    "name": "started on a new agent in a worktree",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
+      "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "eventIds": [3],
+      "notice": "You work in a worktree."
+    }
+  },
+  {
+    "name": "started on a new agent in a worktree, with a field no version defines in each of its objects",
+    "wire": {
+      "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "shortId": "LK-214",
+      "assignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "eventIds": [3],
+      "notice": "You work in a worktree.",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
   }
 ]

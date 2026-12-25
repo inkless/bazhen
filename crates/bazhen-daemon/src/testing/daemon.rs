@@ -177,6 +177,7 @@ impl Daemon {
                 .map_err(Failed::from)?,
             places,
             harnesses: Arc::new(stub.served_as(harness)),
+            worktrees: crate::worktrees::Worktrees::for_test(&home.to_string_lossy()),
             live: crate::in_force::Live::default(),
             hook_built: true,
             turns: Arc::default(),
