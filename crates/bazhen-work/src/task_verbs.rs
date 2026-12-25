@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use bazhen_core::roles::RoleBook;
 use bazhen_core::task::{
     ActiveAssignment, Finish, Refusal, Subtasks, TaskRefused, TasksHeld, check_delegate,
-    check_finish, check_grant, check_unassign,
+    check_finish, check_grant,
 };
 use bazhen_daemon::layer::{
     AppendError, Caller, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore, Routes,
@@ -20,33 +20,31 @@ use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::RoleDefinition;
-use bazhen_protocol::short_ids::{Named, called};
+use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::task_events::{AssignmentEndedReason, TaskNoted};
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
-    BroadcastMessageResponse, CreateTaskResponse, FinishTaskRequest, Grant as TaskGrant, SentTo,
-    Skipped, Task, TaskCommandResponse, TaskDetail, TaskOutcome, UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskResponse, FinishTaskRequest, Launch, Task, TaskCommandResponse,
+    TaskDetail, TaskOutcome,
 };
-use bazhen_protocol::text::{TASK_NOTE_MAX_BYTES, literal, trim};
+use bazhen_protocol::text::{TASK_NOTE_MAX_BYTES, trim};
 use bazhen_store::Gated;
-use bazhen_work_config::{AgentMail, Snapshot};
+use bazhen_work_config::Snapshot;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::roles::{NeedUnmet, check_needs, role_of, undefined};
+use crate::roles::{NeedUnmet, check_needs, undefined};
 use crate::store::short_ids::task_named;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
 };
-use crate::store::tasks::{Assigning, CreateTaskError, NewTask, create_task, open};
+use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
 use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
     Agent, CANCELLED_WITH_PARENT, Handoff, Opened, Who, assigned_mail, cancelled_mail,
-    completed_mail, finished_mail, line_ended_mail, opened_mail, owner_told, unassigned_mail,
+    completed_mail, finished_mail, line_ended_mail, opened_mail, owner_told, start_command,
 };
-use crate::telling::{Tell, reachable, tell};
+use crate::telling::{Tell, tell};
 
 /// The layer's routes, each open to agents as well as the human where [`AGENT_OPEN`] lists it.
 pub(crate) fn routes(core: RouteCore) -> Routes {
@@ -57,19 +55,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         )
         .both("/tasks/{id}", get(show).with_state(core.clone()))
         .both("/tasks/{id}/notes", post(note).with_state(core.clone()))
-        .both("/tasks/{id}/assign", post(assign).with_state(core.clone()))
-        .both(
-            "/tasks/{id}/messages",
-            post(broadcast).with_state(core.clone()),
-        )
-        .both(
-            "/tasks/{id}/unassign",
-            post(unassign).with_state(core.clone()),
-        )
+        .both("/tasks/{id}/start", post(start).with_state(core.clone()))
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
         .both("/tasks/{id}/reopen", post(reopen).with_state(core.clone()))
         .both("/tasks/{id}/set", post(set).with_state(core.clone()))
-        .both("/tasks/delegate", post(delegate).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
             "/escalations/{id}/answer",
@@ -112,13 +101,10 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks"),
     ("GET", "/tasks/{id}"),
     ("POST", "/tasks/{id}/notes"),
-    ("POST", "/tasks/{id}/assign"),
-    ("POST", "/tasks/{id}/messages"),
-    ("POST", "/tasks/{id}/unassign"),
+    ("POST", "/tasks/{id}/start"),
     ("POST", "/tasks/{id}/finish"),
     ("POST", "/tasks/{id}/reopen"),
     ("POST", "/tasks/{id}/set"),
-    ("POST", "/tasks/delegate"),
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/answer"),
     ("POST", "/escalations/{id}/pass"),
@@ -260,8 +246,6 @@ pub(crate) enum Granting {
     NoCaller(AgentId),
     /// Nothing defines the role; the one that took its place, if it was renamed.
     NoRole(Role, Option<Role>),
-    /// The agent to be given the work is gone, or was never there.
-    NoAgent(String),
     /// The agent to be given the role lacks what the role needs.
     AgentNeeds(AgentId, NeedUnmet),
     /// The agent a launch in the role would start lacks what the role needs.
@@ -273,6 +257,9 @@ pub(crate) enum Granting {
     Send(Undelivered),
     /// The agent it would go to wasn't launched, as a launch's refusal says.
     Launch(Refused),
+    /// The agent launched for it failed to start, which left the task, as it is called, open with
+    /// nobody on it.
+    Unstarted(Refused, Option<String>),
     /// The verb's key was first used for another request: the key as its caller gave it.
     Conflict(String),
     /// The daemon runs no terminals to launch an agent on.
@@ -289,7 +276,6 @@ impl Granting {
             Self::NoQuestion(id) => format!("no question {id}"),
             Self::NoCaller(agent) => format!("no agent {agent} that is open"),
             Self::NoRole(role, now) => undefined(role.as_str(), now.as_ref()),
-            Self::NoAgent(agent) => format!("no agent {agent} that can take a task"),
             Self::AgentNeeds(agent, NeedUnmet { role, need }) => {
                 format!("the role {role} needs {need}, and agent {agent} is in none")
             }
@@ -302,7 +288,11 @@ impl Granting {
             Self::Refused(refused) => refused.to_string(),
             Self::Create(err) => err.to_string(),
             Self::Send(err) => err.to_string(),
-            Self::Launch(err) => err.to_string(),
+            Self::Launch(err) | Self::Unstarted(err, None) => err.to_string(),
+            Self::Unstarted(err, Some(task)) => format!(
+                "{err}. Task {task} is open with nobody on it: start another agent on it with {}",
+                start_command(task)
+            ),
             Self::Conflict(key) => conflict(key),
             Self::NoTerminals => "this daemon runs no terminals".to_owned(),
             Self::Internal(err) => err.clone(),
@@ -393,7 +383,6 @@ pub(crate) fn granting(err: Granting) -> Response {
         Granting::NoTask(_)
         | Granting::NoQuestion(_)
         | Granting::NoCaller(_)
-        | Granting::NoAgent(_)
         | Granting::Create(CreateTaskError::NoParent(_) | CreateTaskError::NoCaller(_)) => {
             fail(StatusCode::NOT_FOUND, ErrorCode::NotFound, &message)
         }
@@ -420,7 +409,10 @@ pub(crate) fn granting(err: Granting) -> Response {
         Granting::Create(err) => internal(&err),
         Granting::Internal(err) => internal(&err),
         Granting::Send(err) => err.response(),
-        Granting::Launch(err) => err.response(),
+        Granting::Unstarted(_, Some(_)) => {
+            fail(StatusCode::BAD_GATEWAY, ErrorCode::LaunchFailed, &message)
+        }
+        Granting::Launch(err) | Granting::Unstarted(err, None) => err.response(),
     }
 }
 
@@ -441,16 +433,22 @@ pub(crate) fn once_in<R: Serialize + DeserializeOwned>(
     request: &str,
     job: impl FnOnce() -> Result<R, Granting>,
 ) -> Result<R, Granting> {
-    let named = |err: OnceError| match err {
-        OnceError::Conflict(_) => Granting::Conflict(key.to_owned()),
-        err => err.into(),
-    };
-    if let Some(prior) = tx.replay(key, request).map_err(named)? {
+    let prior = tx.replay(key, request);
+    if let Some(prior) = prior.map_err(|err| once_named(key, err))? {
         return Ok(prior);
     }
     let response = job()?;
-    tx.answered(key, request, &response).map_err(named)?;
+    tx.answered(key, request, &response)
+        .map_err(|err| once_named(key, err))?;
     Ok(response)
+}
+
+/// `err`, naming a key first used for another request as its caller gave it.
+fn once_named(key: &str, err: OnceError) -> Granting {
+    match err {
+        OnceError::Conflict(_) => Granting::Conflict(key.to_owned()),
+        err => err.into(),
+    }
 }
 
 /// The roles in force, as the config folder defines them now.
@@ -459,391 +457,58 @@ async fn roles(core: &RouteCore) -> Result<std::sync::Arc<Snapshot>, Unavailable
     core.blocking(move || config.current()).await
 }
 
-/// The assignment as the TypeScript daemon kept it under its key, its agent as resolved.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeptAssign<'a> {
-    caller: Option<&'a str>,
-    task_id: &'a str,
-    agent_id: &'a str,
-    role: &'a str,
-}
-
-/// `POST /v1/tasks/:id/assign`: a role on the task for an agent, which is mailed its brief. The
-/// agent is named by its id or its live name, resolved before the key is replayed.
-pub(crate) async fn assign(
-    State(core): State<RouteCore>,
-    Extension(caller): Extension<Caller>,
-    PathId(id): PathId,
-    body: Bytes,
-) -> Response {
-    answer(assigned(&core, &caller, &id, &body).await)
-}
-
-async fn assigned(
-    core: &RouteCore,
-    caller: &Caller,
-    id: &str,
-    body: &[u8],
-) -> Result<AssignTaskResponse, Granting> {
-    let req = edge::<AssignTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let given = given(id)?;
-    let by = caller.agent().cloned();
-    let roles = roles(core).await?;
-    core.acting_for(caller)
-        .write(move |tx| {
-            let task = task_of(tx, &given)?;
-            let reference = req.agent_id.as_str();
-            let agent = tx
-                .reads()
-                .resolve_agent(reference)?
-                .ok_or_else(|| Undelivered::unnamed(reference))?;
-            let kept = serde_json::to_string(&KeptAssign {
-                caller: by.as_ref().map(AgentId::as_str),
-                task_id: task.as_str(),
-                agent_id: &agent,
-                role: req.role.as_str(),
-            })?;
-            once_in(tx, &req.idempotency_key, &kept, || {
-                check_caller(tx, by.as_ref())?;
-                check_role(roles.book(), &req.role)?;
-                Grant {
-                    caller: by.as_ref(),
-                    task: &task,
-                    agent: &agent,
-                    role: &req.role,
-                    roles: &roles,
-                    key: &req.idempotency_key,
-                    under: Under::Checked,
-                    reopening: None,
-                }
-                .record(tx)
-            })
-        })
-        .await?
-}
-
-/// What a broadcast is kept under its key as, in the order the TypeScript daemon kept it, so a key
-/// a broadcast used there is the same request here.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeptBroadcast<'a> {
-    caller: Option<&'a str>,
-    task_id: &'a str,
-    body: &'a str,
-}
-
-/// `POST /v1/tasks/:id/messages`: one message to each of the task's active assignees but the
-/// sender, as the sender's own send to each would be, under the request's key and the assignee's.
-/// Whoever may send to each may send to them all: an agent need not be on the task. An assignee
-/// that takes no mail now is skipped and named; any other refusal sends no one anything.
-pub(crate) async fn broadcast(
-    State(core): State<RouteCore>,
-    Extension(caller): Extension<Caller>,
-    PathId(id): PathId,
-    body: Bytes,
-) -> Response {
-    answer(broadcasted(&core, &caller, &id, &body).await)
-}
-
-async fn broadcasted(
-    core: &RouteCore,
-    caller: &Caller,
-    id: &str,
-    body: &[u8],
-) -> Result<BroadcastMessageResponse, Granting> {
-    let req =
-        edge::<BroadcastMessageRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let given = given(id)?;
-    let from = caller.agent().cloned();
-    let wording = roles(core).await?;
-    core.acting_for(caller)
-        .write(move |tx| {
-            let task = task_of(tx, &given)?;
-            let kept = serde_json::to_string(&KeptBroadcast {
-                caller: from.as_ref().map(AgentId::as_str),
-                task_id: task.as_str(),
-                body: &req.body,
-            })?;
-            once_in(tx, &req.idempotency_key, &kept, || {
-                broadcast_in(tx, &wording, from.as_ref(), &task, &req)
-            })
-        })
-        .await?
-}
-
-/// The broadcast `req` on `task` from the human, or from the agent `from`, in its write, which
-/// words an agent's message by `wording`.
-fn broadcast_in(
-    tx: &LayerTx<'_>,
-    wording: &Snapshot,
-    from: Option<&AgentId>,
-    task: &TaskId,
-    req: &BroadcastMessageRequest,
-) -> Result<BroadcastMessageResponse, Granting> {
-    check_caller(tx, from)?;
-    let reads = TaskReads(tx);
-    let no_task = || Granting::NoTask(task.as_str().to_owned());
-    let view = reads.task_view(task)?.ok_or_else(no_task)?;
-    // Each once, in the order they were given the task.
-    let mut to: Vec<AgentId> = Vec::new();
-    for active in view.active {
-        if Some(&active.agent_id) != from && !to.contains(&active.agent_id) {
-            to.push(active.agent_id);
-        }
-    }
-    if to.is_empty() {
-        return Err(Granting::Refused(TaskRefused {
-            refusal: Refusal::Conflict,
-            message: format!(
-                "task {} has no one else on it to send to",
-                reads.called(task)?
-            ),
-        }));
-    }
-    let named = reads.task(task)?.ok_or_else(no_task)?;
-    // Said, so each reader knows the others on the task have it too, and answers once.
-    let title = literal(&named.title);
-    let called = called(named.short_id.as_ref(), &named.id);
-    let text = match from {
-        None => format!("To everyone on task {called} ({title}):\n\n{}", req.body),
-        Some(from) => {
-            let everyone = format!("to everyone on task {called} ({title})");
-            agent_words(tx, wording, from, &everyone, &req.body)?
-        }
-    };
-    let mut answer = BroadcastMessageResponse {
-        sent: Vec::new(),
-        skipped: Vec::new(),
-        event_ids: Vec::new(),
-    };
-    for agent in to {
-        let key = format!("{}:{agent}", req.idempotency_key);
-        match tx.send(&agent, &key, &req.body, &text) {
-            Ok(sent) => {
-                answer.sent.push(SentTo {
-                    agent_id: agent,
-                    message_id: sent.message_id,
-                });
-                answer.event_ids.extend(sent.event_ids);
-            }
-            // Refused before anything was written for it, so the write goes on.
-            Err(err) if err.to_no_one() => {
-                answer.skipped.push(Skipped {
-                    agent_id: agent,
-                    reason: err.to_string(),
-                });
-            }
-            Err(err) => return Err(err.into()),
-        }
-    }
-    Ok(answer)
-}
-
-/// `body`, the agent `from`'s own words `to` others, worded as agents' mail to each other is,
-/// under its name, harness and directory.
-fn agent_words(
-    gated: &Gated<'_>,
-    wording: &Snapshot,
-    from: &AgentId,
-    to: &str,
-    body: &str,
-) -> Result<String, Granting> {
-    let reads = gated.reads();
-    let name = reads
-        .agent_name_and_state(from.as_str())?
-        .and_then(|(name, _)| name)
-        .unwrap_or_default();
-    let launched = reads
-        .launched_with(from.as_str())?
-        .ok_or_else(|| Granting::NoCaller(from.clone()))?;
-    Ok(wording.agent_mail(&AgentMail {
-        from: from.as_str(),
-        name: &name,
-        harness: launched.harness.as_str(),
-        cwd: &launched.cwd,
-        to: Some(to),
-        body,
-    }))
-}
-
-/// Makes a task for its caller, and grants the role `assign` asks for on it in the same write. The
-/// agent is resolved by name or id before the key is replayed, as the TypeScript daemon's route
-/// resolved it. An agent's subtask is granted under the assignment it was delegated from.
+/// Makes a task for its caller, started on a new agent when `launch` asks for one, in one write.
 pub(crate) async fn create(
     core: &RouteCore,
     caller: &Caller,
     task: NewTask,
-    assign: Option<TaskGrant>,
+    launch: Option<Launch>,
 ) -> Response {
-    let roles = match roles(core).await {
-        Ok(roles) => roles,
-        Err(gone) => return granting(gone.into()),
-    };
-    let made = core
-        .acting_for(caller)
-        .write(move |tx| {
-            let agent = match &assign {
-                Some(grant) => {
-                    let reference = grant.agent_id.as_str();
-                    let agent = tx.reads().resolve_agent(reference)?;
-                    Some(agent.ok_or_else(|| Undelivered::unnamed(reference))?)
-                }
-                None => None,
-            };
-            let parent = task.parent_in(tx)?;
-            let task = NewTask {
-                parent: parent.clone().map(Named::Long),
+    answer(created(core, caller, task, launch).await)
+}
+
+async fn created(
+    core: &RouteCore,
+    caller: &Caller,
+    task: NewTask,
+    launch: Option<Launch>,
+) -> Result<CreateTaskResponse, Granting> {
+    // Its key keeps its parent by the long id, so a repeat by the other one is the same request.
+    let task = core
+        .read(move |gated| {
+            let parent = task.parent_in(gated);
+            Ok(parent.map(|parent| NewTask {
+                parent: parent.map(Named::Long),
                 ..task
-            };
-            let assigning = assign
-                .as_ref()
-                .zip(agent.as_deref())
-                .map(|(grant, agent)| Assigning {
-                    agent_id: agent,
-                    role: grant.role.as_str(),
-                });
-            let kept = task.request_text_assigning(assigning.as_ref())?;
+            }))
+        })
+        .await???;
+    let kept = task.request_text(launch.as_ref())?;
+    if let Some(launch) = launch {
+        let starting = Starting {
+            caller: task.caller.clone(),
+            key: task.key.clone(),
+            kept,
+            what: What::New(task),
+            launch,
+        };
+        return starting.run(core, caller).await;
+    }
+    let roles = roles(core).await?;
+    core.acting_for(caller)
+        .write(move |tx| {
             once_in(tx, &task.key, &kept, || {
-                let made = create_task(tx, &task, agent.as_deref(), roles.book())?;
-                let (Some(grant), Some(agent)) = (&assign, &agent) else {
-                    return Ok(CreateTaskResponse {
-                        task_id: made.task_id,
-                        short_id: Some(made.short_id),
-                        assignment_id: None,
-                        event_ids: vec![made.event],
-                    });
-                };
-                check_role(roles.book(), &grant.role)?;
-                let granted = Grant {
-                    caller: task.caller.as_ref(),
-                    task: &made.task_id,
-                    agent,
-                    role: &grant.role,
-                    roles: &roles,
-                    key: &task.key,
-                    under: match (&parent, &task.caller) {
-                        (Some(parent), Some(by)) => Under::Delegated { parent, by },
-                        _ => Under::Checked,
-                    },
-                    reopening: None,
-                }
-                .record(tx)?;
-                let mut event_ids = vec![made.event];
-                event_ids.extend(granted.event_ids);
+                let made = create_task(tx, &task, roles.book())?;
                 Ok(CreateTaskResponse {
                     task_id: made.task_id,
                     short_id: Some(made.short_id),
-                    assignment_id: Some(granted.assignment_id),
-                    event_ids,
+                    assignment_id: None,
+                    agent_id: None,
+                    event_ids: vec![made.event],
                 })
             })
         })
-        .await;
-    answer(made.map_err(Granting::from).and_then(|made| made))
-}
-
-/// The unassign as the TypeScript daemon kept it under its key.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeptUnassign<'a> {
-    caller: Option<&'a str>,
-    task_id: &'a str,
-    assignment_id: &'a str,
-}
-
-/// `POST /v1/tasks/:id/unassign`: takes an assignment away, and with it every one granted under
-/// it. Its agent is told, and so is each agent under it; the subtasks it held move up.
-pub(crate) async fn unassign(
-    State(core): State<RouteCore>,
-    Extension(caller): Extension<Caller>,
-    PathId(id): PathId,
-    body: Bytes,
-) -> Response {
-    answer(unassigned(&core, &caller, &id, &body).await)
-}
-
-async fn unassigned(
-    core: &RouteCore,
-    caller: &Caller,
-    id: &str,
-    body: &[u8],
-) -> Result<TaskCommandResponse, Granting> {
-    let req =
-        edge::<UnassignTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
-    let given = given(id)?;
-    let assignment = AssignmentId::parse(&req.assignment_id)
-        .ok_or_else(|| Undelivered::invalid(format!("no assignment {}", req.assignment_id)))?;
-    let by = caller.agent().cloned();
-    core.acting_for(caller)
-        .write(move |tx| {
-            let task = task_of(tx, &given)?;
-            let kept = serde_json::to_string(&KeptUnassign {
-                caller: by.as_ref().map(AgentId::as_str),
-                task_id: task.as_str(),
-                assignment_id: assignment.as_str(),
-            })?;
-            once_in(tx, &req.idempotency_key, &kept, || {
-                Taking {
-                    caller: by.as_ref(),
-                    task: &task,
-                    assignment: &assignment,
-                }
-                .record(tx)
-            })
-        })
         .await?
-}
-
-/// An assignment a verb takes away, from its task.
-struct Taking<'a> {
-    caller: Option<&'a AgentId>,
-    task: &'a TaskId,
-    assignment: &'a AssignmentId,
-}
-
-impl Taking<'_> {
-    /// Ends the assignment, tells its agent and each agent whose assignment ended with it, then
-    /// moves up the subtasks that leaves stranded (`unassign`).
-    fn record(&self, tx: &LayerTx<'_>) -> Result<TaskCommandResponse, Granting> {
-        check_caller(tx, self.caller)?;
-        let reads = TaskReads(tx);
-        let no_task = || Granting::NoTask(self.task.as_str().to_owned());
-        let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
-        let granters = reads.granters(self.assignment)?;
-        check_unassign(&view, self.caller, self.assignment, &granters)?;
-        let target = view
-            .active
-            .iter()
-            .find(|a| a.id == *self.assignment)
-            .map(|a| a.agent_id.clone());
-        let under = reads.active_under(std::slice::from_ref(self.assignment))?;
-        let ended = end_assignment(tx, self.assignment, AssignmentEndedReason::Unassigned)?;
-        let task = reads.task(self.task)?.ok_or_else(no_task)?;
-        let caller_name = name_of(tx, self.caller)?;
-        let from = self.caller.map(|id| Agent {
-            id,
-            name: &caller_name,
-        });
-        let mut to: Vec<Tell> = target
-            .into_iter()
-            .map(|agent| Tell {
-                body: unassigned_mail(&task, from),
-                agent,
-            })
-            .collect();
-        for a in under {
-            let on = reads.task(&a.task_id)?.ok_or_else(no_task)?;
-            to.push(Tell {
-                body: line_ended_mail(&on),
-                agent: a.agent_id,
-            });
-        }
-        let mut event_ids = vec![ended];
-        event_ids.extend(tell(tx, ended, to, self.caller)?);
-        event_ids.extend(lifted(tx)?);
-        Ok(TaskCommandResponse { event_ids })
-    }
 }
 
 /// Moves up what a verb left stranded, refusing the verb if any is still stranded after.
@@ -1145,20 +810,21 @@ pub(crate) fn check_caller(gated: &Gated<'_>, caller: Option<&AgentId>) -> Resul
 pub(crate) struct Grant<'a> {
     pub(crate) caller: Option<&'a AgentId>,
     pub(crate) task: &'a TaskId,
-    /// As resolved, which may still name no agent that can take a task.
-    pub(crate) agent: &'a str,
+    pub(crate) agent: &'a AgentId,
     pub(crate) role: &'a Role,
     pub(crate) roles: &'a Snapshot,
     /// The verb's key, which the mail's keys are derived from.
     pub(crate) key: &'a str,
     pub(crate) under: Under<'a>,
-    /// Set when the task was finished and is given back.
+    /// Set when the task is given back.
     pub(crate) reopening: Option<Reopening<'a>>,
 }
 
-/// What an agent given a finished task back is told of it, besides who opened it again.
+/// What an agent given its task back is told of it, besides who gave it back.
 #[derive(Clone, Copy)]
 pub(crate) struct Reopening<'a> {
+    /// Whether the task was finished, and not only left with nobody on it.
+    pub(crate) finished: bool,
     /// What to change, if the one who opened it said.
     pub(crate) note: Option<&'a str>,
     /// The note it was finished with, which opening it clears.
@@ -1184,14 +850,41 @@ pub(crate) enum Under<'a> {
     Delegated { parent: &'a TaskId, by: &'a AgentId },
 }
 
+impl<'a> Under<'a> {
+    /// What `by` grants a role on `task` under: its subtask's parent when it owns the task.
+    pub(crate) fn of(task: &'a Task, by: Option<&'a AgentId>) -> Self {
+        match (&task.parent_task_id, by) {
+            (Some(parent), Some(by)) if task.owner_agent_id.as_ref() == Some(by) => {
+                Self::Delegated { parent, by }
+            }
+            _ => Self::Checked,
+        }
+    }
+}
+
+/// Refuses `body` when it holds `key`, which named the agent a task went to: a client of an older
+/// build would take its answer to mean that agent has it.
+fn names_no_agent(body: &[u8], key: &str) -> Result<(), Undelivered> {
+    match bazhen_json::from_slice(body) {
+        Ok(serde_json::Value::Object(body)) if body.contains_key(key) => {
+            Err(Undelivered::invalid(named_agent_rule(key)))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Why a request that names an agent for a task is refused.
+pub(crate) fn named_agent_rule(key: &str) -> String {
+    format!(
+        "{key} names an agent, and a task is only started on a new one: make or open the task \
+         without it, then run bazhen tasks start <task> --launch <harness>"
+    )
+}
+
 impl Grant<'_> {
-    /// Grants the role, then mails the brief, last, so a refused send leaves nothing recorded
-    /// (`grant`). An agent new to the role is sent its prompt first.
-    pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<AssignTaskResponse, Granting> {
-        let agent = match AgentId::parse(self.agent) {
-            Some(agent) if reachable(tx, &agent)? => agent,
-            _ => return Err(Granting::NoAgent(self.agent.to_owned())),
-        };
+    /// Grants the role, then mails the brief, last, so a refused send leaves nothing recorded.
+    pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
+        let agent = self.agent;
         let book = self.roles.book();
         let reads = TaskReads(tx);
         let no_task = || Granting::NoTask(self.task.as_str().to_owned());
@@ -1200,10 +893,8 @@ impl Grant<'_> {
         let author = reads.brief_author(self.task)?;
         let by = (self.caller, author.as_ref());
         let body = brief_of(tx, &detail, self.role, book, by, self.reopening)?;
-        // Read before the grant is recorded, which would count as having held the role.
-        let new_role = new_role(tx, &agent, self.role, book)?;
         let held = reads
-            .active_assignments_of(&agent)?
+            .active_assignments_of(agent)?
             .iter()
             .filter(|a| book.holds(&a.role, self.role))
             .count();
@@ -1215,34 +906,33 @@ impl Grant<'_> {
                 Some(check_delegate(&parent, by, self.role, book)?)
             }
         };
-        let checked = check_grant(&view, self.caller, &agent, self.role, book, held)?;
-        check_needs(tx, book, self.role, &agent)?
+        let checked = check_grant(&view, self.caller, agent, self.role, book, held)?;
+        check_needs(tx, book, self.role, agent)?
             .map_err(|unmet| Granting::AgentNeeds(agent.clone(), unmet))?;
         let parent = delegated.unwrap_or(checked);
         let (assignment_id, granted) = grant(
             tx,
             &NewGrant {
                 task: self.task,
-                agent: &agent,
+                agent,
                 role: self.role,
                 parent,
             },
         )?;
         let mut event_ids = vec![granted];
-        if let Some(definition) = new_role {
-            let key = format!("{}:role", self.key);
-            let prompt = self
-                .roles
-                .role_mail(&called(detail.short_id.as_ref(), &detail.id), definition);
-            event_ids.extend(tx.deliver(&agent, &key, &prompt)?.event_ids);
-        }
         let key = format!("{}:assigned", self.key);
-        event_ids.extend(tx.deliver(&agent, &key, &body)?.event_ids);
-        Ok(AssignTaskResponse {
+        event_ids.extend(tx.deliver(agent, &key, &body)?.event_ids);
+        Ok(Granted {
             assignment_id,
             event_ids,
         })
     }
+}
+
+/// A role granted: the assignment, and the events of it and its mail.
+pub(crate) struct Granted {
+    pub(crate) assignment_id: AssignmentId,
+    pub(crate) event_ids: Vec<u64>,
 }
 
 /// The mail that gives `detail` to an agent in the role, from `caller`, its brief written by
@@ -1280,8 +970,13 @@ fn brief_of(
         name: &author_name,
     });
     let body = match reopening {
-        Some(Reopening { note, said }) => {
+        Some(Reopening {
+            finished,
+            note,
+            said,
+        }) => {
             let opened = Opened {
+                finished,
                 by: from,
                 note,
                 said,
@@ -1307,33 +1002,15 @@ pub(crate) fn name_of(gated: &Gated<'_>, agent: Option<&AgentId>) -> rusqlite::R
         .unwrap_or_default())
 }
 
-/// The role's definition, when the agent wasn't launched in it and holds it for the first time:
-/// it is then sent the role's prompt, once.
-fn new_role<'b>(
-    gated: &Gated<'_>,
-    agent: &AgentId,
-    role: &Role,
-    book: &'b RoleBook,
-) -> rusqlite::Result<Option<&'b RoleDefinition>> {
-    let launched = gated.reads().launched_with(agent.as_str())?;
-    if launched.is_some_and(|launch| role_of(&launch.labels).as_ref() == Some(role)) {
-        return Ok(None);
-    }
-    if TaskReads(gated).has_held(agent, role)? {
-        return Ok(None);
-    }
-    Ok(book.get(role))
-}
-
-mod delegate;
 pub(crate) mod escalate;
 pub(crate) mod reopen;
 pub(crate) mod set;
+pub(crate) mod start;
 
-use delegate::delegate;
 use escalate::escalate;
 use reopen::reopen;
 use set::set;
+use start::{Starting, What, start};
 
 #[cfg(test)]
 mod tests;

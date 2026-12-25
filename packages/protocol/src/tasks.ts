@@ -1,9 +1,7 @@
 import { z } from "zod";
-import { AgentName, AgentRef } from "./agent-name.ts";
 import { hasLoneSurrogate } from "./holder.ts";
 import { HarnessId, Id, IdempotencyKey } from "./ids.ts";
 import { Role } from "./roles.ts";
-import { SendMessageRequest } from "./mail.ts";
 import { BRIEF_TEXT_RULE, INVISIBLE, noteSafe, showable, TAG_CHARACTERS } from "./text.ts";
 
 export const TaskState = z.enum(["open", "done", "cancelled"]);
@@ -162,43 +160,36 @@ export const TaskDetail = Task.extend({
 });
 export type TaskDetail = z.infer<typeof TaskDetail>;
 
-/** The agent by id or by name. */
-const Grant = z.object({ agentId: AgentRef, role: Role });
+/** The new agent a task is started on, which the work layer names. */
+const Launch = z.object({
+  harness: HarnessId,
+  role: Role.default("worker"),
+  cwd: z.string().min(1).optional(),
+  launcher: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
+    .optional(),
+  launcherDigest: z.string().optional(),
+});
 
-/** `POST /v1/tasks`. Assigning in the same request mails the brief, or refuses the whole create. */
+/** `POST /v1/tasks`. With `launch`, a new agent is started on it, or the whole create refused. */
 export const CreateTaskRequest = z.object({
   idempotencyKey: IdempotencyKey,
   title: NewTaskTitle,
   brief: NewTaskBrief,
   parentTaskId: Id("task").optional(),
-  assign: Grant.optional(),
+  launch: Launch.optional(),
 });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
 
 export const CreateTaskResponse = z.object({
   taskId: Id("task"),
-  /** Null when the request assigned no one. */
+  /** Null when the request started no agent on it. */
   assignmentId: Id("asgn").nullable(),
+  agentId: Id("agent").optional(),
   eventIds: z.array(z.number().int().positive()),
 });
 export type CreateTaskResponse = z.infer<typeof CreateTaskResponse>;
-
-/** `POST /v1/tasks/:id/assign`. */
-export const AssignTaskRequest = Grant.extend({ idempotencyKey: IdempotencyKey });
-export type AssignTaskRequest = z.infer<typeof AssignTaskRequest>;
-
-export const AssignTaskResponse = z.object({
-  assignmentId: Id("asgn"),
-  eventIds: z.array(z.number().int().positive()),
-});
-export type AssignTaskResponse = z.infer<typeof AssignTaskResponse>;
-
-/** `POST /v1/tasks/:id/unassign`. */
-export const UnassignTaskRequest = z.object({
-  idempotencyKey: IdempotencyKey,
-  assignmentId: Id("asgn"),
-});
-export type UnassignTaskRequest = z.infer<typeof UnassignTaskRequest>;
 
 /**
  * `POST /v1/tasks/:id/finish`: marks it done or cancelled, ending its assignments; from a worker,
@@ -219,40 +210,6 @@ export const TaskCommandResponse = z.object({
 export type TaskCommandResponse = z.infer<typeof TaskCommandResponse>;
 
 /**
- * `POST /v1/tasks/delegate`, an agent's verb: a subtask of a task it leads, given
- * to another agent. With no `fromTaskId`, the caller's only such task is the parent.
- */
-export const DelegateTaskRequest = z
-  .object({
-    idempotencyKey: IdempotencyKey,
-    fromTaskId: Id("task").optional(),
-    /** The agent to give the subtask to, by id or name; or, with `launch`, none yet. */
-    agentId: AgentRef.optional(),
-    /**
-     * Launches a new agent for the subtask instead, in `cwd`, or the delegating
-     * agent's own directory.
-     */
-    launch: z
-      .object({
-        harness: HarnessId,
-        /**
-         * Where the agent starts: the delegating agent's own directory or one under it, judged by
-         * where it leads, and refused (403) anywhere else. Without it, that agent's own directory.
-         */
-        cwd: z.string().min(1).optional(),
-        name: AgentName.optional(),
-      })
-      .optional(),
-    role: Role.default("worker"),
-    title: NewTaskTitle,
-    brief: NewTaskBrief,
-  })
-  .refine((r) => (r.agentId === undefined) !== (r.launch === undefined), {
-    message: "name the agent to delegate to, or one to launch, not both",
-  });
-export type DelegateTaskRequest = z.infer<typeof DelegateTaskRequest>;
-
-/**
  * `POST /v1/escalations`, an agent's verb: a question or problem for the human's inbox, about
  * one of its tasks when it names one.
  */
@@ -265,18 +222,3 @@ export type EscalateRequest = z.infer<typeof EscalateRequest>;
 
 export const EscalateResponse = z.object({ attentionId: Id("attn") });
 export type EscalateResponse = z.infer<typeof EscalateResponse>;
-
-/**
- * `POST /v1/tasks/:id/messages`: one message to each of the task's active assignees but the
- * sender, as the sender's own send to each would be.
- */
-export const BroadcastMessageRequest = SendMessageRequest;
-export type BroadcastMessageRequest = z.infer<typeof BroadcastMessageRequest>;
-
-export const BroadcastMessageResponse = z.object({
-  sent: z.array(z.object({ agentId: Id("agent"), messageId: Id("msg") })),
-  /** Assignees that take no mail now, as one closing or a Codex agent with no thread. */
-  skipped: z.array(z.object({ agentId: Id("agent"), reason: z.string() })),
-  eventIds: z.array(z.number().int().positive()),
-});
-export type BroadcastMessageResponse = z.infer<typeof BroadcastMessageResponse>;

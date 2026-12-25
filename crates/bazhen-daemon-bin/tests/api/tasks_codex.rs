@@ -2,7 +2,7 @@
 //! names no permission mode.
 
 use bazhen_protocol::mail::{AgentMessagesResponse, MessageSender};
-use bazhen_protocol::tasks::{AssignmentEndReason, TaskDetail};
+use bazhen_protocol::tasks::AssignmentEndReason;
 use bazhen_testkit::fake_responses::FakeResponses;
 use serde_json::json;
 
@@ -29,14 +29,33 @@ fn tells_codex_about_the_fleet_in_its_threads_first_item() {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn codex_agents_launched_in_no_mode_message_each_other_hand_a_task_on_and_finish_it_unasked() {
+fn codex_agents_launched_in_no_mode_start_one_another_on_a_task_message_and_finish_it_unasked() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on(&model, "").unwrap();
     let run = || -> Res<_> {
         let lead = daemon.launch_codex("lead", None)?;
-        let worker = daemon.launch_codex("worker", None)?;
-        let (from, to) = (lead.agent_id.as_str(), worker.agent_id.as_str());
+        let from = lead.agent_id.as_str();
+
+        let task = json!({ "title": "Pin Node", "brief": "Pin Node 24 in CI.", "launch": "codex" });
+        let made = daemon.called_with(&model, &lead, "tasks_create", &task)?;
+        let tasks = daemon.state()?.tasks;
+        let id = tasks
+            .iter()
+            .find(|t| t.title == "Pin Node")
+            .map(|t| t.id.to_string())
+            .ok_or_else(|| format!("no task was made: {made:?}"))?;
+        let part = daemon.on_its_agent(&id, "codex")?;
+        let to = part.id();
+        let detail = daemon.task_detail(&id)?;
+        let handed = detail
+            .owner_agent_id
+            .is_some_and(|owner| owner.as_str() == from)
+            && to != from
+            && daemon
+                .shown_agent(to)?
+                .launched_by
+                .is_some_and(|by| by.as_str() == from);
 
         let greeting = json!({ "agent": to, "text": "Is it green?" });
         let sent = daemon.called_with(&model, &lead, "agents_send", &greeting)?;
@@ -47,34 +66,16 @@ fn codex_agents_launched_in_no_mode_message_each_other_hand_a_task_on_and_finish
                 && matches!(&m.sender, MessageSender::Agent { agent_id } if agent_id.as_str() == from)
         });
 
-        let task = json!({ "title": "Pin Node", "brief": "Pin Node 24 in CI.", "assign": to });
-        let made = daemon.called_with(&model, &lead, "tasks_create", &task)?;
-        let detail = |id: &str| -> Res<TaskDetail> {
-            daemon
-                .call("GET", &format!("/v1/tasks/{id}"), None::<&()>)?
-                .json()
-        };
-        let id = daemon
-            .state()?
-            .tasks
+        let done = json!({ "task": id, "note": "Pinned." });
+        let finished = daemon.called_with(&model, &part.agent, "tasks_done", &done)?;
+        let ended = daemon
+            .task_detail(&id)?
+            .assignments
             .iter()
-            .find(|t| t.title == "Pin Node")
-            .map(|t| t.id.to_string());
-        let handed = id.as_deref().map(detail).transpose()?.is_some_and(|t| {
-            t.owner_agent_id.is_some_and(|owner| owner.as_str() == from)
-                && matches!(t.assignments.as_slice(), [a] if a.agent_id.as_str() == to)
-        });
-
-        let done = json!({ "task": id.as_deref().unwrap_or("none"), "note": "Pinned." });
-        let finished = daemon.called_with(&model, &worker, "tasks_done", &done)?;
-        let ended = id.as_deref().map(detail).transpose()?.is_some_and(|t| {
-            t.assignments
-                .iter()
-                .any(|a| a.end_reason == Some(AssignmentEndReason::TaskFinished))
-        });
+            .any(|a| a.end_reason == Some(AssignmentEndReason::TaskFinished));
         Ok([
-            ("agents_send", arrived, sent),
             ("tasks_create", handed, made),
+            ("agents_send", arrived, sent),
             ("tasks_done", ended, finished),
         ])
     };
@@ -83,11 +84,11 @@ fn codex_agents_launched_in_no_mode_message_each_other_hand_a_task_on_and_finish
         seen.each_ref()
             .map(|(tool, worked, (_, asked))| (*tool, *worked, *asked)),
         [
-            ("agents_send", true, false),
             ("tasks_create", true, false),
+            ("agents_send", true, false),
             ("tasks_done", true, false),
         ],
-        "(tool, whether the daemon took it, whether the human was asked): the worker holds the \
-         lead's message, then its task, then has finished it: {seen:?}"
+        "(tool, whether the daemon took it, whether the human was asked): the lead's task is on an \
+         agent launched for it, which holds the lead's message, then has finished it: {seen:?}"
     );
 }

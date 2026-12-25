@@ -277,7 +277,7 @@ codex.why = "the doctor reply's field for one harness's block"
   calls as the thread a tool call names, as a command in that thread does"""
 "crates/bazhen-work/src/task_mail.rs".names = ["\"claude-code", "\"codex"]
 "crates/bazhen-work/src/task_mail.rs".why = """\
-  the task brief, verbatim as the TypeScript daemon gave it: its delegate line names the harnesses \
+  the commands a task's mail and refusals give to start an agent on one, which name the harnesses \
   --launch takes"""
 "crates/bazhen-daemon/src/callers.rs".names = [
   "\"Codex",
@@ -334,8 +334,7 @@ codex.why = "the doctor reply's field for one harness's block"
   to read it, and the .claude/skills link to the skills every harness shares"""
 "crates/bazhen-xtask/src/schema/corpus.rs".names = ["\"codex", "\"claude-code"]
 "crates/bazhen-xtask/src/schema/corpus.rs".why = """\
-  a launch agentOrLaunch's cases plant, and the permission modes permissionModeFitsHarness ties to \
-  each harness, which must name harnesses the protocol's HarnessId holds"""
+  the permission modes permissionModeFitsHarness ties to each harness, which must name harnesses the protocol's HarnessId holds"""
 "crates/bazhen-standards/src/harness_names.rs".names = ["\"codex", "\"claude"]
 "crates/bazhen-standards/src/harness_names.rs".why = "the rule that finds the names: it spells the words it looks for"
 "crates/bazhen-soak/src/driver.rs".names = ["ClaudeCode"]
@@ -460,10 +459,8 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   agent's project, which move to the work layer"""
 "bazhen-protocol".names = [
   "AddTaskNoteRequest",
-  "assign",
   "Assignment",
   "assignment_id",
-  "ASSIGNMENT_RULE",
   "AssignmentEnded",
   "AssignmentEndedReason",
   "AssignmentEndReason",
@@ -471,14 +468,11 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "AssignmentId",
   "assignments",
   "AssignmentState",
-  "AssignTaskRequest",
-  "AssignTaskResponse",
   "BUILTIN_ROLES",
   "CreateTaskRequest",
   "CreateTaskResponse",
   "DEFAULT_ROLE",
   "delegated_from",
-  "DelegateTaskRequest",
   "EscalateRequest",
   "EscalateResponse",
   "Escalation",
@@ -492,8 +486,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "FleetHeadline",
   "FleetSignal",
   "FleetTask",
-  "from_task_id",
-  "FROM_TASK_RULE",
   "handoff",
   "max_active_tasks",
   "NewTaskBrief",
@@ -533,7 +525,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "TaskState",
   "TaskTitle",
   "Unassigned",
-  "UnassignTaskRequest",
 ]
 "bazhen-protocol".why = """\
   the task, assignment and role wire, and the task fields on agents and events, which leave for \

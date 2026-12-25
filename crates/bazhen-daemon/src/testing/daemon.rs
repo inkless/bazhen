@@ -665,24 +665,37 @@ impl Daemon {
     ///
     /// The daemon's agents unbuilt, or the close refused.
     pub fn try_close(&self, agent: &AgentId) -> Result<Vec<u64>, Failed> {
-        let agents = self
-            .shared
-            .agents
-            .as_ref()
-            .ok_or_else(|| Failed::from("the daemon has no agents".to_owned()))?;
-        let request = CloseAgentRequest {
-            idempotency_key: format!("close-{}", agent.as_str()),
-            generation: 0,
-            force: None,
-            keep_shells: None,
-            confirm_busy: None,
-            confirmed_busy: None,
-        };
-        let closed = self
-            .runtime
-            .block_on(agents.close(agent.as_str(), &request))
-            .map_err(|e| Failed::from(format!("closing {}: {e}", agent.as_str())))?;
-        Ok(closed.event_ids)
+        self.runtime.block_on(self.closing(agent))
+    }
+
+    /// The same as a future, which a test runs beside another command on the agent.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::try_close`]'s.
+    pub fn closing(
+        &self,
+        agent: &AgentId,
+    ) -> impl Future<Output = Result<Vec<u64>, Failed>> + Send + 'static {
+        let agents = self.shared.agents.clone();
+        let agent = agent.clone();
+        async move {
+            let agents =
+                agents.ok_or_else(|| Failed::from("the daemon has no agents".to_owned()))?;
+            let request = CloseAgentRequest {
+                idempotency_key: format!("close-{}", agent.as_str()),
+                generation: 0,
+                force: None,
+                keep_shells: None,
+                confirm_busy: None,
+                confirmed_busy: None,
+            };
+            let closed = agents
+                .close(agent.as_str(), &request)
+                .await
+                .map_err(|e| Failed::from(format!("closing {}: {e}", agent.as_str())))?;
+            Ok(closed.event_ids)
+        }
     }
 
     /// Each mail event's type and payload, in order.

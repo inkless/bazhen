@@ -8,16 +8,14 @@ use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 /// The options that take a value.
-const VALUED: [&str; 25] = [
+const VALUED: [&str; 23] = [
     "title",
     "brief",
     "brief-file",
     "file",
     "parent",
-    "assign",
     "role",
     "note",
-    "to",
     "task",
     "launch",
     "launcher",

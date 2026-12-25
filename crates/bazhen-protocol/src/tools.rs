@@ -25,7 +25,7 @@ const fn tool(name: &'static str, verb: &'static str, read_only: bool) -> AgentT
 
 /// Every tool. A read-only thread gets the verbs that only read, and `inbox_escalate`, so it can
 /// still ask.
-pub const AGENT_TOOLS: [AgentTool; 22] = [
+pub const AGENT_TOOLS: [AgentTool; 19] = [
     tool("agents_list", "agents list", true),
     tool("agents_whoami", "agents whoami", true),
     tool("agents_rename", "agents rename", false),
@@ -34,15 +34,12 @@ pub const AGENT_TOOLS: [AgentTool; 22] = [
     tool("tasks_list", "tasks list", true),
     tool("tasks_show", "tasks show", true),
     tool("tasks_create", "tasks create", false),
-    tool("tasks_assign", "tasks assign", false),
-    tool("tasks_unassign", "tasks unassign", false),
+    tool("tasks_start", "tasks start", false),
     tool("tasks_done", "tasks done", false),
     tool("tasks_cancel", "tasks cancel", false),
     tool("tasks_reopen", "tasks reopen", false),
     tool("tasks_set", "tasks set", false),
     tool("tasks_note", "tasks note", false),
-    tool("tasks_send", "tasks send", false),
-    tool("tasks_delegate", "tasks delegate", false),
     tool("tasks_wait", "tasks wait", true),
     tool("inbox_escalate", "inbox escalate", true),
     tool("inbox_answer", "inbox answer", false),
@@ -52,7 +49,7 @@ pub const AGENT_TOOLS: [AgentTool; 22] = [
 
 /// The tools a thread in `mode` is offered. A mode that lets the agent act (ask, auto,
 /// acceptEdits) gets every one. So does a launch that names no mode, even where the user's own
-/// Codex setting only reads and never asks: `tasks_delegate` then has a new agent started unasked,
+/// Codex setting only reads and never asks: `tasks_start` then has a new agent started unasked,
 /// on its own tool's defaults, in the same directory or below. The tools themselves reach only the
 /// daemon, whatever the user's own Codex setting lets the thread do. A mode that only reads
 /// (readOnly, plan) gets those a read-only thread is.

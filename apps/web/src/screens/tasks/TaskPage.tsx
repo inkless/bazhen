@@ -16,7 +16,7 @@ import { ago, lampOf, since } from "../fleet/line.ts";
 import type { TaskCommands } from "./commands.ts";
 import { useFocusKept } from "./focus-kept.ts";
 import type { TaskAgent } from "./sections.ts";
-import { CancelTask, OpenAgain, HowToOpenAgain } from "./TaskActs.tsx";
+import { CancelTask, OpenAgain } from "./TaskActs.tsx";
 import "./tasks.css";
 
 const STATES: Readonly<Record<TaskState, { tone: Tone; label: string }>> = {
@@ -68,14 +68,13 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
         </RouteLink>
         <h1 id={id}>{card.title}</h1>
         {open && <StatusChip {...STATES[card.state]} />}
-        {!open && commands && <OpenAgain task={task} agents={agents} commands={commands} />}
+        {!open && commands && <OpenAgain commands={commands} />}
         {open && commands && <CancelTask task={task} commands={commands} />}
       </header>
       <ScrollPane label="The task in full">
         <div className="task-board-body">
           {children}
           {!open && <Result task={task} agents={byId} now={now} />}
-          {!open && commands && <HowToOpenAgain task={task} agents={agents} />}
           <Facts card={card} agents={byId} now={now} />
           <Section title={askedFor(card)}>
             <p className="task-text">{card.brief}</p>

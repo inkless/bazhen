@@ -3,7 +3,6 @@ import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type SubmitEvent, useId, useState } from "react";
 import type { TaskCommands } from "./commands.ts";
-import type { TaskAgent } from "./sections.ts";
 import type { ReadTask } from "./TaskPage.tsx";
 
 /** How many open tasks are under it, at any depth: never fewer than are listed. */
@@ -58,38 +57,7 @@ export function CancelTask({ task, commands }: CancelTaskProps) {
 /** The longest note opening a task again takes, in bytes: the daemon refuses one longer in those. */
 const NOTE_MAX = 4000;
 
-type LastOn = { task: ReadTask; agents: readonly TaskAgent[] | undefined };
-
-/**
- * The agent an ended task goes back to, if it is still there: the one its end took off it, else the
- * last to complete its part, else the last on it. An end is the last change to those it takes off,
- * so a finish that isn't first in `past` is one the task was opened again after.
- */
-function lastOn({ task, agents }: LastOn): TaskAgent | undefined {
-  const { past } = task;
-  const [latest] = past;
-  const last =
-    latest?.endReason === "task_finished"
-      ? latest
-      : (past.find(({ endReason }) => endReason === "completed") ?? latest);
-  return agents?.find(({ id }) => id === last?.agentId);
-}
-
-/** Says how to open an ended task again, once the agent it would go back to has gone. */
-export function HowToOpenAgain({ task, agents }: LastOn) {
-  if (agents === undefined || lastOn({ task, agents }) !== undefined) return null;
-  const gone = task.past.length > 0 ? "The agent last on it has gone. " : "";
-  return (
-    <p className="task-why">
-      {gone}To open it again, run <code>bazhen tasks reopen</code> with <code>--to</code> and an
-      agent's name.
-    </p>
-  );
-}
-
 export type OpenAgainDialogProps = {
-  /** The name of the agent it goes to. */
-  to: string;
   isPending: boolean;
   /** Why the last send was refused, which leaves the form as it was. */
   refused: string | null;
@@ -100,9 +68,11 @@ export type OpenAgainDialogProps = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-/** Asks what should change in an ended task, and says whom it goes to. */
+/**
+ * Asks what should change in an ended task, and says who gets it. It names no agent: only the daemon
+ * knows, as it opens the task, whether the last one can still take it.
+ */
 export function OpenAgainDialog({
-  to,
   isPending,
   refused,
   forgetRefusal,
@@ -147,7 +117,10 @@ export function OpenAgainDialog({
               rows={5}
             />
           </label>
-          <p id={`${id}-hint`} className="task-hint">{`It goes to ${to}, last on it.`}</p>
+          <p id={`${id}-hint`} className="task-hint">
+            It goes back to the agent last on it. If that agent has gone or has another task, it
+            opens with no one on it.
+          </p>
         </div>
         {refused !== null && (
           <p id={`${id}-refusal`} className="task-problem" role="alert">
@@ -159,44 +132,31 @@ export function OpenAgainDialog({
   );
 }
 
-/**
- * Opens an ended task again, with the last agent on it, asking what should change. The form stays
- * open if that agent goes meanwhile, with what was typed.
- */
-export function OpenAgain({ task, agents, commands }: LastOn & { commands: TaskCommands }) {
+/** Opens an ended task again, asking what should change. */
+export function OpenAgain({ commands }: { commands: TaskCommands }) {
   const { isPending, refused, forgetRefusal, onReopen } = commands;
   const [isOpen, setOpen] = useState(false);
-  const [asked, setAsked] = useState<TaskAgent>();
-  const last = lastOn({ task, agents });
   return (
     <>
-      {last !== undefined && (
-        <div className="task-actions">
-          <Button
-            isDisabled={isPending}
-            onPress={() => {
-              forgetRefusal();
-              setAsked(last);
-              setOpen(true);
-            }}
-          >
-            Open again
-          </Button>
-        </div>
-      )}
-      {asked !== undefined && (
-        <OpenAgainDialog
-          to={asked.name}
-          isPending={isPending}
-          refused={refused}
-          forgetRefusal={forgetRefusal}
-          onSend={(note) =>
-            onReopen({ agentId: asked.id, ...(note === "" ? {} : { note }) }, () => setOpen(false))
-          }
-          isOpen={isOpen}
-          onOpenChange={setOpen}
-        />
-      )}
+      <div className="task-actions">
+        <Button
+          isDisabled={isPending}
+          onPress={() => {
+            forgetRefusal();
+            setOpen(true);
+          }}
+        >
+          Open again
+        </Button>
+      </div>
+      <OpenAgainDialog
+        isPending={isPending}
+        refused={refused}
+        forgetRefusal={forgetRefusal}
+        onSend={(note) => onReopen(note === "" ? {} : { note }, () => setOpen(false))}
+        isOpen={isOpen}
+        onOpenChange={setOpen}
+      />
     </>
   );
 }

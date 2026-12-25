@@ -14,6 +14,7 @@ import { routeViews } from "./needs.ts";
 import { launchProbe } from "./probe.ts";
 import { closeOpenedShells, input, openShell, run, shell, size } from "./shell-page.ts";
 import { resizesSent, rowsToSpare, softKeyboard } from "./soft-keyboard.ts";
+import { startOn } from "./tasks.ts";
 
 // The page is an app the size of the screen: the document never scrolls, and the terminal is in
 // view without scrolling anything, on a phone, an iPad either way up and a desktop.
@@ -426,9 +427,9 @@ test("a 40-character name fits a phone, on the agent's page, in the fleet and on
   // Nowhere to break it: 31 letters, `-`, and the eight of a base-36 time.
   const name = uniqueName("n".repeat(31));
   expect(name).toHaveLength(40);
-  const agentId = await startAgent(page, name);
-  const task = { title: "Long names", brief: "Fit a phone.", assign: { agentId, role: "worker" } };
+  const task = { title: "Long names", brief: "Fit a phone." };
   const taskId = String(Reflect.get(await post(page, "/v1/tasks", task), "taskId"));
+  const agentId = await startOn(page, taskId, name);
   const fits = async (where: string) => {
     await expect(page.getByText(name).filter({ visible: true }).first(), where).toBeVisible();
     await expect

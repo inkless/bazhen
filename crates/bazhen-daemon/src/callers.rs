@@ -455,7 +455,7 @@ pub(crate) const HUMANS_ONLY: &[(&str, &str)] = &[
         "/v1/needs/:id/reopen",
         "open again what the human dismissed",
     ),
-    ("/v1/agents", "launch an agent but by delegating"),
+    ("/v1/agents", "launch an agent but by starting it on a task"),
     ("/v1/agents/default-name", "preview an agent's default name"),
     (
         "/v1/harnesses/:harness/sessions",

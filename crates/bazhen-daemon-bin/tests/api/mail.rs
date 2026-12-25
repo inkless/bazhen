@@ -19,7 +19,7 @@ use bazhen_protocol::mail::{
 };
 use bazhen_protocol::mail_events::{MailRequeued, RequeueReason};
 use bazhen_protocol::stream::AttachmentMode;
-use bazhen_protocol::tasks::{BroadcastMessageResponse, CreateTaskResponse};
+use bazhen_protocol::tasks::CreateTaskResponse;
 use bazhen_testkit::fake_anthropic::{FAKE_QUESTION, FakeAnthropic};
 use serde_json::json;
 
@@ -1072,12 +1072,12 @@ const LONGEST: usize = 20_000;
 /// A body the message rule refuses: a bell, then a terminal escape sequence.
 const UNSAFE: &str = "a\u{7}b\u{1b}[2Jc";
 
-/// What a broadcast, an agent's mail and a reply to mail given up on come to: a body the rule
+/// What the human's mail, an agent's and a reply to mail given up on come to: a body the rule
 /// refuses gets 400, queues nothing and leaves the item open, and the same key then takes a
-/// good one; the longest bodies the edge takes, mail and broadcast, are delivered.
+/// good one; the longest bodies the edge takes, the human's and an agent's, are delivered.
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_longest_bodies() {
+fn refuses_unsafe_mail_or_an_unsafe_reply_and_takes_its_retry_and_delivers_the_longest_bodies() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = daemon(&model).unwrap();
@@ -1085,7 +1085,6 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
         let sender = daemon.launch_up("sender")?.agent_id.to_string();
         let peer = daemon.launch_up("peer")?.agent_id.to_string();
         daemon.agent_running(&peer)?;
-        let task = daemon.task("task", &peer, "worker")?;
         let queued = || -> Res<usize> {
             Ok(daemon
                 .state()?
@@ -1094,22 +1093,22 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
                 .filter(|m| m.agent_id.as_str() == peer)
                 .count())
         };
-        let broadcast = |key: &str, body: &str| {
+        let human_mail = |key: &str, body: &str| {
             daemon.call(
                 "POST",
-                &format!("/v1/tasks/{task}/messages"),
+                &format!("/v1/agents/{peer}/messages"),
                 Some(&json!({ "idempotencyKey": key, "body": body })),
             )
         };
         let before = queued()?;
-        let refused_broadcast = broadcast("b", UNSAFE)?.status;
+        let refused_mail = human_mail("b", UNSAFE)?.status;
         let after_refusal = queued()?;
-        let retried_broadcast = broadcast("b", "Rebased; take a look.")?.status;
+        let retried_mail = human_mail("b", "Rebased; take a look.")?.status;
         let longest = "x".repeat(LONGEST);
-        let long_broadcast = broadcast("long-broadcast", &longest)?;
-        let long_broadcast = (
-            long_broadcast.status,
-            long_broadcast.json::<BroadcastMessageResponse>()?.sent,
+        let long_human = human_mail("long-human", &longest)?;
+        let long_human = (
+            long_human.status,
+            long_human.json::<SendMessageResponse>()?.message_id,
         );
         let token = daemon.token_of(&sender)?;
         let long_mail = daemon.call_with(
@@ -1122,12 +1121,7 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
             long_mail.status,
             long_mail.json::<SendMessageResponse>()?.message_id,
         );
-        for id in long_broadcast
-            .1
-            .iter()
-            .map(|sent| &sent.message_id)
-            .chain([&long_mail.1])
-        {
+        for id in [&long_human.1, &long_mail.1] {
             daemon.message_becomes(id.as_str(), MailboxState::Delivered, TURN)?;
         }
         // A failed turn's own item closes once the mail is offered again; the item for mail given
@@ -1155,8 +1149,8 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
         let open_after_refusal = item_now(&daemon, &given_up)?.map(|a| a.state);
         let retried_reply = reply("Never mind, carry on.")?.status;
         Ok((
-            (refused_broadcast, after_refusal - before, retried_broadcast),
-            (long_broadcast.0, long_broadcast.1.len(), long_mail.0),
+            (refused_mail, after_refusal - before, retried_mail),
+            (long_human.0, long_mail.0),
             (refused_reply, open_after_refusal, retried_reply),
         ))
     };
@@ -1164,11 +1158,11 @@ fn refuses_an_unsafe_broadcast_or_reply_and_takes_its_retry_and_delivers_the_lon
         daemon.explained(run()).unwrap(),
         (
             (400, 0, 200),
-            (200, 1, 200),
+            (200, 200),
             (400, Some(AttentionState::Open), 200)
         ),
-        "an unsafe broadcast refused and its key then taken; the longest broadcast and mail \
-         delivered; an unsafe reply to undeliverable mail refused with its item left open, and its \
+        "the human's unsafe mail refused and its key then taken; the longest mail of the human's \
+         and an agent's delivered; an unsafe reply to undeliverable mail refused with its item left open, and its \
          key then taken"
     );
 }

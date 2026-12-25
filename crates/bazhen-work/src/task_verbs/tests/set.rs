@@ -2,7 +2,7 @@
 
 use bazhen_protocol::edge::EdgeCheck;
 
-use super::delegate::{delegate_as, delegating, led, subtask};
+use super::subtasks::{led, part_given, subtask};
 use super::*;
 use crate::{SetTaskRequest, WAITS_ON_MAX};
 
@@ -110,11 +110,7 @@ fn records_how_a_set_task_stands_as_one_event_once_a_key() {
 fn lets_whoever_may_assign_a_task_set_it_and_no_other_agent() {
     let f = fixture();
     let (task, _) = led(&f, "p", &f.to);
-    let sub = subtask(&delegate_as(
-        &f,
-        Some(&f.to),
-        &delegating("d", f.peer.as_str(), "worker", None),
-    ));
+    let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
     let stranger = f.launched_alone("stranger");
     let on = made(&f, "on", "b");
     let asks = [

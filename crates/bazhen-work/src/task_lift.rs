@@ -1,5 +1,5 @@
 //! Moves each subtask whose owner no longer holds it up to its parent's owner, in the write that
-//! stranded it: an unassign's, a finish's, a close's, and once at start for what a store was left
+//! stranded it: a finish's, a reopening's, a close's, and once at start for what a store was left
 //! holding.
 
 use bazhen_daemon::layer::{AppendError, HookError, LayerTx, Undelivered};

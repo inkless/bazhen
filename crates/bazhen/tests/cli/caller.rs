@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use bazhen::bazhen_protocol::{agents, daemon, mail, notices, roles, tasks, waits};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::fixtures::{
     AGENT, MSG, OTHER, TASK, agent, assigned, detail, doctor, health, snapshot, task,
@@ -44,6 +44,17 @@ fn created(d: &FakeDaemon, route: &str) -> Res<()> {
     d.answer::<tasks::CreateTaskResponse>(
         route,
         json!({ "taskId": TASK, "assignmentId": null, "eventIds": [1] }),
+    )?;
+    Ok(())
+}
+
+/// A task started on a new agent by `route`, whoever asks.
+fn launches(d: &FakeDaemon, route: &str) -> Res<()> {
+    healthy(d)?;
+    state(d)?;
+    d.takes(None)?.answer::<tasks::CreateTaskResponse>(
+        route,
+        json!({ "taskId": TASK, "assignmentId": ASGN, "agentId": OTHER, "eventIds": [1] }),
     )?;
     Ok(())
 }
@@ -115,12 +126,8 @@ const VERBS: &[(&[&str], Set)] = &[
         Ok(())
     }),
     (&["tasks", "list", "--all"], state),
-    (&["tasks", "assign", TASK, OTHER], |d| {
-        d.answer::<tasks::AssignTaskResponse>(
-            &format!("POST /v1/tasks/{TASK}/assign"),
-            json!({ "assignmentId": ASGN, "eventIds": [1] }),
-        )?;
-        Ok(())
+    (&["tasks", "start", TASK, "--launch", "codex"], |d| {
+        launches(d, &format!("POST /v1/tasks/{TASK}/start"))
     }),
     (&["agents", "send", OTHER, "hi", "--wait"], |d| {
         sent(d)?;
@@ -153,9 +160,9 @@ const VERBS: &[(&[&str], Set)] = &[
         d.answer::<tasks::TaskDetail>(&format!("GET /v1/tasks/{TASK}"), detail(json!({})))?;
         state(d)
     }),
-    (&["tasks", "unassign", TASK, ASGN], |d| {
-        d.answer::<tasks::TaskCommandResponse>(
-            &format!("POST /v1/tasks/{TASK}/unassign"),
+    (&["tasks", "reopen", TASK], |d| {
+        d.answer::<Value>(
+            &format!("POST /v1/tasks/{TASK}/reopen"),
             json!({ "eventIds": [1] }),
         )?;
         Ok(())
@@ -191,17 +198,12 @@ const VERBS: &[(&[&str], Set)] = &[
         Ok(())
     }),
     (
-        &["tasks", "delegate", OTHER, "--title", "t", "--brief", "b"],
-        |d| created(d, "POST /v1/tasks/delegate"),
+        &[
+            "tasks", "create", "--title", "t", "--brief", "b", "--launch", "codex",
+        ],
+        |d| launches(d, "POST /v1/tasks"),
     ),
     (&["agents", "send", OTHER, "hi"], sent),
-    (&["tasks", "send", TASK, "hi"], |d| {
-        d.answer::<tasks::BroadcastMessageResponse>(
-            &format!("POST /v1/tasks/{TASK}/messages"),
-            json!({ "sent": [{ "agentId": OTHER, "messageId": MSG }], "skipped": [], "eventIds": [1] }),
-        )?;
-        Ok(())
-    }),
     (
         &["agents", "wait", AGENT, "running", "--timeout", "1"],
         |d| {

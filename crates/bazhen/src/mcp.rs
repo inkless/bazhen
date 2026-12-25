@@ -17,7 +17,7 @@ use std::thread;
 
 use bazhen_client::Caller;
 use bazhen_protocol::agents::{CallerResponse, PermissionMode};
-use bazhen_protocol::ids::{AgentId, is_id, kind};
+use bazhen_protocol::ids::{AgentId, kind};
 use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tools::{AGENT_TOOL_WAIT_MAX_S, AgentTool, tools_for};
 use serde_json::{Map, Value, json};
@@ -26,7 +26,7 @@ use crate::args::Parsed;
 use crate::call::{CALL, Daemon, Failed};
 use crate::out::Out;
 use crate::{Exit, Handler, dispatch, paths, route, waits};
-use Kind::{Assignment, Flag, Seconds, Task, Text};
+use Kind::{Flag, Seconds, Task, Text};
 
 pub(crate) const MCP_USAGE: &str = "usage:
   bazhen mcp [--permission-mode ask|auto|acceptEdits|plan|readOnly]
@@ -136,8 +136,6 @@ enum Kind {
     Text,
     /// A task's id, which the verb puts in the path it calls.
     Task,
-    /// An assignment's id, which the verb puts in the path it calls.
-    Assignment,
     Flag,
     /// Whole seconds a wait may take, at most `AGENT_TOOL_WAIT_MAX_S`.
     Seconds,
@@ -182,7 +180,9 @@ const fn option(name: &'static str, kind: Kind, required: bool, about: &'static 
 }
 
 const AGENT: &str = "an agent's name or id";
-const ROLE: &str = "a role bazhen roles lists; worker unless given";
+const ROLE: &str = "the launched agent's role, one bazhen roles lists; worker unless given";
+const LAUNCH: &str = "the harness of the new agent, as bazhen agents launch takes it";
+const LAUNCHER: &str = "the launcher in config.toml to start it through";
 const TIMEOUT: &str = "how long to wait, in whole seconds; 60 unless given";
 
 /// A tool's description, its arguments, and the words after them that its verb always takes.
@@ -194,7 +194,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -250,32 +250,27 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
     ),
     (
         "tasks_create",
-        "Create a task.",
+        "Create a task, and with launch, start a new agent on it in your own directory. Bazhen \
+             names the agent by the task's short id.",
         &[
             option("title", Text, true, "the task's title"),
             option("brief", Text, true, "what the task is"),
             option("parent", Text, false, "the parent task's id"),
-            option("assign", Text, false, "the agent to assign it to"),
+            option("launch", Text, false, LAUNCH),
+            option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
         ],
         &[],
     ),
     (
-        "tasks_assign",
-        "Assign an agent to a task.",
+        "tasks_start",
+        "Start a new agent on an open task nobody is on, in your own directory. Bazhen names the \
+             agent by the task's short id.",
         &[
             word("task", Task, true, "the task's id"),
-            word("agent", Text, true, AGENT),
+            option("launch", Text, true, LAUNCH),
+            option("launcher", Text, false, LAUNCHER),
             option("role", Text, false, ROLE),
-        ],
-        &[],
-    ),
-    (
-        "tasks_unassign",
-        "Take an assignment off a task.",
-        &[
-            word("task", Task, true, "the task's id"),
-            word("assignment", Assignment, true, "the assignment's id"),
         ],
         &[],
     ),
@@ -301,15 +296,9 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
     ),
     (
         "tasks_reopen",
-        "Open a done or cancelled task again and give it back.",
+        "Open a done or cancelled task again, and give it back to its agent if that one is still there and on no other task.",
         &[
             word("task", Task, true, "the task's id"),
-            option(
-                "to",
-                Text,
-                false,
-                "the agent to give it to; the last on it unless given",
-            ),
             option("note", Text, false, "what to change"),
         ],
         &[],
@@ -343,43 +332,6 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 22] = [
                 false,
                 "a handoff for whoever is assigned it next",
             ),
-        ],
-        &[],
-    ),
-    (
-        "tasks_send",
-        "Send a message to everyone else on a task.",
-        &[
-            word("task", Task, true, "the task's id"),
-            word("text", Text, true, "the message"),
-            option("wait", Flag, false, "wait until each has the message"),
-            option("timeout", Seconds, false, TIMEOUT),
-        ],
-        &[],
-    ),
-    (
-        "tasks_delegate",
-        "Delegate a new task to an agent, or with launch, to a new agent started in your \
-             own directory and project.",
-        &[
-            word("agent", Text, false, "the agent to delegate to"),
-            option(
-                "launch",
-                Text,
-                false,
-                "the harness of a new agent to launch, as bazhen agents launch takes it",
-            ),
-            option("name", Text, false, "the launched agent's name"),
-            option(
-                "launcher",
-                Text,
-                false,
-                "the launcher in config.toml to start the launched agent through",
-            ),
-            option("title", Text, true, "the task's title"),
-            option("brief", Text, true, "what the task is"),
-            option("task", Text, false, "the task this one comes from"),
-            option("role", Text, false, ROLE),
         ],
         &[],
     ),
@@ -481,7 +433,7 @@ fn listed(tool: &AgentTool) -> Value {
                     "maximum": AGENT_TOOL_WAIT_MAX_S,
                     "description": p.about,
                 }),
-                Kind::Text | Kind::Task | Kind::Assignment => {
+                Kind::Text | Kind::Task => {
                     json!({ "type": "string", "description": p.about })
                 }
             };
@@ -571,14 +523,6 @@ fn argument(p: &Param, value: &Value) -> Result<Given, String> {
                 Ok(Given::Text(given))
             } else {
                 Err(format!("is a task's id, not {given}"))
-            }
-        }
-        Kind::Assignment => {
-            let given = text(value)?;
-            if is_id("asgn", &given) {
-                Ok(Given::Text(given))
-            } else {
-                Err(format!("is an assignment's id, not {given}"))
             }
         }
     }
@@ -985,7 +929,6 @@ mod tests {
             Kind::Flag => json!(false),
             Kind::Seconds => json!(5),
             Kind::Task => json!(TASK),
-            Kind::Assignment => json!(ASGN),
             Kind::Text => json!("x"),
         };
         for t in &AGENT_TOOLS {
@@ -1036,8 +979,8 @@ mod tests {
                 json!({ "title": "t", "brief": "b", "brief_file": "x" }),
             ),
             (
-                "tasks_delegate",
-                json!({ "agent": "a", "title": "t", "brief": "b", "dir": "/" }),
+                "tasks_start",
+                json!({ "task": TASK, "launch": "codex", "dir": "/" }),
             ),
             ("agents_list", json!({ "home": "/" })),
         ] {
@@ -1064,25 +1007,37 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_task_again_names_the_task_and_lands_whom_and_why_as_the_cli_takes_them() {
+    fn opening_a_task_again_names_the_task_and_lands_why_as_the_cli_takes_it() {
+        let parsed = line("tasks_reopen", &json!({ "task": TASK, "note": "use it" })).unwrap();
+        assert_eq!(
+            (parsed.words_from(0), parsed.value("note")),
+            (vec!["tasks", "reopen", TASK], Some("use it"))
+        );
+        assert!(line("tasks_reopen", &json!({ "note": "use it" })).is_err());
+    }
+
+    #[test]
+    fn starting_a_task_names_it_and_the_harness_and_no_agent() {
         let parsed = line(
-            "tasks_reopen",
-            &json!({ "task": TASK, "to": "dev-27", "note": "use it" }),
+            "tasks_start",
+            &json!({ "task": TASK, "launch": "codex", "role": "reviewer" }),
         )
         .unwrap();
         assert_eq!(
             (
                 parsed.words_from(0),
-                parsed.value("to"),
-                parsed.value("note")
+                parsed.value("launch"),
+                parsed.value("role")
             ),
             (
-                vec!["tasks", "reopen", TASK],
-                Some("dev-27"),
-                Some("use it")
+                vec!["tasks", "start", TASK],
+                Some("codex"),
+                Some("reviewer")
             )
         );
-        assert!(line("tasks_reopen", &json!({ "note": "use it" })).is_err());
+        assert!(line("tasks_start", &json!({ "task": TASK })).is_err());
+        let named = json!({ "task": TASK, "launch": "codex", "name": "dev-27" });
+        assert!(line("tasks_start", &named).is_err());
     }
 
     /// Codex ends a tool call it has waited `AGENT_TOOL_TIMEOUT_S` on: the longest wait, with
@@ -1129,10 +1084,7 @@ mod tests {
         for (name, arguments) in [
             ("tasks_show", json!({ "task": "../agents/x/close" })),
             ("tasks_cancel", json!({ "task": "t?x=1" })),
-            (
-                "tasks_unassign",
-                json!({ "task": TASK, "assignment": "../x" }),
-            ),
+            ("tasks_start", json!({ "task": "../x", "launch": "codex" })),
         ] {
             assert!(line(name, &arguments).is_err(), "{name}");
         }

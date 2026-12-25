@@ -1,4 +1,4 @@
-//! An agent waiting on another through the CLI: until it is idle, a task it delegated is done, or
+//! An agent waiting on another through the CLI: until it is idle, a task it started is done, or
 //! its message is answered.
 
 use std::thread;
@@ -7,7 +7,7 @@ use bazhen_protocol::mail::MailboxState;
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, printed_after};
+use crate::support::{Daemon, Res, Started, printed_after};
 
 /// How a run of the CLI exited.
 type Code = Option<i32>;
@@ -43,29 +43,14 @@ fn idle(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, bool, Option<Ma
     ))
 }
 
-/// The lead's waits on a subtask it delegated to the worker: one that times out while it
+/// The lead's waits on the part it started on the worker: one that times out while it
 /// is open, the worker's `done`, and one that wakes on it.
-fn task_done(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, Code, Code, bool)> {
-    let task = daemon.task("task", lead, "lead")?;
-    let delegated = daemon.as_agent(
-        lead,
-        &[
-            "tasks",
-            "delegate",
-            worker,
-            "--task",
-            &task,
-            "--title",
-            "Pin Node",
-            "--brief",
-            "Pin Node 24 in CI.",
-        ],
-    )?;
-    let subtask = printed_after(&delegated.out(), "delegated ")?;
+fn task_done(daemon: &Daemon, lead: &str, part: &Started) -> Res<(Code, Code, Code, bool)> {
+    let (subtask, worker) = (part.task.as_str(), part.id());
     let wait_done = |timeout: &str| {
         daemon.as_agent(
             lead,
-            &["tasks", "wait", &subtask, "done", "--timeout", timeout],
+            &["tasks", "wait", subtask, "done", "--timeout", timeout],
         )
     };
     let open = wait_done("1")?;
@@ -73,7 +58,7 @@ fn task_done(daemon: &Daemon, lead: &str, worker: &str) -> Res<(Code, Code, Code
     // pending waits to hold the `done` back for, as the TS couldn't either.
     thread::scope(|s| {
         let waiting = s.spawn(|| wait_done("25"));
-        let done = daemon.as_agent(worker, &["tasks", "done", &subtask, "--note", "Pinned."])?;
+        let done = daemon.as_agent(worker, &["tasks", "done", subtask, "--note", "Pinned."])?;
         let waited = waiting.join().map_err(|_| "the wait panicked")??;
         Ok((
             open.code,
@@ -122,19 +107,20 @@ fn reply_waits(daemon: &Daemon, lead: &str, worker: &str) -> Res<(u16, u16)> {
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn wakes_on_an_agent_idle_past_its_mail_a_delegated_task_done_and_a_reply_from_its_receiver_only() {
+fn wakes_on_an_agent_idle_past_its_mail_a_part_done_and_a_reply_from_its_receiver_only() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
     let run = || -> Res<_> {
-        let lead = daemon.launch_up("lead")?.agent_id.to_string();
-        let worker = daemon.launch_up("worker")?.agent_id.to_string();
+        let leading = daemon.started("task", "claude-code", "lead")?;
+        let part = daemon.part(leading.id(), &leading.task, "claude-code")?;
+        let (lead, worker) = (leading.id(), part.id());
         Ok((
-            idle(&daemon, &lead, &worker)?,
-            task_done(&daemon, &lead, &worker)?,
-            reply(&daemon, &lead, &worker)?,
-            reply_waits(&daemon, &lead, &worker)?,
-            lead,
+            idle(&daemon, lead, worker)?,
+            task_done(&daemon, lead, &part)?,
+            reply(&daemon, lead, worker)?,
+            reply_waits(&daemon, lead, worker)?,
+            lead.to_owned(),
         ))
     };
     let (idle, task, reply, refused, lead) = daemon.explained(run()).unwrap();

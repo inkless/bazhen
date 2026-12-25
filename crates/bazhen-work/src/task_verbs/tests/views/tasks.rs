@@ -2,9 +2,9 @@
 
 use bazhen_daemon::layer::VIEW_BUDGET_BYTES;
 
-use super::super::delegate::{delegate_as, delegating, led, subtask};
 use super::super::routes::{router, send};
 use super::super::set::set_as;
+use super::super::subtasks::{led, part_given, subtask};
 use super::super::*;
 use super::longest_short_ids;
 use crate::views::{
@@ -53,7 +53,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
         .as_str()
         .unwrap()
         .to_owned();
-    assert_eq!(unassign_as(&f, None, &once, "e", &ended).0, 200);
+    taken_off(&f, &ended);
     given(&f, &held, "f", &f.to, "lead");
     given(&f, &held, "g", &f.peer, "worker");
     let (owned, by) = (once.clone(), f.peer.clone());
@@ -123,11 +123,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
 fn names_the_parent_of_a_held_subtask_and_none_for_a_task_that_is_no_subtask() {
     let f = fixture();
     let (parent, _) = led(&f, "p", &f.to);
-    let sub = subtask(&delegate_as(
-        &f,
-        Some(&f.to),
-        &delegating("d", f.peer.as_str(), "worker", None),
-    ));
+    let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
     let held = &tasks(&f).1["lists"]["held"];
     assert_eq!(
         [&held[0], &held[1]].map(|row| (&row["id"], row.get("parentTaskId"))),
@@ -539,7 +535,7 @@ fn names_the_project_of_each_task_and_null_for_one_in_none() {
         let answer = assign_as(&f, None, &task, &format!("g{key}"), lark.as_str(), "worker");
         (task, granted_id(&answer))
     });
-    assert_eq!(unassign_as(&f, None, &off.0, "u", &off.1).0, 200);
+    taken_off(&f, &off.1);
     put_off(&f, &off.0);
     finished_as(&f, &done.0, "f", "done");
     let free = made(&f, "d", "b");

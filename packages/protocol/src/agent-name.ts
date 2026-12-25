@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Id, ID_BODY } from "./ids.ts";
+import { ID_BODY } from "./ids.ts";
 
 /**
  * The prefix of every kind of Bazhen id (foundation-design §3): no name is a whole id of any. Core
@@ -43,9 +43,6 @@ export const AgentName = z
     },
   );
 
-/** An agent as a request names it: by its id, or by the name of one not ended. */
-export const AgentRef = z.union([Id("agent"), AgentName]);
-
 /**
  * The longest base a default name keeps, which leaves room within a name's 40 characters for
  * `-` and a seven-digit number. A fixed length, rather than one that shrinks as the number
@@ -53,17 +50,22 @@ export const AgentRef = z.union([Id("agent"), AgentName]);
  */
 const BASE_MAX = 32;
 
+/** A base of a few letters alone. */
+const FEW_LETTERS = /^[A-Za-z]{1,4}$/;
+
 const trim = (s: string) => s.replaceAll(/^[-_]+|[-_]+$/g, "");
 
 /**
  * A project made into the start of a default name: each run of characters a name can't hold
- * becomes `-`, and the ends lose their `-` and `_`, so the name starts with a letter or digit. A
- * default name ends `-<n>`, which no id does. The daemon keys its never-reused counters by this,
- * so a change to it moves them.
+ * becomes `-`, and the ends lose their `-` and `_`, so the name starts with a letter or digit. One
+ * of a few letters alone gets `-agent`, as a few letters and a number is the form of short ids a
+ * layer may give what it keeps, and a name can be one. A default name ends `-<n>`, which no id
+ * does. The daemon keys its never-reused counters by this, so a change to it moves them.
  */
 export function nameBase(project: string): string {
   const base = trim(trim(project.replaceAll(/[^A-Za-z0-9_-]+/g, "-")).slice(0, BASE_MAX));
-  return base === "" ? "agent" : base;
+  if (base === "") return "agent";
+  return FEW_LETTERS.test(base) ? `${base}-agent` : base;
 }
 
 /** The default name numbered `ordinal` under `base`, as `nameBase` makes one. */

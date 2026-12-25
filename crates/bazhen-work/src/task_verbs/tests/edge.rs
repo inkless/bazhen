@@ -13,11 +13,7 @@ fn routes() -> Vec<(&'static str, String)> {
     vec![
         ("CreateTaskRequest", "/v1/tasks".to_owned()),
         ("AddTaskNoteRequest", format!("{TASK_PATH}/notes")),
-        ("AssignTaskRequest", format!("{TASK_PATH}/assign")),
-        ("BroadcastMessageRequest", format!("{TASK_PATH}/messages")),
-        ("UnassignTaskRequest", format!("{TASK_PATH}/unassign")),
         ("FinishTaskRequest", format!("{TASK_PATH}/finish")),
-        ("DelegateTaskRequest", "/v1/tasks/delegate".to_owned()),
         ("EscalateRequest", "/v1/escalations".to_owned()),
         ("WaitRequest", "/v1/waits".to_owned()),
     ]

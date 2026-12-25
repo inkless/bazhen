@@ -25,6 +25,23 @@ fn created(assignment: Option<&str>) -> Value {
     json!({ "taskId": TASK, "assignmentId": assignment, "eventIds": [1] })
 }
 
+/// A daemon of this build that takes the CLI's calls for `caller`, and starts every task on OTHER,
+/// which it names by the task's short id.
+fn starts(s: &Scene, caller: Option<&str>) -> Res<Value> {
+    s.daemon
+        .takes(caller)?
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?
+        .answer::<agents::StateSnapshot>(
+            "GET /v1/state",
+            snapshot(json!({ "agents": [agent(OTHER, "LK-214", json!({}))] })),
+        )?;
+    Ok(json!({ "taskId": TASK, "assignmentId": ASGN, "agentId": OTHER, "eventIds": [1] }))
+}
+
+fn start_route() -> String {
+    format!("POST /v1/tasks/{TASK}/start")
+}
+
 fn finished(s: &Scene, task: &str) -> Res<()> {
     s.daemon.answer::<tasks::TaskCommandResponse>(
         &format!("POST /v1/tasks/{task}/finish"),
@@ -63,12 +80,12 @@ fn create_sends_the_title_and_brief_under_a_fresh_key_and_prints_the_task() -> R
 }
 
 #[test]
-fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() -> Res<()> {
+fn create_reads_a_brief_file_and_starts_an_agent_under_a_parent_saying_its_name() -> Res<()> {
     let s = Scene::new()?;
     fs::write(s.dir.join("plan.md"), "the plan\n")?;
+    let answer = starts(&s, None)?;
     s.daemon
-        .takes(None)?
-        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", created(Some(ASGN)))?;
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer)?;
     let ran = s.bazhen(&[
         "tasks",
         "create",
@@ -78,20 +95,23 @@ fn create_reads_a_brief_file_and_assigns_under_a_parent_saying_the_assignment() 
         "plan.md",
         "--parent",
         TASK2,
-        "--assign",
-        "dev-27",
+        "--launch",
+        "codex",
         "--role",
         "reviewer",
     ])?;
-    assert_eq!(ran.stdout, format!("created {TASK}, assigned as {ASGN}\n"));
-    contains(
-        &s.daemon.body("POST /v1/tasks", 0)?,
-        &json!({
+    assert_eq!(ran.stdout, format!("created {TASK} on LK-214 ({OTHER})\n"));
+    assert_eq!(
+        masked(&s.daemon.body("POST /v1/tasks", 0)?),
+        json!({
+            "idempotencyKey": KEY,
+            "title": "t",
             "brief": "the plan\n",
             "parentTaskId": TASK2,
-            "assign": { "agentId": "dev-27", "role": "reviewer" },
-        }),
-    )
+            "launch": { "harness": "codex", "role": "reviewer", "cwd": s.dir },
+        })
+    );
+    Ok(())
 }
 
 #[test]
@@ -119,36 +139,119 @@ fn an_agent_reads_a_brief_file_only_from_under_the_directory_it_was_launched_in(
     Ok(())
 }
 
+/// A person's new agent starts where they run the command, an agent's where the daemon knows that
+/// agent to be; `--dir` is from where the command runs for both.
 #[test]
-fn assign_makes_a_worker_unless_told_and_unassign_ends_the_assignment_named() -> Res<()> {
+fn start_asks_for_a_worker_unless_told_in_the_directory_of_whoever_asks() -> Res<()> {
     let s = Scene::new()?;
-    let (assign, unassign) = (
-        format!("POST /v1/tasks/{TASK}/assign"),
-        format!("POST /v1/tasks/{TASK}/unassign"),
-    );
+    let answer = starts(&s, None)?;
     s.daemon
-        .answer::<tasks::AssignTaskResponse>(
-            &assign,
-            json!({ "assignmentId": ASGN, "eventIds": [3] }),
-        )?
-        .answer::<tasks::TaskCommandResponse>(&unassign, json!({ "eventIds": [2] }))?;
-    let assigned = s.bazhen(&["tasks", "assign", TASK, "dev-27"])?;
-    let unassigned = s.bazhen(&["tasks", "unassign", TASK, ASGN])?;
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer)?;
+    let start = ["tasks", "start", TASK, "--launch", "codex"];
+    let person = s.bazhen(&start)?;
+    starts(&s, Some(AGENT))?;
+    let by_agent = s.bazhen_with(&start, AS_AGENT)?;
+    let placed = s.bazhen_with(
+        &[&start[..], &["--dir", "work", "--role", "reviewer"]].concat(),
+        AS_AGENT,
+    )?;
+    let home = s.bazhen_with(
+        &[&start[..], &["--dir", "~/proj", "--launcher", "gateway"]].concat(),
+        AS_AGENT,
+    )?;
+    let said = format!("started {TASK} on LK-214 ({OTHER})\n");
     assert_eq!(
-        [assigned.stdout, unassigned.stdout],
+        [&person, &by_agent, &placed, &home].map(|r| (r.code, r.stdout.as_str())),
+        [(0, said.as_str()); 4],
+        "{}",
+        home.stderr
+    );
+    let bodies: Vec<Value> = s
+        .daemon
+        .calls(&start_route())
+        .iter()
+        .filter_map(|r| r.body.as_ref())
+        .map(masked)
+        .collect();
+    assert_eq!(
+        bodies,
         [
-            format!("assigned dev-27 as {ASGN}\n"),
-            format!("unassigned {ASGN}\n")
+            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker", "cwd": s.dir }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker" }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "reviewer", "cwd": s.dir.join("work") }),
+            json!({ "idempotencyKey": KEY, "harness": "codex", "role": "worker", "cwd": "~/proj", "launcher": "gateway" }),
         ]
     );
+    Ok(())
+}
+
+/// A person is shown what a launcher runs before it starts, and the daemon starts only that.
+#[test]
+fn start_through_a_launcher_shows_a_person_what_it_runs_and_sends_what_they_were_shown() -> Res<()>
+{
+    let s = Scene::new()?;
+    let answer = starts(&s, None)?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer)?
+        .answer::<agents::LaunchersResponse>(
+            "GET /v1/launchers",
+            json!({ "launchers": [{
+                "name": "gateway", "harness": "claude-code", "command": ["/opt/gw", "claude"],
+                "models": [], "digest": "a".repeat(64), "started": "no", "problem": null,
+            }], "problem": null }),
+        )?;
+    let start = |launcher: &'static str| {
+        s.bazhen(&[
+            "tasks",
+            "start",
+            TASK,
+            "--launch",
+            "claude-code",
+            "--launcher",
+            launcher,
+        ])
+    };
+    let ran = start("gateway")?;
+    let unknown = start("other")?;
+    assert_eq!(
+        (ran.code, ran.stderr.as_str()),
+        (
+            0,
+            "This runs /opt/gw claude. Once it starts, your agents can use it too.\n"
+        )
+    );
     contains(
-        &s.daemon.body(&assign, 0)?,
-        &json!({ "agentId": "dev-27", "role": "worker" }),
+        &s.daemon.body(&start_route(), 0)?,
+        &json!({ "launcher": "gateway", "launcherDigest": "a".repeat(64) }),
     )?;
-    contains(
-        &s.daemon.body(&unassign, 0)?,
-        &json!({ "assignmentId": ASGN }),
-    )
+    assert_eq!(unknown.code, 2);
+    assert!(
+        unknown
+            .stderr
+            .contains("no launcher is named other, and the launchers in config.toml are gateway"),
+        "{}",
+        unknown.stderr
+    );
+    assert_eq!(s.daemon.calls(&start_route()).len(), 1);
+    Ok(())
+}
+
+/// The launch is done when the daemon answers, so a state that can't be read costs only the name.
+#[test]
+fn start_says_the_agents_id_when_its_name_cant_be_read() -> Res<()> {
+    let s = Scene::new()?;
+    let answer = starts(&s, None)?;
+    s.daemon
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer)?
+        .raw("GET /v1/state", 500, "{}");
+    let ran = s.bazhen(&["tasks", "start", TASK, "--launch", "codex"])?;
+    assert_eq!(
+        (ran.code, ran.stdout),
+        (0, format!("started {TASK} on {OTHER}\n")),
+        "{}",
+        ran.stderr
+    );
+    Ok(())
 }
 
 #[test]
@@ -165,22 +268,32 @@ fn cancel_finishes_the_task_named_with_its_note_and_subtasks() -> Res<()> {
 }
 
 #[test]
-fn reopen_gives_the_task_named_to_an_agent_with_what_to_change_or_leaves_both_to_the_daemon()
--> Res<()> {
+fn reopen_says_what_to_change_and_whether_the_tasks_agent_has_it_back() -> Res<()> {
     let s = Scene::new()?;
     let route = format!("POST /v1/tasks/{TASK}/reopen");
     s.daemon.answer::<Value>(
         &route,
         json!({ "assignmentId": ASGN, "role": "reviewer", "eventIds": [3] }),
     )?;
-    let named = s.bazhen(&[
-        "tasks", "reopen", TASK, "--to", "dev-27", "--note", " use it ",
-    ])?;
-    let bare = s.bazhen(&["tasks", "reopen", TASK])?;
-    let said = format!("{TASK} is open again, assigned as {ASGN} (reviewer)\n");
+    let back = s.bazhen(&["tasks", "reopen", TASK, "--note", " use it "])?;
+    s.daemon
+        .answer::<Value>(&route, json!({ "eventIds": [3] }))?;
+    let nobody = s.bazhen(&["tasks", "reopen", TASK])?;
     assert_eq!(
-        [(named.code, named.stdout), (bare.code, bare.stdout)],
-        [(0, said.clone()), (0, said)]
+        [(back.code, back.stdout), (nobody.code, nobody.stdout)],
+        [
+            (
+                0,
+                format!("{TASK} is open again, and its agent has it back as {ASGN} (reviewer)\n")
+            ),
+            (
+                0,
+                format!(
+                    "{TASK} is open again with nobody on it: bazhen tasks start {TASK} --launch \
+                     <harness> starts a new agent on it\n"
+                )
+            ),
+        ]
     );
     assert_eq!(
         [
@@ -188,7 +301,7 @@ fn reopen_gives_the_task_named_to_an_agent_with_what_to_change_or_leaves_both_to
             masked(&s.daemon.body(&route, 1)?)
         ],
         [
-            json!({ "idempotencyKey": KEY, "agentId": "dev-27", "note": "use it" }),
+            json!({ "idempotencyKey": KEY, "note": "use it" }),
             json!({ "idempotencyKey": KEY }),
         ]
     );
@@ -361,7 +474,8 @@ fn says_each_task_by_its_short_id_and_takes_one_in_either_case_wherever_it_takes
     s.daemon
         .takes(Some(AGENT))?
         .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", made.clone())?
-        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", made)?
+        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/lk-214/start", made)?
         .answer::<tasks::TaskCommandResponse>("POST /v1/tasks/lk-214/set", json!({ "eventIds": [3] }))?
         .answer::<tasks::TaskCommandResponse>("POST /v1/tasks/lk-214/notes", json!({ "eventIds": [4] }))?
         .answer::<tasks::TaskDetail>(
@@ -384,16 +498,16 @@ fn says_each_task_by_its_short_id_and_takes_one_in_either_case_wherever_it_takes
         )?;
     let run = |argv: &[&str]| s.bazhen_with(argv, AS_AGENT).map(|r| r.stdout);
     let created = run(&["tasks", "create", "--title", "t", "--brief", "b"])?;
-    let delegated = run(&["tasks", "delegate", OTHER, "--title", "t", "--brief", "b"])?;
+    let launched = run(&["tasks", "start", "lk-214", "--launch", "codex"])?;
     let set = run(&["tasks", "set", "lk-214", "--waits-on", "lk-7"])?;
     run(&["tasks", "note", "lk-214", "half", "done"])?;
     let shown = run(&["tasks", "show", "lk-214"])?;
     let listed = run(&["tasks", "list"])?;
     assert_eq!(
-        [created, delegated, set, listed],
+        [created, launched, set, listed],
         [
             format!("created LK-214 ({TASK})\n"),
-            format!("delegated LK-214 ({TASK}) to {OTHER}\n"),
+            format!("started LK-214 ({TASK})\n"),
             "lk-214 waits for LK-7\n".to_owned(),
             "LK-214  \"t\"  [worker dev-27]  (part of LK-7)\n".to_owned(),
         ]
@@ -627,155 +741,55 @@ fn note_sends_its_words_as_one_text_or_a_handoff_to_the_task_named_or_the_only_o
     Ok(())
 }
 
+/// A daemon from before a create could launch makes the task and drops the launch.
 #[test]
-fn delegate_sends_a_worker_unless_told_from_the_task_named_and_takes_any_role_name() -> Res<()> {
+fn a_launch_asks_nothing_of_a_daemon_of_another_build() -> Res<()> {
     let s = Scene::new()?;
+    let answer = starts(&s, None)?;
     s.daemon
-        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(None))?;
-    let worker = s.bazhen_with(
-        &[
-            "tasks", "delegate", OTHER, "--title", "t", "--brief", "b", "--task", TASK,
-        ],
-        AS_AGENT,
-    )?;
-    let reviewer = s.bazhen_with(
-        &[
-            "tasks", "delegate", OTHER, "--title", "t", "--brief", "b", "--role", "reviewer",
-        ],
-        AS_AGENT,
-    )?;
+        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks", answer.clone())?
+        .answer::<tasks::CreateTaskResponse>(&start_route(), answer)?
+        .answer::<daemon::HealthResponse>(
+            "GET /v1/health",
+            health(json!({ "protocolId": "f".repeat(64) })),
+        )?;
+    let create = s.bazhen(&[
+        "tasks", "create", "--title", "t", "--brief", "b", "--launch", "codex",
+    ])?;
+    let start = s.bazhen(&["tasks", "start", TASK, "--launch", "codex"])?;
+    let refused = format!("{ANOTHER_BUILD}\n");
     assert_eq!(
-        (worker.code, worker.stdout),
-        (0, format!("delegated {TASK} to {OTHER}\n"))
+        [&create, &start].map(|r| (r.code, r.stderr.as_str())),
+        [(1, refused.as_str()); 2]
     );
-    assert_eq!(reviewer.code, 0);
-    let bodies: Vec<Value> = s
-        .daemon
-        .calls("POST /v1/tasks/delegate")
-        .iter()
-        .filter_map(|r| r.body.as_ref())
-        .map(masked)
-        .collect();
     assert_eq!(
-        bodies,
         [
-            json!({ "idempotencyKey": KEY, "agentId": OTHER, "role": "worker", "title": "t", "brief": "b", "fromTaskId": TASK }),
-            json!({ "idempotencyKey": KEY, "agentId": OTHER, "role": "reviewer", "title": "t", "brief": "b" }),
-        ]
+            s.daemon.calls("POST /v1/tasks").len(),
+            s.daemon.calls(&start_route()).len()
+        ],
+        [0, 0]
     );
     Ok(())
 }
 
+/// The daemon answers a start once the launch settles, and goes on whether or not the CLI waits:
+/// asked again with its key, it launches once.
 #[test]
-fn delegate_launches_a_new_agent_in_a_directory_resolved_from_where_it_runs() -> Res<()> {
+fn start_asks_after_a_launch_cut_short_by_its_key() -> Res<()> {
     let s = Scene::new()?;
+    let answer = starts(&s, None)?;
     s.daemon
-        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
-    s.daemon
-        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(Some(ASGN)))?;
-    let launch = [
-        "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
-    ];
-    let relative = s.bazhen_with(
-        &[&launch[..], &["--dir", "work", "--name", "notes"]].concat(),
-        AS_AGENT,
-    )?;
-    let home = s.bazhen_with(
-        &[&launch[..], &["--dir", "~/proj", "--launcher", "gateway"]].concat(),
-        AS_AGENT,
-    )?;
-    assert_eq!(
-        (relative.code, home.code),
-        (0, 0),
-        "{}{}",
-        relative.stderr,
-        home.stderr
-    );
-    assert_eq!(
-        relative.stdout,
-        format!("delegated {TASK} to a new codex agent, as {ASGN}\n")
-    );
-    let bodies: Vec<Value> = s
-        .daemon
-        .calls("POST /v1/tasks/delegate")
-        .into_iter()
-        .filter_map(|r| r.body)
-        .collect();
-    let cwd = format!("{}/work", s.dir.display());
-    contains(
-        &bodies[0],
-        &json!({ "launch": { "harness": "codex", "cwd": cwd, "name": "notes" } }),
-    )?;
-    assert!(bodies[0].get("agentId").is_none(), "{:#}", bodies[0]);
-    contains(
-        &bodies[1],
-        &json!({ "launch": { "harness": "codex", "cwd": "~/proj", "launcher": "gateway" } }),
-    )
-}
-
-/// A daemon from before launchers drops the field, and would start the harness by itself.
-#[test]
-fn delegate_through_a_launcher_asks_nothing_of_a_daemon_of_another_build() -> Res<()> {
-    let s = Scene::new()?;
-    s.daemon
-        .answer::<tasks::CreateTaskResponse>("POST /v1/tasks/delegate", created(Some(ASGN)))?;
-    s.daemon.answer::<daemon::HealthResponse>(
-        "GET /v1/health",
-        health(json!({ "protocolId": "f".repeat(64) })),
-    )?;
-    let ran = s.bazhen_with(
-        &[
-            "tasks",
-            "delegate",
-            "--launch",
-            "claude-code",
-            "--launcher",
-            "gateway",
-            "--title",
-            "t",
-            "--brief",
-            "b",
-        ],
-        AS_AGENT,
-    )?;
-    assert_eq!(
-        (
-            ran.code,
-            ran.stderr.as_str(),
-            s.daemon.calls("POST /v1/tasks/delegate").len()
-        ),
-        (1, format!("{ANOTHER_BUILD}\n").as_str(), 0)
-    );
-    Ok(())
-}
-
-/// The daemon answers a delegation to a new agent once the launch settles, and goes on whether or
-/// not the CLI waits: asked again with its key, it delegates once.
-#[test]
-fn delegate_asks_after_a_launch_cut_short_by_its_key() -> Res<()> {
-    let s = Scene::new()?;
-    s.daemon.answer_after_cutting::<tasks::CreateTaskResponse>(
-        "POST /v1/tasks/delegate",
-        created(Some(ASGN)),
-    )?;
-    let ran = s.bazhen_with(
-        &[
-            "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
-        ],
-        AS_AGENT,
-    )?;
+        .answer_after_cutting::<tasks::CreateTaskResponse>(&start_route(), answer)?;
+    let ran = s.bazhen(&["tasks", "start", TASK, "--launch", "codex"])?;
     assert_eq!(
         (ran.code, ran.stdout.as_str()),
-        (
-            0,
-            format!("delegated {TASK} to a new codex agent, as {ASGN}\n").as_str()
-        ),
+        (0, format!("started {TASK} on LK-214 ({OTHER})\n").as_str()),
         "{}",
         ran.stderr
     );
     let keys: Vec<Value> = s
         .daemon
-        .calls("POST /v1/tasks/delegate")
+        .calls(&start_route())
         .into_iter()
         .filter_map(|r| r.body?.get("idempotencyKey").cloned())
         .collect();
@@ -784,49 +798,32 @@ fn delegate_asks_after_a_launch_cut_short_by_its_key() -> Res<()> {
     Ok(())
 }
 
-/// Neither call came back, but the daemon answers: it goes on launching and delegating, so the
-/// CLI says it is under way, not that no daemon runs; and exits 3 when none answers.
+/// Neither call came back, but the daemon answers: it goes on launching, so the CLI says it is
+/// under way, not that no daemon runs.
 #[test]
-fn delegate_says_a_launch_neither_call_saw_settle_is_under_way() -> Res<()> {
+fn a_launch_neither_call_saw_settle_is_said_to_be_under_way() -> Res<()> {
     let s = Scene::new()?;
-    let route = "POST /v1/tasks/delegate";
-    s.daemon.cut(route);
-    s.daemon
-        .answer::<daemon::HealthResponse>("GET /v1/health", health(json!({})))?;
-    let launch = [
-        "tasks", "delegate", "--launch", "codex", "--title", "t", "--brief", "b",
-    ];
-    let named = s.bazhen_with(&[&launch[..], &["--name", "notes"]].concat(), AS_AGENT)?;
-    let unnamed = s.bazhen_with(&launch, AS_AGENT)?;
-    s.daemon.cut("GET /v1/health");
-    let gone = s.bazhen_with(&launch, AS_AGENT)?;
-    let said = |watch: &str| {
-        (
-            5,
-            String::new(),
-            format!(
-                "delegating to a new codex agent, under way still: {watch}, and bazhen tasks \
-                 lists the task\n"
-            ),
-        )
-    };
+    starts(&s, None)?;
+    s.daemon.cut(&start_route()).cut("POST /v1/tasks");
+    let start = s.bazhen(&["tasks", "start", TASK, "--launch", "codex"])?;
+    let create = s.bazhen(&[
+        "tasks", "create", "--title", "t", "--brief", "b", "--launch", "codex",
+    ])?;
+    let said = "starting a new codex agent, under way still: bazhen agents lists it as it starts, \
+                and bazhen tasks lists its task\n";
     assert_eq!(
-        [&named, &unnamed].map(|r| (r.code, r.stdout.clone(), r.stderr.clone())),
-        [
-            said("bazhen agents wait notes running waits for it"),
-            said("bazhen agents lists the agent as it starts"),
-        ]
+        [&start, &create].map(|r| (r.code, r.stdout.as_str(), r.stderr.as_str())),
+        [(5, "", said); 2]
     );
-    assert_eq!(gone.code, 3, "{}", gone.stderr);
-    let keys: Vec<Value> = s
-        .daemon
-        .calls(route)
-        .into_iter()
-        .filter_map(|r| r.body?.get("idempotencyKey").cloned())
-        .collect();
-    assert_eq!(keys.len(), 6);
-    for pair in keys.chunks(2) {
-        assert_eq!(pair[0], pair[1]);
+    for route in [start_route().as_str(), "POST /v1/tasks"] {
+        let keys: Vec<Value> = s
+            .daemon
+            .calls(route)
+            .into_iter()
+            .filter_map(|r| r.body?.get("idempotencyKey").cloned())
+            .collect();
+        assert_eq!(keys.len(), 2, "{route}");
+        assert_eq!(keys[0], keys[1], "{route}");
     }
     Ok(())
 }
@@ -1043,7 +1040,7 @@ fn refused_as_usage(refused: Vec<(Vec<&str>, &str)>) -> Res<()> {
 /// Each is a usage error, exit 2 and nothing on stdout, said before anything reaches the daemon.
 #[test]
 fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> {
-    let delegate = |rest: &[&'static str]| [&["tasks", "delegate"][..], rest].concat();
+    let start = |rest: &[&'static str]| [&["tasks", "start", TASK][..], rest].concat();
     let refused: Vec<(Vec<&str>, &str)> = vec![
         (
             vec![
@@ -1083,44 +1080,26 @@ fn refuses_a_malformed_command_as_usage_without_calling_the_daemon() -> Res<()> 
             "control characters",
         ),
         (
-            vec!["tasks", "reopen", TASK, "--to", "no one"],
-            "not an agent's name or id: no one",
-        ),
-        (
-            vec!["tasks", "assign", TASK, "--to", "dev-27"],
-            "--to is for tasks reopen",
+            vec!["tasks", "reopen", TASK, "--launch", "codex"],
+            "--launch is for tasks create and tasks start",
         ),
         (vec!["agents", "rename", "dev-27", OTHER], "isn't an id"),
+        (vec!["tasks", "start"], "missing the task"),
+        (start(&[]), "missing --launch"),
         (
-            delegate(&[OTHER, "--launch", "codex", "--title", "t", "--brief", "b"]),
-            "not both",
+            start(&["dev-27", "--launch", "codex"]),
+            "tasks start takes no dev-27: it launches a new agent",
         ),
         (
-            delegate(&[OTHER, "--dir", "work", "--title", "t", "--brief", "b"]),
-            "give --launch too",
-        ),
-        (
-            delegate(&[OTHER, "--name", "x", "--title", "t", "--brief", "b"]),
-            "give --launch too",
-        ),
-        (
-            delegate(&[
-                "--launch",
-                "codex",
-                "--name=-x",
-                "--title",
-                "t",
-                "--brief",
-                "b",
-            ]),
-            "a name is",
-        ),
-        (
-            delegate(&["--launch", "vim", "--title", "t", "--brief", "b"]),
+            start(&["--launch", "vim"]),
             "--launch is claude-code or codex, not vim",
         ),
         (
-            delegate(&[OTHER, "--title", "t", "--brief", "b", "--role", "Lead"]),
+            start(&["--launch", "codex", "--name", "x"]),
+            "Bazhen names it by the task's short id",
+        ),
+        (
+            start(&["--launch", "codex", "--role", "Lead"]),
             "--role is a role bazhen roles lists, not Lead",
         ),
     ];
@@ -1148,7 +1127,7 @@ fn refuses_a_setting_that_says_nothing_or_two_things_or_is_given_elsewhere_as_us
             "--waits-on is for tasks set",
         ),
         (
-            vec!["tasks", "assign", TASK, "dev-27", "--later"],
+            vec!["tasks", "start", TASK, "--later"],
             "--later is for tasks set",
         ),
         (vec!["agents", "list", "--now"], "--now is for tasks set"),
@@ -1156,13 +1135,20 @@ fn refuses_a_setting_that_says_nothing_or_two_things_or_is_given_elsewhere_as_us
 }
 
 #[test]
-fn refuses_a_launcher_with_nothing_to_launch_or_no_such_name_as_usage() -> Res<()> {
-    let work = ["--title", "t", "--brief", "b"];
-    let delegate = |rest: &[&'static str]| [&["tasks", "delegate"][..], rest, &work].concat();
+fn refuses_what_a_launch_takes_with_nothing_to_launch_and_a_launcher_no_name_as_usage() -> Res<()> {
+    let create = |rest: &[&'static str]| {
+        [
+            &["tasks", "create", "--title", "t", "--brief", "b"][..],
+            rest,
+        ]
+        .concat()
+    };
     refused_as_usage(vec![
-        (delegate(&[OTHER, "--launcher", "x"]), "give --launch too"),
+        (create(&["--launcher", "x"]), "--launcher is for the agent"),
+        (create(&["--dir", "work"]), "--dir is for the agent"),
+        (create(&["--role", "lead"]), "--role is for the agent"),
         (
-            delegate(&["--launch", "codex", "--launcher", "No"]),
+            create(&["--launch", "codex", "--launcher", "No"]),
             "--launcher: a launcher's name is",
         ),
     ])

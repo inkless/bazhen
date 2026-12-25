@@ -318,18 +318,6 @@ a.task-row-title::after {
   margin-inline-start: auto;
 }
 
-.task-why code {
-  font: var(--typography-code);
-  letter-spacing: var(--typography-code-letter-spacing);
-}
-
-.task-why {
-  margin: var(--space-8) var(--space-4) 0;
-  color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-}
-
 .task-form {
   display: flex;
   flex-direction: column;

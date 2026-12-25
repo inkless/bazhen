@@ -258,27 +258,6 @@ fn grants_a_role_under_the_assignment_given_and_counts_its_agent_as_having_held_
 }
 
 #[test]
-fn says_an_agent_has_held_a_role_it_holds_or_held_on_any_task_and_no_other() {
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 2, "worker", None, None, 2),
-        Row::Asgn(2, 1, 3, "lead", None, Some("completed"), 3),
-    ]);
-    let held = |n, key: &'static str| {
-        store.read(move |reads| reads.has_held(&agent(n), &role(key)).unwrap())
-    };
-    assert_eq!(
-        [
-            held(2, "worker"),
-            held(3, "lead"),
-            held(2, "lead"),
-            held(4, "worker")
-        ],
-        [true, true, false, false]
-    );
-}
-
-#[test]
 fn ends_an_assignment_and_those_under_it_and_refuses_one_already_ended() {
     let store = holding(&[
         Row::Task(1, "open", None, None, None, 1),

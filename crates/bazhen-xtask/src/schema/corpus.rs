@@ -93,34 +93,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
         LONE,
     ),
     (
-        "AssignTaskRequest",
-        "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "BroadcastMessageRequest",
-        "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "DelegateTaskRequest",
-        "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "DelegateTaskRequest",
-        "/launch/cwd",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
         "DismissAttentionRequest",
         "/idempotencyKey",
         "loneSurrogate",
@@ -207,6 +179,13 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     (
         "CreateTaskRequest",
         "/idempotencyKey",
+        "loneSurrogate",
+        OWNER_STRINGS,
+        LONE,
+    ),
+    (
+        "CreateTaskRequest",
+        "/launch/cwd",
         "loneSurrogate",
         OWNER_STRINGS,
         LONE,
@@ -355,13 +334,6 @@ pub(crate) const KNOWN_MISMATCHES: Known<'static> = &[
     ),
     (
         "ShellsThemeRequest",
-        "/idempotencyKey",
-        "loneSurrogate",
-        OWNER_STRINGS,
-        LONE,
-    ),
-    (
-        "UnassignTaskRequest",
         "/idempotencyKey",
         "loneSurrogate",
         OWNER_STRINGS,
@@ -542,27 +514,6 @@ fn reason_on_denial() -> Vec<ObjectCase> {
 fn object_checks() -> Vec<(&'static str, Vec<ObjectCase>)> {
     const AGENT: &str = "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
     vec![
-        ("agentOrLaunch", {
-            let launch = || Some(json!({ "harness": "codex" }));
-            vec![
-                (
-                    "both",
-                    vec![("agentId", Some(json!(AGENT))), ("launch", launch())],
-                    false,
-                ),
-                (
-                    "agentOnly",
-                    vec![("agentId", Some(json!(AGENT))), ("launch", None)],
-                    true,
-                ),
-                (
-                    "launchOnly",
-                    vec![("agentId", None), ("launch", launch())],
-                    true,
-                ),
-                ("neither", vec![("agentId", None), ("launch", None)], false),
-            ]
-        }),
         ("reasonOnDenial", reason_on_denial()),
         (
             "permissionModeFitsHarness",

@@ -19,9 +19,8 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker"
+      "launch": {
+        "harness": "claude-code"
       }
     },
     "parsed": {
@@ -29,8 +28,8 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "launch": {
+        "harness": "claude-code",
         "role": "worker"
       }
     }
@@ -42,9 +41,12 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "reviewer-2",
-        "role": "worker"
+      "launch": {
+        "harness": "codex",
+        "role": "reviewer",
+        "cwd": "/w",
+        "launcher": "gateway",
+        "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     },
     "parsed": {
@@ -52,9 +54,12 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "reviewer-2",
-        "role": "worker"
+      "launch": {
+        "harness": "codex",
+        "role": "reviewer",
+        "cwd": "/w",
+        "launcher": "gateway",
+        "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     }
   },
@@ -83,9 +88,8 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-        "role": "worker",
+      "launch": {
+        "harness": "claude-code",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -103,8 +107,8 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "launch": {
+        "harness": "claude-code",
         "role": "worker"
       }
     }
@@ -116,9 +120,12 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "reviewer-2",
-        "role": "worker",
+      "launch": {
+        "harness": "codex",
+        "role": "reviewer",
+        "cwd": "/w",
+        "launcher": "gateway",
+        "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "fieldFromANewerDaemon": {
           "any": [
             1
@@ -136,9 +143,12 @@
       "title": "t",
       "brief": "b",
       "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-      "assign": {
-        "agentId": "reviewer-2",
-        "role": "worker"
+      "launch": {
+        "harness": "codex",
+        "role": "reviewer",
+        "cwd": "/w",
+        "launcher": "gateway",
+        "launcherDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     }
   }

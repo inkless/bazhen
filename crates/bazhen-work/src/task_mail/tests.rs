@@ -67,10 +67,9 @@ fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
              \n\nIt fails on Node 26.\
              \n\nWhen it is finished, run:\
              \n\n  bazhen tasks done {TASK} --note \"<what you did, in a sentence or two>\"\
-             \n\nTo hand part of it to another agent (as a worker, an auditor or a reviewer), run:\
-             \n  bazhen tasks delegate <agent> --task {TASK} --title \"<title>\" --brief \"<instructions>\" [--role worker|auditor|reviewer]\
-             \n  <agent> is a name or id; `bazhen agents list` lists them, and whoever you delegate to tells you when they finish.\
-             \n  To start a new agent for it instead, put --launch claude-code or --launch codex in place of the agent, and --name <name> to name it.\
+             \n\nTo hand part of it to a new agent (as a worker, an auditor or a reviewer), run:\
+             \n  bazhen tasks create --parent {TASK} --title \"<title>\" --brief \"<instructions>\" --launch <claude-code or codex> [--role worker|auditor|reviewer]\
+             \n  Bazhen starts the agent on that part alone and names it by that part's short id, and it tells you when it is finished.\
              \n\nIf you are stuck, or need a decision: bazhen inbox escalate \"<question>\" --task {TASK}\
              \n\nTo read the task again: bazhen tasks show {TASK}"
         )
@@ -209,6 +208,7 @@ fn says_who_opened_a_task_again_and_what_to_change_the_humans_words_as_written_a
             "b",
             None,
             Opened {
+                finished: true,
                 by,
                 note,
                 said: None,
@@ -251,6 +251,7 @@ fn carries_what_to_change_whole_cutting_the_brief_and_pointing_at_a_handoff_to_f
         role: None,
     };
     let opened = Opened {
+        finished: true,
         by: Some(Agent {
             id: &id,
             name: "dev-27",
@@ -278,17 +279,28 @@ fn tells_an_owner_in_one_line_that_the_human_opened_its_task_again_and_who_has_i
         name: "dev-27",
     };
     assert_eq!(
-        owner_opened_mail(&named(), to),
-        format!(
-            "Task {TASK} (\"Fix the build\") is open again: the human gave it back to dev-27 \
-             ({id}). It is still yours to finish or cancel."
-        )
+        [
+            owner_opened_mail(&named(), Some(to)),
+            owner_opened_mail(&named(), None)
+        ],
+        [
+            format!(
+                "Task {TASK} (\"Fix the build\") is open again: the human opened it. The human gave \
+                 it back to dev-27 ({id}). It is still yours to finish or cancel."
+            ),
+            format!(
+                "Task {TASK} (\"Fix the build\") is open again: the human opened it. Nobody is on \
+                 it: start a new agent on it with bazhen tasks start {TASK} --launch \
+                 <claude-code or codex>. It is still yours to finish or cancel."
+            ),
+        ]
     );
 }
 
 /// What the human opened again with nothing to change, after it was finished with `said`.
 fn finished_with(said: &str) -> Opened<'_> {
     Opened {
+        finished: true,
         by: None,
         note: None,
         said: Some(said),
@@ -329,6 +341,7 @@ fn cuts_the_brief_before_a_finish_note_and_a_note_too_long_even_so_keeping_what_
     let brief = "y".repeat(MAIL_LIMIT);
     let mail = |said: &str| {
         let opened = Opened {
+            finished: true,
             by,
             note: Some(&change),
             said: Some(said),
@@ -356,6 +369,7 @@ fn cuts_the_brief_before_a_finish_note_and_a_note_too_long_even_so_keeping_what_
 #[test]
 fn what_to_change_shows_how_long_it_is_but_never_the_text() {
     let opened = Opened {
+        finished: true,
         by: None,
         note: Some("export TOKEN=s3cret"),
         said: Some("TOKEN=s3cret"),
@@ -400,37 +414,22 @@ fn named() -> Task {
 }
 
 #[test]
-fn words_the_mail_a_task_taken_away_or_moved_up_sends() {
-    let peer = Agent {
-        id: &agent(),
-        name: "reviewer-1",
-    };
+fn words_the_mail_a_line_ended_or_a_task_moved_up_sends() {
     let task = named();
     assert_eq!(
         [
-            unassigned_mail(&task, Some(peer)),
-            unassigned_mail(&task, None),
             line_ended_mail(&task),
             owned_mail(&task),
             fell_to_the_human(&task, &agent()),
         ],
         [
             format!(
-                "You are no longer assigned to task {TASK} (\"Fix the build\"); reviewer-1 ({}) took \
-                 it away. Stop working on it.",
-                agent()
-            ),
-            format!(
-                "You are no longer assigned to task {TASK} (\"Fix the build\"); the human took it \
-                 away. Stop working on it."
-            ),
-            format!(
                 "Your assignment on task {TASK} (\"Fix the build\") has ended: whoever gave it to you \
                  no longer holds the work. Stop working on it."
             ),
             format!(
                 "Task {TASK} (\"Fix the build\") is now yours: whoever it was delegated by no longer \
-                 holds the work it is part of. Assign it, finish it or cancel it."
+                 holds the work it is part of. Start an agent on it if nobody is, finish it or cancel it."
             ),
             format!(
                 "Task {TASK} (\"Fix the build\") is yours now: {}, who delegated it, no longer holds \
@@ -537,7 +536,6 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
             "assigned",
             assigned_mail(&detail, &role("worker"), &[], None, None, None),
         ),
-        ("unassigned", unassigned_mail(&task, None)),
         ("line ended", line_ended_mail(&task)),
         ("owned", owned_mail(&task)),
         (

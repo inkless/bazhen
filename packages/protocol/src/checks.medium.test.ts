@@ -85,15 +85,6 @@ const CASES: [string, unknown[]][] = [
   ],
   ["HolderTags", TEXTS.flatMap((text) => [{ [text]: "v" }, { k: text }])],
   [
-    "DelegateTaskRequest",
-    [
-      { agentId: AGENT },
-      { launch: { harness: "codex" } },
-      { agentId: AGENT, launch: { harness: "codex" } },
-      {},
-    ].map((who) => ({ idempotencyKey: "k", title: "t", brief: "b", ...who })),
-  ],
-  [
     "OpenShellRequest",
     [{}, { cwd: "/tmp" }, { linkedAgentId: AGENT }, { linkedAgentId: AGENT, cwd: "/tmp" }].map(
       (shell) => ({ idempotencyKey: "k", ...shell }),

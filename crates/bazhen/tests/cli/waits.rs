@@ -485,7 +485,8 @@ fn send_reply_with_a_file_exits_5_on_time_though_the_daemon_never_says_whose_cal
 }
 
 #[test]
-fn send_reply_refuses_the_human_and_reply_beside_wait_or_on_tasks_send_before_sending() -> Res<()> {
+fn send_reply_refuses_the_human_and_reply_beside_wait_or_on_a_tasks_verb_before_sending() -> Res<()>
+{
     let s = Scene::new()?;
     s.daemon.takes(None)?;
     let refused: &[(&[&str], &str)] = &[
@@ -497,10 +498,7 @@ fn send_reply_refuses_the_human_and_reply_beside_wait_or_on_tasks_send_before_se
             &["agents", "send", OTHER, "hi", "--reply", "--wait"],
             "give --wait or --reply, not both: a reply comes after the message arrives",
         ),
-        (
-            &["tasks", "send", TASK, "hi", "--reply"],
-            "--reply is for agents send",
-        ),
+        (&["tasks", "list", "--reply"], "--reply is for agents send"),
     ];
     for (argv, says) in refused {
         let ran = s.bazhen(argv)?;

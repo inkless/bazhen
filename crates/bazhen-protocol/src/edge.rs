@@ -16,7 +16,6 @@ use crate::agents::{
     RelaunchAgentRequest, RenameAgentRequest, RespawnAgentRequest, SignalAgentRequest,
 };
 use crate::daemon::EnvRefreshRequest;
-use crate::ids::AssignmentId;
 use crate::ids::kind::Task;
 use crate::mail::{
     AnswerAttentionRequest, DismissAttentionRequest, HookAck, HookRequest,
@@ -35,8 +34,7 @@ use crate::shells::{
 use crate::short_ids::Named;
 use crate::stream::VIEW_SIDE;
 use crate::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
-    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, EscalateRequest, FinishTaskRequest, Launch,
 };
 use crate::text::{
     MESSAGE_BODY_MAX_CHARS, TASK_BRIEF_MAX_CHARS, TASK_TITLE_MAX_CHARS, note_safe, showable,
@@ -233,9 +231,6 @@ fn answer_reason(decision: ApprovalDecision, reason: Option<&str>) -> Result<(),
 /// The rule a task's parent holds to, as a refusal names it.
 pub const PARENT_RULE: &str = "parentTaskId is a task id";
 
-/// The rule an assignment named in a request holds to, as a refusal names it.
-pub const ASSIGNMENT_RULE: &str = "assignmentId is an assignment id";
-
 /// The most code points a finished task's note has: a message's length, since it is mailed.
 pub const FINISH_NOTE_MAX_CHARS: usize = 20_000;
 
@@ -245,12 +240,6 @@ pub const FINISH_NOTE_LENGTH_RULE: &str = "note is at most 20000 characters";
 /// The rule a note holds to for what it may hold, as zod's `noteSafe` refusal names it.
 pub const NOTE_SAFE_RULE: &str =
     "a note can't hold control characters but newline and tab, or invisible characters";
-
-/// The rule a delegation's parent holds to, as a refusal names it.
-pub const FROM_TASK_RULE: &str = "fromTaskId is a task id";
-
-/// The rule a delegation's agent holds to, as zod's refinement names it.
-pub const AGENT_OR_LAUNCH_RULE: &str = "name the agent to delegate to, or one to launch, not both";
 
 /// Why a launch's permission mode is refused: its harness has no such setting.
 pub const PERMISSION_MODE_RULE: &str = "permissionMode is one its harness takes: ask, or \
@@ -333,24 +322,7 @@ impl EdgeCheck for CreateTaskRequest {
                 .is_none_or(|id| Named::<Task>::parse(id).is_some()),
             PARENT_RULE,
         )?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for AssignTaskRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        keyed(&self.idempotency_key)?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for UnassignTaskRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        keyed(&self.idempotency_key)?;
-        holds(
-            AssignmentId::parse(&self.assignment_id).is_some(),
-            ASSIGNMENT_RULE,
-        )?;
+        self.launch.as_ref().map_or(Ok(()), task_launch)?;
         Ok(self)
     }
 }
@@ -373,33 +345,6 @@ impl EdgeCheck for AddTaskNoteRequest {
     fn checked(mut self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         self.text = task_note_text(&self.text).map_err(|refused| Refused(refused.to_string()))?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for DelegateTaskRequest {
-    fn checked(mut self) -> Result<Self, Refused> {
-        keyed(&self.idempotency_key)?;
-        holds(
-            self.from_task_id
-                .as_deref()
-                .is_none_or(|id| Named::<Task>::parse(id).is_some()),
-            FROM_TASK_RULE,
-        )?;
-        holds(
-            self.launch
-                .as_ref()
-                .is_none_or(|launch| launch.cwd.as_deref() != Some("")),
-            LAUNCH_CWD_RULE,
-        )?;
-        self.title = task_title(&self.title)
-            .ok_or_else(|| Refused(TITLE_RULE.to_owned()))?
-            .to_owned();
-        task_brief(&self.brief)?;
-        holds(
-            self.agent_id.is_some() != self.launch.is_some(),
-            AGENT_OR_LAUNCH_RULE,
-        )?;
         Ok(self)
     }
 }
@@ -430,14 +375,6 @@ impl EdgeCheck for EscalateRequest {
 }
 
 impl EdgeCheck for SendMessageRequest {
-    fn checked(self) -> Result<Self, Refused> {
-        keyed(&self.idempotency_key)?;
-        message_body(&self.body)?;
-        Ok(self)
-    }
-}
-
-impl EdgeCheck for BroadcastMessageRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
         message_body(&self.body)?;
@@ -572,6 +509,16 @@ fn launcher_digest(digest: Option<&str>) -> Result<(), Refused> {
         digest.is_none_or(is_digest),
         "launcherDigest is 64 lowercase hex digits",
     )
+}
+
+/// Checks what a task's launch asks for beyond its types.
+///
+/// # Errors
+///
+/// The rule it breaks: its directory is empty, or its launcher's digest isn't one.
+pub fn task_launch(launch: &Launch) -> Result<(), Refused> {
+    holds(launch.cwd.as_deref() != Some(""), LAUNCH_CWD_RULE)?;
+    launcher_digest(launch.launcher_digest.as_deref())
 }
 
 impl EdgeCheck for LaunchAgentRequest {
@@ -800,26 +747,6 @@ mod tests {
     }
 
     #[test]
-    fn a_broadcast_is_taken_with_a_body_of_1_to_20000_code_points_and_a_key() {
-        let send = |key: &str, body: &str| json!({ "idempotencyKey": key, "body": body });
-        let longest = "\u{1f600}".repeat(20_000);
-        assert_eq!(
-            [
-                verdict::<BroadcastMessageRequest>(&send(KEY, &longest)).is_ok(),
-                refused::<BroadcastMessageRequest>(&send(KEY, "")),
-                refused::<BroadcastMessageRequest>(&send(KEY, &"b".repeat(20_001))),
-                refused::<BroadcastMessageRequest>(&send("", "b")),
-                refused::<BroadcastMessageRequest>(&json!({ "idempotencyKey": KEY })),
-            ],
-            [true; 5]
-        );
-        assert_eq!(
-            verdict::<BroadcastMessageRequest>(&send(KEY, "")),
-            Err(MESSAGE_BODY_RULE.to_owned())
-        );
-    }
-
-    #[test]
     fn a_message_body_holds_only_newline_and_tab_of_the_controls_and_nothing_invisible() {
         let body = |text: &str| json!({ "idempotencyKey": KEY, "body": text });
         let unsafe_bodies = [
@@ -849,17 +776,15 @@ mod tests {
         assert_eq!(
             [
                 each(verdict::<SendMessageRequest>),
-                each(verdict::<BroadcastMessageRequest>),
                 each(verdict::<ReplyAttentionRequest>),
             ],
-            [expected.clone(), expected.clone(), expected]
+            [expected.clone(), expected]
         );
     }
 
     #[test]
     fn a_brief_holds_only_newline_and_tab_of_the_controls_and_nothing_invisible() {
         let task = |brief: &str| json!({ "idempotencyKey": KEY, "title": "t", "brief": brief });
-        let delegation = |brief: &str| json!({ "idempotencyKey": KEY, "agentId": "dev-27", "title": "t", "brief": brief });
         let unsafe_briefs = [
             "a\u{7}b",
             "a\rb",
@@ -872,24 +797,11 @@ mod tests {
             "a\u{feff}b",
             "a\u{e0041}b",
         ];
-        let each = |body: fn(&str) -> Value, verdict: fn(&Value) -> Result<Value, String>| {
-            let taken = verdict(&body("line\n\tline")).is_ok();
-            let refusals: Vec<_> = unsafe_briefs
-                .iter()
-                .map(|brief| verdict(&body(brief)).err())
-                .collect();
-            (taken, refusals)
-        };
-        let expected = (
-            true,
-            vec![Some(BRIEF_TEXT_RULE.to_owned()); unsafe_briefs.len()],
-        );
+        let refusals = unsafe_briefs.map(|brief| verdict::<CreateTaskRequest>(&task(brief)).err());
+        assert!(verdict::<CreateTaskRequest>(&task("line\n\tline")).is_ok());
         assert_eq!(
-            [
-                each(task, verdict::<CreateTaskRequest>),
-                each(delegation, verdict::<DelegateTaskRequest>),
-            ],
-            [expected.clone(), expected]
+            refusals,
+            unsafe_briefs.map(|_| Some(BRIEF_TEXT_RULE.to_owned()))
         );
     }
 
@@ -1057,7 +969,7 @@ mod tests {
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "\u{1f600}".repeat(20_001) }),
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "parentTaskId": "x" }),
             json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "parentTaskId": null }),
-            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "assign": null }),
+            json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "launch": null }),
         ] {
             assert!(refused::<CreateTaskRequest>(&broken), "{broken}");
         }
@@ -1070,28 +982,6 @@ mod tests {
     }
 
     const TASK: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-
-    #[test]
-    fn a_grant_and_its_lift_hold_their_key_and_assignment_to_the_protocol() {
-        let grant =
-            |key: &str| json!({ "idempotencyKey": key, "agentId": "dev-27", "role": "worker" });
-        let lift = |key: &str, id: &str| json!({ "idempotencyKey": key, "assignmentId": id });
-        let assignment = "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
-        assert_eq!(
-            [
-                verdict::<AssignTaskRequest>(&grant(KEY)).is_ok(),
-                refused::<AssignTaskRequest>(&grant("")),
-                verdict::<UnassignTaskRequest>(&lift(KEY, assignment)).is_ok(),
-                refused::<UnassignTaskRequest>(&lift("", assignment)),
-                refused::<UnassignTaskRequest>(&lift(KEY, TASK)),
-            ],
-            [true; 5]
-        );
-        assert_eq!(
-            verdict::<UnassignTaskRequest>(&lift(KEY, TASK)),
-            Err(ASSIGNMENT_RULE.to_owned())
-        );
-    }
 
     #[test]
     fn a_finish_holds_its_note_to_a_message_s_length_and_to_what_a_note_may_hold() {
@@ -1145,43 +1035,26 @@ mod tests {
     }
 
     #[test]
-    fn a_delegation_names_an_agent_or_a_launch_and_holds_its_task_title_and_brief() {
-        let delegate = |extra: Value| {
-            let mut body = json!({ "idempotencyKey": KEY, "title": " t ", "brief": "b" });
-            body.as_object_mut()
-                .unwrap()
-                .extend(extra.as_object().unwrap().clone());
-            body
-        };
-        let launch = json!({ "harness": "codex", "cwd": "/w" });
-        let taken = verdict::<DelegateTaskRequest>(&delegate(json!({ "agentId": "dev-27" })));
-        assert_eq!(taken.map(|d| d["title"].clone()), Ok(json!("t")));
-        assert!(verdict::<DelegateTaskRequest>(&delegate(json!({ "launch": launch }))).is_ok());
-        assert!(
-            verdict::<DelegateTaskRequest>(&delegate(
-                json!({ "agentId": "dev-27", "fromTaskId": TASK })
-            ))
-            .is_ok()
+    fn a_task_is_taken_with_the_agent_to_start_on_it_and_refused_with_no_directory_or_digest() {
+        let task = |launch: Value| json!({ "idempotencyKey": KEY, "title": "t", "brief": "b", "launch": launch });
+        let taken = verdict::<CreateTaskRequest>(&task(json!({ "harness": "codex", "cwd": "/w" })));
+        assert_eq!(
+            taken.map(|task| task["launch"].clone()),
+            Ok(json!({ "harness": "codex", "role": "worker", "cwd": "/w" }))
         );
         assert_eq!(
+            verdict::<CreateTaskRequest>(&task(json!({ "harness": "codex", "cwd": "" }))),
+            Err(LAUNCH_CWD_RULE.to_owned())
+        );
+        let digest = |digest: &str| {
+            let launch = json!({ "harness": "codex", "launcher": "gw", "launcherDigest": digest });
+            verdict::<CreateTaskRequest>(&task(launch)).err()
+        };
+        assert_eq!(
+            [digest(&"0a".repeat(32)), digest("0a")],
             [
-                delegate(json!({})),
-                delegate(json!({ "agentId": "dev-27", "launch": launch })),
-                delegate(json!({ "agentId": "dev-27", "fromTaskId": "x" })),
-                delegate(json!({ "launch": { "harness": "codex", "cwd": "" } })),
-                delegate(json!({ "agentId": "dev-27", "title": "\u{7}" })),
-                delegate(json!({ "agentId": "dev-27", "brief": "" })),
-                delegate(json!({ "agentId": "dev-27", "idempotencyKey": "" })),
-            ]
-            .map(|body| verdict::<DelegateTaskRequest>(&body).err()),
-            [
-                Some(AGENT_OR_LAUNCH_RULE.to_owned()),
-                Some(AGENT_OR_LAUNCH_RULE.to_owned()),
-                Some(FROM_TASK_RULE.to_owned()),
-                Some(LAUNCH_CWD_RULE.to_owned()),
-                Some(TITLE_RULE.to_owned()),
-                Some(BRIEF_RULE.to_owned()),
-                Some(KEY_RULE.to_owned()),
+                None,
+                Some("launcherDigest is 64 lowercase hex digits".to_owned())
             ]
         );
     }

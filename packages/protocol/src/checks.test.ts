@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-  agentOrLaunch,
   denialReason,
   linkedShellTakesNoCwd,
   noControl,
@@ -60,13 +59,6 @@ describe("the checks the Rust schema names", () => {
     ).toBe(true);
     expect(record.safeParse(JSON.parse('{"__proto__":"x"}')).success).toBe(false);
     expect(record.safeParse({ a: "x", constructor: "y" }).success).toBe(true);
-  });
-
-  it("takes a delegation naming an agent or a launch, never both or neither", () => {
-    expect(agentOrLaunch({ agentId: "agent_x" })).toBe(true);
-    expect(agentOrLaunch({ launch: {} })).toBe(true);
-    expect(agentOrLaunch({ agentId: "agent_x", launch: {} })).toBe(false);
-    expect(agentOrLaunch({})).toBe(false);
   });
 
   it("takes a reason only with a denial, and none that is blank or holds an escape", () => {

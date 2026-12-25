@@ -163,7 +163,7 @@ describe("useTaskActions", () => {
     const actions = seen[0];
     await actions?.cancel(ID, false, "a");
     await actions?.cancel(ID, true, "b");
-    await actions?.reopen(ID, { agentId: wireId("agent", 1), note: "Rhyme it." }, "c");
+    await actions?.reopen(ID, { note: "Rhyme it." }, "c");
     expect(fake.sent).toEqual([
       { type: "act", path: `/v1/tasks/${ID}/finish`, body: { outcome: "cancelled" }, key: "a" },
       {
@@ -175,7 +175,7 @@ describe("useTaskActions", () => {
       {
         type: "act",
         path: `/v1/tasks/${ID}/reopen`,
-        body: { agentId: wireId("agent", 1), note: "Rhyme it." },
+        body: { note: "Rhyme it." },
         key: "c",
       },
     ]);

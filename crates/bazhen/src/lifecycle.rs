@@ -298,7 +298,7 @@ fn listed_as(daemon: &Daemon, name: &LauncherName) -> Option<ListedLauncher> {
 /// Shows what a person's first start through `launcher` as it is now is about to run, before it
 /// runs, and at a terminal leaves them time to stop it: the daemon starts it even if they stop
 /// waiting. One that can't be used runs nothing, which the start itself will say.
-fn show_first(launcher: &ListedLauncher, out: &mut Out) {
+pub(crate) fn show_first(launcher: &ListedLauncher, out: &mut Out) {
     if launcher.problem.is_some() {
         return;
     }
@@ -410,6 +410,41 @@ fn sessions(p: &Parsed, daemon: &Daemon) -> Step<Said> {
     Ok(Said::Done(lines.join("\n")))
 }
 
+/// The launcher `name` as the daemon's `config.toml` gives it, refused when it can't be used.
+pub(crate) fn listed(daemon: &Daemon, name: &LauncherName) -> Step<ListedLauncher> {
+    let listed: LaunchersResponse = daemon.get("/v1/launchers", CALL)?;
+    match listed.launchers.iter().find(|l| l.name == *name) {
+        Some(found) if found.harness.is_some() => Ok(found.clone()),
+        Some(unread) => usage(unusable(unread)),
+        None => usage(format!(
+            "no launcher is named {name}, and {}",
+            launchers_named(&listed)
+        )),
+    }
+}
+
+/// Why a launcher `config.toml` names can't be used.
+fn unusable(launcher: &ListedLauncher) -> String {
+    format!(
+        "the launcher {} in config.toml can't be used: {}",
+        launcher.name,
+        launcher
+            .problem
+            .as_deref()
+            .map_or_else(String::new, printable)
+    )
+}
+
+/// The launchers there are, for one who named none of them.
+fn launchers_named(listed: &LaunchersResponse) -> String {
+    let named: Vec<&str> = listed.launchers.iter().map(|l| l.name.as_str()).collect();
+    if named.is_empty() {
+        "config.toml names no launcher".to_owned()
+    } else {
+        format!("the launchers in config.toml are {}", named.join(", "))
+    }
+}
+
 /// What the command's first word after its verb starts an agent on: a harness by its own name, or
 /// the one a launcher in the daemon's `config.toml` starts, through it.
 fn started_on(p: &Parsed, daemon: &Daemon) -> Step<(HarnessId, Option<ListedLauncher>)> {
@@ -428,24 +463,13 @@ fn started_on(p: &Parsed, daemon: &Daemon) -> Step<(HarnessId, Option<ListedLaun
                 ..
             },
         ) => Ok((*harness, Some(found.clone()))),
-        Some(unread) => usage(format!(
-            "the launcher {name} in config.toml can't be used: {}",
-            unread
-                .problem
-                .as_deref()
-                .map_or_else(String::new, printable)
-        )),
+        Some(unread) => usage(unusable(unread)),
         None => {
             let harnesses: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-            let named: Vec<&str> = listed.launchers.iter().map(|l| l.name.as_str()).collect();
-            let named = if named.is_empty() {
-                "config.toml names no launcher".to_owned()
-            } else {
-                format!("the launchers in config.toml are {}", named.join(", "))
-            };
             usage(format!(
-                "the harness is {}, not {given}, and {named}",
-                harnesses.join(" or ")
+                "the harness is {}, not {given}, and {}",
+                harnesses.join(" or "),
+                launchers_named(&listed)
             ))
         }
     }

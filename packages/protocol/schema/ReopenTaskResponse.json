@@ -20,8 +20,6 @@
     }
   },
   "required": [
-    "assignmentId",
-    "role",
     "eventIds"
   ],
   "type": "object"

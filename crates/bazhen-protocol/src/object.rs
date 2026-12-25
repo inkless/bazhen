@@ -328,29 +328,29 @@ mod tests {
     use crate::edge::edge;
     use crate::events::ClientEventFrame;
     use crate::stream::StreamClientFrame;
-    use crate::tasks::{CreateTaskRequest, Grant};
+    use crate::tasks::{CreateTaskRequest, Launch};
     use crate::waits::{WaitCondition, WaitRequest};
 
     fn reads<T: DeserializeOwned>(text: &str) -> bool {
         serde_json::from_str::<T>(text).is_ok()
     }
 
-    const GRANT: &str = r#"{"agentId":"dev-1","role":"reviewer"}"#;
+    const LAUNCH: &str = r#"{"harness":"codex","role":"reviewer"}"#;
     const RESUMES: &str = r#"{"attachmentId":"att_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d","token":"t"}"#;
 
     #[test]
     fn refuses_a_struct_given_as_an_array_of_its_fields() {
-        assert!(reads::<Grant>(GRANT));
-        assert!(!reads::<Grant>(r#"["dev-1","reviewer"]"#));
+        assert!(reads::<Launch>(LAUNCH));
+        assert!(!reads::<Launch>(r#"["codex","reviewer"]"#));
     }
 
     #[test]
     fn refuses_an_array_for_a_struct_nested_in_a_request() {
-        let task = |assign: &str| {
-            format!(r#"{{"idempotencyKey":"k","title":"t","brief":"b","assign":{assign}}}"#)
+        let task = |launch: &str| {
+            format!(r#"{{"idempotencyKey":"k","title":"t","brief":"b","launch":{launch}}}"#)
         };
-        assert!(edge::<CreateTaskRequest>(task(GRANT).as_bytes()).is_ok());
-        let refused = edge::<CreateTaskRequest>(task(r#"["dev-1","reviewer"]"#).as_bytes());
+        assert!(edge::<CreateTaskRequest>(task(LAUNCH).as_bytes()).is_ok());
+        let refused = edge::<CreateTaskRequest>(task(r#"["codex","reviewer"]"#).as_bytes());
         assert!(refused.is_err(), "{refused:?}");
     }
 

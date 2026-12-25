@@ -147,8 +147,8 @@ fn lists_who_holds_a_task_as_given_and_who_did_the_latest_to_end_first() {
     let first = given(&f, &task, "d", &f.to, "worker");
     let second = given(&f, &task, "e", &f.peer, "worker");
     // Ended in the other order from the one they were given in.
-    assert_eq!(unassign_as(&f, None, &task, "f", &second).0, 200);
-    assert_eq!(unassign_as(&f, None, &task, "g", &first).0, 200);
+    taken_off(&f, &second);
+    taken_off(&f, &first);
     let lead = given(&f, &task, "h", &f.peer, "lead");
     let worker = given(&f, &task, "i", &f.to, "worker");
     let view = page(&f, &task);
@@ -392,7 +392,7 @@ fn sends_an_open_tasks_page_each_change_to_it_as_it_commits() {
     let note = moves();
     let assignment = given(&f, &task, "c", &f.to, "worker");
     let held = moves();
-    assert_eq!(unassign_as(&f, None, &task, "d", &assignment).0, 200);
+    taken_off(&f, &assignment);
     let ended = moves();
     finished(&f, &task, "e", "done", None);
     let done = moves();

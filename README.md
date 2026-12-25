@@ -786,34 +786,31 @@ sqlite3 -readonly ~/.local/share/bazhen/bazhen.db "SELECT day, agent_name, harne
 
 ## Tasks
 
-A task is a title and a brief, given to agents as its lead, worker or reviewer. Giving an agent
-a task mails it the brief and the commands to answer with:
+A task is a title and a brief. It is started on a new agent, launched for it as its lead, worker or
+reviewer, which is mailed the brief and the commands to answer with. An agent that is already running is
+never given another task: send it a message, or start a new agent on the new work.
 
-| Command                                                                       | Does                                                                                      |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `bazhen tasks list [--all]`                                                   | Open tasks; inside an agent, its own                                                      |
-| `bazhen tasks show <task>`                                                    | One task in full: brief, assignments, subtasks, note                                      |
-| `bazhen tasks create --title … --brief …\|--brief-file …`                     | A new task, optionally `--assign <agent> --role <role>`, or `--parent <task>`             |
-| `bazhen tasks assign <task> <agent> [--role …]`                               | Give the task to another agent                                                            |
-| `bazhen tasks unassign <task> <assignment>`                                   | Take it back, with everything that agent handed on                                        |
-| `bazhen tasks done [<task>] [--note …] [--cascade]`                           | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks   |
-| `bazhen tasks cancel <task> [--note …] [--cascade]`                           | Cancel it                                                                                 |
-| `bazhen tasks reopen <task> [--to <agent>] [--note …]`                        | Open a finished task again: back to the agent last on it, or `--to`, with what to change  |
-| `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`        | Say what it waits for, or put it off; it can still be given out                           |
-| `bazhen tasks send <task> <text>\|--file …`                                   | Message everyone else on the task                                                         |
-| `bazhen tasks wait <task> done`                                               | Wait until the task is done                                                               |
-| `bazhen agents list [--json]`                                                 | The agents running, by name and id, to delegate to                                        |
-| `bazhen agents whoami`                                                        | Inside an agent: its name, id, tasks, and whom it reports to on each                      |
-| `bazhen roles`                                                                | The roles defined, what each hands on, and any role file skipped                          |
-| `bazhen agents rename <agent> <name>`                                         | Rename an agent; inside an agent, only itself                                             |
-| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                      | Wait until the agent is idle, running, closed or failed, or in a lifecycle state          |
-| `bazhen agents send <agent> <text>\|--file …`                                 | Message an agent; inside an agent, also itself, as a note                                 |
-| `bazhen agents send <agent> <text> --reply`                                   | Inside an agent: send, then wait for that agent's reply                                   |
-| `bazhen inbox escalate <question> [--name …] [--task …]`                      | Inside an agent: ask whoever gave it the task, an agent first and then you                |
-| `bazhen inbox answer <question> <text>`                                       | Inside an agent: answer a question another agent asked it                                 |
-| `bazhen inbox pass <question> <agent>\|me`                                    | Inside an agent: pass a question it was asked to another agent, or to you                 |
-| `bazhen tasks delegate <agent> --title … --brief … [--task …]`                | Inside an agent: hand part of a task it leads to another agent                            |
-| `bazhen tasks delegate --launch <harness> [--launcher …] [--dir …] --title …` | The same, to a new agent it starts for the work, in its own directory or `--dir` under it |
+| Command                                                                            | Does                                                                                             |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `bazhen tasks list [--all]`                                                        | Open tasks; inside an agent, its own                                                             |
+| `bazhen tasks show <task>`                                                         | One task in full: brief, assignments, subtasks, note                                             |
+| `bazhen tasks create --title … --brief …\|--brief-file … [--parent <task>]`        | A new task, or a part of `<task>`; with `--launch` as below, started at once                     |
+| `bazhen tasks start <task> --launch <harness> [--launcher …] [--dir …] [--role …]` | Start a new agent on a task nobody has, where you are or in `--dir`                              |
+| `bazhen tasks done [<task>] [--note …] [--cascade]`                                | Finish it; a worker, only its part while others are on it. `--cascade` cancels subtasks          |
+| `bazhen tasks cancel <task> [--note …] [--cascade]`                                | Cancel it                                                                                        |
+| `bazhen tasks reopen <task> [--note …]`                                            | Open a finished task again, with what to change: back to the agent last on it, if it can take it |
+| `bazhen tasks set <task> [--waits-on <task>,…\|none] [--later\|--now]`             | Say what it waits for, or put it off; it can still be given out                                  |
+| `bazhen tasks wait <task> done`                                                    | Wait until the task is done                                                                      |
+| `bazhen agents list [--json]`                                                      | The agents running, by name and id                                                               |
+| `bazhen agents whoami`                                                             | Inside an agent: its name, id, tasks, and whom it reports to on each                             |
+| `bazhen roles`                                                                     | The roles defined, what each hands on, and any role file skipped                                 |
+| `bazhen agents rename <agent> <name>`                                              | Rename an agent; inside an agent, only itself                                                    |
+| `bazhen agents wait <agent> idle\|ready\|ended\|<state>`                           | Wait until the agent is idle, running, closed or failed, or in a lifecycle state                 |
+| `bazhen agents send <agent> <text>\|--file …`                                      | Message an agent; inside an agent, also itself, as a note                                        |
+| `bazhen agents send <agent> <text> --reply`                                        | Inside an agent: send, then wait for that agent's reply                                          |
+| `bazhen inbox escalate <question> [--name …] [--task …]`                           | Inside an agent: ask whoever gave it the task, an agent first and then you                       |
+| `bazhen inbox answer <question> <text>`                                            | Inside an agent: answer a question another agent asked it                                        |
+| `bazhen inbox pass <question> <agent>\|me`                                         | Inside an agent: pass a question it was asked to another agent, or to you                        |
 
 `<task>` is a task's short id, as `LK-214`, in capitals or not, or its long one. Each task gets one
 when it is made, however it is made, and keeps it: its project's letters, taken from the project's
@@ -822,10 +819,13 @@ no project starts with `T`.
 
 `<agent>` is an agent's name or its id. Every agent has a name, unique among those not closed or
 failed: the one it was launched with (`--name`), or `<project>-<n>`, whose number is never given
-twice. No new agent can be named `me`, `lead`, `no` or `approver`, whatever the case, as they mean
-something else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its session's
-name, which keeps the old one after a rename until the agent next starts. Mail stays with the
-agent's id, which a rename doesn't change.
+twice. A project of 1 to 4 letters gives `<project>-agent-<n>` instead, so that no such name is also
+a task's short id. An agent started on a task is named by the task's short id alone, as `LK-214`:
+while another agent has that name, the task can't be started until you close that one or rename it.
+No new agent can be named `me`, `lead`, `no` or `approver`, whatever the case, as they mean
+something else in `answers.toml`; one that has such a name keeps it. Claude Code shows it as its
+session's name, which keeps the old one after a rename until the agent next starts. Mail stays with
+the agent's id, which a rename doesn't change.
 
 An agent's question goes to whoever gave it the task, unless your
 [lists](#who-is-asked) say otherwise. When that is another agent, it gets the
@@ -848,25 +848,27 @@ between doesn't matter. The harness may ask you to allow the command when the ag
 always does, as it must run outside the sandbox, and in `readOnly` it can't set a time at all. Waits
 of hours are untried.
 
-A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`, `agents wait`,
-every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`, `inbox pass` and `bazhen roles` without a permission
-prompt: the settings it starts with allow them, beside your own, and the daemon decides what each
-agent may do with them. Other `bazhen` commands still ask, the other `agents` verbs among them, and so
-does one given a file to read (`--file`, `--brief-file`). That prompt is a match on the command's
-text, which a quoted spelling can slip past, so the CLI holds the line itself: an agent's file is
-read only from under the directory it was launched in, judged by where the file the CLI opened
-lies, not by the path it was named by. Only the exact path `/dev/stdin` is exempt; other text goes
-in quotes. For the same reason, an agent launches agents (`tasks delegate --launch`) only in its own
-directory or under it, judged by where the directory leads, and the daemon records the launch in
-the directory it judged. The new agent is in the project of the agent that launched it, whatever its
-folder is called, or in none if that one is in none. You, outside any agent, read a file from
-anywhere. An agent that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
-message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
-arrive. It is matched to the agent whose session answers to the name it was sent to, the name
-that agent was last started with. The web app lists both kinds under Agent messages in an agent's
-Details, with what Bazhen told it, but not what you sent it.
+A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`,
+`agents wait`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`, `inbox pass` and
+`bazhen roles` without a permission prompt: the settings it starts with allow them, beside your own,
+and the daemon decides what each agent may do with them. Other `bazhen` commands still ask, the
+other `agents` verbs among them, and so does one given a file to read (`--file`, `--brief-file`).
+That prompt is a match on the command's text, which a quoted spelling can slip past, so the CLI
+holds the line itself: an agent's file is read only from under the directory it was launched in,
+judged by where the file the CLI opened lies, not by the path it was named by. Only the exact path
+`/dev/stdin` is exempt; other text goes in quotes. For the same reason, an agent launches agents
+(`--launch` on `tasks create` and `tasks start`) only in its own directory or under it, judged by
+where the directory leads, and the daemon records the launch in the directory it judged. The new
+agent is in its task's project, whatever its folder is called: a task an agent makes is in that
+agent's project, or else in its parent's. For a task in no project, it is in the project of the
+agent that starts it, or in its folder's when you do. You, outside any agent, read a file from
+anywhere. An agent that messages another with Claude Code's own SendMessage instead of `bazhen
+agents send` shows the message on both agents' pages, as sent and with delivery not tracked: Bazhen
+sees it leave, never arrive. It is matched to the agent whose session answers to the name it was
+sent to, the name that agent was last started with. The web app lists both kinds under Agent
+messages in an agent's Details, with what Bazhen told it, but not what you sent it.
 
-A Codex agent calls the same verbs as tools (`agents_list`, `tasks_send`, …) of `bazhen mcp`, an
+A Codex agent calls the same verbs as tools (`agents_list`, `tasks_start`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't
 reach the daemon's socket, and Codex runs the server outside the sandbox. So a tool takes no path:
 none names a file, a directory or another daemon (`--file`, `--brief-file`, `--dir`, `--home`,
@@ -1000,13 +1002,12 @@ memory some tens of thousands of tokens before the size it is given, and the age
 on the reminder.
 
 An agent launched in a role starts with Bazhen's fleet instructions, then `## Your role: <title>`
-and the role's prompt. `tasks delegate --launch` launches in the role it delegates; a request to
+and the role's prompt. `tasks create --launch` and `tasks start` launch in the role the agent has on the task; a request to
 `POST /v1/roles/{role}/agents` launches in the role its path names, and `POST /v1/agents` refuses a
 body with a `role`. Claude Code reads the prompt from a file only you can read, in the daemon's
 run directory (`--append-system-prompt-file`), so it is never in a process's arguments; Codex gets
 it in its thread's first item. An edit to the role's file reaches the agent at its next start, and
-until then the state snapshot marks its prompt changed. Given a role it wasn't launched in, an
-agent's brief carries that role's prompt the first time.
+until then the state snapshot marks its prompt changed.
 
 A launch request outside a role may name `instructions: "none"`, and the agent then starts with none
 of Bazhen's instructions, at its launch and at each restart. A launch in a role refuses it. Such an
@@ -1015,11 +1016,12 @@ tools; its Codex thread still opens with one line saying that it belongs to an a
 blank `fleet.md` or `role.md` does the same for the agents it words: their harness is handed no
 instructions, rather than empty ones.
 
-The human assigns any role. As shipped, a lead gives work to workers, reviewers or other leads,
-and a worker or reviewer to no one; a worker holds one task at a time. A task has one lead, so a
-lead hands another lead a part of its task, as a subtask, with `tasks delegate`. `coordinator` is
-an earlier name for lead: an agent that holds it has a lead's say, and no one is given it anew,
-unless a role file of yours defines it. A `coordinator.md` of yours is used as written, but it no
+The human starts an agent in any role. As shipped, a lead starts workers, reviewers or other leads,
+and a worker or reviewer starts none; an agent holds the one task it was started on. A task has one
+lead, so a lead starts another lead on a part of its task, with `tasks create --parent <task>
+--launch … --role lead`. `coordinator` is an earlier name for lead: an agent that holds it has a
+lead's say, and no one is given it anew, unless a role file of yours defines it. A `coordinator.md`
+of yours is used as written, but it no
 longer limits an agent that owns a task, which grants what lead grants: to limit that, write
 `lead.md`. `bazhen roles` notes such a file. An agent whose role grants something runs the task: its `done` finishes it. One
 whose role grants nothing finishes it only when no one else is on it, and until then only its own
@@ -1081,9 +1083,9 @@ asked again, a respawn or relaunch could run a start that failed a second time. 
 still starting, or may yet start, the command says so and exits 5, as a wait that ran out does.
 `--json` then prints the launch's answer so far, `{ agentId, terminalId, eventIds }` holding only
 `agent.launched`, or for a respawn or relaunch the agent as `/v1/state` shows it.
-`tasks delegate --launch` waits as long, since the daemon delegates once the launch settles. Cut
-short, it asks again with the same key, which the daemon delegates once, and if that ends
-unanswered too while the daemon still answers, it says the delegation is under way and exits 5.
+`tasks start` and `tasks create --launch` wait as long, since the daemon answers once the launch
+settles. Cut short, each asks again with the same key, which never launches a second agent, and if
+that ends unanswered too while the daemon still answers, it says the start is under way and exits 5.
 
 `events follow` prints a line an event, or with `--json` each event as the daemon sent it, and
 says so when events were missed and it follows on from the daemon's state. An agent's harness
@@ -1099,9 +1101,9 @@ hooks present. A token shows only that the call is yours: any of your processes,
 included, can read the file. The daemon also reads which process made the call. A process running
 in an agent's terminal is that agent's, whether or not it presents a token. Any token it presents
 must be that agent's own. So an agent can't answer approvals, pair or revoke a browser, stop the
-daemon, change the environment later agents get, launch agents outside a delegation's limits, run
-other agents' terminals or the shells, or pass as another agent. That holds even when it unsets
-its environment. Only a call made outside every agent's terminal is yours.
+daemon, change the environment later agents get, launch agents outside the limits an agent's
+launches have, run other agents' terminals or the shells, or pass as another agent. That holds even
+when it unsets its environment. Only a call made outside every agent's terminal is yours.
 
 Codex runs an agent's commands in its app-server, outside the agent's terminal. So a call from a
 process under a Codex app-server (`codex app-server`, the managed one included), or from one whose

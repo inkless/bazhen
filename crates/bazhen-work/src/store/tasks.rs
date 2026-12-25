@@ -9,9 +9,8 @@ use bazhen_protocol::events::TaskCreated;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::short_ids::{Named, ShortId};
-use bazhen_protocol::tasks::{TaskState, is_task_title};
+use bazhen_protocol::tasks::{Launch, TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use super::short_ids::{next_short_id, task_named};
@@ -27,6 +26,9 @@ pub(crate) struct NewTask {
     pub(crate) title: String,
     pub(crate) brief: String,
     pub(crate) parent: Option<Named<kind::Task>>,
+    /// The project it is in when neither its maker nor its parent is in one: that of the agent it
+    /// is started on.
+    pub(crate) project: Option<String>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -38,6 +40,7 @@ impl std::fmt::Debug for NewTask {
             .field("title", &self.title)
             .field("brief", &self.brief.len())
             .field("parent", &self.parent)
+            .field("project", &self.project)
             .finish()
     }
 }
@@ -53,16 +56,7 @@ struct Kept<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     parent_task_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    assign: Option<&'a Assigning<'a>>,
-}
-
-/// The role a request to make a task asks to grant on it, as the request keeps it: the agent as
-/// resolved, and the role. The grant itself is the caller's to make, in the same write.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Assigning<'a> {
-    pub(crate) agent_id: &'a str,
-    pub(crate) role: &'a str,
+    launch: Option<&'a Launch>,
 }
 
 /// A task just made, in the write that made it.
@@ -93,21 +87,18 @@ impl NewTask {
         })?))
     }
 
-    /// The text a repeat of this request must match when it also asks for `assign`.
+    /// The text a repeat of this request must match, when it asks for `launch` too.
     ///
     /// # Errors
     ///
     /// `serde_json`'s, which a struct of strings never meets.
-    pub(crate) fn request_text_assigning(
-        &self,
-        assign: Option<&Assigning<'_>>,
-    ) -> serde_json::Result<String> {
+    pub(crate) fn request_text(&self, launch: Option<&Launch>) -> serde_json::Result<String> {
         serde_json::to_string(&Kept {
             caller: self.caller.as_ref().map(AgentId::as_str),
             title: &self.title,
             brief: &self.brief,
             parent_task_id: self.parent.as_ref().map(ToString::to_string),
-            assign,
+            launch,
         })
     }
 }
@@ -150,8 +141,7 @@ impl From<serde_json::Error> for CreateTaskError {
 /// authority delegating would: it is made under the assignment on the parent that grants, which
 /// `granting_assignment` picks, and is refused one where the agent has none and doesn't own the
 /// parent. Who made it is kept with it as its event names its maker: the agent, or the human as
-/// `human`. `given_to` is the agent the same write gives it to, if any, whose project is the
-/// task's where neither its maker nor its parent has one.
+/// `human`.
 ///
 /// # Errors
 ///
@@ -159,7 +149,6 @@ impl From<serde_json::Error> for CreateTaskError {
 pub(crate) fn create_task(
     tx: &LayerTx<'_>,
     task: &NewTask,
-    given_to: Option<&str>,
     book: &RoleBook,
 ) -> Result<MadeTask, CreateTaskError> {
     if let Some(caller) = &task.caller
@@ -202,7 +191,7 @@ pub(crate) fn create_task(
             .map_or(Nullable::Null, Nullable::Value),
     };
     let maker = task.caller.as_ref().map_or("human", AgentId::as_str);
-    let (event, short_id) = record_created(tx, &id, &payload, maker, given_to)?;
+    let (event, short_id) = record_created(tx, &id, &payload, maker, task.project.as_deref())?;
     Ok(MadeTask {
         task_id: id,
         short_id,
@@ -212,8 +201,8 @@ pub(crate) fn create_task(
 }
 
 /// Appends `task.created` for the task `id`, made by `maker` as its event names it, and lays down
-/// its row, in the project of the agent that made it, else in its parent's, else in that of the
-/// agent it is `given_to`; answers the event's id and the short id it gave the task.
+/// its row, in the project of the agent that made it, else in its parent's, else in `project`;
+/// answers the event's id and the short id it gave the task.
 ///
 /// # Errors
 ///
@@ -223,25 +212,16 @@ pub(crate) fn record_created(
     id: &TaskId,
     payload: &TaskCreated,
     maker: &str,
-    given_to: Option<&str>,
+    project: Option<&str>,
 ) -> Result<(u64, ShortId), AppendError> {
-    let mut project = match agent_project(tx, maker)? {
+    let of = match agent_project(tx, maker)? {
         Some(project) => Some(project),
         None => match &payload.parent_task_id {
-            Some(parent) => tx
-                .query_row(
-                    "SELECT project FROM tasks WHERE id = ?",
-                    [parent.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .flatten(),
+            Some(parent) => TaskReads(tx).project(parent)?,
             None => None,
         },
     };
-    if let (None, Some(agent)) = (&project, given_to) {
-        project = agent_project(tx, agent)?;
-    }
+    let project = of.or_else(|| project.map(str::to_owned));
     let short_id = next_short_id(tx, project.as_deref())?;
     let event = tx
         .append(&LayerEvent {
@@ -299,8 +279,9 @@ mod tests {
     use crate::testing::{acting, daemon, hides_the_secret, latest_event, on_store, system};
 
     /// Makes `task` for its caller through `acting`, the caller's handle, as `POST /v1/tasks` makes
-    /// one it is asked to assign no one, or answers what its key was first answered. An agent that can't act, closing or gone, makes none. A key first used for
-    /// another request is refused naming the key as the caller gave it.
+    /// one with no agent to start, or answers what its key was first answered. An agent that can't
+    /// act, closing or gone, makes none. A key first used for another request is refused naming the
+    /// key as the caller gave it.
     ///
     /// # Errors
     ///
@@ -310,15 +291,16 @@ mod tests {
         task: NewTask,
         book: RoleBook,
     ) -> Result<CreateTaskResponse, CreateTaskError> {
-        let request = task.request_text_assigning(None)?;
+        let request = task.request_text(None)?;
         let key = task.key.clone();
         acting
             .once(&key, &request, move |tx| {
-                let made = create_task(tx, &task, None, &book)?;
+                let made = create_task(tx, &task, &book)?;
                 Ok(CreateTaskResponse {
                     short_id: Some(made.short_id),
                     task_id: made.task_id,
                     assignment_id: None,
+                    agent_id: None,
                     event_ids: vec![made.event],
                 })
             })
@@ -345,6 +327,7 @@ mod tests {
             parent: request["parentTaskId"]
                 .as_str()
                 .map(|id| Named::parse(id).unwrap()),
+            project: None,
         }
     }
 
@@ -355,6 +338,7 @@ mod tests {
             title: "T".to_owned(),
             brief: "b".to_owned(),
             parent: None,
+            project: None,
         }
     }
 
@@ -415,14 +399,14 @@ mod tests {
         for request in log["requests"].as_array().unwrap() {
             let task = asked(request);
             let expected = &recorded.iter().find(|(key, _)| *key == task.key).unwrap().1;
-            assert_eq!(task.request_text_assigning(None).unwrap(), *expected);
+            assert_eq!(task.request_text(None).unwrap(), *expected);
         }
         let daemon = daemon();
         let parent = asked(&log["requests"][0]);
         made(&daemon, &parent).unwrap();
         assert_eq!(
             kept_request(&daemon, &format!("layer:work:once:{}", parent.key)),
-            parent.request_text_assigning(None).unwrap()
+            parent.request_text(None).unwrap()
         );
     }
 
@@ -434,11 +418,12 @@ mod tests {
             task_id: TaskId::mint(1, [7; 16]),
             short_id: None,
             assignment_id: None,
+            agent_id: None,
             event_ids: vec![1],
         };
         let (key, request, response) = (
             parent.key.clone(),
-            parent.request_text_assigning(None).unwrap(),
+            parent.request_text(None).unwrap(),
             answered.clone(),
         );
         on_store(&daemon, move |store| {
@@ -613,6 +598,7 @@ mod tests {
             title: "Port events".to_owned(),
             brief: "export TOKEN=s3cret".to_owned(),
             parent: None,
+            project: None,
         };
         hides_the_secret(&task, &["brief: 19", "Port events"]);
     }

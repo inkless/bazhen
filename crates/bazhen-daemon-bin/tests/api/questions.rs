@@ -18,6 +18,13 @@ const TURN: Duration = Duration::from_secs(60);
 /// Past an idle agent's taking of its mail, and a started daemon's first look at what is due.
 const SOON: Duration = Duration::from_secs(10);
 
+/// A lead the human started on a task, and the worker it started on a part of it, on `harness`.
+fn lead_and_worker(daemon: &Daemon, harness: &str) -> Res<(String, String)> {
+    let leading = daemon.started("task", harness, "lead")?;
+    let part = daemon.part(leading.id(), &leading.task, harness)?;
+    Ok((leading.id().to_owned(), part.id().to_owned()))
+}
+
 /// The question the idle `worker` asks of its lead: its id, where the command says the lead has it.
 fn asks(daemon: &Daemon, worker: &str, lead: &str, question: &str) -> Res<String> {
     daemon.doing_becomes(worker, ActivityValue::Idle, TURN)?;
@@ -35,7 +42,7 @@ fn asks(daemon: &Daemon, worker: &str, lead: &str, question: &str) -> Res<String
 /// time ran out while the daemon was down, is in the inbox once it is up.
 fn asks_twice(
     daemon: &mut Daemon,
-    [lead, worker]: [&str; 2],
+    harness: &str,
     requests: &dyn Fn() -> Vec<String>,
 ) -> Res<[bool; 4]> {
     let reaches = |words: &str| {
@@ -44,12 +51,7 @@ fn asks_twice(
         })
         .is_ok()
     };
-    daemon.task("task", lead, "lead")?;
-    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
-    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
-    if delegated.code != Some(0) {
-        return Err(delegated.out().into());
-    }
+    let (lead, worker) = &lead_and_worker(daemon, harness)?;
     let first = asks(daemon, worker, lead, "Pin 24 or 26?")?;
     let asked = reaches("asks you a question, named pin");
     let quiet = daemon.open_naming("Pin 24 or 26?")?.is_empty();
@@ -72,12 +74,7 @@ fn a_claude_code_lead_answers_its_worker_s_question_and_the_human_gets_one_it_le
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let mut daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
-    let mut run = || {
-        let [lead, worker] = ["lead", "worker"].map(|key| daemon.launch_up(key));
-        let (lead, worker) = (lead?.agent_id, worker?.agent_id);
-        let agents = [lead.as_str(), worker.as_str()];
-        asks_twice(&mut daemon, agents, &|| model.requests())
-    };
+    let mut run = || asks_twice(&mut daemon, "claude-code", &|| model.requests());
     let went = run();
     assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
 }
@@ -88,12 +85,7 @@ fn a_codex_lead_answers_its_worker_s_question_and_the_human_gets_one_it_leaves()
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeResponses::start().unwrap();
     let mut daemon = Daemon::codex_on(&model, "").unwrap();
-    let mut run = || {
-        let [lead, worker] = ["lead", "worker"].map(|key| daemon.launch_codex(key, None));
-        let (lead, worker) = (lead?.agent_id, worker?.agent_id);
-        let agents = [lead.as_str(), worker.as_str()];
-        asks_twice(&mut daemon, agents, &|| model.requests())
-    };
+    let mut run = || asks_twice(&mut daemon, "codex", &|| model.requests());
     let went = run();
     assert_eq!(daemon.explained(went).unwrap(), [true; 4]);
 }
@@ -103,7 +95,7 @@ fn a_codex_lead_answers_its_worker_s_question_and_the_human_gets_one_it_leaves()
 /// nothing in the inbox.
 fn passes_two_on(
     daemon: &Daemon,
-    [lead, worker, other]: [&str; 3],
+    (harness, other): (&str, &str),
     requests: &dyn Fn() -> Vec<String>,
 ) -> Res<[bool; 4]> {
     let reaches = |words: &str| {
@@ -120,12 +112,7 @@ fn passes_two_on(
             Err(ran.out().into())
         }
     };
-    daemon.task("task", lead, "lead")?;
-    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
-    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
-    if delegated.code != Some(0) {
-        return Err(delegated.out().into());
-    }
+    let (lead, worker) = &lead_and_worker(daemon, harness)?;
     let first = asks(daemon, worker, lead, "Buy a runner?")?;
     inbox(["pass", &first, "me"], lead)?;
     let raised = !daemon.open_naming("Buy a runner?")?.is_empty();
@@ -147,9 +134,8 @@ fn a_claude_code_lead_passes_a_question_to_the_human_and_another_to_an_agent_tha
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
     let run = || {
-        let [lead, worker, other] = ["lead", "worker", "other"].map(|key| daemon.launch_up(key));
-        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
-        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        let other = daemon.launch_up("other")?.agent_id;
+        let agents = ("claude-code", other.as_str());
         passes_two_on(&daemon, agents, &|| model.requests())
     };
     let went = run();
@@ -163,10 +149,8 @@ fn a_codex_lead_passes_a_question_to_the_human_and_another_to_an_agent_that_answ
     let model = FakeResponses::start().unwrap();
     let daemon = Daemon::codex_on(&model, "").unwrap();
     let run = || {
-        let [lead, worker, other] =
-            ["lead", "worker", "other"].map(|key| daemon.launch_codex(key, None));
-        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
-        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        let other = daemon.launch_codex("other", None)?.agent_id;
+        let agents = ("codex", other.as_str());
         passes_two_on(&daemon, agents, &|| model.requests())
     };
     let went = run();
@@ -204,7 +188,7 @@ fn lists(daemon: &Daemon, text: &str) -> Res<()> {
 /// whether that agent's answer reaches the worker's.
 fn asks_the_next(
     daemon: &mut Daemon,
-    [lead, worker, other]: [&str; 3],
+    (harness, other): (&str, &str),
     requests: &dyn Fn() -> Vec<String>,
 ) -> Res<[bool; 4]> {
     let reaches = |words: &str| {
@@ -223,12 +207,7 @@ fn asks_the_next(
     }
     let list = "[questions]\nask = [\"lead for 5m\", \"stand-in for 5m\", \"me\"]\n";
     lists(daemon, list)?;
-    daemon.task("task", lead, "lead")?;
-    let part = ["--title", "Pin Node", "--brief", "Pin Node in CI."];
-    let delegated = daemon.as_agent(lead, &[&["tasks", "delegate", worker], &part[..]].concat())?;
-    if delegated.code != Some(0) {
-        return Err(delegated.out().into());
-    }
+    let (lead, worker) = &lead_and_worker(daemon, harness)?;
     let question = asks(daemon, worker, lead, "Pin 24 or 26?")?;
     daemon.crash()?;
     daemon.spend_the_time_to_answer()?;
@@ -248,9 +227,8 @@ fn a_claude_code_agent_listed_after_the_lead_answers_a_question_the_lead_leaves(
     let model = FakeAnthropic::start().unwrap();
     let mut daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
     let mut run = || {
-        let [lead, worker, other] = ["one", "worker", "other"].map(|key| daemon.launch_up(key));
-        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
-        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        let other = daemon.launch_up("other")?.agent_id;
+        let agents = ("claude-code", other.as_str());
         asks_the_next(&mut daemon, agents, &|| model.requests())
     };
     let went = run();
@@ -264,10 +242,8 @@ fn a_codex_agent_listed_after_the_lead_answers_a_question_the_lead_leaves() {
     let model = FakeResponses::start().unwrap();
     let mut daemon = Daemon::codex_on(&model, "").unwrap();
     let mut run = || {
-        let [lead, worker, other] =
-            ["one", "worker", "other"].map(|key| daemon.launch_codex(key, None));
-        let (lead, worker, other) = (lead?.agent_id, worker?.agent_id, other?.agent_id);
-        let agents = [lead.as_str(), worker.as_str(), other.as_str()];
+        let other = daemon.launch_codex("other", None)?.agent_id;
+        let agents = ("codex", other.as_str());
         asks_the_next(&mut daemon, agents, &|| model.requests())
     };
     let went = run();

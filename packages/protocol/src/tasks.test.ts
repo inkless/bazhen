@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Event, RecordedEvent } from "./gen/protocol.ts";
-import {
-  AddTaskNoteRequest,
-  CreateTaskRequest,
-  DelegateTaskRequest,
-  FinishTaskRequest,
-  quoteNote,
-} from "./tasks.ts";
+import { AddTaskNoteRequest, CreateTaskRequest, FinishTaskRequest, quoteNote } from "./tasks.ts";
 
 const created = {
   id: 1,
@@ -24,12 +18,9 @@ const created = {
 const takesTitle = (title: string) =>
   CreateTaskRequest.safeParse({ idempotencyKey: "k", title, brief: "b" }).success;
 
-/** Why a create and a delegation with `brief` are refused; undefined for one taken. */
-const refusals = (brief: string) => [
-  CreateTaskRequest.safeParse({ idempotencyKey: "k", title: "t", brief }).error?.issues[0]?.message,
-  DelegateTaskRequest.safeParse({ idempotencyKey: "k", agentId: "dev-27", title: "t", brief }).error
-    ?.issues[0]?.message,
-];
+/** Why a create with `brief` is refused; undefined for one taken. */
+const refusal = (brief: string) =>
+  CreateTaskRequest.safeParse({ idempotencyKey: "k", title: "t", brief }).error?.issues[0]?.message;
 
 describe("task schemas", () => {
   it("refuses a brief longer than a message to the assignee may be", () => {
@@ -56,9 +47,9 @@ describe("task schemas", () => {
       type: "task.created",
       payload: { ...created.payload, brief: "a\rb" },
     });
-    expect([refusals("line\n\tline"), ...unsafe.map(refusals), stored.data]).toEqual([
-      [undefined, undefined],
-      ...unsafe.map(() => [rule, rule]),
+    expect([refusal("line\n\tline"), ...unsafe.map(refusal), stored.data]).toEqual([
+      undefined,
+      ...unsafe.map(() => rule),
       expect.objectContaining({ payload: expect.objectContaining({ brief: "a\rb" }) }),
     ]);
   });

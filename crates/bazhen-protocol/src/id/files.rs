@@ -115,10 +115,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/AgentPageLists.json"),
     ),
     (
-        "AgentRef.json",
-        include_str!("../../../../packages/protocol/schema/AgentRef.json"),
-    ),
-    (
         "AgentShell.json",
         include_str!("../../../../packages/protocol/schema/AgentShell.json"),
     ),
@@ -161,14 +157,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ApprovalFiles.json",
         include_str!("../../../../packages/protocol/schema/ApprovalFiles.json"),
-    ),
-    (
-        "AssignTaskRequest.json",
-        include_str!("../../../../packages/protocol/schema/AssignTaskRequest.json"),
-    ),
-    (
-        "AssignTaskResponse.json",
-        include_str!("../../../../packages/protocol/schema/AssignTaskResponse.json"),
     ),
     (
         "Assignment.json",
@@ -237,14 +225,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "AvailableTaskRow.json",
         include_str!("../../../../packages/protocol/schema/AvailableTaskRow.json"),
-    ),
-    (
-        "BroadcastMessageRequest.json",
-        include_str!("../../../../packages/protocol/schema/BroadcastMessageRequest.json"),
-    ),
-    (
-        "BroadcastMessageResponse.json",
-        include_str!("../../../../packages/protocol/schema/BroadcastMessageResponse.json"),
     ),
     (
         "BusyShell.json",
@@ -337,10 +317,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "DefaultAgentNameResponse.json",
         include_str!("../../../../packages/protocol/schema/DefaultAgentNameResponse.json"),
-    ),
-    (
-        "DelegateTaskRequest.json",
-        include_str!("../../../../packages/protocol/schema/DelegateTaskRequest.json"),
     ),
     (
         "DenialReason.json",
@@ -497,10 +473,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "GoneReason.json",
         include_str!("../../../../packages/protocol/schema/GoneReason.json"),
-    ),
-    (
-        "Grant.json",
-        include_str!("../../../../packages/protocol/schema/Grant.json"),
     ),
     (
         "HarnessId.json",
@@ -1203,10 +1175,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SendMessageResponse.json"),
     ),
     (
-        "SentTo.json",
-        include_str!("../../../../packages/protocol/schema/SentTo.json"),
-    ),
-    (
         "SetTaskRequest.json",
         include_str!("../../../../packages/protocol/schema/SetTaskRequest.json"),
     ),
@@ -1315,10 +1283,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SignalAgentRequest.json"),
     ),
     (
-        "Skipped.json",
-        include_str!("../../../../packages/protocol/schema/Skipped.json"),
-    ),
-    (
         "SocketConnections.json",
         include_str!("../../../../packages/protocol/schema/SocketConnections.json"),
     ),
@@ -1329,6 +1293,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "StartPhase.json",
         include_str!("../../../../packages/protocol/schema/StartPhase.json"),
+    ),
+    (
+        "StartTaskRequest.json",
+        include_str!("../../../../packages/protocol/schema/StartTaskRequest.json"),
     ),
     (
         "StateSnapshot.json",
@@ -1513,10 +1481,6 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "TuiTheme.json",
         include_str!("../../../../packages/protocol/schema/TuiTheme.json"),
-    ),
-    (
-        "UnassignTaskRequest.json",
-        include_str!("../../../../packages/protocol/schema/UnassignTaskRequest.json"),
     ),
     (
         "UndeliverableReason.json",

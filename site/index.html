@@ -1253,8 +1253,8 @@
             </p>
             <div class="term" style="margin-top: 28px">
               <div class="head"><span>what a lead agent runs</span></div>
-              <pre><code><span class="c"># hand part of a task to a new Codex agent</span>
-<span class="p">$ </span>bazhen tasks delegate --launch codex \
+              <pre><code><span class="c"># start a new Codex agent on part of a task</span>
+<span class="p">$ </span>bazhen tasks create --parent "$TASK" --launch codex \
     --title "Fix the flaky upload test" --brief-file brief.md
 
 <span class="c"># wait until it has finished its turn</span>
