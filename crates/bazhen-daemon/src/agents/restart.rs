@@ -715,6 +715,10 @@ impl Agents {
         let instructions_changed =
             again.launch.prompt_hash.as_deref() != Some(again.prompt.hash.as_str());
         let (instructions, instructions_file) = again.prompt.handed(again.prompt_file);
+        let folder = self
+            .folder_beyond(&again.launch.project)
+            .await
+            .map_err(|err| Failed::Harness(LaunchError::Unavailable(err.to_string())))?;
         let request = LaunchRequest {
             cwd: again.launch.cwd.clone(),
             theme: again.theme,
@@ -727,6 +731,7 @@ impl Agents {
             permission_mode: again.launch.permission_mode,
             agent: Some(agent.clone()),
             launcher: again.launcher,
+            folder,
         };
         reach_through(&request, again.channel)
             .await
@@ -2219,6 +2224,37 @@ pub(crate) mod tests {
                 (given, "Keep the notes short.".to_owned(), false),
             ]
         );
+    }
+
+    #[test]
+    fn relaunches_an_agent_with_its_project_s_folder_again() {
+        let (stub, served) = (
+            StubHarness::new(pull()),
+            crate::testing::TempDir::new("served"),
+        );
+        let f = crate::agents::tests::given_folders(&stub, served.path());
+        let agent = runtime()
+            .block_on(f.launch(request("k-1")))
+            .unwrap()
+            .agent_id;
+        f.fake().gone(&f.terminal_of(agent.as_str()));
+        let (f, agent, generation) = ended(f, agent, AgentChange::Lost);
+        runtime()
+            .block_on(f.agents.relaunch(
+                agent.as_str(),
+                &relaunching("r-1", generation, Some(true)),
+                recording(&f, &Calls::default()),
+            ))
+            .unwrap();
+        let folders: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|launch| launch.folder.clone())
+            .collect();
+        assert!(folders[0].is_some());
+        assert_eq!(folders[1], folders[0]);
     }
 
     #[test]

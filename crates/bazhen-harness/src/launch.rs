@@ -36,6 +36,8 @@ pub struct LaunchRequest {
     pub agent: Option<AgentId>,
     /// The user's own command to start the harness through; none, and it is started by its own.
     pub launcher: Option<Launcher>,
+    /// A folder beyond `cwd` whose files the agent may read, and write as its permissions let it.
+    pub folder: Option<String>,
 }
 
 /// A command of the user's that ends as the harness, given the harness's arguments after its own.
@@ -90,6 +92,7 @@ impl std::fmt::Debug for LaunchRequest {
             .field("permission_mode", &self.permission_mode)
             .field("agent", &self.agent)
             .field("launcher", &self.launcher)
+            .field("folder", &self.folder)
             .finish()
     }
 }

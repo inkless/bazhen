@@ -94,6 +94,49 @@ fn claude_code_asks_for_the_model_its_launch_named_in_each_mode_it_takes() {
     );
 }
 
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn claude_code_saves_in_the_notebook_s_folder_it_is_given_unasked_and_asks_beside_it() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model).unwrap();
+    let run = || -> Res<_> {
+        let launched = daemon.launch_agent_with(json!({
+            "idempotencyKey": "saves",
+            "permissionMode": "acceptEdits",
+            "project": { "none": true },
+        }))?;
+        daemon.agent_running(launched.agent_id.as_str())?;
+        let mut seen = Vec::new();
+        for file in [
+            "../data/notebook/tasks/kept.md",
+            "../data/notebook/beside.md",
+        ] {
+            let saved = || daemon.in_work(file).exists();
+            daemon.prompt(&launched, &format!("[[fake:bash:echo x > {file}]]"))?;
+            let mut asked = false;
+            wait_within(&format!("{file} saved or asked about"), UP, || {
+                asked = !daemon.open_naming(file)?.is_empty();
+                Ok(asked || saved())
+            })?;
+            seen.push((file, asked, saved()));
+            // The next prompt would go to the open question.
+            if asked {
+                break;
+            }
+        }
+        Ok(seen)
+    };
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        [
+            ("../data/notebook/tasks/kept.md", false, true),
+            ("../data/notebook/beside.md", true, false),
+        ],
+        "(file, asked first, saved)"
+    );
+}
+
 /// The line every agent launched in no role is told, unless its launch asks for no instructions.
 const FLEET_LINE: &str = "You are an agent in a Bazhen fleet";
 

@@ -1,0 +1,66 @@
+//! Where in the notebook an agent writes.
+
+use std::path::{Path, PathBuf};
+
+use bazhen_client::sha256;
+use bazhen_protocol::names::name_base;
+
+/// The folder of `notebook` that the agents of `project` write in, one of its `projects`, or the one
+/// of the tasks in no project where it is empty. An agent gets its project's folder and not one
+/// task's: it may read the plans of tasks made after it started, and a harness takes its folders only
+/// as it starts.
+///
+/// A project whose name can't be a folder's as it is has the start of its name's digest added, so no
+/// two projects write over each other's files.
+pub(crate) fn folder(notebook: &Path, project: &str) -> PathBuf {
+    if project.is_empty() {
+        return notebook.join("tasks");
+    }
+    let projects = notebook.join("projects");
+    let base = name_base(project);
+    if base == project {
+        return projects.join(base);
+    }
+    let digest = sha256::hex(&sha256::sha256(project.as_bytes()));
+    projects.join(format!("{base}-{}", digest.get(..8).unwrap_or(&digest)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_s_folder_is_its_name_and_a_digest_where_that_can_t_be_a_folder_s() {
+        let folders = ["larkspur", "Ann's blog", "../../etc", "..", "tasks", ""]
+            .map(|project| folder(Path::new("/n"), project));
+        assert_eq!(
+            folders,
+            [
+                "/n/projects/larkspur",
+                "/n/projects/Ann-s-blog-20a2e3ab",
+                "/n/projects/etc-74ccf3c5",
+                "/n/projects/agent-5ec1f7e7",
+                "/n/projects/tasks",
+                "/n/tasks"
+            ]
+            .map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn projects_whose_names_come_out_alike_get_folders_of_their_own() {
+        let long = "a".repeat(32);
+        let projects = [
+            "a b",
+            "a-b",
+            "a.b",
+            "八阵",
+            "图",
+            &long,
+            &format!("{long}b"),
+        ];
+        let folders = projects.map(|project| folder(Path::new("/n"), project));
+        let apart: std::collections::BTreeSet<_> = folders.iter().collect();
+        assert_eq!(apart.len(), projects.len(), "{folders:?}");
+    }
+}

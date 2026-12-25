@@ -123,6 +123,21 @@ const AGENT_VERBS: [&str; 10] = [
 /// any file the agent can read into mail and the event log with no prompt. Ask overrides allow.
 const READS_A_FILE: &str = "Bash(bazhen *-file*)";
 
+/// The characters a permission rule, or the flag that lists the rules, gives a meaning of its own,
+/// so a rule for a folder with any in its path would name other files or break the list.
+const NOT_IN_A_RULE: [char; 9] = ['*', '?', '[', ']', '{', '}', '(', ')', '\\'];
+
+/// The permission rules a launch through a launcher gives for the folder it adds. They hold in every
+/// mode, so its agent saves there unasked even where it asks before other edits.
+fn folder_rules(folder: Option<&str>) -> Vec<String> {
+    let Some(folder) = folder.filter(|folder| !folder.contains(NOT_IN_A_RULE)) else {
+        return Vec::new();
+    };
+    ["Read", "Edit"]
+        .map(|tool| format!("{tool}(/{folder}/**)"))
+        .to_vec()
+}
+
 /// Claude Code's `--permission-mode` for `mode`; none for a mode that doesn't fit Claude Code,
 /// which [`LaunchRequest::fitting`] refuses first.
 fn claude_mode(mode: PermissionMode) -> Option<&'static str> {
@@ -242,7 +257,9 @@ impl ClaudeCode {
                 "--plugin-dir".to_owned(),
                 launcher.files.clone(),
                 "--allowedTools".to_owned(),
-                allowed().join(","),
+                [allowed(), folder_rules(request.folder.as_deref())]
+                    .concat()
+                    .join(","),
             ],
         });
         if let Some(model) = &request.model {
@@ -277,18 +294,24 @@ impl ClaudeCode {
 
     /// The `--settings` the launch passes.
     fn settings(&self, request: &LaunchRequest) -> Js {
+        let mut permissions = vec![
+            (
+                "allow".to_owned(),
+                Js::Array(allowed().iter().map(|rule| string(rule)).collect()),
+            ),
+            ("ask".to_owned(), Js::Array(vec![string(READS_A_FILE)])),
+        ];
+        // Not `--add-dir`, which also loads the skills, commands and agents the folder holds, so
+        // one agent could give another its own. The user's own list is kept beside this one.
+        if let Some(folder) = &request.folder {
+            permissions.push((
+                "additionalDirectories".to_owned(),
+                Js::Array(vec![string(folder)]),
+            ));
+        }
         let mut settings = vec![
             ("hooks".to_owned(), hooks(&self.deps.hook_command)),
-            (
-                "permissions".to_owned(),
-                object([
-                    (
-                        "allow",
-                        Js::Array(allowed().iter().map(|rule| string(rule)).collect()),
-                    ),
-                    ("ask", Js::Array(vec![string(READS_A_FILE)])),
-                ]),
-            ),
+            ("permissions".to_owned(), Js::Object(permissions)),
         ];
         if let StatusLineChoice::Wrap(user) = self.status_line(&request.cwd) {
             settings.push((

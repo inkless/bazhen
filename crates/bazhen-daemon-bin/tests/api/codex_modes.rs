@@ -8,7 +8,7 @@ use std::process::Command;
 use bazhen_harness::CODEX_TAKES;
 use bazhen_testkit::fake_responses::FakeResponses;
 
-use crate::support::{CODEX, Daemon, Res};
+use crate::support::{CODEX, CODEX_READY, Daemon, Res};
 
 /// The values the pinned Codex's `--help` says `flag` takes, as clap lists them.
 fn possible_values(help: &str, flag: &str) -> Vec<String> {
@@ -150,5 +150,56 @@ fn a_codex_agent_reaches_the_daemon_unasked_through_its_tools_in_every_mode_its_
         "(mode, asked, known to the daemon through the tool, command refused the socket): in \
          every mode agents_whoami reaches the daemon with no prompt, while the sandbox still \
          refuses a command the socket: {seen:?}"
+    );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_codex_agent_in_auto_saves_in_the_notebook_s_folder_it_is_given_and_in_the_user_s_own() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeResponses::start().unwrap();
+    let daemon = Daemon::codex_on(&model, "").unwrap();
+    let run = || -> Res<_> {
+        let own = daemon.in_work("../own");
+        std::fs::create_dir(&own)?;
+        // The test's home is in a temporary folder, which Codex's sandbox would let it write in.
+        daemon.edit_codex_config(|config| {
+            format!(
+                "{config}\n[sandbox_workspace_write]\nwritable_roots = [{:?}]\n\
+                 exclude_slash_tmp = true\nexclude_tmpdir_env_var = true\n",
+                own.display().to_string()
+            )
+        })?;
+        let launched = daemon.launch_agent_with(serde_json::json!({
+            "idempotencyKey": "saves",
+            "harness": "codex",
+            "permissionMode": "auto",
+            "project": { "none": true },
+        }))?;
+        daemon.agent_shows(&launched, CODEX_READY)?;
+        let mut seen = Vec::new();
+        for (tag, file) in [
+            ("given", "../data/notebook/tasks/a"),
+            ("own", "../own/a"),
+            ("beside", "../data/notebook/a"),
+        ] {
+            let command = format!("echo x > {file}");
+            let (output, asked) =
+                daemon.ran_as(&model, &launched, (command.as_str(), tag), false)?;
+            seen.push((tag, asked, daemon.in_work(file).exists(), output));
+        }
+        Ok(seen)
+    };
+    let seen = daemon.explained(run()).unwrap();
+    assert_eq!(
+        seen.iter()
+            .map(|(tag, asked, saved, _)| (*tag, *asked, *saved))
+            .collect::<Vec<_>>(),
+        [
+            ("given", false, true),
+            ("own", false, true),
+            ("beside", false, false),
+        ],
+        "(folder, asked first, saved): {seen:?}"
     );
 }

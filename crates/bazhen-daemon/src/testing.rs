@@ -58,7 +58,8 @@ pub fn try_start_layers(layers: &[crate::layer::Layer]) -> Result<(), Failed> {
     let segments: Vec<_> = layers.iter().map(crate::layer::Layer::segment).collect();
     let opened = bazhen_store::Store::open_layered(&path, &segments)?;
     let (store, thread) = crate::writer::start(opened, &path)?;
-    let brought = crate::serve::brought(layers, &store, &dir.path().join("config"));
+    let [config, served] = ["config", "served"].map(|name| dir.path().join(name));
+    let brought = crate::serve::brought(layers, &store, &config, &served);
     drop(store);
     thread.finish();
     brought

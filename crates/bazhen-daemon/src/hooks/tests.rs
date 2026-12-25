@@ -86,6 +86,7 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         socket: "/run/b.sock".to_owned(),
         tracker: TaskTracker::new(),
         told: crate::testing::told(),
+        folders: crate::layer::Folders::default(),
         harnesses: Arc::new(production_for_test()),
         launchers: Arc::new(crate::agents::tests::gateway(&["wrapper", "claude"])),
         hook_built: true,

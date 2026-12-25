@@ -388,6 +388,8 @@ pub(crate) struct AgentsDeps {
     pub(crate) tracker: TaskTracker,
     /// What an agent is told at a launch that gives it no prompt of its own.
     pub(crate) told: crate::layer::Told,
+    /// The folder each agent may use beyond its own.
+    pub(crate) folders: crate::layer::Folders,
     pub(crate) harnesses: Arc<Harnesses>,
     pub(crate) launchers: Arc<Launchers>,
     /// Whether a hook client is built, which every agent reports through.
@@ -611,6 +613,8 @@ struct Launching<'a> {
     model: Option<ModelName>,
     permission_mode: Option<PermissionMode>,
     launcher: Option<Launcher>,
+    /// The folder it may use beyond `cwd`.
+    folder: Option<String>,
     /// The past session it starts on a copy of, or none for a new one.
     session: Option<PastSessionId>,
 }
@@ -754,6 +758,19 @@ impl Agents {
             })
     }
 
+    /// The folder an agent in `project` may use beyond its own, taken off the routes' threads, as it
+    /// is made if it isn't there.
+    async fn folder_beyond(&self, project: &str) -> Result<Option<String>, AgentError> {
+        let (folders, project) = (self.deps.folders.clone(), project.to_owned());
+        self.deps
+            .tracker
+            .spawn_blocking(move || folders.of(&project))
+            .await
+            .map_err(|err| {
+                AgentError::Internal(format!("an agent's folder {}", crate::joined::ended(&err)))
+            })
+    }
+
     /// Writes `agent`'s prompt to its file, for its harness to read: the file's path.
     fn file_prompt(&self, agent: &AgentId, prompt: &Composed) -> Result<String, AgentError> {
         let file = self
@@ -809,6 +826,7 @@ impl Agents {
             socket: deps.socket.clone(),
             tracker: TaskTracker::new(),
             told: deps.told.clone(),
+            folders: deps.folders.clone(),
             harnesses: Arc::clone(&deps.harnesses),
             launchers,
             hook_built,
@@ -1080,6 +1098,7 @@ impl Agents {
             (None, None) => Composed::given(&self.told(BTreeMap::new()).await?),
         };
         let prompt_file = self.file_prompt(&agent, &prompt)?;
+        let folder = self.folder_beyond(&project).await?;
         // Taken before the agent is recorded, so nothing else settles it while it starts.
         let _turn = self.deps.turns.take(agent.as_str()).await;
         let compact_window_tokens = req.compact_window_tokens.or(self.deps.shorten_at);
@@ -1134,6 +1153,7 @@ impl Agents {
             model: req.model.clone(),
             permission_mode: req.permission_mode,
             launcher: found.map(|found| found.launcher),
+            folder,
             session: req.session.clone(),
         };
         Ok((
@@ -1547,6 +1567,7 @@ impl Agents {
             model,
             permission_mode,
             launcher,
+            folder,
             session: past,
         } = launching;
         let token = self
@@ -1569,6 +1590,7 @@ impl Agents {
             permission_mode,
             agent: Some(agent.clone()),
             launcher,
+            folder,
         };
         let spec = match spec_of(harness, &request, past.as_ref(), channel).await {
             Ok(spec) => spec,
@@ -1829,6 +1851,8 @@ pub(crate) mod tests {
         pub(crate) closing: &'static [crate::layer::Layer],
         /// What an agent launched with no prompt of its own is told.
         pub(crate) told: crate::layer::Told,
+        /// The folder each agent may use beyond its own.
+        pub(crate) folders: crate::layer::Folders,
         /// Leaves a database at its store's path before the store opens.
         pub(crate) stored: fn(&std::path::Path),
     }
@@ -1847,6 +1871,7 @@ pub(crate) mod tests {
                 layers: &[],
                 closing: &[],
                 told: crate::testing::told(),
+                folders: crate::layer::Folders::default(),
                 stored: |_| {},
             }
         }
@@ -1879,6 +1904,7 @@ pub(crate) mod tests {
             socket: "/run/b.sock".to_owned(),
             tracker: TaskTracker::new(),
             told: setup.told,
+            folders: setup.folders,
             harnesses: Arc::new(setup.harnesses),
             launchers: Arc::new(setup.launchers),
             hook_built: setup.hook_built,
@@ -3187,6 +3213,65 @@ pub(crate) mod tests {
         assert_eq!(f.types(), before);
         assert_eq!(stub.launches.lock().unwrap().len(), 1);
         assert_eq!(f.prompts().len(), 1);
+    }
+
+    /// Agents whose layer gives each the folder of its project under `served`.
+    pub(crate) fn given_folders(stub: &StubHarness, served: &Path) -> Fixture {
+        let layer = crate::layer::Layer {
+            folder: Some(|served, project| served.join("of").join(project)),
+            ..crate::layer::Layer::named("work")
+        };
+        setup_with(Setup {
+            harnesses: stub.served_as(HarnessId::ClaudeCode),
+            folders: crate::layer::folders(&[layer], served).unwrap(),
+            ..Setup::default()
+        })
+    }
+
+    #[test]
+    fn starts_each_agent_with_its_project_s_folder_which_it_makes() {
+        let (stub, served) = (StubHarness::new(pull()), TempDir::new("served"));
+        let f = given_folders(&stub, served.path());
+        let served = served.path().canonicalize().unwrap();
+        for (key, project) in [
+            ("k-1", NameOrNone::Name("larkspur".to_owned())),
+            ("k-2", NameOrNone::None),
+        ] {
+            let asked = LaunchAgentRequest {
+                project: Some(project),
+                ..request(key)
+            };
+            runtime().block_on(f.launch(asked)).unwrap();
+        }
+        let given: Vec<_> = stub
+            .launches
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|launch| PathBuf::from(launch.folder.clone().unwrap()))
+            .collect();
+        assert_eq!(given, [served.join("of/larkspur"), served.join("of")]);
+        assert!(given.iter().all(|folder| folder.is_dir()));
+    }
+
+    #[test]
+    fn starts_an_agent_without_its_folder_where_a_part_is_a_link_and_makes_nothing_there() {
+        let (stub, served) = (StubHarness::new(pull()), TempDir::new("served"));
+        let beside = TempDir::new("beside");
+        std::os::unix::fs::symlink(beside.path(), served.path().join("of")).unwrap();
+        let f = given_folders(&stub, served.path());
+        runtime().block_on(f.launch(request("k-1"))).unwrap();
+        assert_eq!(stub.launches.lock().unwrap()[0].folder, None);
+        assert_eq!(std::fs::read_dir(beside.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn starts_an_agent_without_its_folder_where_that_can_t_be_made() {
+        let (stub, served) = (StubHarness::new(pull()), TempDir::new("served"));
+        std::fs::write(served.path().join("of"), "a file").unwrap();
+        let f = given_folders(&stub, served.path());
+        runtime().block_on(f.launch(request("k-1"))).unwrap();
+        assert_eq!(stub.launches.lock().unwrap()[0].folder, None);
     }
 
     #[test]
