@@ -462,9 +462,6 @@ list means. Bazhen notices a new or changed file within half a minute, without a
 - What you confirmed holds for the requests and questions that come after it, also once the file is
   edited, wrong or deleted. **Use the default**, in Settings, goes back to what holds with no file.
   A request or a question that is open already keeps the list it came under.
-- For the questions agents in one project ask under one name, a paired device can choose who is
-  asked first, you or an agent (`POST /v1/questions/asked`; the app has no switch for it yet). That
-  comes before the lists, and moves the questions still open. A notice says which device chose.
 - A file with anything in it that Bazhen can't do is refused whole, and Settings names the key.
   A permission request can be listed for nobody but you, and a project can't have a list of its
   own.

@@ -63,14 +63,6 @@ pub fn passing(body: &[u8]) -> Option<String> {
         .map(|agent| agent.as_str().to_owned())
 }
 
-/// The project and the questions' name `body` chooses who is asked first for, read as
-/// `POST /v1/questions/asked` reads it: `None` for a body the route refuses.
-pub fn choosing(body: &[u8]) -> Option<(String, String)> {
-    bazhen_protocol::edge::edge::<crate::ChooseAskedRequest>(body)
-        .ok()
-        .map(|req| (req.project, req.name))
-}
-
 /// What a body asks of the projects: its idempotency key and, for one that makes a project, the
 /// project's name.
 #[derive(Debug)]

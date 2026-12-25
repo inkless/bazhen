@@ -7,11 +7,10 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use bazhen_work::{
-    AnswerEscalationRequest, AskedArgs, AskedView, AssignmentsArgs, AssignmentsView,
-    ChangeProjectFolderRequest, ChooseAskedRequest, ChooseProjectPrefixRequest,
-    CreateProjectRequest, ForgetProjectRequest, PassEscalationRequest, ProjectCommandResponse,
-    ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse, SetTaskRequest, TaskArgs,
-    TaskPage, TasksArgs, TasksView,
+    AnswerEscalationRequest, AssignmentsArgs, AssignmentsView, ChangeProjectFolderRequest,
+    ChooseProjectPrefixRequest, CreateProjectRequest, ForgetProjectRequest, PassEscalationRequest,
+    ProjectCommandResponse, ProjectsArgs, ProjectsView, ReopenTaskRequest, ReopenTaskResponse,
+    SetTaskRequest, TaskArgs, TaskPage, TasksArgs, TasksView,
 };
 use serde_json::{Value, json};
 
@@ -36,9 +35,6 @@ fn schema() -> Result<Value, String> {
         generator.subschema_for::<SetTaskRequest>(),
         generator.subschema_for::<AnswerEscalationRequest>(),
         generator.subschema_for::<PassEscalationRequest>(),
-        generator.subschema_for::<ChooseAskedRequest>(),
-        generator.subschema_for::<AskedArgs>(),
-        generator.subschema_for::<AskedView>(),
     ]
     .iter()
     .map(|schema| {

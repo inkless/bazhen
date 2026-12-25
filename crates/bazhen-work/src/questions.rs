@@ -4,7 +4,7 @@
 //! is decided here: as the question is asked, as the last agent asked closes, can't answer any more
 //! or has had its time, or as one passes the question to them. Passed to another agent instead, the
 //! question is that agent's alone to answer, in the time that was left. A question keeps the list it
-//! was asked under, unless the human chooses since who is asked first: [`move_open`] then moves it.
+//! was asked under.
 //!
 //! An agent never has its question answered by itself, by one it started, or by one it ever gave
 //! work, however many agents lie between: its answer would be the asker's own yes.
@@ -23,7 +23,6 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::asked::{AskedFirst, choice_for, turns_for};
 use crate::attention::ESCALATION;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::task_mail::{Agent, Time, answered_mail, asked_mail};
@@ -220,15 +219,11 @@ fn record(
             item.map(AttentionId::as_str),
         ),
     )?;
-    keep_turns(tx, id.as_str(), next.map_or(&[], |next| &next.rest))
-}
-
-/// Keeps `turns` as whom the question `id`, which has none, is still to be asked of.
-fn keep_turns(tx: &LayerTx<'_>, id: &str, turns: &[Turn]) -> rusqlite::Result<()> {
-    for (turn, behind) in turns.iter().rev().zip(0_i64..) {
+    let rest = next.map_or(&[][..], |next| &next.rest);
+    for (turn, behind) in rest.iter().rev().zip(0_i64..) {
         tx.execute(
             "INSERT INTO question_turns (question_id, behind, who, time_ms) VALUES (?, ?, ?, ?)",
-            (id, behind, &turn.who, turn.time.map(millis)),
+            (id.as_str(), behind, &turn.who, turn.time.map(millis)),
         )?;
     }
     Ok(())
@@ -484,27 +479,16 @@ fn held(tx: &LayerTx<'_>, id: &str, by: &AgentId) -> Result<(AttentionId, Asked)
     if asked.ended {
         return Err(refused(Refusal::Conflict, format!("{id} is closed")));
     }
-    if let Some(item) = &asked.item
-        && !is_open(tx, &asked.agent, item)?
-    {
-        return Err(refused(
-            Refusal::Conflict,
-            format!("{id} is closed: the human saw to it first"),
-        ));
-    }
-    if choice_for(tx, &asked.agent, asked.name.as_deref())? == Some(AskedFirst::Human) {
-        return Err(refused(
-            Refusal::Forbidden,
-            format!("the human has {id} now: they chose to answer it themselves"),
-        ));
+    if let Some(item) = &asked.item {
+        let open = tx.reads().open_attention(asked.agent.as_str())?;
+        if !open.iter().any(|one| one.id == *item) {
+            return Err(refused(
+                Refusal::Conflict,
+                format!("{id} is closed: the human saw to it first"),
+            ));
+        }
     }
     Ok((known, asked))
-}
-
-/// Whether the human still has `item`, of `agent`'s, to see to.
-fn is_open(gated: &Gated<'_>, agent: &AgentId, item: &AttentionId) -> rusqlite::Result<bool> {
-    let open = gated.reads().open_attention(agent.as_str())?;
-    Ok(open.iter().any(|one| one.id == *item))
 }
 
 /// Refuses `by` whatever decides `asked` once its asker started it or gave it work: asked of it
@@ -663,9 +647,7 @@ fn ask_the_next(tx: &LayerTx<'_>, id: &str) -> Result<(), HookError> {
     while let Some(next) = next_of(tx, asking.agent, asking.task, asked.lead.as_ref(), &turns)? {
         let behind = i64::try_from(next.rest.len())?;
         let mail = mail_asking(tx, &asking, &known, None, next.has())?;
-        // An agent asked again, as the human chose, gets mail again.
-        let key = format!("question:{id}:{behind}:{}", tx.reads().latest_event_id()?);
-        match tx.deliver(&next.agent, &key, &mail) {
+        match tx.deliver(&next.agent, &format!("question:{id}:{behind}"), &mail) {
             Ok(_) => {
                 tx.execute(
                     "UPDATE questions SET lead_id = ?, left_ms = ? WHERE id = ?",
@@ -701,65 +683,6 @@ fn turn_to_the_human(
     )?;
     tx.execute("DELETE FROM question_turns WHERE question_id = ?", [id])?;
     Ok(())
-}
-
-/// Moves each open question agents in `project` asked under `name` to whoever is asked `first` now:
-/// from the agent that has it to the human, or from the human to the first agent of the list that
-/// holds now. Where no agent can be asked, the human keeps it.
-///
-/// # Errors
-///
-/// `SQLite`'s, or a card that can't be raised or withdrawn.
-pub(crate) fn move_open(
-    tx: &LayerTx<'_>,
-    project: &str,
-    name: &str,
-    first: AskedFirst,
-) -> Result<(), HookError> {
-    let open: Vec<(String, String)> = tx.query_map(
-        "SELECT id, agent_id FROM questions
-         WHERE name = ? AND (attention_id IS NULL) = ? AND ended_at IS NULL ORDER BY id",
-        (name, first == AskedFirst::Human),
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    for (id, agent) in open {
-        if tx.reads().agent_project(&agent)?.as_deref() != Some(project) {
-            continue;
-        }
-        match first {
-            AskedFirst::Human => {
-                tx.execute("DELETE FROM question_turns WHERE question_id = ?", [&id])?;
-                ask_the_next(tx, &id)?;
-            }
-            AskedFirst::Agent => take_back(tx, &id)?,
-        }
-    }
-    Ok(())
-}
-
-/// Takes the question `id` off the human's inbox and asks it as if it were asked now, where the
-/// human hasn't seen to it and an agent can be asked.
-fn take_back(tx: &LayerTx<'_>, id: &str) -> Result<(), HookError> {
-    let read = asked(tx, id)?.and_then(|asked| Some((asked.item.clone()?, asked)));
-    let Some((item, asked)) = read else {
-        return Ok(());
-    };
-    // Most cards were seen to long ago, so what costs least is read first.
-    if !is_open(tx, &asked.agent, &item)? || !reachable(tx, &asked.agent)? {
-        return Ok(());
-    }
-    let turns = turns_for(tx, &asked.agent, asked.name.as_deref())?;
-    let First::Agent(_, task) = first(tx, &asked.agent, asked.task.as_ref(), &turns)? else {
-        return Ok(());
-    };
-    tx.withdraw(&item)?;
-    tx.execute(
-        "UPDATE questions SET attention_id = NULL, lead_id = NULL, left_ms = NULL, task_id = ?
-         WHERE id = ?",
-        (task.as_ref().map(TaskId::as_str), id),
-    )?;
-    keep_turns(tx, id, &turns)?;
-    ask_the_next(tx, id)
 }
 
 fn millis(time: Duration) -> i64 {
