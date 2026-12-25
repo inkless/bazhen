@@ -384,10 +384,16 @@ test("the new app's Go to narrows to a scope by its prefix, and Backspace leaves
 
 /**
  * Presses `key`, then says the region focus is in, by its element, or `region` for the toasts',
- * and its name, or the page.
+ * and its name, or the page. React Aria forgets the region focus left in a later draw, and a key
+ * back to that region before then moves nothing: a message sent now comes after that draw's own.
  */
 async function pressIn(page: Page, key: string): Promise<string> {
   await page.keyboard.press(key);
+  await page.evaluate(`new Promise((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => done();
+    port2.postMessage(null);
+  })`);
   return page.evaluate<string>(`(() => {
     const region = document.activeElement?.closest("header, nav, main, aside, [role=region]");
     if (!region) return "page";
