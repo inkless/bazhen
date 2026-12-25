@@ -1,0 +1,295 @@
+import { type Token, walkTokens } from "marked";
+import {
+  createContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { type FolderFile, useAskingAgain, useReadFile } from "../../subjects/task-files.ts";
+import { pathFrom } from "./files.ts";
+import { framed } from "./framed.ts";
+import { type Page, withCharacters } from "./page.ts";
+
+/**
+ * The most pixels a picture may have, which lets a photo of 48 megapixels through: a file of a few
+ * hundred kilobytes can be drawn as hundreds of millions.
+ */
+const MOST_PIXELS = 50_000_000;
+
+/** The most pixels of a canvas on an iPhone before iOS 18: a larger one stays blank, with no error. */
+const MOST_CANVAS_PIXELS = 4096 * 4096;
+
+/** The most pictures one page shows, and the most bytes and pixels they may come to. */
+const MOST_IN_PAGE = { pictures: 50, bytes: 20 * 1024 * 1024, pixels: 100_000_000 };
+
+const onMotion = (changed: () => void) => {
+  const query = matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+
+/** Whether the person asked for less motion. */
+export const useLessMotion = (): boolean =>
+  useSyncExternalStore(onMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+/** A picture the browser has read, which it draws only once it is on the page. */
+export type Opened = { readonly url: string; readonly image: HTMLImageElement };
+
+/**
+ * Has the browser read the picture `blob` is, and tells `done` of it, or that it is damaged or has
+ * too many pixels to draw. What it gives frees it, and ends the reading if it goes on.
+ */
+export function openPicture(
+  blob: Blob,
+  done: (opened: Opened | "damaged" | "too-many") => void,
+): () => void {
+  const gone = new AbortController();
+  const { signal } = gone;
+  const url = URL.createObjectURL(blob);
+  const image = new Image();
+  const onLoad = () => {
+    const pixels = image.naturalWidth * image.naturalHeight;
+    done(pixels > MOST_PIXELS ? "too-many" : { url, image });
+  };
+  image.addEventListener("load", onLoad, { signal });
+  image.addEventListener("error", () => done("damaged"), { signal });
+  image.src = url;
+  return () => {
+    gone.abort();
+    // One still loading would report its address gone, on the console.
+    if (!image.complete) image.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  };
+}
+
+/** Whether a picture of `type` may be an animated one. */
+export const canMove = (type: string): boolean => type !== "image/jpeg";
+
+/** The size `image` is drawn at on a canvas: its own, or smaller where that is too many pixels. */
+export function canvasSize({ naturalWidth, naturalHeight }: HTMLImageElement) {
+  const scale = Math.min(1, Math.sqrt(MOST_CANVAS_PIXELS / (naturalWidth * naturalHeight)));
+  return {
+    width: Math.max(1, Math.floor(naturalWidth * scale)),
+    height: Math.max(1, Math.floor(naturalHeight * scale)),
+  };
+}
+
+/** A picture of a page, or why it isn't shown there. */
+export type InPage =
+  | (Opened & { readonly is: "shown"; readonly blob: Blob })
+  | { readonly is: "too-large" | "damaged" | "not-picture" | "unread" };
+
+/** The pictures of a page by their paths; one that is still being read isn't among them. */
+export type InPages = ReadonlyMap<string, InPage>;
+
+/** The pictures of the page that is drawn. */
+export const PicturesContext = createContext<InPages>(new Map());
+
+type Holding = { readonly key: string; readonly got: Promise<InPage>; readonly free: () => void };
+
+/** Opens `file` as a picture, and keeps in memory only one that can be shown. */
+function hold(file: FolderFile, key: string, read: ReturnType<typeof useReadFile>): Holding {
+  const gone = new AbortController();
+  let close: (() => void) | undefined;
+  const open = async (): Promise<InPage> => {
+    try {
+      const content = await read(file, gone.signal);
+      if (content.is === "too-large") return { is: "too-large" };
+      if (content.is !== "picture") return { is: "not-picture" };
+      gone.signal.throwIfAborted();
+      const { blob } = content;
+      const opened = await new Promise<Opened | "damaged" | "too-many">((done) => {
+        close = openPicture(blob, done);
+      });
+      if (typeof opened !== "string") return { is: "shown", blob, ...opened };
+      close?.();
+      return { is: opened === "damaged" ? "damaged" : "too-large" };
+    } catch {
+      return { is: "unread" };
+    }
+  };
+  const free = () => {
+    gone.abort();
+    close?.();
+  };
+  return { key, got: open(), free };
+}
+
+const NONE: InPages = new Map();
+
+/**
+ * The pictures at `wanted`, each a path of `files` and how often it counts, in the page's order,
+ * and whether all are read. They are shown until one of the page's limits is met, and none after. One
+ * written to again is read again, and what was read stands meanwhile; one that can't be read is asked
+ * for again every so often.
+ */
+export function usePictures(
+  files: readonly FolderFile[],
+  wanted: ReadonlyMap<string, number>,
+): { readonly pictures: InPages; readonly areRead: boolean } {
+  const read = useReadFile();
+  const holdings = useRef(new Map<string, Holding>());
+  /** Those no longer wanted, which may still be on the page until a reading ends. */
+  const retired = useRef(new Set<Holding>());
+  const [held, setHeld] = useState<{ key: string; pictures: InPages }>({ key: "", pictures: NONE });
+  const [round, askAgain] = useReducer((n: number) => n + 1, 0);
+  const asked = useMemo(() => {
+    const byPath = new Map(files.map((file) => [file.path, file]));
+    return [...wanted].flatMap(([path, times]) => {
+      const file = byPath.get(path);
+      return file === undefined ? [] : [{ file, times, key: keyOf(file) }];
+    });
+  }, [files, wanted]);
+  const key = JSON.stringify([round, ...asked.map((one) => [one.key, one.times])]);
+  const latest = useRef(asked);
+  useEffect(() => {
+    latest.current = asked;
+  }, [asked]);
+  useEffect(() => {
+    let isGone = false;
+    const run = async () => {
+      const now = latest.current;
+      const paths = new Set(now.map(({ file }) => file.path));
+      const found = new Map<string, InPage>();
+      for (const [path, holding] of holdings.current) {
+        if (paths.has(path)) continue;
+        holdings.current.delete(path);
+        retired.current.add(holding);
+      }
+      let count = 0;
+      let bytes = 0;
+      let pixels = 0;
+      let isFull = false;
+      for (const { file, times, key: fileKey } of now) {
+        count += times;
+        isFull ||= count > MOST_IN_PAGE.pictures || bytes + file.bytes * times > MOST_IN_PAGE.bytes;
+        if (isFull) {
+          found.set(file.path, { is: "too-large" });
+          continue;
+        }
+        let holding = holdings.current.get(file.path);
+        if (holding?.key !== fileKey) {
+          if (holding !== undefined) retired.current.add(holding);
+          holding = hold(file, fileKey, read);
+          holdings.current.set(file.path, holding);
+        }
+        const got = await holding.got;
+        if (isGone) return;
+        if (got.is === "unread") holdings.current.delete(file.path);
+        if (got.is === "shown") {
+          bytes += got.blob.size * times;
+          pixels += got.image.naturalWidth * got.image.naturalHeight * times;
+          isFull = bytes > MOST_IN_PAGE.bytes || pixels > MOST_IN_PAGE.pixels;
+        }
+        found.set(file.path, isFull ? { is: "too-large" } : got);
+        const soFar = new Map(found);
+        setHeld((last) => ({ key: last.key, pictures: new Map([...last.pictures, ...soFar]) }));
+      }
+      if (isGone) return;
+      setHeld({ key, pictures: found });
+      for (const holding of retired.current) holding.free();
+      retired.current.clear();
+    };
+    void run();
+    return () => {
+      isGone = true;
+    };
+  }, [key, read]);
+  useAskingAgain(
+    askAgain,
+    [...held.pictures.values()].some(({ is }) => is === "unread"),
+  );
+  useEffect(() => {
+    const [all, old] = [holdings.current, retired.current];
+    return () => {
+      for (const { free } of [...all.values(), ...old]) free();
+      all.clear();
+      old.clear();
+    };
+  }, []);
+  return { pictures: held.pictures, areRead: held.key === key || asked.length === 0 };
+}
+
+/**
+ * The files of the same folder the pictures of `page`, the file at `path`, are, and how often each is
+ * there: where less motion is asked for, each place is a canvas with pixels of its own.
+ */
+export function picturesOf(page: Page, path: string): ReadonlyMap<string, number> {
+  const all = new Map<string, number>();
+  void walkTokens([...page.blocks], (token: Token) => {
+    if (token.type !== "image") return;
+    const to = pathFrom(path, withCharacters(String(token.href)));
+    if (to !== undefined) all.set(to, (all.get(to) ?? 0) + 1);
+  });
+  return all;
+}
+
+/** A page for a frame, with a mark where each of its pictures goes, and how often each is there. */
+export interface Marked {
+  readonly html: string;
+  readonly mark: string;
+  readonly paths: readonly string[];
+  readonly wanted: ReadonlyMap<string, number>;
+}
+
+/** `framed` of `text`, the file at `path`, with a mark for each picture `has` its folder. */
+export function marked(
+  text: string,
+  path: string,
+  has: (path: string) => boolean,
+): Marked | undefined {
+  // Not to be guessed, so none of the file's own words are taken for one. A UUID needs https.
+  const random = crypto.getRandomValues(new Uint32Array(4));
+  const mark = `data:image/${[...random].map((part) => part.toString(36)).join("-")}.`;
+  const paths: string[] = [];
+  const wanted = new Map<string, number>();
+  const html = framed(text, (src) => {
+    const to = pathFrom(path, src);
+    if (to === undefined || !has(to)) return undefined;
+    wanted.set(to, (wanted.get(to) ?? 0) + 1);
+    return `${mark}${paths.push(to) - 1}.`;
+  });
+  return html === undefined ? undefined : { html, mark, paths, wanted };
+}
+
+/**
+ * The page `marked` made, with each picture's data at its mark, or nothing where it has none. None
+ * of it can change how the page is read: a mark stands within quotes, and data has none.
+ */
+export function filled({ html, mark, paths }: Marked, data: ReadonlyMap<string, string>): string {
+  const [first = "", ...rest] = html.split(mark);
+  const parts = rest.map((part) => {
+    const end = part.indexOf(".");
+    return (data.get(paths[Number(part.slice(0, end))] ?? "") ?? "data:,") + part.slice(end + 1);
+  });
+  return first + parts.join("");
+}
+
+/**
+ * `picture` written as an address of its own, still if `isStill` and it may be animated, or undefined
+ * where the browser can't write it.
+ */
+export async function dataOf({ image, blob }: InPage & { is: "shown" }, isStill: boolean) {
+  let shown = blob;
+  if (isStill && canMove(blob.type)) {
+    try {
+      const { width, height } = canvasSize(image);
+      const still = new OffscreenCanvas(width, height);
+      still.getContext("2d")?.drawImage(image, 0, 0, width, height);
+      shown = await still.convertToBlob();
+    } catch {
+      return undefined;
+    }
+  }
+  const reader = new FileReader();
+  const read = new Promise((done) => reader.addEventListener("loadend", done));
+  reader.readAsDataURL(shown);
+  await read;
+  return typeof reader.result === "string" ? reader.result : undefined;
+}
+
+const keyOf = ({ address, bytes, modifiedAt }: FolderFile) =>
+  JSON.stringify([address, bytes, modifiedAt]);

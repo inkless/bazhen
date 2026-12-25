@@ -10,9 +10,10 @@ import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, mainFiles, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
-import { framed } from "./framed.ts";
+import { Frame } from "./Frame.tsx";
 import { type Heading, readMarkdown } from "./page.ts";
 import { Picture } from "./Picture.tsx";
+import { PicturesContext, marked, picturesOf, usePictures } from "./pictures.ts";
 import "./files.css";
 
 export type ReaderProps = {
@@ -27,6 +28,8 @@ export type ReaderProps = {
   /** Why the list couldn't be read again, if it couldn't. */
   problem?: string | null;
 };
+
+const NO_PICTURES: ReadonlyMap<string, number> = new Map();
 
 /**
  * One file of a task's folder, in the task page's place: the folder's files, the page and its
@@ -45,8 +48,18 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
   /** The one the person asked to see as its text. */
   const [asText, setAsText] = useState<string | null>(null);
   const isFramed = text !== undefined && text !== "" && shown === "html" && asText !== path;
-  const frame = useMemo(() => (isFramed ? framed(text) : undefined), [isFramed, text]);
-  const paths = useMemo(() => new Set(list.files.map((one) => one.path)), [list]);
+  // The same while the list names the same files, however often one is written to.
+  const named = JSON.stringify(list.files.map((one) => one.path));
+  const paths = useMemo(() => new Set<unknown>(JSON.parse(named)), [named]);
+  const frame = useMemo(
+    () => (isFramed ? marked(text, path, (to) => paths.has(to)) : undefined),
+    [isFramed, text, path, paths],
+  );
+  const wanted = useMemo(
+    () => frame?.wanted ?? (page === undefined ? NO_PICTURES : picturesOf(page, path)),
+    [frame, page, path],
+  );
+  const { pictures, areRead } = usePictures(list.files, wanted);
   const idOf = useCallback((slug: string) => `${id}-${slug}`, [id]);
   const goTo = useCallback(
     (slug: string) => {
@@ -106,14 +119,7 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
             )}
           </div>
           {frame !== undefined && (
-            // A frame given another page in place adds a step to the way back; a new one doesn't.
-            <iframe
-              key={frame}
-              className="reader-frame"
-              title={`${path}, as a page`}
-              sandbox=""
-              srcDoc={frame}
-            />
+            <Frame page={frame} path={path} pictures={areRead ? pictures : undefined} />
           )}
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (
@@ -128,7 +134,9 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
             )}
             {text === "" && <p className="reader-said">The file is empty.</p>}
             {page !== undefined && (
-              <Markdown page={page} path={path} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
+              <PicturesContext value={pictures}>
+                <Markdown page={page} path={path} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
+              </PicturesContext>
             )}
             {text !== undefined && page === undefined && frame === undefined && (
               <>

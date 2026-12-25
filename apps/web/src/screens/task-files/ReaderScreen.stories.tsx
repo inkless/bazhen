@@ -15,6 +15,8 @@ const FILES = [
   fileAt("notes.md", { bytes: 6_540 }),
   fileAt("handoff.md", { bytes: 3_080 }),
   fileAt("files/compare.html", { bytes: 812 }),
+  fileAt("files/shots.html", { bytes: 1_204 }),
+  fileAt("shots.md", { bytes: 402 }),
   fileAt("files/before.png", { bytes: PICTURE.size, modifiedAt: ago(7200) }),
   fileAt("files/after.png", { bytes: 40 }),
   fileAt("scratch/cart.db", { bytes: 12_288 }),
@@ -23,6 +25,12 @@ const FILES = [
 ];
 const TEXTS = {
   "plan.md": PLAN,
+  "files/shots.html": `<style>body { font: 16px/1.5 system-ui; margin: 24px } img { max-width: 100% }</style>
+<h1>The cart, before</h1><p>As the page is now.</p><img src="before.png" alt="An empty cart">
+<h2>After</h2><img src="after.png" alt="The cart as it was"><p>That one was cut short.</p>`,
+  "shots.md":
+    "# The cart, before and after\n\nAs the page is now:\n\n![An empty cart](files/before.png)\n\n" +
+    "And as it will be:\n\n![The cart as it was](files/after.png)\n\nThat one was cut short.\n",
   "files/before.png": PICTURE,
   "files/after.png": PICTURE.slice(0, 40),
   "scratch/cart.db": "SQLite format 3\0",
@@ -43,6 +51,12 @@ export const Markdown = () => <Shown path="plan.md" />;
 
 /** A page of HTML, in a frame that runs and loads nothing. */
 export const Html = () => <Shown path="files/compare.html" />;
+
+/** Markdown with a picture beside it, and one that is damaged. */
+export const MarkdownPictures = () => <Shown path="shots.md" />;
+
+/** HTML with a picture beside it written in, and one that is damaged left out. */
+export const HtmlPictures = () => <Shown path="files/shots.html" />;
 
 /** Any other text, as it is; the list may not be whole. */
 export const Text = () => <Shown path="scratch/totals.csv" more />;

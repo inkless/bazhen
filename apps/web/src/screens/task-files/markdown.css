@@ -156,3 +156,16 @@
 .md-picture {
   color: var(--color-text-muted);
 }
+
+/* Room for a picture that is being read, so that less of the page moves once it is there. */
+.md-picture-coming {
+  display: inline-block;
+  min-block-size: 240px;
+}
+
+/* On white in every theme, as a file's own page shows it. */
+.md :is(img, canvas) {
+  max-inline-size: 100%;
+  block-size: auto;
+  background: var(--color-paper);
+}

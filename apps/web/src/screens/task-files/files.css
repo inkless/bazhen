@@ -252,6 +252,11 @@
   border: 0;
 }
 
+.reader-waits {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+}
+
 .reader-picture {
   padding: var(--space-16) var(--space-16) var(--space-24);
 }

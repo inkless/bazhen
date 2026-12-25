@@ -1,10 +1,12 @@
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import type { MarkedToken, Token, Tokens } from "marked";
-import { type ReactNode, createElement, memo } from "react";
+import { type ReactNode, createElement, memo, use } from "react";
 import { RouteLink } from "../../shell/router.tsx";
 import type { Route } from "../../shell/routes.ts";
 import { outsideLink, pathFrom, unescaped } from "./files.ts";
 import { type Page, withCharacters, wordsOf } from "./page.ts";
+import { Drawn } from "./Picture.tsx";
+import { type InPage, PicturesContext } from "./pictures.ts";
 import "./markdown.css";
 
 /** How far lists and quotes are drawn within each other; what is deeper is shown as it is written. */
@@ -25,13 +27,18 @@ export type MarkdownProps = {
   onHeading: (slug: string) => void;
 };
 
-type Drawing = MarkdownProps & { readonly depth: number };
+type Parts = MarkdownProps & {
+  /** Whether it stands in a link, where another can't. */
+  readonly isWithinLink?: boolean;
+};
+
+type Drawing = Parts & { readonly depth: number };
 
 /**
  * A page of Markdown, drawn as elements of the app's own and never from HTML: what is written as
- * HTML shows as it is written. No picture is loaded, but the words of one of the same folder lead to
- * it. A link leads to an http(s) address, a file of the same folder or a heading of the page, or is
- * only words.
+ * HTML shows as it is written. A picture of the same folder shows once `PicturesContext` has it, and
+ * no other is loaded. A link leads to an http(s) address, a file of the same folder or a heading of
+ * the page, or is only words.
  */
 export const Markdown = memo((props: MarkdownProps) => (
   <div className="md">{props.page.blocks.map((token, i) => draw(token, i, props, 0))}</div>
@@ -64,12 +71,12 @@ const KINDS: ReadonlySet<string> = new Set<MarkedToken["type"]>([
 const isKnown = (token: Token): token is MarkedToken => KINDS.has(token.type);
 
 /** What is within `tokens`, or as it is written once that is too deep. */
-const within = (tokens: readonly Token[], props: MarkdownProps, depth: number): ReactNode =>
+const within = (tokens: readonly Token[], props: Parts, depth: number): ReactNode =>
   depth >= DEEPEST
     ? tokens.map(({ raw }) => raw).join("")
     : tokens.map((token, i) => draw(token, i, props, depth + 1));
 
-function draw(token: Token, key: number, props: MarkdownProps, depth: number): ReactNode {
+function draw(token: Token, key: number, props: Parts, depth: number): ReactNode {
   if (!isKnown(token)) return token.raw;
   const inner = (tokens: readonly Token[]) => within(tokens, props, depth);
   switch (token.type) {
@@ -190,25 +197,42 @@ function routeOf(href: string, { path, routeTo }: MarkdownProps): Route | undefi
   return to === undefined ? undefined : routeTo(to);
 }
 
-/** What a picture shows, in words, which lead to it where it is a file of the same folder. */
+/** Why a picture of the same folder isn't shown, after its words. */
+const WHY: Readonly<Record<Exclude<InPage["is"], "shown">, string>> = {
+  "too-large": " (too large to show here)",
+  damaged: " (damaged)",
+  "not-picture": " (not a picture that can be shown)",
+  unread: " (can't be read)",
+};
+
+/** A picture of the same folder, or what it shows in words, which lead to it and say why. */
 function Picture({ token, ...props }: Drawing & { token: Tokens.Image }) {
+  const pictures = use(PicturesContext);
   const { tokens, text, href } = token;
   const shows = wordsOf(tokens) || withCharacters(text) || href.slice(0, LONGEST_LINK);
-  const route = routeOf(href, props);
+  const to = href.length > LONGEST_LINK ? undefined : pathFrom(props.path, withCharacters(href));
+  const route = to === undefined ? undefined : props.routeTo(to);
+  if (to === undefined || route === undefined) {
+    return <span className="md-picture">{`Picture: ${shows}`}</span>;
+  }
+  const picture = pictures.get(to);
+  if (picture === undefined) {
+    return <span className="md-picture md-picture-coming">{`Picture: ${shows}`}</span>;
+  }
+  if (picture.is === "shown")
+    return <Drawn opened={picture} type={picture.blob.type} name={shows} />;
   return (
     <span className="md-picture">
       {"Picture: "}
-      {route === undefined ? shows : <RouteLink to={route}>{shows}</RouteLink>}
+      {props.isWithinLink ? shows : <RouteLink to={route}>{shows}</RouteLink>}
+      {WHY[picture.is]}
     </span>
   );
 }
 
-/** Leads nowhere: a picture within a link is only words of it. */
-const nowhere = () => undefined;
-
 function Link({ token, ...props }: Drawing & { token: Tokens.Link }) {
   const { page, onHeading, depth } = props;
-  const words = within(token.tokens, { ...props, routeTo: nowhere }, depth);
+  const words = within(token.tokens, { ...props, isWithinLink: true }, depth);
   if (token.href.length > LONGEST_LINK) return words;
   const href = withCharacters(token.href);
   const outside = outsideLink(href);
