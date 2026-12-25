@@ -146,7 +146,6 @@ export const noteRow = (n: number, over: Partial<TaskNoteRow> = {}): TaskNoteRow
   role: null,
   text: `Note ${n}`,
   textCut: false,
-  handoff: false,
   at: ago(60 * n),
   ...over,
 });

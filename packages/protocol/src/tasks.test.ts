@@ -71,9 +71,9 @@ describe("task schemas", () => {
   });
 
   it("streams a note without its text", () => {
-    const payload = { text: "secret", handoff: true, role: "worker" };
+    const payload = { text: "secret", role: "worker" };
     const noted = { ...created, type: "task.noted", payload };
-    expect(Event.parse(noted).payload).toEqual({ handoff: true, role: "worker" });
+    expect(Event.parse(noted).payload).toEqual({ role: "worker" });
   });
 });
 

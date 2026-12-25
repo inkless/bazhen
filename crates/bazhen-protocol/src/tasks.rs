@@ -148,7 +148,7 @@ pub struct Assignment {
     pub end_reason: Option<AssignmentEndReason>,
 }
 
-/// A note on a task, from the agent working it or the human: progress, or a handoff.
+/// A note on a task, from the agent working it or the human.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "TaskNote", rename_all = "camelCase")]
@@ -164,7 +164,6 @@ pub struct TaskNote {
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
     pub role: Option<Role>,
     pub text: String,
-    pub handoff: bool,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Timestamp"))]
     pub at: String,
 }
@@ -178,7 +177,6 @@ impl std::fmt::Debug for TaskNote {
             .field("agent_id", &self.agent_id)
             .field("role", &self.role)
             .field("text", &self.text.len())
-            .field("handoff", &self.handoff)
             .field("at", &self.at)
             .finish()
     }
@@ -230,8 +228,8 @@ pub struct TaskDetail {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub project: Option<String>,
-    /// The full path of its folder, for its plan and notes, once an agent was given the task and
-    /// while the folder is there.
+    /// The full path of its folder, for its plan, notes and handoff.md, once an agent was given
+    /// the task and while the folder is there.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -390,13 +388,6 @@ pub struct AddTaskNoteRequest {
     pub idempotency_key: String,
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::TaskNoteText"))]
     pub text: String,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "bool"))]
-    pub handoff: Option<bool>,
 }
 
 /// A note is text an agent wrote: it shows only how long it is.
@@ -405,7 +396,6 @@ impl std::fmt::Debug for AddTaskNoteRequest {
         f.debug_struct("AddTaskNoteRequest")
             .field("idempotency_key", &self.idempotency_key)
             .field("text", &self.text.len())
-            .field("handoff", &self.handoff)
             .finish()
     }
 }
@@ -592,7 +582,6 @@ mod tests {
                 "agentId": null,
                 "role": null,
                 "text": "export TOKEN=s3cret",
-                "handoff": false,
                 "at": "2026-11-16T12:00:00.000Z"
             }"#,
         )

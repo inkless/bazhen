@@ -334,12 +334,6 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
         &[
             word("task", Task, false, "the task's id"),
             word("text", Text, true, "the note"),
-            option(
-                "handoff",
-                Flag,
-                false,
-                "a handoff for whoever is assigned it next",
-            ),
         ],
         &[],
     ),

@@ -423,7 +423,7 @@ pullrequest = "pull requests and their gates"
 notebook = "the notebook, the files a task's work is written in"
 bank = "the notebook's former name"
 workstream = "workstreams, which are parent tasks"
-handoff = "handoffs, which are task timeline entries"
+handoff = "handoffs, which are files in a task's folder"
 fleet = "the fleet: its prompt, and agents seen as a team on tasks"
 
 # The names in each core crate's product code that hold a WORKFLOW_WORDS word: the AI workflow
@@ -486,7 +486,6 @@ fleet = "the fleet: its prompt, and agents seen as a team on tasks"
   "FleetHeadline",
   "FleetSignal",
   "FleetTask",
-  "handoff",
   "max_active_tasks",
   "NewTaskBrief",
   "NewTaskTitle",

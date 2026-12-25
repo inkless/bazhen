@@ -40,7 +40,6 @@ const FULL = readTask({
     noteRow(1, {
       agentId: wireId("agent", 1),
       role: "lead",
-      handoff: true,
       text: "The merge step passes.\n\nLeft to do:\n- say which window won\n- the reload test",
     }),
     noteRow(9, { text: "Keep the last writer's cursor where it was." }),

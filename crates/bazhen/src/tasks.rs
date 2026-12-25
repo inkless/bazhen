@@ -93,7 +93,7 @@ fn starting_still(harness: HarnessId) -> String {
 /// The options `agents send` takes beside its text; `--home` and `--port` are
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
-const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
+const NOTE_OPTIONS: [&str; 2] = ["home", "port"];
 const ANSWER_OPTIONS: [&str; 2] = ["home", "port"];
 const PASS_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
@@ -446,9 +446,6 @@ impl Verb<'_> {
             if self.has(option) && !allowed {
                 return usage(format!("--{option} is for {owner}"));
             }
-        }
-        if self.has("handoff") && !(name == "tasks" && sub == Some("note")) {
-            return usage("--handoff is for tasks note");
         }
         let (verb, words) = match (name, sub) {
             ("agents" | "roles" | "tasks", Some("list")) => (format!("{name} list"), 2),
@@ -1029,7 +1026,6 @@ impl Verb<'_> {
         let text = self.words(&words, &NOTE_OPTIONS)?;
         let text = need(Some(&text), "the note's text")?;
         let text = task_note_text(text).or_else(|e| usage(e.to_string()))?;
-        let handoff = self.has("handoff");
         let task = match named {
             Some(task) => task.to_owned(),
             None => self.own_task()?,
@@ -1039,16 +1035,10 @@ impl Verb<'_> {
             &AddTaskNoteRequest {
                 idempotency_key: key()?,
                 text,
-                handoff: handoff.then_some(true),
             },
             CALL,
         )?;
-        let suffix = if handoff {
-            ", as a handoff for whoever is assigned it next"
-        } else {
-            ""
-        };
-        Ok(format!("noted on {task}{suffix}").into())
+        Ok(format!("noted on {task}").into())
     }
 }
 

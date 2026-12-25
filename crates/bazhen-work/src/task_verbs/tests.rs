@@ -440,30 +440,6 @@ fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_
     );
 }
 
-#[test]
-fn carries_the_handoff_note_left_on_the_task_in_the_brief() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let note = NewNote {
-        caller: None,
-        task: TaskId::parse(&task).unwrap(),
-        key: "n".to_owned(),
-        text: "half done".to_owned(),
-        handoff: true,
-    };
-    f.runtime
-        .block_on(crate::store::task_verbs::note_task(&acting(&f, None), note))
-        .unwrap();
-    let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    let brief = bodies(&f).pop().unwrap();
-    assert!(
-        brief.contains("\n\nA handoff note on this task from the human, at ")
-            && brief.contains("\n\n> half done\n\nEnd of the handoff note."),
-        "{brief}"
-    );
-}
-
 /// What mail one unit past the limit is refused with.
 fn too_long() -> String {
     Undelivered::within_limit(&"x".repeat(MAIL_LIMIT + 1))

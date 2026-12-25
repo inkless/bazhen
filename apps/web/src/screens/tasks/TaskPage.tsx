@@ -290,13 +290,12 @@ function Subtask({ row }: { row: SubtaskRow }) {
 }
 
 function Note({ row, agents, now }: { row: TaskNoteRow; agents: Agents; now: number }) {
-  const { agentId, role, text, textCut, handoff, at } = row;
+  const { agentId, role, text, textCut, at } = row;
   return (
     <div className="task-note">
       <p className="task-note-head">
         {agentId === null ? "You" : <AgentLink id={agentId} agents={agents} />}
         {role !== null && <span>{role}</span>}
-        {handoff && <StatusChip tone="neutral" label="Handoff" />}
         <span className="task-row-age">{since(at, now)}</span>
       </p>
       <p className="task-text">{text}</p>

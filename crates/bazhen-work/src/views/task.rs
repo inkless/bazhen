@@ -269,8 +269,6 @@ pub struct TaskNoteRow {
     pub text: String,
     /// Whether `text` was cut.
     pub text_cut: bool,
-    /// Whether it hands the task over.
-    pub handoff: bool,
     #[cfg_attr(
         feature = "schema",
         schemars(schema_with = "super::tasks::timestamp_schema")
@@ -287,7 +285,6 @@ impl std::fmt::Debug for TaskNoteRow {
             .field("role", &self.role)
             .field("text", &self.text.len())
             .field("text_cut", &self.text_cut)
-            .field("handoff", &self.handoff)
             .field("at", &self.at)
             .finish()
     }
@@ -479,7 +476,7 @@ fn open_below(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<Ope
 
 fn notes(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskNoteRow>> {
     gated.query_map(
-        "SELECT event_id, agent_session_id, author_role, text, handoff, at FROM task_notes
+        "SELECT event_id, agent_session_id, author_role, text, at FROM task_notes
           WHERE task_id = ? ORDER BY event_id DESC LIMIT ?",
         (id.as_str(), limit(TASK_ROWS_SHOWN)),
         |row| {
@@ -490,8 +487,7 @@ fn notes(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskNote
                 role: row.get(2)?,
                 text,
                 text_cut,
-                handoff: row.get(4)?,
-                at: row.get(5)?,
+                at: row.get(4)?,
             })
         },
     )
@@ -594,7 +590,6 @@ mod tests {
             role: None,
             text: text(),
             text_cut: false,
-            handoff: false,
             at: String::new(),
         };
         assert_eq!(
@@ -605,7 +600,7 @@ mod tests {
                  owner_agent_id: None, parent_task_id: None, parent_short_id: None, \
                  last_agent_id: None, created_at: \"\", finished_at: None }",
                 "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \
-                 text_cut: false, handoff: false, at: \"\" }",
+                 text_cut: false, at: \"\" }",
             ]
         );
     }

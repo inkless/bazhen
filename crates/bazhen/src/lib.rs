@@ -127,7 +127,7 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks cancel <task> [--note <text>] [--cascade]
   bazhen tasks reopen <task> [--note <text>]
   bazhen tasks set <task> [--waits-on <task>,<task>|none] [--later|--now]
-  bazhen tasks note [<task>] <text> [--handoff]
+  bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
 <role> is one of the roles bazhen roles lists. start launches a new agent for an open task nobody is
 on, and create --launch does so for the task it makes. Bazhen names the agent by the task's short

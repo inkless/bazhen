@@ -24,3 +24,4 @@
 {"layer":"work","migration":"2026-12-25-asked-first-dropped","sql":"-- Who is asked first is for the lists of answers.toml alone to say.\nDROP TABLE asked_first;\n"}
 {"layer":"work","migration":"2026-12-25-project-places","sql":"-- The order the human keeps their projects in: each has its place, the lowest first. Those there\n-- are already start in the order of their names.\nALTER TABLE projects ADD COLUMN place INTEGER NOT NULL DEFAULT 0;\nUPDATE projects SET place = (SELECT count(*) FROM projects AS p WHERE p.name_key <= projects.name_key);\n"}
 {"layer":"work","event":"project.moved","entity":"project"}
+{"layer":"work","migration":"2026-12-25-handoff-notes-plain","sql":"-- A handoff is a file in its task's folder: a note marked as one stays, as a note like any other.\nDROP INDEX task_notes_task;\nALTER TABLE task_notes DROP COLUMN handoff;\nCREATE INDEX task_notes_task ON task_notes (task_id, event_id);\n"}

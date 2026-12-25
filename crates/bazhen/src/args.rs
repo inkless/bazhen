@@ -35,13 +35,12 @@ const VALUED: [&str; 23] = [
 ];
 
 /// The options that are on or off.
-const SWITCHES: [&str; 12] = [
+const SWITCHES: [&str; 11] = [
     "all",
     "cascade",
     "json",
     "wait",
     "reply",
-    "handoff",
     "direct",
     "force",
     "confirm-busy",

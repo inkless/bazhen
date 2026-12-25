@@ -40,7 +40,7 @@ fn makes_the_task_s_folder_in_its_project_s_and_names_it_in_the_brief_and_the_ta
         given,
         folders.map(|folder| {
             let folder = folder.display().to_string();
-            let line = format!("The task's folder, for its plan and notes: {folder}");
+            let line = format!("The task's folder, for its plan, notes and handoff.md: {folder}");
             (folder, Some(line))
         })
     );

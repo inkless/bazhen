@@ -82,7 +82,6 @@ pub struct TaskOwnerChanged {
 #[serde(remote = "TaskNoted")]
 pub struct TaskNoted {
     pub text: String,
-    pub handoff: bool,
     /// The role its agent held on the task then; null for the human, and for an owner on none.
     #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Required<Role>"))]
     pub role: Option<Role>,
@@ -93,7 +92,6 @@ impl std::fmt::Debug for TaskNoted {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TaskNoted")
             .field("text", &self.text.len())
-            .field("handoff", &self.handoff)
             .field("role", &self.role)
             .finish()
     }
@@ -185,10 +183,8 @@ mod tests {
 
     #[test]
     fn a_task_note_shows_how_long_it_is_but_never_the_text() {
-        let value: TaskNoted = serde_json::from_str(
-            r#"{"text": "export TOKEN=s3cret", "handoff": true, "role": "reviewer"}"#,
-        )
-        .unwrap();
-        hides_the_secret(&value, &["text: 19", "handoff: true"]);
+        let value: TaskNoted =
+            serde_json::from_str(r#"{"text": "export TOKEN=s3cret", "role": "reviewer"}"#).unwrap();
+        hides_the_secret(&value, &["text: 19"]);
     }
 }

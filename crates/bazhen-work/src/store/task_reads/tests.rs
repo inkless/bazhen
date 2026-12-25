@@ -1,7 +1,7 @@
 //! The task reads, each over rows laid down as the projections leave them.
 
 use bazhen_protocol::names::Role;
-use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState};
+use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskNote};
 
 use bazhen_daemon::layer::ActingCore;
 use bazhen_daemon::testing::Daemon;
@@ -41,8 +41,8 @@ pub(crate) enum Row {
         Option<&'static str>,
         u8,
     ),
-    /// A note: its event, task, author, the author's role, text and whether it is a handoff.
-    Note(u8, u8, Option<u8>, Option<&'static str>, &'static str, bool),
+    /// A note: its event, task, author, the author's role and text.
+    Note(u8, u8, Option<u8>, Option<&'static str>, &'static str),
 }
 
 fn sql(row: &Row) -> String {
@@ -73,14 +73,13 @@ fn sql(row: &Row) -> String {
             if ended.is_some() { "ended" } else { "active" },
             text(ended.map(str::to_owned)),
         ),
-        Row::Note(event, on, by, role, words, handoff) => format!(
+        Row::Note(event, on, by, role, words) => format!(
             "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-               handoff, at)
-             VALUES ({event}, '{}', {}, {}, '{words}', {}, '2026-11-20T00:00:00.000Z');",
+               at)
+             VALUES ({event}, '{}', {}, {}, '{words}', '2026-11-20T00:00:00.000Z');",
             task(on),
             text(by.map(|a| agent(a).to_string())),
             text(role.map(str::to_owned)),
-            i32::from(handoff),
         ),
     }
 }
@@ -164,11 +163,6 @@ impl HeldReads<'_> {
     pub(crate) fn open_subtasks_under(&self, id: &TaskId) -> Read<Vec<TaskId>> {
         let id = id.clone();
         self.0.read(move |r| r.open_subtasks_under(&id))
-    }
-
-    pub(crate) fn pending_handoff(&self, id: &TaskId) -> Read<Option<TaskNote>> {
-        let id = id.clone();
-        self.0.read(move |r| r.pending_handoff(&id))
     }
 
     pub(crate) fn task_detail(&self, id: &TaskId) -> Read<Option<TaskDetail>> {
@@ -417,39 +411,17 @@ fn lists_a_tasks_open_subtasks_however_deep_the_deepest_first() {
 }
 
 #[test]
-fn hands_on_the_latest_handoff_written_since_the_task_was_last_granted_and_no_other_note() {
-    let rows = |granted: u8| {
-        [
-            Row::Task(1, "open", None, None, None, 1),
-            Row::Note(3, 1, None, None, "before", true),
-            Row::Asgn(1, 1, 1, "worker", None, Some("completed"), granted),
-            Row::Note(5, 1, Some(1), Some("worker"), "first", true),
-            Row::Note(6, 1, Some(1), Some("worker"), "latest", true),
-            Row::Note(7, 1, Some(1), Some("worker"), "progress", false),
-        ]
-    };
-    let store = holding(&rows(4));
-    let handed = store.reads().pending_handoff(&task(1)).unwrap();
-    assert_eq!(
-        handed.map(|n| (n.event_id, n.text)),
-        Some((6, "latest".to_owned()))
-    );
-    let regranted = holding(&rows(8));
-    assert_eq!(regranted.reads().pending_handoff(&task(1)).unwrap(), None);
-}
-
-#[test]
 fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_first() {
     let store = holding(&[
         Row::Task(1, "done", Some(1), None, None, 1),
         Row::Asgn(1, 1, 2, "worker", None, Some("completed"), 2),
         Row::Asgn(2, 1, 3, "reviewer", None, None, 3),
         Row::Task(2, "open", Some(1), Some(1), None, 4),
-        Row::Note(6, 1, None, None, "by hand", false),
-        Row::Note(5, 1, Some(2), Some("worker"), "over to you", true),
+        Row::Note(6, 1, None, None, "by hand"),
+        Row::Note(5, 1, Some(2), Some("worker"), "over to you"),
     ]);
     let detail = store.reads().task_detail(&task(1)).unwrap().unwrap();
-    let note_of = |n: &TaskNote| (n.event_id, n.agent_id.clone(), n.role.clone(), n.handoff);
+    let note_of = |n: &TaskNote| (n.event_id, n.agent_id.clone(), n.role.clone());
     assert_eq!(
         (
             (detail.id, detail.title, detail.state, detail.owner_agent_id),
@@ -478,10 +450,7 @@ fn reads_a_task_in_full_with_every_assignment_its_subtasks_and_its_notes_oldest_
                 (asgn(2), AssignmentState::Active, None),
             ],
             vec![task(2)],
-            vec![
-                (5, Some(agent(2)), Some(role("worker")), true),
-                (6, None, None, false),
-            ],
+            vec![(5, Some(agent(2)), Some(role("worker"))), (6, None, None),],
         )
     );
     assert_eq!(store.reads().task_detail(&task(9)).unwrap(), None);

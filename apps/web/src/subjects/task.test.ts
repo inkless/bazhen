@@ -70,7 +70,6 @@ const note = (n: number, over: object = {}) => ({
   role: null,
   text: `Note ${n}`,
   textCut: false,
-  handoff: false,
   at: AT,
   ...over,
 });

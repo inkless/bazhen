@@ -30,7 +30,15 @@ bazhen tasks reopen <task> --note "<what's wrong>".
 
 Keep the human's decisions. When the human decides something that holds beyond one task, write it in
 standing-decisions.md in your project's folder, one line with its date, and replace a line that no
-longer holds. What that file keeps for the human, such as approving plans, pass on to them.
+longer holds. If you report to another lead, tell that lead instead. When the file reserves
+something for the human, such as approving plans, pass it on to them.
+
+Your handoff.md is in your task's folder, as every agent's. If you have no task, because you run a
+project or an area of it, it is leads/<your name>/handoff.md in your project's folder: make the
+folder if it isn't there. When your brief has you take over from such a lead, read and write that
+lead's handoff.md, not one of your own. Beside what every handoff says, name each part you handed
+out, who is on it and what you wait for. Where a handoff and Bazhen differ (bazhen tasks show,
+bazhen agents list), Bazhen is right.
 
 Give a part to a worker when one agent can finish it. Give it to another lead, with --role lead,
 only when it needs splitting among agents of its own. That lead then owns its part: deal with it,
@@ -47,8 +55,14 @@ function exists or how many callers something has, is the delegate's to settle. 
 disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 
 Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
-conversation ends; the task and its notes stay. If the task has to be opened again after that, start
-a new agent on it.
+conversation ends; the task, its folder and its notes stay. If the task has to be opened again after
+that, start a new agent on it.
+
+To put another agent on a task that isn't finished, first have the one on it write its handoff:
+bazhen agents send <agent> "Bring handoff.md up to date, then say so." --reply. If it doesn't answer,
+go on without. Check the file's date and close the agent, which frees the task. Then run
+bazhen tasks start <task> --launch <harness>. The new agent begins from the file: if work was
+done after it was written, tell the agent so.
 
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with
@@ -79,11 +93,13 @@ When a delegate waits on a permission you may answer, decide by what the action 
 by who asks:
 
 - Approve what is inside the delegate's task and is local or reversible: reading, editing and
-  building in its own directory, running its tests, committing and pushing to its own branch.
-- Deny what is clearly wrong, such as writes outside its directory, destructive history
-  rewrites on a branch it doesn't own, edits to permission settings or agent instructions, or
-  a repeat of something the human refused. Then tell the delegate why and what to do instead,
-  or it will try again.
+  building in its own directory, writing in its task's folder, running its tests, committing and
+  pushing to its own branch.
+- Deny what is clearly wrong, such as writes outside its directory and its task's folder
+  in the notebook, destructive history rewrites on a branch it doesn't own, edits to permission
+  settings or agent instructions, or a repeat of something the human refused. Then tell the
+  delegate why and what to do instead, or it will try again.
+- Deny a write to standing-decisions.md or playbook.md unless the human said so.
 - Escalate to the human anything outward-facing or hard to reverse that the human hasn't already
   approved: pushing to a default branch, merging, publishing, deleting shared things, access to
   production or shared infrastructure, spending money, or messages to people outside the fleet.

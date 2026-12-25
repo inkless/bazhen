@@ -992,16 +992,17 @@ one that is missing or blank:
 For example, `nearly-full.md`:
 
 ```markdown
-Your memory is nearly full and will soon be shortened. Run `bazhen tasks list`, and for each task
-you are on leave what the next reader needs, naming the task:
-`bazhen tasks note <task> "<what is done, what is next, what you learned>" --handoff`
+Your memory is nearly full and will soon be shortened. Bring your handoff.md up to date now, for
+each task you are on (`bazhen tasks list`), or in your folder under `leads/` if you lead without a
+task. Write it anew, at most 4,000 characters.
 ```
 
 and `shortened.md`:
 
 ```markdown
-Your memory was just shortened. Before you go on, run `bazhen tasks list`, then
-`bazhen tasks show <task>` for each task you are on, and read its brief and its notes again.
+Your memory was just shortened. Before you go on, read again: `standing-decisions.md` and
+`playbook.md` in your project's folder, the brief of each task you are on (`bazhen tasks list`, then
+`bazhen tasks show <task>`), and your handoff.md.
 ```
 
 Each is sent as it is written, up to 8,000 characters, and takes effect at its next use. Claude Code

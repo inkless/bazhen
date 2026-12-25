@@ -108,7 +108,6 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
             &Role::parse("worker").unwrap(),
             &[],
             None,
-            None,
             Opened {
                 finished: true,
                 by: None,

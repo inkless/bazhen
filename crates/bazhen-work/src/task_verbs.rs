@@ -43,8 +43,8 @@ use crate::store::task_verbs::{
 use crate::store::tasks::{CreateTaskError, NewTask, create_task, open};
 use crate::task_lift::{LiftError, lift_stranded};
 use crate::task_mail::{
-    Agent, CANCELLED_WITH_PARENT, Handoff, Opened, Who, assigned_mail, cancelled_mail,
-    completed_mail, finished_mail, line_ended_mail, opened_mail, owner_told, start_command,
+    Agent, CANCELLED_WITH_PARENT, Opened, Who, assigned_mail, cancelled_mail, completed_mail,
+    finished_mail, line_ended_mail, opened_mail, owner_told, start_command,
 };
 use crate::telling::{Tell, tell};
 
@@ -249,7 +249,6 @@ pub(crate) async fn note(
         task,
         key: req.idempotency_key,
         text: req.text,
-        handoff: req.handoff == Some(true),
     };
     match note_task(&core.acting_for(&caller), note).await {
         Ok(noted) => axum::Json(noted).into_response(),
@@ -670,7 +669,6 @@ impl Finishing<'_> {
             part_note_fits(text)?;
             let noted = TaskNoted {
                 text: text.to_owned(),
-                handoff: false,
                 role: Some(own.role.clone()),
             };
             event_ids.push(add_note(tx, self.task, Some(&own.agent_id), noted)?);
@@ -905,8 +903,8 @@ pub(crate) fn named_agent_rule(key: &str) -> String {
 
 impl Grant<'_> {
     /// Makes the task's folder and grants the role, then mails the brief, last, so a refused send
-    /// leaves nothing recorded. The brief is written before the grant, which would have counted the
-    /// task's pending handoff note as given out.
+    /// leaves nothing recorded. The brief is written before the grant, so it says whether another
+    /// agent was on the task before.
     pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
         let agent = self.agent;
         let book = self.roles.book();
@@ -971,9 +969,8 @@ pub(crate) struct Granted {
 }
 
 /// The mail that gives `detail` to an agent in the role, from `caller`, its brief written by
-/// `author` (`TaskReads::brief_author`), with what `reopening` says of a finished task given back
-/// and the task's pending handoff note; refused past the limit, so nothing is granted that couldn't
-/// be told.
+/// `author` (`TaskReads::brief_author`), with what `reopening` says of a finished task given
+/// back; refused past the limit, so nothing is granted that couldn't be told.
 fn brief_of(
     gated: &Gated<'_>,
     detail: &TaskDetail,
@@ -987,17 +984,6 @@ fn brief_of(
     let from = caller.map(|id| Agent {
         id,
         name: &caller_name,
-    });
-    let note = TaskReads(gated).pending_handoff(&detail.id)?;
-    let writer_name = name_of(gated, note.as_ref().and_then(|n| n.agent_id.as_ref()))?;
-    let handoff = note.as_ref().map(|note| Handoff {
-        text: &note.text,
-        at: &note.at,
-        by: note.agent_id.as_ref().map(|id| Agent {
-            id,
-            name: &writer_name,
-        }),
-        role: note.role.as_ref(),
     });
     let author_name = name_of(gated, author)?;
     let brief_by = author.map(|id| Agent {
@@ -1016,9 +1002,9 @@ fn brief_of(
                 note,
                 said,
             };
-            opened_mail(detail, role, grants, brief_by, handoff, opened)
+            opened_mail(detail, role, grants, brief_by, opened)
         }
-        None => assigned_mail(detail, role, grants, from, brief_by, handoff),
+        None => assigned_mail(detail, role, grants, from, brief_by),
     };
     Undelivered::within_limit(&body)?;
     Ok(body)

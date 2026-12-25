@@ -48,7 +48,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -57,7 +56,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -130,7 +128,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -139,7 +136,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -330,7 +326,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -339,7 +334,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -406,7 +400,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -415,7 +408,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -485,7 +477,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -494,7 +485,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -561,7 +551,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -570,7 +559,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -640,7 +628,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -649,7 +636,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -716,7 +702,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -725,7 +710,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -795,7 +779,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -804,7 +787,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -871,7 +853,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -880,7 +861,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -950,7 +930,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -959,7 +938,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1026,7 +1004,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1035,7 +1012,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1105,7 +1081,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1114,7 +1089,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1181,7 +1155,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1190,7 +1163,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1260,7 +1232,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1269,7 +1240,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1336,7 +1306,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1345,7 +1314,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1415,7 +1383,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1424,7 +1391,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1491,7 +1457,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1500,7 +1465,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1570,7 +1534,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1579,7 +1542,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1646,7 +1608,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1655,7 +1616,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1725,7 +1685,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1734,7 +1693,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1801,7 +1759,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1810,7 +1767,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1880,7 +1836,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1889,7 +1844,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -1956,7 +1910,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -1965,7 +1918,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2035,7 +1987,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -2044,7 +1995,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2111,7 +2061,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -2120,7 +2069,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2190,7 +2138,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -2199,7 +2146,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2266,7 +2212,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -2275,7 +2220,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
@@ -2363,7 +2307,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
@@ -2377,7 +2320,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z",
           "fieldFromANewerDaemon": {
             "any": [
@@ -2469,7 +2411,6 @@
           "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
           "role": "worker",
           "text": "Halfway.",
-          "handoff": true,
           "at": "2026-11-16T12:00:00.000Z"
         },
         {
@@ -2478,7 +2419,6 @@
           "agentId": null,
           "role": null,
           "text": "Halfway.",
-          "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
       ],
