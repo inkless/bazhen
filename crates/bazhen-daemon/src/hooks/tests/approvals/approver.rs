@@ -153,6 +153,7 @@ fn leaves_a_request_to_the_human_unless_claude_code_says_yes_or_no_and_why() {
         ("no\n", true),
         ("yes, it reads", true),
         ("yes\nit reads\nno", true),
+        ("no\nit writes\nyes", true),
         ("I would say\nyes", true),
         ("yes\n\u{200b}", true),
         ("", true),
