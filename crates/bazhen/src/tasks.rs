@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use bazhen_client::Regular;
 
+use bazhen_protocol::agents::ListedLauncher;
 use bazhen_protocol::agents::{
     AgentCommandResponse, CallerResponse, HarnessId, RenameAgentRequest, StateSnapshot,
 };
-use bazhen_protocol::ids::{AssignmentId, MessageId, is_id, kind};
+use bazhen_protocol::ids::{AgentId, AssignmentId, MessageId, is_id, kind};
 use bazhen_protocol::mail::{
     MESSAGE_WAIT_MAX_MS, MailboxState, SendMessageRequest, SendMessageResponse,
     WaitMessagesRequest, WaitMessagesResponse,
@@ -20,10 +21,8 @@ use bazhen_protocol::names::{AgentName, AgentRef, LAUNCHER_NAME_RULE, LauncherNa
 use bazhen_protocol::roles::RolesResponse;
 use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
-    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, Grant, Launch, TaskCommandResponse,
-    TaskDetail, TaskOutcome, UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
+    FinishTaskRequest, Launch, TaskCommandResponse, TaskDetail, TaskOutcome,
 };
 use bazhen_protocol::text::task_note_text;
 use serde::{Deserialize, Serialize};
@@ -33,6 +32,7 @@ use crate::args::Parsed;
 use crate::call::{ANOTHER_BUILD, CALL, Daemon, Failed, START, WAIT_MARGIN};
 use crate::confine::{Outside, beneath};
 use crate::fmt::{encode_uri_component, printable, uuid};
+use crate::lifecycle;
 use crate::out::Out;
 use crate::printers::{
     active_for, fleet, list_agents, list_roles, list_tasks, show_task, task_shown, whoami,
@@ -81,32 +81,34 @@ impl From<String> for Answer {
     }
 }
 
-const DELEGATE: &str = "/v1/tasks/delegate";
-
-/// A delegation to a new agent the daemon goes on with though neither call came back.
-fn delegating_still(harness: HarnessId, name: Option<&str>) -> String {
-    let watch = name.map_or_else(
-        || "bazhen agents lists the agent as it starts".to_owned(),
-        |name| {
-            format!(
-                "bazhen agents wait {} running waits for it",
-                printable(name)
-            )
-        },
-    );
+/// A launch for a task the daemon goes on with though neither call came back.
+fn starting_still(harness: HarnessId) -> String {
     format!(
-        "delegating to a new {} agent, under way still: {watch}, and bazhen tasks lists the task",
+        "starting a new {} agent, under way still: bazhen agents lists it as it starts, and \
+         bazhen tasks lists its task",
         harness.as_str()
     )
 }
 
-/// The options `agents send` and `tasks send` take beside their text; `--home` and `--port` are
+/// The options `agents send` takes beside its text; `--home` and `--port` are
 /// every verb's, and `run` refuses `--json` but with `agents send --reply`.
 const SEND_OPTIONS: [&str; 7] = ["file", "wait", "reply", "timeout", "json", "home", "port"];
 const NOTE_OPTIONS: [&str; 3] = ["handoff", "home", "port"];
 const ANSWER_OPTIONS: [&str; 2] = ["home", "port"];
 const PASS_OPTIONS: [&str; 2] = ["home", "port"];
 const DEFAULT_WAIT_S: u64 = 60;
+const CREATE: &str = "/v1/tasks";
+
+/// How a verb exits whose launch the daemon goes on with.
+const UNDER_WAY: Answer = Answer {
+    text: None,
+    exit: Exit::TimedOut,
+};
+
+/// `done`, with the agent launched for it.
+fn started(done: &str, on: Option<String>) -> String {
+    on.map_or_else(|| done.to_owned(), |agent| format!("{done} on {agent}"))
+}
 
 /// A finished task to open again. The message and its answer are the work layer's, which this
 /// client can't build, so each is written here as it goes on the wire.
@@ -115,9 +117,16 @@ const DEFAULT_WAIT_S: u64 = 60;
 struct Reopen {
     idempotency_key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    agent_id: Option<AgentRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+}
+
+/// An open task to start on a new agent, the work layer's message as [`Reopen`] is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Starting {
+    idempotency_key: String,
+    #[serde(flatten)]
+    launch: Launch,
 }
 
 /// What a task waits for and whether it is put off, the work layer's message as [`Reopen`] is.
@@ -152,8 +161,9 @@ struct Passing {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Reopened {
-    assignment_id: AssignmentId,
-    role: Role,
+    /// None when the task is open with nobody on it.
+    assignment_id: Option<AssignmentId>,
+    role: Option<Role>,
 }
 
 /// Runs the verb the command line names, and says how it went, with `usage_text` under a usage
@@ -260,17 +270,6 @@ fn exit_for(state: MailboxState) -> Exit {
         Exit::Done
     } else {
         Exit::Queued
-    }
-}
-
-/// The exit of several sends: any bounced, else any still on its way, else landed.
-fn worst(exits: &[Exit]) -> Exit {
-    if exits.contains(&Exit::Bounced) {
-        Exit::Bounced
-    } else if exits.contains(&Exit::Queued) {
-        Exit::Queued
-    } else {
-        Exit::Done
     }
 }
 
@@ -419,26 +418,26 @@ impl Verb<'_> {
         let name = self.word(0).unwrap_or_default();
         let sub = self.word(1);
         let sets = name == "tasks" && sub == Some("set");
-        let sends = name == "send" || (name == "tasks" && sub == Some("send"));
+        let sends = name == "send";
         if !sends && self.has("file") {
-            return usage("--file is for agents send and tasks send; a brief takes --brief-file");
+            return usage("--file is for agents send; a brief takes --brief-file");
         }
         for (option, allowed, owner) in [
-            ("wait", sends, "agents send and tasks send"),
-            ("reply", name == "send", "agents send"),
-            ("timeout", sends, "agents send and tasks send"),
+            ("wait", sends, "agents send"),
+            ("reply", sends, "agents send"),
+            ("timeout", sends, "agents send"),
             (
                 "json",
-                name == "agents" || (name == "send" && self.has("reply")),
+                name == "agents" || (sends && self.has("reply")),
                 "agents list and agents send --reply",
             ),
             ("force", false, "agents close and shells close"),
             ("confirm-busy", false, "agents close and shells close"),
             ("fresh", false, "agents relaunch"),
             (
-                "to",
-                name == "tasks" && sub == Some("reopen"),
-                "tasks reopen",
+                "launch",
+                name != "tasks" || matches!(sub, Some("create" | "start" | "note")),
+                "tasks create and tasks start",
             ),
             ("waits-on", sets, "tasks set"),
             ("later", sets, "tasks set"),
@@ -491,7 +490,6 @@ impl Verb<'_> {
             "answer" => self.answer(),
             "pass" => self.pass(),
             "send" => self.send(out),
-            "delegate" => self.delegate(out),
             _ => self.task(out),
         }
     }
@@ -633,7 +631,7 @@ impl Verb<'_> {
     fn send(&self, out: &mut Out) -> Step<Answer> {
         if self.has("task") {
             return usage(
-                "agents send takes no --task: to send to a task's agents, use tasks send <task>; \
+                "agents send takes no --task: name the agent on it, which bazhen tasks show gives; \
                  to send text that holds --task, put it in quotes",
             );
         }
@@ -666,16 +664,7 @@ impl Verb<'_> {
         )?;
         match wait {
             None => Ok(format!("sent {} to {agent}", r.message_id).into()),
-            Some(ms) => {
-                let name = agent.to_string();
-                self.wait_for(
-                    &[(r.message_id.clone(), name.clone())],
-                    ms,
-                    &[],
-                    |_| name.clone(),
-                    out,
-                )
-            }
+            Some(ms) => self.wait_for(&r.message_id, &agent, ms, out),
         }
     }
 
@@ -741,212 +730,140 @@ impl Verb<'_> {
         Ok(Answer { text: None, exit })
     }
 
-    fn task_send(&self, out: &mut Out) -> Step<Answer> {
-        let task = need(self.word(2), "the task to send to")?;
-        let body = self.body(&self.p.words_from(3), None)?;
-        let wait = self.wait_ms()?;
-        let r: BroadcastMessageResponse = self.daemon.post(
-            &format!("/v1/tasks/{}/messages", encode_uri_component(task)),
-            &BroadcastMessageRequest {
-                idempotency_key: key()?,
-                body,
-            },
-            CALL,
-        )?;
-        self.broadcast(&r, wait, out)
-    }
-
-    /// A task's broadcast: each message sent and each assignee skipped, waited on when asked. One
-    /// that skipped anyone exits as bounced, so a script never takes it for having reached the
-    /// whole task.
-    fn broadcast(
-        &self,
-        r: &BroadcastMessageResponse,
-        wait: Option<u64>,
-        out: &mut Out,
-    ) -> Step<Answer> {
-        let skipped: Vec<String> = r
-            .skipped
-            .iter()
-            .map(|s| format!("skipped {}: {}", s.agent_id, s.reason))
-            .collect();
-        let Some(ms) = wait else {
-            let mut lines: Vec<String> = r
-                .sent
-                .iter()
-                .map(|m| format!("sent {} to {}", m.message_id, m.agent_id))
-                .collect();
-            lines.extend(skipped.iter().cloned());
-            let exit = if skipped.is_empty() {
-                Exit::Done
-            } else {
-                Exit::Bounced
-            };
-            return Ok(Answer {
-                text: Some(lines.join("\n")),
-                exit,
-            });
-        };
-        if r.sent.is_empty() {
-            return Ok(Answer {
-                text: Some(skipped.join("\n")),
-                exit: Exit::Bounced,
-            });
-        }
-        let sent: Vec<(MessageId, String)> = r
-            .sent
-            .iter()
-            .map(|m| (m.message_id.clone(), m.agent_id.to_string()))
-            .collect();
-        self.wait_for(&sent, ms, &skipped, str::to_owned, out)
-    }
-
-    /// Says what was sent, waits on it, then prints each message's state after `skipped`, and
-    /// exits as they stand. What was sent is said before the wait, so a sender whose wait fails
-    /// still knows what went, and resends nothing.
-    fn wait_for(
-        &self,
-        sent: &[(MessageId, String)],
-        ms: u64,
-        skipped: &[String],
-        to: impl Fn(&str) -> String,
-        out: &mut Out,
-    ) -> Step<Answer> {
-        let said: Vec<String> = sent
-            .iter()
-            .map(|(id, agent)| format!("sent {id} to {}", to(agent)))
-            .collect();
-        out.err(&format!(
-            "{}\nwaiting up to {} s",
-            said.join("\n"),
-            ms / 1000
-        ));
-        let ids = sent.iter().map(|(id, _)| id.clone()).collect();
+    /// Says what was sent, waits on it, then prints its state and exits as it stands. What was
+    /// sent is said before the wait, so a sender whose wait fails still knows what went, and
+    /// resends nothing.
+    fn wait_for(&self, id: &MessageId, to: &AgentRef, ms: u64, out: &mut Out) -> Step<Answer> {
+        out.err(&format!("sent {id} to {to}\nwaiting up to {} s", ms / 1000));
         let r: WaitMessagesResponse = self.daemon.post(
             "/v1/messages/wait",
             &WaitMessagesRequest {
-                message_ids: ids,
+                message_ids: vec![id.clone()],
                 timeout_ms: ms,
             },
             Duration::from_millis(ms) + WAIT_MARGIN,
         )?;
-        let mut lines: Vec<String> = skipped.to_vec();
-        lines.extend(r.messages.iter().map(|m| {
-            format!(
-                "{} to {}: {}",
-                m.id,
-                to(m.agent_id.as_str()),
-                m.state.as_str()
-            )
-        }));
-        let mut exits: Vec<Exit> = skipped.iter().map(|_| Exit::Bounced).collect();
-        exits.extend(r.messages.iter().map(|m| exit_for(m.state)));
+        let Some(m) = r.messages.first() else {
+            return Err(Stop::Refused(format!("the daemon has no message {id}")));
+        };
         Ok(Answer {
-            text: Some(lines.join("\n")),
-            exit: worst(&exits),
+            text: Some(format!("{id} to {to}: {}", m.state.as_str())),
+            exit: exit_for(m.state),
         })
     }
 
-    fn delegate(&self, out: &mut Out) -> Step<Answer> {
-        let harness = self.value("launch");
-        let sub = self.word(1);
-        if harness.is_some() && sub.is_some() {
-            return usage("name the agent to delegate to, or --launch one, not both");
-        }
-        if harness.is_none() && self.has("dir") {
-            return usage("--dir is where a --launch agent starts; give --launch too");
-        }
-        if harness.is_none() && self.has("name") {
+    /// The new agent `--launch` asks for, none without it. A person's starts where the command
+    /// runs unless `--dir` says where, and through a launcher only as they were shown it; an
+    /// agent's starts in that agent's own directory, which the daemon knows.
+    fn launch(&self, out: &mut Out) -> Step<Option<Launch>> {
+        if self.has("name") {
             return usage(
-                "--name names a --launch agent; give --launch too, or bazhen agents rename one that runs",
+                "--name is not for a task's agent: Bazhen names it by the task's short id",
             );
         }
-        if harness.is_none() && self.has("launcher") {
-            return usage("--launcher is what a --launch agent starts through; give --launch too");
-        }
-        let launched = match harness {
-            None => None,
-            Some(h) => Some(HarnessId::parse(h).map_or_else(
-                || {
-                    let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
-                    usage(format!("--launch is {}, not {h}", all.join(" or ")))
-                },
-                Ok,
-            )?),
+        let Some(given) = self.value("launch") else {
+            return match ["dir", "launcher", "role"].iter().find(|o| self.has(o)) {
+                Some(option) => usage(format!(
+                    "--{option} is for the agent --launch starts; give --launch too"
+                )),
+                None => Ok(None),
+            };
         };
-        let (agent_id, launch) = match launched {
-            None => (
-                Some(agent_ref(
-                    sub,
-                    "the agent to delegate to, or --launch <harness>",
-                )?),
-                None,
-            ),
-            Some(harness) => {
-                let cwd = self.value("dir").map(start_dir);
-                let name = self.value("name").map(new_name).transpose()?;
-                let through = self.value("launcher").map(launcher).transpose()?;
-                // Another build's daemon could start the harness with no launcher.
-                if through.is_some() && !self.daemon.is_this_build()? {
-                    return Err(Stop::Refused(ANOTHER_BUILD.to_owned()));
-                }
-                (
-                    None,
-                    Some(Launch {
-                        harness,
-                        cwd,
-                        name,
-                        launcher: through,
-                    }),
-                )
-            }
+        let Some(harness) = HarnessId::parse(given) else {
+            let all: Vec<&str> = HarnessId::ALL.iter().map(|h| h.as_str()).collect();
+            return usage(format!(
+                "--launch is {}, not {}",
+                all.join(" or "),
+                printable(given)
+            ));
         };
         let role = self.role("worker")?;
-        let title = need(self.value("title"), "--title")?.to_owned();
-        let brief = self.brief()?;
-        let request = DelegateTaskRequest {
-            idempotency_key: key()?,
-            from_task_id: self.value("task").map(str::to_owned),
-            agent_id,
-            launch,
-            role,
-            title,
-            brief,
-        };
-        let r: CreateTaskResponse = match launched {
-            None => self.daemon.post(DELEGATE, &request, CALL)?,
-            Some(harness) => {
-                // The daemon answers once the agent's launch settles, and launches whether or
-                // not its caller waits. Asked again with its key, it waits on that launch and
-                // delegates once.
-                let sent = match self.daemon.post(DELEGATE, &request, START) {
-                    Err(Failed::NotRunning) => self.daemon.post(DELEGATE, &request, START),
-                    sent => sent,
-                };
-                match sent {
-                    Err(Failed::NotRunning) if self.daemon.answers()? => {
-                        out.err(&delegating_still(harness, self.value("name")));
-                        return Ok(Answer {
-                            text: None,
-                            exit: Exit::TimedOut,
-                        });
-                    }
-                    sent => sent?,
-                }
-            }
-        };
-        Ok(match launched {
-            None => format!("delegated {} to {}", made(&r), sub.unwrap_or_default()),
-            Some(h) => format!(
-                "delegated {} to a new {} agent, as {}",
-                made(&r),
-                h.as_str(),
-                r.assignment_id
-                    .as_ref()
-                    .map_or_else(|| "?".to_owned(), ToString::to_string)
-            ),
+        let through = self.value("launcher").map(launcher).transpose()?;
+        // Another build's daemon could make the task and drop the launch, or its launcher.
+        if !self.daemon.is_this_build()? {
+            return Err(Stop::Refused(ANOTHER_BUILD.to_owned()));
         }
-        .into())
+        let person = self.me()?.is_none();
+        let cwd = match self.value("dir") {
+            Some(dir) => Some(start_dir(dir)),
+            None => person.then(|| start_dir(".")),
+        };
+        let listed: Option<ListedLauncher> = match &through {
+            Some(name) if person => {
+                let found = lifecycle::listed(self.daemon, name)?;
+                lifecycle::show_first(&found, out);
+                Some(found)
+            }
+            _ => None,
+        };
+        Ok(Some(Launch {
+            harness,
+            role,
+            cwd,
+            launcher: through,
+            launcher_digest: listed.and_then(|l| l.digest),
+        }))
+    }
+
+    /// Sends a request that launches an agent, or none when the launch is under way still. The
+    /// daemon answers once the launch settles, and launches whether or not its caller waits. Asked
+    /// again with its key, it waits on that launch and launches once.
+    fn launched<T: Serialize>(
+        &self,
+        route: &str,
+        request: &T,
+        harness: HarnessId,
+        out: &mut Out,
+    ) -> Step<Option<CreateTaskResponse>> {
+        let sent = match self.daemon.post(route, request, START) {
+            Err(Failed::NotRunning) => self.daemon.post(route, request, START),
+            sent => sent,
+        };
+        match sent {
+            Err(Failed::NotRunning) if self.daemon.answers()? => {
+                out.err(&starting_still(harness));
+                Ok(None)
+            }
+            sent => Ok(Some(sent?)),
+        }
+    }
+
+    /// The agent `id` by the name the daemon gave it, and its id; its id alone when the state
+    /// can't be read, as the launch is done either way.
+    fn called(&self, id: &AgentId) -> String {
+        let name = self.state().ok().and_then(|s| {
+            let agent = s.agents.into_iter().find(|a| a.id == *id)?;
+            Some(printable(&agent.name))
+        });
+        name.map_or_else(|| id.to_string(), |name| format!("{name} ({id})"))
+    }
+
+    fn start(&self, out: &mut Out) -> Step<Answer> {
+        let task = need(self.word(2), "the task")?;
+        if let Some(extra) = self.word(3) {
+            return usage(format!(
+                "tasks start takes no {}: it launches a new agent, by --launch <harness>",
+                printable(extra)
+            ));
+        }
+        let Some(launch) = self.launch(out)? else {
+            return usage("missing --launch, the harness of the agent to start");
+        };
+        let harness = launch.harness;
+        let request = Starting {
+            idempotency_key: key()?,
+            launch,
+        };
+        let route = format!("/v1/tasks/{}/start", encode_uri_component(task));
+        Ok(match self.launched(&route, &request, harness, out)? {
+            Some(r) => started(&format!("started {}", made(&r)), self.on(&r)).into(),
+            None => UNDER_WAY,
+        })
+    }
+
+    /// The agent an answer says was launched, by name.
+    fn on(&self, r: &CreateTaskResponse) -> Option<String> {
+        r.agent_id.as_ref().map(|id| self.called(id))
     }
 
     fn task(&self, out: &mut Out) -> Step<Answer> {
@@ -957,35 +874,8 @@ impl Verb<'_> {
                 let s = self.state()?;
                 Ok(show_task(&d, &s).into())
             }
-            Some("create") => self.create(),
-            Some("assign") => {
-                let task = need(self.word(2), "the task")?;
-                let agent = agent_ref(self.word(3), "the agent")?;
-                let role = self.role("worker")?;
-                let r: AssignTaskResponse = self.daemon.post(
-                    &format!("/v1/tasks/{task}/assign"),
-                    &AssignTaskRequest {
-                        idempotency_key: key()?,
-                        agent_id: agent.clone(),
-                        role,
-                    },
-                    CALL,
-                )?;
-                Ok(format!("assigned {agent} as {}", r.assignment_id).into())
-            }
-            Some("unassign") => {
-                let task = need(self.word(2), "the task")?;
-                let assignment = need(self.word(3), "the assignment")?;
-                let _: TaskCommandResponse = self.daemon.post(
-                    &format!("/v1/tasks/{task}/unassign"),
-                    &UnassignTaskRequest {
-                        idempotency_key: key()?,
-                        assignment_id: assignment.to_owned(),
-                    },
-                    CALL,
-                )?;
-                Ok(format!("unassigned {assignment}").into())
-            }
+            Some("create") => self.create(out),
+            Some("start") => self.start(out),
             Some(done @ ("done" | "cancel")) => {
                 let outcome = if done == "done" {
                     TaskOutcome::Done
@@ -1004,7 +894,6 @@ impl Verb<'_> {
             Some("reopen") => self.reopen(),
             Some("set") => self.set(),
             Some("note") => self.note(),
-            Some("send") => self.task_send(out),
             _ => {
                 let me = if self.has("all") { None } else { self.me()? };
                 let s = self.state()?;
@@ -1013,33 +902,26 @@ impl Verb<'_> {
         }
     }
 
-    fn create(&self) -> Step<Answer> {
+    fn create(&self, out: &mut Out) -> Step<Answer> {
         let title = need(self.value("title"), "--title")?.to_owned();
         let brief = self.brief()?;
-        let parent_task_id = self.value("parent").map(str::to_owned);
-        let assign = match self.value("assign") {
-            None => None,
-            Some(agent) => Some(Grant {
-                agent_id: agent_ref(Some(agent), "--assign")?,
-                role: self.role("worker")?,
-            }),
+        let launch = self.launch(out)?;
+        let harness = launch.as_ref().map(|l| l.harness);
+        let request = CreateTaskRequest {
+            idempotency_key: key()?,
+            title,
+            brief,
+            parent_task_id: self.value("parent").map(str::to_owned),
+            launch,
         };
-        let r: CreateTaskResponse = self.daemon.post(
-            "/v1/tasks",
-            &CreateTaskRequest {
-                idempotency_key: key()?,
-                title,
-                brief,
-                parent_task_id,
-                assign,
-            },
-            CALL,
-        )?;
-        Ok(match &r.assignment_id {
-            None => format!("created {}", made(&r)),
-            Some(a) => format!("created {}, assigned as {a}", made(&r)),
-        }
-        .into())
+        let r: Option<CreateTaskResponse> = match harness {
+            None => Some(self.daemon.post(CREATE, &request, CALL)?),
+            Some(harness) => self.launched(CREATE, &request, harness, out)?,
+        };
+        Ok(match r {
+            Some(r) => started(&format!("created {}", made(&r)), self.on(&r)).into(),
+            None => UNDER_WAY,
+        })
     }
 
     fn finish(&self, task: &str, outcome: TaskOutcome) -> Step<Answer> {
@@ -1058,10 +940,6 @@ impl Verb<'_> {
 
     fn reopen(&self) -> Step<Answer> {
         let task = need(self.word(2), "the task")?;
-        let agent_id = match self.value("to") {
-            None => None,
-            to => Some(agent_ref(to, "--to")?),
-        };
         let note = match self.value("note") {
             None => None,
             Some(note) => Some(task_note_text(note).or_else(|e| usage(e.to_string()))?),
@@ -1070,15 +948,19 @@ impl Verb<'_> {
             &format!("/v1/tasks/{task}/reopen"),
             &Reopen {
                 idempotency_key: key()?,
-                agent_id,
                 note,
             },
             CALL,
         )?;
-        Ok(format!(
-            "{task} is open again, assigned as {} ({})",
-            r.assignment_id, r.role
-        )
+        Ok(match (r.assignment_id, r.role) {
+            (Some(id), Some(role)) => {
+                format!("{task} is open again, and its agent has it back as {id} ({role})")
+            }
+            _ => format!(
+                "{task} is open again with nobody on it: bazhen tasks start {task} --launch \
+                 <harness> starts a new agent on it"
+            ),
+        }
         .into())
     }
 
@@ -1170,7 +1052,7 @@ impl Verb<'_> {
     }
 }
 
-/// The task `r` made, by its short id, then its long one.
+/// The task `r` made or started, by its short id, then its long one.
 fn made(r: &CreateTaskResponse) -> String {
     r.short_id.as_ref().map_or_else(
         || r.task_id.to_string(),

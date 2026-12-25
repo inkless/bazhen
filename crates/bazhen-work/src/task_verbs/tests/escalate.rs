@@ -297,8 +297,8 @@ fn neither_matches_nor_counts_an_open_item_of_another_kind_on_the_agent() {
 #[test]
 fn counts_an_escalation_a_lift_raised_on_the_agent_toward_its_cap() {
     let f = fixture();
-    let (task, lead, sub) = leading_a_subtask(&f, &f.to);
-    assert_eq!(unassign_as(&f, None, &task, "u", &lead).0, 200);
+    let (_, lead, sub) = leading_a_subtask(&f, &f.to);
+    taken_off(&f, &lead);
     let lifted: Vec<Option<String>> = escalations(&f).into_iter().map(|e| e.2).collect();
     for n in 0..4 {
         let task = owned_by(&f, &f.to, &format!("c{n}"));
@@ -338,8 +338,8 @@ fn refuses_an_owner_that_no_longer_holds_its_subtask_before_and_after_it_moves_u
         .unwrap();
     let stranded = refused(&escalate_as(&f, Some(&f.to), "e1", "Mine?", Some(&sub)));
     let g = fixture();
-    let (task, lead, moved) = leading_a_subtask(&g, &g.to);
-    assert_eq!(unassign_as(&g, None, &task, "u", &lead).0, 200);
+    let (_, lead, moved) = leading_a_subtask(&g, &g.to);
+    taken_off(&g, &lead);
     let mine = |task: &str| (403, format!("{task} is not one of your tasks"));
     assert_eq!(
         (
@@ -595,8 +595,8 @@ fn tells_the_agent_its_question_was_dismissed_and_that_it_is_open_again() {
 #[test]
 fn tells_no_agent_of_a_subtask_that_fell_to_the_human_or_a_finished_task_dismissed() {
     let f = fixture();
-    let (task, lead, _) = leading_a_subtask(&f, &f.peer);
-    assert_eq!(unassign_as(&f, None, &task, "u", &lead).0, 200);
+    let (_, lead, _) = leading_a_subtask(&f, &f.peer);
+    taken_off(&f, &lead);
     let (fell, ..) = escalations(&f).remove(0);
     let peer = f.peer.clone();
     let done = f

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use bazhen_client::sha256;
 use bazhen_daemon::layer::{Keep, When};
-use bazhen_protocol::names::name_base;
+use bazhen_protocol::names::in_name_characters;
 
 /// The files whose old versions are kept: where a piece of work stands, and what was decided.
 pub(crate) const KEEP: [Keep; 2] = [
@@ -32,7 +32,7 @@ pub(crate) fn folder(notebook: &Path, project: &str) -> PathBuf {
         return notebook.join("tasks");
     }
     let projects = notebook.join("projects");
-    let base = name_base(project);
+    let base = in_name_characters(project);
     if base == project {
         return projects.join(base);
     }
@@ -46,12 +46,21 @@ mod tests {
 
     #[test]
     fn a_project_s_folder_is_its_name_and_a_digest_where_that_can_t_be_a_folder_s() {
-        let folders = ["larkspur", "Ann's blog", "../../etc", "..", "tasks", ""]
-            .map(|project| folder(Path::new("/n"), project));
+        let folders = [
+            "larkspur",
+            "ux",
+            "Ann's blog",
+            "../../etc",
+            "..",
+            "tasks",
+            "",
+        ]
+        .map(|project| folder(Path::new("/n"), project));
         assert_eq!(
             folders,
             [
                 "/n/projects/larkspur",
+                "/n/projects/ux",
                 "/n/projects/Ann-s-blog-20a2e3ab",
                 "/n/projects/etc-74ccf3c5",
                 "/n/projects/agent-5ec1f7e7",

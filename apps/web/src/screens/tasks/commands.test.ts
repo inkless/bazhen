@@ -20,16 +20,14 @@ const Page = ({ task, agents }: Acting) =>
   createElement(TaskPage, { task, agents, now: NOW, commands: useTaskCommands(task) });
 const open = actingOn(mount, Page);
 
-const AGENT = wireId("agent", 2);
 const CHANGE = "What should change?";
 /** "Sync", which agent 1 left, and agent 2 was on to the end. */
 const ENDED = {
   card: { title: "Sync", state: "done" as const },
   past: [pastRow(2, "task_finished"), pastRow(1, "unassigned")],
 };
-const HOW = "To open it again, run bazhen tasks reopen with --to and an agent's name.";
-const GONE = `The agent last on it has gone. ${HOW}`;
-const said = () => document.querySelector(".task-why")?.textContent;
+const BACK =
+  "It goes back to the agent last on it. If that agent has gone or has another task, it opens with no one on it.";
 const alerts = () => [...document.querySelectorAll(".task-problem")].map((e) => e.textContent);
 
 describe("useTaskCommands", () => {
@@ -86,13 +84,14 @@ describe("useTaskCommands", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("The task in full");
   });
 
-  it("opens an ended task again with the agent last on it, saying what should change", async () => {
+  it("opens an ended task again, saying what should change and that its agent gets it back", async () => {
     const { show, posted } = await open(ENDED);
     await press("Open again");
-    expect(saidOf(field(CHANGE))).toBe("It goes to lark-2, last on it.");
+    expect(saidOf(field(CHANGE))).toBe(BACK);
+    expect(field(CHANGE).getAttribute("maxlength")).toBe("4000");
     fill(CHANGE, " Rhyme it. ");
     await press("Send");
-    expect(posted()).toEqual([["reopen", { agentId: AGENT, note: "Rhyme it." }, "key-1"]]);
+    expect(posted()).toEqual([["reopen", { note: "Rhyme it." }, "key-1"]]);
     expect(document.querySelector("[role=dialog]")).toBeNull();
     show(HELD);
     expect([button("Open again"), isOff("Cancel task…")]).toEqual([undefined, false]);
@@ -122,40 +121,12 @@ describe("useTaskCommands", () => {
     expect(posted().map(([, , key]) => key)).toEqual(["key-1", "key-1", "key-2"]);
   });
 
-  it("goes back to the last on it, before one that finished it an earlier time", async () => {
-    const past = [pastRow(2, "unassigned"), pastRow(1, "task_finished")];
-    await open({ ...ENDED, past });
+  it("asks for the same with nothing to change, whether or not its last agent is still there", async () => {
+    const { fleet, posted } = await open({ ...ENDED, past: [] });
+    fleet();
     await press("Open again");
-    expect(saidOf(field(CHANGE))).toBe("It goes to lark-2, last on it.");
-  });
-
-  it("picks the last agent to finish its part, before one that was taken off", async () => {
-    const past = [pastRow(1, "unassigned"), pastRow(2, "completed")];
-    const { posted } = await open({ ...ENDED, card: { ...ENDED.card, state: "cancelled" }, past });
-    await press("Open again");
-    expect(field(CHANGE).getAttribute("maxlength")).toBe("4000");
     await press("Send");
-    expect(posted()).toEqual([["reopen", { agentId: AGENT }, "key-1"]]);
-  });
-
-  it("offers no one else once the agent last on it has gone, and says how to open it again", async () => {
-    const { fleet } = await open(ENDED);
-    expect([isOff("Open again"), said()]).toEqual([false, undefined]);
-    fleet(1);
-    expect([button("Open again"), said()]).toEqual([undefined, GONE]);
-  });
-
-  it("says how to open again one that no agent was on", async () => {
-    await open({ ...ENDED, past: [] });
-    expect([button("Open again"), said()]).toEqual([undefined, HOW]);
-  });
-
-  it("keeps what was typed when the agent goes while the form is open", async () => {
-    const { fleet } = await open(ENDED);
-    await press("Open again");
-    fill(CHANGE, "Rhyme it.");
-    fleet(1);
-    expect(document.querySelector("textarea")?.value).toBe("Rhyme it.");
+    expect(posted()).toEqual([["reopen", {}, "key-1"]]);
   });
 
   it("says in the form why a task can't be opened again, and keeps what was typed", async () => {
@@ -168,7 +139,7 @@ describe("useTaskCommands", () => {
       "Rhyme it.",
       false,
     ]);
-    expect(saidOf(field(CHANGE))).toBe("its parent task has ended It goes to lark-2, last on it.");
+    expect(saidOf(field(CHANGE))).toBe(`its parent task has ended ${BACK}`);
     fill(CHANGE, "Rhyme.");
     expect(alerts()).toEqual([]);
   });

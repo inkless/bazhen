@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::agents::HarnessId;
 use crate::edge::is_task_title_length;
-use crate::ids::{AgentId, AssignmentId, AttentionId, MessageId, TaskId};
-use crate::names::{AgentName, AgentRef, LauncherName, Role};
+use crate::ids::{AgentId, AssignmentId, AttentionId, TaskId};
+use crate::names::{LauncherName, Role};
 use crate::short_ids::ShortId;
 use crate::text::trim;
 
@@ -261,15 +261,6 @@ impl std::fmt::Debug for TaskDetail {
     }
 }
 
-/// An agent given a role on a task.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "Grant", rename_all = "camelCase")]
-pub struct Grant {
-    pub agent_id: AgentRef,
-    pub role: Role,
-}
-
 /// `POST /v1/tasks`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -296,8 +287,8 @@ pub struct CreateTaskRequest {
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "Grant"))]
-    pub assign: Option<Grant>,
+    #[cfg_attr(feature = "schema", schemars(with = "Launch"))]
+    pub launch: Option<Launch>,
 }
 
 /// A brief is text an agent is told: it shows only how long it is.
@@ -308,7 +299,7 @@ impl std::fmt::Debug for CreateTaskRequest {
             .field("title", &self.title)
             .field("brief", &self.brief.len())
             .field("parent_task_id", &self.parent_task_id)
-            .field("assign", &self.assign)
+            .field("launch", &self.launch)
             .finish()
     }
 }
@@ -326,45 +317,22 @@ pub struct CreateTaskResponse {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "ShortId"))]
     pub short_id: Option<ShortId>,
-    /// Null when the request assigned no one.
+    /// Null when the request started no agent on it.
     #[cfg_attr(
         feature = "schema",
         schemars(with = "crate::schema::Required<AssignmentId>")
     )]
     pub assignment_id: Option<AssignmentId>,
+    /// The agent the request started on it, if it started one.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "AgentId"))]
+    pub agent_id: Option<AgentId>,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
     pub event_ids: Vec<u64>,
-}
-
-/// `POST /v1/tasks/:id/assign`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "AssignTaskRequest", rename_all = "camelCase")]
-pub struct AssignTaskRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-    pub agent_id: AgentRef,
-    pub role: Role,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "AssignTaskResponse", rename_all = "camelCase")]
-pub struct AssignTaskResponse {
-    pub assignment_id: AssignmentId,
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
-    pub event_ids: Vec<u64>,
-}
-
-/// `POST /v1/tasks/:id/unassign`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "UnassignTaskRequest", rename_all = "camelCase")]
-pub struct UnassignTaskRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::ids::AssignmentId"))]
-    pub assignment_id: String,
 }
 
 /// `POST /v1/tasks/:id/finish`.
@@ -440,30 +408,27 @@ pub struct TaskCommandResponse {
     pub event_ids: Vec<u64>,
 }
 
-/// A new agent to launch for a delegated task.
+/// The new agent a task is started on. The work layer names it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "Launch")]
+#[serde(remote = "Launch", rename_all = "camelCase")]
 pub struct Launch {
     pub harness: HarnessId,
+    /// Its role on the task, and the one it is launched in.
+    #[serde(default)]
+    pub role: Role,
+    /// Where the agent starts. One an agent starts runs in that agent's own directory or one under
+    /// it, judged by where it leads, and is refused (403) anywhere else; without it, in that
+    /// agent's own. A person's start names it.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    /// Where the agent starts: the delegating agent's own directory or one under it, judged by
-    /// where it leads, and refused (403) anywhere else. Without it, that agent's own directory.
     #[cfg_attr(feature = "schema", schemars(with = "String", length(min = 1)))]
     pub cwd: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "AgentName"))]
-    pub name: Option<AgentName>,
     /// The launcher to start it through, as a launch's `launcher`. One that no person has started an
-    /// agent through, or that changed since one last did, is refused (403).
+    /// agent through, or that changed since one last did, is refused (403) to an agent.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -471,16 +436,8 @@ pub struct Launch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "LauncherName"))]
     pub launcher: Option<LauncherName>,
-}
-
-/// `POST /v1/tasks/delegate`: a subtask given to an agent named, or to one launched for it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "schema", schemars(extend("x-bazhen-check" = "agentOrLaunch")))]
-#[serde(remote = "DelegateTaskRequest", rename_all = "camelCase")]
-pub struct DelegateTaskRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
+    /// The launcher's digest as the person starting it was shown it, as a launch's
+    /// `launcherDigest`; nothing is read from an agent's.
     #[serde(
         default,
         deserialize_with = "crate::nullable::optional",
@@ -488,44 +445,9 @@ pub struct DelegateTaskRequest {
     )]
     #[cfg_attr(
         feature = "schema",
-        schemars(with = "crate::short_ids::Named<crate::ids::kind::Task>")
+        schemars(with = "String", regex(pattern = "^[0-9a-f]{64}$"))
     )]
-    pub from_task_id: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "AgentRef"))]
-    pub agent_id: Option<AgentRef>,
-    #[serde(
-        default,
-        deserialize_with = "crate::nullable::optional",
-        skip_serializing_if = "Option::is_none"
-    )]
-    #[cfg_attr(feature = "schema", schemars(with = "Launch"))]
-    pub launch: Option<Launch>,
-    #[serde(default)]
-    pub role: Role,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskTitle"))]
-    pub title: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::NewTaskBrief"))]
-    pub brief: String,
-}
-
-/// A brief is text an agent is told: it shows only how long it is.
-impl std::fmt::Debug for DelegateTaskRequest {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DelegateTaskRequest")
-            .field("idempotency_key", &self.idempotency_key)
-            .field("from_task_id", &self.from_task_id)
-            .field("agent_id", &self.agent_id)
-            .field("launch", &self.launch)
-            .field("role", &self.role)
-            .field("title", &self.title)
-            .field("brief", &self.brief.len())
-            .finish()
-    }
+    pub launcher_digest: Option<String>,
 }
 
 /// `POST /v1/escalations`.
@@ -597,79 +519,19 @@ pub struct EscalateResponse {
     pub why: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "SentTo", rename_all = "camelCase")]
-pub struct SentTo {
-    pub agent_id: AgentId,
-    pub message_id: MessageId,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "Skipped", rename_all = "camelCase")]
-pub struct Skipped {
-    pub agent_id: AgentId,
-    pub reason: String,
-}
-
-/// `POST /v1/tasks/:id/messages`: the body each of the task's assignees but the sender is sent,
-/// under one key for them all. Its own type, though it reads as a message to one agent does, so
-/// its schema, edge check and fixtures are its own.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "BroadcastMessageRequest", rename_all = "camelCase")]
-pub struct BroadcastMessageRequest {
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::IdempotencyKey"))]
-    pub idempotency_key: String,
-    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::MessageBody"))]
-    pub body: String,
-}
-
-/// A message's body is mail: it shows only how long it is.
-impl std::fmt::Debug for BroadcastMessageRequest {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BroadcastMessageRequest")
-            .field("idempotency_key", &self.idempotency_key)
-            .field("body", &self.body.len())
-            .finish()
-    }
-}
-
-/// `POST /v1/tasks/:id/messages`: one message to each of the task's assignees but the sender.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(remote = "BroadcastMessageResponse", rename_all = "camelCase")]
-pub struct BroadcastMessageResponse {
-    pub sent: Vec<SentTo>,
-    /// Assignees that take no mail now.
-    pub skipped: Vec<Skipped>,
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::EventId>"))]
-    pub event_ids: Vec<u64>,
-}
-
 crate::object::objects!(
     Task,
     Assignment,
     TaskNote,
     TaskDetail,
-    Grant,
     CreateTaskRequest,
     CreateTaskResponse,
-    AssignTaskRequest,
-    AssignTaskResponse,
-    UnassignTaskRequest,
     FinishTaskRequest,
     AddTaskNoteRequest,
     TaskCommandResponse,
     Launch,
-    DelegateTaskRequest,
     EscalateRequest,
     EscalateResponse,
-    SentTo,
-    Skipped,
-    BroadcastMessageRequest,
-    BroadcastMessageResponse,
 );
 
 #[cfg(test)]
@@ -775,32 +637,10 @@ mod tests {
     }
 
     #[test]
-    fn a_delegation_shows_how_long_its_brief_is_but_never_the_brief() {
-        let value: DelegateTaskRequest = serde_json::from_str(
-            r#"{
-                "idempotencyKey": "k1",
-                "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-                "title": "Port events",
-                "brief": "export TOKEN=s3cret"
-            }"#,
-        )
-        .unwrap();
-        hides_the_secret(&value, &["brief: 19", "Port events"]);
-    }
-
-    #[test]
     fn an_escalation_shows_how_long_its_summary_is_but_never_the_summary() {
         let value: EscalateRequest =
             serde_json::from_str(r#"{"idempotencyKey": "k1", "summary": "export TOKEN=s3cret"}"#)
                 .unwrap();
         hides_the_secret(&value, &["summary: 19", "idempotency_key"]);
-    }
-
-    #[test]
-    fn a_broadcast_shows_how_long_its_body_is_but_never_the_body() {
-        let value: BroadcastMessageRequest =
-            serde_json::from_str(r#"{"idempotencyKey": "k1", "body": "export TOKEN=s3cret"}"#)
-                .unwrap();
-        hides_the_secret(&value, &["body: 19", "idempotency_key"]);
     }
 }

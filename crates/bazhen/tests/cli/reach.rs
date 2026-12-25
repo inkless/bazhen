@@ -151,7 +151,7 @@ fn exits_1_on_each_refusal_saying_the_path_the_status_and_what_the_daemon_said()
     s.daemon
         .fail(&format!("GET /v1/tasks/{TASK}"), 404, not_found.clone())?
         .fail(
-            &format!("POST /v1/tasks/{TASK}/assign"),
+            &format!("POST /v1/tasks/{TASK}/reopen"),
             409,
             conflict.clone(),
         )?
@@ -165,9 +165,9 @@ fn exits_1_on_each_refusal_saying_the_path_the_status_and_what_the_daemon_said()
             format!("/v1/tasks/{TASK}: HTTP 404: {not_found}\n"),
         ),
         (
-            &["tasks", "assign", TASK, OTHER],
+            &["tasks", "reopen", TASK],
             &[],
-            format!("/v1/tasks/{TASK}/assign: HTTP 409: {conflict}\n"),
+            format!("/v1/tasks/{TASK}/reopen: HTTP 409: {conflict}\n"),
         ),
         (
             &["devices", "pair"],

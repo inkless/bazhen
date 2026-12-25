@@ -2,10 +2,10 @@
 
 use bazhen_protocol::tasks::TaskState;
 
-use super::delegate::delegate_as;
 use super::escalate::escalate_as;
 use super::routes::{router, send};
 use super::set::set_as;
+use super::start::start_as;
 use super::*;
 
 /// What `POST /v1/tasks` answers `by` for a task under `key`, with what `more` adds to it.
@@ -54,13 +54,11 @@ fn gives_each_task_the_next_number_of_its_project_however_it_is_made_and_answers
     let lead = agent_in(&f, "lead", "lark");
     let human = [makes(&f, None, "a"), makes(&f, None, "b")];
     let (parent, first) = makes(&f, Some(&lead), "c");
-    let part = delegate_as(
+    let part = asks(
         &f,
         Some(&lead),
-        &json!({
-            "idempotencyKey": "d", "role": "worker", "title": "P", "brief": "b",
-            "fromTaskId": parent, "launch": { "harness": "claude-code" },
-        }),
+        "d",
+        &json!({ "parentTaskId": parent, "launch": { "harness": "claude-code" } }),
     );
     assert_eq!(part.0, 200, "{}", part.1);
     let under = asks(&f, None, "e", &json!({ "parentTaskId": parent }));
@@ -223,21 +221,22 @@ fn answers_a_request_repeated_by_a_task_s_other_id_as_it_first_did() {
 }
 
 #[test]
-fn answers_a_delegation_or_a_question_repeated_by_its_task_s_other_id_as_it_first_did() {
+fn answers_a_start_or_a_question_repeated_by_its_task_s_other_id_as_it_first_did() {
     let f = fixture();
     let lead = agent_in(&f, "lead", "lark");
     let (task, _) = makes(&f, Some(&lead), "a");
-    let delegates = |key: &str, id: &str| {
-        let body = json!({
-            "idempotencyKey": key, "role": "worker", "title": "P", "brief": "b",
-            "fromTaskId": id, "launch": { "harness": "claude-code" },
-        });
-        delegate_as(&f, Some(&lead), &body)
+    let (open, _) = makes(&f, Some(&lead), "b");
+    let parts = |key: &str, id: &str| {
+        let launch = json!({ "harness": "claude-code" });
+        let more = json!({ "parentTaskId": id, "launch": launch });
+        asks(&f, Some(&lead), key, &more)
     };
+    let starts = |id: &str| start_as(&f, Some(&lead), id, "s", &json!({}));
     let asks = |id: &str| escalate_as(&f, Some(&lead), "q", "Which?", Some(id));
     let answers = [
-        ["lr-1", "LR-1", &task].map(|id| delegates("d", id)),
-        [&task, "lr-1", "LR-1"].map(|id| delegates("e", id)),
+        ["lr-1", "LR-1", &task].map(|id| parts("d", id)),
+        [&task, "lr-1", "LR-1"].map(|id| parts("e", id)),
+        ["lr-2", "LR-2", &open].map(starts),
         ["lr-1", "LR-1", &task].map(asks),
     ];
     for [first, second, third] in &answers {

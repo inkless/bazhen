@@ -97,7 +97,7 @@ struct KeptSet<'a> {
 }
 
 /// `POST /v1/tasks/:id/set`: says what the task waits for and whether it is put off, for whoever
-/// may assign it.
+/// may start an agent on it.
 pub(crate) async fn set(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,

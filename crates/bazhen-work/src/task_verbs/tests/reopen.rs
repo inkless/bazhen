@@ -1,6 +1,6 @@
-//! `POST /v1/tasks/:id/reopen`: a finished task opened again and given back.
+//! `POST /v1/tasks/:id/reopen`: a finished task opened again, and given back to its own agent.
 
-use super::delegate::{TaskRow, delegate_as, delegating, led, subtask, tasks};
+use super::subtasks::{TaskRow, led, part_given, subtask, tasks};
 use super::*;
 use bazhen_protocol::tasks::{AssignmentState, TaskState};
 
@@ -23,6 +23,11 @@ pub(super) fn reopen_as(
         PathId(task.to_owned()),
         Bytes::from(body.to_string()),
     ))
+}
+
+/// What opening a task `agent` is on is refused with.
+fn held_by(agent: &AgentId) -> String {
+    format!("the task is open, and {agent} is on it")
 }
 
 /// Finishes `task` as done for the human.
@@ -61,11 +66,7 @@ fn row(f: &Fixture, task: &str) -> TaskRow {
 /// The lead `f.to`'s task, its assignment on it, and the subtask it delegated to `f.peer`, done.
 fn done_under_a_lead(f: &Fixture) -> (String, String, String) {
     let (parent, leading) = led(f, "p", &f.to);
-    let sub = subtask(&delegate_as(
-        f,
-        Some(&f.to),
-        &delegating("d", f.peer.as_str(), "worker", None),
-    ));
+    let sub = subtask(&part_given(f, &f.to, "d", f.peer.as_str(), "worker", None));
     done(f, &sub);
     (parent, leading, sub)
 }
@@ -109,6 +110,7 @@ fn gives_a_done_task_back_to_the_agent_on_it_with_one_brief_that_says_what_to_ch
             None,
             None,
             Opened {
+                finished: true,
                 by: None,
                 note: Some("Use the new flag."),
                 said: Some("shipped"),
@@ -205,17 +207,16 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
             2,
             Some(&owner_opened_mail(
                 &named(&f, &sub),
-                Agent {
+                Some(Agent {
                     id: &f.peer,
                     name: &to_name
-                }
+                })
             ))
         )
     );
 
     done(&f, &sub);
-    let off = unassign_as(&f, None, &parent, "u", &leading);
-    assert_eq!(off.0, 200, "{}", off.1);
+    taken_off(&f, &leading);
     let before = bodies(&f).len();
     let answer = reopen_as(&f, None, &sub, "r2", json!({}));
     assert_eq!(answer.0, 200, "{}", answer.1);
@@ -237,52 +238,10 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
 }
 
 #[test]
-fn makes_the_human_the_giver_of_a_lead_s_subtask_given_to_that_lead_or_one_above_it() {
-    let f = fixture();
-    let top = f.launched_in("launch-3", "lead");
-    let (_, _) = led(&f, "p", &top);
-    let part = subtask(&delegate_as(
-        &f,
-        Some(&top),
-        &delegating("d1", f.to.as_str(), "lead", None),
-    ));
-    let mut seen = Vec::new();
-    for (key, agent) in [("own", &f.to), ("above", &top), ("below", &f.peer)] {
-        let given = delegating(&format!("d-{key}"), f.peer.as_str(), "worker", None);
-        let sub = subtask(&delegate_as(&f, Some(&f.to), &given));
-        done(&f, &sub);
-        let gave = json!({ "agentId": agent.as_str() });
-        let answer = reopen_as(&f, None, &sub, key, gave);
-        assert_eq!(answer.0, 200, "{key}: {}", answer.1);
-        let now: Vec<_> = on(&f, &sub)
-            .into_iter()
-            .map(|(agent, _, under)| (agent, under.is_some()))
-            .collect();
-        seen.push((row(&f, &sub).1, now));
-        done(&f, &sub);
-    }
-    assert_eq!(
-        (row(&f, &part).1, seen),
-        (
-            Some(top.as_str().to_owned()),
-            vec![
-                (None, vec![(f.to.clone(), false)]),
-                (None, vec![(top.clone(), false)]),
-                (Some(f.to.as_str().to_owned()), vec![(f.peer.clone(), true)]),
-            ]
-        )
-    );
-}
-
-#[test]
 fn opens_a_subtask_again_as_soon_as_its_worker_is_done_and_gives_it_back_to_it() {
     let f = fixture();
     let (_, leading) = led(&f, "p", &f.to);
-    let sub = subtask(&delegate_as(
-        &f,
-        Some(&f.to),
-        &delegating("d", f.peer.as_str(), "worker", None),
-    ));
+    let sub = subtask(&part_given(&f, &f.to, "d", f.peer.as_str(), "worker", None));
     let reported = finish_as(
         &f,
         Some(&f.peer),
@@ -313,11 +272,10 @@ fn leaves_a_gone_agent_s_own_task_to_the_human_who_opens_it_and_a_running_one_s_
     let (first, second) = (own("o1"), own("o2"));
     done(&f, &first);
     done(&f, &second);
-    let give = json!({ "agentId": f.peer.as_str() });
-    let kept = reopen_as(&f, None, &first, "r1", give.clone());
+    let kept = reopen_as(&f, None, &first, "r1", json!({}));
     done(&f, &first);
     f.set_state(&f.to.clone(), "closed");
-    let taken = reopen_as(&f, None, &second, "r2", give);
+    let taken = reopen_as(&f, None, &second, "r2", json!({}));
     assert_eq!((kept.0, taken.0), (200, 200), "{} {}", kept.1, taken.1);
     assert_eq!(
         (row(&f, &first).1, row(&f, &second).1),
@@ -331,9 +289,10 @@ fn tells_an_owner_the_human_gives_its_task_only_its_brief() {
     let body = json!({ "idempotencyKey": "o", "title": "T", "brief": "b" });
     let made = create_as(&f, Some(&f.to), &body);
     let task = made.1["taskId"].as_str().unwrap().to_owned();
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     done(&f, &task);
     let before = bodies(&f).len();
-    let answer = reopen_as(&f, None, &task, "r", json!({ "agentId": f.to.as_str() }));
+    let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(answer.0, 200, "{}", answer.1);
     let mail = bodies(&f)[before..].to_vec();
     assert!(
@@ -343,38 +302,111 @@ fn tells_an_owner_the_human_gives_its_task_only_its_brief() {
 }
 
 #[test]
-fn gives_it_in_the_role_the_agent_last_had_on_it_else_the_one_it_was_launched_in_else_worker() {
+fn gives_it_to_the_last_agent_on_it_in_the_role_that_one_last_had() {
     let f = fixture();
-    let reviewer = f.launched_in("launch-3", "reviewer");
     let task = made(&f, "c", "b");
-    let mut seen = Vec::new();
-    for (key, body) in [
-        ("r1", json!({ "agentId": reviewer.as_str() })),
-        ("r2", json!({ "agentId": f.to.as_str() })),
-        ("r3", json!({ "agentId": f.peer.as_str() })),
-        ("r4", json!({})),
-    ] {
-        if key == "r3" {
-            granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-        }
-        done(&f, &task);
-        let answer = reopen_as(&f, None, &task, key, body);
-        assert_eq!(answer.0, 200, "{key}: {}", answer.1);
-        seen.extend(
-            on(&f, &task)
-                .into_iter()
-                .map(|(agent, role, _)| (agent, role)),
-        );
-    }
-    let had = |agent: &AgentId, role: &str| (agent.clone(), role.to_owned());
+    granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
+    done(&f, &task);
+    let first = reopen_as(&f, None, &task, "r1", json!({}));
+    done(&f, &task);
+    assert_eq!(first.1["role"], "worker", "{}", first.1);
+    let (other, _) = led(&f, "p", &f.peer);
+    done(&f, &other);
+    let second = reopen_as(&f, None, &other, "r2", json!({}));
+    assert_eq!(second.1["role"], "lead", "{}", second.1);
     assert_eq!(
-        seen,
-        [
-            had(&reviewer, "reviewer"),
-            had(&f.to, "worker"),
-            had(&f.peer, "lead"),
-            had(&f.peer, "lead"),
-        ]
+        (on(&f, &task), on(&f, &other)),
+        (Vec::new(), vec![(f.peer.clone(), "lead".to_owned(), None)])
+    );
+}
+
+/// Records `agent` as closed.
+fn gone(f: &Fixture, agent: &AgentId) {
+    f.set_state(agent, "closed");
+}
+
+#[test]
+fn opens_a_task_whose_agent_is_gone_or_never_was_with_nobody_on_it_keeping_what_to_change() {
+    let f = fixture();
+    let (task, never) = (made(&f, "c", "b"), made(&f, "n", "b"));
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    done(&f, &task);
+    done(&f, &never);
+    gone(&f, &f.to);
+    let before = bodies(&f).len();
+    let opened = [&task, &never].map(|task| {
+        let ask = json!({ "note": "Use the new flag." });
+        let answer = reopen_as(&f, None, task, &format!("r-{task}"), ask);
+        let detail = f.detail(task);
+        let notes: Vec<String> = detail.notes.into_iter().map(|note| note.text).collect();
+        (
+            answer.0,
+            answer.1.get("assignmentId").cloned(),
+            answer.1.get("role").cloned(),
+            detail.state,
+            on(&f, task).len(),
+            notes,
+        )
+    });
+    let nobody = (
+        200,
+        None,
+        None,
+        TaskState::Open,
+        0,
+        vec!["Use the new flag.".to_owned()],
+    );
+    assert_eq!(
+        (opened, bodies(&f).len()),
+        ([nobody.clone(), nobody], before)
+    );
+}
+
+#[test]
+fn tells_the_owner_of_a_task_the_human_opens_that_nobody_is_on_it() {
+    let f = fixture();
+    let (_, _, sub) = done_under_a_lead(&f);
+    gone(&f, &f.peer);
+    let before = bodies(&f).len();
+    let answer = reopen_as(&f, None, &sub, "r", json!({}));
+    assert_eq!(answer.0, 200, "{}", answer.1);
+    assert_eq!(
+        (bodies(&f)[before..].to_vec(), row(&f, &sub).1),
+        (
+            vec![owner_opened_mail(&named(&f, &sub), None)],
+            Some(f.to.as_str().to_owned())
+        )
+    );
+}
+
+#[test]
+fn gives_an_open_task_nobody_is_on_back_to_its_agent_and_says_how_to_start_one_when_it_is_gone() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    let held = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    taken_off(&f, &held);
+    let ask = json!({ "note": "Go on." });
+    let back = reopen_as(&f, None, &task, "r1", ask.clone());
+    let now = on(&f, &task);
+    taken_off(&f, back.1["assignmentId"].as_str().unwrap());
+    gone(&f, &f.to);
+    let before = events(&f);
+    let left = refused(&reopen_as(&f, None, &task, "r2", ask));
+    let task = f.called(&task);
+    assert_eq!(
+        (back.0, now, left, events(&f)),
+        (
+            200,
+            vec![(f.to.clone(), "worker".to_owned(), None)],
+            (
+                409,
+                format!(
+                    "task {task} is open already, with nobody on it: start a new agent on it with \
+                     bazhen tasks start {task} --launch <claude-code or codex>"
+                )
+            ),
+            before
+        )
     );
 }
 
@@ -400,7 +432,7 @@ fn gives_a_task_held_under_a_role_s_former_name_under_the_name_it_has_now() {
 fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_it() {
     let read = |body: &Value| edge::<ReopenTaskRequest>(body.to_string().as_bytes());
     let taken = |body: &Value| read(body).map(|req| serde_json::to_value(req).unwrap());
-    let reopen = |note: &str| json!({ "idempotencyKey": "k", "agentId": "dev-27", "note": note });
+    let reopen = |note: &str| json!({ "idempotencyKey": "k", "note": note });
     let longest = "\u{1f600}".repeat(1000);
     assert_eq!(
         [
@@ -421,8 +453,7 @@ fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_i
         json!({ "idempotencyKey": "" }),
         json!({ "idempotencyKey": "layer:k" }),
         json!({ "idempotencyKey": "k", "note": null }),
-        json!({ "idempotencyKey": "k", "agentId": null }),
-        json!(["k", "dev-27", "note"]),
+        json!(["k", "note"]),
     ] {
         assert!(read(&broken).is_err(), "{broken}");
     }
@@ -434,132 +465,96 @@ fn holds_what_to_change_to_a_task_note_s_rules_or_goes_without_and_never_shows_i
 }
 
 #[test]
-fn passes_over_a_role_nothing_defines_now_and_answers_the_one_it_gave_instead() {
+fn gives_a_task_held_in_a_role_nothing_defines_now_as_a_worker_s_and_answers_so() {
     let f = fixture();
-    let gave = |key: &str, agent: &AgentId, held: Option<&str>| {
-        let task = made(&f, key, "b");
-        if let Some(role) = held {
-            let id = granted_id(&assign_as(
-                &f,
-                None,
-                &task,
-                &format!("a-{key}"),
-                agent.as_str(),
-                "worker",
-            ));
-            let role = role.to_owned();
-            let changed = sql(&f, move |db| {
-                db.execute("UPDATE assignments SET role = ? WHERE id = ?", [&role, &id])
-            });
-            assert_eq!(changed, 1);
-        }
-        done(&f, &task);
-        let answer = reopen_as(
-            &f,
-            None,
-            &task,
-            &format!("r-{key}"),
-            json!({ "agentId": agent.as_str() }),
-        );
-        assert_eq!(answer.0, 200, "{key}: {}", answer.1);
-        let on: Vec<_> = on(&f, &task).into_iter().map(|(_, role, _)| role).collect();
-        done(&f, &task);
-        (answer.1["role"].clone(), on)
-    };
-    let reviewer = f.launched_in("launch-3", "reviewer");
-    let scribe = f.launched_in("launch-4", "scribe");
-    let coordinator = f.launched_in("launch-5", "coordinator");
-    let role = |name: &str| (json!(name), vec![name.to_owned()]);
+    let task = made(&f, "c", "b");
+    let id = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
+    let changed = sql(&f, move |db| {
+        db.execute("UPDATE assignments SET role = 'scribe' WHERE id = ?", [&id])
+    });
+    assert_eq!(changed, 1);
+    done(&f, &task);
+    let answer = reopen_as(&f, None, &task, "r", json!({}));
     assert_eq!(
-        [
-            gave("held", &reviewer, Some("scribe")),
-            gave("both", &scribe, Some("scribe")),
-            gave("launched", &scribe, None),
-            gave("renamed", &coordinator, None),
-        ],
-        [
-            role("reviewer"),
-            role("worker"),
-            role("worker"),
-            role("lead")
-        ]
+        (answer.0, &answer.1["role"], on(&f, &task)),
+        (
+            200,
+            &json!("worker"),
+            vec![(f.to.clone(), "worker".to_owned(), None)]
+        )
     );
 }
 
 #[test]
-fn refuses_a_task_it_can_give_no_one_and_leaves_it_finished() {
+fn opens_a_task_with_nobody_on_it_when_the_agent_last_on_it_has_another() {
     let f = fixture();
-    let (task, never, busy) = (made(&f, "c", "b"), made(&f, "n", "b"), made(&f, "o", "b"));
-    granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
+    let (task, other) = (made(&f, "c", "b"), made(&f, "o", "b"));
+    granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "reviewer"));
     done(&f, &task);
-    done(&f, &never);
+    granted_id(&assign_as(&f, None, &other, "a2", f.to.as_str(), "worker"));
+    let answer = reopen_as(&f, None, &task, "r", json!({}));
+    assert_eq!(
+        (
+            answer.0,
+            answer.1.get("assignmentId"),
+            f.detail(&task).state,
+            on(&f, &task),
+            on(&f, &other).len()
+        ),
+        (200, None, TaskState::Open, Vec::new(), 1)
+    );
+}
+
+#[test]
+fn opens_a_task_with_nobody_on_it_when_its_agent_lacks_what_its_role_needs_now() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "lead"));
+    done(&f, &task);
+    let id = f.to.as_str().to_owned();
+    sql(&f, move |db| {
+        db.execute("UPDATE agent_sessions SET project = '' WHERE id = ?", [&id])
+    });
+    let answer = reopen_as(&f, None, &task, "r", json!({}));
+    assert_eq!(
+        (answer.0, f.detail(&task).state, on(&f, &task)),
+        (200, TaskState::Open, Vec::new())
+    );
+}
+
+#[test]
+fn refuses_to_open_a_task_for_an_agent_the_request_names_leaving_it_done() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    done(&f, &task);
+    let named = json!({ "agentId": f.peer.as_str() });
+    let (status, why) = refused(&reopen_as(&f, None, &task, "r", named));
+    assert!(
+        why.starts_with("agentId names an agent, and a task is only started on a new one"),
+        "{why}"
+    );
+    assert_eq!((status, f.detail(&task).state), (400, TaskState::Done));
+}
+
+#[test]
+fn refuses_a_task_somebody_holds_and_one_that_is_none_leaving_them_as_they_were() {
+    let f = fixture();
+    let busy = made(&f, "o", "b");
     granted_id(&assign_as(&f, None, &busy, "a2", f.to.as_str(), "worker"));
     let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
     let before = events(&f);
-    let mut answers = vec![
-        refused(&reopen_as(&f, None, &task, "r1", json!({}))),
-        refused(&reopen_as(&f, None, &never, "r2", json!({}))),
-        refused(&reopen_as(
-            &f,
-            None,
-            &task,
-            "r3",
-            json!({ "agentId": "nobody" }),
-        )),
-        refused(&reopen_as(&f, None, unknown, "r4", json!({}))),
-        refused(&reopen_as(&f, None, "nonsense", "r5", json!({}))),
-        refused(&reopen_as(&f, None, &busy, "r6", json!({}))),
-    ];
-    let to = f.to.clone();
-    let named = crate::task_mail::named(to.as_str(), &agent_named(&f, &to));
-    f.set_state(&to, "closed");
-    answers.push(refused(&reopen_as(&f, None, &task, "r7", json!({}))));
-    answers.push(refused(&reopen_as(
-        &f,
-        None,
-        &task,
-        "r8",
-        json!({ "agentId": to.as_str() }),
-    )));
+    let answers = [unknown, "nonsense", &busy]
+        .map(|task| refused(&reopen_as(&f, None, task, &format!("r-{task}"), json!({}))));
     assert_eq!(
         answers,
         [
-            (
-                409,
-                format!(
-                    "{to} already works on 1 task as a worker, the most a worker may at once: \
-                     finish or unassign one first"
-                )
-            ),
-            (
-                409,
-                format!(
-                    "no agent was ever on task {}: name one to give it to, with --to",
-                    f.called(&never)
-                )
-            ),
-            (404, "no agent nobody by that name".to_owned()),
             (404, format!("no task {unknown}")),
             (404, "no task nonsense".to_owned()),
-            (
-                409,
-                "the task is still open: assign it again, or mark it done first".to_owned()
-            ),
-            (
-                409,
-                format!(
-                    "{named} was the last on task {}, and is gone: name another to give it to, \
-                     with --to",
-                    f.called(&task)
-                )
-            ),
-            (404, format!("no agent {to} that can take a task")),
+            (409, held_by(&f.to)),
         ]
     );
-    assert_eq!(
-        (events(&f), f.detail(&task).state, f.detail(&task).notes),
-        (before, TaskState::Done, Vec::new())
-    );
+    assert_eq!(events(&f), before);
 }
 
 #[test]
@@ -574,7 +569,6 @@ fn refuses_a_malformed_request_and_leaves_the_task_finished() {
         "{}",
         r#"{"idempotencyKey":""}"#,
         r#"{"idempotencyKey":"r","note":" "}"#,
-        r#"{"idempotencyKey":"r","agentId":7}"#,
     ]
     .into_iter()
     .map(|body| {
@@ -587,7 +581,7 @@ fn refuses_a_malformed_request_and_leaves_the_task_finished() {
         refused(&answer).0
     })
     .collect();
-    assert_eq!(statuses, vec![400; 5]);
+    assert_eq!(statuses, vec![400; 4]);
     assert_eq!(
         (events(&f), f.detail(&task).state),
         (before, TaskState::Done)
@@ -597,20 +591,11 @@ fn refuses_a_malformed_request_and_leaves_the_task_finished() {
 #[test]
 fn refuses_an_agent_that_neither_gave_the_task_nor_leads_what_it_is_part_of() {
     let f = fixture();
-    let third = f.launched_in("launch-3", "worker");
     let (parent, leading, sub) = done_under_a_lead(&f);
     let before = events(&f);
     let worker = refused(&reopen_as(&f, Some(&f.peer), &sub, "r1", json!({})));
-    let itself = refused(&reopen_as(
-        &f,
-        Some(&f.to),
-        &sub,
-        "r2",
-        json!({ "agentId": f.to.as_str() }),
-    ));
     assert_eq!(events(&f), before);
-    let off = unassign_as(&f, None, &parent, "u", &leading);
-    assert_eq!(off.0, 200, "{}", off.1);
+    taken_off(&f, &leading);
     let before = events(&f);
     let lost = refused(&reopen_as(&f, Some(&f.to), &sub, "r3", json!({})));
     assert_eq!(events(&f), before);
@@ -618,76 +603,22 @@ fn refuses_an_agent_that_neither_gave_the_task_nor_leads_what_it_is_part_of() {
     let before = events(&f);
     let closed = [
         refused(&reopen_as(&f, Some(&f.to), &sub, "r4", json!({}))),
-        refused(&reopen_as(
-            &f,
-            None,
-            &sub,
-            "r5",
-            json!({ "agentId": third.as_str() }),
-        )),
+        refused(&reopen_as(&f, None, &sub, "r5", json!({}))),
     ];
     let first = (
         409,
         format!("it is part of task {parent}, which is done: open that one again first"),
     );
     assert_eq!(
-        (worker, itself, lost, closed, events(&f)),
+        (worker, lost, closed, events(&f)),
         (
             (
                 403,
                 "only its owner or the human can open the task again".to_owned()
             ),
-            (403, "an agent can't delegate to itself".to_owned()),
-            (
-                403,
-                "only the task's lead or owner can assign it".to_owned()
-            ),
+            (403, "only the task's lead or owner can do that".to_owned()),
             [first.clone(), first],
             before,
-        )
-    );
-}
-
-#[test]
-fn refuses_a_lead_giving_a_subtask_up_to_the_agent_that_gave_it_the_work() {
-    let f = fixture();
-    let worker = f.launched_in("launch-3", "worker");
-    let body = json!({ "idempotencyKey": "c", "title": "Fix the build", "brief": "b" });
-    let made = create_as(&f, Some(&f.to), &body);
-    let task = made.1["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(
-        &f,
-        Some(&f.to),
-        &task,
-        "l",
-        f.peer.as_str(),
-        "lead",
-    ));
-    let sub = subtask(&delegate_as(
-        &f,
-        Some(&f.peer),
-        &delegating("d", worker.as_str(), "worker", None),
-    ));
-    done(&f, &sub);
-    let before = events(&f);
-    let up = reopen_as(
-        &f,
-        Some(&f.peer),
-        &sub,
-        "r",
-        json!({ "agentId": f.to.as_str() }),
-    );
-    assert_eq!(
-        (refused(&up), events(&f)),
-        (
-            (
-                403,
-                format!(
-                    "{} gave you this work: delegate down, to an agent below you",
-                    f.to
-                )
-            ),
-            before
         )
     );
 }
@@ -704,12 +635,8 @@ fn opens_a_task_once_for_two_that_ask_and_answers_a_repeat_as_it_first_did() {
     assert_eq!(first.0, 200, "{}", first.1);
     let second = refused(&reopen_as(&f, None, &task, "r2", ask.clone()));
     let again = reopen_as(&f, None, &task, "r1", ask);
-    let other = [
-        json!({ "note": "Use the old flag." }),
-        json!({}),
-        json!({ "note": "Use the new flag.", "agentId": f.to.as_str() }),
-    ]
-    .map(|body| refused(&reopen_as(&f, None, &task, "r1", body)));
+    let other = [json!({ "note": "Use the old flag." }), json!({})]
+        .map(|body| refused(&reopen_as(&f, None, &task, "r1", body)));
     let reused = (
         409,
         "idempotency key r1 was first used for a different request".to_owned(),
@@ -722,15 +649,6 @@ fn opens_a_task_once_for_two_that_ask_and_answers_a_repeat_as_it_first_did() {
             bodies(&f).len() - mail,
             granted(&f) - given
         ),
-        (
-            (
-                409,
-                "the task is still open: assign it again, or mark it done first".to_owned()
-            ),
-            first,
-            [reused.clone(), reused.clone(), reused],
-            1,
-            1
-        )
+        ((409, held_by(&f.to)), first, [reused.clone(), reused], 1, 1)
     );
 }

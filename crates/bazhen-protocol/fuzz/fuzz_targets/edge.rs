@@ -19,8 +19,7 @@ use bazhen_protocol::shells::{
     ShellPrompt, ShellReport, ShellsThemeRequest, UnlinkShellRequest,
 };
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, BroadcastMessageRequest, CreateTaskRequest,
-    DelegateTaskRequest, EscalateRequest, FinishTaskRequest, UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, EscalateRequest, FinishTaskRequest,
 };
 use bazhen_protocol::views::ReopenNeedRequest;
 use bazhen_protocol::waits::{
@@ -117,7 +116,6 @@ fuzz_target!(|body: &[u8]| {
     settled::<ShellDecline>(body);
     settled::<HookAck>(body);
     settled::<SendMessageRequest>(body);
-    settled::<BroadcastMessageRequest>(body);
     settled::<EnvRefreshRequest>(body);
     settled::<AnswerAttentionRequest>(body);
     settled::<ReplyAttentionRequest>(body);
@@ -127,11 +125,8 @@ fuzz_target!(|body: &[u8]| {
     settled::<WaitMessagesRequest>(body);
     settled::<WaitRequest>(body);
     bounded(body);
-    settled::<AssignTaskRequest>(body);
-    settled::<UnassignTaskRequest>(body);
     settled::<FinishTaskRequest>(body);
     settled::<AddTaskNoteRequest>(body);
-    settled::<DelegateTaskRequest>(body);
     settled::<EscalateRequest>(body);
     // A hook's payload is any JSON, kept as its text, so a hook taken is held to its bounds rather
     // than compared once written out again. One refused is told for a log without panicking.

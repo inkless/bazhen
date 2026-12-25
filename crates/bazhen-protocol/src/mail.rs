@@ -688,7 +688,7 @@ impl std::fmt::Debug for Attention {
     }
 }
 
-/// `POST /v1/agents/:id/messages`, and a task's broadcast.
+/// `POST /v1/agents/:id/messages`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(remote = "SendMessageRequest", rename_all = "camelCase")]

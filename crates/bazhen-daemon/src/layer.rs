@@ -813,6 +813,13 @@ impl Refused {
     pub fn response(&self) -> Response {
         crate::agent_routes::refusal(&self.0)
     }
+
+    /// Whether the agent was recorded and then failed to start, which leaves what the launch's
+    /// write wrote.
+    #[must_use]
+    pub const fn failed_to_start(&self) -> bool {
+        matches!(self.0, AgentError::LaunchFailed { .. })
+    }
 }
 
 /// Why a layer's mail queued nothing, which a route answers as the core's send does.
@@ -4718,7 +4725,7 @@ mod tests {
         };
         let [first, again] = [(); 2].map(|()| {
             runtime()
-                .block_on(launch_naming(&core, launch("k-1"), "agent-T-1"))
+                .block_on(launch_naming(&core, launch("k-1"), "T-1"))
                 .unwrap()
         });
         assert_eq!(
@@ -4730,7 +4737,7 @@ mod tests {
                 notes_of(&f)
             ),
             (
-                vec!["agent-T-1".to_owned()],
+                vec!["T-1".to_owned()],
                 Some("repo".to_owned()),
                 true,
                 None,
@@ -4747,12 +4754,12 @@ mod tests {
             handle: core.0,
             actor: LayerActor::User,
         };
-        let named = |key: &str| launch_naming(&core, launch(key), "agent-T-1");
+        let named = |key: &str| launch_naming(&core, launch(key), "T-1");
         runtime().block_on(named("k-1")).unwrap();
         let refused = refusal(runtime().block_on(named("k-2")));
         assert_eq!(
             (refused, names_of(&f).len(), notes_of(&f)),
-            (Some(AgentError::NameTaken("agent-T-1".to_owned())), 1, 2)
+            (Some(AgentError::NameTaken("T-1".to_owned())), 1, 2)
         );
     }
 
@@ -4772,7 +4779,7 @@ mod tests {
                 tx.deliver(&to, key, "Another agent starts.")
                     .map_err(|e| e.to_string())?;
                 let also = |_: &LayerTx<'_>, _: &AgentId| Ok::<(), String>(());
-                Ok((AgentName::parse("agent-T-1").ok(), also))
+                Ok((AgentName::parse("T-1").ok(), also))
             };
             let launched = runtime().block_on(core.launch_named(launch(key), naming));
             (launched.is_ok(), f.handed())

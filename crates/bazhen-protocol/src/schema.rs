@@ -43,10 +43,8 @@ use crate::shells::{
 };
 use crate::stream::{StreamClientFrame, StreamServerFrame};
 use crate::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
-    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
-    UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
+    FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
 use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
@@ -113,10 +111,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<AddTaskNoteRequest>(),
         generator.subschema_for::<AgentCommandResponse>(),
         generator.subschema_for::<AgentMessagesResponse>(),
-        generator.subschema_for::<AssignTaskRequest>(),
-        generator.subschema_for::<AssignTaskResponse>(),
-        generator.subschema_for::<BroadcastMessageRequest>(),
-        generator.subschema_for::<BroadcastMessageResponse>(),
         generator.subschema_for::<CallerResponse>(),
         generator.subschema_for::<CloseAgentRequest>(),
         generator.subschema_for::<CloseShellRequest>(),
@@ -124,7 +118,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<CreateTaskResponse>(),
         generator.subschema_for::<AnswerAttentionRequest>(),
         generator.subschema_for::<AnswerAttentionResponse>(),
-        generator.subschema_for::<DelegateTaskRequest>(),
         generator.subschema_for::<DismissAttentionRequest>(),
         generator.subschema_for::<DismissAttentionResponse>(),
         generator.subschema_for::<DevicesResponse>(),
@@ -191,7 +184,6 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<StreamServerFrame>(),
         generator.subschema_for::<TaskCommandResponse>(),
         generator.subschema_for::<TaskDetail>(),
-        generator.subschema_for::<UnassignTaskRequest>(),
         generator.subschema_for::<UnlinkShellRequest>(),
         generator.subschema_for::<ShellsThemeRequest>(),
         generator.subschema_for::<ShellsThemeResponse>(),
@@ -712,15 +704,12 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
     Some(match name {
         "AddTaskNoteRequest" => given(edge::<AddTaskNoteRequest>(body)),
         "AnswerAttentionRequest" => given(edge::<AnswerAttentionRequest>(body)),
-        "AssignTaskRequest" => given(edge::<AssignTaskRequest>(body)),
-        "BroadcastMessageRequest" => given(edge::<BroadcastMessageRequest>(body)),
         "EnvRefreshRequest" => given(edge::<EnvRefreshRequest>(body)),
         "CloseAgentRequest" => given(edge::<CloseAgentRequest>(body)),
         "LaunchAgentRequest" => given(edge::<LaunchAgentRequest>(body)),
         "DefaultAgentNameRequest" => given(edge::<DefaultAgentNameRequest>(body)),
         "CloseShellRequest" => given(edge::<CloseShellRequest>(body)),
         "CreateTaskRequest" => given(edge::<CreateTaskRequest>(body)),
-        "DelegateTaskRequest" => given(edge::<DelegateTaskRequest>(body)),
         "DismissAttentionRequest" => given(edge::<DismissAttentionRequest>(body)),
         "ConfirmProgramRequest" => given(edge::<ConfirmProgramRequest>(body)),
         "SwitchApproverRequest" => given(edge::<SwitchApproverRequest>(body)),
@@ -742,7 +731,6 @@ pub fn verdict(name: &str, body: &[u8]) -> Option<Result<serde_json::Value, Stri
         "ShellPrompt" => given(edge::<ShellPrompt>(body)),
         "ShellReport" => given(edge::<ShellReport>(body)),
         "SignalAgentRequest" => given(edge::<SignalAgentRequest>(body)),
-        "UnassignTaskRequest" => given(edge::<UnassignTaskRequest>(body)),
         "ShellsThemeRequest" => given(edge::<ShellsThemeRequest>(body)),
         "UnlinkShellRequest" => given(edge::<UnlinkShellRequest>(body)),
         "WaitMessagesRequest" => given(edge::<WaitMessagesRequest>(body)),

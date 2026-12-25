@@ -923,8 +923,8 @@ impl Agents {
     /// repeat of the key answers what the first did and runs neither, answering none of what they
     /// wrote.
     ///
-    /// Launched by `by`, it is held as `launch_by` holds an agent's launch, in `by`'s own
-    /// permission mode, and answered once it has settled.
+    /// It is answered once it has settled, a repeat's too. Launched by `by`, it is held as
+    /// `launch_by` holds an agent's launch, in `by`'s own permission mode.
     pub(crate) async fn launch_given<A, T, E>(
         &self,
         req: &LaunchAgentRequest,
@@ -937,13 +937,12 @@ impl Agents {
         T: Send + 'static,
         E: Send + 'static,
     {
-        let Some(by) = by else {
-            let (answer, _, wrote) = self.launch_recorded(req, None, Some(given), naming).await?;
-            return Ok((answer, wrote));
+        let req = &match by {
+            Some(by) => self.in_launchers_mode(req, by).await?,
+            None => req.clone(),
         };
-        let req = &self.in_launchers_mode(req, by).await?;
         let (answer, settled, wrote) = self
-            .launch_recorded(req, Some(by), Some(given.clone()), naming)
+            .launch_recorded(req, by, Some(given.clone()), naming)
             .await?;
         if settled {
             return Ok((answer, wrote));
@@ -951,7 +950,7 @@ impl Agents {
         drop(self.deps.turns.take(answer.agent_id.as_str()).await);
         let nothing = |_: &StoreWriter<'_>, _: &AgentId| Ok::<(), Infallible>(());
         match self
-            .launch_recorded(req, Some(by), Some(given), unnamed(nothing))
+            .launch_recorded(req, by, Some(given), unnamed(nothing))
             .await
         {
             Ok((answer, _, _)) => Ok((answer, None)),
@@ -2134,13 +2133,16 @@ pub(crate) mod tests {
         assert_eq!(
             launched,
             [
-                (serde_json::json!("repo-1"), serde_json::json!(1)),
-                (serde_json::json!("repo-2"), serde_json::json!(2))
+                (serde_json::json!("repo-agent-1"), serde_json::json!(1)),
+                (serde_json::json!("repo-agent-2"), serde_json::json!(2))
             ]
         );
         assert_eq!(
             started,
-            [Some("repo-1".to_owned()), Some("repo-2".to_owned())]
+            [
+                Some("repo-agent-1".to_owned()),
+                Some("repo-agent-2".to_owned())
+            ]
         );
     }
 
@@ -2464,7 +2466,7 @@ pub(crate) mod tests {
             })
         );
         assert_eq!(running["runtimeRef"]["runtime"], "holder");
-        assert_eq!(running["harnessName"], "repo-1");
+        assert_eq!(running["harnessName"], "repo-agent-1");
         let spec = f.spec(&answer);
         assert_eq!(
             spec.kind,
@@ -3429,7 +3431,7 @@ pub(crate) mod tests {
         assert_eq!(
             launched,
             [
-                (serde_json::json!("repo"), serde_json::json!("repo-1")),
+                (serde_json::json!("repo"), serde_json::json!("repo-agent-1")),
                 (serde_json::json!("bazhen"), serde_json::json!("bazhen-1")),
             ]
         );
@@ -3470,12 +3472,16 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(
             (previewed.project.as_str(), previewed.name.as_str()),
-            ("", "repo-1")
+            ("", "repo-agent-1")
         );
         assert_eq!(
             launched,
-            [("", "repo-1"), ("repo", "repo-2"), ("", "repo-3")]
-                .map(|(project, name)| (serde_json::json!(project), serde_json::json!(name)))
+            [
+                ("", "repo-agent-1"),
+                ("repo", "repo-agent-2"),
+                ("", "repo-agent-3")
+            ]
+            .map(|(project, name)| (serde_json::json!(project), serde_json::json!(name)))
         );
     }
 
@@ -3507,7 +3513,7 @@ pub(crate) mod tests {
                 .await
                 .unwrap()
         });
-        assert_eq!(next.name, "repo-2");
+        assert_eq!(next.name, "repo-agent-2");
     }
 
     #[test]
@@ -3547,7 +3553,7 @@ pub(crate) mod tests {
         runtime().block_on(f.launch(request("k-1"))).unwrap();
         let after_a_launch = preview("~/repo", None);
         runtime()
-            .block_on(f.launch(named("k-2", "repo-2")))
+            .block_on(f.launch(named("k-2", "repo-agent-2")))
             .unwrap();
         let past_a_live_name = preview("~/repo", None);
         let asked_for_a_project = preview("~/repo", Some("bazhen"));
@@ -3560,13 +3566,13 @@ pub(crate) mod tests {
         assert_eq!(
             [first, after_a_launch, past_a_live_name, asked_for_a_project],
             [
-                owned("repo-1", "repo"),
-                owned("repo-2", "repo"),
-                owned("repo-3", "repo"),
+                owned("repo-agent-1", "repo"),
+                owned("repo-agent-2", "repo"),
+                owned("repo-agent-3", "repo"),
                 owned("bazhen-1", "bazhen"),
             ]
         );
-        assert_eq!(launched, ["repo-1", "repo-2"]);
+        assert_eq!(launched, ["repo-agent-1", "repo-agent-2"]);
     }
 
     #[test]

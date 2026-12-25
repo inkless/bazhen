@@ -11,22 +11,23 @@ use bazhen_daemon::layer::{Caller, RouteCore, fail};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{
     BRIEF_RULE, KEY_RULE, OBJECT_RULE, PARENT_RULE, TITLE_RULE, is_key, new_brief_broken,
-    task_title,
+    task_launch, task_title,
 };
 use bazhen_protocol::short_ids::Named;
-use bazhen_protocol::tasks::Grant;
+use bazhen_protocol::tasks::Launch;
 use serde_json::Value;
 
 use crate::store::tasks::NewTask;
+use crate::task_verbs::named_agent_rule;
 
-/// `POST /v1/tasks`: a task for its caller, made once per idempotency key, with the role the body
-/// asks to grant on it, granted in the same write.
+/// `POST /v1/tasks`: a task for its caller, made once per idempotency key, and started on a new
+/// agent in the same write when the body asks for one.
 pub(crate) async fn create_task(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
     body: Bytes,
 ) -> Response {
-    let (task, assign) = match asked(&body) {
+    let (task, launch) = match asked(&body) {
         Ok(asked) => asked,
         Err(Refused::Invalid(message)) => {
             return fail(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest, &message);
@@ -36,8 +37,11 @@ pub(crate) async fn create_task(
         caller: caller.agent().cloned(),
         ..task
     };
-    crate::task_verbs::create(&core, &caller, task, assign).await
+    crate::task_verbs::create(&core, &caller, task, launch).await
 }
+
+/// The rule the agent a task is started on holds to, as a refusal names it.
+const LAUNCH_RULE: &str = "launch is a harness, with a role, a cwd and a launcher if any";
 
 /// Why a body makes no task.
 #[derive(Debug, PartialEq, Eq)]
@@ -46,14 +50,14 @@ pub(crate) enum Refused {
     Invalid(String),
 }
 
-/// The task `body` asks for, and the role it asks to grant on it, if any. Every rule is checked,
+/// The task `body` asks for, and the agent it asks to start on it, if any. Every rule is checked,
 /// and each one broken named, as the schema parses the whole body before the route sees it. Keys
-/// the schema doesn't know are dropped, as it drops them.
+/// the schema doesn't know are dropped, as it drops them, but for one that named an agent.
 ///
 /// # Errors
 ///
 /// [`Refused`], saying why.
-pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
+pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Launch>), Refused> {
     let Ok(Value::Object(body)) = bazhen_json::from_slice(body) else {
         return Err(Refused::Invalid(OBJECT_RULE.to_owned()));
     };
@@ -70,33 +74,47 @@ pub(crate) fn asked(body: &[u8]) -> Result<(NewTask, Option<Grant>), Refused> {
         Some(Value::String(id)) => Named::parse(id).map(Some),
         Some(_) => None,
     };
-    let assign = match body.get("assign") {
+    let launch = match body.get("launch") {
         None => Some(None),
-        Some(grant) => serde_json::from_value::<Grant>(grant.clone())
+        Some(launch) => serde_json::from_value::<Launch>(launch.clone())
             .ok()
             .map(Some),
     };
+    let unfit = launch
+        .as_ref()
+        .and_then(Option::as_ref)
+        .and_then(|launch| task_launch(launch).err());
+    let named = body
+        .contains_key("assign")
+        .then(|| named_agent_rule("assign"));
     let broken: Vec<&str> = [
         (key.is_none(), KEY_RULE),
         (title.is_none(), TITLE_RULE),
         (brief.is_none(), brief_broken.unwrap_or(BRIEF_RULE)),
         (parent.is_none(), PARENT_RULE),
-        (assign.is_none(), "assign is an agent and a role"),
+        (launch.is_none(), LAUNCH_RULE),
+        (named.is_some(), named.as_deref().unwrap_or_default()),
     ]
     .into_iter()
     .filter_map(|(broken, rule)| broken.then_some(rule))
+    .chain(unfit.as_ref().map(|refused| refused.0.as_str()))
     .collect();
-    match (key, title, brief, parent, assign) {
-        (Some(key), Some(title), Some(brief), Some(parent), Some(assign)) => Ok((
-            NewTask {
-                caller: None,
-                key: key.to_owned(),
-                title: title.to_owned(),
-                brief: brief.to_owned(),
-                parent,
-            },
-            assign,
-        )),
+    match (key, title, brief, parent, launch) {
+        (Some(key), Some(title), Some(brief), Some(parent), Some(launch))
+            if unfit.is_none() && named.is_none() =>
+        {
+            Ok((
+                NewTask {
+                    caller: None,
+                    key: key.to_owned(),
+                    title: title.to_owned(),
+                    brief: brief.to_owned(),
+                    parent,
+                    project: None,
+                },
+                launch,
+            ))
+        }
         _ => Err(Refused::Invalid(broken.join("; "))),
     }
 }
@@ -140,7 +158,7 @@ mod tests {
             assert_eq!(task.key, row["key"].as_str().unwrap());
             let kept: Value = serde_json::from_str(row["response"].as_str().unwrap()).unwrap();
             assert_eq!(
-                task.request_text_assigning(None).unwrap(),
+                task.request_text(None).unwrap(),
                 kept["request"].as_str().unwrap()
             );
         }
@@ -183,8 +201,12 @@ mod tests {
             (with("parentTaskId", json!(null)), "parentTaskId"),
             (with("parentTaskId", json!("task_1")), "parentTaskId"),
             (
-                with("assign", json!({ "agentId": "agent_x", "role": "Worker!" })),
-                "assign",
+                with("launch", json!({ "harness": "codex", "role": "Worker!" })),
+                "launch",
+            ),
+            (
+                with("assign", json!({ "agentId": "lark-2", "role": "worker" })),
+                "a task is only started on a new one",
             ),
         ];
         for (request, rule) in refused {
@@ -217,28 +239,32 @@ mod tests {
     }
 
     #[test]
-    fn takes_the_role_a_valid_body_asks_to_grant_with_the_task() {
-        let grant = json!({ "agentId": "reviewer-1", "role": "worker" });
-        let (_, assign) = asked(&with("assign", grant.clone())).unwrap();
+    fn takes_the_launch_a_valid_body_asks_for_with_the_task_its_role_a_worker_s_unless_it_says() {
+        let launch = |launch: Value| {
+            let (_, launch) = asked(&with("launch", launch)).unwrap();
+            launch.map(|l| (l.harness.as_str().to_owned(), l.role.as_str().to_owned()))
+        };
+        let asked_for = |harness: &str, role: &str| Some((harness.to_owned(), role.to_owned()));
         assert_eq!(
-            assign.map(|a| (a.agent_id.as_str().to_owned(), a.role.as_str().to_owned())),
-            Some(("reviewer-1".to_owned(), "worker".to_owned()))
+            [
+                launch(json!({ "harness": "codex", "role": "reviewer" })),
+                launch(json!({ "harness": "claude-code" })),
+            ],
+            [
+                asked_for("codex", "reviewer"),
+                asked_for("claude-code", "worker")
+            ]
         );
-        let mut request = valid();
-        request["assign"] = grant;
-        request["brief"] = json!("");
-        assert!(
-            matches!(asked(&body(&request)), Err(Refused::Invalid(m)) if m.starts_with("brief"))
-        );
-    }
-
-    #[test]
-    fn makes_no_task_whose_assign_is_its_agent_and_role_in_an_array() {
-        let refused = asked(&with("assign", json!(["reviewer-1", "worker"])));
-        assert_eq!(
-            refused.map(drop),
-            Err(Refused::Invalid("assign is an agent and a role".to_owned()))
-        );
+        for refused in [
+            json!(["codex", "worker"]),
+            json!({ "harness": "codex", "cwd": "" }),
+            json!({ "harness": "codex", "launcher": "gw", "launcherDigest": "0a" }),
+        ] {
+            assert!(
+                asked(&with("launch", refused.clone())).is_err(),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
@@ -247,8 +273,9 @@ mod tests {
         assert!(asked(&body(&valid())).is_ok());
         let wrapped = json!({ token: valid().to_string() });
         assert!(asked(&body(&wrapped)).is_err(), "{wrapped}");
-        let grant = json!({ "agentId": "reviewer-1", "role": "worker" });
-        let assign = with("assign", json!({ token: grant.to_string() }));
-        assert!(asked(&assign).is_err());
+        let launch = json!({ "harness": "codex", "role": "worker" });
+        assert!(asked(&with("launch", launch.clone())).is_ok());
+        let wrapped = with("launch", json!({ token: launch.to_string() }));
+        assert!(asked(&wrapped).is_err());
     }
 }

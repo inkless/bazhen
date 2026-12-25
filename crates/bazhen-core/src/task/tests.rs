@@ -328,25 +328,6 @@ fn delegates_from_the_lead_assignment_of_an_agent_holding_two_granting_roles() {
 }
 
 #[test]
-fn lets_a_lead_take_back_a_worker_a_lead_under_it_granted_and_no_agent_outside_that_line() {
-    let [a, b, c, d] = agents();
-    let above = asgn(&a, "lead", None);
-    let lead = asgn(&b, "lead", Some(&above.id));
-    let worker = asgn(&c, "worker", Some(&lead.id));
-    let line = [b.clone(), a.clone()];
-    let view = open(vec![above, lead, worker.clone()], None);
-    assert_eq!(
-        [
-            refusal(check_unassign(&view, Some(&a), &worker.id, &line)),
-            refusal(check_unassign(&view, Some(&d), &worker.id, &line)),
-            refusal(check_unassign(&view, None, &worker.id, &[])),
-            refusal(check_unassign(&view, None, &id(), &[])),
-        ],
-        ["allowed", "forbidden", "allowed", "conflict"]
-    );
-}
-
-#[test]
 fn lets_a_lead_finish_the_task_but_makes_a_workers_done_complete_only_its_own_part() {
     let [a, b, ..] = agents();
     let worker = asgn(&b, "worker", None);
@@ -609,15 +590,19 @@ fn lets_the_human_and_the_owner_open_a_task_again_but_not_the_worker_that_finish
 }
 
 #[test]
-fn opens_no_task_again_that_is_open_or_part_of_a_finished_one_whoever_asks() {
-    let [a, ..] = agents();
+fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_asks() {
+    let [a, b, ..] = agents();
     let parent = id::<bazhen_protocol::ids::kind::Task>();
-    let view = |state| TaskView {
-        state,
-        ..open(Vec::new(), Some(&a))
-    };
     let said = |state, caller, parent_state| {
-        check_reopen(&view(state), caller, Some((&parent, parent_state)))
+        let on = match state {
+            TaskState::Open => vec![asgn(&b, "worker", None)],
+            _ => Vec::new(),
+        };
+        let view = TaskView {
+            state,
+            ..open(on, Some(&a))
+        };
+        check_reopen(&view, caller, Some((&parent, parent_state)))
             .map_err(|e| (e.refusal, e.message))
     };
     let conflict = |message: String| Err((Refusal::Conflict, message));
@@ -630,7 +615,7 @@ fn opens_no_task_again_that_is_open_or_part_of_a_finished_one_whoever_asks() {
         ],
         [
             Ok(()),
-            conflict("the task is still open: assign it again, or mark it done first".to_owned()),
+            conflict(format!("the task is open, and {b} is on it")),
             conflict(format!(
                 "it is part of task {parent}, which is cancelled: open that one again first"
             )),
@@ -677,7 +662,6 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
         granting(&view, None, &c, "lead", 0),
         granting(&view, None, &c, "worker", 1),
         granting(&finished, None, &c, "worker", 0),
-        message(check_unassign(&view, Some(&c), &worker.id, &[])),
         message(
             check_finish(
                 &view,
@@ -723,17 +707,16 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
     assert_eq!(
         said.map(Option::unwrap_or_default),
         [
-            "only the task's lead or owner can assign it".to_owned(),
+            "only the task's lead or owner can do that".to_owned(),
             format!("agent {a} can't make an agent auditor"),
             "the human can't make an agent auditor".to_owned(),
             format!("{b} is already assigned to the task"),
             format!("{a} is already the task's lead"),
             format!(
                 "{c} already works on 1 task as a worker, the most a worker may at once: finish \
-                 or unassign one first"
+                 one first"
             ),
             "the task is done".to_owned(),
-            "only an agent it was granted under, the owner or the human can unassign it".to_owned(),
             "only its owner, lead or the human can mark the task done".to_owned(),
             "the human's task: only the human cancels it".to_owned(),
             "the task is already done".to_owned(),
@@ -745,7 +728,8 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
     );
 }
 
-/// A command the invariants run: a grant, or an unassign of the active assignment at an index.
+/// What the invariants run: a grant, or the end of the active assignment at an index, as its
+/// agent's close ends it.
 #[derive(Debug, Clone)]
 enum Command {
     Grant {
@@ -753,8 +737,7 @@ enum Command {
         agent: usize,
         role: &'static str,
     },
-    Unassign {
-        caller: Option<usize>,
+    End {
         index: usize,
     },
 }
@@ -762,7 +745,7 @@ enum Command {
 fn commands() -> impl Strategy<Value = Vec<Command>> {
     let caller = prop::option::of(0..4usize);
     let grant = (
-        caller.clone(),
+        caller,
         0..4usize,
         prop::sample::select(vec!["lead", "worker", "reviewer"]),
     )
@@ -771,9 +754,8 @@ fn commands() -> impl Strategy<Value = Vec<Command>> {
             agent,
             role,
         });
-    let unassign =
-        (caller, 0..=5usize).prop_map(|(caller, index)| Command::Unassign { caller, index });
-    prop::collection::vec(prop_oneof![3 => grant, 1 => unassign], 0..=30)
+    let end = (0..=5usize).prop_map(|index| Command::End { index });
+    prop::collection::vec(prop_oneof![3 => grant, 1 => end], 0..=30)
 }
 
 /// An active assignment, with who granted it.
@@ -781,18 +763,6 @@ fn commands() -> impl Strategy<Value = Vec<Command>> {
 struct Granted {
     active: ActiveAssignment,
     by: Option<AgentId>,
-}
-
-/// The agents `a` was granted under, nearest first, as the store reads them.
-fn granters_of(active: &[Granted], a: &Granted) -> Vec<AgentId> {
-    let parent = active
-        .iter()
-        .find(|p| Some(&p.active.id) == a.active.parent_assignment_id.as_ref());
-    parent.map_or_else(Vec::new, |p| {
-        let mut line = vec![p.active.agent_id.clone()];
-        line.extend(granters_of(active, p));
-        line
-    })
 }
 
 /// Removes `a` and everything granted under it, as ending an assignment does.
@@ -835,12 +805,9 @@ fn run(owner: Option<&AgentId>, list: &[Command]) -> Vec<Vec<Granted>> {
                     });
                 }
             }
-            Command::Unassign { caller, index } => {
+            Command::End { index } => {
                 if let Some(target) = active.get(index % active.len().max(1)).cloned() {
-                    let line = granters_of(&active, &target);
-                    if check_unassign(&view, pick(*caller), &target.active.id, &line).is_ok() {
-                        active = without_line(active, &target.active);
-                    }
+                    active = without_line(active, &target.active);
                 }
             }
         }

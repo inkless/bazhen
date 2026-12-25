@@ -1,12 +1,12 @@
 #![no_main]
 
 use bazhen_work::WAITS_ON_MAX;
-use bazhen_work::fuzzed::{answering, asked, note_reopening, passing, waiting_for};
+use bazhen_work::fuzzed::{answering, asked, note_reopening, passing, starting, waiting_for};
 use libfuzzer_sys::fuzz_target;
 
 // Any bytes at all, as a body POST /v1/tasks could be sent: reading them never panics, and a task
 // taken holds to the rules, its title trimmed, and is kept as JSON that names the human as its
-// caller. As one that opens a task again, a note taken is trimmed and says something;
+// caller. As one that starts an agent on a task, a folder taken names one; as one that opens a task again, a note taken is trimmed and says something;
 // as one that answers a question, a text taken is one a message may hold; as one that says what a
 // task waits for, it names each once and no more than a task may.
 fuzz_target!(|bytes: &[u8]| {
@@ -16,6 +16,10 @@ fuzz_target!(|bytes: &[u8]| {
         assert_eq!(task.title.trim(), task.title);
         let kept = bazhen_json::from_slice(task.kept.as_bytes()).unwrap();
         assert_eq!(kept["caller"], serde_json::Value::Null);
+    }
+    if let Some((key, cwd)) = starting(bytes) {
+        assert!((1..=200).contains(&key.chars().count()));
+        assert!(cwd.is_none_or(|cwd| !cwd.is_empty()));
     }
     if let Some(note) = note_reopening(bytes) {
         assert!(!note.is_empty());

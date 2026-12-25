@@ -62,10 +62,8 @@ use bazhen_protocol::shells::{
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
-    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
-    UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
+    FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
@@ -118,20 +116,12 @@ const MESSAGES: &[Message] = &[
     message("AgentMessagesResponse", read::<AgentMessagesResponse>),
     message("AnswerAttentionRequest", at_edge::<AnswerAttentionRequest>),
     message("AnswerAttentionResponse", read::<AnswerAttentionResponse>),
-    message("AssignTaskRequest", read::<AssignTaskRequest>),
-    message("AssignTaskResponse", read::<AssignTaskResponse>),
-    message(
-        "BroadcastMessageRequest",
-        at_edge::<BroadcastMessageRequest>,
-    ),
-    message("BroadcastMessageResponse", read::<BroadcastMessageResponse>),
     message("CallerResponse", read::<CallerResponse>),
     message("ClientEventFrame", read::<ClientEventFrame>),
     message("CloseAgentRequest", read::<CloseAgentRequest>),
     message("CloseShellRequest", at_edge::<CloseShellRequest>),
     message("CreateTaskRequest", at_edge::<CreateTaskRequest>),
     message("CreateTaskResponse", read::<CreateTaskResponse>),
-    message("DelegateTaskRequest", read::<DelegateTaskRequest>),
     message("DevicesResponse", read::<DevicesResponse>),
     message(
         "DismissAttentionRequest",
@@ -207,7 +197,6 @@ const MESSAGES: &[Message] = &[
     message("TaskCommandResponse", read::<TaskCommandResponse>),
     message("TaskDetail", read::<TaskDetail>),
     message("TerminalScreen", read::<TerminalScreen>),
-    message("UnassignTaskRequest", read::<UnassignTaskRequest>),
     message("ShellsThemeRequest", at_edge::<ShellsThemeRequest>),
     message("ShellsThemeResponse", read::<ShellsThemeResponse>),
     message("UnlinkShellRequest", at_edge::<UnlinkShellRequest>),

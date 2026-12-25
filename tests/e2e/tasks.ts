@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { expect } from "./page.ts";
+import { workDir } from "./env.ts";
+import { expect, post } from "./page.ts";
 
 /**
  * Posts an action to the daemon `page` is on, as another page would, and answers its body. It sends
@@ -14,4 +15,14 @@ export function actOf(page: Page) {
     expect(res.ok()).toBe(true);
     return Object(await res.json());
   };
+}
+
+/** Starts a new agent on open task `taskId`, as a worker, renames it `name`, and answers its id. */
+export async function startOn(page: Page, taskId: string, name: string): Promise<string> {
+  const body = { harness: "claude-code", role: "worker", cwd: workDir() };
+  const agentId = String(
+    Reflect.get(await post(page, `/v1/tasks/${taskId}/start`, body), "agentId"),
+  );
+  await post(page, `/v1/agents/${agentId}/rename`, { name });
+  return agentId;
 }

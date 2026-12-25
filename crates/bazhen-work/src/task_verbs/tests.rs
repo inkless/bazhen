@@ -14,9 +14,6 @@ use serde_json::{Value, json};
 use super::*;
 use crate::testing::{acting, on_store};
 
-mod broadcast;
-mod delegate;
-mod delegate_launch;
 mod edge;
 mod escalate;
 mod projects;
@@ -26,7 +23,9 @@ mod reopen;
 mod routes;
 mod set;
 mod short_ids;
+mod start;
 mod state;
+mod subtasks;
 mod views;
 mod wait;
 
@@ -184,7 +183,9 @@ pub(super) fn made_titled(f: &Fixture, key: &str, title: &str, brief: &str) -> S
     answer.1["taskId"].as_str().unwrap().to_owned()
 }
 
-/// Asks, as `caller`, that `agent` be given `role` on `task`.
+/// Puts `agent` on `task` in `role` for `by`, as a start gives its agent the task once the agent is
+/// launched: the same grant, without the launch, so a test can say which agent it is, and put more
+/// than one on a task, as a store written before starts were the only way may hold.
 pub(super) fn assign_as(
     f: &Fixture,
     by: Option<&AgentId>,
@@ -193,13 +194,35 @@ pub(super) fn assign_as(
     agent: &str,
     role: &str,
 ) -> (u16, Value) {
-    let body = json!({ "idempotencyKey": key, "agentId": agent, "role": role });
-    f.answer(assign(
-        State(f.core.clone()),
-        Extension(caller(by.cloned())),
-        PathId(task.to_owned()),
-        Bytes::from(body.to_string()),
-    ))
+    let (by, key) = (by.cloned(), key.to_owned());
+    let task = TaskId::parse(task).unwrap();
+    let agent = AgentId::parse(agent).unwrap();
+    let role = Role::parse(role).unwrap();
+    f.answer(async {
+        let roles = roles(&f.core).await.unwrap();
+        let granted = f
+            .core
+            .acting_for(&caller(by.clone()))
+            .write(move |tx| {
+                check_role(roles.book(), &role)?;
+                let row = TaskReads(tx).task(&task)?.ok_or_else(|| no_such(&task))?;
+                Grant {
+                    caller: by.as_ref(),
+                    task: &task,
+                    agent: &agent,
+                    role: &role,
+                    roles: &roles,
+                    key: &key,
+                    under: Under::of(&row, by.as_ref()),
+                    reopening: None,
+                }
+                .record(tx)
+            })
+            .await;
+        answer(granted.map_err(Granting::from).and_then(|granted| granted).map(|granted| {
+            json!({ "assignmentId": granted.assignment_id, "eventIds": granted.event_ids })
+        }))
+    })
 }
 
 /// The status and message of a refusal.
@@ -233,23 +256,19 @@ pub(super) fn granted(f: &Fixture) -> usize {
 }
 
 #[test]
-fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over_once_committed() {
+fn mails_an_assignee_the_brief_alone_handed_over_once_committed() {
     let f = fixture();
     let task = made(&f, "c", "It fails on Node 26.");
     let answer = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
     assert_eq!(answer.0, 200, "{}", answer.1);
     let mail = bodies(&f);
-    assert_eq!(mail.len(), 2, "{mail:?}");
+    assert_eq!(mail.len(), 1, "{mail:?}");
     assert!(mail[0].starts_with(&format!(
-        "## Your role on task {}: Worker\n\n",
-        f.called(&task)
-    )));
-    assert!(mail[1].starts_with(&format!(
         "You are assigned to task {} as its worker, by the human.\n\nTitle: \"Fix the build\"\
          \n\nIt fails on Node 26.\n\n",
         f.called(&task)
     )));
-    assert_eq!(f.handed_to(), [f.to.clone(), f.to.clone()]);
+    assert_eq!(f.handed_to(), std::slice::from_ref(&f.to));
     let detail = f.detail(&task);
     let held = &detail.assignments[0];
     assert_eq!(
@@ -266,84 +285,7 @@ fn mails_an_assignee_new_to_its_role_the_roles_prompt_then_the_brief_handed_over
             &None
         )
     );
-    assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 3);
-}
-
-#[test]
-fn sends_a_roles_prompt_only_to_an_agent_neither_launched_in_it_nor_holding_it_before() {
-    let f = fixture();
-    let launched = f.launched_in("launch-3", "reviewer");
-    let (one, two) = (made(&f, "c1", "b"), made(&f, "c2", "b"));
-    for (task, key, agent) in [
-        (&one, "a1", &f.to),
-        (&two, "a2", &f.to),
-        (&one, "a3", &launched),
-    ] {
-        let answer = assign_as(&f, None, task, key, agent.as_str(), "reviewer");
-        assert_eq!(answer.0, 200, "{}", answer.1);
-    }
-    let heads: Vec<String> = bodies(&f)
-        .iter()
-        .map(|body| body.lines().next().unwrap().to_owned())
-        .collect();
-    let [one, two] = [one, two].map(|task| f.called(&task));
-    assert_eq!(
-        heads,
-        [
-            format!("## Your role on task {one}: Reviewer"),
-            format!("You are assigned to task {one} as its reviewer, by the human."),
-            format!("You are assigned to task {two} as its reviewer, by the human."),
-            format!("You are assigned to task {one} as its reviewer, by the human."),
-        ]
-    );
-}
-
-#[test]
-fn refuses_what_it_cant_assign_and_records_and_hands_over_nothing() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let (to, peer) = (f.to.as_str().to_owned(), f.peer.as_str().to_owned());
-    let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
-    let mut answers = vec![
-        refused(&assign_as(&f, None, &task, "k1", &to, "auditor")),
-        refused(&assign_as(&f, None, &task, "k2", "nobody", "worker")),
-        refused(&assign_as(&f, None, unknown, "k3", &to, "worker")),
-        refused(&assign_as(&f, None, "nonsense", "k4", &to, "worker")),
-        (
-            assign_as(&f, Some(&f.peer), &task, "k5", &to, "worker").0,
-            String::new(),
-        ),
-    ];
-    f.set_state(&f.to.clone(), "closed");
-    answers.push(refused(&assign_as(&f, None, &task, "k6", &to, "worker")));
-    f.set_state(&f.peer.clone(), "lost");
-    answers.push(refused(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "k7",
-        &to,
-        "worker",
-    )));
-    assert_eq!(
-        answers,
-        [
-            (
-                400,
-                "no role is defined as auditor: bazhen roles lists them".to_owned()
-            ),
-            (404, "no agent nobody by that name".to_owned()),
-            (404, format!("no task {unknown}")),
-            (404, "no task nonsense".to_owned()),
-            (403, String::new()),
-            (404, format!("no agent {to} that can take a task")),
-            (404, format!("no agent {peer} that is open")),
-        ]
-    );
-    assert_eq!(
-        (granted(&f), bodies(&f).len(), f.handed_to().len()),
-        (0, 0, 0)
-    );
+    assert_eq!(answer.1["eventIds"].as_array().unwrap().len(), 2);
 }
 
 #[test]
@@ -356,18 +298,14 @@ fn grants_a_role_the_user_wrote_after_the_daemon_started_and_by_its_file_as_it_r
         "---\ntitle: Tester\ngrants: [worker]\n---\nTest it.\n",
     );
     let after = assign_as(&f, None, &task, "a2", f.to.as_str(), "tester");
-    let prompt = bodies(&f)
-        .into_iter()
-        .find(|body| body.contains("Test it."));
     assert_eq!(
-        (before, after.0, prompt.is_some()),
+        (before, after.0),
         (
             (
                 400,
                 "no role is defined as tester: bazhen roles lists them".to_owned()
             ),
-            200,
-            true
+            200
         ),
         "{}",
         after.1
@@ -386,7 +324,7 @@ pub(super) fn lacks_a_project(agent: &AgentId) -> Value {
 fn gives_a_role_that_needs_a_project_to_no_agent_in_none_whoever_asks() {
     let f = fixture();
     let alone = f.launched_alone("launch-3");
-    let (_, leading) = delegate::led(&f, "p", &f.to);
+    let (_, leading) = subtasks::led(&f, "p", &f.to);
     let task = made(&f, "c", "b");
     let own = json!({ "idempotencyKey": "o", "title": "T", "brief": "b" });
     let (status, owned) = create_as(&f, Some(&f.to), &own);
@@ -409,16 +347,6 @@ fn gives_a_role_that_needs_a_project_to_no_agent_in_none_whoever_asks() {
         assign_as(&f, None, &task, "a4", f.peer.as_str(), "lead"),
     ];
     assert_eq!(given.each_ref().map(|g| g.0), [200, 200], "{given:?}");
-}
-
-#[test]
-fn makes_no_task_whose_role_its_agent_lacks_a_project_for() {
-    let f = fixture();
-    let alone = f.launched_alone("launch-3");
-    let before = events(&f);
-    let answer = create_as(&f, None, &assigning("c", alone.as_str(), "lead"));
-    assert_eq!(answer, (409, lacks_a_project(&alone)));
-    assert_eq!((tasks_made(&f).len(), events(&f)), (0, before));
 }
 
 #[test]
@@ -447,71 +375,45 @@ fn hands_an_assignments_mail_over_only_once_its_write_commits() {
 }
 
 #[test]
-fn hands_over_the_mail_of_an_assignment_whose_caller_left_before_it_committed() {
+fn hands_over_the_mail_of_a_verb_whose_caller_left_before_it_committed() {
     let f = fixture();
     let task = made(&f, "c", "b");
-    let made_task = task.clone();
-    let body = json!({ "idempotencyKey": "a", "agentId": f.to.as_str(), "role": "worker" });
-    let before = bodies(&f).len();
-    let assigned = f.left_before_it_committed(assign(
-        State(f.core.clone()),
-        Extension(caller(None)),
-        PathId(task),
-        Bytes::from(body.to_string()),
-    ));
-    let (assign_queued, assign_handed) = (bodies(&f).len() - before, f.handed_to().len());
-    let asking = assigning("m", f.peer.as_str(), "worker").to_string();
-    let (asked, grant) = crate::tasks::asked(asking.as_bytes()).unwrap();
-    let before = bodies(&f).len();
-    let human = caller(None);
-    let created = f.left_before_it_committed(create(&f.core, &human, asked, grant));
-    let (create_queued, create_handed) = (bodies(&f).len() - before, f.handed_to().len());
-    let assignment = assignments(&f)[0].0.clone();
-    let body = json!({ "idempotencyKey": "u", "assignmentId": assignment });
-    let before = bodies(&f).len();
-    let unassigned = f.left_before_it_committed(unassign(
-        State(f.core.clone()),
-        Extension(caller(None)),
-        PathId(made_task),
-        Bytes::from(body.to_string()),
-    ));
-    let (unassign_queued, unassign_handed) = (bodies(&f).len() - before, f.handed_to().len());
-    let created_task: String = sql(&f, |db| {
-        db.query_row(
-            "SELECT task_id FROM assignments ORDER BY created_event_id DESC LIMIT 1",
-            (),
-            |row| row.get(0),
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    let done = |key: &str| {
+        let body = json!({ "idempotencyKey": key, "outcome": "done" });
+        finish(
+            State(f.core.clone()),
+            Extension(caller(None)),
+            PathId(task.clone()),
+            Bytes::from(body.to_string()),
         )
-    });
-    let body = json!({ "idempotencyKey": "d", "outcome": "done" });
+    };
+    f.handed_to();
     let before = bodies(&f).len();
-    let finished = f.left_before_it_committed(finish(
+    let finished = f.left_before_it_committed(done("d"));
+    let (finish_queued, finish_handed) = (bodies(&f).len() - before, f.handed_to().len());
+    let before = bodies(&f).len();
+    let reopened = f.left_before_it_committed(reopen(
         State(f.core.clone()),
         Extension(caller(None)),
-        PathId(created_task),
-        Bytes::from(body.to_string()),
+        PathId(task.clone()),
+        Bytes::from(json!({ "idempotencyKey": "r" }).to_string()),
     ));
-    let (finish_queued, finish_handed) = (bodies(&f).len() - before, f.handed_to().len());
+    let (reopen_queued, reopen_handed) = (bodies(&f).len() - before, f.handed_to().len());
     let states: Vec<String> = assignments(&f)
         .into_iter()
         .map(|(_, state, _)| state)
         .collect();
     assert_eq!(
         (
-            (assigned, assign_queued > 0, assign_handed),
-            (created, create_queued > 0, create_handed),
-            (unassigned, unassign_queued > 0, unassign_handed),
             (finished, finish_queued > 0, finish_handed),
-            granted(&f),
+            (reopened, reopen_queued > 0, reopen_handed),
             states
         ),
         (
-            (false, true, assign_queued),
-            (false, true, create_queued),
-            (false, true, unassign_queued),
             (false, true, finish_queued),
-            2,
-            vec!["ended".to_owned(), "ended".to_owned()]
+            (false, true, reopen_queued),
+            vec!["ended".to_owned(), "active".to_owned()]
         )
     );
 }
@@ -531,38 +433,6 @@ fn gives_out_a_task_made_with_a_brief_too_long_to_carry_cutting_it_short_in_the_
             length(&mail) <= MAIL_LIMIT
         ),
         (200, 1, true, true)
-    );
-}
-
-#[test]
-fn answers_a_repeated_assignment_with_its_first_answer_and_mails_no_one_twice() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let first = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
-    let handed = f.handed_to().len();
-    let again = assign_as(&f, None, &task, "a", f.to.as_str(), "worker");
-    assert_eq!(
-        (
-            again,
-            handed,
-            f.handed_to().len(),
-            granted(&f),
-            bodies(&f).len()
-        ),
-        (first, 2, 0, 1, 2)
-    );
-    assert_eq!(
-        [
-            refused(&assign_as(&f, None, &task, "a", f.to.as_str(), "reviewer")),
-            refused(&assign_as(&f, None, &task, "b", f.to.as_str(), "reviewer")),
-        ],
-        [
-            (
-                409,
-                "idempotency key a was first used for a different request".to_owned()
-            ),
-            (409, format!("{} is already assigned to the task", f.to)),
-        ]
     );
 }
 
@@ -602,26 +472,6 @@ fn refusal_of(answer: &(u16, Value)) -> (u16, Option<String>) {
     (answer.0, answer.1["message"].as_str().map(str::to_owned))
 }
 
-#[test]
-fn refuses_an_agent_off_the_task_where_the_human_assigns_it() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let peer = f.peer.clone();
-    let ask = |key: &str, by: Option<&AgentId>| {
-        refusal_of(&assign_as(&f, by, &task, key, f.to.as_str(), "worker"))
-    };
-    assert_eq!(
-        [ask("k1", Some(&peer)), ask("k2", None)],
-        [
-            (
-                403,
-                Some("only the task's lead or owner can assign it".to_owned())
-            ),
-            (200, None)
-        ]
-    );
-}
-
 /// Asks, as `caller`, for the task `body` names, as `POST /v1/tasks` does.
 fn create_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     let (task, assign) = crate::tasks::asked(body.to_string().as_bytes()).unwrap();
@@ -631,16 +481,6 @@ fn create_as(f: &Fixture, by: Option<&AgentId>, body: &Value) -> (u16, Value) {
     };
     let by = caller(by.cloned());
     f.answer(create(&f.core, &by, task, assign))
-}
-
-/// A body asking for a task, granting `role` on it to `agent`.
-fn assigning(key: &str, agent: &str, role: &str) -> Value {
-    json!({
-        "idempotencyKey": key,
-        "title": "Fix the build",
-        "brief": "It fails.",
-        "assign": { "agentId": agent, "role": role },
-    })
 }
 
 /// What `read` reads of the store, on the writer's connection.
@@ -665,222 +505,17 @@ fn tasks_made(f: &Fixture) -> Vec<(String, Option<String>, Option<String>)> {
     })
 }
 
-#[test]
-fn makes_a_task_and_grants_the_role_asked_on_it_in_one_write_keeping_the_agent_as_resolved() {
-    let f = fixture();
-    let to = f.to.clone();
-    let name: String = sql(&f, move |db| {
-        db.query_row(
-            "SELECT name FROM agent_sessions WHERE id = ?",
-            [to.as_str()],
-            |row| row.get(0),
-        )
-    });
-    let (status, made) = create_as(&f, None, &assigning("c", &name, "worker"));
-    assert_eq!(status, 200, "{made}");
-    let task = made["taskId"].as_str().unwrap();
-    let detail = f.detail(task);
-    let held = &detail.assignments[0];
-    assert_eq!(
-        (
-            held.id.as_str(),
-            &held.agent_id,
-            held.role.as_str(),
-            &held.parent_assignment_id,
-            made["eventIds"].as_array().unwrap().len(),
-        ),
-        (
-            made["assignmentId"].as_str().unwrap(),
-            &f.to,
-            "worker",
-            &None,
-            4
-        )
-    );
-    let kept: String = sql(&f, |db| {
-        db.query_row(
-            "SELECT response FROM idempotency_keys WHERE key = 'layer:work:once:c'",
-            (),
-            |row| row.get(0),
-        )
-    });
-    let kept: Value = serde_json::from_str(&kept).unwrap();
-    assert_eq!(
-        kept["request"].as_str().unwrap(),
-        format!(
-            r#"{{"caller":null,"title":"Fix the build","brief":"It fails.","assign":{{"agentId":"{}","role":"worker"}}}}"#,
-            f.to
-        )
-    );
-    let heads: Vec<String> = bodies(&f)
-        .iter()
-        .map(|body| body.lines().next().unwrap().to_owned())
-        .collect();
-    assert_eq!(
-        (heads, f.handed_to().len()),
-        (
-            vec![
-                format!("## Your role on task {}: Worker", f.called(task)),
-                format!(
-                    "You are assigned to task {} as its worker, by the human.",
-                    f.called(task)
-                ),
-            ],
-            2
-        )
-    );
-}
-
-#[test]
-fn makes_no_task_when_the_role_it_asks_to_grant_cant_be_granted() {
-    let f = fixture();
-    let to = f.to.as_str().to_owned();
-    let mut answers = vec![
-        refused(&create_as(&f, None, &assigning("c1", &to, "auditor"))),
-        refused(&create_as(&f, None, &assigning("c2", "nobody", "worker"))),
-    ];
-    f.set_state(&f.to.clone(), "closed");
-    answers.push(refused(&create_as(
-        &f,
-        None,
-        &assigning("c3", &to, "worker"),
-    )));
-    assert_eq!(
-        answers,
-        [
-            (
-                400,
-                "no role is defined as auditor: bazhen roles lists them".to_owned()
-            ),
-            (404, "no agent nobody by that name".to_owned()),
-            (404, format!("no agent {to} that can take a task")),
-        ]
-    );
-    assert_eq!(
-        (
-            tasks_made(&f),
-            granted(&f),
-            bodies(&f).len(),
-            f.handed_to().len()
-        ),
-        (vec![], 0, 0, 0)
-    );
-}
-
-#[test]
-fn grants_an_agents_subtask_under_the_assignment_it_delegates_from_and_its_own_under_none() {
-    let f = fixture();
-    let parent = made(&f, "p", "b");
-    let lead = assign_as(&f, None, &parent, "a", f.peer.as_str(), "lead");
-    assert_eq!(lead.0, 200, "{}", lead.1);
-    let lead = lead.1["assignmentId"].as_str().unwrap().to_owned();
-    f.handed_to();
-    let mut sub = assigning("s", f.to.as_str(), "worker");
-    sub["parentTaskId"] = json!(parent);
-    let (status, delegated) = create_as(&f, Some(&f.peer), &sub);
-    assert_eq!(status, 200, "{delegated}");
-    let own = json!({ "idempotencyKey": "o", "title": "T", "brief": "b" });
-    let (_, own) = create_as(&f, Some(&f.peer), &own);
-    let mut under_own = json!({ "idempotencyKey": "u", "title": "T", "brief": "b" });
-    under_own["parentTaskId"] = own["taskId"].clone();
-    let (status, under_own) = create_as(&f, Some(&f.peer), &under_own);
-    assert_eq!(status, 200, "{under_own}");
-    let id = |made: &Value| made["taskId"].as_str().unwrap().to_owned();
-    let peer = Some(f.peer.as_str().to_owned());
-    assert_eq!(
-        tasks_made(&f),
-        [
-            (parent.clone(), None, None),
-            (id(&delegated), peer.clone(), Some(lead.clone())),
-            (id(&own), peer.clone(), None),
-            (id(&under_own), peer, None),
-        ]
-    );
-    let detail = f.detail(&id(&delegated));
-    assert_eq!(
-        detail.assignments[0]
-            .parent_assignment_id
-            .as_ref()
-            .map(|a| a.as_str().to_owned()),
-        Some(lead)
-    );
-}
-
-#[test]
-fn refuses_an_agents_subtask_assigning_a_role_its_role_on_the_parent_doesnt_grant() {
-    let f = fixture();
-    f.role_file(
-        "manager",
-        "---\ntitle: Manager\ngrants: [worker]\n---\nManage it.\n",
-    );
-    let parent = made(&f, "p", "b");
-    let manager = assign_as(&f, None, &parent, "a", f.peer.as_str(), "manager");
-    assert_eq!(manager.0, 200, "{}", manager.1);
-    f.handed_to();
-    let mut sub = assigning("s", f.to.as_str(), "reviewer");
-    sub["parentTaskId"] = json!(parent);
-    assert_eq!(
-        (
-            refused(&create_as(&f, Some(&f.peer), &sub)),
-            tasks_made(&f).len()
-        ),
-        (
-            (
-                403,
-                format!("agent {} can't make an agent reviewer", f.peer)
-            ),
-            1
-        )
-    );
-}
-
-#[test]
-fn refuses_an_agents_subtask_under_a_task_it_neither_owns_nor_grants_on_making_nothing() {
-    let f = fixture();
-    let parent = made(&f, "p", "b");
-    let worker = assign_as(&f, None, &parent, "a", f.peer.as_str(), "worker");
-    assert_eq!(worker.0, 200, "{}", worker.1);
-    let mut sub = json!({ "idempotencyKey": "s", "title": "T", "brief": "b" });
-    sub["parentTaskId"] = json!(parent);
-    assert_eq!(
-        (
-            refused(&create_as(&f, Some(&f.peer), &sub)),
-            tasks_made(&f).len()
-        ),
-        (
-            (
-                403,
-                "only the task's lead or owner can assign it".to_owned()
-            ),
-            1
-        )
-    );
-}
-
-/// Asks, as `caller`, that `assignment` be taken off `task`.
-pub(super) fn unassign_as(
-    f: &Fixture,
-    by: Option<&AgentId>,
-    task: &str,
-    key: &str,
-    assignment: &str,
-) -> (u16, Value) {
-    let body = json!({ "idempotencyKey": key, "assignmentId": assignment });
-    let response = f.runtime.block_on(unassign(
-        State(f.core.clone()),
-        Extension(caller(by.cloned())),
-        PathId(task.to_owned()),
-        Bytes::from(body.to_string()),
-    ));
-    let status = response.status().as_u16();
-    let bytes = f
-        .runtime
-        .block_on(axum::body::to_bytes(response.into_body(), 1 << 20))
+/// Ends `assignment` and moves up what that strands, in one write, as a daemon that still took
+/// agents off tasks did.
+pub(super) fn taken_off(f: &Fixture, assignment: &str) {
+    let id = AssignmentId::parse(assignment).unwrap();
+    f.runtime
+        .block_on(crate::testing::system(f).write(move |tx| {
+            end_assignment(tx, &id, AssignmentEndedReason::Unassigned)?;
+            lifted(tx)
+        }))
+        .unwrap()
         .unwrap();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
 }
 
 /// The id of the assignment an answer granted.
@@ -937,166 +572,13 @@ fn under(key: &str, parent: &str) -> Value {
 }
 
 #[test]
-fn unassigns_an_agent_ending_what_was_granted_under_it_and_mails_each_agent_it_ends() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-    let worker = granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "w",
-        f.to.as_str(),
-        "worker",
-    ));
-    let before = bodies(&f).len();
-    let answer = unassign_as(&f, None, &task, "u", &lead);
-    assert_eq!(answer.0, 200, "{}", answer.1);
-    let ended = |id: &str, why: &str| (id.to_owned(), "ended".to_owned(), Some(why.to_owned()));
-    let named = named(&f, &task);
-    assert_eq!(
-        (
-            assignments(&f),
-            bodies(&f)[before..].to_vec(),
-            answer.1["eventIds"].as_array().unwrap().len()
-        ),
-        (
-            vec![ended(&lead, "unassigned"), ended(&worker, "parent_ended")],
-            vec![
-                crate::task_mail::unassigned_mail(&named, None),
-                line_ended_mail(&named)
-            ],
-            3
-        )
-    );
-}
-
-#[test]
-fn names_the_agent_that_unassigns_and_mails_no_caller_it_takes_off() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
-    let worker = granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "w",
-        f.to.as_str(),
-        "worker",
-    ));
-    let (_, own) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let own = own["taskId"].as_str().unwrap().to_owned();
-    let itself = granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &own,
-        "s",
-        f.peer.as_str(),
-        "worker",
-    ));
-    let before = bodies(&f).len();
-    let by_lead = unassign_as(&f, Some(&f.peer), &task, "u1", &worker);
-    let by_itself = unassign_as(&f, Some(&f.peer), &own, "u2", &itself);
-    let name: String = {
-        let peer = f.peer.clone();
-        sql(&f, move |db| {
-            db.query_row(
-                "SELECT name FROM agent_sessions WHERE id = ?",
-                [peer.as_str()],
-                |row| row.get(0),
-            )
-        })
-    };
-    let from = Agent {
-        id: &f.peer,
-        name: &name,
-    };
-    assert_eq!(
-        (by_lead.0, by_itself.0, bodies(&f)[before..].to_vec()),
-        (
-            200,
-            200,
-            vec![crate::task_mail::unassigned_mail(
-                &named(&f, &task),
-                Some(from)
-            )]
-        )
-    );
-}
-
-#[test]
-fn refuses_to_unassign_one_not_active_or_for_an_agent_it_wasnt_granted_under_recording_nothing() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let theirs = granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
-    granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
-    assert_eq!(unassign_as(&f, None, &task, "u1", &theirs).0, 200);
-    let before = events(&f);
-    let other = made(&f, "c2", "b");
-    let held = granted_id(&assign_as(&f, None, &other, "a3", f.to.as_str(), "worker"));
-    let before_refusals = events(&f);
-    assert_eq!(
-        [
-            refused(&unassign_as(&f, None, &task, "u2", &theirs)),
-            refused(&unassign_as(&f, Some(&f.peer), &other, "u3", &held)),
-        ],
-        [
-            (409, format!("{theirs} is not active")),
-            (
-                403,
-                "only an agent it was granted under, the owner or the human can unassign it"
-                    .to_owned()
-            ),
-        ]
-    );
-    assert!(before_refusals > before);
-    assert_eq!(events(&f), before_refusals);
-}
-
-#[test]
-fn answers_a_replayed_unassign_as_it_first_did_and_refuses_its_key_for_another() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let one = granted_id(&assign_as(&f, None, &task, "a1", f.to.as_str(), "worker"));
-    let two = granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
-    let first = unassign_as(&f, None, &task, "u", &one);
-    assert_eq!(first.0, 200, "{}", first.1);
-    assert_eq!(
-        [
-            unassign_as(&f, None, &task, "u", &one),
-            (
-                refused(&unassign_as(&f, None, &task, "u", &two)).0,
-                Value::Null
-            ),
-        ],
-        [first.clone(), (409, Value::Null)]
-    );
-}
-
-#[test]
-fn unassigns_an_agent_gone_by_then_leaving_it_untold() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let held = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
-    f.set_state(&f.to.clone(), "closed");
-    let before = bodies(&f).len();
-    let answer = unassign_as(&f, None, &task, "u", &held);
-    assert_eq!((answer.0, bodies(&f).len()), (200, before), "{}", answer.1);
-}
-
-#[test]
 fn moves_a_subtask_its_delegation_left_to_the_human_and_escalates_the_agent_it_was_delegated_by() {
     let f = fixture();
     let task = made(&f, "c", "b");
     let lead = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "lead"));
     let (_, sub) = create_as(&f, Some(&f.peer), &under("s", &task));
     let sub = sub["taskId"].as_str().unwrap().to_owned();
-    let answer = unassign_as(&f, None, &task, "u", &lead);
-    assert_eq!(answer.0, 200, "{}", answer.1);
+    taken_off(&f, &lead);
     let named = named(&f, &sub);
     assert_eq!(
         (tasks_made(&f)[1].clone(), items(&f)),
@@ -1132,12 +614,11 @@ fn lifts_a_chain_of_subtasks_to_the_live_owner_above_with_its_delegation_and_mai
     let (_, deeper) = create_as(&f, Some(&f.to), &under("d", &sub));
     let deeper = deeper["taskId"].as_str().unwrap().to_owned();
     let before = bodies(&f).len();
-    let answer = unassign_as(&f, Some(&f.peer), &part, "u", &lead);
-    assert_eq!(answer.0, 200, "{}", answer.1);
+    taken_off(&f, &lead);
     let peer = Some(f.peer.as_str().to_owned());
     let mail = bodies(&f)[before..].to_vec();
     assert_eq!(
-        (tasks_made(&f)[2..].to_vec(), mail[1..].to_vec()),
+        (tasks_made(&f)[2..].to_vec(), mail),
         (
             vec![
                 (sub.clone(), peer.clone(), Some(above.clone())),
@@ -1379,46 +860,6 @@ fn tells_at_start_each_agent_whose_line_an_ended_agent_s_work_ends_though_its_ne
         ),
         (Ok(()), true, 1),
         "{told:?}"
-    );
-}
-
-#[test]
-fn refuses_an_agent_that_cant_unassign_where_the_human_can() {
-    let f = fixture();
-    let task = made(&f, "c", "b");
-    let held = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
-    granted_id(&assign_as(&f, None, &task, "a2", f.peer.as_str(), "worker"));
-    let peer = f.peer.clone();
-    let ask = |key: &str, by: Option<&AgentId>| refusal_of(&unassign_as(&f, by, &task, key, &held));
-    assert_eq!(
-        [ask("k1", Some(&peer)), ask("k2", None)],
-        [
-            (
-                403,
-                Some(
-                    "only an agent it was granted under, the owner or the human can unassign it"
-                        .to_owned()
-                )
-            ),
-            (200, None)
-        ]
-    );
-}
-
-#[test]
-fn refuses_to_unassign_on_no_task_or_a_path_that_names_none() {
-    let f = fixture();
-    let asgn = "asgn_01900000000070008000000000000009";
-    let unknown = "task_0190a1b2c3d47abc8def0123456789ff";
-    assert_eq!(
-        [
-            refused(&unassign_as(&f, None, unknown, "u1", asgn)),
-            refused(&unassign_as(&f, None, "nonsense", "u2", asgn)),
-        ],
-        [
-            (404, format!("no task {unknown}")),
-            (404, "no task nonsense".to_owned())
-        ]
     );
 }
 

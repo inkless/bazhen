@@ -647,6 +647,21 @@ impl Daemon {
             .map_err(|e| format!("{method} {path}: {e}").into())
     }
 
+    /// As `call_within`, as `agent`, with its own token.
+    pub(crate) fn call_as(
+        &self,
+        agent: &str,
+        path: &str,
+        body: &impl Serialize,
+        within: Duration,
+    ) -> Res<Reply> {
+        let token = self.token_of(agent)?;
+        let headers = [("bazhen-agent-token", token.as_str())];
+        let body = serde_json::to_vec(body)?;
+        http::request_within(&self.local(), "POST", path, &headers, &body, within)
+            .map_err(|e| format!("POST {path}: {e}").into())
+    }
+
     /// A request over HTTP, as a browser makes it, with `headers` and `body` as JSON when there is
     /// one. It carries no cookie unless `headers` does, as from a browser that never paired.
     pub(crate) fn browser(

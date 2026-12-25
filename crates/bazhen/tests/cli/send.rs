@@ -1,4 +1,4 @@
-//! `bazhen agents send` and `tasks send`: one text, from the words or a file, sent once under a
+//! `bazhen agents send`: one text, from the words or a file, sent once under a
 //! fresh key; with `--wait`, the id said before the wait so no message is lost, and an exit status
 //! that tells a script how the message stands.
 
@@ -6,10 +6,10 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::process::Command;
 
-use bazhen::bazhen_protocol::{agents, mail, tasks};
+use bazhen::bazhen_protocol::{agents, mail};
 use serde_json::{Value, json};
 
-use crate::support::fixtures::{AGENT, MSG, MSG2, OTHER, TASK, agent, snapshot};
+use crate::support::fixtures::{AGENT, MSG, OTHER, TASK, agent, snapshot};
 use crate::support::{KEY, Ran, Res, Scene, masked};
 
 const AS_AGENT: &[(&str, &str)] = &[("BAZHEN_AGENT_ID", AGENT)];
@@ -19,16 +19,8 @@ fn to_agent(agent: &str) -> String {
     format!("POST /v1/agents/{agent}/messages")
 }
 
-fn to_task() -> String {
-    format!("POST /v1/tasks/{TASK}/messages")
-}
-
 fn send(s: &Scene, argv: &[&str]) -> Res<Ran> {
     s.bazhen_with(&[&["agents", "send"][..], argv].concat(), AS_AGENT)
-}
-
-fn task_send(s: &Scene, argv: &[&str]) -> Res<Ran> {
-    s.bazhen_with(&[&["tasks", "send"][..], argv].concat(), AS_AGENT)
 }
 
 /// The daemon takes a message to `agent` as MSG.
@@ -48,23 +40,6 @@ fn waited(s: &Scene, states: &[(&str, &str, &str)]) -> Res<()> {
         .collect();
     s.daemon
         .answer::<mail::WaitMessagesResponse>(WAIT, json!({ "messages": messages }))?;
-    Ok(())
-}
-
-fn broadcast(s: &Scene, sent: &[(&str, &str)], skipped: bool) -> Res<()> {
-    let sent: Vec<Value> = sent
-        .iter()
-        .map(|(agent, id)| json!({ "agentId": agent, "messageId": id }))
-        .collect();
-    let skipped = if skipped {
-        json!([{ "agentId": AGENT, "reason": "it is closing" }])
-    } else {
-        json!([])
-    };
-    s.daemon.answer::<tasks::BroadcastMessageResponse>(
-        &to_task(),
-        json!({ "sent": sent, "skipped": skipped, "eventIds": [1] }),
-    )?;
     Ok(())
 }
 
@@ -279,90 +254,7 @@ fn wait_exits_as_the_message_stands() -> Res<()> {
 }
 
 #[test]
-fn tasks_send_sends_one_text_to_the_tasks_assignees_whatever_options_come_before_the_task()
--> Res<()> {
-    let s = Scene::new()?;
-    broadcast(&s, &[(OTHER, MSG)], false)?;
-    s.daemon.takes_agent_in(AGENT, &s.dir)?;
-    fs::write(s.dir.join("m.md"), "file text")?;
-    let words = task_send(&s, &[TASK, "Rebase", "now."])?;
-    let file = task_send(&s, &["--file", "m.md", TASK])?;
-    let piped = s.bazhen_fed(
-        &["tasks", "send", TASK, "--file", "/dev/stdin"],
-        AS_AGENT,
-        "from a pipe\n",
-    )?;
-    assert_eq!(
-        (words.code, words.stdout),
-        (0, format!("sent {MSG} to {OTHER}\n"))
-    );
-    assert_eq!([file.code, piped.code], [0, 0]);
-    assert_eq!(
-        bodies(&s, &to_task()),
-        ["Rebase now.", "file text", "from a pipe\n"]
-            .map(|body| json!({ "idempotencyKey": KEY, "body": body }))
-    );
-    Ok(())
-}
-
-#[test]
-fn tasks_send_exits_as_bounced_when_it_skipped_anyone_and_waits_on_nothing_it_didnt_send() -> Res<()>
-{
-    let skipped = format!("skipped {AGENT}: it is closing\n");
-    let s = Scene::new()?;
-    broadcast(&s, &[(OTHER, MSG)], true)?;
-    let some = task_send(&s, &[TASK, "hi"])?;
-    waited(&s, &[(MSG, OTHER, "seen")])?;
-    let landed = task_send(&s, &[TASK, "hi", "--wait"])?;
-    broadcast(&s, &[], true)?;
-    let none = task_send(&s, &[TASK, "hi"])?;
-    let none_waiting = task_send(&s, &[TASK, "hi", "--wait"])?;
-    assert_eq!(
-        [some, landed, none, none_waiting].map(|r| (r.code, r.stdout)),
-        [
-            (4, format!("sent {MSG} to {OTHER}\n{skipped}")),
-            (4, format!("{skipped}{MSG} to {OTHER}: seen\n")),
-            (4, skipped.clone()),
-            (4, skipped.clone()),
-        ]
-    );
-    assert_eq!(s.daemon.calls(WAIT).len(), 1);
-    Ok(())
-}
-
-#[test]
-fn tasks_send_waits_on_every_message_and_exits_with_the_worst() -> Res<()> {
-    let s = Scene::new()?;
-    broadcast(&s, &[(OTHER, MSG), (AGENT, MSG2)], false)?;
-    for (first, second, code) in [
-        ("seen", "delivered", 0),
-        ("seen", "queued", 5),
-        ("queued", "undeliverable", 4),
-    ] {
-        waited(&s, &[(MSG, OTHER, first), (MSG2, AGENT, second)])?;
-        let ran = task_send(&s, &[TASK, "hi", "--wait"])?;
-        assert_eq!(
-            (ran.code, ran.stderr),
-            (
-                code,
-                format!("sent {MSG} to {OTHER}\nsent {MSG2} to {AGENT}\nwaiting up to 60 s\n")
-            ),
-            "{first} {second}"
-        );
-    }
-    assert_eq!(bodies(&s, WAIT).len(), 3);
-    assert!(
-        bodies(&s, WAIT)
-            .iter()
-            .all(|b| *b == json!({ "messageIds": [MSG, MSG2], "timeoutMs": 60_000 })),
-        "{:?}",
-        bodies(&s, WAIT)
-    );
-    Ok(())
-}
-
-#[test]
-fn tasks_send_refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message() -> Res<()> {
+fn refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message() -> Res<()> {
     let s = Scene::new()?;
     let fifo = s.dir.join("fifo");
     assert!(Command::new("mkfifo").arg(&fifo).status()?.success());
@@ -374,7 +266,7 @@ fn tasks_send_refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message(
         (fifo.as_str(), "not a regular file"),
         (big.as_str(), "more than 1048576 bytes"),
     ] {
-        let ran = task_send(&s, &[TASK, "--file", path])?;
+        let ran = send(&s, &[OTHER, "--file", path])?;
         assert_eq!(
             ran,
             Ran {
@@ -384,7 +276,7 @@ fn tasks_send_refuses_sending_nothing_a_file_that_isnt_a_whole_readable_message(
             }
         );
     }
-    let missing = task_send(&s, &[TASK, "--file", "missing.md"])?;
+    let missing = send(&s, &[OTHER, "--file", "missing.md"])?;
     assert_eq!((missing.code, missing.stdout.as_str()), (1, ""));
     assert!(missing.stderr.contains("missing.md"), "{}", missing.stderr);
     assert_eq!(s.daemon.routes(), Vec::<String>::new());
@@ -524,11 +416,11 @@ fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Re
         ),
         (
             &["agents", "send", OTHER, "use", "--task", TASK],
-            "agents send takes no --task: to send to a task's agents, use tasks send",
+            "agents send takes no --task: name the agent on it",
         ),
         (
             &["inbox", "escalate", "Pin", "it?", "--file", "q.md"],
-            "--file is for agents send and tasks send",
+            "--file is for agents send",
         ),
         (
             &["agents", "send", OTHER, "hi", "--timeout", "5"],
@@ -542,17 +434,12 @@ fn refuses_a_send_without_one_text_or_with_another_verbs_option_as_usage() -> Re
             &["agents", "send", OTHER, "hi", "--wait", "--timeout", "1.5"],
             "not 1.5",
         ),
-        (
-            &["tasks", "list", "--wait"],
-            "--wait is for agents send and tasks send",
-        ),
+        (&["tasks", "list", "--wait"], "--wait is for agents send"),
         (
             &["tasks", "list", "--timeout", "5"],
-            "--timeout is for agents send and tasks send",
+            "--timeout is for agents send",
         ),
-        (&["tasks", "send"], "missing the task to send to"),
-        (&["tasks", "send", TASK], "the text"),
-        (&["tasks", "send", TASK, "hi", "--file", "f"], "not both"),
+        (&["agents", "send", OTHER, "hi", "--file", "f"], "not both"),
     ];
     for (argv, says) in refused {
         let ran = s.bazhen_with(argv, AS_AGENT)?;

@@ -85,8 +85,8 @@ export function useTask(id: string): Async<TaskInFull> {
   );
 }
 
-/** Whom an ended task is opened again for, and what should change, if anything is said of it. */
-export type ReopenAsked = Pick<ReopenTaskRequest, "agentId" | "note">;
+/** What should change in a task opened again, if anything is said of it. */
+export type ReopenAsked = Pick<ReopenTaskRequest, "note">;
 
 /**
  * What the person can do to a task. Each posts once under the key given, which a try again gives
@@ -96,7 +96,7 @@ export interface TaskActions {
   newKey(): string;
   /** Ends it. `cascade` cancels the open tasks under it too, which else refuse the cancel. */
   cancel(id: string, cascade: boolean, key: string): Promise<void>;
-  /** Opens an ended one again, in the role the daemon picks. */
+  /** Opens an ended one again: the daemon gives it back to the agent last on it, if it can take it. */
   reopen(id: string, asked: ReopenAsked, key: string): Promise<void>;
 }
 

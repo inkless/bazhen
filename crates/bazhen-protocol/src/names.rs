@@ -352,22 +352,6 @@ impl schemars::JsonSchema for PastSessionId {
 }
 
 #[cfg(feature = "schema")]
-impl schemars::JsonSchema for AgentRef {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "AgentRef".into()
-    }
-
-    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({
-            "anyOf": [
-                generator.subschema_for::<crate::ids::AgentId>(),
-                generator.subschema_for::<AgentName>(),
-            ]
-        })
-    }
-}
-
-#[cfg(feature = "schema")]
 impl schemars::JsonSchema for Role {
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "Role".into()
@@ -594,10 +578,12 @@ impl schemars::JsonSchema for NameOrNone {
 /// a seven-digit number.
 const BASE_MAX: usize = 32;
 
-/// A project made into the start of a default name, as `nameBase` makes it: each run of
-/// characters a name can't hold becomes `-`, and the ends lose their `-` and `_`. The daemon keys
-/// its never-reused name counters by this, so it must match the TypeScript one's exactly.
-pub fn name_base(project: &str) -> String {
+/// The most letters a base of nothing else has when it is given `-agent`.
+const FEW_LETTERS: usize = 4;
+
+/// `project` in the characters of a name: each run of any others becomes `-`, and the ends lose
+/// their `-` and `_`.
+pub fn in_name_characters(project: &str) -> String {
     let mut replaced = String::with_capacity(project.len());
     let mut in_run = false;
     for c in project.chars() {
@@ -612,10 +598,19 @@ pub fn name_base(project: &str) -> String {
     let ends = |c: char| c == '-' || c == '_';
     let base: String = replaced.trim_matches(ends).chars().take(BASE_MAX).collect();
     let base = base.trim_matches(ends);
-    if base.is_empty() {
-        "agent".to_owned()
+    if base.is_empty() { "agent" } else { base }.to_owned()
+}
+
+/// A project made into the start of a default name, as `nameBase` makes it: `project` in the
+/// characters of a name, a few letters alone given `-agent`, as a few letters and a number is the
+/// form of short ids a layer may give what it keeps, and a name can be one. The daemon keys its
+/// never-reused name counters by this, so it must match the TypeScript one's exactly.
+pub fn name_base(project: &str) -> String {
+    let base = in_name_characters(project);
+    if base.len() <= FEW_LETTERS && base.bytes().all(|b| b.is_ascii_alphabetic()) {
+        format!("{base}-agent")
     } else {
-        base.to_owned()
+        base
     }
 }
 
@@ -656,7 +651,10 @@ mod name_base_tests {
         for (project, base) in [
             ("bazhen", "bazhen"),
             ("my project!", "my-project"),
-            ("__x__", "x"),
+            ("__x__", "x-agent"),
+            ("repo", "repo-agent"),
+            ("pulse", "pulse"),
+            ("k8s", "k8s"),
             ("", "agent"),
             ("--", "agent"),
             ("a  b", "a-b"),

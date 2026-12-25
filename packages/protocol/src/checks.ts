@@ -145,13 +145,6 @@ export const denialReason = check(DENIAL_REASON_RULE, saysWhy);
 /** Only a denial says why. */
 export const reasonOnDenial = check(REASON_ON_DENIAL_RULE, whyOnlyWithDenial);
 
-/** A delegation names the agent to delegate to, or one to launch, and not both. */
-export const agentOrLaunch = check(
-  "name the agent to delegate to, or one to launch, not both",
-  (request: { agentId?: unknown; launch?: unknown }) =>
-    (request.agentId === undefined) !== (request.launch === undefined),
-);
-
 /** Which harness takes each permission mode a launch may ask for; `ask` any. */
 const PERMISSION_MODE_HARNESS: ReadonlyMap<string, string> = new Map([
   ["acceptEdits", "claude-code"],

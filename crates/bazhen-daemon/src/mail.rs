@@ -47,8 +47,8 @@ pub fn length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// The agent states that take no more mail: one closing or closed gives its mail up, and one that
-/// failed never started, with nothing to give it up (`GONE`).
+/// The agent states that take no more mail: one closing, closed or failed to start gives up what
+/// it has (`GONE`).
 pub const GONE: [&str; 3] = ["closing", "closed", "failed"];
 
 /// The agent states whose mail stays queued, to be pushed once the agent runs or given up as it
@@ -625,11 +625,15 @@ pub(crate) fn queue_written(
         kind: s.kind,
         id: s.id.clone(),
     });
-    harness
-        .accepts_mail(&AgentRef {
-            session: session.as_ref(),
-        })
-        .map_err(|refusal| Sending::NoAgent(format!("no agent {agent} {}", refusal.reason)))?;
+    // An agent whose launch is on its way has no session until it runs, and its mail is held till
+    // then, so what its launch queues for it isn't refused for the want of one.
+    if !w.reads().agent_launching(agent.as_str())? {
+        harness
+            .accepts_mail(&AgentRef {
+                session: session.as_ref(),
+            })
+            .map_err(|refusal| Sending::NoAgent(format!("no agent {agent} {}", refusal.reason)))?;
+    }
     let (message_id, event) = w.queue_mail(agent, mail)?;
     fresh.push(Queued {
         agent: agent.clone(),

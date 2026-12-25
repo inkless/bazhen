@@ -12,7 +12,6 @@ const NOTHING = () => undefined;
 const Opened = ({ refused = null }: { refused?: string | null }) => (
   <Overlaid>
     <OpenAgainDialog
-      to="lark-1"
       isPending={false}
       refused={refused}
       forgetRefusal={NOTHING}

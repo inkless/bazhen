@@ -39,6 +39,7 @@ pub use projects::{
 pub use task_verbs::escalate::{AnswerEscalationRequest, PassEscalationRequest};
 pub use task_verbs::reopen::{ReopenTaskRequest, ReopenTaskResponse};
 pub use task_verbs::set::{SetTaskRequest, WAITS_ON_MAX};
+pub use task_verbs::start::StartTaskRequest;
 pub use views::{
     ASSIGNMENTS, ASSIGNMENTS_SHOWN, AVAILABLE_SHOWN, AssignmentsArgs, AssignmentsFields,
     AssignmentsLists, AssignmentsView, AvailableTaskRow, BRIEF_MAX_BYTES, FINISH_NOTE_MAX_BYTES,

@@ -54,10 +54,8 @@ use bazhen_protocol::shells::{
 };
 use bazhen_protocol::stream::{STREAM_FRAME_MAX_BYTES, StreamClientFrame, StreamServerFrame};
 use bazhen_protocol::tasks::{
-    AddTaskNoteRequest, AssignTaskRequest, AssignTaskResponse, BroadcastMessageRequest,
-    BroadcastMessageResponse, CreateTaskRequest, CreateTaskResponse, DelegateTaskRequest,
-    EscalateRequest, EscalateResponse, FinishTaskRequest, TaskCommandResponse, TaskDetail,
-    UnassignTaskRequest,
+    AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
+    FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
 use bazhen_protocol::terminals::TerminalScreen;
 use bazhen_protocol::text::{
@@ -358,16 +356,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         "AgentMessagesResponse",
         round_trips::<AgentMessagesResponse>,
     ),
-    ("AssignTaskRequest", round_trips::<AssignTaskRequest>),
-    ("AssignTaskResponse", round_trips::<AssignTaskResponse>),
-    (
-        "BroadcastMessageRequest",
-        round_trips_at_edge::<BroadcastMessageRequest>,
-    ),
-    (
-        "BroadcastMessageResponse",
-        round_trips::<BroadcastMessageResponse>,
-    ),
     (
         "AnswerAttentionRequest",
         round_trips_at_edge::<AnswerAttentionRequest>,
@@ -388,7 +376,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
         round_trips_at_edge::<CreateTaskRequest>,
     ),
     ("CreateTaskResponse", round_trips::<CreateTaskResponse>),
-    ("DelegateTaskRequest", round_trips::<DelegateTaskRequest>),
     ("DevicesResponse", round_trips::<DevicesResponse>),
     (
         "DismissAttentionRequest",
@@ -514,7 +501,6 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("StreamServerFrame", round_trips::<StreamServerFrame>),
     ("TaskCommandResponse", round_trips::<TaskCommandResponse>),
     ("TaskDetail", round_trips::<TaskDetail>),
-    ("UnassignTaskRequest", round_trips::<UnassignTaskRequest>),
     (
         "UnlinkShellRequest",
         round_trips_at_edge::<UnlinkShellRequest>,
@@ -621,7 +607,6 @@ fn each_refinement_the_protocol_makes_is_named_where_it_makes_it() {
         "x-bazhen-transform": "trim", "minLength": 1, "maxLength": 200, "x-bazhen-check": "newTaskTitle",
     });
     assert_eq!(tagged::<CreateTaskRequest>(Some("title"), &keys), title);
-    assert_eq!(tagged::<DelegateTaskRequest>(Some("title"), &keys), title);
     assert_eq!(
         tagged::<AddTaskNoteRequest>(Some("text"), &keys),
         serde_json::json!({ "x-bazhen-transform": "trim", "minLength": 1, "x-bazhen-check": ["taskNoteBytes", "noteText"] })
@@ -633,10 +618,6 @@ fn each_refinement_the_protocol_makes_is_named_where_it_makes_it() {
     assert_eq!(
         tagged::<EscalateRequest>(Some("summary"), &keys),
         serde_json::json!({ "x-bazhen-transform": "trim", "minLength": 1, "maxLength": 2000 })
-    );
-    assert_eq!(
-        tagged::<DelegateTaskRequest>(None, &keys),
-        serde_json::json!({ "x-bazhen-check": "agentOrLaunch" })
     );
     assert_eq!(
         tagged::<OpenShellRequest>(None, &keys),

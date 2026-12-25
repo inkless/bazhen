@@ -1,12 +1,11 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { AgentName, AgentRef, defaultName, nameBase } from "./agent-name.ts";
+import { AgentName, defaultName, nameBase } from "./agent-name.ts";
 
 /** A well-formed id's body, after its prefix. */
 const BODY = "019a7b2c3d4e7f00a1b2c3d4e5f60718";
 const takes = (name: string) => AgentName.safeParse(name).success;
-const refers = (ref: string) => AgentRef.safeParse(ref).success;
 /** What a client in another language enforces: the generated schema's pattern, case and all. */
 const schemaTakes = (name: string) => {
   const pattern = Reflect.get(z.toJSONSchema(AgentName), "pattern");
@@ -52,16 +51,6 @@ describe("AgentName", () => {
   });
 });
 
-describe("AgentRef", () => {
-  it("takes an agent's id or a name, and not a path", () => {
-    expect([refers(`agent_${BODY}`), refers("ALPHA-127"), refers("../tasks")]).toEqual([
-      true,
-      true,
-      false,
-    ]);
-  });
-});
-
 describe("nameBase", () => {
   it("keeps a project that is already a name as it is", () => {
     expect(nameBase("bazhen_web-2")).toBe("bazhen_web-2");
@@ -79,9 +68,20 @@ describe("nameBase", () => {
     expect(["agent_tools", ".agent_tools", "-x", "(x)", "__x__"].map(nameBase)).toEqual([
       "agent_tools",
       "agent_tools",
-      "x",
-      "x",
-      "x",
+      "x-agent",
+      "x-agent",
+      "x-agent",
+    ]);
+  });
+
+  it("gives a project of 1 to 4 letters alone -agent, so no default name is letters and a number", () => {
+    expect(["t", "ux", "repo", "pulse", "k8s", "a-b"].map(nameBase)).toEqual([
+      "t-agent",
+      "ux-agent",
+      "repo-agent",
+      "pulse",
+      "k8s",
+      "a-b",
     ]);
   });
 

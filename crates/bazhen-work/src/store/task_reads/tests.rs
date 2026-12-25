@@ -1,7 +1,6 @@
 //! The task reads, each over rows laid down as the projections leave them.
 
 use bazhen_protocol::names::Role;
-use bazhen_protocol::roles::{RoleDefinition, RoleSource};
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState};
 
 use bazhen_daemon::layer::ActingCore;
@@ -160,12 +159,6 @@ impl HeldReads<'_> {
     pub(crate) fn active_under(&self, ids: &[AssignmentId]) -> Read<Vec<Assignment>> {
         let ids = ids.to_vec();
         self.0.read(move |r| r.active_under(&ids))
-    }
-
-    pub(crate) fn above_on_tree(&self, id: &TaskId, book: &RoleBook) -> Read<Vec<AgentId>> {
-        let id = id.clone();
-        let book = book.clone();
-        self.0.read(move |r| r.above_on_tree(&id, &book))
     }
 
     pub(crate) fn open_subtasks_under(&self, id: &TaskId) -> Read<Vec<TaskId>> {
@@ -405,54 +398,6 @@ fn finds_each_active_assignment_under_others_however_deep_past_ended_ones() {
         [ids(&[asgn(1)]), ids(&[asgn(2), asgn(5)]), ids(&[])],
         [vec![asgn(3), asgn(4)], vec![asgn(3)], vec![]]
     );
-}
-
-#[test]
-fn reads_the_owners_of_a_task_and_every_task_above_it_and_whoever_holds_a_role_that_grants() {
-    // Agent 1 holds a key since renamed to lead, 2 leads, 3 owns and 5 holds a person's own
-    // granting role, each and nothing else; 4 is a worker, and a lead no longer.
-    let store = holding(&[
-        Row::Task(1, "open", None, None, None, 1),
-        Row::Asgn(1, 1, 1, "coordinator", None, None, 2),
-        Row::Asgn(2, 1, 4, "worker", None, None, 3),
-        Row::Asgn(5, 1, 5, "manager", None, None, 3),
-        Row::Task(2, "open", Some(3), Some(1), Some(1), 4),
-        Row::Asgn(3, 2, 2, "lead", Some(1), None, 5),
-        Row::Asgn(4, 2, 4, "lead", Some(1), Some("unassigned"), 6),
-        Row::Task(3, "open", Some(3), Some(2), Some(3), 7),
-    ]);
-    let above = |n| {
-        let mut above = store.reads().above_on_tree(&task(n), &granting()).unwrap();
-        above.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-        above
-    };
-    assert_eq!(above(3), [agent(1), agent(2), agent(3), agent(5)]);
-    assert_eq!(above(1), [agent(1), agent(5)]);
-}
-
-/// A lead and a person's own manager, who grant, and a worker, who doesn't.
-fn granting() -> RoleBook {
-    let role = |key: &str| Role::parse(key).unwrap();
-    let defined = |key: &str, grants: Vec<Role>| RoleDefinition {
-        key: role(key),
-        title: key.to_owned(),
-        description: String::new(),
-        grants,
-        single_per_task: false,
-        max_active_tasks: None,
-        needs: Vec::new(),
-        priority: 0,
-        icon: None,
-        color: None,
-        prompt: key.to_owned(),
-        source: RoleSource::Builtin,
-    };
-    RoleBook::new(vec![
-        defined("lead", vec![role("worker")]),
-        defined("manager", vec![role("worker")]),
-        defined("worker", Vec::new()),
-    ])
-    .with_renames(vec![(role("coordinator"), role("lead"))])
 }
 
 #[test]

@@ -1771,24 +1771,24 @@ mod tests {
     fn gives_a_default_name_no_live_agent_holds_and_never_a_number_given_before() {
         let dir = TempDir::new("default-name");
         let store = store(&dir);
-        named(&store, "agent_01", "p-1", "failed");
+        named(&store, "agent_01", "pulse-1", "failed");
         store
             .db
             .execute(
-                "INSERT INTO agent_name_counters (base, last) VALUES ('p', 1)",
+                "INSERT INTO agent_name_counters (base, last) VALUES ('pulse', 1)",
                 (),
             )
             .unwrap();
-        named(&store, "agent_02", "P-2", "running");
+        named(&store, "agent_02", "Pulse-2", "running");
         assert_eq!(
             [
-                store.reads().next_default_name("p", "/w").unwrap(),
+                store.reads().next_default_name("pulse", "/w").unwrap(),
                 store
                     .reads()
                     .next_default_name("other project", "/w")
                     .unwrap(),
             ],
-            [("p-3".to_owned(), 3), ("other-project-1".to_owned(), 1)]
+            [("pulse-3".to_owned(), 3), ("other-project-1".to_owned(), 1)]
         );
     }
 

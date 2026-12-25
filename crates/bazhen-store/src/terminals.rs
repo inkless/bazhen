@@ -545,6 +545,18 @@ impl Reads<'_> {
             .optional()
     }
 
+    /// Whether agent `agent_id`'s launch is still on its way: starting, its terminal still being
+    /// created, as a launch whose start hasn't settled leaves it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn agent_launching(self, agent_id: &str) -> rusqlite::Result<bool> {
+        Ok(self.agent_terminal(agent_id)?.is_some_and(|now| {
+            now.state == AgentState::Starting && now.terminal_state == Some(TerminalState::Creating)
+        }))
+    }
+
     /// The agents of this machine's environment a restarted daemon may still find running, as
     /// any not yet lost, closed or failed may be, each with its current terminal, oldest first
     /// (`recoverable`).

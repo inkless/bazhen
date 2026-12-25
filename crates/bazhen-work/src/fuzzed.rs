@@ -22,7 +22,7 @@ pub fn asked(body: &[u8]) -> serde_json::Result<Option<Asked>> {
     let Ok((task, _)) = crate::tasks::asked(body) else {
         return Ok(None);
     };
-    let kept = task.request_text_assigning(None)?;
+    let kept = task.request_text(None)?;
     Ok(Some(Asked {
         key: task.key,
         title: task.title,
@@ -36,6 +36,14 @@ pub fn note_reopening(body: &[u8]) -> Option<String> {
     bazhen_protocol::edge::edge::<crate::ReopenTaskRequest>(body)
         .ok()?
         .note
+}
+
+/// The idempotency key and the folder, if any, that `body` starts an agent on a task with, read as
+/// `POST /v1/tasks/{id}/start` reads it: `None` for a body the route refuses.
+pub fn starting(body: &[u8]) -> Option<(String, Option<String>)> {
+    bazhen_protocol::edge::edge::<crate::StartTaskRequest>(body)
+        .ok()
+        .map(|req| (req.idempotency_key, req.cwd))
 }
 
 /// The tasks `body` has a task wait for, read as `POST /v1/tasks/{id}/set` reads it: `None` for a

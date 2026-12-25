@@ -166,7 +166,7 @@ pub fn granting_assignment<'v>(
     if owns(view, caller) {
         return Ok(None);
     }
-    Err(forbidden("only the task's lead or owner can assign it"))
+    Err(forbidden("only the task's lead or owner can do that"))
 }
 
 /// Checks that `caller` may hand the role on from the open task, and returns what it grants from.
@@ -255,35 +255,10 @@ pub fn check_grant(
         let tasks = if held == 1 { "task" } else { "tasks" };
         return Err(conflict(format!(
             "{agent} already works on {held} {tasks} as a {key}, the most a {key} may at once: \
-             finish or unassign one first"
+             finish one first"
         )));
     }
     Ok(from.map(|from| from.id.clone()))
-}
-
-/// Checks that `caller` may take the assignment away: the human, the task's owner, or an agent
-/// the assignment was granted under, however far up: a lead reaches the workers granted by the
-/// leads under it. `granters` are the agents of the assignment's ancestors, nearest first.
-///
-/// # Errors
-///
-/// Conflict when the assignment isn't active; forbidden when the caller is none of those.
-pub fn check_unassign(
-    view: &TaskView,
-    caller: Caller<'_>,
-    assignment: &AssignmentId,
-    granters: &[AgentId],
-) -> Result<(), TaskRefused> {
-    if !view.active.iter().any(|a| a.id == *assignment) {
-        return Err(conflict(format!("{assignment} is not active")));
-    }
-    match caller {
-        None => Ok(()),
-        Some(agent) if owns(view, caller) || granters.contains(agent) => Ok(()),
-        Some(_) => Err(forbidden(
-            "only an agent it was granted under, the owner or the human can unassign it",
-        )),
-    }
 }
 
 /// What finishing a task does to its open subtasks: refuses to finish over them, or cancels them
@@ -402,21 +377,24 @@ pub fn check_note(view: &TaskView, caller: Caller<'_>) -> Result<(), TaskRefused
     ))
 }
 
-/// Checks that `caller` may open the finished task again: the human, or the agent that owns it.
-/// `parent` is the task it is part of, which must be open to hold it.
+/// Checks that `caller` may open the task again: the human, or the agent that owns it. One that is
+/// open already may be, while nobody is on it. `parent` is the task it is part of, which must be
+/// open to hold it.
 ///
 /// # Errors
 ///
-/// Conflict when the task is open or its parent isn't; forbidden when the caller is neither.
+/// Conflict when an agent is on the task or its parent isn't open; forbidden when the caller is
+/// neither.
 pub fn check_reopen(
     view: &TaskView,
     caller: Caller<'_>,
     parent: Option<(&TaskId, TaskState)>,
 ) -> Result<(), TaskRefused> {
-    if view.state == TaskState::Open {
-        return Err(conflict(
-            "the task is still open: assign it again, or mark it done first",
-        ));
+    if let Some(on) = view.active.first() {
+        return Err(conflict(format!(
+            "the task is open, and {} is on it",
+            on.agent_id
+        )));
     }
     if caller.is_some() && !owns(view, caller) {
         return Err(forbidden(

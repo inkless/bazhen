@@ -177,11 +177,8 @@ impl Drop for ClosedMail {
     }
 }
 
-/// Records `agent` closed, and the mail still on its way to it undeliverable, as `actor` closed
-/// it: in the caller's transaction, so no mail is left on its way to an agent recorded closed but
-/// a row whose id no message could have, which `in_flight_mail` skips. Then each layer's hook on
-/// a close runs, in the same write, given the id of the event that recorded the close: what a
-/// layer keeps on an agent, it ends there.
+/// Records `agent` closed, as `actor` closed it, and what its end does (`ended`), in the caller's
+/// transaction.
 pub(crate) fn record_closed(
     w: &StoreWriter<'_>,
     closing: &Closing,
@@ -190,6 +187,27 @@ pub(crate) fn record_closed(
 ) -> Result<Closed, AgentError> {
     let closed = append(w, agent, actor, AgentChange::Closed)?;
     let mut ids = vec![closed];
+    let ended = ended(w, closing, agent, closed)?;
+    ids.extend(ended.ids);
+    Ok(Closed {
+        ids,
+        mail: ended.mail,
+    })
+}
+
+/// Records the mail still on its way to `agent` undeliverable, as it ended, closed or failed to
+/// start: in the caller's transaction, so no mail is left on its way to an agent recorded ended but
+/// a row whose id no message could have, which `in_flight_mail` skips. Then each layer's hook on
+/// its end runs, in the same write, given the id of the `event` that recorded it: what a layer
+/// keeps on an agent, it ends there. Every agent that ends runs them, once, as neither state is
+/// left.
+pub(crate) fn ended(
+    w: &StoreWriter<'_>,
+    closing: &Closing,
+    agent: &AgentId,
+    event: u64,
+) -> Result<Closed, AgentError> {
+    let mut ids = Vec::new();
     for message in w.reads().in_flight_mail(agent.as_str())? {
         ids.push(w.append(&NewEvent::Mail {
             message,
@@ -199,27 +217,12 @@ pub(crate) fn record_closed(
             }),
         })?);
     }
-    let ended = ended(w, closing, agent, closed)?;
-    ids.extend(ended.ids);
-    Ok(Closed {
-        ids,
-        mail: ended.mail,
-    })
-}
-
-/// Runs each layer's hook on `agent`'s end, in the caller's write, given the id of the event
-/// that recorded it ended: closed, or failed to start. Every agent that ends runs them, once, as
-/// neither state is left.
-pub(crate) fn ended(
-    w: &StoreWriter<'_>,
-    closing: &Closing,
-    agent: &AgentId,
-    event: u64,
-) -> Result<Closed, AgentError> {
     let mut queued = Vec::new();
-    let ids = closing
-        .layers
-        .run(w, &closing.harnesses, agent, event, &mut queued)?;
+    ids.extend(
+        closing
+            .layers
+            .run(w, &closing.harnesses, agent, event, &mut queued)?,
+    );
     Ok(Closed {
         ids,
         mail: ClosedMail {

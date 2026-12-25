@@ -109,6 +109,9 @@ fn makes_a_task_whose_title_and_brief_are_astral_text_at_their_bounds() {
     );
 }
 
+/// What a role nothing defines is refused with.
+const NO_AUDITOR: &str = "no role is defined as auditor: bazhen roles lists them";
+
 #[test]
 fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
     let f = fixture();
@@ -138,8 +141,8 @@ fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
         )
     });
     let under = json!({ "parentTaskId": made["taskId"] });
-    let grant = json!({ "assign": { "agentId": "reviewer-1", "role": "worker" } });
-    // The agent is read before the terminals are: none of that name is refused as none.
+    // The role is read before the terminals are: one nothing defines is refused as none.
+    let unknown = json!({ "launch": { "harness": "codex", "role": "auditor", "cwd": "/" } });
     let invalid = send(
         &f,
         &socket,
@@ -151,16 +154,13 @@ fn refuses_a_task_it_cant_make_as_the_typescript_daemon_does() {
         (
             no_parent,
             send(&f, &socket, "POST", "/v1/tasks", Some(&ask("c", under))),
-            send(&f, &unserved, "POST", "/v1/tasks", Some(&ask("d", grant))),
+            send(&f, &unserved, "POST", "/v1/tasks", Some(&ask("d", unknown))),
             (invalid.0, invalid.1["error"].clone()),
         ),
         (
             (404, refusal("not_found", &format!("no task {missing}"))),
             (409, refusal("conflict", "the parent task is cancelled")),
-            (
-                404,
-                refusal("not_found", "no agent reviewer-1 by that name")
-            ),
+            (400, refusal("invalid_request", NO_AUDITOR)),
             (400, json!("invalid_request")),
         )
     );
@@ -172,67 +172,46 @@ fn refuses_on_a_daemon_without_terminals_only_what_would_mail_once_it_has_read_w
     let socket = router(&f, true);
     let unserved = router(&f, false);
     let task = made(&f, "c", "b");
-    let granted = granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
+    let open = made(&f, "o", "b");
+    granted_id(&assign_as(&f, None, &task, "a", f.to.as_str(), "worker"));
     let missing = "task_01900000000070008000000000000009";
     let asked = |router: &Router, path: &str, body: Value| {
         let (status, answer) = send(&f, router, "POST", path, Some(&body));
         (status, answer["error"].clone(), answer["message"].clone())
     };
-    let unassign = |task: &str| format!("/v1/tasks/{task}/unassign");
+    let start = |task: &str| format!("/v1/tasks/{task}/start");
     let finish = |task: &str| format!("/v1/tasks/{task}/finish");
-    let delegate = |key: &str, launch: bool| {
-        let mut body = json!({ "idempotencyKey": key, "title": "Pin Node", "brief": "b" });
-        if launch {
-            body["launch"] = json!({ "harness": "claude-code" });
-        } else {
-            body["agentId"] = json!("peer");
-        }
-        body
-    };
+    let starting =
+        |key: &str| json!({ "idempotencyKey": key, "harness": "claude-code", "cwd": "~/repo" });
     let unread = asked(
         &unserved,
-        &unassign(missing),
-        json!({ "idempotencyKey": "u0" }),
+        &start(missing),
+        json!({ "idempotencyKey": "s0" }),
     );
     let unread_finish = asked(
         &unserved,
         &finish(missing),
         json!({ "idempotencyKey": "f0", "outcome": "finished" }),
     );
-    let unread_delegate = asked(
-        &unserved,
-        "/v1/tasks/delegate",
-        json!({ "idempotencyKey": "d0" }),
-    );
     assert_eq!(
-        [unread.0, unread_finish.0, unread_delegate.0],
-        [400, 400, 400],
-        "{unread:?} {unread_finish:?} {unread_delegate:?}"
+        [unread.0, unread_finish.0],
+        [400, 400],
+        "{unread:?} {unread_finish:?}"
     );
     let answers = [
-        asked(
-            &unserved,
-            &unassign(missing),
-            json!({ "idempotencyKey": "u1", "assignmentId": granted }),
-        ),
+        asked(&unserved, &start(missing), starting("s1")),
         asked(
             &unserved,
             &finish(missing),
             json!({ "idempotencyKey": "f1", "outcome": "done" }),
         ),
-        asked(&unserved, "/v1/tasks/delegate", delegate("d1", true)),
-        asked(&unserved, "/v1/tasks/delegate", delegate("d2", false)),
         asked(
             &unserved,
             "/v1/tasks",
             json!({ "idempotencyKey": "t1", "title": "T", "brief": "b",
-                    "assign": { "agentId": f.peer.as_str(), "role": "worker" } }),
+                    "launch": { "harness": "claude-code", "cwd": "~/repo" } }),
         ),
-        asked(
-            &unserved,
-            &unassign(&task),
-            json!({ "idempotencyKey": "u2", "assignmentId": granted }),
-        ),
+        asked(&unserved, &start(&open), starting("s2")),
         asked(
             &unserved,
             &finish(&task),
@@ -255,8 +234,6 @@ fn refuses_on_a_daemon_without_terminals_only_what_would_mail_once_it_has_read_w
         [
             no_task(missing),
             no_task(missing),
-            (403, json!("forbidden"), json!("only an agent delegates")),
-            (404, json!("not_found"), json!("no agent peer by that name")),
             no_terminals.clone(),
             no_terminals.clone(),
             no_terminals,
@@ -266,14 +243,20 @@ fn refuses_on_a_daemon_without_terminals_only_what_would_mail_once_it_has_read_w
 }
 
 #[test]
-fn answers_a_read_of_the_delegation_path_with_the_bare_not_found_of_a_path_nothing_routes() {
+fn routes_none_of_the_paths_that_put_an_agent_there_was_on_a_task() {
     let f = fixture();
     let socket = router(&f, true);
-    // No task is shown at the path: it answers the bare 404 of a path nothing routes, not a task
-    // read's "no task delegate".
-    assert_eq!(
-        send(&f, &socket, "GET", "/v1/tasks/delegate", None),
-        (404, json!("404 Not Found"))
+    let task = made(&f, "c", "b");
+    let paths = ["assign", "unassign", "messages"].map(|verb| format!("/v1/tasks/{task}/{verb}"));
+    let answers = paths
+        .iter()
+        .map(String::as_str)
+        .chain(["/v1/tasks/delegate"])
+        .map(|path| send(&f, &socket, "POST", path, Some(&json!({}))).0)
+        .collect::<Vec<_>>();
+    assert!(
+        answers.iter().all(|status| [404, 405].contains(status)),
+        "{answers:?}"
     );
 }
 

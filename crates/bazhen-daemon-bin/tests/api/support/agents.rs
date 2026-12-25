@@ -13,7 +13,9 @@ use bazhen_protocol::mail::{
     AnswerAttentionResponse, Attention, AttentionState, MailboxState, SendMessageResponse,
 };
 use bazhen_protocol::stream::AttachmentMode;
+use bazhen_protocol::tasks::{CreateTaskResponse, TaskDetail};
 
+use super::codex::CODEX_READY;
 use super::daemon::{Daemon, Ran};
 use super::view::View;
 use super::{Res, wait_until, wait_within};
@@ -28,7 +30,7 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// How long a launch's answer may take: as long as `bazhen agent launch` waits for it. A Codex
 /// launch starts its home's app-server first, which takes seconds, tens of them when many start at
 /// once.
-const LAUNCHED: Duration = Duration::from_secs(60);
+pub(crate) const LAUNCHED: Duration = Duration::from_secs(60);
 
 /// What Claude Code's TUI shows once it is up.
 pub(crate) const BANNER: &str = "Claude Code";
@@ -37,6 +39,19 @@ pub(crate) const BANNER: &str = "Claude Code";
 /// holder's log gets as much of its end.
 const EXPLAINED_HOOK_LINES: usize = 200;
 const EXPLAINED_TAIL_LINES: usize = 60;
+
+/// A task, by its short id, and the agent it was started on.
+pub(crate) struct Started {
+    pub(crate) task: String,
+    pub(crate) agent: LaunchAgentResponse,
+}
+
+impl Started {
+    /// The agent's id.
+    pub(crate) fn id(&self) -> &str {
+        self.agent.agent_id.as_str()
+    }
+}
 
 impl Daemon {
     /// Launches Claude Code in the work directory, keyed by `key`.
@@ -155,21 +170,83 @@ impl Daemon {
             .status)
     }
 
-    /// A task the human makes and assigns to `agent` as `role`: its id.
-    pub(crate) fn task(&self, key: &str, agent: &str, role: &str) -> Res<String> {
-        let created: bazhen_protocol::tasks::CreateTaskResponse = self
-            .call(
-                "POST",
-                "/v1/tasks",
-                Some(&serde_json::json!({
-                    "idempotencyKey": key,
-                    "title": format!("task {key}"),
-                    "brief": "The brief.",
-                    "assign": { "agentId": agent, "role": role },
-                })),
-            )?
-            .json()?;
-        Ok(created.short_id.ok_or("no short id")?.to_string())
+    /// A task the human makes, keyed by `key`, started on a new agent on `harness` as `role`, its
+    /// TUI up.
+    pub(crate) fn started(&self, key: &str, harness: &str, role: &str) -> Res<Started> {
+        let slot = match harness {
+            "codex" => Some(super::codex::start_slot()?),
+            _ => None,
+        };
+        let request = serde_json::json!({
+            "idempotencyKey": key,
+            "title": format!("task {key}"),
+            "brief": "The brief.",
+            "launch": { "harness": harness, "role": role, "cwd": self.work() },
+        });
+        let reply = self.call_within("POST", "/v1/tasks", Some(&request), LAUNCHED);
+        drop(slot);
+        let reply = reply?;
+        if reply.status != 200 {
+            return Err(format!("starting answered {}: {}", reply.status, reply.text()).into());
+        }
+        let created: CreateTaskResponse = reply.json()?;
+        let task = created.short_id.ok_or("no short id")?.to_string();
+        self.on_its_agent(&task, harness)
+    }
+
+    /// "Pin Node", which `lead` makes as part of `parent` and starts on a new agent on `harness` as
+    /// a worker, its TUI up.
+    pub(crate) fn part(&self, lead: &str, parent: &str, harness: &str) -> Res<Started> {
+        let ran = self.as_agent(
+            lead,
+            &[
+                "tasks",
+                "create",
+                "--parent",
+                parent,
+                "--title",
+                "Pin Node",
+                "--brief",
+                "Pin Node 24 in CI.",
+                "--launch",
+                harness,
+            ],
+        )?;
+        if ran.code != Some(0) {
+            return Err(ran.out().into());
+        }
+        self.on_its_agent(&printed_after(&ran.out(), "created ")?, harness)
+    }
+
+    /// `task`, a short id, with the agent on it, once that agent's TUI, `harness`'s, is up.
+    pub(crate) fn on_its_agent(&self, task: &str, harness: &str) -> Res<Started> {
+        let detail = self.task_detail(task)?;
+        let on = detail
+            .assignments
+            .into_iter()
+            .find(|a| a.end_reason.is_none())
+            .ok_or_else(|| format!("nobody is on {task}"))?;
+        let agent = LaunchAgentResponse {
+            terminal_id: self.shown_agent(on.agent_id.as_str())?.terminal_id,
+            agent_id: on.agent_id,
+            event_ids: Vec::new(),
+        };
+        let up = if harness == "codex" {
+            CODEX_READY
+        } else {
+            BANNER
+        };
+        self.agent_shows(&agent, up)?;
+        Ok(Started {
+            task: task.to_owned(),
+            agent,
+        })
+    }
+
+    /// `task`, with its brief and every assignment it has had.
+    pub(crate) fn task_detail(&self, task: &str) -> Res<TaskDetail> {
+        self.call("GET", &format!("/v1/tasks/{task}"), None::<&()>)?
+            .json()
     }
 
     /// Mail from the human to the agent, keyed by `key`: the message's id.

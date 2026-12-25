@@ -157,13 +157,12 @@ fn sends_an_open_assignments_view_an_assignment_given_then_ended_as_each_commits
         .as_str()
         .unwrap_or_default()
         .to_owned();
-    let ended = unassign_as(&f, None, &task, "c", &assignment);
+    taken_off(&f, &assignment);
     let dropped = heard();
     let changes = |ops: Value| json!({ "type": "changes", "sub": 1, "gen": 1, "ops": ops });
     assert_eq!(
-        (given.0, ended.0, opened, put, dropped),
+        (given.0, opened, put, dropped),
         (
-            200,
             200,
             json!({
                 "type": "view", "sub": 1, "gen": 1,

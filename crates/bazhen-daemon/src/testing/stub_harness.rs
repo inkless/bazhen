@@ -172,8 +172,8 @@ impl StubHarness {
     }
 
     /// The same, taking no mail for any agent, for `reason`.
-    #[cfg(test)]
-    pub(crate) fn refusing_mail(mut self, reason: &str) -> Self {
+    #[must_use]
+    pub fn refusing_mail(mut self, reason: &str) -> Self {
         self.mail_refusal = Some(reason.to_owned());
         self
     }

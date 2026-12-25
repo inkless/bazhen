@@ -743,9 +743,22 @@ struct Passing {
 struct Reopen {
     idempotency_key: String,
     #[serde(default)]
-    agent_id: Option<String>,
-    #[serde(default)]
     note: Option<String>,
+}
+
+/// An open task to start on a new agent, as the work layer reads it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Starting {
+    idempotency_key: String,
+    harness: agents::HarnessId,
+    role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cwd: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launcher: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launcher_digest: Option<String>,
 }
 
 /// What a task waits for and whether it is put off, as the work layer reads it.
@@ -763,20 +776,11 @@ struct Setting {
 /// route not listed takes none.
 const REQUESTS: &[(&str, Check)] = &[
     ("POST /v1/tasks", is::<tasks::CreateTaskRequest>),
-    ("POST /v1/tasks/delegate", is::<tasks::DelegateTaskRequest>),
-    ("POST /v1/tasks/*/assign", is::<tasks::AssignTaskRequest>),
-    (
-        "POST /v1/tasks/*/unassign",
-        is::<tasks::UnassignTaskRequest>,
-    ),
+    ("POST /v1/tasks/*/start", is::<Starting>),
     ("POST /v1/tasks/*/finish", is::<tasks::FinishTaskRequest>),
     ("POST /v1/tasks/*/reopen", is::<Reopen>),
     ("POST /v1/tasks/*/set", is::<Setting>),
     ("POST /v1/tasks/*/notes", is::<tasks::AddTaskNoteRequest>),
-    (
-        "POST /v1/tasks/*/messages",
-        is::<tasks::BroadcastMessageRequest>,
-    ),
     ("POST /v1/agents/*/messages", is::<mail::SendMessageRequest>),
     ("POST /v1/agents/*/rename", is::<agents::RenameAgentRequest>),
     ("POST /v1/agents", is::<agents::LaunchAgentRequest>),

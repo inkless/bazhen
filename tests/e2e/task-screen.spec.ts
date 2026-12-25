@@ -1,12 +1,12 @@
-import { appPage, expect, launch, test, uniqueName } from "./page.ts";
-import { actOf } from "./tasks.ts";
+import { appPage, expect, test, uniqueName } from "./page.ts";
+import { actOf, startOn } from "./tasks.ts";
 
 test("opens a task from the board, and shows who takes it and what is noted as it happens", async ({
   page,
 }) => {
   const name = uniqueName("opener");
   const title = `Fix the build for ${name}`;
-  const agentId = await launch(page, name);
+  await page.goto(appPage("/tasks"));
   const act = actOf(page);
   const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26.\nOnly in CI." });
 
@@ -18,7 +18,7 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   await expect(task.getByText("It fails on Node 26.\nOnly in CI.")).toBeVisible();
   await expect(task.getByText("No one is on it.")).toBeVisible();
 
-  await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
+  await startOn(page, taskId, name);
   await expect(task.getByRole("link", { name: `${name}, worker, ` })).toBeVisible();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done", note: "It was the lockfile." });
   const ended = task.getByRole("region", { name: "How it ended" });
@@ -26,22 +26,22 @@ test("opens a task from the board, and shows who takes it and what is noted as i
   await expect(ended.getByText("It was the lockfile.")).toBeVisible();
 });
 
-test("opens an ended task again with the agent last on it, saying what should change", async ({
+test("opens an ended task again, saying what should change, and gives it back to its agent", async ({
   page,
 }) => {
   const name = uniqueName("again");
   const title = `Write a haiku for ${name}`;
-  const agentId = await launch(page, name);
+  await page.goto(appPage("/tasks"));
   const act = actOf(page);
   const { taskId } = await act("/v1/tasks", { title, brief: "About rain." });
-  await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
+  await startOn(page, taskId, name);
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
 
   await page.goto(appPage(`/tasks/${taskId}`));
   const task = page.getByRole("article", { name: title });
   await task.getByRole("button", { name: "Open again" }).click();
   const form = page.getByRole("dialog", { name: "Open again" });
-  await expect(form.getByText(`It goes to ${name}, last on it.`)).toBeVisible();
+  await expect(form.getByText("It goes back to the agent last on it.")).toBeVisible();
   await form.getByLabel("What should change?").fill("Make it rhyme.");
   await form.getByRole("button", { name: "Send" }).click();
   await expect(form).toHaveCount(0);
