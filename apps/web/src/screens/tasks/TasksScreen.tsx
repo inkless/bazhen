@@ -2,6 +2,7 @@ import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useFleet } from "../../subjects/fleet.ts";
 import { useTasks } from "../../subjects/tasks.ts";
+import { projectName, useProjects } from "../../shell/project.tsx";
 import { useClock } from "../live.ts";
 import { TaskBoard } from "./TaskBoard.tsx";
 
@@ -19,6 +20,7 @@ export function TasksScreen({ now }: { now?: number }) {
   const tasks = useTasks();
   const fleet = useFleet();
   const clock = useClock(TICK_MS, now);
+  const { current } = useProjects();
   const agents = fleet.status === "loading" ? undefined : fleet.data?.agents;
   if (tasks.status === "loading" || fleet.status === "loading") {
     return (
@@ -29,8 +31,9 @@ export function TasksScreen({ now }: { now?: number }) {
   }
   // A fleet never read is no old one: it tells the board nothing of any agent.
   const isStale = isOld(tasks) || (agents !== undefined && isOld(fleet));
+  const startsIn = current?.name === projectName("") ? undefined : current?.name;
   return (
-    <TaskBoard tasks={tasks.data} agents={agents} isStale={isStale} now={clock}>
+    <TaskBoard tasks={tasks.data} agents={agents} isStale={isStale} startsIn={startsIn} now={clock}>
       {tasks.status === "error" && (
         <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
       )}

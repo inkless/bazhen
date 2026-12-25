@@ -1,7 +1,9 @@
 import type {
   AgentListRow,
+  AvailableTaskRow,
   FinishedTaskRow,
   HeldTaskRow,
+  TaskStands,
   TasksFields,
   TasksLists,
 } from "@bazhen/protocol/web";
@@ -24,11 +26,10 @@ export type TaskAgent = Pick<
   | "needsYou"
   | "headline"
   | "stateChangedAt"
-  | "project"
   | "labels"
 >;
 
-export type SectionId = "needs" | "progress" | "available" | "done";
+export type SectionId = "needs" | "progress" | "available" | "backlog" | "done";
 
 export type BoardRow = {
   id: string;
@@ -43,7 +44,7 @@ export type BoardRow = {
   at: string | null;
   /** How a finished task ended, which its age then follows. */
   ended?: FinishedTaskRow["outcome"];
-  /** The project the task is placed in; null when nothing names one. */
+  /** The project it is part of; null for one in none. */
   project: string | null;
   /** The task it is a subtask of, listed or not. */
   parent?: string | undefined;
@@ -79,10 +80,10 @@ function heldRow(
 ): BoardRow {
   const listed = task.holders.flatMap(({ agentId }) => agents.get(agentId) ?? []);
   const lead = listed.find((agent) => lampOf(agent).lamp === "needs-you") ?? listed[0];
-  const { id, title, holderCount, parentTaskId: parent } = task;
+  const { id, title, project, holderCount, parentTaskId: parent } = task;
   if (lead === undefined) {
     const who = unnamed(holderCount, fleetRead);
-    return { id, title, who, lead: null, says: null, at: null, project: null, parent };
+    return { id, title, who, lead: null, says: null, at: null, project, parent };
   }
   const names = [lead, ...listed.filter((agent) => agent !== lead)].map(({ name }) => name);
   const rest = holderCount - names.length;
@@ -93,10 +94,39 @@ function heldRow(
     lead: lampOf(lead),
     says: lead.headline?.text ?? null,
     at: changedAt(lead),
-    project: lead.project,
+    project,
     parent,
   };
 }
+
+const STANDS: Readonly<Record<TaskStands, string>> = {
+  held: "in progress",
+  available: "available",
+  put_off: "in the backlog",
+};
+
+/**
+ * What a task nobody holds waits for, and how each stands; null for nothing. `needs` are the tasks
+ * that need you.
+ */
+function waitOf({ waitsOn, waitsOnCount }: AvailableTaskRow, needs: ReadonlySet<string>) {
+  if (waitsOnCount === 0) return null;
+  const named = waitsOn.map(
+    ({ id, title, stands }) => `${title} (${needs.has(id) ? "needs you" : STANDS[stands]})`,
+  );
+  const rest = waitsOnCount - named.length;
+  return `waits on ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+}
+
+const freeRow = (task: AvailableTaskRow, says: string): BoardRow => ({
+  id: task.id,
+  title: task.title,
+  who: null,
+  lead: null,
+  says,
+  at: task.createdAt,
+  project: task.project,
+});
 
 const cutOf = (read: number, count: number | null) =>
   count !== null && count > read ? { read, of: count } : null;
@@ -125,8 +155,9 @@ const section = (
 });
 
 /**
- * The board's sections, in the order they are drawn, of every project. `agents` is undefined while
- * the fleet can't be read. `isStale` says that either may have changed since it was read.
+ * The board's sections, in the order they are drawn, of every project; the backlog is drawn within
+ * Available. `agents` is undefined while the fleet can't be read. `isStale` says that either may
+ * have changed since it was read.
  */
 export function boardSections(
   tasks: TaskLists,
@@ -151,20 +182,19 @@ export function boardSections(
     section("progress", progress, heldCut),
     section(
       "available",
-      tasks.available.map(({ id, title, ownerAgentId, createdAt }) => ({
-        id,
-        title,
-        who: null,
-        lead: null,
-        says: "ready to start",
-        at: createdAt,
-        project: (ownerAgentId === null ? undefined : byId.get(ownerAgentId))?.project ?? null,
-      })),
+      tasks.available.map((task) => freeRow(task, waitOf(task, waiting) ?? "ready to start")),
       cutOf(tasks.available.length, tasks.availableCount),
     ),
     section(
+      "backlog",
+      tasks.putOff.map((task) =>
+        freeRow(task, ["in the backlog", waitOf(task, waiting) ?? []].flat().join(", ")),
+      ),
+      cutOf(tasks.putOff.length, tasks.putOffCount),
+    ),
+    section(
       "done",
-      tasks.finished.map(({ id, title, outcome, finishedAt }) => ({
+      tasks.finished.map(({ id, title, outcome, finishedAt, project }) => ({
         id,
         title,
         who: null,
@@ -172,20 +202,25 @@ export function boardSections(
         says: null,
         at: finishedAt,
         ended: outcome,
-        project: null,
+        project,
       })),
       cutOf(tasks.finished.length, tasks.finishedCount),
     ),
   ];
 }
 
-/** The projects the board's tasks are placed in, by name. */
-export function projectsOf(sections: readonly BoardSection[]): readonly string[] {
+/** The projects the board's tasks are part of, by name, and `startsIn` with them. */
+export function projectsOf(
+  sections: readonly BoardSection[],
+  startsIn?: string,
+): readonly string[] {
   const names = sections.flatMap(({ rows }) => rows.flatMap(({ project }) => project ?? []));
-  return [...new Set(names)].toSorted((a, b) => a.localeCompare(b));
+  return [...new Set(startsIn === undefined ? names : [startsIn, ...names])].toSorted((a, b) =>
+    a.localeCompare(b),
+  );
 }
 
-/** The sections with only the tasks placed in `project`. */
+/** The sections with only the tasks of `project`. */
 export const scopedTo = (
   sections: readonly BoardSection[],
   project: string,

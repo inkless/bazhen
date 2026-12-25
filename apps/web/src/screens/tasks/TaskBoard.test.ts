@@ -34,11 +34,11 @@ function board(props: Omit<TaskBoardProps, "now">) {
 
 const two = {
   tasks: taskLists({
-    held: [heldTask("lark", ["lark-1"]), heldTask("fern", ["fern-1"])],
+    held: [heldTask("lark", ["lark-1"]), { ...heldTask("fern", ["fern-1"]), project: "fern" }],
     available: [availableTask("free")],
     finished: [finishedTask("over", { outcome: "cancelled" })],
   }),
-  agents: [taskAgent("lark-1"), taskAgent("fern-1", { project: "fern", needsYou: true })],
+  agents: [taskAgent("lark-1"), taskAgent("fern-1", { needsYou: true })],
 };
 
 /** Presses `key` where focus is, giving the text of what holds focus after. */
@@ -124,12 +124,12 @@ describe("TaskBoard", () => {
 
   it("draws a subtask by itself while its parent isn't among the tasks drawn", () => {
     const { element, texts, pick } = board({
-      agents: [taskAgent("lark-1"), taskAgent("fern-1", { project: "fern" })],
+      agents: [taskAgent("lark-1"), taskAgent("fern-1")],
       tasks: taskLists({
         held: [
-          { ...heldTask("lost", ["fern-1"]), parentTaskId: "gone" },
+          { ...heldTask("lost", ["fern-1"]), project: "fern", parentTaskId: "gone" },
           heldTask("lark", ["lark-1"]),
-          { ...heldTask("fern", ["fern-1"]), parentTaskId: "lark" },
+          { ...heldTask("fern", ["fern-1"]), project: "fern", parentTaskId: "lark" },
         ],
       }),
     });
@@ -146,7 +146,7 @@ describe("TaskBoard", () => {
     expect(texts(".task-section-head")).toEqual([
       "Needs you0A person decides next",
       "In progress0An agent holds it",
-      "Available0",
+      "Available0Ready tasks first",
       "Done, last 24 hours0",
     ]);
     expect(texts(NOTE)).toEqual([
@@ -236,6 +236,77 @@ describe("TaskBoard", () => {
     ]);
   });
 
+  it("starts in the project the app is at, though it has no task, until the person picks", () => {
+    const { element, texts, pick, render } = board({ ...two, startsIn: "fern" });
+    const at = () => [element.querySelector("label:has(:checked)")?.textContent, ...texts(TITLE)];
+    expect(at()).toEqual(["fern", "Task fern"]);
+    render({ ...two, startsIn: "moss" });
+    expect(at()).toEqual(["moss"]);
+    pick("lark");
+    render({ ...two, startsIn: "fern" });
+    expect(at()).toEqual(["lark", "Task lark"]);
+  });
+
+  it("folds the backlog under Available, and counts and draws it once asked for", () => {
+    const tasks = taskLists({
+      available: [availableTask("free")],
+      putOff: [availableTask("later"), availableTask("someday", { project: "fern" })],
+      putOffCount: 70,
+    });
+    const { element, texts, pick } = board({ tasks, agents: [], startsIn: "lark" });
+    pick("All projects");
+    const button = () => element.querySelector<HTMLElement>(".task-section button");
+    const seen = () => [
+      texts(TITLE),
+      texts(".task-section-count")[2],
+      button()?.textContent,
+      button()?.getAttribute("aria-expanded"),
+    ];
+    const folded = [["Task free"], "1", "Show 2+ more in the backlog", "false"];
+    expect([seen(), texts(NOTE).some((note) => note.includes("70"))]).toEqual([folded, false]);
+    act(() => button()?.click());
+    expect(seen()).toEqual([
+      ["Task free", "Task later", "Task someday"],
+      "3+",
+      "Hide the backlog",
+      "true",
+    ]);
+    expect(texts(NOTE)).toContain("Only the oldest 2 of 70 in the backlog were read.");
+    pick("fern");
+    expect(seen()).toEqual([["Task someday"], "1+", "Hide the backlog", "true"]);
+    pick("All projects");
+    act(() => button()?.click());
+    expect(seen()).toEqual(folded);
+  });
+
+  it("says what of the backlog it can't place in the project, once that is asked for", () => {
+    const tasks = taskLists({
+      held: [heldTask("one", ["lark-1"])],
+      putOff: [availableTask("none"), availableTask("someday", { project: "fern" })],
+      putOffCount: 70,
+    });
+    const { element, texts, render } = board({ tasks, agents: [], startsIn: "lark" });
+    const button = () => element.querySelector<HTMLElement>(".task-section button");
+    const left = "1 with no project is under All projects.";
+    const cut = "Only the oldest 2 of 70 in the backlog in all projects were read.";
+    const told = () => [left, cut].map((note) => texts(NOTE).includes(note));
+    expect([button()?.textContent, told()]).toEqual(["Show the backlog", [false, false]]);
+    act(() => button()?.click());
+    expect([button()?.textContent, told()]).toEqual(["Hide the backlog", [true, true]]);
+    render({ tasks: { ...tasks, putOffCount: 2 }, agents: [], startsIn: "lark" });
+    expect([button()?.textContent, told()]).toEqual(["Hide the backlog", [true, false]]);
+    const others = tasks.putOff.slice(1);
+    render({ tasks: { ...tasks, putOff: others }, agents: [], startsIn: "lark" });
+    expect(button()?.textContent).toBe("Hide the backlog");
+    render({ tasks: { ...tasks, putOff: [], putOffCount: 0 }, agents: [], startsIn: "lark" });
+    expect(button()).toBeNull();
+  });
+
+  it("says a cut Available was read from its first tasks, as the ready ones come first", () => {
+    const tasks = taskLists({ available: [availableTask("free")], availableCount: 90 });
+    expect(board({ tasks, agents: [] }).texts(NOTE)).toContain("Only the first 1 of 90 were read.");
+  });
+
   it("draws every project's tasks again once the picked one has none left", () => {
     const { texts, pick, render } = board(two);
     pick("fern");
@@ -247,6 +318,7 @@ describe("TaskBoard", () => {
     const says = ".task-row-says";
     expect(board(two).texts(says)[0]).toMatch(/^fern · /);
     unmount();
-    expect(board({ ...two, agents: two.agents.slice(0, 1) }).texts(says)[0]).toMatch(/^Writing/);
+    const lark = taskLists({ held: two.tasks.held.slice(0, 1) });
+    expect(board({ ...two, tasks: lark }).texts(says)[0]).toMatch(/^Writing/);
   });
 });
