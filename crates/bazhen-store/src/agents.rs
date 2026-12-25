@@ -431,6 +431,23 @@ impl Reads<'_> {
         .transpose()
     }
 
+    /// Whether agent `by` closed `agent`: it asked for the close, or finished one asked for before
+    /// it. The asking counts by itself, since a close whose terminal ends first is recorded done by
+    /// the daemon, whoever asked for it.
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn closed_by(self, agent: &AgentId, by: &AgentId) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS (SELECT 1 FROM events
+               WHERE entity_type = 'agent' AND entity_id = ? AND actor = ?
+                 AND type IN ('agent.closing', 'agent.closed'))",
+            [agent.as_str(), by.as_str()],
+            |row| row.get(0),
+        )
+    }
+
     /// How many agents `agent` launched are still open, those starting, exited or unknown
     /// included: what caps how many more it may launch.
     ///
@@ -1383,6 +1400,43 @@ mod tests {
                 (id, state, by),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn takes_an_agent_that_asked_for_a_close_or_finished_one_as_having_closed_it_and_no_other() {
+        let dir = TempDir::new("closed-by");
+        let mut store = store(&dir);
+        let id = |n: u8| AgentId::parse(&format!("agent_0190000000007000800000000000000{n}"));
+        let by = id(1).unwrap();
+        // Who asked for each close, and who finished it.
+        let closes = [
+            (by.as_str(), "system"),
+            ("user", by.as_str()),
+            ("user", "user"),
+            ("user", "system"),
+        ];
+        let mut answers = Vec::new();
+        for (n, (asked, finished)) in (2..).zip(closes) {
+            let agent = id(n).unwrap();
+            launched(&store, agent.as_str(), "running", None);
+            answers.push(store.reads().closed_by(&agent, &by).unwrap());
+            for (actor, change) in [
+                (asked, crate::AgentChange::Closing),
+                (finished, crate::AgentChange::Closed),
+            ] {
+                let event = crate::NewEvent::Agent {
+                    agent: agent.clone(),
+                    actor: actor.to_owned(),
+                    change,
+                };
+                store.write(|w| w.append(&event)).unwrap();
+            }
+            answers.push(store.reads().closed_by(&agent, &by).unwrap());
+        }
+        assert_eq!(
+            answers,
+            [false, true, false, true, false, false, false, false]
+        );
     }
 
     #[test]

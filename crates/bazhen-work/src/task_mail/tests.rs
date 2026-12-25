@@ -1,3 +1,4 @@
+use bazhen_protocol::short_ids::ShortId;
 use serde_json::json;
 
 use super::*;
@@ -441,6 +442,33 @@ fn words_the_mail_a_line_ended_or_a_task_moved_up_sends() {
 }
 
 #[test]
+fn words_the_mail_a_task_left_with_no_one_on_it_sends_with_the_commands_that_move_it_on() {
+    let id = agent();
+    let worker = Agent {
+        id: &id,
+        name: "dev-27",
+    };
+    let task = Task {
+        short_id: ShortId::parse("LK-214"),
+        ..named()
+    };
+    let says = |ended: &str| {
+        format!(
+            "Task LK-214 (\"Fix the build\") has nobody on it: dev-27 ({id}) {ended}. Start a new \
+             agent on it, finish it or cancel it.\n\nA new agent: bazhen tasks start LK-214 \
+             --launch <claude-code or codex>\nGive it up: bazhen tasks cancel LK-214"
+        )
+    };
+    assert_eq!(
+        [false, true].map(|failed| abandoned_mail(&task, worker, failed)),
+        [
+            says("was closed before it was done"),
+            says("failed to start"),
+        ]
+    );
+}
+
+#[test]
 fn words_the_mail_a_finish_sends() {
     let peer = Agent {
         id: &agent(),
@@ -538,6 +566,7 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
         ),
         ("line ended", line_ended_mail(&task)),
         ("owned", owned_mail(&task)),
+        ("abandoned", abandoned_mail(&task, peer, false)),
         (
             "finished",
             finished_mail(&task, TaskOutcome::Done, Some(peer), None),

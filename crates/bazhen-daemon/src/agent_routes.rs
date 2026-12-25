@@ -24,6 +24,8 @@ use serde::de::DeserializeOwned;
 use crate::agents::{AgentError, Agents};
 use crate::callers::{Caller, caller_of};
 use crate::routes::{PathId, Shared, fail, internal};
+use crate::shells::ShellError;
+use crate::writer::Writer;
 
 /// The protocol's error for an agent's failure.
 pub(crate) fn refusal(err: &AgentError) -> Response {
@@ -238,25 +240,108 @@ where
     }
 }
 
-/// `POST /v1/agents/:id/close`, over either listener: the agent with its linked shells.
+/// `POST /v1/agents/:id/close`, over either listener: the agent with its linked shells. The human
+/// closes any agent, an agent only one it launched.
 pub(crate) async fn close(
     State(shared): State<Shared>,
     PathId(reference): PathId,
+    caller: Option<axum::Extension<Caller>>,
     body: Bytes,
 ) -> Response {
-    let shells = shared.shells.clone();
+    let (shells, store, by) = (
+        shared.shells.clone(),
+        shared.store.clone(),
+        caller_of(caller),
+    );
     command(
         &shared,
         reference,
         &body,
         move |agents, id, req: CloseAgentRequest| async move {
-            match shells {
-                Some(shells) => shells.close_agent(&id, &req, agents.close(&id, &req)).await,
-                None => agents.close(&id, &req).await,
+            if let Some(by) = &by {
+                check_agents_close(&store, by, &id, &req).await?;
+            }
+            let close = agents.close(&id, &req, by.as_ref());
+            let closed = match shells {
+                Some(shells) => shells.close_agent(&id, &req, close).await,
+                None => close.await,
+            };
+            match by {
+                Some(_) => closed.map_err(|err| as_told_an_agent(&id, err)),
+                None => closed,
             }
         },
     )
     .await
+}
+
+/// Why agent `id`'s close was refused, as the agent that asked for it is told: where the way on is
+/// to confirm the close, force it or end a process, which are the human's, it is to ask them.
+fn as_told_an_agent(id: &str, err: AgentError) -> AgentError {
+    match err {
+        // Not as busy, which a client answers by confirming.
+        AgentError::Shells(ShellError::Busy { busy, .. }) => {
+            let programs: Vec<&str> = busy.iter().map(|b| b.program.as_str()).collect();
+            let verb = if busy.len() == 1 { "runs" } else { "run" };
+            AgentError::Conflict(format!(
+                "{} {verb} in agent {id}'s shells, which only the human may end: ask them to \
+                 close the agent",
+                programs.join(", ")
+            ))
+        }
+        AgentError::ServerUnconfirmed(_)
+        | AgentError::NeedsRestart(_)
+        | AgentError::Shells(ShellError::ServerUnconfirmed(_) | ShellError::NeedsRestart(_)) => {
+            AgentError::ServerUnconfirmed(format!(
+                "nothing shows that all agent {id} runs has ended, which only the human can \
+                 settle: ask them to close the agent"
+            ))
+        }
+        err => err,
+    }
+}
+
+/// Refuses the agent `by` a close of an agent it didn't launch, and one that carries any option:
+/// only the human opens a shell, so an agent neither ends what runs in one nor unlinks it.
+async fn check_agents_close(
+    store: &Writer,
+    by: &AgentId,
+    id: &str,
+    req: &CloseAgentRequest,
+) -> Result<(), AgentError> {
+    let launched_by = {
+        let id = id.to_owned();
+        store
+            .run(move |store| {
+                AgentId::parse(&id).map_or(Ok(None), |id| store.reads().launched_by(&id))
+            })
+            .await??
+    };
+    if launched_by.as_ref() != Some(by) {
+        return Err(AgentError::Forbidden(
+            "an agent can close only an agent it launched".to_owned(),
+        ));
+    }
+    let CloseAgentRequest {
+        idempotency_key: _,
+        generation: _,
+        force,
+        keep_shells,
+        confirm_busy,
+        confirmed_busy,
+    } = req;
+    if force.is_some()
+        || keep_shells.is_some()
+        || confirm_busy.is_some()
+        || confirmed_busy.is_some()
+    {
+        return Err(AgentError::Forbidden(
+            "an agent's close takes no options: forcing it, and what becomes of the shells \
+             beside the agent, are the human's"
+                .to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// `POST /v1/agents/:id/respawn`, over either listener: the exited agent started again on its
@@ -637,12 +722,12 @@ mod tests {
             AgentError::SessionTaken("x".to_owned()),
             AgentError::NeedsRestart("x".to_owned()),
             AgentError::LauncherChanged("x".to_owned()),
-            AgentError::Shells(crate::shells::ShellError::Busy {
+            AgentError::Shells(ShellError::Busy {
                 message: "vim is running in agent x's shells".to_owned(),
                 busy: Vec::new(),
             }),
-            AgentError::Shells(crate::shells::ShellError::Unavailable("x".to_owned())),
-            AgentError::Shells(crate::shells::ShellError::Conflict("x".to_owned())),
+            AgentError::Shells(ShellError::Unavailable("x".to_owned())),
+            AgentError::Shells(ShellError::Conflict("x".to_owned())),
         ]
         .map(|err| {
             let response = refusal(&err);

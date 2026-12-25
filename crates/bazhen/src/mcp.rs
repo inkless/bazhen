@@ -194,7 +194,7 @@ struct Spec {
 
 /// Each tool's name, description and arguments, and the words after them its verb always takes:
 /// each verb's own arguments, less what names a file.
-const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
+const SPECS: [(&str, &str, &[Param], &[&str]); 20] = [
     (
         "agents_list",
         "List the agents Bazhen runs.",
@@ -234,6 +234,14 @@ const SPECS: [(&str, &str, &[Param], &[&str]); 19] = [
             option("timeout", Seconds, false, TIMEOUT),
             option("json", Flag, false, "print the daemon's whole answer"),
         ],
+        &[],
+    ),
+    (
+        "agents_close",
+        "Close an agent you launched, once its work is finished and you have checked it: its \
+             conversation ends, the task and its notes stay. No other agent is yours to close, nor \
+             is one with a program running in its shells: that is the human's.",
+        &[word("agent", Text, true, AGENT)],
         &[],
     ),
     (
@@ -728,7 +736,9 @@ impl Server {
     /// have printed.
     fn ran(&self, parsed: &Parsed, thread: &str) -> Value {
         let Some((
-            handler @ (Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task)),
+            handler @ (Handler::Fleet(_)
+            | Handler::Lifecycle
+            | Handler::Wait(waits::Noun::Agent | waits::Noun::Task)),
             namespace,
         )) = route(parsed)
         else {
@@ -944,7 +954,7 @@ mod tests {
                 matches!(
                     routed,
                     Some(Handler::Fleet(_) | Handler::Wait(waits::Noun::Agent | waits::Noun::Task))
-                ),
+                ) || (t.verb == "agents close" && matches!(routed, Some(Handler::Lifecycle))),
                 "{} routes to {routed:?}",
                 t.name
             );
@@ -983,6 +993,11 @@ mod tests {
                 json!({ "task": TASK, "launch": "codex", "dir": "/" }),
             ),
             ("agents_list", json!({ "home": "/" })),
+            (
+                "agents_close",
+                json!({ "agent": "a", "confirm_busy": true }),
+            ),
+            ("agents_close", json!({ "agent": "a", "force": true })),
         ] {
             let refused = line(name, &arguments).unwrap_err();
             assert!(refused.contains("takes no argument"), "{name}: {refused}");

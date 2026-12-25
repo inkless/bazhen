@@ -4218,7 +4218,7 @@ mod tests {
             runtime()
                 .block_on(
                     f.agents
-                        .close(agent.as_str(), &closing(&format!("c-{agent}"))),
+                        .close(agent.as_str(), &closing(&format!("c-{agent}")), None),
                 )
                 .unwrap()
         };
@@ -4268,10 +4268,11 @@ mod tests {
         });
         CLOSE_TOLD.set(told).unwrap();
         runtime()
-            .block_on(
-                f.agents
-                    .close(closing_one.as_str(), &closing(&format!("c-{closing_one}"))),
-            )
+            .block_on(f.agents.close(
+                closing_one.as_str(),
+                &closing(&format!("c-{closing_one}")),
+                None,
+            ))
             .unwrap();
         let recorded = f
             .store
@@ -4912,8 +4913,9 @@ mod tests {
             (
                 vec![
                     Some(AgentError::Conflict(
-                        "1 agents you launched are still open, the most at once (1): ask the \
-                         human to close those that are done, or to raise agents.max_launched"
+                        "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                             .to_owned()
                     )),
                     Some(AgentError::Forbidden(format!(

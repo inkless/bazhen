@@ -108,7 +108,8 @@ auto or readOnly for codex; each holds on every start of the agent. --session st
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
 that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
-may still run. relaunch --fresh starts a new harness session when the old one can't resume.
+may still run. An agent may close only an agent it launched, and with neither option. relaunch
+--fresh starts a new harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
 starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
 daemon's state holds it.
@@ -139,8 +140,8 @@ done or cancelled task again, with the note as what to change, and gives it back
 that one is still there and on no other task, else leaves nobody on it; only the human or the task's
 owner may. set says what the task waits for, in place of what was said before, and with --later puts
 it off until --now or until an agent is given it; it holds nothing back, and only whoever may start
-the task may. wait exits 0 once the task is done, 1 if it is cancelled, and 5 if the timeout runs
-out, as agents wait.";
+the task may. wait exits 0 once the task is done, 1 if it is cancelled, or open with the last agent
+on it closed or failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question> [--name <name>] [--task <task>]

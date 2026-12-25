@@ -45,6 +45,10 @@ risky, start a reviewer to read it, with --role reviewer. A technical claim, suc
 function exists or how many callers something has, is the delegate's to settle. When one is
 disputed, ask an agent to settle it with a command, rather than investigating it yourself.
 
+Close an agent once its work is finished and you've checked it: bazhen agents close <agent>. Its
+conversation ends; the task and its notes stay. If the task has to be opened again after that, start
+a new agent on it.
+
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with
 bazhen tasks done --note: what was delivered, what was verified and how, and anything left open.

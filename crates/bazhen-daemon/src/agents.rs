@@ -435,8 +435,9 @@ fn check_launch_limits(
     let open = reads.live_launched_by(by)?;
     if open >= limits.max_launched {
         return Err(AgentError::Conflict(format!(
-            "{open} agents you launched are still open, the most at once ({}): ask the human to \
-             close those that are done, or to raise agents.max_launched",
+            "{open} agents you launched are still open, the most at once ({}): close those that \
+             are done with bazhen agents close <agent>, or ask the human to raise \
+             agents.max_launched",
             limits.max_launched
         )));
     }
@@ -1978,6 +1979,24 @@ pub(crate) mod tests {
             self.agents.launch(&req).await
         }
 
+        /// An agent `by` launched, or the human for none.
+        pub(crate) fn launched_by(&self, by: Option<&AgentId>, key: &str) -> AgentId {
+            runtime()
+                .block_on(self.agents.launch_as(&request(key), by))
+                .unwrap()
+                .agent_id
+        }
+
+        /// The token of an agent started once.
+        pub(crate) fn token_of(&self, agent: &AgentId) -> String {
+            let files = self.token_files();
+            let file = files
+                .iter()
+                .find(|file| file.starts_with(agent.as_str()))
+                .unwrap();
+            std::fs::read_to_string(self.run.join("agents").join(file)).unwrap()
+        }
+
         /// The agent's current terminal.
         pub(crate) fn terminal_of(&self, agent: &str) -> String {
             self.store
@@ -2243,8 +2262,9 @@ pub(crate) mod tests {
                 (past.map_err(|e| e.to_string()), f.events().len(), again),
                 (
                     Err(
-                        "1 agents you launched are still open, the most at once (1): ask the \
-                         human to close those that are done, or to raise agents.max_launched"
+                        "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                             .to_owned()
                     ),
                     before,

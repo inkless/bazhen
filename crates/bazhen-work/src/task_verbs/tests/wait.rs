@@ -6,7 +6,7 @@ const NO_TASK: &str = "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
 
 /// What a wait on `task` done answers at once, by its status, verdict and what it says, for the
 /// human, `resumed` or not.
-fn waited(f: &Fixture, task: &str, resumed: bool) -> (u16, String, String) {
+pub(super) fn waited(f: &Fixture, task: &str, resumed: bool) -> (u16, String, String) {
     let (status, verdict, said, _) = answered(f, task, resumed);
     (status, verdict, said)
 }
@@ -70,6 +70,50 @@ fn waits_on_a_task_until_it_is_done_whoever_has_come_off_it() {
             on("pending", "is open, with no one on it"),
             on("met", "is done"),
             on("never", "is cancelled"),
+        ]
+    );
+}
+
+#[test]
+fn ends_a_wait_on_a_task_whose_last_agent_closed_until_another_has_been_on_it() {
+    let f = fixture();
+    let worker = f.launched_in("launch-1", "worker");
+    let task = made(&f, "made", "b");
+    granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "give",
+        worker.as_str(),
+        "worker",
+    ));
+    super::questions::close(&f, &worker);
+    let mut seen = vec![waited(&f, &task, false)];
+    let next = f.launched_in("launch-2", "worker");
+    let on = granted_id(&assign_as(
+        &f,
+        None,
+        &task,
+        "again",
+        next.as_str(),
+        "worker",
+    ));
+    seen.push(waited(&f, &task, false));
+    taken_off(&f, &on);
+    seen.push(waited(&f, &task, false));
+    let stands = |verdict: &str, said: &str| {
+        let said = format!("\"Fix the build\" ({task}) {said}");
+        (200, verdict.to_owned(), said)
+    };
+    assert_eq!(
+        seen,
+        [
+            stands(
+                "never",
+                "is open, and the last agent on it closed or failed to start"
+            ),
+            stands("pending", "is open, with someone on it"),
+            stands("pending", "is open, with no one on it"),
         ]
     );
 }

@@ -408,6 +408,24 @@ pub(crate) fn owned_mail(task: &Task) -> String {
     )
 }
 
+/// To the agent that owns a task, when `agent`, the last on it, was closed before it was done, or
+/// `failed` to start.
+pub(crate) fn abandoned_mail(task: &Task, agent: Agent<'_>, failed: bool) -> String {
+    let ended = if failed {
+        "failed to start"
+    } else {
+        "was closed before it was done"
+    };
+    let id = task_named(task);
+    format!(
+        "Task {id} ({}) has nobody on it: {} {ended}. Start a new agent on it, finish it or cancel \
+         it.\n\nA new agent: {}\nGive it up: bazhen tasks cancel {id}",
+        literal(&task.title),
+        agent_named(agent),
+        start_command(&id)
+    )
+}
+
 /// `head`, then the note under it, each of its lines quoted, where there is one.
 fn with_note(head: String, note: Option<&str>) -> String {
     match note {

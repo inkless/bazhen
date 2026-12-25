@@ -4,7 +4,7 @@
 use bazhen_daemon::layer::{LayerJudged, LayerVerdict, WaitCall, WaitKindSpec, WaitRefused};
 use bazhen_protocol::ids::kind;
 use bazhen_protocol::short_ids::Named;
-use bazhen_protocol::tasks::{AssignmentState, TaskState};
+use bazhen_protocol::tasks::TaskState;
 use serde_json::Value;
 
 use crate::store::short_ids::task_named;
@@ -16,7 +16,9 @@ pub(crate) const WAITS: &[WaitKindSpec] = &[WaitKindSpec {
     judge: task_done,
 }];
 
-/// The task waited on done: once it is, which its last worker's own done makes it.
+/// The task waited on done: once it is, which its last worker's own done makes it. With no one on
+/// it, and the last agent on it closed or failed to start, it won't be until someone acts, so the
+/// wait ends; left so otherwise, or not yet given out, it is waited on still.
 ///
 /// # Errors
 ///
@@ -58,18 +60,15 @@ pub(crate) fn task_done(call: &WaitCall<'_>) -> Result<LayerJudged, WaitRefused>
         TaskState::Cancelled => return judged(LayerVerdict::Never, "is cancelled"),
         TaskState::Open => {}
     }
-    let on_it: bool = call
-        .store
-        .query_row(
-            "SELECT EXISTS (SELECT 1 FROM assignments WHERE task_id = ? AND state = ?)",
-            [id.as_str(), AssignmentState::Active.as_str()],
-            |row| row.get(0),
-        )
-        .map_err(|_| WaitRefused::Failed("its task's assignments couldn't be read"))?;
-    let said = if on_it {
-        "is open, with someone on it"
-    } else {
-        "is open, with no one on it"
-    };
-    judged(LayerVerdict::Pending, said)
+    let unread = |_| WaitRefused::Failed("its task's assignments couldn't be read");
+    if TaskReads(call.store).anyone_on(&id).map_err(unread)? {
+        return judged(LayerVerdict::Pending, "is open, with someone on it");
+    }
+    if TaskReads(call.store).left_by_an_end(&id).map_err(unread)? {
+        return judged(
+            LayerVerdict::Never,
+            "is open, and the last agent on it closed or failed to start",
+        );
+    }
+    judged(LayerVerdict::Pending, "is open, with no one on it")
 }

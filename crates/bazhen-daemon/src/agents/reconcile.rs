@@ -423,7 +423,7 @@ fn settle(
                 Ok(After::Nothing)
             }
             None if agent.state == AgentState::Closing => Ok(After::Closed(
-                record_closed(w, closing, id, Actor::System)?.mail,
+                record_closed(w, closing, id, Actor::System.as_str())?.mail,
             )),
             None => Ok(After::Nothing),
         },
@@ -1417,8 +1417,11 @@ mod tests {
         bazhen_test_signal::require_sandbox().unwrap();
         let f = setup_with(crate::agents::tests::Setup::default());
         let (agent, terminal) = unanswered_launch(&f, |state| state.answers_unknown = true);
-        let closed_now =
-            runtime().block_on(f.agents.close(agent.as_str(), &closing("c-1", 0, false)));
+        let closed_now = runtime().block_on(f.agents.close(
+            agent.as_str(),
+            &closing("c-1", 0, false),
+            None,
+        ));
         assert_eq!(
             (closed_now.is_ok(), state(&f, &agent), closed(&f)),
             (true, AgentState::Closed, vec![terminal])
@@ -1433,8 +1436,11 @@ mod tests {
         let (agent, _) = unanswered_launch(&f, |state| {
             state.creates_refused = Some(TerminalError::Unknown("no answer".to_owned()));
         });
-        let closed_now =
-            runtime().block_on(f.agents.close(agent.as_str(), &closing("c-1", 0, false)));
+        let closed_now = runtime().block_on(f.agents.close(
+            agent.as_str(),
+            &closing("c-1", 0, false),
+            None,
+        ));
         assert_eq!(
             (closed_now.is_ok(), state(&f, &agent), closed(&f)),
             (true, AgentState::Closed, Vec::<String>::new())
@@ -1456,11 +1462,11 @@ mod tests {
             f.fake().set(|state| {
                 state.unproven.insert(terminal.clone());
             });
-            let refused = runtime().block_on(f.agents.close(id, &closing("c-1", 0, false)));
+            let refused = runtime().block_on(f.agents.close(id, &closing("c-1", 0, false), None));
             let left = state(&f, &agent);
             let ended = if force {
                 runtime()
-                    .block_on(f.agents.close(id, &closing("c-2", 0, true)))
+                    .block_on(f.agents.close(id, &closing("c-2", 0, true), None))
                     .is_ok()
             } else {
                 f.fake().set(|state| {
@@ -1499,7 +1505,8 @@ mod tests {
         let id = agent.as_str();
         let answer = runtime().block_on(f.agents.respawn(id, &req, replaced_now));
         f.fake().set(|state| state.answers_unknown = false);
-        let closed_now = runtime().block_on(f.agents.close(id, &closing("c-1", generation, false)));
+        let closed_now =
+            runtime().block_on(f.agents.close(id, &closing("c-1", generation, false), None));
         assert_eq!(
             (
                 may_have_started(&answer),
@@ -2057,6 +2064,7 @@ mod tests {
                     confirm_busy: None,
                     confirmed_busy: None,
                 },
+                None,
             ))
         };
         close(&by_command, "c-1").unwrap();
@@ -2112,8 +2120,9 @@ mod tests {
         let (agent, deps) = (agent.clone(), f.agents.closing());
         runtime()
             .block_on(
-                f.agents
-                    .write(move |w| record_closed(w, &deps, &agent, Actor::User).map(drop)),
+                f.agents.write(move |w| {
+                    record_closed(w, &deps, &agent, Actor::User.as_str()).map(drop)
+                }),
             )
             .unwrap();
     }

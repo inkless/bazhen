@@ -260,6 +260,47 @@ fn answers_as_the_cli_does_calling_as_the_thread_held_to_its_agent() -> Res<()> 
 }
 
 #[test]
+fn closes_an_agent_as_the_thread_that_asked_with_no_option() -> Res<()> {
+    let s = Scene::new()?;
+    s.daemon.takes(Some(AGENT))?;
+    s.daemon.answer::<agents::StateSnapshot>(
+        "GET /v1/state",
+        snapshot(json!({ "agents": [agent(OTHER, "dev-1", json!({ "generation": 3 }))] })),
+    )?;
+    let close = format!("POST /v1/agents/{OTHER}/close");
+    s.daemon.answer::<agents::AgentCommandResponse>(
+        &close,
+        json!({ "agentId": OTHER, "eventIds": [7] }),
+    )?;
+    let arguments = json!({ "agent": "dev-1" });
+    let served = serve(
+        &s,
+        Some("ask"),
+        &[call(1, Some(THREAD), "agents_close", &arguments)],
+        &[],
+    )?;
+    assert_eq!(served.tool(1)?, (format!("closed dev-1 ({OTHER})"), false));
+    let calls = s.daemon.calls(&close);
+    let sent: Vec<_> = calls
+        .iter()
+        .map(|call| {
+            let body = call.body.as_ref().and_then(Value::as_object);
+            let fields: Vec<&str> =
+                body.map_or_else(Vec::new, |body| body.keys().map(String::as_str).collect());
+            (call.header("bazhen-codex-thread"), fields)
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [(
+            Some(THREAD.to_owned()),
+            vec!["generation", "idempotencyKey"]
+        )]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_refused_verb_answers_with_what_the_cli_prints_as_an_error() -> Res<()> {
     let s = Scene::new()?;
     bound(&s, AGENT)?;

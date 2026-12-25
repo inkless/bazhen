@@ -1013,7 +1013,7 @@ impl Fixture {
             confirmed_busy: None,
         };
         self.runtime
-            .block_on(agents.close(self.agent.as_str(), &request))
+            .block_on(agents.close(self.agent.as_str(), &request, None))
             .map(drop)
     }
 

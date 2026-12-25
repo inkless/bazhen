@@ -222,7 +222,7 @@ impl Starting {
         let launched = acting
             .launch_named(agent, move |tx, project| {
                 let given = start.task(tx, project, &roles)?;
-                let name = agent_name(tx, &given)?;
+                let name = agent_name(tx, start.caller.as_ref(), &given)?;
                 let give =
                     move |tx: &LayerTx<'_>, agent: &AgentId| start.give(tx, &roles, given, agent);
                 Ok((name, give))
@@ -363,14 +363,22 @@ impl Starting {
         }
         if let Some(on) = view.active.first() {
             let agent = named(on.agent_id.as_str(), &name_of(tx, Some(&on.agent_id))?);
-            let way_on = stopped(tx, on.agent_id.as_str())?.map_or_else(String::new, |stopped| {
-                format!(
-                    ", and is {0}: only the human can start that agent again, with bazhen agents \
-                     respawn {1}, or close it, with bazhen agents close {1}, for a new one to be \
-                     started",
-                    stopped.as_str(),
-                    on.agent_id
-                )
+            let agent_id = on.agent_id.as_str();
+            let own = launched_by(tx, self.caller.as_ref(), agent_id)?;
+            let way_on = stopped(tx, agent_id)?.map_or_else(String::new, |stopped| {
+                let stopped = stopped.as_str();
+                if own {
+                    format!(
+                        ", and is {stopped}: close it, with bazhen agents close {agent_id}, for a \
+                         new one to be started. Only the human can start that agent again"
+                    )
+                } else {
+                    format!(
+                        ", and is {stopped}: only the human can start that agent again, with \
+                         bazhen agents respawn {agent_id}, or close it, with bazhen agents close \
+                         {agent_id}, for a new one to be started"
+                    )
+                }
             });
             return Err(conflict(format!(
                 "{agent} is on task {called} already{way_on}"
@@ -432,21 +440,43 @@ fn stopped(tx: &LayerTx<'_>, agent: &str) -> Result<Option<AgentState>, Granting
         .find(|stopped| state.as_deref() == Some(stopped.as_str())))
 }
 
+/// Whether `caller` is the agent that launched `agent`, which alone among agents may close it.
+fn launched_by(tx: &LayerTx<'_>, caller: Option<&AgentId>, agent: &str) -> Result<bool, Granting> {
+    let (Some(by), Some(agent)) = (caller, AgentId::parse(agent)) else {
+        return Ok(false);
+    };
+    Ok(tx.reads().launched_by(&agent)?.as_ref() == Some(by))
+}
+
 /// The name of the agent started on a task: the task's short id alone. An agent that is open under
 /// that name already, one that worked on the task before or one a person named so, refuses the
 /// start, which can take no other name.
-fn agent_name(tx: &LayerTx<'_>, given: &Given) -> Result<Option<AgentName>, Granting> {
+fn agent_name(
+    tx: &LayerTx<'_>,
+    caller: Option<&AgentId>,
+    given: &Given,
+) -> Result<Option<AgentName>, Granting> {
     let Some(short) = given.short_id.as_ref().map(ToString::to_string) else {
         return Ok(None);
     };
     if let Some(holder) = tx.reads().resolve_agent(&short)? {
-        let state = stopped(tx, &holder)?.map_or_else(String::new, |stopped| {
+        let stopped = stopped(tx, &holder)?;
+        let state = stopped.map_or_else(String::new, |stopped| {
             format!(", and is {}", stopped.as_str())
         });
+        let close = format!("with bazhen agents close {holder}, for a new one to be started");
+        let way_on = if !launched_by(tx, caller, &holder)? {
+            format!(
+                "only the human can close that agent, {close}, or that agent can take another name"
+            )
+        } else if stopped.is_some() {
+            format!("close it, {close}")
+        } else {
+            format!("close it once its work is done, {close}")
+        };
         return Err(conflict(format!(
             "agent {holder} has the name {short} already, which the new agent on that task is to \
-             have{state}: only the human can close that agent, with bazhen agents close {holder}, \
-             for a new one to be started, or that agent can take another name"
+             have{state}: {way_on}"
         )));
     }
     let name = AgentName::parse(&short)
