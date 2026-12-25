@@ -1138,9 +1138,11 @@ impl ActingCore {
 
     /// Launches an agent as [`ActingCore::launch`] does, named in the write that records it, so
     /// its name can come from something that write makes. `naming` runs first there, told the
-    /// project the agent is in, and answers the name, or none for the one the launch would take,
-    /// and what to run once the agent is recorded. The name is refused as any other is, one in
-    /// use too, and a refusal at any point leaves nothing either wrote.
+    /// project the agent is in, empty for none, and answers the name, or none for the one the
+    /// launch would take, and what to run once the agent is recorded, which alone can label it.
+    /// The name is refused as any other is, one in use too. A refusal before that write commits
+    /// leaves nothing either wrote; an agent that fails to start after it, refused too, leaves
+    /// all of it.
     ///
     /// # Errors
     ///
@@ -1291,7 +1293,7 @@ pub struct LayerTx<'a> {
     owner: Owner,
     layer: &'static str,
     actor: LayerActor,
-    /// The agent this transaction records the launch of, if it records one.
+    /// The agent this transaction has recorded the launch of, if it has.
     launching: Option<&'a AgentId>,
     /// The harnesses the daemon's agents run, none on a daemon that runs no terminals or before
     /// it runs them.
@@ -1320,8 +1322,8 @@ impl LayerTx<'_> {
     ///
     /// # Errors
     ///
-    /// [`LabelError`]: a transaction that launches no agent, more than an agent's labels may
-    /// take, or a key the agent is already labelled with.
+    /// [`LabelError`]: a transaction that launches no agent or hasn't recorded it yet, more than
+    /// an agent's labels may take, or a key the agent is already labelled with.
     pub fn label_launched(
         &self,
         labels: &BTreeMap<LabelWord, LabelWord>,
@@ -4624,6 +4626,34 @@ mod tests {
         assert_eq!(
             (refused, names_of(&f).len(), notes_of(&f)),
             (Some(AgentError::NameTaken("agent-T-1".to_owned())), 1, 2)
+        );
+    }
+
+    #[test]
+    fn hands_over_the_mail_its_naming_queued_once_the_launch_commits_and_none_of_one_refused() {
+        let stub = StubHarness::new(pull());
+        let (f, core) = launching(&stub);
+        let core = ActingCore {
+            handle: core.0,
+            actor: LayerActor::User,
+        };
+        let to = launcher(&f, "k-1", None);
+        f.handed();
+        let mailing = |key: &'static str| {
+            let to = to.clone();
+            let naming = move |tx: &LayerTx<'_>, _: &str| {
+                tx.deliver(&to, key, "Another agent starts.")
+                    .map_err(|e| e.to_string())?;
+                let also = |_: &LayerTx<'_>, _: &AgentId| Ok::<(), String>(());
+                Ok((AgentName::parse("agent-T-1").ok(), also))
+            };
+            let launched = runtime().block_on(core.launch_named(launch(key), naming));
+            (launched.is_ok(), f.handed())
+        };
+        assert_eq!(
+            [mailing("k-2"), mailing("k-3")],
+            [(true, vec![to.clone()]), (false, vec![])],
+            "the second launch's name is in use"
         );
     }
 
