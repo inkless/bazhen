@@ -748,6 +748,7 @@ async fn run_on(
             started: startup.settings.clone(),
             harnesses: Arc::clone(watched.agents.harnesses_shared()),
             applying: std::sync::Mutex::default(),
+            pending: std::sync::Mutex::default(),
         })
         .with_programs(Programs::new(
             live,

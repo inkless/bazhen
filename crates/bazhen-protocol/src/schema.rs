@@ -16,7 +16,7 @@ use crate::agents::{
 };
 use crate::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
-    HealthResponse, StopResponse,
+    HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use crate::events::typed::{TypedEventFrame, TypedRecordedEvent};
 use crate::events::{ClientEventFrame, EventFrame, EventStreamQuery};
@@ -50,8 +50,8 @@ use crate::tasks::{
 use crate::terminals::TerminalScreen;
 use crate::time::TIMESTAMP_PATTERN;
 use crate::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
+    NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
     ViewClientFrame, ViewResponse, ViewServerFrame,
 };
@@ -181,6 +181,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<TerminalScreen>(),
         generator.subschema_for::<StateSnapshot>(),
         generator.subschema_for::<ApplyConfigResponse>(),
+        generator.subschema_for::<ReloadConfigResponse>(),
         generator.subschema_for::<StopResponse>(),
         generator.subschema_for::<StreamClientFrame>(),
         generator.subschema_for::<StreamServerFrame>(),
@@ -201,7 +202,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
 }
 
 /// Adds the views' messages: each view's args and body, and the frames that carry them.
-fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 19] {
+fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 21] {
     [
         generator.subschema_for::<AgentArgs>(),
         generator.subschema_for::<AgentPage>(),
@@ -209,6 +210,8 @@ fn view_messages(generator: &mut SchemaGenerator) -> [Schema; 19] {
         generator.subschema_for::<AgentListView>(),
         generator.subschema_for::<KeysArgs>(),
         generator.subschema_for::<KeysView>(),
+        generator.subschema_for::<ConfigArgs>(),
+        generator.subschema_for::<ConfigView>(),
         generator.subschema_for::<ProgramsArgs>(),
         generator.subschema_for::<ProgramsView>(),
         generator.subschema_for::<RecentFoldersArgs>(),

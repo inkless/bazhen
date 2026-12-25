@@ -1,0 +1,100 @@
+{
+  "$id": "ConfigView",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "fields": {
+      "properties": {
+        "mayReload": {
+          "type": "boolean"
+        },
+        "mistakeCount": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unread": {
+          "type": "boolean"
+        },
+        "waitingCount": {
+          "format": "uint64",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mayReload",
+        "unread",
+        "mistakeCount",
+        "waitingCount"
+      ],
+      "type": "object"
+    },
+    "lists": {
+      "properties": {
+        "mistakes": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "line": {
+                "format": "uint64",
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "setting": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "line",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "setting": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "setting"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "mistakes",
+        "waiting"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "fields",
+    "lists"
+  ],
+  "type": "object"
+}

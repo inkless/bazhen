@@ -1,0 +1,256 @@
+[
+  {
+    "name": "mistakes",
+    "wire": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 3,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [
+          {
+            "id": "0",
+            "line": 12,
+            "setting": "memory.remind_at"
+          },
+          {
+            "id": "1",
+            "line": 14,
+            "setting": null
+          },
+          {
+            "id": "2",
+            "line": null,
+            "setting": null
+          }
+        ],
+        "waiting": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 3,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [
+          {
+            "id": "0",
+            "line": 12,
+            "setting": "memory.remind_at"
+          },
+          {
+            "id": "1",
+            "line": 14,
+            "setting": null
+          },
+          {
+            "id": "2",
+            "line": null,
+            "setting": null
+          }
+        ],
+        "waiting": []
+      }
+    }
+  },
+  {
+    "name": "settings that wait",
+    "wire": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 21
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": [
+          {
+            "id": "0",
+            "setting": "daemon.port"
+          }
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 21
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": [
+          {
+            "id": "0",
+            "setting": "daemon.port"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a file that can't be read",
+    "wire": {
+      "fields": {
+        "mayReload": false,
+        "unread": true,
+        "mistakeCount": 0,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "mayReload": false,
+        "unread": true,
+        "mistakeCount": 0,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": []
+      }
+    }
+  },
+  {
+    "name": "nothing to say",
+    "wire": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": []
+      }
+    },
+    "parsed": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 0,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [],
+        "waiting": []
+      }
+    }
+  },
+  {
+    "name": "with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 3,
+        "waitingCount": 0,
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "lists": {
+        "mistakes": [
+          {
+            "id": "0",
+            "line": 12,
+            "setting": "memory.remind_at",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "1",
+            "line": 14,
+            "setting": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          },
+          {
+            "id": "2",
+            "line": null,
+            "setting": null,
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "waiting": [
+          {
+            "id": "0",
+            "setting": "daemon.port",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            }
+          }
+        ],
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "fields": {
+        "mayReload": true,
+        "unread": false,
+        "mistakeCount": 3,
+        "waitingCount": 0
+      },
+      "lists": {
+        "mistakes": [
+          {
+            "id": "0",
+            "line": 12,
+            "setting": "memory.remind_at"
+          },
+          {
+            "id": "1",
+            "line": 14,
+            "setting": null
+          },
+          {
+            "id": "2",
+            "line": null,
+            "setting": null
+          }
+        ],
+        "waiting": [
+          {
+            "id": "0",
+            "setting": "daemon.port"
+          }
+        ]
+      }
+    }
+  }
+]

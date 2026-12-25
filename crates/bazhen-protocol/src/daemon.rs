@@ -564,6 +564,16 @@ pub struct ApplyConfigResponse {
     pub mistakes: Vec<String>,
 }
 
+/// `POST /v1/config/reload`: the same, as Settings asks for it. Where the mistakes are and what waits
+/// for a restart is in the `config` view; what a mistake says can quote a value, so it isn't here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "ReloadConfigResponse")]
+pub struct ReloadConfigResponse {
+    /// Whether the file was applied; if not, nothing changed.
+    pub applied: bool,
+}
+
 /// `POST /v1/daemon/stop`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -682,6 +692,7 @@ crate::object::objects!(
     EnvRefreshRequest,
     EnvRefreshResponse,
     ApplyConfigResponse,
+    ReloadConfigResponse,
     StopResponse,
     ErrorResponse,
 );

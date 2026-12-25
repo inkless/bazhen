@@ -287,8 +287,32 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/CompactedSign.json"),
     ),
     (
+        "ConfigArgs.json",
+        include_str!("../../../../packages/protocol/schema/ConfigArgs.json"),
+    ),
+    (
+        "ConfigFields.json",
+        include_str!("../../../../packages/protocol/schema/ConfigFields.json"),
+    ),
+    (
         "ConfigFile.json",
         include_str!("../../../../packages/protocol/schema/ConfigFile.json"),
+    ),
+    (
+        "ConfigLists.json",
+        include_str!("../../../../packages/protocol/schema/ConfigLists.json"),
+    ),
+    (
+        "ConfigMistake.json",
+        include_str!("../../../../packages/protocol/schema/ConfigMistake.json"),
+    ),
+    (
+        "ConfigView.json",
+        include_str!("../../../../packages/protocol/schema/ConfigView.json"),
+    ),
+    (
+        "ConfigWaiting.json",
+        include_str!("../../../../packages/protocol/schema/ConfigWaiting.json"),
     ),
     (
         "ConfirmProgramRequest.json",
@@ -1073,6 +1097,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "RelaunchRejectedReason.json",
         include_str!("../../../../packages/protocol/schema/RelaunchRejectedReason.json"),
+    ),
+    (
+        "ReloadConfigResponse.json",
+        include_str!("../../../../packages/protocol/schema/ReloadConfigResponse.json"),
     ),
     (
         "RenameAgentRequest.json",

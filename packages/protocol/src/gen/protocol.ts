@@ -135,8 +135,20 @@ export type CompactedHook = z.infer<typeof CompactedHook>;
 export const CompactedSign = z.enum(["claude_hook", "codex_item"]);
 export type CompactedSign = z.infer<typeof CompactedSign>;
 
+export const ConfigArgs = z.object({});
+export type ConfigArgs = z.infer<typeof ConfigArgs>;
+
+export const ConfigFields = z.object({ mayReload: z.boolean(), mistakeCount: z.number().int().min(0).max(9007199254740991), unread: z.boolean(), waitingCount: z.number().int().min(0).max(9007199254740991) });
+export type ConfigFields = z.infer<typeof ConfigFields>;
+
 export const ConfigFile = z.object({ found: z.boolean(), path: z.string() });
 export type ConfigFile = z.infer<typeof ConfigFile>;
+
+export const ConfigMistake = z.object({ id: z.string(), line: z.number().int().min(0).max(9007199254740991).nullable(), setting: z.string().nullable() });
+export type ConfigMistake = z.infer<typeof ConfigMistake>;
+
+export const ConfigWaiting = z.object({ id: z.string(), setting: z.string() });
+export type ConfigWaiting = z.infer<typeof ConfigWaiting>;
 
 export const ConfirmProgramRequest = z.object({ digest: z.string().regex(new RegExp("^[0-9a-f]{64}$")) });
 export type ConfirmProgramRequest = z.infer<typeof ConfirmProgramRequest>;
@@ -468,6 +480,9 @@ export type Refusing = z.infer<typeof Refusing>;
 export const RelaunchRejectedReason = z.enum(["not_resumable", "terminal_exists", "harness_refused", "unavailable", "daemon_restart"]);
 export type RelaunchRejectedReason = z.infer<typeof RelaunchRejectedReason>;
 
+export const ReloadConfigResponse = z.object({ applied: z.boolean() });
+export type ReloadConfigResponse = z.infer<typeof ReloadConfigResponse>;
+
 export const ReopenTaskRequest = z.object({ idempotencyKey: z.string().min(1).max(200), note: z.string().optional() });
 export type ReopenTaskRequest = z.infer<typeof ReopenTaskRequest>;
 
@@ -719,6 +734,9 @@ export type CloseShellRequest = z.infer<typeof CloseShellRequest>;
 
 export const Codex = z.object({ cli: z.string().nullable(), commandSocket: CommandSocket.nullable().optional(), daemon: z.string().nullable(), toolCalls: ToolCalls.nullable().optional() });
 export type Codex = z.infer<typeof Codex>;
+
+export const ConfigLists = z.object({ mistakes: z.array(ConfigMistake).max(20), waiting: z.array(ConfigWaiting).max(20) });
+export type ConfigLists = z.infer<typeof ConfigLists>;
 
 export const Containment = z.discriminatedUnion("state", [z.object({ oomPolicy: z.boolean(), state: z.literal("scoped"), swap: MemoryCap, systemd: z.number().int().min(1).max(9007199254740991), terminal: MemoryCap, total: MemoryCap }), z.object({ state: z.literal("uncontained"), why: z.string() }), z.object({ state: z.literal("unchecked") })]);
 export type Containment = z.infer<typeof Containment>;
@@ -1022,6 +1040,9 @@ export type Attention = z.infer<typeof Attention>;
 
 export const AvailableTaskRow = z.object({ createdAt: z.string().regex(new RegExp("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$")), id: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), ownerAgentId: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).nullable(), project: z.string().nullable(), shortId: z.string().regex(new RegExp("^[A-Z]{1,4}-[1-9][0-9]{0,8}$")).nullable(), title: z.string(), waitsOn: z.array(TaskWait).max(3), waitsOnCount: z.number().int().min(0).max(9007199254740991) });
 export type AvailableTaskRow = z.infer<typeof AvailableTaskRow>;
+
+export const ConfigView = z.object({ fields: ConfigFields, lists: ConfigLists });
+export type ConfigView = z.infer<typeof ConfigView>;
 
 export const CreateTaskRequest = z.object({ brief: NewTaskBrief, idempotencyKey: IdempotencyKey, launch: Launch.optional(), parentTaskId: z.string().regex(new RegExp("^(?:task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}|[A-Za-z]{1,4}-[1-9][0-9]{0,8})$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;

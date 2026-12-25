@@ -9,6 +9,7 @@ use super::schema::{self, Issue, LAUNCHERS, PROGRAMS};
 use super::{
     Config, FileConfig, InvalidConfig, config_bytes, config_file, document, resolve_config,
 };
+use crate::in_force::Place;
 
 /// What checking the config file found.
 #[derive(Debug, PartialEq, Eq)]
@@ -24,12 +25,23 @@ pub(crate) struct Report {
 pub struct Mistake {
     /// Counted from 1.
     pub line: Option<usize>,
+    /// The setting it is in, by its path; none for the whole file, or for a key that isn't one.
+    pub setting: Option<String>,
     pub message: String,
 }
 
 impl Report {
     pub(crate) fn is_clean(&self) -> bool {
         self.mistakes.is_empty()
+    }
+
+    /// Where each mistake is, without its words, which may quote what the file holds.
+    pub(crate) fn places(&self) -> Vec<Place> {
+        let places = self.mistakes.iter().map(|mistake| Place {
+            line: mistake.line,
+            setting: mistake.setting.clone(),
+        });
+        places.collect()
     }
 
     /// Whether there was a file to check.
@@ -43,7 +55,7 @@ impl Report {
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let path = &self.path;
-        for Mistake { line, message } in &self.mistakes {
+        for Mistake { line, message, .. } in &self.mistakes {
             let message = in_one_line(message);
             match line {
                 Some(line) => writeln!(f, "{path}:{line}: {message}")?,
@@ -123,6 +135,7 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
         Err(err) => {
             return Err(vec![Mistake {
                 line: err.span().map(|span| line(text, span.start)),
+                setting: None,
                 message: format!("Invalid TOML document: {}", err.message()),
             }]);
         }
@@ -140,14 +153,25 @@ fn judged(bytes: &[u8], env: &dyn Fn(&str) -> Option<String>) -> Result<Config, 
         .into_iter()
         .map(|issue| Mistake {
             line: issue.at.map(|at| line(text, at)),
+            setting: issue.setting,
             message: issue.message,
         })
-        .chain(clash.map(|InvalidConfig(message)| Mistake {
-            line: None,
-            message,
+        .chain(clash.map(|InvalidConfig(message)| {
+            Mistake {
+                line: None,
+                setting: TOGETHER
+                    .iter()
+                    .find(|setting| message.starts_with(*setting))
+                    .map(|&setting| setting.to_owned()),
+                message,
+            }
         }))
         .collect())
 }
+
+/// The settings [`resolve_config`] refuses for how they go with others or the environment, each of
+/// which begins what it says.
+const TOGETHER: [&str; 3] = ["agents.shell", "web.external_origins", "web.listen"];
 
 /// What keeps a program or a launcher from being used, which stops no daemon.
 fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
@@ -169,6 +193,7 @@ fn unusable(root: &DeTable<'_>, config: &FileConfig) -> Vec<Issue> {
         Some(Issue {
             at: start_of(root, table, name),
             message: format!("{path}: {}", why?),
+            setting: Some(path),
         })
     })
     .collect()
@@ -419,6 +444,7 @@ file = "bin/notify"
             mistakes,
         };
         let mistake = |line, message: &str| Mistake {
+            setting: None,
             line,
             message: message.to_owned(),
         };
@@ -435,5 +461,39 @@ file = "bin/notify"
                 "/c/config.toml: no such file, so every setting has its default\n",
             ]
         );
+    }
+
+    #[test]
+    fn names_the_setting_a_mistake_is_in_but_never_a_key_that_isnt_one() {
+        let settings = |text: &str, env| {
+            let found = mistakes(text.as_bytes(), env);
+            found
+                .into_iter()
+                .map(|found| found.setting)
+                .collect::<Vec<_>>()
+        };
+        let text = "secret = 1\n[daemon]\nport = 0\n[agents.env]\ndeny = [\"not a name\"]\n\
+                    [programs.notify]\nfile = \"bin/notify\"\nsecret = 1\n";
+        assert_eq!(
+            settings(text, NO_ENV),
+            [
+                None,
+                Some("daemon.port".to_owned()),
+                Some("agents.env.deny.0".to_owned()),
+                Some("programs.notify".to_owned()),
+            ]
+        );
+        assert_eq!(settings("port = [\n", NO_ENV), [None]);
+        for (text, setting) in [
+            ("[agents]\nshell = \"login\"\n", "agents.shell"),
+            (
+                "[web]\nexternal_origins = [\"http://far.example\"]\n",
+                "web.external_origins",
+            ),
+        ] {
+            assert_eq!(settings(text, NO_ENV), [Some(setting.to_owned())], "{text}");
+        }
+        let port = |name: &str| (name == "BAZHEN_PORT").then(|| "x".to_owned());
+        assert_eq!(settings("", &port), [None], "the environment's own");
     }
 }
