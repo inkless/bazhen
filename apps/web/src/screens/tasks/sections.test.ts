@@ -8,13 +8,16 @@ const idsIn = (sections: readonly BoardSection[]) =>
   Object.fromEntries(sections.map(({ id, rows }) => [id, groupsOf(rows).map(({ row }) => row.id)]));
 
 const heldRows = (sections: readonly BoardSection[]) =>
-  sections.filter(({ id }) => id === "working").flatMap(({ rows }) => rows);
+  sections.filter(({ id }) => id === "needs" || id === "progress").flatMap(({ rows }) => rows);
+
+const wholeOf = (sections: readonly BoardSection[]) =>
+  Object.fromEntries(sections.map(({ id, isWhole }) => [id, isWhole]));
 
 const said = (sections: readonly BoardSection[]) =>
   heldRows(sections).map(({ who, lead }) => [who, lead]);
 
 describe("boardSections", () => {
-  it("puts a held task first when the lamp of any agent holding it says it needs you", () => {
+  it("puts a held task in Needs you when the lamp of any agent holding it says so", () => {
     const sections = boardSections(
       taskLists({
         held: [
@@ -32,16 +35,17 @@ describe("boardSections", () => {
       ],
     );
     expect(idsIn(sections)).toEqual({
-      working: ["both", "busy", "over"],
-      free: ["free"],
+      needs: ["both"],
+      progress: ["busy", "over"],
+      available: ["free"],
       done: ["shipped"],
     });
   });
 
-  it("says of a finished task only that it was cancelled", () => {
-    const finished = [finishedTask("a"), finishedTask("b", { outcome: "cancelled" })];
-    const rows = boardSections(taskLists({ finished }), []).at(-1)?.rows;
-    expect(rows?.map(({ says }) => says)).toEqual([null, "cancelled"]);
+  it("puts every held task in progress, and none for sure in Needs you, with no fleet read", () => {
+    const sections = boardSections(taskLists({ held: [heldTask("t", ["asks"])] }), undefined);
+    expect(idsIn(sections)).toMatchObject({ needs: [], progress: ["t"] });
+    expect(wholeOf(sections)).toMatchObject({ needs: false, progress: true });
   });
 
   it("leads a task with the agent that needs you, then names the others and counts the rest", () => {
@@ -90,10 +94,17 @@ describe("boardSections", () => {
       [taskAgent("busy")],
     );
     expect(sections.map(({ id, cut }) => [id, cut])).toEqual([
-      ["working", { read: 1, of: 140 }],
-      ["free", null],
+      ["needs", null],
+      ["progress", { read: 1, of: 140 }],
+      ["available", null],
       ["done", null],
     ]);
+    expect(wholeOf(sections)).toEqual({
+      needs: false,
+      progress: false,
+      available: true,
+      done: true,
+    });
   });
 });
 
@@ -110,13 +121,14 @@ describe("scopedTo", () => {
   it("keeps the tasks whose holder, or whose owner when nobody holds them, is in the project", () => {
     expect(projectsOf(sections)).toEqual(["fern", "lark"]);
     expect(idsIn(scopedTo(sections, "fern"))).toEqual({
-      working: ["h-fern"],
-      free: ["a-fern"],
+      needs: [],
+      progress: ["h-fern"],
+      available: ["a-fern"],
       done: [],
     });
   });
 
   it("still counts the tasks no project is named for", () => {
-    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 1, 1]);
+    expect(scopedTo(sections, "fern").map(({ unplaced }) => unplaced)).toEqual([0, 0, 1, 1]);
   });
 });

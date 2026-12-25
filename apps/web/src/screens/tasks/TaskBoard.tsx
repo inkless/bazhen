@@ -14,6 +14,7 @@ import {
   projectsOf,
   scopedTo,
 } from "./sections.ts";
+import { useFocusKept } from "./focus-kept.ts";
 import { TaskRow } from "./TaskRow.tsx";
 import "./tasks.css";
 
@@ -22,28 +23,34 @@ type Heading = {
   hint: string | null;
   tone: Tone;
   empty: string;
-  /** Which end of its list is read when it is cut short. */
-  end: "oldest" | "newest";
+  /** Which of its list's tasks are read when it is cut short, the oldest if left out, and what the list is of. */
+  end?: "newest";
+  of?: string;
 };
 
 const HEADINGS: Readonly<Record<SectionId, Heading>> = {
-  working: {
-    title: "Working",
-    hint: null,
+  needs: {
+    title: "Needs you",
+    hint: "A person decides next",
+    tone: "attention",
+    empty: "No task waits on you.",
+  },
+  progress: {
+    title: "In progress",
+    hint: "An agent holds it",
     tone: "accent",
     empty: "No task is being worked on.",
-    end: "oldest",
+    of: " tasks an agent holds",
   },
-  free: {
-    title: "No one on it",
+  available: {
+    title: "Available",
     hint: null,
     tone: "neutral",
-    empty: "Every open task has someone on it.",
-    end: "oldest",
+    empty: "No task is waiting to start.",
   },
   done: {
-    title: "Done",
-    hint: "last 24 hours",
+    title: "Done, last 24 hours",
+    hint: null,
     tone: "positive",
     empty: "Nothing finished in the last 24 hours.",
     end: "newest",
@@ -54,11 +61,23 @@ const ALL = "all";
 /** A project's segment, kept apart from `ALL` whatever the project is called. */
 const segmentOf = (project: string) => `project:${project}`;
 
+const TITLE = "a.task-row-title";
+
+/** The row now drawn for the task whose row was `gone`, as it is drawn anew in another group. */
+function sameTask(board: HTMLElement, gone: Element) {
+  const id = gone.closest("[data-task]")?.getAttribute("data-task");
+  return [...board.querySelectorAll<HTMLElement>(TITLE)].find(
+    (title) => title.closest("[data-task]")?.getAttribute("data-task") === id,
+  );
+}
+
 export type TaskBoardProps = {
   /** Left out until they are read. */
   tasks?: TaskLists | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
+  /** The tasks or the fleet may have changed since they were read. */
+  isStale?: boolean;
   /** The clock the rows' ages are counted to. */
   now: number;
   /** Drawn above the sections: what is loading, or what went wrong. */
@@ -69,12 +88,13 @@ export type TaskBoardProps = {
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
  * move among the tasks.
  */
-export function TaskBoard({ tasks, agents, now, children }: TaskBoardProps) {
+export function TaskBoard({ tasks, agents, isStale = false, now, children }: TaskBoardProps) {
   const id = useId();
+  const focus = useFocusKept(sameTask);
   const [picked, setPicked] = useState<string>(ALL);
   const sections = useMemo(
-    () => (tasks === undefined ? [] : boardSections(tasks, agents)),
-    [tasks, agents],
+    () => (tasks === undefined ? [] : boardSections(tasks, agents, isStale)),
+    [tasks, agents, isStale],
   );
   const projects = useMemo(() => projectsOf(sections), [sections]);
   const switched = projects.length > 1;
@@ -85,7 +105,8 @@ export function TaskBoard({ tasks, agents, now, children }: TaskBoardProps) {
     <section
       className="task-board"
       aria-labelledby={id}
-      onKeyDown={(event) => stepRows(event, "a.task-row-title")}
+      {...focus}
+      onKeyDown={(event) => stepRows(event, TITLE)}
     >
       <header className="task-board-head">
         <h1 id={id}>Tasks</h1>
@@ -145,16 +166,16 @@ type SectionProps = {
 
 function Section({ section, now, scoped, withProject }: SectionProps) {
   const id = useId();
-  const { rows, cut, unplaced } = section;
-  const { title, hint, tone, empty, end } = HEADINGS[section.id];
+  const { rows, isWhole, cut, unplaced } = section;
+  const { title, hint, tone, empty, end = "oldest", of = "" } = HEADINGS[section.id];
   const among = scoped ? " in all projects" : "";
   const left = scoped ? unplaced : 0;
   return (
     <section className="task-section" aria-labelledby={id}>
       <header className="task-section-head">
         <h2 id={id}>{title}</h2>
-        <span className="task-section-count" data-tone={tone}>
-          {`${rows.length}${cut === null ? "" : "+"}`}
+        <span className="task-section-count" data-tone={rows.length === 0 ? "neutral" : tone}>
+          {`${rows.length}${isWhole ? "" : "+"}`}
         </span>
         {hint !== null && <span>{hint}</span>}
       </header>
@@ -163,11 +184,12 @@ function Section({ section, now, scoped, withProject }: SectionProps) {
           <Groups groups={groupsOf(rows)} now={now} withProject={withProject} />
         </ul>
       )}
-      {rows.length === 0 && left === 0 && cut === null && <p>{empty}</p>}
+      {rows.length === 0 && left === 0 && isWhole && <p>{empty}</p>}
+      {rows.length === 0 && !isWhole && cut === null && <p>Not every task could be checked.</p>}
       {left > 0 && (
         <p>{`${left} with no project ${left === 1 ? "is" : "are"} under All projects.`}</p>
       )}
-      {cut !== null && <p>{`Only the ${end} ${cut.read} of ${cut.of}${among} were read.`}</p>}
+      {cut !== null && <p>{`Only the ${end} ${cut.read} of ${cut.of}${of}${among} were read.`}</p>}
     </section>
   );
 }

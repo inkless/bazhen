@@ -13,13 +13,13 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await page.goto(appPage());
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks$/);
-  const free = page.getByRole("region", { name: "No one on it" });
-  await expect(free).toContainText(title);
+  const available = page.getByRole("region", { name: "Available" });
+  await expect(available).toContainText(title);
 
   await act(`/v1/tasks/${taskId}/assign`, { agentId, role: "worker" });
   const held = page.getByRole("main").getByRole("link", { name: `${title}, ${name}, ` });
   await expect(held).toBeVisible();
-  await expect(free).not.toContainText(title);
+  await expect(available).not.toContainText(title);
   await held.click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
   await page
@@ -31,6 +31,6 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await page.goBack();
   await page.goBack();
   await act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
-  await expect(page.getByRole("region", { name: "Done" })).toContainText(title);
+  await expect(page.getByRole("region", { name: "Done, last 24 hours" })).toContainText(title);
   await expect(held).toHaveCount(0);
 });

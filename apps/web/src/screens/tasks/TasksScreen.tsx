@@ -8,6 +8,9 @@ import { TaskBoard } from "./TaskBoard.tsx";
 /** How often the rows' ages move on. */
 const TICK_MS = 30_000;
 
+const isOld = (view: ReturnType<typeof useTasks | typeof useFleet>) =>
+  view.status === "error" || (view.status === "ready" && view.stale);
+
 /**
  * The Tasks screen, live. It waits for both the tasks and the fleet, so no task moves up
  * as one that needs you as the page opens. `now` pins the clock its ages are counted to.
@@ -24,8 +27,10 @@ export function TasksScreen({ now }: { now?: number }) {
       </TaskBoard>
     );
   }
+  // A fleet never read is no old one: it tells the board nothing of any agent.
+  const isStale = isOld(tasks) || (agents !== undefined && isOld(fleet));
   return (
-    <TaskBoard tasks={tasks.data} agents={agents} now={clock}>
+    <TaskBoard tasks={tasks.data} agents={agents} isStale={isStale} now={clock}>
       {tasks.status === "error" && (
         <ErrorState message={`Can't read the tasks: ${tasks.error.message}`} />
       )}

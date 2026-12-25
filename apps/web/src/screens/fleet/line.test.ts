@@ -1,6 +1,6 @@
 import { ActivityValue, AgentState } from "@bazhen/protocol/web";
 import { describe, expect, it } from "vitest";
-import { changedAt, contextTone, ended, lampOf, paceOf, roleNameOf, since } from "./line.ts";
+import { ago, changedAt, contextTone, ended, lampOf, paceOf, roleNameOf, since } from "./line.ts";
 
 const AT = "2026-12-20T10:00:00Z";
 const later = (seconds: number) => Date.parse(AT) + seconds * 1000;
@@ -150,6 +150,16 @@ describe("since", () => {
 
   it("says now for a time ahead of the page's clock", () => {
     expect(since(iso(5), later(0))).toBe("now");
+  });
+});
+
+describe("ago", () => {
+  it("follows a verb, and says nothing for a time it can't read", () => {
+    expect([ago(AT, later(0)), ago(AT, later(7200)), ago("soon", later(0))]).toEqual([
+      "just now",
+      "2h ago",
+      "",
+    ]);
   });
 });
 

@@ -2,9 +2,9 @@ import type { AssignmentEndReason, TaskState } from "@bazhen/protocol/web";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
-import { type FocusEvent, Fragment, type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import { RouteLink } from "../../shell/router.tsx";
-import { ScrollPane, scrollPaneIn } from "../../shell/ScrollPane.tsx";
+import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import type {
   SubtaskRow,
   TaskHolderRow,
@@ -12,8 +12,9 @@ import type {
   TaskNoteRow,
   TaskPastRow,
 } from "../../subjects/task.ts";
-import { lampOf, since } from "../fleet/line.ts";
+import { ago, lampOf, since } from "../fleet/line.ts";
 import type { TaskCommands } from "./commands.ts";
+import { useFocusKept } from "./focus-kept.ts";
 import type { TaskAgent } from "./sections.ts";
 import { CancelTask, OpenAgain, HowToOpenAgain } from "./TaskActs.tsx";
 import "./tasks.css";
@@ -111,31 +112,6 @@ export function TaskPage({ task, agents, now, commands, children }: TaskPageProp
       </ScrollPane>
     </article>
   );
-}
-
-/**
- * Keeps focus on the page as what holds it goes, such as the button that cancelled the task: the
- * scroll pane gets it. Focus that has gone elsewhere is left there.
- */
-function useFocusKept() {
-  const page = useRef<HTMLElement>(null);
-  const held = useRef<Element | null>(null);
-  useLayoutEffect(() => {
-    if (held.current === null || held.current.isConnected) return;
-    held.current = null;
-    if (page.current === null || document.activeElement !== document.body) return;
-    scrollPaneIn(page.current)?.focus();
-  });
-  return {
-    ref: page,
-    onFocus: (event: FocusEvent) => {
-      held.current = event.target;
-    },
-    // The window losing focus leaves the element its own, to have back with the window's.
-    onBlur: (event: FocusEvent) => {
-      if (document.activeElement !== event.target) held.current = null;
-    },
-  };
 }
 
 /** What a task's brief is called: the person's own words, or an agent's. */
@@ -342,10 +318,4 @@ function AgentLink({ id, agents }: { id: string; agents: Agents }) {
 function nameOf(id: string, agents: Agents): string {
   if (agents === undefined) return "an agent";
   return agents.get(id)?.name ?? "an agent that isn't listed";
-}
-
-/** How long ago `at` was, to follow a verb. */
-function ago(at: string, now: number): string {
-  const passed = since(at, now);
-  return passed === "now" ? "just now" : `${passed} ago`;
 }
