@@ -1,5 +1,6 @@
 #![no_main]
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use bazhen_daemon::answers::{AskTable, parse_answers};
@@ -18,15 +19,19 @@ fn fits(time: Option<Duration>) -> bool {
 }
 
 // Any bytes at all, as answers.toml could hold them: reading them never panics, a refusal says at
-// which key and why, a time taken is one a held request outlasts, and nobody comes after an agent
-// asked with no time.
+// which key and why, a time taken is one a held request outlasts, and no agent is twice in a list,
+// whatever the case of its name.
 fuzz_target!(
     |bytes: &[u8]| match parse_answers(bytes, Some(&QUESTIONS)) {
         Ok(answers) => {
             assert!(fits(answers.permissions.no_after));
             for turns in answers.lists.values() {
                 assert!(turns.iter().all(|turn| fits(turn.time)));
-                assert!(turns.iter().rev().skip(1).all(|turn| turn.time.is_some()));
+                let names: BTreeSet<_> = turns
+                    .iter()
+                    .map(|turn| turn.who.to_ascii_lowercase())
+                    .collect();
+                assert_eq!(names.len(), turns.len());
             }
         }
         Err(refused) => assert!(!refused.key.is_empty() && !refused.why.is_empty()),

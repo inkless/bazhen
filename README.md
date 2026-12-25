@@ -413,8 +413,9 @@ ask = ["lead for 1h", "me"]
 
 - `lead` is whoever gave the task; any other word is an agent's name. Each is asked in turn, alone,
   for its time. One that is gone, or that the asker started or ever gave work, is passed over.
-- You are always asked last, whether or not the list ends in `"me"`. `"no"` can't be listed: a
-  question isn't a yes or no, so dismiss one you won't answer.
+- You are always asked last. End the list with `"me"` to say so; only after an agent with no time can
+  it be left out. `"no"` can't be listed: a question isn't a yes or no, so dismiss one you won't
+  answer.
 - An agent listed with no time, as `"lead"`, is asked for as long as it runs. One that hangs, is out
   of quota, or was started again with a fresh conversation keeps the question waiting, so give a time
   where that matters.
