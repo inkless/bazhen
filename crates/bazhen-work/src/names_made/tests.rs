@@ -35,7 +35,7 @@ fn left(daemon: &Daemon) -> (Vec<(String, String)>, i64, i64) {
             .write(|w| {
                 let db = w.connection();
                 let projects = db
-                    .prepare("SELECT name, folder FROM projects ORDER BY place")?
+                    .prepare("SELECT name, folder FROM projects WHERE name <> '' ORDER BY place")?
                     .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                     .collect::<rusqlite::Result<_>>()?;
                 let count = |sql: &str| db.query_row(sql, [], |r| r.get(0));
@@ -143,4 +143,44 @@ fn passes_over_the_home_folder_and_each_above_it_and_takes_one_under_it() {
         left(&held.daemon),
         (pairs(&[("both", "/w/x"), ("lark", &under)]), 2, 0)
     );
+}
+
+#[test]
+fn keeps_the_order_and_folders_of_projects_there_are_with_no_project_after_them() {
+    let held = holding(&[]);
+    on_store(&held.daemon, |store| {
+        store
+            .write(|w| {
+                w.connection().execute(
+                    "INSERT INTO projects (id, name, name_key, folder, created_at, place) VALUES
+                       ('proj_01900000000070008000000000000001', 'playground', 'playground',
+                        '/w/playground', '2026-12-25T10:00:00.000Z', 1),
+                       ('proj_01900000000070008000000000000002', 'bazhen-uat', 'bazhen-uat',
+                        '/bazhen-uat', '2026-12-25T10:00:01.000Z', 2)",
+                    (),
+                )
+            })
+            .unwrap();
+    });
+    aside(
+        &held.daemon,
+        &[("bazhen-uat", "/other"), ("playground", "/w/playground")],
+    );
+    held.daemon.try_start_hooks(&[crate::layer()]).unwrap();
+    let names: Vec<String> = on_store(&held.daemon, |store| {
+        store
+            .write(|w| {
+                w.connection()
+                    .prepare("SELECT name FROM projects ORDER BY place")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()
+            })
+            .unwrap()
+    });
+    assert_eq!(names, ["playground", "bazhen-uat", ""]);
+    let kept = pairs(&[
+        ("playground", "/w/playground"),
+        ("bazhen-uat", "/bazhen-uat"),
+    ]);
+    assert_eq!(left(&held.daemon), (kept, 0, 0));
 }

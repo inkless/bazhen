@@ -72,6 +72,11 @@ fn list(p: &Parsed, daemon: &Daemon) -> Step<String> {
         .get("projects")
         .cloned()
         .unwrap_or_default();
+    // No project has a row for its place in the app's lists, and an empty name.
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|row| row.get("name").and_then(|name| name.as_str()) != Some(""))
+        .collect();
     let count = view
         .body
         .fields()

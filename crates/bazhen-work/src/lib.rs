@@ -63,13 +63,14 @@ use bazhen_daemon::layer::Layer;
 
 /// What the layer does as the daemon starts, before it takes any command: files the notes agents
 /// wrote before it filed each with the core, makes a project of each name agents ran under before only
-/// the human's were projects, gives each task without a short id one, then lifts what the store was
-/// left holding stranded.
+/// the human's were projects, gives No project its place, gives each task without a short id one,
+/// then lifts what the store was left holding stranded.
 fn at_start(
     tx: &bazhen_daemon::layer::StartTx<'_, '_>,
 ) -> Result<(), bazhen_daemon::layer::HookError> {
     earlier_notes::file(tx)?;
     names_made::make(tx)?;
+    store::projects::place_no_project(tx)?;
     store::short_ids::number_tasks(tx)?;
     task_lift::at_start(tx)
 }

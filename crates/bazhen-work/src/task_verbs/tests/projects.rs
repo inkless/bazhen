@@ -264,21 +264,6 @@ fn forgets_a_project_leaving_its_agents_as_they_were_and_its_name_free() {
     assert_eq!(make(&f, "c", &label, &repo).0, 200);
 }
 
-#[test]
-fn shows_each_project_with_the_id_of_its_agents_group() {
-    let f = with_no_project();
-    labelled(&f);
-    let groups = view(&f, "agents")["lists"]["groups"].clone();
-    let label = groups[0]["project"].as_str().unwrap();
-    for (key, name) in [("a", "zeta"), ("b", label), ("c", "Alpha")] {
-        assert_eq!(make(&f, key, name, "~/repo").0, 200);
-    }
-    let rows = shown(&f);
-    let of = |name: &str| rows.iter().find(|r| r["name"] == name).unwrap()["groupId"].clone();
-    assert_eq!(of(label), groups[0]["id"]);
-    assert_ne!(of("zeta"), of("Alpha"));
-}
-
 /// The names of the projects shown, in their order.
 fn order(f: &Fixture) -> Vec<String> {
     named(f).into_iter().map(|(name, _)| name).collect()
@@ -451,4 +436,67 @@ fn refuses_a_project_with_no_terminals_to_find_its_folder_through() {
         Some(&json!({ "idempotencyKey": "a", "name": "p", "folder": "~/repo" })),
     );
     assert_eq!((status, &answer["error"]), (503, &json!("unavailable")));
+}
+
+/// Each row of the projects and No project, No project's as a dash.
+fn places(f: &Fixture) -> String {
+    let dash = |name: String| {
+        if name.is_empty() {
+            "-".to_owned()
+        } else {
+            name
+        }
+    };
+    order(f).into_iter().map(dash).collect()
+}
+
+#[test]
+fn keeps_no_project_last_until_the_human_moves_it_and_where_they_put_it_after() {
+    let f = with_no_project();
+    make_all(&f, &["a"]);
+    f.started();
+    make_all(&f, &["b"]);
+    f.started();
+    let last = places(&f);
+    let none = id_of(&f, "");
+    let moved = move_to(&f, "1", &none, Some("b"));
+    make_all(&f, &["c"]);
+    f.started();
+    let after = places(&f);
+    let past = move_to(&f, "2", "a", None);
+    assert_eq!((moved.0, past.0), (200, 200), "{} {}", moved.1, past.1);
+    assert_eq!([last, after, places(&f)], ["ab-", "a-bc", "-bca"]);
+    let to_the_end = move_to(&f, "3", &none, None);
+    make_all(&f, &["d"]);
+    assert_eq!((to_the_end.0, places(&f).as_str()), (200, "bcad-"));
+}
+
+#[test]
+fn counts_no_project_as_no_project_and_changes_nothing_of_it_but_its_place() {
+    let f = with_no_project();
+    f.started();
+    make_all(&f, &["a"]);
+    let none = id_of(&f, "");
+    let shown_before = shown(&f);
+    let changes = [
+        (
+            "folder",
+            json!({ "idempotencyKey": "1", "folder": "~/repo" }),
+        ),
+        ("prefix", json!({ "idempotencyKey": "2", "prefix": "NP" })),
+        ("forget", json!({ "idempotencyKey": "3" })),
+    ];
+    for (verb, body) in changes {
+        let answer = post(&f, &format!("/v1/projects/{none}/{verb}"), &body);
+        assert_eq!(answer.0, 404, "{verb}: {}", answer.1);
+    }
+    assert_eq!(
+        view(&f, "work.projects")["fields"],
+        json!({ "projectCount": 1 })
+    );
+    assert_eq!(shown(&f), shown_before);
+    assert_eq!(
+        (&shown_before[1]["name"], &shown_before[1]["folder"]),
+        (&json!(""), &json!(""))
+    );
 }

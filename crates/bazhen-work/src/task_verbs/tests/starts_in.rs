@@ -162,3 +162,18 @@ fn follows_the_links_of_a_projects_folder_and_of_where_a_person_starts_an_agent(
         ["linked", "linked", ""]
     );
 }
+
+#[test]
+fn names_no_project_in_no_refusal() {
+    let f = fixture();
+    f.started();
+    assert_eq!(
+        starts(&f, None, "~/repo", Some(named("wren"))),
+        Err("no project is named \"wren\"; the projects are repo".to_owned())
+    );
+    forget(&f, "repo");
+    assert_eq!(
+        starts(&f, None, "~/repo", Some(named("wren"))),
+        Err("no project is named \"wren\", and there are none".to_owned())
+    );
+}
