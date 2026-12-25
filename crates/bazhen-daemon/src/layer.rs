@@ -54,6 +54,8 @@ pub use crate::answers::{AskTable, Turn};
 pub use crate::attention::{SUMMARY_MAX, printable};
 pub use crate::callers::Caller;
 pub use crate::devices::whole;
+use crate::keep::Rule;
+pub use crate::keep::When;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
 pub use crate::routes::path_id::PathId;
@@ -119,6 +121,9 @@ pub struct Layer {
     /// The folder an agent may use beyond the one it is launched in. At most one layer gives it, or
     /// the daemon refuses to start; with none, an agent is given no other.
     pub folder: Option<FolderOf>,
+    /// Which files' old versions are kept, under the folder whose files the daemon serves, where the
+    /// user's `[[keep]]` names none.
+    pub keep: &'static [Keep],
     /// Run in the write that records an agent closed, whoever closed it, its writes the system's;
     /// answers the ids of the events it appended, which join the close's. Where it fails, what it
     /// wrote is undone and said in the daemon's log, and the close goes ahead.
@@ -189,6 +194,7 @@ impl Layer {
             mail: None,
             reminds: None,
             folder: None,
+            keep: &[],
             on_close: None,
             on_attention: None,
             at_start: None,
@@ -419,6 +425,33 @@ pub type StateRows = BTreeMap<&'static str, Vec<JsonObject>>;
 /// A folder, given the one whose files the daemon serves and an agent's project, empty for an agent
 /// in none ([`Layer::folder`]).
 pub type FolderOf = fn(&Path, &str) -> PathBuf;
+
+/// One rule of [`Layer::keep`], its words as `[[keep]]` in `config.toml` takes them.
+#[derive(Debug, Clone, Copy)]
+pub struct Keep {
+    /// The files, as a pattern under the folder served.
+    pub files: &'static str,
+    /// Where their old versions go, beside each.
+    pub to: &'static str,
+    pub when: When,
+}
+
+/// The rules of `layers` for keeping old versions.
+///
+/// # Errors
+///
+/// A line naming the layer whose rule can't be used, and why.
+pub(crate) fn keep(layers: &[Layer]) -> Result<Vec<Rule>, String> {
+    let rules = layers
+        .iter()
+        .flat_map(|layer| layer.keep.iter().map(move |rule| (layer, rule)));
+    rules
+        .map(|(layer, rule)| {
+            Rule::new(rule.files, rule.to, rule.when)
+                .map_err(|(key, why)| format!("the {} layer's {key} {why}", layer.name))
+        })
+        .collect()
+}
 
 /// The folder each agent may use beyond the one it is launched in, as the layer that gives one
 /// names it.
@@ -2851,6 +2884,33 @@ mod tests {
             .into_iter()
             .map(|event| event.actor)
             .collect()
+    }
+
+    #[test]
+    fn keeps_old_versions_by_every_layer_s_rules_and_names_the_layer_of_one_it_can_t_use() {
+        const fn layer(name: &'static str, keep: &'static [Keep]) -> Layer {
+            Layer {
+                keep,
+                ..Layer::named(name)
+            }
+        }
+        const NOTES: &[Keep] = &[Keep {
+            files: "**/notes.md",
+            to: "old/{date}.md",
+            when: When::Daily,
+        }];
+        const NOWHERE: &[Keep] = &[Keep {
+            files: "**/notes.md",
+            to: "old.md",
+            when: When::Daily,
+        }];
+        let notes = Rule::new("**/notes.md", "old/{date}.md", When::Daily).unwrap();
+        assert_eq!(
+            super::keep(&[layer("a", &[]), layer("b", NOTES), layer("c", NOTES)]),
+            Ok(vec![notes.clone(), notes])
+        );
+        let refused = super::keep(&[layer("a", NOTES), layer("b", NOWHERE)]).unwrap_err();
+        assert!(refused.starts_with("the b layer's to must be"), "{refused}");
     }
 
     #[test]

@@ -2333,6 +2333,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   shows only how long output is; reads none of it"""
 "crates/bazhen-client/src/lib.rs::Regular::fmt" = """\
   shows only how long a file's bytes are; reads none of them"""
+"crates/bazhen-fs-trust/src/lib.rs::put_beneath" = """\
+  writes the bytes it is given to a file as they are; reads none of them"""
+"crates/bazhen-daemon/src/keep.rs::read" = """\
+  takes in a file whole, up to a size, for its copy; never looks into it"""
+"crates/bazhen-daemon/src/keep.rs::section" = """\
+  puts a heading line before a file's bytes; never looks into them"""
 
 # A carrier's bytes are found by the methods of its own crate that use the field holding them, so
 # a field another crate can read is listed here with why its bytes aren't from outside.

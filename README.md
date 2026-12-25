@@ -118,6 +118,11 @@ retype_last_command = false # keep each shell's last line to type back; see docs
 remind_at = "260k" # when an agent's memory is nearly full, in tokens; none unless set; see below
 shorten_at = "400k" # when an agent's memory is shortened, in tokens; the harness's own unless set
 
+[[keep]] # keep old versions of a file in the notebook; see "Old versions of files"
+files = "**/handoff.md"
+to = "handoffs/{date}.md" # beside the file
+when = "changed" # or "daily"
+
 [runtime]
 default = "holder" # the only runtime: "tmux" is refused when the config is read
 
@@ -643,6 +648,26 @@ to start, naming both folders and changing neither, when:
 - the move fails, as it does across filesystems.
 
 It also refuses `BAZHEN_BANK` and a `[bank]` table in the config file, naming their new names.
+
+### Old versions of files
+
+Bazhen keeps old versions of two kinds of file in the notebook, so one written over can still be
+read: each `handoff.md` in `handoffs/` beside it, and each `standing-decisions.md` in
+`old-decisions/`. Any agent of a project can change its files, so this is also where a wrong change
+can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep = []` keeps nothing:
+
+- `files` is a pattern in the notebook. Its last part is a file's name; before it, `*` stands for any
+  part of a folder's name and `**` for any folders. Links, and folders whose name starts with a dot,
+  aren't looked in
+- `to` is a folder beside the file and a name with `{date}`, the day by this computer's clock. No two
+  rules share one
+- `when` is `changed`, which adds each version to its day's file under its time, or `daily`, which
+  keeps only each day's last one, so what was cut from a file on the day it was written is lost
+
+The files are looked through once a minute, and a version is kept once it is five minutes old: one
+written over sooner isn't. A file over 1 MiB isn't kept, nor is a version that would take its day's
+file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders. A changed
+rule takes effect when the daemon starts again, and one that can't be used stops it from starting.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 
