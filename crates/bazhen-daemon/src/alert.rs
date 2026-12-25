@@ -12,6 +12,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bazhen_protocol::programs::TryProgramResponse;
 use bazhen_store::Unanswered;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -86,16 +87,21 @@ impl Tell for Script {
                 .run_in_turn(&self.store, PROGRAM, words, turn)
                 .await;
             match ran {
-                Ok(ended) => match (ended.exit_code, ended.problem) {
-                    (Some(0), None) => Ran::Sent,
-                    (_, Some(problem)) => Ran::Failed(problem),
-                    (Some(code), None) => Ran::Failed(format!("it exited with {code}")),
-                    (None, None) => Ran::Failed("how it ended isn't known".to_owned()),
-                },
+                Ok(ended) => failure(&ended).map_or(Ran::Sent, Ran::Failed),
                 Err(ProgramError::NotConfirmed(_)) => Ran::Off,
                 Err(err) => Ran::Failed(err.to_string()),
             }
         })
+    }
+}
+
+/// How the run that `ended` failed, if it did, in words that hold nothing the script printed.
+pub(crate) fn failure(ended: &TryProgramResponse) -> Option<String> {
+    match (ended.exit_code, &ended.problem) {
+        (Some(0), None) => None,
+        (_, Some(problem)) => Some(problem.clone()),
+        (Some(code), None) => Some(format!("it exited with {code}")),
+        (None, None) => Some("how it ended isn't known".to_owned()),
     }
 }
 

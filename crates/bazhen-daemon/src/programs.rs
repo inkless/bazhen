@@ -603,8 +603,9 @@ impl Programs {
         self.run(store, name.to_owned(), words.as_bytes()).await
     }
 
-    /// Runs the confirmed copy of `name` with `input` on its stdin.
-    async fn run(
+    /// Runs the confirmed copy of `name` with `input` on its stdin, beside any other run of it.
+    /// Dropping what this answers ends the run.
+    pub(crate) async fn run(
         self: &Arc<Self>,
         store: &Writer,
         name: String,
