@@ -1,7 +1,7 @@
 import type { FolderFile } from "../../subjects/task-files.ts";
 
-/** How a file is shown: Markdown drawn, any other as its text. */
-export type Shown = "markdown" | "text";
+/** How a file is shown: Markdown drawn, HTML in a frame closed off, any other as its text. */
+export type Shown = "markdown" | "html" | "text";
 
 /** What kind of file `path` is, by its name's end: a few letters for it, and how it is shown. */
 export function kindOf(path: string): { readonly tag: string; readonly shown: Shown } {
@@ -9,6 +9,7 @@ export function kindOf(path: string): { readonly tag: string; readonly shown: Sh
   const dot = name.lastIndexOf(".");
   const end = dot > 0 ? name.slice(dot + 1).toUpperCase() : "";
   if (end === "MD" || end === "MARKDOWN") return { tag: "MD", shown: "markdown" };
+  if (end === "HTML" || end === "HTM") return { tag: "HTML", shown: "html" };
   return { tag: /^[A-Z\d]{1,4}$/.test(end) ? end : "FILE", shown: "text" };
 }
 

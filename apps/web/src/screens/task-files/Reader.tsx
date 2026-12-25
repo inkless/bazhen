@@ -10,6 +10,7 @@ import { ago } from "../fleet/line.ts";
 import { FileKind, MORE } from "./FilesSection.tsx";
 import { kindOf, mainFiles, sizeOf } from "./files.ts";
 import { Markdown } from "./Markdown.tsx";
+import { framed } from "./framed.ts";
 import { type Heading, readMarkdown } from "./page.ts";
 import "./files.css";
 
@@ -40,6 +41,10 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
     () => (text !== undefined && shown === "markdown" ? readMarkdown(text) : undefined),
     [text, shown],
   );
+  /** The one the person asked to see as its text. */
+  const [asText, setAsText] = useState<string | null>(null);
+  const isFramed = text !== undefined && text !== "" && shown === "html" && asText !== path;
+  const frame = useMemo(() => (isFramed ? framed(text) : undefined), [isFramed, text]);
   const paths = useMemo(() => new Set(list.files.map((one) => one.path)), [list]);
   const idOf = useCallback((slug: string) => `${id}-${slug}`, [id]);
   const goTo = useCallback(
@@ -74,6 +79,11 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
           </p>
         </div>
         {headings.length > 0 && <OutlineButton headings={headings} onHeading={goTo} />}
+        {(frame !== undefined || asText === path) && (
+          <Button onPress={() => setAsText(asText === path ? null : path)}>
+            {asText === path ? "Show as a page" : "Show as text"}
+          </Button>
+        )}
       </header>
       <MainFiles taskId={task.id} list={list} path={path} />
       <div className="reader-room">
@@ -94,6 +104,16 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
               <p className="reader-said">{`Can't read the file: ${read.message}`}</p>
             )}
           </div>
+          {frame !== undefined && (
+            // A frame given another page in place adds a step to the way back; a new one doesn't.
+            <iframe
+              key={frame}
+              className="reader-frame"
+              title={`${path}, as a page`}
+              sandbox=""
+              srcDoc={frame}
+            />
+          )}
           <div className="reader-page">
             {"data" in read && read.data?.is === "too-large" && (
               <p className="reader-said">It is too large to show here: 1 MB is the most.</p>
@@ -105,11 +125,16 @@ export function Reader({ task, list, file, read, now, problem = null }: ReaderPr
             {page !== undefined && (
               <Markdown page={page} path={path} idOf={idOf} routeTo={routeTo} onHeading={goTo} />
             )}
-            {text !== undefined && page === undefined && (
+            {text !== undefined && page === undefined && frame === undefined && (
               <>
                 {shown === "markdown" && (
                   <p className="reader-said">
                     It is too much to draw as a page, so this is its text.
+                  </p>
+                )}
+                {isFramed && (
+                  <p className="reader-said">
+                    It can't be drawn here as a page, so this is its text.
                   </p>
                 )}
                 <pre className="reader-text">{text}</pre>

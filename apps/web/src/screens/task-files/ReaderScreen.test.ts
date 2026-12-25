@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
-import { NOW } from "../fleet/fleet.fixture.ts";
+import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { press, settle } from "../tasks/forms.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
@@ -104,6 +104,44 @@ describe("ReaderScreen", () => {
     expect(texts(".md-link")).toEqual(["a", "b"]);
     await press("a");
     expect(document.activeElement).toBe(element.querySelector(".md h2"));
+  });
+
+  it("draws HTML in a frame that may do nothing, and as its text when asked", async () => {
+    const answer = holding([fileAt("page.html")], { "page.html": "<b>x</b><script>y</script>" });
+    const { element, texts } = await reader("page.html", answer);
+    const frame = () => element.querySelector("iframe");
+    expect(frame()?.getAttribute("sandbox")).toBe("");
+    expect(frame()?.getAttribute("srcdoc")).toContain("<b>x</b>");
+    expect(frame()?.getAttribute("srcdoc")).not.toContain("script>");
+    expect([element.querySelector("b"), texts(".reader-text")]).toEqual([null, []]);
+    await press("Show as text");
+    expect([frame(), texts(".reader-text")]).toEqual([null, ["<b>x</b><script>y</script>"]]);
+    await press("Show as a page");
+    expect(frame()).not.toBeNull();
+  });
+
+  it("draws HTML written to again in a frame of its own, with what went wrong above it", async () => {
+    let answer: (path: string) => unknown = holding([fileAt("a.html")], { "a.html": "one" });
+    const { element, fake } = await reader("a.html", (path) => answer(path));
+    const frame = () => element.querySelector("iframe");
+    const first = frame();
+    answer = holding([fileAt("a.html", { modifiedAt: ago(60) })], { "a.html": "two" });
+    act(() => fake.up());
+    await settle();
+    expect(frame()?.getAttribute("srcdoc")).toContain("two");
+    expect(frame()).not.toBe(first);
+    const refused = Promise.reject(new Error("no answer"));
+    refused.catch(() => undefined);
+    answer = () => refused;
+    act(() => fake.up());
+    await settle();
+    const drawn = [
+      ...element.querySelectorAll(".bz-scroll-pane iframe, .bz-scroll-pane [role=alert]"),
+    ];
+    expect(drawn.map((one) => one.textContent)).toEqual([
+      "Can't list the task's files: no answer",
+      "",
+    ]);
   });
 
   it("says there is no such task at an address of none", async () => {

@@ -349,7 +349,12 @@ agents aren't narrowed by it.
 The reader opens only a path in the task's current list, at the address the list gives, and reads at
 most 1 MiB. Markdown is read by `marked`'s lexer alone and drawn as the app's own elements
 (`Markdown.tsx`): HTML in it shows as it is written, no picture loads, and only an http(s) address, a
-file of the same folder or a heading of the page is a link. Any other text shows as it is, and so does Markdown that
+file of the same folder or a heading of the page is a link. HTML is drawn in a frame with an empty
+`sandbox`, from its text (`framed.ts`): what could load or open an address is taken out of it first,
+and a policy of ours in front lets only its own styles and written-in pictures show, so a link
+out of it is plain words. One to a place in the page goes there, and opened in a tab of its own shows
+nothing of the file. A button shows the file as its text. `index.html`'s own `frame-src 'none'` holds a
+frame to what the app writes in it. Any other text shows as it is, and so does Markdown or HTML that
 would come to more than the app can draw at once, as a few kilobytes can.
 
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes

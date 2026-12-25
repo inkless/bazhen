@@ -3,10 +3,13 @@ import { kindOf, mainFiles, outsideLink, pathFrom, sizeOf } from "./files.ts";
 import { fileAt } from "./task-files.fixture.ts";
 
 describe("a task's file", () => {
-  it("is of the kind its name ends in, and only Markdown is drawn", () => {
+  it("is of the kind its name ends in, and only Markdown and HTML are drawn", () => {
     const names = [
       "plan.md",
       "a.b/README.MARKDOWN",
+      "a.htm",
+      "b.HTML",
+      "c.xhtml",
       "run.log",
       "Makefile",
       ".env",
@@ -16,6 +19,9 @@ describe("a task's file", () => {
     expect(names.map((name) => Object.values(kindOf(name)))).toEqual([
       ["MD", "markdown"],
       ["MD", "markdown"],
+      ["HTML", "html"],
+      ["HTML", "html"],
+      ["FILE", "text"],
       ["LOG", "text"],
       ["FILE", "text"],
       ["FILE", "text"],
