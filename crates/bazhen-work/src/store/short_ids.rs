@@ -15,8 +15,15 @@ const NO_PROJECT: &str = "T";
 /// The letters a name with none of its own is given.
 const NO_LETTERS: [char; 2] = ['P', 'X'];
 
+/// Every prefix given to a project, or once given.
+pub(crate) const PREFIXES: &str = "SELECT prefix FROM task_prefixes";
+
+/// The prefix the new tasks of the project of a key take.
+pub(crate) const CURRENT_PREFIX: &str =
+    "SELECT prefix FROM task_prefixes WHERE project_key = ? AND current = 1";
+
 /// A project's name as a prefix is kept under it: in lower case.
-fn project_key(name: &str) -> String {
+pub(crate) fn project_key(name: &str) -> String {
     name.to_lowercase()
 }
 
@@ -72,11 +79,7 @@ fn prefix_for(name: &str, taken: impl Fn(&str) -> bool) -> Option<String> {
 /// `SQLite`'s.
 pub(crate) fn current_prefix(gated: &Gated<'_>, project: &str) -> rusqlite::Result<Option<String>> {
     gated
-        .query_row(
-            "SELECT prefix FROM task_prefixes WHERE project_key = ? AND current = 1",
-            [project_key(project)],
-            |row| row.get(0),
-        )
+        .query_row(CURRENT_PREFIX, [project_key(project)], |row| row.get(0))
         .optional()
 }
 
@@ -116,6 +119,12 @@ pub(crate) fn take_prefix(
     Ok(Ok(()))
 }
 
+/// The prefix a project named `name` that has none would be given now, all of `PREFIXES` being
+/// `taken`; none once every one it could have is.
+pub(crate) fn free_prefix(name: &str, taken: &[String]) -> Option<String> {
+    prefix_for(name, |prefix| taken.iter().any(|t| t == prefix))
+}
+
 /// The prefix `project`'s new tasks take, given it now if it has none.
 fn prefix_of(tx: &LayerTx<'_>, project: Option<&str>) -> rusqlite::Result<String> {
     let Some(project) = project else {
@@ -124,9 +133,8 @@ fn prefix_of(tx: &LayerTx<'_>, project: Option<&str>) -> rusqlite::Result<String
     if let Some(prefix) = current_prefix(tx, project)? {
         return Ok(prefix);
     }
-    let taken: Vec<String> =
-        tx.query_map("SELECT prefix FROM task_prefixes", (), |row| row.get(0))?;
-    let Some(prefix) = prefix_for(project, |prefix| taken.iter().any(|t| t == prefix)) else {
+    let taken = tx.query_map(PREFIXES, (), |row| row.get(0))?;
+    let Some(prefix) = free_prefix(project, &taken) else {
         return Ok(NO_PROJECT.to_owned());
     };
     tx.execute(

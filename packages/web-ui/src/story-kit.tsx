@@ -162,7 +162,7 @@ export function ShownOnce({ selector, children }: { selector: string; children: 
       if (element.querySelector(selector) !== null) setShown(true);
     };
     const watch = new MutationObserver(look);
-    watch.observe(element, { childList: true, subtree: true });
+    watch.observe(element, { childList: true, subtree: true, attributes: true });
     look();
     return () => watch.disconnect();
   }, [selector]);

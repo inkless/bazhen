@@ -8,11 +8,32 @@
     }
   },
   {
+    "name": "with its letters chosen",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen",
+      "prefix": "bz"
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "wire": {
       "idempotencyKey": "k-1",
       "name": "Bazhen",
       "folder": "~/src/bazhen",
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "with its letters chosen, with a field no version defines in each of its objects",
+    "wire": {
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "folder": "~/src/bazhen",
+      "prefix": "bz",
       "fieldFromANewerDaemon": {
         "any": [1]
       }

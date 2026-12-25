@@ -6,7 +6,7 @@ import { fakeHost } from "../host/host.fixture.ts";
 import { HostContext } from "../host/hooks.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "./project.tsx";
-import { type Groups, projectsBody } from "./projects.fixture.ts";
+import { type Groups, projectsBody, type Saved, savedBody } from "./projects.fixture.ts";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { navigate } from "./router.tsx";
 
@@ -29,19 +29,20 @@ const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
 const names = () => rows().map((row) => row.textContent.trim());
 
 /** The switcher over `groups`, agent 2 waiting on the person, on agent 1's page, and what a person does with it. */
-function open(groups = FLEET, opensAgent = true) {
+function open(groups = FLEET, opensAgent = true, onNew?: () => void) {
   act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
   const fake = fakeSubjects();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
-  const switcher = createElement(ProjectSwitcher, { opensAgent });
+  const switcher = createElement(ProjectSwitcher, { opensAgent, onNew });
   const projects = createElement(ProjectsProvider, null, switcher);
   const page = createElement(fake.Provide, null, projects);
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   act(() => fake.view(1, projectsBody(groups, [2])));
   const button = () => container.querySelector<HTMLElement>("button");
   return {
+    saved: (...kept: readonly Saved[]) => act(() => fake.view(2, savedBody(kept))),
     label: () => button()?.textContent.trim(),
     focused: () => document.activeElement === button(),
     press: () => act(() => button()?.click()),
@@ -69,8 +70,45 @@ const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
 describe("the project switcher", () => {
-  it("draws nothing while no agent has run", () => {
-    expect(open([]).label()).toBeUndefined();
+  it("is the way to make the first project once it is known that there is none", () => {
+    let asked = 0;
+    const { label, saved, press } = open([], true, () => asked++);
+    const before = label();
+    saved();
+    press();
+    expect([before, label(), dialog(), asked]).toEqual([undefined, "+ New project", null, 1]);
+  });
+
+  it("draws nothing for no project where none can be made", () => {
+    const { label, saved } = open([]);
+    saved();
+    expect(label()).toBeUndefined();
+  });
+
+  it("closes for the form of a new project, which finds focus on the switcher's button", async () => {
+    const seen: unknown[] = [];
+    const { focused, press } = open(FLEET, true, () => seen.push(dialog(), focused()));
+    press();
+    await frame();
+    act(() =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] button")]
+        .find((one) => one.textContent === "+ New project")
+        ?.click(),
+    );
+    expect(seen).toEqual([null, true]);
+  });
+
+  it("lists a saved project with no agents, and switches to it on the page open", () => {
+    const { label, saved, press, pick } = open();
+    saved([3, "willow"]);
+    press();
+    const listed = names();
+    pick("willow");
+    expect([listed.at(-1), label(), window.location.pathname]).toEqual([
+      "willow No agents yet",
+      "Project: willow 0 agents",
+      at(1),
+    ]);
   });
 
   it("says each project's agents and how many need the person, marking the current one", () => {

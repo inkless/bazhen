@@ -250,37 +250,57 @@ async function closeAllAgents(): Promise<void> {
   await expect.poll(() => closableAgents(home)).toEqual([]);
 }
 
+/** Forgets every saved project, those that other specs left too. */
+async function forgetProjects(page: Page): Promise<void> {
+  const view: unknown = await (await page.request.get("/v1/views/work.projects")).json();
+  const lists: unknown = Reflect.get(Object(Reflect.get(Object(view), "body")), "lists");
+  const projects: unknown = Reflect.get(Object(lists), "projects");
+  for (const project of Array.isArray(projects) ? projects : []) {
+    await post(page, `/v1/projects/${String(Reflect.get(Object(project), "id"))}/forget`, {});
+  }
+}
+
 for (const { device, size } of [
   { device: "a laptop", size: { width: 1280, height: 800 } },
   { device: "a phone", size: { width: 390, height: 844 } },
 ]) {
-  test(`with no agent running, a new project gets a Lead, and is listed once that has closed, on ${device}`, async ({
+  test(`with no project, one is made from the switcher, gets a Lead, and stays once that has closed, on ${device}`, async ({
     page,
   }) => {
     await closeAllAgents();
+    await forgetProjects(page);
     const project = uniqueName("Lark");
     const folder = join(workDir(), project);
     mkdirSync(folder);
     await page.setViewportSize(size);
-    const dialog = page.getByRole("dialog", { name: "Start an agent" });
-    const openForm = async () => {
+    const openFleet = async () => {
       await page.goto(appPage("/needs-you"));
       if (device === "a phone") await page.getByRole("tab", { name: "Fleet" }).click();
-      await page.getByRole("button", { name: "Start an agent" }).click();
     };
 
-    await openForm();
-    const chosen = dialog.getByRole("button", { name: /^Project:/ });
-    await chosen.click();
-    await dialog.getByRole("button", { name: /^New project/ }).click();
-    const name = dialog.getByRole("textbox", { name: "Project name" });
-    await expect(name).toBeFocused();
+    await openFleet();
+    await page.getByRole("button", { name: "+ New project" }).click();
+    const form = page.getByRole("dialog", { name: "New project" });
+    await expect(form.getByRole("textbox", { name: "Name" })).toBeFocused();
     await page.keyboard.type(project);
-    const directory = dialog.getByRole("textbox", { name: "Directory" });
-    await directory.fill(`${folder}/no-such-folder`);
-    await name.focus();
-    await expect(directory).toHaveAccessibleDescription(/does not exist/);
-    await directory.fill(folder);
+    const where = form.getByRole("textbox", { name: "Folder" });
+    await where.fill(`${folder}/no-such-folder`);
+    const letters = form.getByRole("textbox", { name: "Letters for short IDs" });
+    await expect(letters).toHaveValue(/^[A-Z]{2,4}$/);
+    const create = form.getByRole("button", { name: "Create project" });
+    await create.click();
+    await expect(where).toHaveAccessibleDescription(/does not exist/);
+    await expect(where).toBeFocused();
+    await where.fill(folder);
+    await create.click();
+    await expect(form).toHaveCount(0);
+
+    await expect(page.getByText("No agents yet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start an agent" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Start an agent" });
+    await expect(dialog.getByRole("button", { name: /^Project:/ })).toContainText(project);
+    await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
     await expectWholeInView(dialog, "Lead", "Worker");
     await dialog.getByText("Lead", { exact: true }).click();
     await expect(dialog.getByRole("radio", { name: /^Lead/ })).toBeChecked();
@@ -293,15 +313,18 @@ for (const { device, size } of [
     );
 
     await closeAllAgents();
-    await openForm();
-    await chosen.click();
-    await dialog
-      .getByRole("listitem")
-      .getByRole("button", { name: `${project} No agents running` })
-      .click();
-    await expect(chosen).toContainText(project);
-    await expect(dialog.getByText(`Starts in ${folder}`)).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Start", exact: true })).toBeEnabled();
-    await expectWholeInView(dialog, "Lead", "Worker");
+    const other = uniqueName("Wren");
+    await post(page, "/v1/projects", { name: other, folder });
+    await openFleet();
+    const switchTo = async (from: string, to: string) => {
+      await page.getByRole("button", { name: `Project: ${from}` }).click();
+      const switcher = page.getByRole("dialog", { name: "Switch project" });
+      await switcher.getByRole("button", { name: `${to} No agents yet` }).click();
+      await expect(switcher).toHaveCount(0);
+      await expect(page.getByRole("button", { name: `Project: ${to}` })).toBeVisible();
+      await expect(page.getByText("No agents yet.")).toBeVisible();
+    };
+    await switchTo(project, other);
+    await switchTo(other, project);
   });
 }

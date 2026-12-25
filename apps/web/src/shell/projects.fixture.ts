@@ -43,3 +43,20 @@ export const projectsBody = (
     ended: [],
   },
 });
+
+/** A project saved: its number, its name, and the group its agents are under, if it has one. */
+export type Saved = readonly [n: number, name: string, groupId?: string];
+
+/** The saved projects' view's body with `projects`. */
+export const savedBody = (projects: readonly Saved[]): ViewBody => ({
+  fields: {},
+  lists: {
+    projects: projects.map(([n, name, groupId]) => ({
+      id: wireId("proj", n),
+      name,
+      folder: `/saved/${name}`,
+      createdAt: "2026-12-20T10:00:00.000Z",
+      ...(groupId === undefined ? {} : { groupId }),
+    })),
+  },
+});

@@ -1,0 +1,37 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "fields": {
+        "prefix": "LR"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "no letters free",
+    "wire": {
+      "fields": {},
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "fields": {
+        "prefix": "LR",
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  }
+]

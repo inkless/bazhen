@@ -13,7 +13,8 @@ rail lists the current project's agents (`screens/fleet/RailFleet.tsx`) over the
 (`ShellPage.tsx`), with its name, facts and Close in Details (`ShellPageDetails.tsx`). An agent is
 shown at `/agents/:id`, its terminal in the centre and its facts, commands and messages in Details
 (`screens/agent/`), and started from a dialog (`screens/start-agent/`) that `app.tsx` hands the
-shell, which opens it from the rail's + Agent and from Go to.
+shell, which opens it from the rail's + Agent and from Go to. A project is made in a form of its own
+(`screens/new-project/`), handed over the same way and opened from the project switcher.
 It starts one in a project or none, in a role the daemon defines or none
 (`subjects/launch.ts`), afresh or on a copy of the folder's last conversation that no agent is on
 (`subjects/conversations.ts`), and on a model its harness lists (`subjects/models.ts`).
@@ -333,7 +334,8 @@ one waits behind a button. A path no route takes shows a not-found state in the 
 
 **The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so
-one picked after stays picked; otherwise it is the one this device had last, or the fleet's first.
+one picked after stays picked; otherwise it is the one this device had last, or the list's
+first: those with live agents, then those saved that have none.
 It stays current though the fleet's order changes or its agents end. The device keeps its id alone,
 through the host's storage (`host/device-storage.ts`), but not a first one shown only as the last
 may be among live agents that weren't read. The Tasks screen starts in it, until the person picks

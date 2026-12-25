@@ -170,6 +170,7 @@ describe("LiveGoTo", () => {
       [
         expect.objectContaining({ view: "agents", args: { live: 200, ended: 0 } }),
         { type: "get", path: "/v1/roles" },
+        expect.objectContaining({ view: "work.projects" }),
       ],
       [expect.objectContaining({ view: "shells", args: { shown: 100 } })],
     ]);

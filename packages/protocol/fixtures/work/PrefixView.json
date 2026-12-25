@@ -1,0 +1,59 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "fields": {
+        "prefix": "LR"
+      },
+      "lists": {}
+    },
+    "wire": {
+      "fields": {
+        "prefix": "LR"
+      },
+      "lists": {}
+    }
+  },
+  {
+    "name": "no letters free",
+    "parsed": {
+      "fields": {},
+      "lists": {}
+    },
+    "wire": {
+      "fields": {},
+      "lists": {}
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {
+        "prefix": "LR"
+      },
+      "lists": {}
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "prefix": "LR"
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        }
+      }
+    }
+  }
+]

@@ -319,12 +319,93 @@ fn never_gives_one_project_s_letters_to_another_even_once_it_is_forgotten() {
     let taken = refused(&chooses(&f, "loro", "c", "LR"));
     let again = makes(&f, Some(&lark), "d").1;
     assert_eq!([first, other, again], ["LR-1", "LO-1", "LR-2"]);
+    assert_eq!(taken, (409, "LR is already used by lark".to_owned()));
+}
+
+/// Has the human make a project named `name` under `key`, its tasks' letters `prefix`.
+fn makes_with(f: &Fixture, key: &str, name: &str, prefix: &str) -> (u16, Value) {
+    let body = json!({ "idempotencyKey": key, "name": name, "folder": "~", "prefix": prefix });
+    post(f, "/v1/projects", &body)
+}
+
+fn get(f: &Fixture, path: &str) -> Value {
+    let (status, view) = send(f, &router(f, true), "GET", path, None);
+    assert_eq!(status, 200, "{view}");
+    view["body"].clone()
+}
+
+/// The names of the projects saved.
+fn saved_names(f: &Fixture) -> Vec<Value> {
+    let projects = get(f, "/v1/views/work.projects")["lists"]["projects"].clone();
+    let rows = projects.as_array().unwrap().iter();
+    rows.map(|row| row["name"].clone()).collect()
+}
+
+/// The letters `work.prefix` says a project named `name` has or would be given.
+fn suggested(f: &Fixture, name: &str) -> Value {
+    get(f, &format!("/v1/views/work.prefix?name={name}"))["fields"]["prefix"].clone()
+}
+
+#[test]
+fn starts_a_project_s_tasks_with_the_letters_it_was_made_with_and_answers_a_repeat_the_same() {
+    let f = fixture();
+    let made = makes_with(&f, "a", "lark", "lk");
+    let again = makes_with(&f, "a", "lark", "LK");
+    let first = makes(&f, Some(&agent_in(&f, "lead", "lark")), "b").1;
     assert_eq!(
-        taken,
         (
-            409,
-            "LR is the prefix of the tasks of lark, for good".to_owned()
+            made.0,
+            &made.1["prefix"],
+            made.1["eventIds"].as_array().map(Vec::len),
+            first.as_str(),
+        ),
+        (200, &json!("LK"), Some(2), "LK-1"),
+        "{}",
+        made.1
+    );
+    assert_eq!(again, made);
+}
+
+#[test]
+fn makes_no_project_with_another_s_letters_or_ones_a_prefix_cant_be() {
+    let f = fixture();
+    assert_eq!(makes_with(&f, "a", "lark", "LK").0, 200);
+    let taken = refused(&makes_with(&f, "b", "loro", "lk"));
+    let bad = makes_with(&f, "c", "fern", "F").0;
+    assert_eq!(
+        (taken, bad, saved_names(&f)),
+        (
+            (409, "LK is already used by lark".to_owned()),
+            400,
+            vec![json!("lark")]
         )
+    );
+}
+
+#[test]
+fn keeps_neither_a_project_nor_its_event_where_its_letters_were_taken() {
+    let f = fixture();
+    makes_with(&f, "a", "lark", "LK");
+    let before = events(&f);
+    makes_with(&f, "b", "loro", "LK");
+    assert_eq!((saved_names(&f), events(&f)), (vec![json!("lark")], before));
+}
+
+#[test]
+fn suggests_the_letters_a_name_would_be_given_and_those_a_project_has() {
+    let f = fixture();
+    let free = suggested(&f, "lark");
+    let asked_twice = suggested(&f, "lark");
+    assert_eq!(makes_with(&f, "a", "loro", "LR").0, 200);
+    assert_eq!(makes_with(&f, "b", "fern", "FE").0, 200);
+    assert_eq!(
+        [
+            free,
+            asked_twice,
+            suggested(&f, "lark"),
+            suggested(&f, "Fern")
+        ],
+        ["LR", "LR", "LA", "FE"]
     );
 }
 

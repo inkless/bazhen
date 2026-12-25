@@ -29,6 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { useKeys } from "../subjects/keys.ts";
 import { useOpenCount } from "../subjects/needs-you.ts";
+import type { SavedProject } from "../subjects/projects.ts";
 import { useAppViewport } from "./app-viewport.ts";
 import { ConnectionBanner, useAnotherBuildToast } from "./Connection.tsx";
 import { DetailsContext, type DetailsDoor } from "./DetailsButton.tsx";
@@ -70,6 +71,12 @@ export interface Opening {
   readonly onOpenChange: (isOpen: boolean) => void;
 }
 
+/** The form that makes a project, as the shell opens it. */
+export interface Making extends Opening {
+  /** Closes it for the project made, which becomes the current one. */
+  readonly onMade: (project: SavedProject) => void;
+}
+
 /** The dialog that starts an agent, as the shell opens it. */
 export interface Starting extends Opening {
   /** The project it opens on, if the person asked from beside one. */
@@ -84,6 +91,8 @@ export interface ShellProps {
   readonly rail?: ReactNode;
   /** The dialog that starts an agent, handed in as the screens are; without it nothing opens one. */
   readonly startAgent?: ComponentType<Starting> | undefined;
+  /** The form that makes a project, handed in the same way; without it nothing opens one. */
+  readonly newProject?: ComponentType<Making> | undefined;
   readonly reload?: () => void;
   /** The settings stored on this device that can't be used, each with why. */
   readonly settingsProblems?: readonly string[];
@@ -202,16 +211,17 @@ interface TopBarProps {
   readonly keys: RefObject<HTMLButtonElement | null>;
   readonly openGoTo: () => void;
   readonly openKeys: () => void;
+  readonly onNewProject: (() => void) | undefined;
 }
 
 /** The bar over the regions, at every size but compact: the project, Needs you, Tasks, Go to, the keys and Settings. */
-function TopBar({ goTo, keys, openGoTo, openKeys }: TopBarProps) {
+function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject }: TopBarProps) {
   const hintFor = useHintFor();
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       <Mark />
       <span className="bz-shell-name">bazhen</span>
-      <ProjectSwitcher opensAgent />
+      <ProjectSwitcher opensAgent onNew={onNewProject} />
       <NeedsYouLink />
       <TopLink to={{ name: "tasks" }} action="tasks">
         Tasks
@@ -270,6 +280,7 @@ export function Shell({
   screens,
   rail,
   startAgent,
+  newProject,
   reload = reloadPage,
   settingsProblems = NO_PROBLEMS,
 }: ShellProps) {
@@ -285,6 +296,7 @@ export function Shell({
               screens={screens}
               rail={rail}
               startAgent={startAgent}
+              newProject={newProject}
               reload={reload}
               settingsProblems={settingsProblems}
             />
@@ -439,6 +451,7 @@ function Frame({
   screens,
   rail,
   startAgent: StartAgent,
+  newProject: NewProject,
   reload,
   settingsProblems,
 }: ShellProps & Required<Pick<ShellProps, "reload" | "settingsProblems">>) {
@@ -478,7 +491,8 @@ function Frame({
   const [keysOpen, setKeysOpen] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
-  const { current } = useProjects();
+  const [newOpen, setNewOpen] = useState(false);
+  const { current, add } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
   const openStart = (project: Project | undefined) => {
     setStartIn(project);
@@ -492,6 +506,7 @@ function Frame({
   const stripFleet = useRef<HTMLButtonElement>(null);
   const keysButton = useRef<HTMLButtonElement>(null);
   const goToButton = useRef<HTMLButtonElement>(null);
+  const startFirst = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLElement | null>(null);
   const centreRef = useRef<HTMLElement>(null);
   useFocusFallback(centreRef, path);
@@ -575,6 +590,14 @@ function Frame({
     // Else React Aria gives it back to what opened the dialog.
     landOn(centreRef);
   };
+  const openNew = NewProject && (() => setNewOpen(true));
+  const leaveNew: Making["onMade"] = (project) => {
+    flushSync(() => {
+      setNewOpen(false);
+      add(project);
+    });
+    startFirst.current?.focus();
+  };
   const closeGoTo = () => closeByKey(() => setGoToOpen(false), back);
   useAppKey(
     "goto",
@@ -642,6 +665,7 @@ function Frame({
           project={startIn}
         />
       )}
+      {NewProject && <NewProject isOpen={newOpen} onOpenChange={setNewOpen} onMade={leaveNew} />}
     </>
   );
 
@@ -655,6 +679,19 @@ function Frame({
       + Agent
     </Button>
   );
+  const starts = StartAgent && {
+    start: startButton,
+    startFirst: (
+      <Button
+        ref={startFirst}
+        variant="primary"
+        {...hintFor("agent.start")}
+        onPress={() => openStart(current)}
+      >
+        Start an agent
+      </Button>
+    ),
+  };
 
   if (compact) {
     const named = ({ name }: Route) => tabLabel(TAB_ICONS[name], TITLES[name]);
@@ -683,14 +720,10 @@ function Frame({
               className="bz-shell-rail"
             >
               <div className="bz-shell-rail-ways">
-                <ProjectSwitcher opensAgent={false} />
+                <ProjectSwitcher opensAgent={false} onNew={openNew} />
                 <SettingsLink />
               </div>
-              <RailLists
-                head={startButton && <span className="bz-shell-rail-keys">{startButton}</span>}
-              >
-                {rail}
-              </RailLists>
+              <RailLists {...(starts && { ways: starts })}>{rail}</RailLists>
             </Landmark>
           ) : tab === ownTab && hasDetails && inDetails ? (
             <Landmark as="aside" role="complementary" label="Details" className="bz-shell-details">
@@ -741,18 +774,16 @@ function Frame({
       className="bz-shell-rail"
     >
       <RailLists
-        head={
-          (startButton || railInDrawer) && (
-            <span className="bz-shell-rail-keys">
-              {startButton}
-              {railInDrawer && (
-                <Button size="sm" onPress={openKeysFromDrawer}>
-                  Keys
-                </Button>
-              )}
-            </span>
-          )
-        }
+        ways={{
+          ...starts,
+          ...(railInDrawer && {
+            keys: (
+              <Button size="sm" onPress={openKeysFromDrawer}>
+                Keys
+              </Button>
+            ),
+          }),
+        }}
       >
         {rail}
       </RailLists>
@@ -771,6 +802,7 @@ function Frame({
         keys={keysButton}
         openGoTo={() => openFrom(goToButton, setGoToOpen)}
         openKeys={() => openFrom(keysButton, setKeysOpen)}
+        onNewProject={openNew}
       />
       {railInDrawer && <Strip openFleet={() => setRailAsked(true)} fleet={stripFleet} />}
       {railInDrawer ? (

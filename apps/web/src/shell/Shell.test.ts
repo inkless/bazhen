@@ -9,11 +9,18 @@ import { HostContext } from "../host/hooks.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
-import { useRailHead } from "./RailLists.tsx";
+import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
-import { type Screen, type Screens, Shell, type ShellProps, type Starting } from "./Shell.tsx";
+import {
+  type Making,
+  type Screen,
+  type Screens,
+  Shell,
+  type ShellProps,
+  type Starting,
+} from "./Shell.tsx";
 
 /** A screen naming the route it was given, params and all. */
 const named = (route: Route) => createElement("output", null, JSON.stringify(route));
@@ -63,6 +70,7 @@ function openShell(
   screens = SCREENS,
   rail?: ReactNode,
   startAgent?: ShellProps["startAgent"],
+  newProject?: ShellProps["newProject"],
 ) {
   window.history.replaceState(null, "", path);
   const entries = window.history.length;
@@ -75,7 +83,7 @@ function openShell(
   const page = createElement(
     fake.Provide,
     null,
-    createElement(Shell, { screens, rail, startAgent }),
+    createElement(Shell, { screens, rail, startAgent, newProject }),
   );
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   /** What the centre shows: the screen's, or the shell's own not-found state. */
@@ -273,7 +281,9 @@ const needsInBar = () => {
 };
 
 /** A list that draws what the shell gives its head, as the agents' does. */
-const Headed = () => createElement("header", null, useRailHead());
+const Headed = () => createElement("header", null, createElement(RailHead));
+/** A list with no agents, as the current project's is then. */
+const Emptied = () => createElement("section", null, useStartFirst());
 
 describe("the shell's top bar", () => {
   it("reads out the keys to Needs you and Tasks as it draws them, as the buttons beside do", () => {
@@ -429,6 +439,38 @@ function RealDialog({ onStarted, ...opening }: Starting) {
 const starting = () => document.querySelectorAll(".starting").length;
 /** The project the dialog is open on. */
 const startingIn = () => document.querySelector(".starting")?.textContent;
+
+/** A form that takes focus and gives it back, whose button says willow was made. */
+function MakingForm({ onMade, ...opening }: Making) {
+  const make: ButtonProps = {
+    onPress: () => onMade({ id: wireId("proj", 1), name: "willow", folder: "/willow" }),
+    children: "Make",
+  };
+  const props = { title: "New project", ...opening, children: createElement(Button, make) };
+  return createElement(Dialog, props);
+}
+
+describe("making a project from the shell", () => {
+  it("makes it current, with focus on the button that starts its first agent there", async () => {
+    resize(1280, 800);
+    const rail = createElement(Emptied);
+    const { container, fake } = openShell("/settings", SCREENS, rail, StartDialog, MakingForm);
+    listOneAgent(fake);
+    act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
+    act(() => press(document.body, "[role=dialog] button", "+ New project"));
+    act(() => press(document.body, "[role=dialog] button", "Make"));
+    // React Aria gives focus back a frame after its dialog has gone.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const focused = document.activeElement;
+    act(() => document.querySelector<HTMLElement>("button:focus")?.click());
+    expect([
+      document.querySelector("[role=dialog]"),
+      said(focused),
+      startingIn(),
+      window.location.pathname,
+    ]).toEqual([null, "Start an agent", "willow", "/settings"]);
+  });
+});
 
 describe("starting an agent from the shell", () => {
   it("has + Agent in the head of the rail's list at every size", () => {

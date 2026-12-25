@@ -13,6 +13,21 @@
     }
   },
   {
+    "name": "with its letters chosen",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "prefix": "bz"
+    },
+    "wire": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "prefix": "bz"
+    }
+  },
+  {
     "name": "example 1, with a field no version defines in each of its objects",
     "parsed": {
       "folder": "~/src/bazhen",
@@ -28,6 +43,26 @@
       "folder": "~/src/bazhen",
       "idempotencyKey": "k-1",
       "name": "Bazhen"
+    }
+  },
+  {
+    "name": "with its letters chosen, with a field no version defines in each of its objects",
+    "parsed": {
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "prefix": "bz"
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "folder": "~/src/bazhen",
+      "idempotencyKey": "k-2",
+      "name": "Bazhen",
+      "prefix": "bz"
     }
   }
 ]
