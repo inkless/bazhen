@@ -325,11 +325,13 @@ What is selected, current or on is blue, and what the pointer is over is a faint
   are `background: var(--selection-fill)`, the `accent`. Its link to Needs you is red while anything
   is open, on that page too, so there it takes the edge.
 - In a terminal, whose theme may not be the page's, both are `color.terminal.tone.accent`, and a
-  tab is `color.terminal.raised`.
+  tab is `color.terminal.raised`. The Shells button is the exception: on, it is the terminal's
+  green, the `line`, `bg` and `text` of `color.terminal.banner.positive`.
 - Forced colours drop fills and shadows, so there a selection is an outline in `Highlight` within
   its edge, and with the focus on it a double one, whose outer line is the ring.
 
-A new button or switch that is filled when on goes in `FILLED` in `scripts/selection-marks.ts`.
+A new button or switch that is filled when on goes in `FILLED` in `scripts/selection-marks.ts`,
+and one filled with a tone of its own in `TONED` there.
 
 - `Button` for every action, with a `variant`: `primary`, `secondary`, `quiet`, `attention` (the
   vermilion fill, for what waits on the user and for actions the mockup draws so: Start, Merge,
