@@ -1,0 +1,63 @@
+//! Reload in Settings: a paired phone has the running daemon read config.toml again.
+
+use bazhen_protocol::daemon::ReloadConfigResponse;
+use bazhen_protocol::views::ViewResponse;
+use serde_json::{Value, json};
+
+use crate::support::{Daemon, Reply, Res};
+
+/// What `POST /v1/config/reload` answers the browser that sends `cookies`.
+fn reload(daemon: &Daemon, cookies: &[(&str, &str)]) -> Res<Reply> {
+    let url = daemon.url();
+    let headers = [&[("Origin", url.as_str())], cookies].concat();
+    daemon.browser("POST", "/v1/config/reload", &headers, Some(&json!({})))
+}
+
+/// The list `name` of the view `of`.
+fn list(daemon: &Daemon, of: &str, name: &str) -> Res<Value> {
+    let path = format!("/v1/views/{of}");
+    let read: ViewResponse = daemon.call("GET", &path, None::<&()>)?.json()?;
+    let body = serde_json::to_value(read.body)?;
+    let list = body.pointer(&format!("/lists/{name}")).cloned();
+    Ok(list.ok_or(format!("no {name} in {of}"))?)
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn a_paired_phone_alone_reloads_the_file_which_counts_only_once_it_has_no_mistake() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let daemon = Daemon::start()?;
+    let phone = daemon.pair_browser("Phone", &daemon.url())?;
+    let (agent, _terminal) = daemon.program(&["sh", "-c", "exec sleep 600"])?;
+    let token = daemon.token_of(&agent)?;
+    let names = || -> Res<usize> {
+        let programs = list(&daemon, "programs", "programs")?;
+        Ok(programs.as_array().map_or(0, Vec::len))
+    };
+    let good = "[agents]\nmax_launched = 3\n[programs.one]\nfile = \"~/one.sh\"\n";
+    daemon.write_config(good)?;
+    let phones = ("cookie", phone.as_str());
+    let refused = [
+        daemon
+            .call("POST", "/v1/config/reload", Some(&json!({})))?
+            .status,
+        reload(&daemon, &[])?.status,
+        reload(&daemon, &[phones, ("bazhen-agent-token", &token)])?.status,
+    ];
+    assert_eq!((refused, names()?), ([404, 403, 403], 0));
+
+    let reloaded = || reload(&daemon, &[phones])?.json::<ReloadConfigResponse>();
+    daemon.write_config(&format!("{good}[memory]\nremind_at = \"SECRET\"\n"))?;
+    assert!(!reloaded()?.applied);
+    let place = json!([{ "id": "0", "line": 6, "setting": "memory.remind_at" }]);
+    assert_eq!(list(&daemon, "config", "mistakes")?, place);
+    assert_eq!(names()?, 0);
+
+    daemon.write_config(good)?;
+    assert!(reloaded()?.applied);
+    let waits = json!([{ "id": "0", "setting": "agents.max_launched" }]);
+    assert_eq!(list(&daemon, "config", "waiting")?, waits);
+    assert_eq!(list(&daemon, "config", "mistakes")?, json!([]));
+    assert_eq!(names()?, 1);
+    Ok(())
+}

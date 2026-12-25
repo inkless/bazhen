@@ -14,7 +14,7 @@ use axum::response::{IntoResponse as _, Response};
 use bazhen_client::paths::Inputs;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::HarnessId;
-use bazhen_protocol::daemon::ApplyConfigResponse;
+use bazhen_protocol::daemon::{ApplyConfigResponse, ReloadConfigResponse};
 use bazhen_protocol::names::LauncherName;
 
 use crate::config::check::read;
@@ -24,6 +24,7 @@ use crate::config::{
 };
 use crate::keep::Rule;
 use crate::launchers::Launchers;
+use crate::paired::{NotPaired, PairedDevice};
 use crate::routes::{Shared, internal};
 
 /// The settings that count at once, all of one moment.
@@ -119,6 +120,26 @@ impl Live {
     }
 }
 
+/// Where a mistake in the config file is, never what it says, which may quote a value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Place {
+    /// Counted from 1.
+    pub(crate) line: Option<usize>,
+    /// The setting it is in, by its path; none for a key that isn't one, which may be anything.
+    pub(crate) setting: Option<String>,
+}
+
+/// What of the config file doesn't count, as the last apply found it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Pending {
+    /// Whether there is a file that couldn't be read, which has no mistake to place.
+    pub(crate) unread: bool,
+    /// Any of which kept the whole file from counting.
+    pub(crate) mistakes: Vec<Place>,
+    /// The settings that wait for a restart.
+    pub(crate) after_restart: Vec<String>,
+}
+
 /// What applies the config file to the daemon that runs.
 #[derive(Debug)]
 pub(crate) struct Applier {
@@ -131,6 +152,7 @@ pub(crate) struct Applier {
     pub(crate) harnesses: Arc<Harnesses>,
     /// Held through an apply, so two at once can't leave the older file in force.
     pub(crate) applying: Mutex<()>,
+    pub(crate) pending: Mutex<Pending>,
 }
 
 impl Applier {
@@ -138,27 +160,53 @@ impl Applier {
     /// which others wait for a restart; with a mistake in the file, says that and changes nothing.
     pub(crate) fn apply(&self) -> ApplyConfigResponse {
         let _one_at_a_time = self.applying.lock().unwrap_or_else(PoisonError::into_inner);
-        let refused = |mistakes: Vec<String>| {
+        let (answer, pending) = self.put();
+        *self.pending.lock().unwrap_or_else(PoisonError::into_inner) = pending;
+        answer
+    }
+
+    /// What of the file last applied doesn't count; nothing before the first apply.
+    pub(crate) fn pending(&self) -> Pending {
+        let pending = self.pending.lock();
+        pending.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn put(&self) -> (ApplyConfigResponse, Pending) {
+        let refused = |mistakes: Vec<String>, pending: Pending| {
             tracing::warn!(
                 "bazhen: config.toml has {} mistakes, so nothing of it was applied",
                 mistakes.len()
             );
-            ApplyConfigResponse {
+            let answer = ApplyConfigResponse {
                 applied: Vec::new(),
                 after_restart: Vec::new(),
                 mistakes,
-            }
+            };
+            (answer, pending)
+        };
+        let mistaken = |mistakes| Pending {
+            mistakes,
+            ..Pending::default()
         };
         let (report, config) = match read(&self.inputs, &self.env, regular_config_bytes) {
             Ok(read) => read,
-            Err(InvalidConfig(message)) => return refused(vec![message]),
+            Err(InvalidConfig(message)) => {
+                let unread = Pending {
+                    unread: true,
+                    ..Pending::default()
+                };
+                return refused(vec![message], unread);
+            }
         };
         let Some(config) = config else {
-            return refused(report.to_string().lines().map(str::to_owned).collect());
+            let said = report.to_string().lines().map(str::to_owned).collect();
+            return refused(said, mistaken(report.places()));
         };
         let notebook = match notebook_of(&self.inputs, &config) {
             Ok(notebook) => notebook,
-            Err(InvalidConfig(message)) => return refused(vec![message]),
+            Err(InvalidConfig(message)) => {
+                return refused(vec![message], mistaken(vec![Place::default()]));
+            }
         };
         let (launchers, held) = hold_back(
             &self.started.config.launchers,
@@ -182,11 +230,16 @@ impl Applier {
             applied.join(", "),
             after_restart.join(", ")
         );
-        ApplyConfigResponse {
+        let pending = Pending {
+            after_restart: after_restart.clone(),
+            ..Pending::default()
+        };
+        let answer = ApplyConfigResponse {
             applied,
             after_restart,
             mistakes: Vec::new(),
-        }
+        };
+        (answer, pending)
     }
 
     /// Whether `tool` talks to a server of its own, which the daemon has for each launcher only
@@ -316,18 +369,44 @@ fn waiting(config: &Config, started: &Config) -> impl Iterator<Item = String> + 
 
 /// `POST /v1/config/apply`, on the socket alone: applies the config file as it is now.
 pub(crate) async fn apply(State(shared): State<Shared>) -> Response {
-    let Some(applier) = shared.applier else {
-        return internal(&"the config applied to a daemon that runs no terminals");
-    };
-    match tokio::task::spawn_blocking(move || applier.apply()).await {
-        Ok(answer) => {
-            // No event says it, and the open pages show the programs.
-            shared.hooks.approvals.nudge.nudge();
-            axum::Json(answer).into_response()
-        }
-        Err(err) => internal(&crate::joined::said(&err)),
+    match applied(shared).await {
+        Ok(answer) => axum::Json(answer).into_response(),
+        Err(failed) => internal(&failed),
     }
+}
+
+/// `POST /v1/config/reload`, over HTTP alone: the same, for a paired device, which is told where a
+/// mistake is by the `config` view and never what it says.
+pub(crate) async fn reload(
+    State(shared): State<Shared>,
+    device: Result<PairedDevice, NotPaired>,
+) -> Response {
+    if let Err(refused) = device {
+        return refused.into_response();
+    }
+    match applied(shared).await {
+        Ok(answer) => axum::Json(ReloadConfigResponse {
+            applied: answer.mistakes.is_empty(),
+        })
+        .into_response(),
+        Err(failed) => internal(&failed),
+    }
+}
+
+/// What became of applying the file, once the open pages are told to read again.
+async fn applied(shared: Shared) -> Result<ApplyConfigResponse, String> {
+    let applier = shared
+        .applier
+        .ok_or("the config applied to a daemon that runs no terminals")?;
+    let answer = tokio::task::spawn_blocking(move || applier.apply())
+        .await
+        .map_err(|err| crate::joined::said(&err))?;
+    // No event says it, and the open pages show the programs and what of the file doesn't count.
+    shared.hooks.approvals.nudge.nudge();
+    Ok(answer)
 }
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::applier_on;

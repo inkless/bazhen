@@ -50,6 +50,7 @@ impl Home {
             started,
             harnesses,
             applying: Mutex::default(),
+            pending: Mutex::default(),
         };
         Self { dir, file, applier }
     }
@@ -348,4 +349,83 @@ fn applies_and_has_the_open_pages_read_again_where_the_daemon_runs_terminals_alo
     let applied = runtime().block_on(asked(&shared));
     thread.finish();
     assert_eq!((refused, applied), ((500, false), (200, true)));
+}
+
+/// What applies a config file of `toml` to a daemon started on it, for a test of what reads it.
+pub(crate) fn applier_on(name: &str, toml: &str) -> Applier {
+    Home::started_on(name, toml).applier
+}
+
+#[test]
+fn keeps_what_doesnt_count_as_the_last_apply_found_it() {
+    let home = Home::started_on("apply-pending", "");
+    let place = |line, setting: Option<&str>| Place {
+        line: Some(line),
+        setting: setting.map(str::to_owned),
+    };
+    let after = |toml: &str| {
+        home.applying(toml);
+        home.applier.pending()
+    };
+    assert_eq!(home.applier.pending(), Pending::default());
+    assert_eq!(
+        after("[memory]\nremind_at = \"SECRET\"\nSECRET = 1\n[daemon]\nport = 7000\n"),
+        Pending {
+            mistakes: vec![place(2, Some("memory.remind_at")), place(3, None)],
+            ..Pending::default()
+        }
+    );
+    let waits = Pending {
+        after_restart: vec!["daemon.port".to_owned()],
+        ..Pending::default()
+    };
+    assert_eq!(after("[daemon]\nport = 7000\n"), waits);
+    assert_eq!(after(""), Pending::default());
+    std::fs::remove_file(&home.file).unwrap();
+    std::fs::create_dir(&home.file).unwrap();
+    home.applier.apply();
+    let unread = Pending {
+        unread: true,
+        ..Pending::default()
+    };
+    assert_eq!(home.applier.pending(), unread);
+}
+
+#[test]
+fn reloads_for_a_paired_device_alone_saying_whether_the_file_was_applied_and_never_its_words() {
+    let home = Home::started_on("reload-route", "");
+    let path = home.dir.path().join("bazhen.db");
+    let (store, thread) =
+        crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+    let shared = Shared::new(&"f".repeat(64), crate::routes::Stop::default(), store);
+    let shared = shared.with_applier(home.applier);
+    let nudge = shared.hooks.approvals.nudge.clone();
+    let asked = |toml: &str, device| {
+        std::fs::write(&home.file, toml).unwrap();
+        runtime().block_on(async {
+            let answer = reload(State(shared.clone()), device).await;
+            let status = answer.status().as_u16();
+            let body = axum::body::to_bytes(answer.into_body(), 1024).await;
+            let body: serde_json::Value = serde_json::from_slice(&body.unwrap()).unwrap();
+            (status, body, nudge.was_nudged())
+        })
+    };
+    let phone = || {
+        Ok(PairedDevice(bazhen_protocol::ids::DeviceId::mint(
+            1, [1; 16],
+        )))
+    };
+    let wrong = "[memory]\nremind_at = \"SECRET\"\n";
+    assert_eq!(asked("[daemon]\nport = 7000\n", Err(NotPaired)).0, 403);
+    let applier = shared.applier.as_ref().unwrap();
+    assert_eq!(
+        applier.pending(),
+        Pending::default(),
+        "refused, so not read"
+    );
+    let answer = |applied: bool| (200, serde_json::json!({ "applied": applied }), true);
+    assert_eq!(asked(wrong, phone()), answer(false));
+    assert_eq!(asked("", phone()), answer(true));
+    drop(shared);
+    thread.finish();
 }

@@ -31,14 +31,18 @@ const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 pub(super) struct Issue {
     /// The byte it starts at.
     pub(super) at: Option<usize>,
+    /// The setting's path; none for the whole file, or for a key that isn't one.
+    pub(super) setting: Option<String>,
     pub(super) message: String,
 }
 
 impl Issue {
     fn new(path: &str, message: &str) -> Self {
-        let path = if path.is_empty() { "(top level)" } else { path };
+        let setting = Some(path).filter(|path| !path.is_empty());
+        let path = setting.unwrap_or("(top level)");
         Self {
             at: None,
+            setting: setting.map(str::to_owned),
             message: format!("{path}: {message}"),
         }
     }
@@ -654,7 +658,11 @@ impl<'a, 'i> Table<'a, 'i> {
             .collect();
         let s = if names.len() > 1 { "s" } else { "" };
         let message = format!("Unrecognized key{s}: {}", names.join(", "));
-        self.add(Issue::new(&self.path, &message).or_at(first.span().start));
+        let issue = Issue::new(&self.path, &message).or_at(first.span().start);
+        self.add(Issue {
+            setting: None,
+            ..issue
+        });
     }
 }
 
@@ -671,6 +679,7 @@ pub(super) fn file_config(root: &DeTable<'_>) -> (FileConfig, Vec<Issue>) {
     if let Some((at, why)) = strict.find_map(|(_, value)| unreadable(value)) {
         let issue = Issue {
             at: Some(at),
+            setting: None,
             message: format!("Invalid TOML document: {why}"),
         };
         return (FileConfig::default(), vec![issue]);

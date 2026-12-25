@@ -799,6 +799,8 @@ fn core_routes(on: On) -> Listed {
         .socket_only("/daemon/stop", post(stop))
         // Only the command on this machine applies it.
         .socket_only("/config/apply", post(crate::in_force::apply))
+        // The same for Settings, on a paired device, which only HTTP has.
+        .http_only("/config/reload", post(crate::in_force::reload))
 }
 
 /// The core's routes for the listener `on` and `layers`', under `/v1`: each refusing an upgrade
@@ -1972,6 +1974,7 @@ mod tests {
                 "/programs/{name}/confirm",
                 "/programs/{name}/stop",
                 "/programs/{name}/try",
+                "/config/reload",
             ]
         );
     }

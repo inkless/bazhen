@@ -90,7 +90,9 @@ a folder can be made. `bazhen config apply` then has the running daemon take the
 names what else changed, which counts after a restart. With a mistake in the file nothing changes,
 and it names each as `config check` does, in words that can quote a wrong size or address. A script
 you confirmed goes on running as it was until you confirm the change or press Stop in Settings, and
-a launcher for Claude Code that changed starts nothing until you start it yourself.
+a launcher for Claude Code that changed starts nothing until you start it yourself. Reload in
+Settings, on a paired browser, does the same: Settings then says on which line each mistake is, or
+what waits for a restart.
 
 ```toml
 [daemon]
@@ -155,7 +157,7 @@ A launcher starts Claude Code through a command of your own, such as a wrapper t
 `bazhen agents launch gateway`. Bazhen adds Claude Code's own arguments after `command`'s, so the
 command must pass them on, and must end by replacing itself with Claude Code (`exec` in a shell
 script), or Bazhen can't tell the agent is up. Put no secret in `command`: it is shown in
-`bazhen doctor` and to other programs on this machine. After a change, run `bazhen config apply`; a
+`bazhen doctor` and to other programs on this machine. After a change, press Reload in Settings; a
 launcher for Codex counts once the daemon is restarted. An agent keeps its launcher for every later
 start, and one whose launcher is gone from the file doesn't start until it is back. An agent can
 start others through a launcher only once you have asked for a start through it yourself, whether or
@@ -489,7 +491,7 @@ confirmed on a paired device. Try, in Settings, starts any of them; the one name
 when something needs you, as "An alert on your phone" says, and the one named `approver` when an
 agent asks for permission, as "A script that answers permission requests" says.
 
-1. Name it in `config.toml`, as `[programs.notify]` above does, and run `bazhen config apply`.
+1. Name it in `config.toml`, as `[programs.notify]` above does, and press Reload in Settings.
    The script is a UTF-8 text file of at most 64 KiB that starts
    with `#!` and holds no character that doesn't show.
 2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
@@ -691,7 +693,7 @@ can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep 
 The files are looked through once a minute, and a version is kept once it is five minutes old: one
 written over sooner isn't. A file over 1 MiB isn't kept, nor is a version that would take its day's
 file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders. A changed
-rule takes effect with `bazhen config apply`, or when the daemon starts again; one that can't be used
+rule takes effect with Reload in Settings, or when the daemon starts again; one that can't be used
 is refused, and stops the daemon from starting.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.

@@ -1,0 +1,17 @@
+{
+  "$id": "ConfigWaiting",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "setting": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "setting"
+  ],
+  "type": "object"
+}

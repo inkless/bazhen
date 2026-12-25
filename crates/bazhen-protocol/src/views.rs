@@ -37,8 +37,13 @@ pub use agent_list::{
     AGENT_LIST, AgentListArgs, AgentListFields, AgentListGroup, AgentListHeadline, AgentListLists,
     AgentListRow, AgentListView, LIVE_SHOWN, ROW_TEXT_MAX_BYTES, ShellCount,
 };
+mod config;
 mod keys;
 
+pub use config::{
+    CONFIG, CONFIG_SHOWN, ConfigArgs, ConfigFields, ConfigLists, ConfigMistake, ConfigView,
+    ConfigWaiting,
+};
 pub use keys::{
     KEY_ACTIONS_MAX, KEY_CHORDS_MAX, KEY_PROBLEMS_SHOWN, KEYS, KeyBindingRow, KeyProblemRow,
     KeyTextRow, KeysArgs, KeysFields, KeysLists, KeysView,

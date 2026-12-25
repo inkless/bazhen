@@ -933,7 +933,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   fuzzes; parses nothing itself"""
 "crates/bazhen-daemon/src/config/check.rs::judged" = """\
   what mistakes does, which the config target fuzzes, before the settings are dropped"""
-"crates/bazhen-daemon/src/in_force.rs::Applier::apply" = """\
+"crates/bazhen-daemon/src/in_force.rs::Applier::put" = """\
   has check.rs's read read config.toml, whose bytes the config target fuzzes through mistakes"""
 "crates/bazhen-daemon/src/keys.rs::toml_table" = """\
   a step of parse_keys and parse_answers, which the keys and answers targets fuzz"""

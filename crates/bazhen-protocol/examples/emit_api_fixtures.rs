@@ -26,7 +26,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
-    HealthResponse, StopResponse,
+    HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -72,8 +72,8 @@ use bazhen_protocol::text::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
+    NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
     ViewClientFrame, ViewResponse, ViewServerFrame,
 };
@@ -193,6 +193,7 @@ const MESSAGES: &[Message] = &[
     message("SignalAgentRequest", read::<SignalAgentRequest>),
     message("StateSnapshot", read::<StateSnapshot>),
     message("ApplyConfigResponse", read::<ApplyConfigResponse>),
+    message("ReloadConfigResponse", read::<ReloadConfigResponse>),
     message("StopResponse", read::<StopResponse>),
     message("StreamClientFrame", read::<StreamClientFrame>),
     message("StreamServerFrame", read::<StreamServerFrame>),
@@ -209,6 +210,8 @@ const MESSAGES: &[Message] = &[
     message("AgentListView", read::<AgentListView>),
     message("KeysArgs", read::<KeysArgs>),
     message("KeysView", read::<KeysView>),
+    message("ConfigArgs", read::<ConfigArgs>),
+    message("ConfigView", read::<ConfigView>),
     message("ProgramsArgs", read::<ProgramsArgs>),
     message("ProgramsView", read::<ProgramsView>),
     message("RecentFoldersArgs", read::<RecentFoldersArgs>),

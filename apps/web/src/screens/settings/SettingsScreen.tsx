@@ -12,6 +12,7 @@ import {
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
+import { ConfigFile } from "./ConfigFile.tsx";
 import { Programs } from "./Programs.tsx";
 import { ProjectOrder } from "./ProjectOrder.tsx";
 import { useShellsTheme } from "./shells-theme.ts";
@@ -39,8 +40,8 @@ const OPTION_KEY = [
 const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
- * The order of the person's projects, the programs they confirm, and what this device keeps for itself, each setting applied as
- * it is chosen or saved.
+ * What of config.toml doesn't count, the order of the person's projects, the programs they confirm,
+ * and what this device keeps for itself, each setting applied as it is chosen or saved.
  */
 export function SettingsScreen() {
   const device = useDevice();
@@ -52,6 +53,7 @@ export function SettingsScreen() {
       </header>
       <ScrollPane label="Settings">
         <div className="settings-body">
+          <ConfigFile />
           <ProjectOrder />
           <Programs />
           <p>The settings below are kept in this browser, and each device has its own.</p>

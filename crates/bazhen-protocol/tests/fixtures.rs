@@ -17,7 +17,7 @@ use bazhen_protocol::agents::{
 };
 use bazhen_protocol::daemon::{
     ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, ErrorResponse,
-    HealthResponse, StopResponse,
+    HealthResponse, ReloadConfigResponse, StopResponse,
 };
 use bazhen_protocol::detach_keys::DetachKeys;
 use bazhen_protocol::edge::{EdgeCheck, edge};
@@ -64,8 +64,8 @@ use bazhen_protocol::text::{
 };
 use bazhen_protocol::time::timestamp_ms;
 use bazhen_protocol::views::{
-    AgentArgs, AgentListArgs, AgentListView, AgentPage, KeysArgs, KeysView, NeedsYouArgs,
-    NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
+    AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
+    NeedsYouArgs, NeedsYouView, ProgramsArgs, ProgramsView, RecentFoldersArgs, RecentFoldersView,
     ReopenNeedRequest, ReopenNeedResponse, ShellArgs, ShellListArgs, ShellListView, ShellPage,
     ViewClientFrame, ViewResponse, ViewServerFrame,
 };
@@ -498,6 +498,7 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("TerminalScreen", round_trips::<TerminalScreen>),
     ("StateSnapshot", round_trips::<StateSnapshot>),
     ("ApplyConfigResponse", round_trips::<ApplyConfigResponse>),
+    ("ReloadConfigResponse", round_trips::<ReloadConfigResponse>),
     ("StopResponse", round_trips::<StopResponse>),
     ("StreamClientFrame", round_trips::<StreamClientFrame>),
     ("StreamServerFrame", round_trips::<StreamServerFrame>),
@@ -514,6 +515,8 @@ const MESSAGES: &[(&str, RoundTrip)] = &[
     ("AgentListView", round_trips::<AgentListView>),
     ("KeysArgs", round_trips::<KeysArgs>),
     ("KeysView", round_trips::<KeysView>),
+    ("ConfigArgs", round_trips::<ConfigArgs>),
+    ("ConfigView", round_trips::<ConfigView>),
     ("ProgramsArgs", round_trips::<ProgramsArgs>),
     ("ProgramsView", round_trips::<ProgramsView>),
     ("RecentFoldersArgs", round_trips::<RecentFoldersArgs>),

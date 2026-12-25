@@ -19,6 +19,7 @@ mod codex_launchers;
 mod codex_modes;
 mod codex_past;
 mod codex_threads;
+mod config_reload;
 mod costs;
 mod daemon_process;
 mod events;
