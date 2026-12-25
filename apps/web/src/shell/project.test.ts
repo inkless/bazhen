@@ -51,6 +51,7 @@ function open(host = fakeHost()) {
     folders: () => seen.at(-1)?.saved.map(({ folder }) => folder),
     current: () => seen.at(-1)?.current?.name,
     projects: () => seen.at(-1)?.projects.map(({ name, agents }) => [name, agents.length]),
+    places: () => seen.at(-1)?.projects.map(({ name, place }) => [name, place]),
     ids: () => seen.at(-1)?.projects.map(({ id }) => id),
   };
 }
@@ -160,7 +161,7 @@ describe("the current project", () => {
     expect(current()).toBe("No project");
   });
 
-  it("can be one saved that has no agents, listed after those that have some", () => {
+  it("can be one saved that has no agents, which keeps its place among those saved", () => {
     const { show, saved, pick, current, projects } = open();
     show(LARK, FERN);
     saved([1, "aspen", "grp_aspen"], [2, "lark", "grp_lark"], [3, "willow"]);
@@ -168,12 +169,45 @@ describe("the current project", () => {
     expect([current(), projects()]).toEqual([
       "aspen",
       [
-        ["lark", 2],
-        ["fern", 1],
         ["aspen", 0],
+        ["lark", 2],
         ["willow", 0],
+        ["fern", 1],
       ],
     ]);
+  });
+
+  it("is listed with those saved in the person's order and numbered, then other names, then none", () => {
+    const { show, saved, places } = open();
+    show(["", [4]], ["birch", [5]], FERN, LARK);
+    saved([2, "lark", "grp_lark"], [3, "willow"], [1, "fern", "grp_fern"]);
+    expect(places()).toEqual([
+      ["lark", 1],
+      ["willow", 2],
+      ["fern", 3],
+      ["birch", undefined],
+      ["No project", undefined],
+    ]);
+  });
+
+  it("is, with none remembered, the first in the person's order that has an agent", () => {
+    const { show, saved, current, host } = open();
+    show(FERN, LARK);
+    const before = current();
+    saved([3, "willow"], [2, "lark", "grp_lark"], [1, "fern", "grp_fern"]);
+    expect([before, current(), host.stored.get("bazhen.project")]).toEqual([
+      "fern",
+      "lark",
+      "grp_lark",
+    ]);
+  });
+
+  it("stays the one picked before the saved ones were read", () => {
+    const { show, saved, pick, current } = open();
+    show(FERN, LARK);
+    pick("fern");
+    saved([2, "lark", "grp_lark"], [1, "fern", "grp_fern"]);
+    expect(current()).toBe("fern");
   });
 
   it("is the first saved where no agent has run", () => {
@@ -191,11 +225,9 @@ describe("the current project", () => {
     const seen = [current(), projects()];
     saved([3, "willow"]);
     seen.push(current(), projects());
-    const listed = [
-      ["lark", 2],
-      ["willow", 0],
-    ];
-    expect(seen).toEqual(["willow", listed, "willow", listed]);
+    const lark = ["lark", 2];
+    const willow = ["willow", 0];
+    expect(seen).toEqual(["willow", [lark, willow], "willow", [willow, lark]]);
   });
 
   it("is one just saved, among those saved before the daemon lists it and until it is forgotten", () => {
@@ -228,7 +260,7 @@ describe("the current project", () => {
     const seen = [current(), ids()];
     saved([3, "willow", "grp_willow"]);
     seen.push(current(), ids());
-    const listed = ["grp_lark", "grp_willow"];
+    const listed = ["grp_willow", "grp_lark"];
     expect([kept, ...seen, host.stored.get("bazhen.project")]).toEqual([
       wireId("proj", 3),
       "willow",

@@ -16,7 +16,7 @@ const VIEW = "work.projects";
 const reader = rowReader(VIEW, ProjectRow);
 const REF = viewRef(VIEW, {});
 
-/** The projects the person saved, by name, whether or not they have agents. */
+/** The projects the person saved, in the order they keep them in, whether or not they have agents. */
 export function useSavedProjects(): Async<readonly SavedProject[]> {
   const read = reader(useStores());
   const select = useCallback(

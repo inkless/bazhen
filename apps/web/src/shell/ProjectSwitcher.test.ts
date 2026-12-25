@@ -104,7 +104,7 @@ describe("the project switcher", () => {
     press();
     const listed = names();
     pick("willow");
-    expect([listed.at(-1), label(), window.location.pathname]).toEqual([
+    expect([listed[0], label(), window.location.pathname]).toEqual([
       "willow No agents yet",
       "Project: willow 0 agents",
       at(1),
