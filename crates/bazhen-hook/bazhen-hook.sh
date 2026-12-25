@@ -83,6 +83,11 @@ refused() {
   ' "$dir/head" 2>/dev/null
 }
 
+# Whether a whole head came back: curl takes a connection closed inside one for a reply's end.
+headed() {
+  awk '{ sub(/\r$/, "") } $0 == "" { whole = 1; exit } END { exit !whole }' "$dir/head" 2>/dev/null
+}
+
 # The daemon's 503: it couldn't read the caller in time, or hasn't recorded the agent's start yet.
 late() {
   head -n 1 "$dir/head" 2>/dev/null | grep -q '^HTTP/[0-9.]* 503 '
@@ -97,39 +102,45 @@ orphaned() {
   [ "$parent" -ne "$PPID" ]
 }
 
-# A waiter retries until its deadline when the daemon can't be reached, drops the request, or cuts
-# a reply short, as it does across a restart; never on a reply it would refuse, nor once its
-# harness has gone. On a 503 it asks again 1, 2, 4, 8 and 16 seconds later, then gives up, as the
-# binary does. It gives up after 23 hours, long before the binary: it can't see its harness go
-# while curl waits. Any other hook gives up at once.
-if [ "$1" = wait ]; then
-  deadline=$(($(date +%s) + 82800))
+# A waiter and a permission request retry until their deadline when the daemon can't be reached,
+# drops the request, or cuts a reply short, as it does across a restart; never on a reply they
+# would refuse, nor once their harness has gone. On a 503 they ask again 1, 2, 4, 8 and 16 seconds
+# later; then the waiter gives up and a permission request asks on every 16, as the binary's do.
+# The waiter gives up after 23 hours, long before the binary: it can't see its harness go while
+# curl waits. A permission request waits for a person, as long as the binary's does. Any other
+# hook gives up at once.
+case "$1" in
+  wait) limit=82800 ;;
+  PermissionRequest) limit=84600 ;;
+  # PostToolUse runs on every tool call, and a fold it misses waits for a wake.
+  PostToolUse) limit=2 ;;
+  *) limit=600 ;;
+esac
+if [ "$1" = wait ] || [ "$1" = PermissionRequest ]; then
+  deadline=$(($(date +%s) + limit))
   pause=1
   while :; do
-    if post /v1/hooks "$dir/request" $((deadline - $(date +%s))); then
+    if post /v1/hooks "$dir/request" "$limit" && headed; then
       late || break
-      [ "$pause" -le 16 ] || exit 0
+      if [ "$pause" -gt 16 ]; then
+        [ "$1" = PermissionRequest ] || exit 0
+        pause=16
+      fi
       wait_for=$pause
       pause=$((pause * 2))
     else
       # curl's own refusals of the reply: 8, a Content-Length that isn't one; 63, a body over
-      # MAX_BODY, or a length too large to read.
-      case $? in 8 | 63) exit 0 ;; esac
+      # MAX_BODY, or a length too large to read. 127: there is no curl.
+      case $? in 8 | 63 | 127) exit 0 ;; esac
       refused && exit 0
       wait_for=1
     fi
     [ "$(date +%s)" -lt $((deadline - 1)) ] || exit 0
     orphaned && exit 0
     sleep "$wait_for"
+    limit=$((deadline - $(date +%s)))
   done
 else
-  case "$1" in
-    # PostToolUse runs on every tool call, and a fold it misses waits for a wake.
-    PostToolUse) limit=2 ;;
-    # A permission request waits for a person, as long as the binary's does.
-    PermissionRequest) limit=84600 ;;
-    *) limit=600 ;;
-  esac
   post /v1/hooks "$dir/request" "$limit" || exit 0
 fi
 

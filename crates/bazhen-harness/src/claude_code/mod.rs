@@ -76,8 +76,9 @@ const TRANSCRIPT_CHECK_MS: i64 = 2_000;
 /// How long the daemon holds a permission request for the inbox. It lets go before
 /// `bazhen-hook` does, at its `APPROVAL_DEADLINE`, and that before Claude Code kills the hook: a
 /// client that goes first reads as an answer in the terminal, and would close an item whose
-/// dialog is still open. The waiter beside it, which ends at its `WAIT_DEADLINE`, must still be
-/// there to take the mail held back meanwhile.
+/// dialog is still open. A hold that a restart of the daemon began anew may still end after the
+/// client. The waiter beside it, which ends at its `WAIT_DEADLINE`, must still be there to take
+/// the mail held back meanwhile.
 pub(crate) const APPROVAL_WAIT_MS: u64 = 22 * 60 * 60 * 1000;
 
 /// How long a tool call may wait on the `PostToolUse` hook. The client gives up on the daemon after

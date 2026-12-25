@@ -513,7 +513,8 @@ impl Writer<'_> {
     }
 
     /// Closes as stale every approval and question left open by a daemon that stopped: the
-    /// harness request each stood behind went with it. Answers how many.
+    /// connection each would be answered on went with it, and a request still waiting is asked
+    /// again, opening another. Answers how many.
     ///
     /// # Errors
     ///

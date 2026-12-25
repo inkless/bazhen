@@ -387,8 +387,13 @@ done about it now:
   the time you set (see "Who is asked"), the answer becomes no: the agent is told that nobody
   answered, and the item says when that will be.
   The time stops while the machine sleeps. Answering in the terminal instead closes the item. If the
-  daemon restarts meanwhile, Codex asks again and a new item opens, with the full time; Claude Code
-  doesn't, so its request leaves the inbox and waits in the terminal, where it never becomes no. A
+  daemon restarts meanwhile, the item closes and a new one opens, with the full time. After that, a
+  Claude Code request you answer in the terminal may stay in the inbox, or show again, until the
+  agent's turn ends, its next prompt, or its time is over. Pressing either button changes nothing
+  for a tool that already ran. An idle agent gets no messages while such an item is open: once it is
+  closed, send it another message or type in its terminal, and it gets them all. A Claude Code
+  request can be answered from the inbox for 23 and a half hours at most, restarts included; after
+  that it leaves the inbox and waits in the terminal. A
   request from a Codex thread that belongs to no Bazhen agent shows only in the terminal. **Deny
   with a reason** tells the agent why, in up to 2,000 characters. Claude Code gets it as the
   refusal's own message. Codex has no place for one, so it goes into the agent's turn just before
