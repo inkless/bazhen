@@ -650,6 +650,21 @@ to start, naming both folders and changing neither, when:
 
 It also refuses `BAZHEN_BANK` and a `[bank]` table in the config file, naming their new names.
 
+**Backing up** is yours to do. The notebook and `~/.config/bazhen` are plain files, which any backup
+program can copy. The database, `~/.local/share/bazhen/bazhen.db`, is not to be copied as a file
+while the daemon runs: the newest changes are in `bazhen.db-wal`, and a copy without them looks whole
+and isn't. Have `sqlite3` copy it, which is safe while the daemon runs; `umask` keeps the copy
+readable by you alone:
+
+```sh
+(umask 077 && sqlite3 ~/.local/share/bazhen/bazhen.db ".backup '$HOME/bazhen-backup.db'")
+```
+
+To restore it, put it in place by steps 1 to 3 of
+[Going back to an older build](#going-back-to-an-older-build), then `bazhen start`. Tasks, messages
+and agents are then as they were when it was copied. What came later is lost, and what that section
+says of devices revoked and terminals opened since holds here too.
+
 ### Old versions of files
 
 Bazhen keeps old versions of two kinds of file in the notebook, so one written over can still be
