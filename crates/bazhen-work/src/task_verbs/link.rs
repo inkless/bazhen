@@ -48,7 +48,10 @@ pub struct LinkTaskRequest {
         deserialize_with = "bazhen_protocol::nullable::optional",
         skip_serializing_if = "Option::is_none"
     )]
-    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(with = "String", length(min = 1, max = LINK_WORDS_MAX_CHARS))
+    )]
     pub name: Option<String>,
     /// All its labels from now on; none takes them off.
     #[serde(
@@ -84,13 +87,13 @@ pub struct GivenLabel {
 /// Labels as a link is given them, written out as the messages of the work layer have what they
 /// hold.
 #[cfg(feature = "schema")]
-fn given_labels_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+pub(crate) fn given_labels_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({
         "type": "array",
         "items": {
             "type": "object",
             "properties": {
-                "text": { "type": "string" },
+                "text": { "type": "string", "minLength": 1, "maxLength": LINK_WORDS_MAX_CHARS },
                 "tone": { "type": "string", "enum": Tone::ALL },
             },
             "required": ["text"],

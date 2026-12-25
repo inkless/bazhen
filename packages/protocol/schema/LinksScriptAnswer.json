@@ -1,0 +1,50 @@
+{
+  "$id": "LinksScriptAnswer",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "pattern": "^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+      "type": "string"
+    },
+    "labels": {
+      "items": {
+        "properties": {
+          "text": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "neutral",
+              "accent",
+              "positive",
+              "caution",
+              "attention",
+              "danger"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "type": "array"
+    },
+    "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "type": "object"
+}

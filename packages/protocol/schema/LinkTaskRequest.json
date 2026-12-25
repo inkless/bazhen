@@ -16,6 +16,8 @@
       "items": {
         "properties": {
           "text": {
+            "maxLength": 40,
+            "minLength": 1,
             "type": "string"
           },
           "tone": {
@@ -39,6 +41,8 @@
       "type": "array"
     },
     "name": {
+      "maxLength": 40,
+      "minLength": 1,
       "type": "string"
     },
     "remove": {

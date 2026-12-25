@@ -34,6 +34,7 @@ mod telling;
 mod testing;
 mod views;
 
+pub use link_script::LinksScriptAnswer;
 pub use projects::{
     ChangeProjectFolderRequest, ChooseProjectPrefixRequest, CreateProjectRequest,
     ForgetProjectRequest, MoveProjectRequest, PROJECT_FOLDER_MAX_BYTES, PROJECT_NAME_MAX_CHARS,

@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use bazhen_daemon::layer::{HookError, LayerTx, Printed, WorkCore};
 use bazhen_protocol::ids::{LinkId, TaskId};
+use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::tasks::Link;
 use bazhen_protocol::text::trim;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -20,6 +21,8 @@ use crate::store::task_reads::LINK;
 use crate::store::task_verbs::link_task;
 use crate::task_verbs::Granting;
 use crate::task_verbs::link::{GivenLabel, as_said, said};
+#[cfg(feature = "schema")]
+use crate::task_verbs::link::{LINK_WORDS_MAX_CHARS, given_labels_schema};
 use crate::views::finished_since;
 
 /// The name the script is confirmed by.
@@ -151,7 +154,7 @@ pub(crate) async fn ask(core: &WorkCore, script: &impl Script, links: Vec<Asked>
     let now = jiff::Timestamp::now().as_millisecond();
     for asked in links {
         let (link, read) = match said.remove(&asked.link.id) {
-            Some(Said { name, labels, .. }) => {
+            Some(Said { name, labels }) => {
                 let mut link = as_said(&asked.link, name, labels);
                 link.not_read_since = None;
                 (link, Some(now))
@@ -215,14 +218,48 @@ fn settle(tx: &LayerTx<'_>, asked: &Asked, link: Link, read: Option<i64>) -> Res
     Ok(())
 }
 
-/// What the script says of a link, in a line of what it prints: what it doesn't give stays as it
-/// was. Whatever else the line holds is left alone, so it may be the line it was given, changed.
-#[derive(Deserialize)]
+/// A line of what the script prints, what it says of a link: what it doesn't give stays as it was.
+/// Whatever else the line holds is left alone, so it may be the line it was given, changed.
+/// Published for whoever writes the script; a line it is given is a [`Link`].
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LinksScriptAnswer {
+    pub id: LinkId,
+    /// Null, as a link with no name has it, says nothing.
+    #[serde(
+        default,
+        deserialize_with = "Nullable::present",
+        skip_serializing_if = "Nullable::is_absent"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(length(min = 1, max = LINK_WORDS_MAX_CHARS))
+    )]
+    pub name: Nullable<String>,
+    /// All its labels from now on.
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "given_labels_schema"))]
+    pub labels: Option<Vec<GivenLabel>>,
+}
+
+/// The name is a script's text: this shows only how long it is.
+impl std::fmt::Debug for LinksScriptAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LinksScriptAnswer")
+            .field("id", &self.id)
+            .field("name", &self.name.value().map(String::len))
+            .field("labels", &self.labels)
+            .finish()
+    }
+}
+
+/// What the script says of a link, as a link holds it.
 pub(crate) struct Said {
-    id: LinkId,
-    #[serde(default)]
     pub(crate) name: Option<String>,
-    #[serde(default)]
     pub(crate) labels: Option<Vec<GivenLabel>>,
 }
 
@@ -236,8 +273,8 @@ pub(crate) fn answers(printed: &str, asked: &[&LinkId]) -> (HashMap<LinkId, Said
             continue;
         }
         match answer(line) {
-            Some(said) if asked.contains(&&said.id) => {
-                by_link.insert(said.id.clone(), said);
+            Some((id, said)) if asked.contains(&&id) => {
+                by_link.insert(id, said);
             }
             _ => unused.push(number),
         }
@@ -246,10 +283,10 @@ pub(crate) fn answers(printed: &str, asked: &[&LinkId]) -> (HashMap<LinkId, Said
 }
 
 /// What `line` says; none for one that names no link, or says something a link can't hold.
-fn answer(line: &str) -> Option<Said> {
-    let Said { id, name, labels } = serde_json::from_str(line).ok()?;
-    let (name, labels) = said(name, labels).ok()?;
-    Some(Said { id, name, labels })
+fn answer(line: &str) -> Option<(LinkId, Said)> {
+    let LinksScriptAnswer { id, name, labels } = serde_json::from_str(line).ok()?;
+    let (name, labels) = said(name.value().cloned(), labels).ok()?;
+    Some((id, Said { name, labels }))
 }
 
 #[cfg(test)]

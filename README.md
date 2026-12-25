@@ -599,13 +599,19 @@ For each it knows, it prints a line with the link's `id` and what changes, `name
 {"id":"link_…","labels":[{"text":"CI failing","tone":"danger"},{"text":"p1"}]}
 ```
 
+That is all of it: the links come on stdin and the answers go to stdout, so the program sends Bazhen no
+request and needs no token. A JSON Schema describes a line it is given,
+[`Link.json`](packages/protocol/schema/Link.json), and a line it prints,
+[`LinksScriptAnswer.json`](packages/protocol/schema/LinksScriptAnswer.json).
+
 `labels` are all the link's labels from then on, so print again those you want kept. A name and a label
 are 1 to 40 characters. A tone is `neutral`, `accent`, `positive`, `caution`, `attention` or `danger`,
 and `neutral` if not given. A task's row shows the first label of each of its first 3 links; its page
 shows them all.
 
 [`docs/examples/links-github.sh`](docs/examples/links-github.sh) does this for GitHub pull requests,
-through `gh` and `jq`. Copy it, and change what it says to your liking.
+through `gh` and `jq`. It keeps a link's name and the labels it didn't set. Copy it, and change
+what it says to your liking.
 
 - **One script can call another**, so yours can answer for your tickets and leave pull requests to the
   example. Name each by its full path. What it calls isn't part of what you confirm:

@@ -339,8 +339,11 @@ export type LauncherStarted = z.infer<typeof LauncherStarted>;
 export const LinkChip = z.object({ label: z.object({ text: z.string(), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]) }).nullable(), name: z.string() });
 export type LinkChip = z.infer<typeof LinkChip>;
 
-export const LinkTaskRequest = z.object({ address: z.string().min(1).max(1000), idempotencyKey: z.string().min(1).max(200), labels: z.array(z.object({ text: z.string(), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(5).optional(), name: z.string().optional(), remove: z.boolean().optional() });
+export const LinkTaskRequest = z.object({ address: z.string().min(1).max(1000), idempotencyKey: z.string().min(1).max(200), labels: z.array(z.object({ text: z.string().min(1).max(40), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(5).optional(), name: z.string().min(1).max(40).optional(), remove: z.boolean().optional() });
 export type LinkTaskRequest = z.infer<typeof LinkTaskRequest>;
+
+export const LinksScriptAnswer = z.object({ id: z.string().regex(new RegExp("^link_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), labels: z.array(z.object({ text: z.string().min(1).max(40), tone: z.enum(["neutral", "accent", "positive", "caution", "attention", "danger"]).optional() })).max(5).optional(), name: z.string().min(1).max(40).nullable().optional() });
+export type LinksScriptAnswer = z.infer<typeof LinksScriptAnswer>;
 
 export const MailboxState = z.enum(["queued", "offered", "emitted", "seen", "queued_in_codex", "delivered", "undeliverable"]);
 export type MailboxState = z.infer<typeof MailboxState>;
