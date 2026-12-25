@@ -133,7 +133,8 @@ The crates this gives, by what builds them:
   one crate until their dependencies differ. `bazhen-runtime-holder`, the daemon's side of its
   holder terminals. `bazhen-host-guard`, its signals and process identity (§ Signals).
   `bazhen-peer`, who is at the other end of a connection to the socket. `bazhen-fs-trust`, whether
-  a path is the user's alone to change.
+  a path is the user's alone to change. `bazhen-worktrees`, the git worktrees agents work in, by a
+  git its caller runs.
 - **The holder.** `bazhen-holder`, the process that holds one terminal's PTY and child.
   `bazhen-holder-engine`, its terminal emulator and the history scrolled off it.
   `bazhen-holder-proto`, the wire protocol it speaks to the daemon and to the CLI's

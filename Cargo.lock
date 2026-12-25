@@ -658,6 +658,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazhen-worktrees"
+version = "0.1.0"
+dependencies = [
+ "bazhen-fs-trust",
+ "bazhen-harness",
+ "thiserror",
+]
+
+[[package]]
 name = "bazhen-xtask"
 version = "0.1.0"
 dependencies = [
