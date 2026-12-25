@@ -1,6 +1,6 @@
 //! Tasks, the agents started on them, and talk between Claude Code agents, through the CLI they are taught.
 
-use bazhen_protocol::agents::FleetAgent;
+use bazhen_protocol::agents::{AgentState, FleetAgent};
 use bazhen_protocol::mail::{AttentionKind, AttentionState};
 use bazhen_protocol::tasks::{AssignmentEndReason, CreateTaskResponse};
 use bazhen_protocol::text::TASK_BRIEF_MAX_CHARS;
@@ -152,6 +152,74 @@ fn starts_each_part_on_a_new_agent_tells_the_lead_once_done_and_refuses_a_worker
         ),
         "listed to the worker, named as its part is, and done, completed, refused a worker, and started another part on \
          an agent that got its brief, in its lead's project"
+    );
+}
+
+/// What `by` closing `agent` with `options` answered: its code and whether it said `said`, and
+/// whether the agent is closed.
+fn closes(
+    daemon: &Daemon,
+    by: &str,
+    agent: &str,
+    options: &[&str],
+    said: &str,
+) -> Res<(Option<i32>, bool, bool)> {
+    let ran = daemon.as_agent(by, &[&["agents", "close", agent], options].concat())?;
+    let state = daemon.shown_agent(agent)?.state;
+    Ok((
+        ran.code,
+        ran.out().contains(said),
+        state == AgentState::Closed,
+    ))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn lets_a_lead_close_only_the_agents_it_launched_and_tells_it_of_one_the_human_closed() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
+    let run = || -> Res<_> {
+        let (leading, part) = fleet(&daemon)?;
+        let (lead, worker) = (leading.id(), part.id());
+        let other = daemon.part(lead, &leading.task, "claude-code")?;
+        let others = "an agent can close only an agent it launched";
+        let options = "an agent's close takes no options";
+        let refused = [
+            closes(&daemon, worker, lead, &[], others)?,
+            closes(&daemon, worker, other.id(), &[], others)?,
+            closes(&daemon, lead, worker, &["--force"], options)?,
+            closes(&daemon, lead, worker, &["--confirm-busy"], options)?,
+        ];
+        let before = mail_to(&daemon, lead)?;
+        let own = closes(&daemon, lead, worker, &[], "closed ")?;
+        let after_own = mail_to(&daemon, lead)? - before;
+        let by_human = daemon.bazhen(&["agents", "close", other.id()])?;
+        wait_within("the lead told", UP, || {
+            Ok(mail_to(&daemon, lead)? == before + 1)
+        })?;
+        let wait = ["tasks", "wait", &other.task, "done", "--timeout", "20"];
+        let waited = daemon.as_agent(lead, &wait)?;
+        Ok((
+            refused,
+            (own, after_own),
+            (by_human.code, waited.code),
+            waited
+                .out()
+                .contains("the last agent on it closed or failed to start"),
+        ))
+    };
+    let kept = (Some(1), true, false);
+    assert_eq!(
+        daemon.explained(run()).unwrap(),
+        (
+            [kept; 4],
+            ((Some(0), true, true), 0),
+            (Some(0), Some(1)),
+            true
+        ),
+        "refused each other close, closed its own untold, and was told of the human's, which \
+         ended its wait"
     );
 }
 
