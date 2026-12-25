@@ -908,14 +908,21 @@ agent, and `color` gives that icon one of `purple`, `pink` or `cyan`. The built-
 noted by `bazhen roles`, and the role is used without it.
 
 What agents are told is configuration too, in `~/.config/bazhen/prompts/`: `fleet.md`, what every
-agent Bazhen launches is told; `role.md`, what one launched in a role starts with, from `{{fleet}}`,
-`{{title}}` and `{{prompt}}`; and `role-mail.md`, what one given a role it wasn't launched in is
-sent, from `{{task}}`, `{{title}}` and `{{prompt}}`. Each replaces Bazhen's own and takes effect at
-its next use. A placeholder is `{{name}}`, from its file's set, and there is no escape: a prompt
-can't hold a literal `{{`. A file with a placeholder its set doesn't have, or a `{{` that opens
-none, is reported and skipped, and the copy read before, or Bazhen's own, stands; one that leaves a
-placeholder out is used as written, and `bazhen roles` notes it. Agents can ask for the roles too,
-so a problem names its file, its line and what kind of problem it is, never what the file says.
+agent Bazhen launches is told, with its project's folder at `{{folder}}`; `role.md`, what one
+launched in a role starts with, from `{{fleet}}`, `{{title}}` and `{{prompt}}`; and `role-mail.md`,
+what one given a role it wasn't launched in is sent, from `{{task}}`, `{{title}}` and `{{prompt}}`.
+Each replaces Bazhen's own and takes effect at its next use. A placeholder is `{{name}}`, from its
+file's set, and there is no escape: a prompt can't hold a literal `{{`. A file with a placeholder
+its set doesn't have, or a `{{` that opens none, is reported and skipped, and the copy read before,
+or Bazhen's own, stands; one that leaves a placeholder out is used as written, and `bazhen roles`
+notes it. Agents can ask for the roles too, so a problem names its file, its line and what kind of
+problem it is, never what the file says.
+
+Every agent is told to read two files in its project's folder, `projects/<name>/` in the notebook,
+those that exist, before it starts and after its memory was shortened. Write them yourself, or have
+the project's lead do it: `standing-decisions.md`, your instructions for the project and what was
+decided, and `playbook.md`, how work is done in it (repository, tests, tracker). Bazhen itself reads
+neither. An agent already running isn't told of them until it is replaced.
 
 An agent launched in a role can also be reminded of something as its memory runs out, in your own
 words, from two files in `~/.config/bazhen/reminders/`. Bazhen ships neither, and sends nothing for

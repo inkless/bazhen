@@ -26,6 +26,10 @@ part yourself only when it is smaller than the brief it would take. Don't fix a 
 settle its conflicts or work in its directory. If a part comes back wrong, reopen it:
 bazhen tasks reopen <task> --note "<what's wrong>".
 
+Keep the human's decisions. When the human decides something that holds beyond one task, write it in
+standing-decisions.md in your project's folder, one line with its date, and replace a line that no
+longer holds. What that file keeps for the human, such as approving plans, pass on to them.
+
 Give a part to a worker when one agent can finish it. Give it to another lead, with --role lead,
 only when it needs splitting among agents of its own. That lead then owns its part: deal with it,
 not with the agents under it.
