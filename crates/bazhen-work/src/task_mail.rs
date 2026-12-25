@@ -306,6 +306,11 @@ fn assigned(
         brief(task, brief_by, kept),
     ];
     lines.extend(handoff.iter().cloned());
+    if let Some(folder) = &task.folder {
+        lines.push(format!(
+            "The task's folder, for its plan and notes: {folder}"
+        ));
+    }
     lines.push("When it is finished, run:".to_owned());
     lines.push(format!(
         "  bazhen tasks done {id} --note \"<what you did, in a sentence or two>\""

@@ -230,6 +230,15 @@ pub struct TaskDetail {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub project: Option<String>,
+    /// The full path of its folder, for its plan and notes, once an agent was given the task and
+    /// while the folder is there.
+    #[serde(
+        default,
+        deserialize_with = "crate::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub folder: Option<String>,
     /// Every task it was said to wait for, finished ones too, in the order said.
     #[serde(default)]
     pub waits_on: Vec<Task>,
@@ -255,6 +264,7 @@ impl std::fmt::Debug for TaskDetail {
             .field("subtasks", &self.subtasks)
             .field("notes", &self.notes)
             .field("project", &self.project)
+            .field("folder", &self.folder)
             .field("waits_on", &self.waits_on)
             .field("put_off", &self.put_off)
             .finish()

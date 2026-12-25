@@ -17,6 +17,7 @@ use crate::testing::{acting, on_store};
 mod closed;
 mod edge;
 mod escalate;
+mod folders;
 mod projects;
 mod question_lists;
 mod questions;
@@ -139,9 +140,10 @@ impl Fixture {
 
     /// Task `task` as `GET /v1/tasks/:id` reads it.
     pub(super) fn detail(&self, task: &str) -> TaskDetail {
-        let task = TaskId::parse(task).unwrap();
+        let (task, folders) = (TaskId::parse(task).unwrap(), self.core.folders());
+        let read = move |g: &Gated<'_>| Ok(task_shown(g, &task, &folders));
         self.runtime
-            .block_on(self.core.read(move |g| Ok(TaskReads(g).task_detail(&task))))
+            .block_on(self.core.read(read))
             .unwrap()
             .unwrap()
             .unwrap()
@@ -200,7 +202,7 @@ pub(super) fn assign_as(
     let agent = AgentId::parse(agent).unwrap();
     let role = Role::parse(role).unwrap();
     f.answer(async {
-        let roles = roles(&f.core).await.unwrap();
+        let (roles, folders) = (roles(&f.core).await.unwrap(), f.core.folders());
         let granted = f
             .core
             .acting_for(&caller(by.clone()))
@@ -216,6 +218,7 @@ pub(super) fn assign_as(
                     key: &key,
                     under: Under::of(&row, by.as_ref()),
                     reopening: None,
+                    folders: &folders,
                 }
                 .record(tx)
             })

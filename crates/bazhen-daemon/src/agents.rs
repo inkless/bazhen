@@ -795,6 +795,11 @@ impl Agents {
         &self.deps.harnesses
     }
 
+    /// The folder each agent may use beyond its own.
+    pub(crate) fn folders(&self) -> &crate::layer::Folders {
+        &self.deps.folders
+    }
+
     /// Hands what a write queued for delivery, once it has committed. With the daemon stopping
     /// and nothing left to deliver it, the mail stays queued for the agent's next read of it.
     pub(crate) fn hand(&self, queued: Vec<crate::mail::Queued>) {

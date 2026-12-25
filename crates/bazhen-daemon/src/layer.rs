@@ -456,14 +456,14 @@ pub(crate) fn keep(layers: &[Layer]) -> Result<Vec<Rule>, String> {
 /// The folder each agent may use beyond the one it is launched in, as the layer that gives one
 /// names it.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Folders(Option<(FolderOf, PathBuf)>);
+pub struct Folders(Option<(FolderOf, PathBuf)>);
 
 impl Folders {
     /// The folder of an agent in `project`, made if it isn't there. One it can't be given is said in
     /// the daemon's log, and its agent goes without: it can still do its work.
     pub(crate) fn of(&self, project: &str) -> Option<String> {
         let (of, served) = self.0.as_ref()?;
-        made(*of, served, project)
+        made(*of, served, project, Path::new(""))
             .inspect_err(|err| {
                 tracing::warn!(
                     "bazhen: an agent of project {project:?} goes without a folder: {err}"
@@ -471,16 +471,39 @@ impl Folders {
             })
             .ok()
     }
+
+    /// The folder at `below`, plain names, in that of an agent in `project`, empty for none, with
+    /// each part made that isn't there. None where no layer gives agents a folder. It writes to the
+    /// disk, so never call it on the async threads.
+    ///
+    /// # Errors
+    ///
+    /// Why it can't be made, as a part of it that is a link; the parts before that one stay.
+    pub fn make(&self, project: &str, below: &Path) -> std::io::Result<Option<String>> {
+        let Some((of, served)) = &self.0 else {
+            return Ok(None);
+        };
+        made(*of, served, project, below).map(Some)
+    }
+
+    /// The folder [`Folders::make`] would make, where it is there already.
+    #[must_use]
+    pub fn there(&self, project: &str, below: &Path) -> Option<String> {
+        let (of, served) = self.0.as_ref()?;
+        let folder = of(&served.canonicalize().ok()?, project).join(below);
+        let same = folder.is_dir() && folder.canonicalize().ok()? == folder;
+        folder.into_os_string().into_string().ok().filter(|_| same)
+    }
 }
 
-/// The folder `of` names under `served`, made if it isn't there. `served` may be a link, as the user
-/// may keep it elsewhere, but no part below it: whoever can write there could point one anywhere. So
-/// each part is checked before anything is made in it.
-fn made(of: FolderOf, served: &Path, project: &str) -> std::io::Result<String> {
+/// The folder at `below` in the one `of` names under `served`, made if it isn't there. `served` may
+/// be a link, as the user may keep it elsewhere, but no part below it: whoever can write there could
+/// point one anywhere. So each part is checked before anything is made in it.
+fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Result<String> {
     use std::io::{Error, ErrorKind};
     std::fs::create_dir_all(served)?;
     let served = served.canonicalize()?;
-    let folder = of(&served, project);
+    let folder = of(&served, project).join(below);
     let below = folder.strip_prefix(&served).map_err(Error::other)?;
     let mut at = served.clone();
     for part in below.components() {
@@ -1088,6 +1111,14 @@ impl RouteCore {
     #[must_use]
     pub fn config(&self) -> &Path {
         &self.config
+    }
+
+    /// The folder each agent may use beyond its own, which a layer makes others in; none on a daemon
+    /// that runs no agents.
+    #[must_use]
+    pub fn folders(&self) -> Folders {
+        let agents = self.handle.agents.get();
+        agents.map_or_else(Folders::default, |agents| agents.folders().clone())
     }
 
     /// A handle writing for `caller`, the request's as the caller guard found it: the human, or an

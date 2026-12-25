@@ -629,7 +629,10 @@ lives in `$XDG_RUNTIME_DIR/bazhen` on Linux and `$TMPDIR/bazhen` on macOS, mode 
 `BAZHEN_HOME` relocates everything under one directory and gives it its own holders;
 `BAZHEN_NOTEBOOK` relocates only the notebook, the folder tasks' written work goes in
 (`~/.local/share/bazhen/notebook`); an agent may read and write in its project's folder there,
-`projects/<name>/`. `BAZHEN_PORT` overrides the daemon's port.
+`projects/<name>/`. Each task has a folder of its own, made when an agent is first given it, for its
+plan and notes: `projects/<name>/tasks/<ID>/`, as `tasks/LK-214/`, or `tasks/<ID>/` in the notebook
+for a task in no project. `bazhen tasks show <task>` prints its path.
+`BAZHEN_PORT` overrides the daemon's port.
 `BAZHEN_WEB_PORT` names the web dev server's port, whose pages may act: the daemon admits their
 loopback origins (`http://127.0.0.1:<port>`, `http://localhost:<port>`) only when it is set, and
 never as a Host. `make dev` and `make daemon-dev` set it to 7901, where `make web-app-dev` serves
@@ -649,6 +652,21 @@ to start, naming both folders and changing neither, when:
 - the move fails, as it does across filesystems.
 
 It also refuses `BAZHEN_BANK` and a `[bank]` table in the config file, naming their new names.
+
+**Backing up** is yours to do. The notebook and `~/.config/bazhen` are plain files, which any backup
+program can copy. The database, `~/.local/share/bazhen/bazhen.db`, is not to be copied as a file
+while the daemon runs: the newest changes are in `bazhen.db-wal`, and a copy without them looks whole
+and isn't. Have `sqlite3` copy it, which is safe while the daemon runs; `umask` keeps the copy
+readable by you alone:
+
+```sh
+(umask 077 && sqlite3 ~/.local/share/bazhen/bazhen.db ".backup '$HOME/bazhen-backup.db'")
+```
+
+To restore it, put it in place by steps 1 to 3 of
+[Going back to an older build](#going-back-to-an-older-build), then `bazhen start`. Tasks, messages
+and agents are then as they were when it was copied. What came later is lost, and what that section
+says of devices revoked and terminals opened since holds here too.
 
 ### Old versions of files
 

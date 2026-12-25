@@ -533,27 +533,27 @@ fn composes_each_shipped_prompt_byte_for_byte_as_it_is_recorded_here() {
         ),
         (
             "launch lead",
-            "39e6b27aed14be3e5bedf611bc503210f617f77d8939980e90898f91326f12f5",
+            "174cf5dafde7b5e85f3f83368534acdc4443034e03cf0c3b98bbdd11c1f8518c",
         ),
         (
             "launch worker",
-            "e6ca4928885c0ed81eb361f258aa84130fd701e296efd5ab67b80c31792552c4",
+            "8476134aa2b5e21d3723140433f85af4b03ef208ccca61751fe068594659b3f0",
         ),
         (
             "launch reviewer",
-            "061d60c70d63fcfb26ecc4ba249fda826dc481d1f07e918b9be25807173e9d8a",
+            "20e995c40c0285e27b18c748940ac45b77b548c20a67d114738bc3974d86e219",
         ),
         (
             "mail lead",
-            "357c7f0dc0bc0a98308446947f047577e77c3c763d4b1a4e8ce93c0bb8d206e6",
+            "ee8e916d01ca4645940e16f12f71fa2976da2230f8de703e16a18b8bda81325f",
         ),
         (
             "mail worker",
-            "948e92f2da191139b361255021c3642b325502313e43a5f1a833169f5385957c",
+            "381236f84042a97d08d8c014786eca6f0cf946c59ecfe9551b04ee6423babb29",
         ),
         (
             "mail reviewer",
-            "40235320af139cf81d75f8cc50ba6bb8624156b583094d198d8f1c0dd946eea8",
+            "6ec5828a138ec0f0789faf2caa54fe3c5d072d774d928b3e380977d7fa4e91d5",
         ),
     ]
     .map(|(what, sha)| (what.to_owned(), sha.to_owned()));

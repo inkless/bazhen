@@ -7,6 +7,7 @@ use axum::body::Body;
 use axum::http::Request;
 use tower::ServiceExt as _;
 
+use super::folders::notebook;
 use super::*;
 
 /// The socket's router over `f`'s daemon, the work layer's routes served through its agents, or
@@ -398,8 +399,8 @@ fn launches_an_agent_in_a_role_told_the_fleet_then_the_role_and_labelled_with_it
         )
     });
     let fleet = crate::config::at(&f.config()).current().launch_prompt(None);
-    // This daemon gives no agent a folder.
-    let fleet = fleet.replace(bazhen_daemon::layer::FOLDER, "none, it couldn't be given");
+    let folder = notebook(&f).join("projects/repo").display().to_string();
+    let fleet = fleet.replace(bazhen_daemon::layer::FOLDER, &folder);
     assert_eq!(
         (prompt.strip_prefix(&fleet).map(str::trim), label),
         (

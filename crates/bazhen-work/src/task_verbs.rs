@@ -13,14 +13,14 @@ use bazhen_core::task::{
     check_finish, check_grant,
 };
 use bazhen_daemon::layer::{
-    AppendError, Caller, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore, Routes,
-    Unavailable, Undelivered, fail, internal,
+    AppendError, Caller, Folders, LabelError, LayerTx, OnceError, PathId, Refused, RouteCore,
+    Routes, Unavailable, Undelivered, fail, internal,
 };
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::edge;
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId, kind};
 use bazhen_protocol::names::Role;
-use bazhen_protocol::short_ids::Named;
+use bazhen_protocol::short_ids::{Named, called};
 use bazhen_protocol::task_events::{AssignmentEndedReason, TaskNoted};
 use bazhen_protocol::tasks::{
     AddTaskNoteRequest, CreateTaskResponse, FinishTaskRequest, Launch, Task, TaskCommandResponse,
@@ -32,8 +32,10 @@ use bazhen_work_config::Snapshot;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use crate::notebook::of_task;
 use crate::roles::{NeedUnmet, check_needs, undefined};
 use crate::store::short_ids::task_named;
+use crate::store::task_events::project_given;
 use crate::store::task_reads::{TaskReadError, TaskReads};
 use crate::store::task_verbs::{
     NewGrant, NewNote, TaskVerbError, add_note, end_assignment, finish_task, grant, note_task,
@@ -177,16 +179,34 @@ fn no_task(id: &str) -> Response {
     )
 }
 
+/// The task in full, with its folder where that is there.
+fn task_shown(
+    gated: &Gated<'_>,
+    task: &TaskId,
+    folders: &Folders,
+) -> Result<Option<TaskDetail>, TaskReadError> {
+    let mut detail = TaskReads(gated).task_detail(task)?;
+    if let Some(task) = &mut detail {
+        let project = task.project.as_deref().unwrap_or_default();
+        let below = of_task(project, &called(task.short_id.as_ref(), &task.id));
+        task.folder = folders.there(project, &below);
+    }
+    Ok(detail)
+}
+
 /// `GET /v1/tasks/:id`: the task in full, to any caller: its brief and note, every assignment it
 /// has had, its subtasks and its notes.
 pub(crate) async fn show(State(core): State<RouteCore>, PathId(id): PathId) -> Response {
     let Some(named) = Named::parse(&id) else {
         return no_task(&id);
     };
+    let folders = core.folders();
     let read = core
         .read(move |gated| {
-            Ok(task_named(gated, &named)?
-                .map_or(Ok(None), |task| TaskReads(gated).task_detail(&task)))
+            let Some(task) = task_named(gated, &named)? else {
+                return Ok(Ok(None));
+            };
+            Ok(task_shown(gated, &task, &folders))
         })
         .await;
     match read {
@@ -818,6 +838,8 @@ pub(crate) struct Grant<'a> {
     pub(crate) under: Under<'a>,
     /// Set when the task is given back.
     pub(crate) reopening: Option<Reopening<'a>>,
+    /// Where the task's own folder is made.
+    pub(crate) folders: &'a Folders,
 }
 
 /// What an agent given its task back is told of it, besides who gave it back.
@@ -882,17 +904,18 @@ pub(crate) fn named_agent_rule(key: &str) -> String {
 }
 
 impl Grant<'_> {
-    /// Grants the role, then mails the brief, last, so a refused send leaves nothing recorded.
+    /// Makes the task's folder and grants the role, then mails the brief, last, so a refused send
+    /// leaves nothing recorded. The brief is written before the grant, which would have counted the
+    /// task's pending handoff note as given out.
     pub(crate) fn record(&self, tx: &LayerTx<'_>) -> Result<Granted, Granting> {
         let agent = self.agent;
         let book = self.roles.book();
         let reads = TaskReads(tx);
         let no_task = || Granting::NoTask(self.task.as_str().to_owned());
         let view = reads.task_view(self.task)?.ok_or_else(no_task)?;
-        let detail = reads.task_detail(self.task)?.ok_or_else(no_task)?;
+        let mut detail = reads.task_detail(self.task)?.ok_or_else(no_task)?;
         let author = reads.brief_author(self.task)?;
         let by = (self.caller, author.as_ref());
-        let body = brief_of(tx, &detail, self.role, book, by, self.reopening)?;
         let held = reads
             .active_assignments_of(agent)?
             .iter()
@@ -910,6 +933,18 @@ impl Grant<'_> {
         check_needs(tx, book, self.role, agent)?
             .map_err(|unmet| Granting::AgentNeeds(agent.clone(), unmet))?;
         let parent = delegated.unwrap_or(checked);
+        let project = project_given(tx, self.task, agent)?.unwrap_or_default();
+        let called = called(detail.short_id.as_ref(), &detail.id);
+        detail.folder = self
+            .folders
+            .make(&project, &of_task(&project, &called))
+            .map_err(|err| {
+                Granting::Refused(TaskRefused {
+                    refusal: Refusal::Conflict,
+                    message: format!("task {called}'s folder can't be made: {err}"),
+                })
+            })?;
+        let body = brief_of(tx, &detail, self.role, book, by, self.reopening)?;
         let (assignment_id, granted) = grant(
             tx,
             &NewGrant {

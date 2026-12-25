@@ -543,6 +543,7 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
             [id],
         )?,
         put_off: row.put_off,
+        folder: None,
     }))
 }
 
