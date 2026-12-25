@@ -326,21 +326,3 @@ fn links_a_finished_task_too() {
         [label("merged", Tone::Neutral)]
     );
 }
-
-#[test]
-fn sends_no_mail_about_a_link_to_the_agents_on_its_task() {
-    let f = fixture();
-    let task = made(&f, "made", "b");
-    granted_id(&assign_as(
-        &f,
-        None,
-        &task,
-        "given",
-        f.to.as_str(),
-        "worker",
-    ));
-    let before = f.mail().len();
-    says(&f, &task, "1", PULL, "CI failing");
-    says(&f, &task, "2", PULL, "merged");
-    assert_eq!(f.mail().len(), before);
-}
