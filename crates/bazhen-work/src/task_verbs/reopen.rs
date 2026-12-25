@@ -273,7 +273,6 @@ impl Opening<'_> {
         };
         let noted = TaskNoted {
             text: note.to_owned(),
-            handoff: false,
             role: None,
         };
         Ok(Some(add_note(tx, self.task, self.caller, noted)?))

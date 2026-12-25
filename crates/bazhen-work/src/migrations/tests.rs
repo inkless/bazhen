@@ -662,3 +662,43 @@ fn puts_the_projects_there_are_in_the_order_of_their_names_in_any_case() {
         [row("alpha", "1"), row("Beta", "2"), row("zeta", "3")]
     );
 }
+
+#[test]
+fn upgrades_through_handoff_notes_made_plain() {
+    upgrades_through("2026-12-25-handoff-notes-plain");
+}
+
+#[test]
+fn keeps_a_note_marked_as_a_handoff_as_a_note_like_any_other() {
+    let dir = TempDir::try_new("handoff-notes-plain").unwrap();
+    let path = cores(&dir);
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-25-handoff-notes-plain")
+        .unwrap();
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(&format!(
+        "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text, handoff,
+             at) VALUES
+           (90, '{SUBTASK}', '{AGENT}', 'worker', 'Begin at CI.', 1, '2026-12-01T11:00:00.000Z'),
+           (91, '{SUBTASK}', NULL, NULL, 'Go on.', 0, '2026-12-01T12:00:00.000Z');"
+    ))
+    .unwrap();
+    let notes = "SELECT CAST(event_id AS TEXT), task_id, agent_session_id, author_role, text, at
+         FROM task_notes ORDER BY event_id";
+    let before = rows(&db, notes);
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    let marks = "SELECT name FROM pragma_table_info('task_notes') WHERE name = 'handoff'";
+    assert_eq!(rows(&db, marks), Vec::<Vec<Option<String>>>::new());
+    let index = "SELECT name FROM pragma_index_info('task_notes_task') ORDER BY seqno";
+    assert_eq!(
+        rows(&db, index),
+        ["task_id", "event_id"].map(|column| vec![Some(column.to_owned())])
+    );
+    assert_eq!(before.len(), 4);
+    assert_eq!(rows(&db, notes), before);
+}

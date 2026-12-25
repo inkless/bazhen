@@ -13,7 +13,6 @@ fn note(caller: Option<u8>, on: u8, key: &str, text: &str) -> NewNote {
         task: task(on),
         key: key.to_owned(),
         text: text.to_owned(),
-        handoff: false,
     }
 }
 
@@ -89,12 +88,8 @@ impl Held {
 #[test]
 fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an_owner() {
     let store = holding(&tasks());
-    let handoff = NewNote {
-        handoff: true,
-        ..note(Some(2), 1, "k1", "tests pass")
-    };
     let answers = [
-        store.note(&handoff).unwrap(),
+        store.note(&note(Some(2), 1, "k1", "tests pass")).unwrap(),
         store.note(&note(None, 1, "k2", "looks good")).unwrap(),
         store.note(&note(Some(1), 1, "k3", "ship it")).unwrap(),
     ];
@@ -106,8 +101,7 @@ fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an
                 n.event_id,
                 n.agent_id.clone(),
                 n.role.clone(),
-                n.text.as_str(),
-                n.handoff
+                n.text.as_str()
             ))
             .collect::<Vec<_>>(),
         [
@@ -115,17 +109,10 @@ fn notes_a_task_with_the_role_its_agent_holds_there_and_none_for_the_human_or_an
                 answers[0].event_ids[0],
                 Some(agent(2)),
                 Some(role("worker")),
-                "tests pass",
-                true
+                "tests pass"
             ),
-            (answers[1].event_ids[0], None, None, "looks good", false),
-            (
-                answers[2].event_ids[0],
-                Some(agent(1)),
-                None,
-                "ship it",
-                false
-            ),
+            (answers[1].event_ids[0], None, None, "looks good"),
+            (answers[2].event_ids[0], Some(agent(1)), None, "ship it"),
         ]
     );
 }
@@ -437,11 +424,10 @@ fn keeps_what_to_change_as_a_note_of_whoever_opened_the_task_and_no_agent_s_head
                 n.event_id,
                 n.agent_id.clone(),
                 n.role.clone(),
-                n.text.as_str(),
-                n.handoff
+                n.text.as_str()
             ))
             .collect::<Vec<_>>(),
-        [(event, Some(agent(1)), None, "use the new flag", false)]
+        [(event, Some(agent(1)), None, "use the new flag")]
     );
     let headlines: i64 = on_store(&store.daemon, |store| {
         store

@@ -118,7 +118,7 @@ export const quoteNote = (text: string) =>
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n");
 
-/** A note on a task, from the agent working it or the human: progress, or a handoff. */
+/** A note on a task, from the agent working it or the human. */
 export const TaskNote = z.object({
   /** The event that recorded it, which orders notes. */
   eventId: z.number().int().positive(),
@@ -131,11 +131,6 @@ export const TaskNote = z.object({
    */
   role: Role.nullable(),
   text: z.string(),
-  /**
-   * For whoever is assigned the task next: the brief of the next grant carries the latest one
-   * written since the grant before it.
-   */
-  handoff: z.boolean(),
   at: z.iso.datetime(),
 });
 export type TaskNote = z.infer<typeof TaskNote>;
@@ -144,7 +139,6 @@ export type TaskNote = z.infer<typeof TaskNote>;
 export const AddTaskNoteRequest = z.object({
   idempotencyKey: IdempotencyKey,
   text: TaskNoteText,
-  handoff: z.boolean().optional(),
 });
 export type AddTaskNoteRequest = z.infer<typeof AddTaskNoteRequest>;
 

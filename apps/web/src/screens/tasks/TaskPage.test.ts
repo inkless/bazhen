@@ -174,13 +174,13 @@ describe("TaskPage", () => {
     const { texts } = page(
       readTask({
         notes: [
-          noteRow(1, { agentId: LARK.id, role: "worker", handoff: true, text: "Over\nto you." }),
+          noteRow(1, { agentId: LARK.id, role: "worker", text: "Over\nto you." }),
           noteRow(2),
         ],
       }),
     );
     expect([texts(".task-note-head"), texts(".task-note .task-text")]).toEqual([
-      ["lark-1workerHandoff1m", "You2m"],
+      ["lark-1worker1m", "You2m"],
       ["Over\nto you.", "Note 2"],
     ]);
   });

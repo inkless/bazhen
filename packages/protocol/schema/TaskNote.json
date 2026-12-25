@@ -18,9 +18,6 @@
       "minimum": 1,
       "type": "integer"
     },
-    "handoff": {
-      "type": "boolean"
-    },
     "role": {
       "anyOf": [
         {
@@ -46,7 +43,6 @@
     "agentId",
     "role",
     "text",
-    "handoff",
     "at"
   ],
   "type": "object"

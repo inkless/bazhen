@@ -21,7 +21,6 @@
           {
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "at": "2026-12-22T11:40:00.000Z",
-            "handoff": true,
             "id": "42",
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
@@ -30,7 +29,6 @@
           {
             "agentId": null,
             "at": "2026-12-22T11:35:00.000Z",
-            "handoff": false,
             "id": "41",
             "role": null,
             "text": "Start with the build",
@@ -145,7 +143,6 @@
           {
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "at": "2026-12-22T11:40:00.000Z",
-            "handoff": true,
             "id": "42",
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
@@ -154,7 +151,6 @@
           {
             "agentId": null,
             "at": "2026-12-22T11:35:00.000Z",
-            "handoff": false,
             "id": "41",
             "role": null,
             "text": "Start with the build",
@@ -414,7 +410,6 @@
           {
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "at": "2026-12-22T11:40:00.000Z",
-            "handoff": true,
             "id": "42",
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
@@ -423,7 +418,6 @@
           {
             "agentId": null,
             "at": "2026-12-22T11:35:00.000Z",
-            "handoff": false,
             "id": "41",
             "role": null,
             "text": "Start with the build",
@@ -563,7 +557,6 @@
                 1
               ]
             },
-            "handoff": true,
             "id": "42",
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
@@ -577,7 +570,6 @@
                 1
               ]
             },
-            "handoff": false,
             "id": "41",
             "role": null,
             "text": "Start with the build",

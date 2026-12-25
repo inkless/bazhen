@@ -5166,9 +5166,6 @@
                 },
                 "payload": {
                   "properties": {
-                    "handoff": {
-                      "type": "boolean"
-                    },
                     "role": {
                       "anyOf": [
                         {
@@ -5182,7 +5179,6 @@
                     }
                   },
                   "required": [
-                    "handoff",
                     "role"
                   ],
                   "type": "object"

@@ -359,8 +359,7 @@ pub(crate) fn show_task(d: &TaskDetail, s: &StateSnapshot) -> String {
     lines.push(quote_note(&note_escaped(&d.brief)));
     for n in &d.notes {
         lines.push(String::new());
-        let kind = if n.handoff { "handoff" } else { "note" };
-        lines.push(format!("{kind} from {}, {}:", note_writer(s, n), n.at));
+        lines.push(format!("note from {}, {}:", note_writer(s, n), n.at));
         lines.push(quote_note(&n.text));
     }
     if let Some(note) = &d.note {

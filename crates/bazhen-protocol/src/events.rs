@@ -271,7 +271,7 @@ pub const WORK_EVENT_KINDS: &[EventKind] = &[
         "task",
         &["ownerAgentId", "delegatedFrom"],
     ),
-    of_work("task.noted", "task", &["handoff", "role"]),
+    of_work("task.noted", "task", &["role"]),
     of_work("task.set", "task", &["waitsOn", "putOff"]),
     of_work(
         "assignment.granted",

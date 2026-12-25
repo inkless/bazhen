@@ -263,7 +263,7 @@ pub(crate) fn change_task(
                 ],
             )?;
             if let Some(note) = &p.note {
-                add_note(tx, &recorded, id, author, (None, note, false))?;
+                add_note(tx, &recorded, id, author, (None, note))?;
             }
         }
         TaskChange::OwnerChanged(p) => update(
@@ -305,13 +305,7 @@ pub(crate) fn change_task(
             end_descendants(tx, event)?;
         }
         TaskChange::Noted(p) => {
-            add_note(
-                tx,
-                &recorded,
-                id,
-                author,
-                (p.role.as_ref(), &p.text, p.handoff),
-            )?;
+            add_note(tx, &recorded, id, author, (p.role.as_ref(), &p.text))?;
             if let Some(author) = author {
                 tx.note_agent(recorded.id, author, id, &p.text)?;
             }
@@ -341,25 +335,24 @@ fn set_waits(tx: &LayerTx<'_>, event: u64, id: &str, set: &WaitsSet) -> Result<(
 }
 
 /// Keeps a note on the task `id` as `recorded` brought it: its author, the role they wrote it in,
-/// its text and whether it hands the task over.
+/// and its text.
 fn add_note(
     gated: &Gated<'_>,
     recorded: &Recorded,
     id: &str,
     author: Option<&AgentId>,
-    (role, text, handoff): (Option<&Role>, &str, bool),
+    (role, text): (Option<&Role>, &str),
 ) -> Result<(), AppendError> {
     gated.execute(
         "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-           handoff, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+           at)
+         VALUES (?, ?, ?, ?, ?, ?)",
         (
             int(recorded.id)?,
             id,
             author.map(Id::as_str),
             role.map(Role::as_str),
             text,
-            i64::from(handoff),
             &recorded.ts,
         ),
     )?;

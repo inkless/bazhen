@@ -70,6 +70,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/2026-12-25-project-places.sql"),
         run: None,
     },
+    Migration {
+        name: "2026-12-25-handoff-notes-plain",
+        sql: include_str!("migrations/2026-12-25-handoff-notes-plain.sql"),
+        run: None,
+    },
 ];
 
 #[cfg(test)]

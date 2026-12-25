@@ -46,6 +46,18 @@ const TABLES: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
+/// What the layer no longer keeps of a note, by its one name as a column of `task_notes` and a key
+/// of `task.noted`. The fixture has it, so its test sets it aside there, once it has seen it.
+const NOTE_DROPPED: &str = "handoff";
+
+/// Takes what the layer no longer keeps from `note`, a row or a payload of the fixture's.
+fn drop_from_note(note: &mut Map<String, Value>) {
+    assert!(
+        note.remove(NOTE_DROPPED).is_some(),
+        "a note's {NOTE_DROPPED}"
+    );
+}
+
 fn fixture() -> Value {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../packages/protocol/fixtures/agents/events.json");
@@ -287,7 +299,10 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
     let wrong = replay(&daemon, &fixture, base);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     for (name, ..) in TABLES {
-        let want: Vec<Map<String, Value>> = decode(&fixture["tables"][*name]);
+        let mut want: Vec<Map<String, Value>> = decode(&fixture["tables"][*name]);
+        if *name == "task_notes" {
+            want.iter_mut().for_each(drop_from_note);
+        }
         assert_eq!(table(&daemon, name, base), want, "the rows of {name}");
     }
     let want: Vec<Map<String, Value>> = fixture["tables"]["events"]
@@ -304,6 +319,9 @@ fn takes_and_refuses_each_task_event_as_the_typescript_store_did_and_leaves_its_
                 row["actor"] = "human".into();
             }
             row["payload"] = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
+            if row["type"] == "task.noted" {
+                drop_from_note(row["payload"].as_object_mut().unwrap());
+            }
             row
         })
         .collect();

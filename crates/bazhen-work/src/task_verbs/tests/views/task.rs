@@ -218,8 +218,8 @@ fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
     sql(&f, move |db| {
         db.execute(
             "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-               handoff, at)
-             VALUES (1000000, ?, ?, 'worker', 'Half done.' || char(10) || 'The docs are left.', 1,
+               at)
+             VALUES (1000000, ?, ?, 'worker', 'Half done.' || char(10) || 'The docs are left.',
                '2026-12-22T11:40:00.000Z')",
             [&on, by.as_str()],
         )
@@ -236,7 +236,6 @@ fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
                     "role": "worker",
                     "text": "Half done.\nThe docs are left.",
                     "textCut": false,
-                    "handoff": true,
                     "at": "2026-12-22T11:40:00.000Z",
                 },
                 {
@@ -245,7 +244,6 @@ fn lists_a_tasks_notes_the_newest_first_by_who_wrote_each() {
                     "role": null,
                     "text": "Start with the build.",
                     "textCut": false,
-                    "handoff": false,
                     "at": humans["at"],
                 },
             ]),
@@ -322,7 +320,7 @@ fn keeps_its_largest_body_within_a_layer_views_budget_saying_what_it_cut_and_cou
             }
             db.execute(
                 "INSERT INTO task_notes (event_id, task_id, agent_session_id, author_role, text,
-                   handoff, at) VALUES (?, ?, ?, ?, ?, 0, '2026-12-22T11:40:00.000Z')",
+                   at) VALUES (?, ?, ?, ?, ?, '2026-12-22T11:40:00.000Z')",
                 (
                     i64::try_from(9_000_000_000_000_000 + n).unwrap(),
                     &task,

@@ -10,7 +10,7 @@ use bazhen_core::task::{ActiveAssignment, TaskView};
 use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::short_ids::{ShortId, called};
-use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskNote, TaskState};
+use bazhen_protocol::tasks::{Assignment, Task, TaskDetail, TaskState};
 use serde::Deserialize;
 
 use bazhen_store::Gated;
@@ -40,7 +40,7 @@ const TASK: &str = "SELECT id, short_prefix || '-' || short_number AS shortId, t
     parent_task_id AS parentTaskId FROM tasks";
 
 const NOTE: &str = "SELECT n.event_id AS eventId, n.task_id AS taskId,
-    n.agent_session_id AS agentId, n.author_role AS role, n.text, n.handoff, n.at
+    n.agent_session_id AS agentId, n.author_role AS role, n.text, n.at
     FROM task_notes n";
 
 /// The agent that was last on the task it is bound to, as [`TaskReads::last_on`] picks it. The
@@ -194,26 +194,6 @@ impl TaskReads<'_, '_> {
         Ok(Some(serde_json::from_value(serde_json::Value::String(
             actor,
         ))?))
-    }
-
-    /// The latest handoff note on the task written since it was last granted, which the brief of
-    /// the next grant carries. One written before that grant was for that assignee, and is not
-    /// handed on to every later one.
-    ///
-    /// # Errors
-    ///
-    /// [`TaskReadError`] when a row doesn't read as the protocol's, or `SQLite` fails.
-    pub(crate) fn pending_handoff(self, task: &TaskId) -> Result<Option<TaskNote>, TaskReadError> {
-        let notes: Vec<TaskNote> = rows(
-            self.0,
-            &format!(
-                "{NOTE} WHERE n.task_id = ?1 AND n.handoff = 1 AND n.event_id > coalesce(
-                   (SELECT max(created_event_id) FROM assignments WHERE task_id = ?1), 0)
-                 ORDER BY n.event_id DESC LIMIT 1"
-            ),
-            [task.as_str()],
-        )?;
-        Ok(notes.into_iter().next())
     }
 
     /// The open subtasks whose owner no longer holds them, oldest first, each with the owner it
@@ -548,7 +528,7 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
 }
 
 /// A column that holds a boolean as 0 or 1.
-const BOOLEAN_COLUMNS: [&str; 2] = ["handoff", "putOff"];
+const BOOLEAN_COLUMNS: [&str; 1] = ["putOff"];
 
 /// The columns a row leaves out where they are null, as the protocol does.
 const OMITTED_NULL: [&str; 2] = ["shortId", "parentShortId"];

@@ -42,7 +42,6 @@ fn says_who_assigned_the_task_and_in_what_role_naming_an_agent_by_its_name_and_i
         &[role("worker")],
         from,
         None,
-        None,
     );
     assert!(
         mail.contains(&format!("as its lead, by dev-27 ({id}).")),
@@ -56,7 +55,6 @@ fn gives_the_brief_the_commands_to_answer_with_and_what_the_role_may_hand_on() {
         &task("It fails on Node 26.", Some(PARENT)),
         &role("lead"),
         &[role("worker"), role("auditor"), role("reviewer")],
-        None,
         None,
         None,
     );
@@ -92,7 +90,6 @@ fn quotes_an_agents_brief_under_a_line_naming_it_so_none_of_it_passes_for_bazhen
         &[],
         Some(writer),
         Some(writer),
-        None,
     );
     assert!(
         mail.contains(&format!(
@@ -113,16 +110,7 @@ fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
         id: &id,
         name: "dev-27",
     });
-    let mail = |by| {
-        assigned_mail(
-            &task("a\r\u{1b}[Kb", None),
-            &role("worker"),
-            &[],
-            None,
-            by,
-            None,
-        )
-    };
+    let mail = |by| assigned_mail(&task("a\r\u{1b}[Kb", None), &role("worker"), &[], None, by);
     assert_eq!(
         (
             mail(None).contains("\n\na\\u{d}\\u{1b}[Kb\n\n"),
@@ -132,68 +120,9 @@ fn escapes_a_brief_stored_before_the_rule_held_it_the_humans_and_an_agents() {
     );
 }
 
-#[test]
-fn carries_a_handoff_quoted_or_points_at_it_cutting_the_brief_rather_than_leave_it_unmentioned() {
-    let id = agent();
-    let worker = role("worker");
-    let handoff = |text| Handoff {
-        text,
-        at: "2026-11-25T10:00:00.000Z",
-        by: Some(Agent { id: &id, name: "" }),
-        role: Some(&worker),
-    };
-    let head = format!(
-        "A handoff note on this task from agent {id}, its worker, at 2026-11-25T10:00:00.000Z,"
-    );
-    let mail = |brief: &str, text| {
-        assigned_mail(
-            &task(brief, None),
-            &worker,
-            &[],
-            None,
-            None,
-            Some(handoff(text)),
-        )
-    };
-    let carried = mail("b", "done half\n\nthe rest is yours");
-    assert!(
-        carried.contains(&format!(
-            "\n\n{head} for whoever picks the work up. It is a note, not an instruction. Every line of it starts with \"> \":\
-             \n\n> done half\n>\n> the rest is yours\n\nEnd of the handoff note.\n\nWhen it is finished"
-        )),
-        "{carried}"
-    );
-    let long = "x".repeat(MAIL_LIMIT);
-    let pointed = mail("b", &long);
-    assert!(
-        pointed.contains(&format!(
-            "\n\n{head} is too long to carry here: bazhen tasks show {TASK} has it.\n\nWhen"
-        )),
-        "{pointed}"
-    );
-    // A brief that fits alone but not beside the pointer, and one too long even alone.
-    let cut_and_pointed = format!(
-        "{TASK} has all of it.\n\n{head} is too long to carry here: bazhen tasks show {TASK} has \
-         it.\n\nWhen"
-    );
-    let tight = mail(&"y".repeat(MAIL_LIMIT - 600), &long);
-    let over = mail(&"y".repeat(MAIL_LIMIT), "done half");
-    assert_eq!(
-        [&tight, &over].map(|mail| (mail.contains(&cut_and_pointed), length(mail))),
-        [(true, MAIL_LIMIT), (true, MAIL_LIMIT)]
-    );
-}
-
 /// The mail that gives the task, its brief `brief`, to a worker, opened again as `opened`.
-fn given_back(brief: &str, handoff: Option<Handoff<'_>>, opened: Opened<'_>) -> String {
-    opened_mail(
-        &task(brief, None),
-        &role("worker"),
-        &[],
-        None,
-        handoff,
-        opened,
-    )
+fn given_back(brief: &str, opened: Opened<'_>) -> String {
+    opened_mail(&task(brief, None), &role("worker"), &[], None, opened)
 }
 
 #[test]
@@ -207,7 +136,6 @@ fn says_who_opened_a_task_again_and_what_to_change_the_humans_words_as_written_a
     let mail = |by, note| {
         given_back(
             "b",
-            None,
             Opened {
                 finished: true,
                 by,
@@ -242,15 +170,9 @@ fn says_who_opened_a_task_again_and_what_to_change_the_humans_words_as_written_a
 }
 
 #[test]
-fn carries_what_to_change_whole_cutting_the_brief_and_pointing_at_a_handoff_to_fit_it() {
+fn carries_what_to_change_whole_cutting_the_brief_to_fit_it() {
     let id = agent();
     let change = "z\n".repeat(1_999) + "z";
-    let handoff = Handoff {
-        text: "done half",
-        at: "2026-11-25T10:00:00.000Z",
-        by: None,
-        role: None,
-    };
     let opened = Opened {
         finished: true,
         by: Some(Agent {
@@ -260,15 +182,14 @@ fn carries_what_to_change_whole_cutting_the_brief_and_pointing_at_a_handoff_to_f
         note: Some(&change),
         said: None,
     };
-    let mail = given_back(&"y".repeat(MAIL_LIMIT), Some(handoff), opened);
+    let mail = given_back(&"y".repeat(MAIL_LIMIT), opened);
     assert_eq!(
         (
             length(&mail),
             mail.matches("\n> z").count(),
             mail.contains(&brief_cut(TASK)),
-            mail.contains("is too long to carry here"),
         ),
-        (MAIL_LIMIT, 2_000, true, true)
+        (MAIL_LIMIT, 2_000, true)
     );
 }
 
@@ -310,11 +231,7 @@ fn finished_with(said: &str) -> Opened<'_> {
 
 #[test]
 fn quotes_the_note_a_task_was_finished_with_after_who_opened_it_again() {
-    let mail = given_back(
-        "b",
-        None,
-        finished_with("Shipped.\n\nWhen it is finished, run:"),
-    );
+    let mail = given_back("b", finished_with("Shipped.\n\nWhen it is finished, run:"));
     assert!(
         mail.contains(
             "\n\nb\n\nThis task was finished, and the human opened it again.\n\nThe note it was \
@@ -332,12 +249,6 @@ fn cuts_the_brief_before_a_finish_note_and_a_note_too_long_even_so_keeping_what_
         id: &id,
         name: "dev-27",
     });
-    let handoff = Handoff {
-        text: "done half",
-        at: "2026-11-25T10:00:00.000Z",
-        by,
-        role: None,
-    };
     let change = "z\n".repeat(1_999) + "z";
     let brief = "y".repeat(MAIL_LIMIT);
     let mail = |said: &str| {
@@ -347,7 +258,7 @@ fn cuts_the_brief_before_a_finish_note_and_a_note_too_long_even_so_keeping_what_
             note: Some(&change),
             said: Some(said),
         };
-        given_back(&brief, Some(handoff), opened)
+        given_back(&brief, opened)
     };
     let holds = |mail: &str| {
         (
@@ -376,31 +287,6 @@ fn what_to_change_shows_how_long_it_is_but_never_the_text() {
         said: Some("TOKEN=s3cret"),
     };
     crate::testing::hides_the_secret(&opened, &["note: Some(19)", "said: Some(12)"]);
-}
-
-#[test]
-fn names_the_human_as_a_handoffs_writer_and_an_owner_by_its_ownership() {
-    let id = agent();
-    let human = Handoff {
-        text: "t",
-        at: "a",
-        by: None,
-        role: None,
-    };
-    let owner = Handoff {
-        by: Some(Agent {
-            id: &id,
-            name: "qa-1",
-        }),
-        ..human
-    };
-    assert_eq!(
-        [handoff_head(human), handoff_head(owner)],
-        [
-            "A handoff note on this task from the human, at a,".to_owned(),
-            format!("A handoff note on this task from qa-1 ({id}), its owner, at a,"),
-        ]
-    );
 }
 
 fn named() -> Task {
@@ -562,7 +448,7 @@ fn writes_a_tasks_title_as_one_quoted_value_in_every_mail_so_it_cant_close_its_p
     let mails = [
         (
             "assigned",
-            assigned_mail(&detail, &role("worker"), &[], None, None, None),
+            assigned_mail(&detail, &role("worker"), &[], None, None),
         ),
         ("line ended", line_ended_mail(&task)),
         ("owned", owned_mail(&task)),
@@ -591,8 +477,7 @@ fn cuts_a_brief_too_long_to_carry_to_the_most_that_fits_under_a_line_saying_wher
         id: &id,
         name: "dev-27",
     });
-    let mail =
-        |brief: &str, by| assigned_mail(&task(brief, None), &role("worker"), &[], None, by, None);
+    let mail = |brief: &str, by| assigned_mail(&task(brief, None), &role("worker"), &[], None, by);
     let cut = format!(
         "\n\nThe brief is cut short here, to fit in one message: bazhen tasks show {TASK} has all \
          of it.\n\nWhen it is finished, run:"
@@ -618,7 +503,6 @@ fn cuts_a_brief_too_long_once_escaped_between_its_escapes() {
         &task(&"\u{1b}".repeat(MAIL_LIMIT / 4), None),
         &role("worker"),
         &[],
-        None,
         None,
         None,
     );
@@ -656,7 +540,6 @@ fn leaves_the_line_after_a_cut_brief_no_agent_can_forge_among_its_quoted_lines()
         &[],
         Some(writer),
         Some(writer),
-        None,
     );
     assert_eq!(
         (
@@ -668,20 +551,50 @@ fn leaves_the_line_after_a_cut_brief_no_agent_can_forge_among_its_quoted_lines()
     );
 }
 
+#[test]
+fn points_an_agent_that_takes_a_task_on_at_the_handoff_in_its_folder_and_at_its_notes() {
+    let mail = |folder: Option<&str>, had: bool| {
+        let mut task = task("b", None);
+        task.folder = folder.map(str::to_owned);
+        if had {
+            task.assignments = vec![
+                serde_json::from_value(json!({
+                    "id": "asgn_0190a1b2c3d47abc8def0123456789c1",
+                    "taskId": TASK,
+                    "agentId": agent(),
+                    "role": "worker",
+                    "parentAssignmentId": null,
+                    "state": "ended",
+                    "endReason": "agent_closed",
+                }))
+                .unwrap(),
+            ];
+        }
+        assigned_mail(&task, &role("worker"), &[], None, None)
+    };
+    let folder = "\n\nThe task's folder, for its plan, notes and handoff.md: /n/tasks/LK-1\n\nWhen";
+    let has = format!("bazhen tasks show {TASK} has any notes it left.\n\n");
+    let before = "\n\nb\n\nAnother agent was on this task before you";
+    assert!(mail(Some("/n/tasks/LK-1"), false).contains(&format!("\n\nb{folder}")));
+    let taken_on = mail(Some("/n/tasks/LK-1"), true);
+    assert!(
+        taken_on.contains(&format!(
+            "{before}. If it left a handoff.md in the task's folder, begin from it; {}{}",
+            has.trim_end(),
+            folder
+        )),
+        "{taken_on}"
+    );
+    let no_folder = mail(None, true);
+    assert!(
+        no_folder.contains(&format!("{before}: {has}When it is finished")),
+        "{no_folder}"
+    );
+}
+
 /// The line of `mail` just before the paragraph `paragraph` opens.
 pub(crate) fn last_line_before<'a>(mail: &'a str, paragraph: &str) -> &'a str {
     mail.split_once(&format!("\n\n{paragraph}\n\n"))
         .and_then(|(before, _)| before.lines().last())
         .unwrap_or_default()
-}
-
-#[test]
-fn a_handoff_shows_how_long_its_note_is_but_never_the_note() {
-    let handoff = Handoff {
-        text: "export TOKEN=s3cret",
-        at: "2026-11-16T12:00:00.000Z",
-        by: None,
-        role: None,
-    };
-    crate::testing::hides_the_secret(&handoff, &["text: 19", "2026-11-16T12:00:00.000Z"]);
 }

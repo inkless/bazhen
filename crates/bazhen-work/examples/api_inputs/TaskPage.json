@@ -110,7 +110,6 @@
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
             "textCut": false,
-            "handoff": true,
             "at": "2026-12-22T11:40:00.000Z"
           },
           {
@@ -119,7 +118,6 @@
             "role": null,
             "text": "Start with the build",
             "textCut": true,
-            "handoff": false,
             "at": "2026-12-22T11:35:00.000Z"
           }
         ]
@@ -353,7 +351,6 @@
             "role": "lead",
             "text": "Half done.\nThe rest is the docs.",
             "textCut": false,
-            "handoff": true,
             "at": "2026-12-22T11:40:00.000Z",
             "fieldFromANewerDaemon": {
               "any": [1]
@@ -365,7 +362,6 @@
             "role": null,
             "text": "Start with the build",
             "textCut": true,
-            "handoff": false,
             "at": "2026-12-22T11:35:00.000Z",
             "fieldFromANewerDaemon": {
               "any": [1]

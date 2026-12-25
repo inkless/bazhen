@@ -25,7 +25,6 @@ pub(crate) struct NewNote {
     pub(crate) task: TaskId,
     pub(crate) key: String,
     pub(crate) text: String,
-    pub(crate) handoff: bool,
 }
 
 /// A note is text an agent wrote: it shows only how long it is.
@@ -36,7 +35,6 @@ impl std::fmt::Debug for NewNote {
             .field("task", &self.task)
             .field("key", &self.key)
             .field("text", &self.text.len())
-            .field("handoff", &self.handoff)
             .finish()
     }
 }
@@ -48,7 +46,6 @@ struct KeptNote<'a> {
     caller: Option<&'a str>,
     task_id: &'a str,
     text: &'a str,
-    handoff: bool,
 }
 
 /// Why a task verb did nothing.
@@ -97,7 +94,6 @@ pub(crate) async fn note_task(
         caller: note.caller.as_ref().map(AgentId::as_str),
         task_id: note.task.as_str(),
         text: &note.text,
-        handoff: note.handoff,
     })?;
     let key = note.key.clone();
     acting
@@ -117,7 +113,6 @@ pub(crate) async fn note_task(
                 .map(|a| a.role.clone());
             let noted = TaskNoted {
                 text: note.text.clone(),
-                handoff: note.handoff,
                 role,
             };
             let noted = add_note(tx, &note.task, caller, noted)?;

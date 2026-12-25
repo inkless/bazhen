@@ -1754,7 +1754,6 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "handoff": true,
         "role": "reviewer",
         "text": "Over to you."
       }
@@ -1773,7 +1772,6 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "handoff": false,
         "role": null,
         "text": "Noted."
       }
@@ -6798,7 +6796,6 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "handoff": true,
         "role": "reviewer",
         "text": "Over to you."
       }
@@ -6827,7 +6824,6 @@
     "parsed": {
       "type": "task.noted",
       "payload": {
-        "handoff": false,
         "role": null,
         "text": "Noted."
       }

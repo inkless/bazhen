@@ -289,9 +289,8 @@ fn notices(db: &rusqlite::Connection) -> Result<Vec<Notice>, SnapshotError> {
         .collect::<Result<_, _>>()?)
 }
 
-/// The columns read as booleans: `accepted`, a comparison, and a note's `handoff`, which `SQLite`
-/// keeps as 0 or 1.
-const BOOLEAN_COLUMNS: [&str; 2] = ["accepted", "handoff"];
+/// The columns read as booleans: `accepted`, a comparison, which `SQLite` answers as 0 or 1.
+const BOOLEAN_COLUMNS: [&str; 1] = ["accepted"];
 
 /// Each row `sql` reads, as the protocol type its columns name; a column of `BOOLEAN_COLUMNS` is a
 /// boolean.
