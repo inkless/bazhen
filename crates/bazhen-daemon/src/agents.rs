@@ -435,8 +435,9 @@ fn check_launch_limits(
     let open = reads.live_launched_by(by)?;
     if open >= limits.max_launched {
         return Err(AgentError::Conflict(format!(
-            "{open} agents you launched are still open, the most at once ({}): ask the human to \
-             close those that are done, or to raise agents.max_launched",
+            "{open} agents you launched are still open, the most at once ({}): close those that \
+             are done with bazhen agents close <agent>, or ask the human to raise \
+             agents.max_launched",
             limits.max_launched
         )));
     }
@@ -2261,8 +2262,9 @@ pub(crate) mod tests {
                 (past.map_err(|e| e.to_string()), f.events().len(), again),
                 (
                     Err(
-                        "1 agents you launched are still open, the most at once (1): ask the \
-                         human to close those that are done, or to raise agents.max_launched"
+                        "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                             .to_owned()
                     ),
                     before,

@@ -849,10 +849,11 @@ always does, as it must run outside the sandbox, and in `readOnly` it can't set 
 of hours are untried.
 
 A Claude Code agent runs `bazhen agents list`, `agents whoami`, `agents rename`, `agents send`,
-`agents wait`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`, `inbox pass` and
-`bazhen roles` without a permission prompt: the settings it starts with allow them, beside your own,
-and the daemon decides what each agent may do with them. Other `bazhen` commands still ask, the
-other `agents` verbs among them, and so does one given a file to read (`--file`, `--brief-file`).
+`agents wait`, `agents close`, every `bazhen tasks` verb, `bazhen inbox escalate`, `inbox answer`,
+`inbox pass` and `bazhen roles` without a permission prompt: the settings it starts with allow them,
+beside your own, and the daemon decides what each agent may do with them: it closes only an agent it
+launched, and with no option. Other `bazhen` commands still ask, the other `agents` verbs among
+them, and so does one given a file to read (`--file`, `--brief-file`).
 That prompt is a match on the command's text, which a quoted spelling can slip past, so the CLI
 holds the line itself: an agent's file is read only from under the directory it was launched in,
 judged by where the file the CLI opened lies, not by the path it was named by. Only the exact path
@@ -909,13 +910,14 @@ a turn ended, and the wait says so. `ready` is `running`, its harness up.
 the first message the agent sends back after yours reached it: one it wrote before then crossed
 yours. Only the agent that sent a message may wait for its reply.
 
-Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the
-task was cancelled, or the last agent on the task closed or failed to start; 4 when a `--reply` message bounced; 5 when `--timeout` ran out first (60 s
-unless given, and at least 1 s), counting the time to find the name and to send; and 3 when no
-daemon is running. While the daemon is away it tries again until it is back or the timeout runs
-out. `--json` prints the daemon's whole answer. A caller may wait on any agent, shell or task it
-can read in `/v1/state`, and is told nothing more than that shows, and may hold up to 64 waits at
-once. `bazhen shells wait <shell> <state>|ended` waits on a shell the same way.
+Each wait exits 0 when it happened; 1 when it can't now, as when the agent ended otherwise, the task
+was cancelled, or the last agent on the task closed or failed to start; 4 when a `--reply` message
+bounced; 5 when `--timeout` ran out first (60 s unless given, and at least 1 s), counting the time
+to find the name and to send; and 3 when no daemon is running. While the daemon is away it tries
+again until it is back or the timeout runs out. `--json` prints the daemon's whole answer. A caller
+may wait on any agent, shell or task it can read in `/v1/state`, and is told nothing more than that
+shows, and may hold up to 64 waits at once. `bazhen shells wait <shell> <state>|ended` waits on a
+shell the same way.
 
 Roles are configuration. Bazhen ships three, lead, worker and reviewer, each a
 Markdown file whose front matter says which roles it may hand on (`grants`), whether a task has
@@ -1052,7 +1054,7 @@ The verbs the web client's agent controls use, for a terminal or a script:
 | Command                                                                                                                                             | Does                                                                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bazhen agents launch claude-code\|codex\|<launcher> [--dir …] [--name …] [--role …] [--compact-window <tokens>] [--model …] [--permission-mode …]` | Start an agent in `--dir`, else where the command runs; `--compact-window` sets when its harness compacts, `--model` its model, and `--permission-mode` what it may do unasked (`ask`, `acceptEdits` or `plan` for Claude Code; `ask`, `auto` or `readOnly` for Codex), on every start |
-| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                            | Close it; `--confirm-busy` also ends what runs in its shells                                                                                                                                                                                                                           |
+| `bazhen agents close <agent> [--confirm-busy] [--force]`                                                                                            | Close it; `--confirm-busy` also ends what runs in its shells. An agent may close only an agent it launched, with neither option                                                                                                                                                        |
 | `bazhen agents respawn <agent>`                                                                                                                     | Start an exited agent again, on its harness session                                                                                                                                                                                                                                    |
 | `bazhen agents relaunch <agent> [--fresh]`                                                                                                          | Start a lost agent again on a new terminal; `--fresh` if its session can't resume                                                                                                                                                                                                      |
 | `bazhen agents signal <agent> INT\|TERM\|HUP\|KILL`                                                                                                 | Send its process a signal, named with or without `SIG`                                                                                                                                                                                                                                 |

@@ -238,8 +238,9 @@ fn refuses_past_the_cap_of_open_agents_it_launched_until_one_closes() {
         (
             (
                 409,
-                "1 agents you launched are still open, the most at once (1): ask the human to \
-                 close those that are done, or to raise agents.max_launched"
+                "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                     .to_owned()
             ),
             count,
@@ -444,8 +445,9 @@ fn holds_the_cap_for_a_launch_still_on_its_way_so_two_at_once_cant_both_pass_it(
             200,
             (
                 409,
-                "1 agents you launched are still open, the most at once (1): ask the human to \
-                 close those that are done, or to raise agents.max_launched"
+                "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                     .to_owned()
             ),
             count + 1
@@ -1536,6 +1538,59 @@ fn starts_the_first_task_of_a_project_named_by_its_letters_beside_an_agent_given
     assert_eq!(
         [first.clone(), assignee(&f, &made)].map(|agent| project_and_name(&f, &agent)),
         ["ux-agent-1", "UX-1"].map(|name| ("ux".to_owned(), name.to_owned()))
+    );
+}
+
+#[test]
+fn tells_the_agent_that_launched_the_one_in_the_way_of_a_start_to_close_it_and_no_other_agent() {
+    let f = fixture();
+    put_in(&f, &f.to, "");
+    let body = json!({ "idempotencyKey": "c", "title": "t", "brief": "b" });
+    let task = subtask(&create_as(&f, Some(&f.to), &body));
+    granted_id(&assign_as(
+        &f,
+        Some(&f.to),
+        &task,
+        "a",
+        f.peer.as_str(),
+        "worker",
+    ));
+    let on_it = |key: &str| refused(&start_as(&f, Some(&f.to), &task, key, &json!({}))).1;
+    let named_so =
+        |key: &str| refused(&create_as(&f, Some(&f.to), &launching(key, "worker", None))).1;
+    renamed(&f, &f.peer, "T-2");
+    let running = on_it("s1");
+    f.set_state(&f.peer, "exited");
+    let others = [on_it("s2"), named_so("d1")];
+    super::questions::launched_by(&f, &f.peer, &f.to);
+    let own = [on_it("s3"), named_so("d2")];
+    f.set_state(&f.peer, "running");
+    let still = named_so("d3");
+    let close = format!(
+        "with bazhen agents close {}, for a new one to be started",
+        f.peer
+    );
+    let has = format!(
+        "agent {} has the name T-2 already, which the new agent on that task is to have",
+        f.peer
+    );
+    assert_eq!(
+        (
+            others.map(|said| said.contains("only the human can")),
+            own,
+            still
+        ),
+        (
+            [true, true],
+            [
+                format!(
+                    "{running}, and is exited: close it, {close}. Only the human can start that agent \
+                     again"
+                ),
+                format!("{has}, and is exited: close it, {close}"),
+            ],
+            format!("{has}: close it once its work is done, {close}")
+        )
     );
 }
 

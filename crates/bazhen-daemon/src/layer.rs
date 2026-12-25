@@ -4913,8 +4913,9 @@ mod tests {
             (
                 vec![
                     Some(AgentError::Conflict(
-                        "1 agents you launched are still open, the most at once (1): ask the \
-                         human to close those that are done, or to raise agents.max_launched"
+                        "1 agents you launched are still open, the most at once (1): close those that \
+                 are done with bazhen agents close <agent>, or ask the human to raise \
+                 agents.max_launched"
                             .to_owned()
                     )),
                     Some(AgentError::Forbidden(format!(

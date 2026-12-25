@@ -25,12 +25,13 @@ const fn tool(name: &'static str, verb: &'static str, read_only: bool) -> AgentT
 
 /// Every tool. A read-only thread gets the verbs that only read, and `inbox_escalate`, so it can
 /// still ask.
-pub const AGENT_TOOLS: [AgentTool; 19] = [
+pub const AGENT_TOOLS: [AgentTool; 20] = [
     tool("agents_list", "agents list", true),
     tool("agents_whoami", "agents whoami", true),
     tool("agents_rename", "agents rename", false),
     tool("agents_send", "agents send", false),
     tool("agents_wait", "agents wait", true),
+    tool("agents_close", "agents close", false),
     tool("tasks_list", "tasks list", true),
     tool("tasks_show", "tasks show", true),
     tool("tasks_create", "tasks create", false),

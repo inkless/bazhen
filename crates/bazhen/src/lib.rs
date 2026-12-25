@@ -108,7 +108,8 @@ auto or readOnly for codex; each holds on every start of the agent. --session st
 of one of the folder's past sessions, which agents sessions lists, newest first, with the agent
 that holds each; the original is left as it was. close --confirm-busy ends what runs in the agent's
 shells; --force records closed an agent whose terminal's server can't be shown gone, though it
-may still run. relaunch --fresh starts a new harness session when the old one can't resume.
+may still run. An agent may close only an agent it launched, and with neither option. relaunch
+--fresh starts a new harness session when the old one can't resume.
 launch, respawn and relaunch wait up to 60 s for the harness to start, and exit 5 if the agent is
 starting still, or may yet start; --json then prints launch's answer so far, or the agent as the
 daemon's state holds it.
