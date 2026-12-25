@@ -924,6 +924,9 @@ the project's lead do it: `standing-decisions.md`, your instructions for the pro
 decided, and `playbook.md`, how work is done in it (repository, tests, tracker). Bazhen itself reads
 neither. An agent already running isn't told of them until it is replaced.
 
+Any agent of the project can write to both files: that only you or the lead do is an instruction to
+the agents, which Bazhen doesn't enforce. Nothing in them counts as an answer to a permission request.
+
 An agent launched in a role can also be reminded of something as its memory runs out, in your own
 words, from two files in `~/.config/bazhen/reminders/`. Bazhen ships neither, and sends nothing for
 one that is missing or blank:
