@@ -10,6 +10,7 @@ use bazhen_protocol::ids::{AgentId, AssignmentId, TaskId};
 use bazhen_protocol::nullable::Nullable;
 use bazhen_protocol::tasks::{TaskState, is_task_title};
 use bazhen_store::{AppendError, Gated, LayerEvent, OnceError};
+use rusqlite::OptionalExtension;
 use serde::Serialize;
 
 use super::task_events::{fields, int};
@@ -189,7 +190,7 @@ pub(crate) fn create_task(
 }
 
 /// Appends `task.created` for the task `id`, made by `maker` as its event names it, and lays down
-/// its row; answers the event's id.
+/// its row, in the project of the agent that made it, else in its parent's; answers the event's id.
 ///
 /// # Errors
 ///
@@ -200,6 +201,20 @@ pub(crate) fn record_created(
     payload: &TaskCreated,
     maker: &str,
 ) -> Result<u64, AppendError> {
+    let project = match agent_project(tx, maker)? {
+        Some(project) => Some(project),
+        None => match &payload.parent_task_id {
+            Some(parent) => tx
+                .query_row(
+                    "SELECT project FROM tasks WHERE id = ?",
+                    [parent.as_str()],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .flatten(),
+            None => None,
+        },
+    };
     let event = tx
         .append(&LayerEvent {
             kind: "task.created",
@@ -209,8 +224,8 @@ pub(crate) fn record_created(
         .id;
     tx.execute(
         "INSERT INTO tasks (id, title, brief, state, owner_agent_id, parent_task_id,
-           delegated_from, created_event_id, updated_event_id, created_by)
-         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)",
+           delegated_from, created_event_id, updated_event_id, created_by, project)
+         VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)",
         (
             id.as_str(),
             &payload.title,
@@ -221,9 +236,16 @@ pub(crate) fn record_created(
             int(event)?,
             int(event)?,
             maker,
+            project,
         ),
     )?;
     Ok(event)
+}
+
+/// The project `agent` was launched in; none for one in no project, or one the store doesn't know.
+pub(crate) fn agent_project(gated: &Gated<'_>, agent: &str) -> rusqlite::Result<Option<String>> {
+    let project = gated.reads().agent_project(agent)?;
+    Ok(project.filter(|project| !project.is_empty()))
 }
 
 /// Whether `agent` can act: it is known, and not closing or gone.

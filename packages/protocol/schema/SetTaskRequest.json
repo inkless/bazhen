@@ -1,0 +1,26 @@
+{
+  "$id": "SetTaskRequest",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "idempotencyKey": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "putOff": {
+      "type": "boolean"
+    },
+    "waitsOn": {
+      "items": {
+        "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+        "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+    }
+  },
+  "required": [
+    "idempotencyKey"
+  ],
+  "type": "object"
+}

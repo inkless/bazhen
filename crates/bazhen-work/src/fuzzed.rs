@@ -38,6 +38,14 @@ pub fn note_reopening(body: &[u8]) -> Option<String> {
         .note
 }
 
+/// The tasks `body` has a task wait for, read as `POST /v1/tasks/{id}/set` reads it: `None` for a
+/// body the route refuses, or one that leaves what it waits for.
+pub fn waiting_for(body: &[u8]) -> Option<Vec<String>> {
+    let set = bazhen_protocol::edge::edge::<crate::SetTaskRequest>(body).ok()?;
+    let waits_on = set.waits_on?;
+    Some(waits_on.iter().map(|on| on.as_str().to_owned()).collect())
+}
+
 /// The answer `body` gives to a question, read as `POST /v1/escalations/{id}/answer` reads it:
 /// `None` for a body the route refuses.
 pub fn answering(body: &[u8]) -> Option<String> {

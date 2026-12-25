@@ -494,3 +494,85 @@ fn keeps_each_question_an_agent_has_at_the_upgrade_with_its_time_and_the_human_n
 fn upgrades_through_who_is_asked_first() {
     upgrades_through("2026-12-25-asked-first");
 }
+
+#[test]
+fn upgrades_through_what_a_task_is_planned_as() {
+    upgrades_through("2026-12-25-task-plans");
+}
+
+#[test]
+fn puts_each_task_there_is_in_its_maker_s_project_its_parent_s_or_its_first_agent_s_in_one() {
+    let dir = TempDir::try_new("task-projects").unwrap();
+    let path = cores(&dir);
+    let at = work()
+        .migrations
+        .iter()
+        .position(|m| m.name == "2026-12-25-task-plans")
+        .unwrap();
+    drop(Store::open_layered(&path, &[work_before(at)]).unwrap());
+    let db = Connection::open(&path).unwrap();
+    // An agent's row stays when it closes; `gone` has none, as one a store lost.
+    for (id, project, state) in [
+        ("agent_none", "", "running"),
+        ("agent_lark", "lark", "closed"),
+        ("agent_fern", "fern", "closed"),
+    ] {
+        db.execute(
+            "INSERT INTO agent_sessions (id, environment_id, harness, project, cwd, state,
+               created_event_id, updated_event_id)
+             VALUES (?, 'env_local', 'claude', ?, '/r', ?, 1, 1)",
+            (id, project, state),
+        )
+        .unwrap();
+    }
+    // A subtask before its parent, by id and by age.
+    db.execute_batch(
+        "DELETE FROM task_notes; DELETE FROM assignments WHERE parent_assignment_id IS NOT NULL;
+         DELETE FROM tasks WHERE parent_task_id IS NOT NULL;
+         DELETE FROM assignments; DELETE FROM tasks;
+         PRAGMA foreign_keys = OFF;
+         INSERT INTO tasks (id, title, brief, state, parent_task_id, created_event_id,
+           updated_event_id, created_by) VALUES
+           ('a-below', 'T', '', 'open', 'z-given', 1, 1, 'human'),
+           ('b-agents', 'T', '', 'done', NULL, 2, 2, 'agent_lark'),
+           ('c-own', 'T', '', 'open', 'b-agents', 3, 3, 'agent_fern'),
+           ('d-of-none', 'T', '', 'open', 'b-agents', 4, 4, 'agent_none'),
+           ('e-of-gone', 'T', '', 'open', NULL, 5, 5, 'agent_gone'),
+           ('f-untouched', 'T', '', 'open', NULL, 6, 6, 'human'),
+           ('z-given', 'T', '', 'cancelled', NULL, 7, 7, 'human');
+         INSERT INTO assignments (id, task_id, agent_session_id, role, state, created_event_id,
+           updated_event_id) VALUES
+           ('1', 'z-given', 'agent_fern', 'worker', 'ended', 30, 30),
+           ('2', 'z-given', 'agent_lark', 'worker', 'ended', 20, 40),
+           ('3', 'z-given', 'agent_none', 'worker', 'ended', 10, 50),
+           ('4', 'b-agents', 'agent_fern', 'worker', 'ended', 11, 11),
+           ('5', 'e-of-gone', 'agent_gone', 'worker', 'ended', 12, 12);
+         PRAGMA foreign_keys = ON;",
+    )
+    .unwrap();
+    drop(db);
+    drop(Store::open_layered(&path, &[work()]).unwrap());
+    let found = rows(
+        &Connection::open(&path).unwrap(),
+        "SELECT id, project, CAST(put_off AS TEXT) FROM tasks ORDER BY id",
+    );
+    let row = |id: &str, project: Option<&str>| {
+        vec![
+            Some(id.to_owned()),
+            project.map(str::to_owned),
+            Some("0".to_owned()),
+        ]
+    };
+    assert_eq!(
+        found,
+        [
+            row("a-below", Some("lark")),
+            row("b-agents", Some("lark")),
+            row("c-own", Some("fern")),
+            row("d-of-none", Some("lark")),
+            row("e-of-gone", None),
+            row("f-untouched", None),
+            row("z-given", Some("lark")),
+        ]
+    );
+}

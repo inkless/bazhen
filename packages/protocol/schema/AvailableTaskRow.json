@@ -21,15 +21,59 @@
         }
       ]
     },
+    "project": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "title": {
       "type": "string"
+    },
+    "waitsOn": {
+      "items": {
+        "properties": {
+          "id": {
+            "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+            "type": "string"
+          },
+          "stands": {
+            "enum": [
+              "held",
+              "available",
+              "put_off"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "stands"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "waitsOnCount": {
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "required": [
     "id",
     "title",
     "ownerAgentId",
-    "createdAt"
+    "createdAt",
+    "project",
+    "waitsOn",
+    "waitsOnCount"
   ],
   "type": "object"
 }

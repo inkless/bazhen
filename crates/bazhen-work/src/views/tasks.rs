@@ -1,28 +1,50 @@
-//! `work.tasks`: the open tasks an agent holds, those none does, and those finished in the last
-//! day. Which list a task is in is said here, since an app that worked it out from a list cut
+//! `work.tasks`: the open tasks an agent holds, those none does, those put off, and those finished
+//! in the last day. Which list a task is in is said here, since an app that worked it out from a list cut
 //! short would take a held task for a free one.
 
-use bazhen_daemon::layer::{JsonObject, LayerView, ViewError, ViewReads, row_text, view_args};
+use std::collections::HashMap;
+
+use bazhen_daemon::layer::{
+    JsonObject, LayerView, VIEW_BUDGET_BYTES, ViewError, ViewReads, row_text, view_args,
+};
 use bazhen_protocol::ids::{AgentId, TaskId};
 use bazhen_protocol::tasks::TaskOutcome;
 use serde::{Deserialize, Serialize};
 
-use super::{TITLE_MAX_BYTES, id_at};
+use super::{TITLE_MAX_BYTES, fitting, id_at};
 
 /// The view of the tasks.
 pub const TASKS: &str = "work.tasks";
 
-/// The most held tasks the view shows; its count has them all, as each list's does.
+/// The most held tasks the view shows, fewer if their rows are long; its count has them all, as
+/// each list's does.
 pub const HELD_SHOWN: usize = 100;
 
 /// The most holders a held task's row names.
 pub const HOLDERS_SHOWN: usize = 3;
 
-/// The most tasks no agent holds that the view shows.
+/// The most available tasks the view shows.
 pub const AVAILABLE_SHOWN: usize = 100;
+
+/// The most of the open tasks one waits for that its row names.
+pub const WAITS_SHOWN: usize = 3;
+
+/// The most tasks put off that the view shows.
+pub const PUT_OFF_SHOWN: usize = 60;
 
 /// The most finished tasks the view shows.
 pub const FINISHED_SHOWN: usize = 60;
+
+/// What each list's rows may take, as JSON writes them, so long rows in one leave the others
+/// theirs: together what a view may hold, less what is around the rows.
+const HELD_MAX_BYTES: usize = 40 * 1024;
+const AVAILABLE_MAX_BYTES: usize = 46 * 1024;
+const PUT_OFF_MAX_BYTES: usize = 20 * 1024;
+const FINISHED_MAX_BYTES: usize = 20 * 1024;
+const _: () = assert!(
+    HELD_MAX_BYTES + AVAILABLE_MAX_BYTES + PUT_OFF_MAX_BYTES + FINISHED_MAX_BYTES + 1024
+        <= VIEW_BUDGET_BYTES
+);
 
 pub(super) const VIEW: LayerView = LayerView {
     name: TASKS,
@@ -50,18 +72,24 @@ pub struct TasksView {
 pub struct TasksFields {
     pub held_count: u64,
     pub available_count: u64,
+    pub put_off_count: u64,
     pub finished_count: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
 pub struct TasksLists {
     /// The open tasks with an assignment in force, the oldest first.
     #[cfg_attr(feature = "schema", schemars(length(max = HELD_SHOWN)))]
     pub held: Vec<HeldTaskRow>,
-    /// The open tasks with none, the oldest first.
+    /// The open tasks with none that aren't put off: those that wait for no open task first, each
+    /// the oldest first.
     #[cfg_attr(feature = "schema", schemars(length(max = AVAILABLE_SHOWN)))]
     pub available: Vec<AvailableTaskRow>,
+    /// The open tasks put off, the oldest first.
+    #[cfg_attr(feature = "schema", schemars(length(max = PUT_OFF_SHOWN)))]
+    pub put_off: Vec<AvailableTaskRow>,
     /// The tasks done or cancelled in the last 24 hours, the newest finished first.
     #[cfg_attr(feature = "schema", schemars(length(max = FINISHED_SHOWN)))]
     pub finished: Vec<FinishedTaskRow>,
@@ -91,6 +119,9 @@ pub struct HeldTaskRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub parent_task_id: Option<TaskId>,
+    /// The project it is part of, its name cut as a title is; none for one in no project.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
+    pub project: Option<String>,
 }
 
 /// An agent holding a task, in a role.
@@ -106,7 +137,7 @@ pub struct TaskHolder {
     pub role: String,
 }
 
-/// An open task no agent holds.
+/// An open task no agent holds, put off or not.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -124,6 +155,39 @@ pub struct AvailableTaskRow {
     /// When it was made.
     #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
     pub created_at: String,
+    /// The project it is part of, its name cut as a title is; none for one in no project.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
+    pub project: Option<String>,
+    /// The first of the open tasks it waits for, in the order said.
+    #[cfg_attr(feature = "schema", schemars(length(max = WAITS_SHOWN)))]
+    pub waits_on: Vec<TaskWait>,
+    /// How many open tasks it waits for.
+    pub waits_on_count: u64,
+}
+
+/// An open task another waits for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TaskWait {
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
+    )]
+    pub id: TaskId,
+    /// The task's title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
+    pub title: String,
+    pub stands: TaskStands,
+}
+
+/// Which of the view's lists an open task is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStands {
+    Held,
+    Available,
+    PutOff,
 }
 
 /// A task done or cancelled.
@@ -142,6 +206,15 @@ pub struct FinishedTaskRow {
     pub outcome: TaskOutcome,
     #[cfg_attr(feature = "schema", schemars(schema_with = "timestamp_schema"))]
     pub finished_at: String,
+    /// The project it is part of, its name cut as a title is; none for one in no project.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "project_schema"))]
+    pub project: Option<String>,
+}
+
+/// A project's name, or null: required, as an `Option`'s own schema isn't.
+#[cfg(feature = "schema")]
+fn project_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({ "type": ["string", "null"] })
 }
 
 /// An agent's id, or null: required, as an `Option`'s own schema isn't.
@@ -206,8 +279,18 @@ fn count(
 const HELD: &str = "t.state = 'open'
     AND EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
 
-const AVAILABLE: &str = "t.state = 'open'
+const AVAILABLE: &str = "t.state = 'open' AND t.put_off = 0
     AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
+
+const PUT_OFF: &str = "t.state = 'open' AND t.put_off = 1
+    AND NOT EXISTS (SELECT 1 FROM assignments h WHERE h.task_id = t.id AND h.state = 'active')";
+
+/// The available tasks' order: those that wait for no open task first, each the oldest first.
+const READY_FIRST: &str = "EXISTS (SELECT 1 FROM task_waits w JOIN tasks o ON o.id = w.waits_on
+      WHERE w.task_id = t.id AND o.state = 'open'),
+    t.created_event_id, t.id";
+
+const OLDEST_FIRST: &str = "t.created_event_id, t.id";
 
 /// The tasks finished after the time it is bound to.
 const FINISHED: &str = "t.state IN ('done', 'cancelled') AND t.finished_at > ?";
@@ -219,7 +302,7 @@ const FINISHED_WITHIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(2
 fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
     let assignments = gated.query_map(
         &format!(
-            "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id
+            "SELECT t.id, t.title, a.agent_session_id, a.role, t.parent_task_id, t.project
                FROM tasks t JOIN assignments a ON a.task_id = t.id AND a.state = 'active'
               WHERE t.id IN (SELECT t.id FROM tasks t WHERE {HELD}
                               ORDER BY t.created_event_id, t.id LIMIT ?)
@@ -234,11 +317,16 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             };
             let parent = row.get::<_, Option<String>>(4)?;
             let parent: Option<TaskId> = parent.is_some().then(|| id_at(row, 4)).transpose()?;
-            Ok((id, row.get::<_, String>(1)?, holder, parent))
+            Ok((
+                id,
+                row.get::<_, String>(1)?,
+                holder,
+                (parent, project_at(row, 5)?),
+            ))
         },
     )?;
     let mut rows: Vec<HeldTaskRow> = Vec::new();
-    for (id, title, holder, parent_task_id) in assignments {
+    for (id, title, holder, (parent_task_id, project)) in assignments {
         if let Some(row) = rows.last_mut().filter(|row| row.id == id) {
             row.holder_count += 1;
             if row.holders.len() < HOLDERS_SHOWN {
@@ -252,35 +340,95 @@ fn held(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<HeldTaskRow>> {
             holders: vec![holder],
             holder_count: 1,
             parent_task_id,
+            project,
         });
     }
     Ok(rows)
 }
 
-fn available(gated: ViewReads<'_, '_>) -> rusqlite::Result<Vec<AvailableTaskRow>> {
+/// The project's name in `row`'s column `at`, cut as a title is.
+fn project_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<Option<String>> {
+    let name: Option<String> = row.get(at)?;
+    Ok(name.map(|name| row_text(&name, TITLE_MAX_BYTES)))
+}
+
+/// The first `shown` tasks `which` picks, in `order`, none of them held.
+fn unheld(
+    gated: ViewReads<'_, '_>,
+    which: &str,
+    order: &str,
+    shown: usize,
+) -> rusqlite::Result<Vec<AvailableTaskRow>> {
+    let mut waits = waits(gated, which, order, shown)?;
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.owner_agent_id FROM tasks t WHERE {AVAILABLE}
-              ORDER BY t.created_event_id, t.id LIMIT ?"
+            "SELECT t.id, t.title, t.owner_agent_id, t.project FROM tasks t WHERE {which}
+              ORDER BY {order} LIMIT ?"
         ),
-        [limit(AVAILABLE_SHOWN)],
+        [limit(shown)],
         |row| {
             let id: TaskId = id_at(row, 0)?;
             let owner: Option<String> = row.get(2)?;
+            let (waits_on, waits_on_count) = waits.remove(&id).unwrap_or_default();
             Ok(AvailableTaskRow {
                 created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                 id,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
                 owner_agent_id: owner.is_some().then(|| id_at(row, 2)).transpose()?,
+                project: project_at(row, 3)?,
+                waits_on,
+                waits_on_count,
             })
         },
     )
 }
 
+/// The open tasks each of those `unheld` shows waits for: the first few, and how many.
+fn waits(
+    gated: ViewReads<'_, '_>,
+    which: &str,
+    order: &str,
+    shown: usize,
+) -> rusqlite::Result<HashMap<TaskId, (Vec<TaskWait>, u64)>> {
+    let open = gated.query_map(
+        &format!(
+            "SELECT w.task_id, t.id, t.title, {HELD}, t.put_off
+               FROM task_waits w JOIN tasks t ON t.id = w.waits_on AND t.state = 'open'
+              WHERE w.task_id IN (SELECT t.id FROM tasks t WHERE {which} ORDER BY {order} LIMIT ?)
+              ORDER BY w.task_id, w.place"
+        ),
+        [limit(shown)],
+        |row| {
+            let stands = match (row.get(3)?, row.get(4)?) {
+                (true, _) => TaskStands::Held,
+                (false, false) => TaskStands::Available,
+                (false, true) => TaskStands::PutOff,
+            };
+            Ok((
+                id_at(row, 0)?,
+                TaskWait {
+                    id: id_at(row, 1)?,
+                    title: row_text(&row.get::<_, String>(2)?, TITLE_MAX_BYTES),
+                    stands,
+                },
+            ))
+        },
+    )?;
+    let mut waits: HashMap<TaskId, (Vec<TaskWait>, u64)> = HashMap::new();
+    for (task, on) in open {
+        let (first, count) = waits.entry(task).or_default();
+        *count += 1;
+        if first.len() < WAITS_SHOWN {
+            first.push(on);
+        }
+    }
+    Ok(waits)
+}
+
 fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<FinishedTaskRow>> {
     gated.query_map(
         &format!(
-            "SELECT t.id, t.title, t.state, t.finished_at FROM tasks t WHERE {FINISHED}
+            "SELECT t.id, t.title, t.state, t.finished_at, t.project FROM tasks t WHERE {FINISHED}
               ORDER BY t.finished_at DESC, t.updated_event_id DESC, t.id LIMIT ?"
         ),
         (after, limit(FINISHED_SHOWN)),
@@ -294,6 +442,7 @@ fn finished(gated: ViewReads<'_, '_>, after: &str) -> rusqlite::Result<Vec<Finis
                     .find(|outcome| outcome.as_str() == state)
                     .ok_or_else(|| unreadable(2, "not an outcome"))?,
                 finished_at: row.get(3)?,
+                project: project_at(row, 4)?,
             })
         },
     )
@@ -308,12 +457,20 @@ fn tasks(gated: ViewReads<'_, '_>, _: &JsonObject) -> Result<Option<serde_json::
         fields: TasksFields {
             held_count: count(gated, HELD, ())?,
             available_count: count(gated, AVAILABLE, ())?,
+            put_off_count: count(gated, PUT_OFF, ())?,
             finished_count: count(gated, FINISHED, [&after])?,
         },
         lists: TasksLists {
-            held: held(gated)?,
-            available: available(gated)?,
-            finished: finished(gated, &after)?,
+            held: fitting(held(gated)?, HELD_MAX_BYTES)?,
+            available: fitting(
+                unheld(gated, AVAILABLE, READY_FIRST, AVAILABLE_SHOWN)?,
+                AVAILABLE_MAX_BYTES,
+            )?,
+            put_off: fitting(
+                unheld(gated, PUT_OFF, OLDEST_FIRST, PUT_OFF_SHOWN)?,
+                PUT_OFF_MAX_BYTES,
+            )?,
+            finished: fitting(finished(gated, &after)?, FINISHED_MAX_BYTES)?,
         },
     };
     Ok(Some(serde_json::to_value(view)?))

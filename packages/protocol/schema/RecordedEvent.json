@@ -2532,6 +2532,38 @@
       "properties": {
         "payload": {
           "properties": {
+            "putOff": {
+              "type": "boolean"
+            },
+            "waitsOn": {
+              "items": {
+                "pattern": "^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "waitsOn",
+            "putOff"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "task.set",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
+          "properties": {
             "agentId": {
               "pattern": "^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$",
               "type": "string"

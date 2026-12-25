@@ -99,6 +99,16 @@ impl std::fmt::Debug for TaskNoted {
     }
 }
 
+/// The payload of `task.set`: what the task waits for and whether it is put off, both as they
+/// stand from then on, whichever of them was set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(remote = "WaitsSet", rename_all = "camelCase")]
+pub struct WaitsSet {
+    pub waits_on: Vec<TaskId>,
+    pub put_off: bool,
+}
+
 /// The payload of `assignment.granted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -147,6 +157,7 @@ crate::object::objects!(
     OpenedAgain,
     TaskOwnerChanged,
     TaskNoted,
+    WaitsSet,
     AssignmentGranted,
     AssignmentEnded,
 );

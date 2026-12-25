@@ -10,12 +10,15 @@ use bazhen_protocol::ids::{AgentId, Id};
 use bazhen_protocol::names::Role;
 use bazhen_protocol::task_events::{
     AssignmentEnded, AssignmentGranted, OpenedAgain, TaskFinished, TaskNoted, TaskOwnerChanged,
+    WaitsSet,
 };
 use bazhen_protocol::tasks::{AssignmentEndReason, AssignmentState, TaskState};
 use bazhen_store::{AppendError, Gated, LayerEvent, Recorded};
 use rusqlite::OptionalExtension;
 use rusqlite::types::Value;
 use serde::Serialize;
+
+use super::tasks::agent_project;
 
 /// A change to a task after its creation.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +27,7 @@ pub(crate) enum TaskChange {
     Reopened(OpenedAgain),
     OwnerChanged(TaskOwnerChanged),
     Noted(TaskNoted),
+    Set(WaitsSet),
 }
 
 /// A change to an assignment.
@@ -40,6 +44,7 @@ impl TaskChange {
             Self::Reopened(_) => "task.reopened",
             Self::OwnerChanged(_) => "task.owner_changed",
             Self::Noted(_) => "task.noted",
+            Self::Set(_) => "task.set",
         }
     }
 
@@ -49,6 +54,7 @@ impl TaskChange {
             Self::Reopened(p) => fields(p),
             Self::OwnerChanged(p) => fields(p),
             Self::Noted(p) => fields(p),
+            Self::Set(p) => fields(p),
         }
     }
 }
@@ -147,6 +153,31 @@ pub(crate) fn end_assignments(
     Ok(())
 }
 
+/// Has the task `granted` gives out no longer put off, and in a project if it was in none: its
+/// parent's, else its agent's. The subtasks under it in none, however deep, are then in it too.
+/// None of them counts as changed by it, so the last change to a finished one stays its finish.
+fn take_up(tx: &LayerTx<'_>, granted: &AssignmentGranted) -> Result<(), AppendError> {
+    let task = granted.task_id.as_str();
+    tx.execute(
+        "UPDATE tasks SET put_off = 0, project = coalesce(project,
+           (SELECT p.project FROM tasks p WHERE p.id = tasks.parent_task_id), ?)
+         WHERE id = ? AND (put_off = 1 OR project IS NULL)",
+        (agent_project(tx, granted.agent_id.as_str())?, task),
+    )?;
+    tx.execute(
+        "WITH RECURSIVE work_under (id) AS (
+           SELECT id FROM tasks WHERE parent_task_id = ?1 AND project IS NULL
+           UNION
+           SELECT t.id FROM tasks t JOIN work_under ON t.parent_task_id = work_under.id
+             WHERE t.project IS NULL
+         )
+         UPDATE tasks SET project = (SELECT project FROM tasks WHERE id = ?1)
+         WHERE id IN (SELECT id FROM work_under)",
+        [task],
+    )?;
+    Ok(())
+}
+
 /// Ends each active assignment granted, however deep, under one `event` ended.
 pub(crate) fn end_descendants(gated: &Gated<'_>, event: u64) -> Result<(), AppendError> {
     let event = int(event)?;
@@ -185,7 +216,7 @@ pub(crate) fn change_task(
     let to = match change {
         TaskChange::Finished(p) => task::next(was, p.outcome),
         TaskChange::Reopened(_) => task::reopen(was),
-        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) => Ok(was),
+        TaskChange::OwnerChanged(_) | TaskChange::Noted(_) | TaskChange::Set(_) => Ok(was),
     }
     .map_err(|e| refuse(e.to_string()))?;
     let recorded = tx.append(&LayerEvent {
@@ -245,6 +276,7 @@ pub(crate) fn change_task(
                     ("state", text(to.as_str())),
                     ("note", optional(p.note.as_deref())),
                     ("finished_at", text(recorded.ts.as_str())),
+                    ("put_off", Value::Integer(0)),
                 ],
             )?;
             end_assignments(
@@ -268,8 +300,28 @@ pub(crate) fn change_task(
                 tx.note_agent(recorded.id, author, id, &p.text)?;
             }
         }
+        TaskChange::Set(p) => set_waits(tx, event, id, p)?,
     }
     Ok(event)
+}
+
+/// Keeps on the task `id` what it waits for, in place of what it did, and whether it is put off.
+fn set_waits(tx: &LayerTx<'_>, event: u64, id: &str, set: &WaitsSet) -> Result<(), AppendError> {
+    update(
+        tx,
+        event,
+        "tasks",
+        id,
+        &[("put_off", Value::Integer(i64::from(set.put_off)))],
+    )?;
+    tx.execute("DELETE FROM task_waits WHERE task_id = ?", [id])?;
+    for (place, on) in (0_i64..).zip(&set.waits_on) {
+        tx.execute(
+            "INSERT INTO task_waits (task_id, place, waits_on) VALUES (?, ?, ?)",
+            (id, place, on.as_str()),
+        )?;
+    }
+    Ok(())
 }
 
 /// Keeps a note on the task `id` as `recorded` brought it: its author, the role they wrote it in,
@@ -298,7 +350,8 @@ fn add_note(
     Ok(())
 }
 
-/// Records `change` to the assignment `id`; answers the event's id.
+/// Records `change` to the assignment `id`; answers the event's id. A task given to an agent is no
+/// longer put off, and one in no project is from then on in its parent's, else in the agent's.
 ///
 /// # Errors
 ///
@@ -347,6 +400,7 @@ pub(crate) fn change_assignment(
                     int(event)?,
                 ),
             )?;
+            take_up(tx, p)?;
         }
         (AssignmentChange::Ended(_), Some((to, reason))) => {
             update(

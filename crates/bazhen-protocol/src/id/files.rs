@@ -1211,6 +1211,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/SentTo.json"),
     ),
     (
+        "SetTaskRequest.json",
+        include_str!("../../../../packages/protocol/schema/SetTaskRequest.json"),
+    ),
+    (
         "Shell.json",
         include_str!("../../../../packages/protocol/schema/Shell.json"),
     ),
@@ -1431,12 +1435,20 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/TaskPastRow.json"),
     ),
     (
+        "TaskStands.json",
+        include_str!("../../../../packages/protocol/schema/TaskStands.json"),
+    ),
+    (
         "TaskState.json",
         include_str!("../../../../packages/protocol/schema/TaskState.json"),
     ),
     (
         "TaskTitle.json",
         include_str!("../../../../packages/protocol/schema/TaskTitle.json"),
+    ),
+    (
+        "TaskWait.json",
+        include_str!("../../../../packages/protocol/schema/TaskWait.json"),
     ),
     (
         "TasksArgs.json",

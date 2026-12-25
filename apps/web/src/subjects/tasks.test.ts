@@ -36,6 +36,7 @@ const held = (n: number, over: object = {}) => ({
   title: `Task ${n}`,
   holders: [{ agentId: wireId("agent", n), role: "worker" }],
   holderCount: 1,
+  project: "lark",
   ...over,
 });
 const available = (n: number, over: object = {}) => ({
@@ -43,6 +44,9 @@ const available = (n: number, over: object = {}) => ({
   title: `Task ${n}`,
   ownerAgentId: null,
   createdAt: "2026-12-20T10:00:00.000Z",
+  project: null,
+  waitsOn: [{ id: wireId("task", 9), title: "Task 9", stands: "put_off" }],
+  waitsOnCount: 1,
   ...over,
 });
 const finished = (n: number, over: object = {}) => ({
@@ -50,16 +54,22 @@ const finished = (n: number, over: object = {}) => ({
   title: `Task ${n}`,
   outcome: "done",
   finishedAt: "2026-12-20T11:00:00.000Z",
+  project: null,
   ...over,
 });
 
 const BODY = {
-  fields: { heldCount: 140, availableCount: 1, finishedCount: 1 },
-  lists: { held: [held(1), held(2)], available: [available(3)], finished: [finished(4)] },
+  fields: { heldCount: 140, availableCount: 1, putOffCount: 1, finishedCount: 1 },
+  lists: {
+    held: [held(1), held(2)],
+    available: [available(3)],
+    putOff: [available(7)],
+    finished: [finished(4)],
+  },
 };
 
 describe("useTasks", () => {
-  it("holds the tasks held, free and finished, and how many of each there are", () => {
+  it("holds the tasks held, free, put off and finished, and how many of each there are", () => {
     const { fake, tasks } = mount();
     act(() => fake.view(1, BODY));
     expect([fake.opened(1).view, fake.opened(1).args, tasks()]).toEqual([
@@ -77,6 +87,7 @@ describe("useTasks", () => {
         lists: {
           held: [held(1, { holderCount: "1" }), held(2)],
           available: [available(3), available(5, { createdAt: "today" })],
+          putOff: [available(8, { waitsOn: null }), available(7)],
           finished: [finished(6, { outcome: "lost" }), finished(4)],
         },
       }),
@@ -84,9 +95,11 @@ describe("useTasks", () => {
     expect(tasks()).toEqual({
       held: [held(2)],
       available: [available(3)],
+      putOff: [available(7)],
       finished: [finished(4)],
       heldCount: null,
       availableCount: null,
+      putOffCount: null,
       finishedCount: null,
     });
   });

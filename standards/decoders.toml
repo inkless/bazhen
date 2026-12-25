@@ -175,6 +175,7 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 "crates/bazhen-work/src/tasks.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::asked" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::note_reopening" = "tasks"
+"crates/bazhen-work/src/fuzzed.rs::waiting_for" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::answering" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::passing" = "tasks"
 "crates/bazhen-work/src/fuzzed.rs::choosing" = "tasks"
@@ -477,6 +478,12 @@ checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/reopen.rs::reopened" = """\
   reopen's body, handed to edge::edge for ReopenTaskRequest, which the work layer's tasks target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs/set.rs::set" = """\
+  hands its body to edge::edge for SetTaskRequest, which the work layer's tasks target fuzzes; \
+  reads the path only as the task's id, through TaskId::parse, for the store to look up"""
+"crates/bazhen-work/src/task_verbs/set.rs::was_set" = """\
+  set's body, handed to edge::edge for SetTaskRequest, which the work layer's tasks target fuzzes; \
   reads the path only as the task's id, through TaskId::parse, for the store to look up"""
 "crates/bazhen-work/src/task_verbs/escalate.rs::escalate" = """\
   hands its body to edge::edge for EscalateRequest, which the protocol's edge target fuzzes; reads \

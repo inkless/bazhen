@@ -982,6 +982,26 @@
     }
   },
   {
+    "name": "a task set to wait for another and put off",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": ["task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"],
+        "putOff": true
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [],
+        "putOff": false
+      }
+    }
+  },
+  {
     "name": "example 87",
     "wire": {
       "type": "task.noted",
@@ -3877,6 +3897,38 @@
     }
   },
   {
+    "name": "a task set to wait for another and put off, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": ["task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"],
+        "putOff": true,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
+    "name": "a task set to wait for none, with a field no version defines in each of its objects",
+    "wire": {
+      "type": "task.set",
+      "payload": {
+        "waitsOn": [],
+        "putOff": false,
+        "fieldFromANewerDaemon": {
+          "any": [1]
+        }
+      },
+      "fieldFromANewerDaemon": {
+        "any": [1]
+      }
+    }
+  },
+  {
     "name": "example 87, with a field no version defines in each of its objects",
     "wire": {
       "type": "task.noted",
@@ -4032,7 +4084,10 @@
           "command": "git push --force-with-lease origin lk-198",
           "path": null,
           "cwd": "/w/lk-198",
-          "files": { "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"], "total": 3 },
+          "files": {
+            "names": ["/w/lk-198/src/a.rs", "/w/lk-198/src/b.rs"],
+            "total": 3
+          },
           "cut": ["command", "cwd", "files"]
         }
       }

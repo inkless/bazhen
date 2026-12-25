@@ -100,13 +100,16 @@ struct ViewRow {
     stranded: Option<i64>,
 }
 
-/// A task's row with its brief and note, read in the one statement.
+/// A task's row with its brief, note, project and whether it is put off, read in the one statement.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct DetailRow {
     #[serde(flatten)]
     task: Task,
     brief: String,
     note: Option<String>,
+    project: Option<String>,
+    put_off: bool,
 }
 
 impl TaskReads<'_, '_> {
@@ -496,7 +499,8 @@ impl TaskReads<'_, '_> {
 fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadError> {
     let id = task.as_str();
     let task_row = "SELECT id, title, state, owner_agent_id AS ownerAgentId,
-        parent_task_id AS parentTaskId, brief, note FROM tasks WHERE id = ?";
+        parent_task_id AS parentTaskId, brief, note, project, put_off AS putOff
+        FROM tasks WHERE id = ?";
     let Some(row) = rows::<DetailRow>(db, task_row, [id])?.into_iter().next() else {
         return Ok(None);
     };
@@ -523,11 +527,21 @@ fn detail(db: &Gated<'_>, task: &TaskId) -> Result<Option<TaskDetail>, TaskReadE
             &format!("{NOTE} WHERE n.task_id = ? ORDER BY n.event_id"),
             [id],
         )?,
+        project: row.project,
+        waits_on: rows(
+            db,
+            "SELECT t.id, t.title, t.state, t.owner_agent_id AS ownerAgentId,
+               t.parent_task_id AS parentTaskId
+             FROM task_waits w JOIN tasks t ON t.id = w.waits_on WHERE w.task_id = ?
+             ORDER BY w.place",
+            [id],
+        )?,
+        put_off: row.put_off,
     }))
 }
 
 /// A column that holds a boolean as 0 or 1.
-const BOOLEAN_COLUMNS: [&str; 1] = ["handoff"];
+const BOOLEAN_COLUMNS: [&str; 2] = ["handoff", "putOff"];
 
 /// Each row `sql` reads, as the type its columns name; a column of `BOOLEAN_COLUMNS` is a boolean.
 fn rows<T: DeserializeOwned>(

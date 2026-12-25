@@ -5,7 +5,7 @@ use bazhen_daemon::layer::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::id_at;
+use super::{fitting, id_at};
 use crate::projects::ProjectId;
 
 /// The view of the human's projects.
@@ -87,7 +87,7 @@ fn projects(
 ) -> Result<Option<serde_json::Value>, ViewError> {
     let count: i64 = gated.query_row("SELECT count(*) FROM projects", (), |row| row.get(0))?;
     let shown = i64::try_from(PROJECTS_SHOWN).unwrap_or(i64::MAX);
-    let mut projects = gated.query_map(
+    let projects = gated.query_map(
         "SELECT id, name, folder, created_at FROM projects ORDER BY name_key LIMIT ?",
         [shown],
         |row| {
@@ -101,16 +101,7 @@ fn projects(
             })
         },
     )?;
-    let mut bytes = 0;
-    let mut fit = 0;
-    for row in &projects {
-        bytes += serde_json::to_string(row)?.len() + 1;
-        if bytes > ROWS_MAX_BYTES {
-            break;
-        }
-        fit += 1;
-    }
-    projects.truncate(fit);
+    let projects = fitting(projects, ROWS_MAX_BYTES)?;
     let view = ProjectsView {
         fields: ProjectsFields {
             project_count: u64::try_from(count).unwrap_or(0),

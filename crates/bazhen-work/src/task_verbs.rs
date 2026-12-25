@@ -66,6 +66,7 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
         )
         .both("/tasks/{id}/finish", post(finish).with_state(core.clone()))
         .both("/tasks/{id}/reopen", post(reopen).with_state(core.clone()))
+        .both("/tasks/{id}/set", post(set).with_state(core.clone()))
         .both("/tasks/delegate", post(delegate).with_state(core.clone()))
         .both("/escalations", post(escalate).with_state(core.clone()))
         .both(
@@ -111,6 +112,7 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("POST", "/tasks/{id}/unassign"),
     ("POST", "/tasks/{id}/finish"),
     ("POST", "/tasks/{id}/reopen"),
+    ("POST", "/tasks/{id}/set"),
     ("POST", "/tasks/delegate"),
     ("POST", "/escalations"),
     ("POST", "/escalations/{id}/answer"),
@@ -1268,10 +1270,12 @@ fn new_role<'b>(
 mod delegate;
 pub(crate) mod escalate;
 pub(crate) mod reopen;
+pub(crate) mod set;
 
 use delegate::delegate;
 use escalate::escalate;
 use reopen::reopen;
+use set::set;
 
 #[cfg(test)]
 mod tests;

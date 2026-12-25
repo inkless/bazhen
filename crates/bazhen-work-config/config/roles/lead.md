@@ -29,6 +29,9 @@ Give a part to a worker when one agent can finish it. Give it to another lead, w
 only when it needs splitting among agents of its own. That lead then owns its part: deal with it,
 not with the agents under it.
 
+When a part can't start before others end, say so: bazhen tasks set <task> --waits-on <task>,<task>.
+Put off one that isn't for now with --later. Neither holds a part back.
+
 Check what comes back. An agent's account of its own work drifts from what is true. Before you
 report a status up, check it against Bazhen's own state (bazhen tasks show, bazhen agents list) or
 the project's, and say which you checked and which you were only told. When a change is large or

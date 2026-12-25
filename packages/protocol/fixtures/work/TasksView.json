@@ -5,7 +5,8 @@
       "fields": {
         "availableCount": 2,
         "finishedCount": 2,
-        "heldCount": 2
+        "heldCount": 2,
+        "putOffCount": 2
       },
       "lists": {
         "available": [
@@ -13,13 +14,35 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
-            "title": "Fix the build"
+            "project": null,
+            "title": "Fix the build",
+            "waitsOn": [],
+            "waitsOnCount": 0
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "title": "Test the build"
+            "project": "lark",
+            "title": "Test the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 4
           }
         ],
         "finished": [
@@ -27,12 +50,14 @@
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
+            "project": "lark",
             "title": "Bump the version"
           },
           {
             "finishedAt": "2026-12-22T11:30:00.000Z",
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
+            "project": null,
             "title": "Try the other way"
           }
         ],
@@ -46,6 +71,7 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": "lark",
             "title": "Ship the release"
           },
           {
@@ -58,7 +84,44 @@
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": null,
             "title": "Write the release notes"
+          }
+        ],
+        "putOff": [
+          {
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": null,
+            "project": "lark",
+            "title": "Drop the old build",
+            "waitsOn": [],
+            "waitsOnCount": 0
+          },
+          {
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "project": null,
+            "title": "Rename the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 3
           }
         ]
       }
@@ -67,7 +130,8 @@
       "fields": {
         "availableCount": 2,
         "finishedCount": 2,
-        "heldCount": 2
+        "heldCount": 2,
+        "putOffCount": 2
       },
       "lists": {
         "available": [
@@ -75,13 +139,35 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
-            "title": "Fix the build"
+            "project": null,
+            "title": "Fix the build",
+            "waitsOn": [],
+            "waitsOnCount": 0
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "title": "Test the build"
+            "project": "lark",
+            "title": "Test the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 4
           }
         ],
         "finished": [
@@ -89,12 +175,14 @@
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
+            "project": "lark",
             "title": "Bump the version"
           },
           {
             "finishedAt": "2026-12-22T11:30:00.000Z",
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
+            "project": null,
             "title": "Try the other way"
           }
         ],
@@ -108,6 +196,7 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": "lark",
             "title": "Ship the release"
           },
           {
@@ -120,7 +209,44 @@
             ],
             "id": "task_01a29b14fb617e3f8a7c9e1b3d5f7a9c",
             "parentTaskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": null,
             "title": "Write the release notes"
+          }
+        ],
+        "putOff": [
+          {
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": null,
+            "project": "lark",
+            "title": "Drop the old build",
+            "waitsOn": [],
+            "waitsOnCount": 0
+          },
+          {
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "project": null,
+            "title": "Rename the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 3
           }
         ]
       }
@@ -132,24 +258,28 @@
       "fields": {
         "availableCount": 0,
         "finishedCount": 0,
-        "heldCount": 0
+        "heldCount": 0,
+        "putOffCount": 0
       },
       "lists": {
         "available": [],
         "finished": [],
-        "held": []
+        "held": [],
+        "putOff": []
       }
     },
     "wire": {
       "fields": {
         "availableCount": 0,
         "finishedCount": 0,
-        "heldCount": 0
+        "heldCount": 0,
+        "putOffCount": 0
       },
       "lists": {
         "available": [],
         "finished": [],
-        "held": []
+        "held": [],
+        "putOff": []
       }
     }
   },
@@ -159,7 +289,8 @@
       "fields": {
         "availableCount": 2,
         "finishedCount": 2,
-        "heldCount": 1
+        "heldCount": 1,
+        "putOffCount": 2
       },
       "lists": {
         "available": [
@@ -167,13 +298,35 @@
             "createdAt": "2026-12-22T11:29:29.000Z",
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
-            "title": "Fix the build"
+            "project": null,
+            "title": "Fix the build",
+            "waitsOn": [],
+            "waitsOnCount": 0
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "title": "Test the build"
+            "project": "lark",
+            "title": "Test the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 4
           }
         ],
         "finished": [
@@ -181,12 +334,14 @@
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
+            "project": "lark",
             "title": "Bump the version"
           },
           {
             "finishedAt": "2026-12-22T11:30:00.000Z",
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
+            "project": null,
             "title": "Try the other way"
           }
         ],
@@ -200,7 +355,44 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": "lark",
             "title": "Ship the release"
+          }
+        ],
+        "putOff": [
+          {
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": null,
+            "project": "lark",
+            "title": "Drop the old build",
+            "waitsOn": [],
+            "waitsOnCount": 0
+          },
+          {
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "project": null,
+            "title": "Rename the build",
+            "waitsOn": [
+              {
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 3
           }
         ]
       }
@@ -219,7 +411,8 @@
           ]
         },
         "finishedCount": 2,
-        "heldCount": 1
+        "heldCount": 1,
+        "putOffCount": 2
       },
       "lists": {
         "available": [
@@ -232,7 +425,10 @@
             },
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": null,
-            "title": "Fix the build"
+            "project": null,
+            "title": "Fix the build",
+            "waitsOn": [],
+            "waitsOnCount": 0
           },
           {
             "createdAt": "2026-12-22T11:29:30.000Z",
@@ -243,7 +439,41 @@
             },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
-            "title": "Test the build"
+            "project": "lark",
+            "title": "Test the build",
+            "waitsOn": [
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 4
           }
         ],
         "fieldFromANewerDaemon": {
@@ -261,6 +491,7 @@
             "finishedAt": "2026-12-22T11:40:00.000Z",
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "outcome": "done",
+            "project": "lark",
             "title": "Bump the version"
           },
           {
@@ -272,6 +503,7 @@
             "finishedAt": "2026-12-22T11:30:00.000Z",
             "id": "task_01a29b14fb607e3f8a7c9e1b3d5f7a9c",
             "outcome": "cancelled",
+            "project": null,
             "title": "Try the other way"
           }
         ],
@@ -295,7 +527,69 @@
               }
             ],
             "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+            "project": "lark",
             "title": "Ship the release"
+          }
+        ],
+        "putOff": [
+          {
+            "createdAt": "2026-12-22T11:29:28.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": null,
+            "project": "lark",
+            "title": "Drop the old build",
+            "waitsOn": [],
+            "waitsOnCount": 0
+          },
+          {
+            "createdAt": "2026-12-22T11:29:31.000Z",
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb637d27a3f2b6b0e2b2c8a1",
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "project": null,
+            "title": "Rename the build",
+            "waitsOn": [
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
+                "stands": "held",
+                "title": "Ship the release"
+              },
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb5d7d27a3f2b6b0e2b2c8a1",
+                "stands": "available",
+                "title": "Fix the build"
+              },
+              {
+                "fieldFromANewerDaemon": {
+                  "any": [
+                    1
+                  ]
+                },
+                "id": "task_01a29b14fb627d27a3f2b6b0e2b2c8a1",
+                "stands": "put_off",
+                "title": "Drop the old build"
+              }
+            ],
+            "waitsOnCount": 3
           }
         ]
       }

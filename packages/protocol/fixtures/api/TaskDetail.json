@@ -57,7 +57,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -115,7 +133,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -129,7 +165,9 @@
       "brief": "b",
       "note": null,
       "assignments": [],
-      "subtasks": []
+      "subtasks": [],
+      "waitsOn": [],
+      "putOff": false
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
@@ -141,7 +179,9 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
-      "notes": []
+      "notes": [],
+      "waitsOn": [],
+      "putOff": false
     }
   },
   {
@@ -167,7 +207,9 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
-      "notes": []
+      "notes": [],
+      "waitsOn": [],
+      "putOff": false
     }
   },
   {
@@ -181,7 +223,9 @@
       "brief": "b",
       "note": null,
       "assignments": [],
-      "subtasks": []
+      "subtasks": [],
+      "waitsOn": [],
+      "putOff": false
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
@@ -193,7 +237,9 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
-      "notes": []
+      "notes": [],
+      "waitsOn": [],
+      "putOff": false
     }
   },
   {
@@ -207,7 +253,9 @@
       "brief": "b",
       "note": null,
       "assignments": [],
-      "subtasks": []
+      "subtasks": [],
+      "waitsOn": [],
+      "putOff": false
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
@@ -219,7 +267,9 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
-      "notes": []
+      "notes": [],
+      "waitsOn": [],
+      "putOff": false
     }
   },
   {
@@ -280,7 +330,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -338,7 +406,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -399,7 +485,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -457,7 +561,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -518,7 +640,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -576,7 +716,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -637,7 +795,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -695,7 +871,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -756,7 +950,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -814,7 +1026,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -875,7 +1105,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -933,7 +1181,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -994,7 +1260,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1052,7 +1336,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -1113,7 +1415,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1171,7 +1491,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -1232,7 +1570,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1290,7 +1646,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -1351,7 +1725,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     },
     "parsed": {
       "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -1409,7 +1801,490 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    }
+  },
+  {
+    "name": "waitsOn[].state = \"open\"",
+    "wire": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    },
+    "parsed": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    }
+  },
+  {
+    "name": "waitsOn[].state = \"done\"",
+    "wire": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    },
+    "parsed": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    }
+  },
+  {
+    "name": "waitsOn[].state = \"cancelled\"",
+    "wire": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "cancelled",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "cancelled",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
+    },
+    "parsed": {
+      "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "title": "t",
+      "state": "open",
+      "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+      "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+      "brief": "b",
+      "note": "shipped",
+      "assignments": [
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "state": "ended",
+          "endReason": "unassigned"
+        },
+        {
+          "id": "asgn_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "parentAssignmentId": null,
+          "state": "active",
+          "endReason": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "notes": [
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "role": "worker",
+          "text": "Halfway.",
+          "handoff": true,
+          "at": "2026-11-16T12:00:00.000Z"
+        },
+        {
+          "eventId": 7,
+          "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "agentId": null,
+          "role": null,
+          "text": "Halfway.",
+          "handoff": false,
+          "at": "2026-11-16T12:00:00.000Z"
+        }
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "cancelled",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "cancelled",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -1496,6 +2371,34 @@
           }
         }
       ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null,
+          "fieldFromANewerDaemon": {
+            "any": [
+              1
+            ]
+          }
+        }
+      ],
+      "putOff": true,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -1558,7 +2461,25 @@
           "handoff": false,
           "at": "2026-11-16T12:00:00.000Z"
         }
-      ]
+      ],
+      "project": "lark",
+      "waitsOn": [
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8e",
+          "title": "t",
+          "state": "open",
+          "ownerAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
+          "parentTaskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d"
+        },
+        {
+          "id": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c8f",
+          "title": "t",
+          "state": "done",
+          "ownerAgentId": null,
+          "parentTaskId": null
+        }
+      ],
+      "putOff": true
     }
   },
   {
@@ -1573,6 +2494,8 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
+      "waitsOn": [],
+      "putOff": false,
       "fieldFromANewerDaemon": {
         "any": [
           1
@@ -1589,7 +2512,9 @@
       "note": null,
       "assignments": [],
       "subtasks": [],
-      "notes": []
+      "notes": [],
+      "waitsOn": [],
+      "putOff": false
     }
   }
 ]

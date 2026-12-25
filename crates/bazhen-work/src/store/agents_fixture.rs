@@ -28,7 +28,7 @@ use crate::testing::{acting, daemon, latest_event, on_store, system};
 const TABLES: &[(&str, &[&str], &[&str])] = &[
     (
         "tasks",
-        &["created_by", "finished_at"],
+        &["created_by", "finished_at", "project", "put_off"],
         &["created_event_id", "updated_event_id"],
     ),
     ("task_notes", &["at"], &["event_id"]),
