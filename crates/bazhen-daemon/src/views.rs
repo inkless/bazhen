@@ -163,6 +163,7 @@ pub(crate) struct Inputs {
     keys: Arc<Keys>,
     programs: Arc<crate::programs::Programs>,
     applier: Option<Arc<crate::in_force::Applier>>,
+    own: Option<Arc<crate::approver::Own>>,
     host: Arc<str>,
     shells: Option<Arc<crate::shells::Shells>>,
     agents: Option<Arc<crate::agents::Agents>>,
@@ -185,6 +186,7 @@ impl Inputs {
             keys: Arc::new(crate::keys::Keys::new(None)),
             programs: Arc::default(),
             applier: None,
+            own: None,
             host: Arc::from("testhost"),
             shells: None,
             agents: None,
@@ -199,6 +201,7 @@ impl Inputs {
             keys: Arc::clone(&shared.keys),
             programs: Arc::clone(&shared.programs),
             applier: shared.applier.clone(),
+            own: shared.own.clone(),
             host: Arc::clone(&shared.host),
             shells: shared.shells.clone(),
             agents: shared.agents.clone(),
@@ -333,7 +336,7 @@ fn body_of(view: &impl Serialize) -> Result<ViewBody, BuildError> {
     ViewBody::new(fields, lists).map_err(BuildError::Body)
 }
 
-fn needs_you(
+pub(crate) fn needs_you(
     reads: Reads<'_>,
     inputs: &Inputs,
     args: &JsonObject,
@@ -341,7 +344,10 @@ fn needs_you(
 ) -> Result<ViewBody, BuildError> {
     let args = serde_json::from_value::<NeedsYouArgs>(Value::Object(args.clone()))
         .map_err(|_| BuildError::Args)?;
-    body_of(&reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?)
+    let mut view = reads.needs_you(viewer, args, &inputs.kinds, &inputs.inbox)?;
+    (view.fields.approver_by, view.fields.approver_problem) =
+        crate::approver::shown(reads, inputs.own.as_ref(), &inputs.programs)?;
+    body_of(&view)
 }
 
 fn agent_list(

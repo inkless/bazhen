@@ -11,7 +11,7 @@ use axum::{Extension, Json};
 use bazhen_protocol::daemon::ErrorCode;
 use bazhen_protocol::edge::{Refused, edge};
 use bazhen_protocol::programs::{
-    ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
+    APPROVER, ConfirmProgramRequest, SwitchApproverRequest, SwitchApproverResponse,
 };
 
 use crate::callers::{Caller, caller_of};
@@ -96,6 +96,11 @@ pub(crate) async fn try_now(
 ) -> Response {
     let tried = async {
         device?;
+        if name == APPROVER
+            && let Some(ran) = crate::approver::try_own(&shared).await
+        {
+            return Ok(ran);
+        }
         shared.programs.try_now(&shared.store, name).await
     };
     match tried.await {

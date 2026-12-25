@@ -454,6 +454,52 @@ fn the_confirmed_approver_answers_a_request_before_the_human_until_it_is_switche
     );
 }
 
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn claude_code_answers_by_the_users_rules_once_switched_on_where_there_is_no_script() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = Daemon::configured_with(&[("ANTHROPIC_BASE_URL", model.url())], "").unwrap();
+    let run = || -> Res<_> {
+        let rules = daemon.home.join("config/prompts");
+        fs::create_dir_all(&rules)?;
+        fs::write(
+            rules.join("approver.md"),
+            "[[fake:says:yes\nit is a test]]\n",
+        )?;
+        let by = || -> Res<_> {
+            let read: ViewResponse = daemon
+                .call("GET", "/v1/views/needs_you", None::<&()>)?
+                .json()?;
+            Ok(read.body.fields().get("approverBy").cloned())
+        };
+        let agent = daemon.launch_up("asks")?.agent_id;
+        daemon.agent_running(agent.as_str())?;
+        daemon.mail(agent.as_str(), "one", "[[fake:bash:touch by-hand]]")?;
+        let item = daemon.open_item_for("touch by-hand")?;
+        daemon.answer(&item, "allow", "allow")?;
+        wait_within("the command the human allowed", UP, || {
+            Ok(daemon.has_file("by-hand"))
+        })?;
+        let phone = daemon.pair_browser("Phone", &daemon.url())?;
+        let url = daemon.url();
+        let headers = [("Origin", url.as_str()), ("cookie", phone.as_str())];
+        let on = SwitchApproverRequest { on: true };
+        let on = daemon.browser("POST", "/v1/approver", &headers, Some(&on))?;
+        daemon.doing_becomes(agent.as_str(), ActivityValue::Idle, UP)?;
+        daemon.mail(agent.as_str(), "two", "[[fake:bash:touch by-rules]]")?;
+        wait_within("the command the rules allowed", UP, || {
+            if !daemon.open_naming("touch by-rules")?.is_empty() {
+                return Err("the human was asked".into());
+            }
+            Ok(daemon.has_file("by-rules"))
+        })?;
+        Ok((on.status, by()?))
+    };
+    let seen = daemon.explained(run()).unwrap();
+    assert_eq!(seen, (200, Some(serde_json::json!("user_rules"))));
+}
+
 /// Who the `programs` view says is asked now, and the state of the list that says so, if any.
 fn asked(daemon: &Daemon) -> Res<(String, Option<String>)> {
     let read: ViewResponse = daemon

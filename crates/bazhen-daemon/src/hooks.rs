@@ -1337,6 +1337,7 @@ impl Hooks {
             asking.hold,
         );
         let input = asking.input.cloned();
+        let asked_on = shared.clone();
         let may_ask_first = card.kind == AttentionKind::Approval
             && card.detail.is_some()
             && hold.is_some()
@@ -1354,7 +1355,7 @@ impl Hooks {
                 }
                 let id = bazhen_store::mint_attention()?;
                 let by = may_ask_first
-                    .then(|| crate::approver::in_force(store))
+                    .then(|| crate::approver::in_force(&asked_on, store))
                     .flatten();
                 if by.is_none() && !store.write(|w| card.open(w, &id))? {
                     return Ok(None);

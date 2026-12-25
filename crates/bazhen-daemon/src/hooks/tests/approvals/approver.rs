@@ -4,12 +4,17 @@
 
 use std::path::PathBuf;
 
+use bazhen_protocol::names::{LauncherName, ModelName};
 use bazhen_protocol::programs::APPROVER;
 use bazhen_store::AttentionView;
 
 use super::*;
-use crate::approver::tests::{confirmed, put_on, stopped, switched};
+use crate::approver::Own;
+use crate::approver::tests::{confirmed, programs, put_on, stopped, switched};
 use crate::attention::Inbox;
+use crate::commands::Commands;
+use crate::config::{ApproverSettings, NamedProgram, NamedPrograms};
+use crate::launchers::Launchers;
 
 const YES: &str = "#!/bin/sh\necho yes\necho it only reads\n";
 
@@ -386,7 +391,8 @@ fn gives_the_script_what_the_request_asks_and_who_asks_it() {
     let [mut fetch, run] = given.map(|text| serde_json::from_slice::<Value>(&text).unwrap());
     let input = fetch["input"].take();
     let input = input.as_str().unwrap();
-    assert!(input.starts_with(r#"{"prompt":"éé"#), "{input}");
+    let shown = r#"{"url":"https://example.com","prompt":"éé"#;
+    assert!(input.starts_with(shown), "{input}");
     assert_eq!(input.encode_utf16().count(), 4096);
     assert_eq!(
         fetch,
@@ -399,4 +405,521 @@ fn gives_the_script_what_the_request_asks_and_who_asks_it() {
         (&run["command"], &run["input"]),
         (&json!("ls"), &Value::Null)
     );
+}
+
+/// What Claude Code prints of a run that answers `result`.
+fn prints(result: &str) -> String {
+    let said = json!({ "is_error": false, "result": result });
+    format!("cat > /dev/null; printf '%s' '{said}'")
+}
+
+/// How Bazhen's own is set up beside a stand-in `claude`.
+struct Setup {
+    settings: ApproverSettings,
+    launchers: Launchers,
+    named: NamedPrograms,
+    seconds: u64,
+    /// The file name of the stand-in.
+    program: &'static str,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            settings: ApproverSettings::default(),
+            launchers: Launchers::none(),
+            named: NamedPrograms::default(),
+            seconds: 10,
+            program: "claude",
+        }
+    }
+}
+
+impl Fixture {
+    /// Has Bazhen's own answer, no script being confirmed, with a `claude` that does `does`, or
+    /// none at all.
+    async fn own(&mut self, does: Option<&str>, setup: Setup) {
+        let bin = self.file("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        if let Some(does) = does {
+            let claude = bin.join(setup.program);
+            std::fs::write(&claude, format!("#!/bin/sh\n{does}\n")).unwrap();
+            let runs = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+            std::fs::set_permissions(&claude, runs).unwrap();
+        }
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        let env = [("PATH".into(), path.into())].into();
+        let own = Own::new(
+            self.dir.path(),
+            setup.settings,
+            Arc::new(setup.launchers),
+            Arc::new(Commands::new(env)),
+        );
+        switched(&self.shared.store, true).await;
+        self.shared = self
+            .shared
+            .clone()
+            .with_programs(programs(self.dir.path(), setup.named))
+            .with_own_approver(own.within(Duration::from_secs(setup.seconds)));
+    }
+
+    fn rules(&self, text: &str) {
+        std::fs::create_dir_all(self.file("prompts")).unwrap();
+        std::fs::write(self.file("prompts/approver.md"), text).unwrap();
+    }
+}
+
+#[test]
+fn asks_claude_code_by_the_rules_in_force_where_no_script_is_confirmed() {
+    let answers = [None, Some("Say no to all.")].map(|rules| {
+        let mut f = fixture();
+        let seen = f.file("seen");
+        let said = if rules.is_some() {
+            "no\nit wipes"
+        } else {
+            "yes\nit reads"
+        };
+        let does = format!(
+            "{{ pwd; for last; do :; done; echo \"$last\"; cat; }} > '{}'; {}",
+            seen.display(),
+            prints(said)
+        );
+        let told = runtime().block_on(async {
+            f.own(Some(&does), Setup::default()).await;
+            if let Some(rules) = rules {
+                f.rules(rules);
+            }
+            behavior(reply(asking(&f, &to_run("ls -l"))).await)
+        });
+        let seen = std::fs::read_to_string(seen).unwrap();
+        assert!(seen.starts_with("/\n"), "{seen}");
+        assert!(seen.contains(rules.unwrap_or("yes, no or pass")), "{seen}");
+        assert!(seen.contains(r#""command":"ls -l""#), "{seen}");
+        (told, f.of("attention.answered").remove(0))
+    });
+    let digest = crate::devices::sha256_hex("Say no to all.");
+    let theirs: String = digest.chars().take(12).collect();
+    assert_eq!(
+        answers,
+        [
+            (
+                Some("allow".to_owned()),
+                json!({ "decision": "allow", "because": "it reads", "rules": "bazhen" })
+            ),
+            (
+                Some("deny".to_owned()),
+                json!({
+                    "decision": "deny", "reasonGiven": true, "because": "it wipes",
+                    "rules": theirs,
+                })
+            ),
+        ]
+    );
+}
+
+#[test]
+fn leaves_a_request_to_the_human_however_claude_code_fails_to_answer() {
+    let named = |name: &str| ApproverSettings {
+        launcher: LauncherName::parse(name),
+        ..ApproverSettings::default()
+    };
+    let gateway = || Launchers::one("gateway", HarnessId::ClaudeCode, &["sh"]);
+    let through = |name: &str| Setup {
+        settings: named(name),
+        launchers: gateway(),
+        ..Setup::default()
+    };
+    let quick = || Setup {
+        seconds: 1,
+        ..Setup::default()
+    };
+    let refused = r#"echo '{"subtype":"success","is_error":true,"result":"Not logged in"}'"#;
+    let (pass, good) = (prints("pass"), prints("yes"));
+    let cases: Vec<(Option<&str>, Setup, Option<&str>)> = vec![
+        (Some(&pass), quick(), None),
+        (None, quick(), Some("set launcher under [approver]")),
+        (
+            Some("echo 'error: unknown option' >&2; exit 1"),
+            quick(),
+            Some("exited with 1: error: unknown option"),
+        ),
+        (Some(refused), quick(), Some("Not logged in")),
+        (
+            Some("echo '{\"is_error\":fal'"),
+            quick(),
+            Some("can't be read"),
+        ),
+        (
+            Some(&good),
+            quick(),
+            Some("what it printed isn't an answer"),
+        ),
+        (
+            Some("exec sleep 60"),
+            quick(),
+            Some("didn't answer within 1 seconds"),
+        ),
+        (
+            Some(&good),
+            through("nowhere"),
+            Some("names no launcher nowhere"),
+        ),
+        (
+            Some(&good),
+            through("gateway"),
+            Some("no person has started an agent through the launcher gateway"),
+        ),
+    ];
+    for (does, setup, failed) in cases {
+        let mut f = fixture();
+        let told = runtime().block_on(async {
+            f.own(does, setup).await;
+            let held = asking(&f, &to_run("ls"));
+            let id = opens(&f).await;
+            flushed(&f).await;
+            answered(&f, id.as_str(), "k", "deny").await;
+            behavior(reply(held).await)
+        });
+        let failures = f.failures();
+        assert_eq!(told.as_deref(), Some("deny"), "{does:?}");
+        match failed {
+            None => assert_eq!(failures, Vec::<String>::new(), "{does:?}"),
+            Some(how) => assert!(
+                matches!(&failures[..], [said] if said.contains(how)),
+                "{does:?}: {failures:?}"
+            ),
+        }
+    }
+}
+
+#[test]
+fn asks_claude_code_nothing_when_the_user_s_rules_can_t_be_used() {
+    let mut f = fixture();
+    let does = f.waits("");
+    runtime().block_on(async {
+        let setup = Setup {
+            seconds: 1,
+            ..Setup::default()
+        };
+        f.own(Some(&does), setup).await;
+        f.rules("");
+        let held = asking(&f, &to_run("ls"));
+        opens(&f).await;
+        flushed(&f).await;
+        held.abort();
+    });
+    let failures = f.failures();
+    assert!(
+        matches!(&failures[..], [said] if said.contains("prompts/approver.md can't be used: it is empty")),
+        "{failures:?}"
+    );
+    assert!(!f.file("asked").exists());
+}
+
+#[test]
+fn never_answers_in_place_of_a_script_that_waits_to_be_confirmed_or_was_stopped() {
+    let program = NamedProgram {
+        file: "~/bin/approver".to_owned(),
+        time_limit_seconds: 10,
+    };
+    let waiting = NamedPrograms {
+        named: [(APPROVER.to_owned(), Ok(program))].into(),
+        problem: None,
+    };
+    let unread = NamedPrograms {
+        named: std::collections::BTreeMap::new(),
+        problem: Some("[programs] is a table".to_owned()),
+    };
+    for (stop, named) in [
+        (false, waiting),
+        (false, unread),
+        (true, NamedPrograms::default()),
+    ] {
+        let mut f = fixture();
+        let does = f.waits("");
+        runtime().block_on(async {
+            let setup = Setup {
+                named,
+                seconds: 1,
+                ..Setup::default()
+            };
+            f.own(Some(&does), setup).await;
+            if stop {
+                f.confirmed(YES, 10).await;
+                stopped(&f.shared.store).await;
+            }
+            let (held, _) = asked(&f, to_run("ls")).await;
+            held.abort();
+        });
+        assert!(!f.file("asked").exists(), "stopped: {stop}");
+        assert_eq!(f.failures(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn drops_claude_code_s_answer_once_a_script_is_confirmed_or_the_switch_was_touched() {
+    for touch in ["script", "off"] {
+        let mut f = fixture();
+        let does = f.waits(&prints("yes\nit reads"));
+        runtime().block_on(async {
+            f.own(Some(&does), Setup::default()).await;
+            let held = asking(&f, &to_run("ls"));
+            f.until_asked().await;
+            match touch {
+                "script" => f.confirmed(YES, 10).await,
+                _ => f.switched(false).await,
+            }
+            f.go();
+            until(|| held.is_finished() || !open_items(&f).is_empty()).await;
+            assert!(!held.is_finished(), "{touch}: it was answered");
+            opens(&f).await;
+            held.abort();
+        });
+        assert_eq!(f.of("attention.answered"), Vec::<Value>::new(), "{touch}");
+    }
+}
+
+#[test]
+fn asks_four_at_once_and_leaves_one_whose_time_runs_out_in_the_line_to_the_human_unremarked() {
+    let mut f = fixture();
+    let runs = f.file("runs");
+    std::fs::create_dir(&runs).unwrap();
+    let count = || std::fs::read_dir(&runs).unwrap().count();
+    let does = format!(
+        "touch '{}'/$$; while [ ! -e '{}' ]; do sleep 0.02; done; {}",
+        runs.display(),
+        f.file("go").display(),
+        prints("pass")
+    );
+    runtime().block_on(async {
+        f.own(
+            Some(&does),
+            Setup {
+                seconds: 3,
+                ..Setup::default()
+            },
+        )
+        .await;
+        let mut held: Vec<_> = (0..4)
+            .map(|n| asking(&f, &to_run(&format!("ls {n}"))))
+            .collect();
+        assert!(until(|| count() == 4).await, "{} runs", count());
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        held.push(asking(&f, &to_run("ls fifth")));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!((count(), open_items(&f).len()), (4, 0));
+        f.go();
+        assert!(until(|| open_items(&f).len() == 5).await);
+        assert_eq!(count(), 5);
+        std::fs::remove_file(f.file("go")).unwrap();
+        let line = f.shared.own.clone().unwrap();
+        let _turns = line.all_turns().await;
+        held.push(asking(&f, &to_run("ls sixth")));
+        assert!(until(|| open_items(&f).len() == 6).await);
+        flushed(&f).await;
+        assert_eq!(count(), 5);
+        held.iter().for_each(JoinHandle::abort);
+    });
+    assert_eq!(f.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn leaves_a_request_to_the_human_when_the_rules_change_while_it_is_judged() {
+    for (before, after) in [
+        (None, Some("Say no to all.")),
+        (Some("Say yes."), Some("Say no to all.")),
+        (Some("Say yes."), Some("")),
+        (Some("Say yes."), None),
+    ] {
+        let mut f = fixture();
+        let does = f.waits(&prints("yes\nit reads"));
+        runtime().block_on(async {
+            f.own(Some(&does), Setup::default()).await;
+            if let Some(rules) = before {
+                f.rules(rules);
+            }
+            let held = asking(&f, &to_run("ls"));
+            f.until_asked().await;
+            match after {
+                Some(rules) => f.rules(rules),
+                None => std::fs::remove_file(f.file("prompts/approver.md")).unwrap(),
+            }
+            f.go();
+            until(|| held.is_finished() || !open_items(&f).is_empty()).await;
+            assert!(
+                !held.is_finished(),
+                "{before:?} to {after:?}: it was answered"
+            );
+            opens(&f).await;
+            held.abort();
+        });
+        assert_eq!(f.of("attention.answered"), Vec::<Value>::new());
+    }
+}
+
+#[test]
+fn asks_through_the_launcher_and_the_model_the_config_names_once_a_person_started_it() {
+    let command = ["wrapper", "claude"];
+    let through = LaunchAgentRequest {
+        launcher: LauncherName::parse("gateway"),
+        launcher_digest: Some(crate::agents::tests::gateway_digest(&command)),
+        ..launch()
+    };
+    let mut f = launched_as(Duration::from_millis(50), &through);
+    let seen = f.file("seen");
+    let does = format!(
+        "echo \"$@\" > '{}'; {}",
+        seen.display(),
+        prints("yes\nit reads")
+    );
+    let setup = Setup {
+        settings: ApproverSettings {
+            model: ModelName::parse("haiku"),
+            launcher: LauncherName::parse("gateway"),
+        },
+        launchers: crate::agents::tests::gateway(&command),
+        program: "wrapper",
+        ..Setup::default()
+    };
+    let told = runtime().block_on(async {
+        f.own(Some(&does), setup).await;
+        behavior(reply(asking(&f, &to_run("ls"))).await)
+    });
+    assert_eq!(told.as_deref(), Some("allow"));
+    let seen = std::fs::read_to_string(seen).unwrap();
+    assert!(seen.starts_with("claude "), "{seen}");
+    assert!(seen.contains("--model haiku"), "{seen}");
+}
+
+#[test]
+fn shows_who_answers_and_what_is_wrong_with_the_user_s_rules() {
+    let mut f = fixture();
+    let shown = |f: &Fixture| {
+        let reader = f.shared.store.reader().unwrap();
+        let inputs = crate::views::Inputs::of(&f.shared);
+        let owner = bazhen_store::ViewerClass::Owner;
+        let args = serde_json::Map::new();
+        let view = crate::views::needs_you(reader.reads(), &inputs, &args, owner).unwrap();
+        let view = serde_json::to_value(&view).unwrap();
+        let fields = &view["fields"];
+        (
+            fields["approverBy"].clone(),
+            fields["approverProblem"].clone(),
+        )
+    };
+    let states = runtime().block_on(async {
+        let bare = shown(&f);
+        f.own(None, Setup::default()).await;
+        let on = shown(&f);
+        f.switched(false).await;
+        let off = shown(&f);
+        f.rules("Say pass.");
+        let users = shown(&f);
+        f.rules("");
+        let broken = shown(&f);
+        f.switched(true).await;
+        f.confirmed(YES, 10).await;
+        let script = shown(&f);
+        stopped(&f.shared.store).await;
+        [bare, on, off, users, broken, script, shown(&f)]
+    });
+    let by = |who: &str| (json!(who), Value::Null);
+    let nobody = || (Value::Null, Value::Null);
+    let empty = json!("prompts/approver.md can't be used: it is empty");
+    assert_eq!(
+        states,
+        [
+            nobody(),
+            by("bazhen_rules"),
+            by("bazhen_rules"),
+            by("user_rules"),
+            (json!("user_rules"), empty),
+            by("script"),
+            nobody(),
+        ]
+    );
+}
+
+#[test]
+fn tries_claude_code_on_the_sample_where_it_is_who_answers() {
+    let tries = [(None, true), (Some("Say pass."), false)].map(|(rules, on)| {
+        let mut f = fixture();
+        let seen = f.file("seen");
+        let does = format!("cat > '{}'; {}", seen.display(), prints("pass\nnot mine"));
+        let tried = runtime().block_on(async {
+            f.own(Some(&does), Setup::default()).await;
+            f.switched(on).await;
+            if let Some(rules) = rules {
+                f.rules(rules);
+            }
+            crate::approver::try_own(&f.shared).await.unwrap()
+        });
+        let seen = std::fs::read_to_string(seen).unwrap();
+        assert_eq!(seen, crate::approver::sample());
+        (tried.exit_code, tried.problem, tried.stdout)
+    });
+    let said = || (Some(0), None, "pass\nnot mine".to_owned());
+    assert_eq!(tries, [said(), said()]);
+
+    let mut f = fixture();
+    let scripts = runtime().block_on(async {
+        f.own(None, Setup::default()).await;
+        let failed = crate::approver::try_own(&f.shared).await.unwrap();
+        assert_eq!(failed.exit_code, None);
+        assert!(
+            failed
+                .problem
+                .unwrap()
+                .contains("set launcher under [approver]")
+        );
+        f.confirmed(YES, 10).await;
+        crate::approver::try_own(&f.shared).await
+    });
+    assert_eq!(scripts, None);
+}
+
+#[test]
+fn asks_claude_code_only_of_a_request_it_can_be_shown_whole_but_for_the_text_of_an_edit() {
+    let long = "x".repeat(5000);
+    let tool = |name: &str, input: Value| {
+        event(
+            json!({ "tool_name": name, "tool_input": input }),
+            "PermissionRequest",
+            None,
+        )
+    };
+    let cases = [
+        (to_run(&long), false),
+        (
+            tool(
+                "Bash",
+                json!({ "command": "ls", "description": long, "dangerouslyDisableSandbox": true }),
+            ),
+            false,
+        ),
+        (
+            tool("Write", json!({ "file_path": "/w/a", "content": long })),
+            true,
+        ),
+    ];
+    for (n, (request, is_asked)) in cases.into_iter().enumerate() {
+        let mut f = fixture();
+        let does = format!(
+            "touch '{}'; {}",
+            f.file("ran").display(),
+            prints("yes\nit reads")
+        );
+        let answered = runtime().block_on(async {
+            f.own(Some(&does), Setup::default()).await;
+            let held = asking(&f, &request);
+            until(|| held.is_finished() || !open_items(&f).is_empty()).await;
+            flushed(&f).await;
+            let answered = held.is_finished();
+            held.abort();
+            answered
+        });
+        let ran = f.file("ran").exists();
+        assert_eq!((answered, ran), (is_asked, is_asked), "case {n}");
+        assert_eq!(f.failures(), Vec::<String>::new(), "case {n}");
+    }
 }

@@ -1,0 +1,18 @@
+{
+  "$id": "ApproverBy",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "script",
+      "type": "string"
+    },
+    {
+      "const": "bazhen_rules",
+      "type": "string"
+    },
+    {
+      "const": "user_rules",
+      "type": "string"
+    }
+  ]
+}

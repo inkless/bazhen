@@ -7988,5 +7988,24 @@
         "theme": "dark"
       }
     }
+  },
+  {
+    "name": "an answer Bazhen's own approver gave, with the rules it went by",
+    "wire": {
+      "type": "attention.answered",
+      "payload": {
+        "decision": "allow",
+        "because": "it only reads files",
+        "rules": "bazhen"
+      }
+    },
+    "parsed": {
+      "type": "attention.answered",
+      "payload": {
+        "because": "it only reads files",
+        "decision": "allow",
+        "rules": "bazhen"
+      }
+    }
   }
 ]

@@ -132,6 +132,8 @@ pub(crate) struct Shared {
     pub(crate) programs: Arc<Programs>,
     /// What applies the config file, where this daemon runs terminals.
     pub(crate) applier: Option<Arc<crate::in_force::Applier>>,
+    /// Bazhen's own approver; none on a daemon that runs no terminals.
+    pub(crate) own: Option<Arc<crate::approver::Own>>,
     /// What the agents' hooks keep between requests.
     pub(crate) hooks: Arc<crate::hooks::Hooks>,
     /// What a harness that takes mail by push is handed it through; with none, its mail stays
@@ -183,6 +185,7 @@ impl Shared {
             keys: Arc::new(Keys::new(None)),
             programs: Arc::default(),
             applier: None,
+            own: None,
             hooks: Arc::new(crate::hooks::Hooks::default()),
             push: None,
             waits: crate::waits::Waits::new(
@@ -254,6 +257,13 @@ impl Shared {
     /// The same, reading the user's key bindings from `file`.
     pub(crate) fn with_keys(mut self, file: std::path::PathBuf) -> Self {
         self.keys = Arc::new(Keys::new(Some(file)));
+        self
+    }
+
+    /// The same, with Bazhen's own approver.
+    #[must_use]
+    pub(crate) fn with_own_approver(mut self, own: crate::approver::Own) -> Self {
+        self.own = Some(Arc::new(own));
         self
     }
 

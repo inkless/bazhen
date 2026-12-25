@@ -134,6 +134,9 @@ impl Reads<'_> {
                 unanswered_at,
                 approver_on: self.approver_on()?,
                 approver_confirmed: self.program_in_force(APPROVER)?.is_some(),
+                // The rules are a file: the daemon says who it is.
+                approver_by: None,
+                approver_problem: None,
                 open_count: u64::try_from(open_count).unwrap_or(u64::MAX),
                 openings,
                 closed_count: u64::try_from(closed_count).unwrap_or(0),

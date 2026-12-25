@@ -68,14 +68,23 @@ pub(crate) fn input(text: &str) -> ToolInput {
     }
 }
 
-/// What `asked`, an object, holds beside the fields `shown` elsewhere, if anything.
+/// What `asked`, an object, holds beside the fields `shown` elsewhere, if anything. One to be
+/// cut has its longest field last, so that no short one, such as a flag, is hidden behind it.
 pub(crate) fn rest(asked: &Js, shown: impl Fn(&str, &Js) -> bool) -> Option<ToolInput> {
     let Js::Object(fields) = asked else {
         return None;
     };
     let others = fields.iter().filter(|(name, value)| !shown(name, value));
-    let others: Vec<_> = others.cloned().collect();
-    (!others.is_empty()).then(|| input(&Js::Object(others).stringify()))
+    let mut others: Vec<_> = others.cloned().collect();
+    if others.is_empty() {
+        return None;
+    }
+    let whole = input(&Js::Object(others.clone()).stringify());
+    if !whole.cut {
+        return Some(whole);
+    }
+    others.sort_by_cached_key(|(_, value)| value.stringify().len());
+    Some(input(&Js::Object(others).stringify()))
 }
 
 /// The first of `names` that fit [`TEXT_MAX`] together, each whole, and how many there are.
@@ -104,6 +113,14 @@ pub(crate) fn changing(mut detail: ApprovalDetail, files: ApprovalFiles) -> Appr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuts_only_the_longest_of_what_a_request_asks_beside() {
+        let asked = format!(r#"{{"text":"{}","dangerous":true}}"#, "x".repeat(TEXT_MAX));
+        let given = rest(&Js::parse(asked.as_bytes()).unwrap(), |_, _| false).unwrap();
+        assert!(given.cut);
+        assert!(given.text.starts_with(r#"{"dangerous":true,"text":"xx"#));
+    }
 
     #[test]
     fn cuts_each_field_to_its_length_never_inside_a_pair_and_names_each_it_cut() {

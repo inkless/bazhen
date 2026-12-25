@@ -764,6 +764,12 @@ async fn run_on(
                 tracker: tracker.clone(),
                 stop: stop.clone(),
             },
+        ))
+        .with_own_approver(crate::approver::Own::new(
+            Path::new(&startup.paths.config),
+            startup.settings.config.approver.clone(),
+            Arc::clone(watched.agents.launchers()),
+            Arc::clone(&commands),
         ));
     // Where a file can't be opened without following a link, none is served, and `brought` gives
     // no agent a folder.

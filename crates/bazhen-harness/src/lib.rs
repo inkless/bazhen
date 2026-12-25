@@ -23,6 +23,7 @@ pub use bazhen_core::server::ServerId;
 pub use bazhen_protocol::agents::HarnessId;
 pub use bazhen_protocol::ids::AgentId;
 pub use bazhen_protocol::names::LauncherName;
+pub use claude_code::one_answer::{one_answer_argv, one_answer_question, read_one_answer};
 pub use codex::{CODEX_TAKES, CodexTakes};
 pub use deliver::{
     AgentRef, Answer, HookOutput, Mail, MailRefusal, Outgoing, Pending, Pushed, Resolution,

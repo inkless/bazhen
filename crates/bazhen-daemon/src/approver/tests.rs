@@ -16,8 +16,20 @@ use crate::writer::Writer;
 /// `shared` with programs of its own under `dir`, where a phone has confirmed `text` as the
 /// approver, which a run may take `seconds` over, and switched it on.
 pub(crate) async fn put_on(shared: &Shared, dir: &Path, text: &str, seconds: u32) -> Shared {
-    let programs = Programs::new(
-        Live::default(),
+    confirmed(&shared.store, text, seconds).await;
+    switched(&shared.store, true).await;
+    shared
+        .clone()
+        .with_programs(programs(dir, NamedPrograms::default()))
+}
+
+/// Programs under `dir`, of which `config.toml` names those `named`.
+pub(crate) fn programs(dir: &Path, named: NamedPrograms) -> Programs {
+    Programs::new(
+        Live::new(InForce {
+            programs: named,
+            ..InForce::default()
+        }),
         World {
             home: dir.join("home"),
             config: None,
@@ -29,10 +41,7 @@ pub(crate) async fn put_on(shared: &Shared, dir: &Path, text: &str, seconds: u32
             tracker: TaskTracker::new(),
             stop: CancellationToken::new(),
         },
-    );
-    confirmed(&shared.store, text, seconds).await;
-    switched(&shared.store, true).await;
-    shared.clone().with_programs(programs)
+    )
 }
 
 /// Has a phone confirm `text` as the approver.

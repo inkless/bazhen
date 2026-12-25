@@ -7,6 +7,7 @@ use std::cell::RefCell;
 
 use bazhen_protocol::agents::COMPACT_WINDOW_TOKENS;
 use bazhen_protocol::detach_keys::DetachKeys;
+use bazhen_protocol::names::{LAUNCHER_NAME_RULE, LauncherName, MODEL_NAME_RULE, ModelName};
 use bazhen_protocol::programs::{
     PROGRAM_NAME_MAX, PROGRAM_SECONDS_DEFAULT, PROGRAM_SECONDS_MAX, PROGRAMS_MAX, is_program_name,
 };
@@ -288,6 +289,17 @@ fn default_runtime(value: &DeValue<'_>, path: &str) -> Checked<()> {
         DeValue::String(text) if text == "tmux" => issue(path, NOT_A_RUNTIME),
         _ => choice(value, path, &RUNTIMES),
     }
+}
+
+/// A name as `parse` takes it, or `rule`.
+fn named<T>(
+    value: &DeValue<'_>,
+    path: &str,
+    parse: fn(&str) -> Option<T>,
+    rule: &str,
+) -> Checked<T> {
+    let name = string(value, path, |_| None)?;
+    parse(&name).map_or_else(|| issue(path, rule), Ok)
 }
 
 fn choice<T: Copy>(value: &DeValue<'_>, path: &str, options: &[(&str, T)]) -> Checked<T> {
@@ -713,6 +725,17 @@ fn agents_table(agents: &Table<'_, '_>, out: &mut FileConfig) {
     ]);
 }
 
+/// Reads the `[approver]` table into `out`.
+fn approver_table(approver: &Table<'_, '_>, out: &mut FileConfig) {
+    out.approver.model = approver.field("model", |v, p| {
+        named(v, p, ModelName::parse, MODEL_NAME_RULE)
+    });
+    out.approver.launcher = approver.field("launcher", |v, p| {
+        named(v, p, LauncherName::parse, LAUNCHER_NAME_RULE)
+    });
+    approver.strict(&["model", "launcher"]);
+}
+
 fn read(top: &Table<'_, '_>) -> FileConfig {
     top.refuse(
         "bank",
@@ -784,6 +807,9 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
             "listen",
         ]);
     }
+    if let Some(approver) = top.table("approver") {
+        approver_table(&approver, &mut out);
+    }
     out.programs = top
         .entries
         .get(PROGRAMS)
@@ -805,6 +831,7 @@ fn read(top: &Table<'_, '_>) -> FileConfig {
         "attach",
         "runtime",
         "web",
+        "approver",
         PROGRAMS,
         LAUNCHERS,
     ]);

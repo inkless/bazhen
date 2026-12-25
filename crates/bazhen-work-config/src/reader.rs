@@ -22,6 +22,8 @@ use crate::template::{Kind, Template};
 
 const ROLES: &str = "roles";
 const PROMPTS: &str = "prompts";
+/// The prompt beside these that the core reads itself: the approver's rules.
+const APPROVER: &str = "approver";
 
 /// What follows a problem when the file's copy read before stands in its place.
 const KEPT: &str = "; the copy read before stands";
@@ -118,12 +120,17 @@ impl Config {
         if let Ok(listing) = prompts {
             for file in &listing.files {
                 let name = file.strip_suffix(".md").unwrap_or(file);
-                if Kind::named(name).is_none() {
+                if Kind::named(name).is_none() && name != APPROVER {
                     found.push(Found {
                         file: format!("{PROMPTS}/{file}"),
                         problem: format!(
                             "Bazhen has no prompt named {name}; it has {}",
-                            Kind::ALL.map(Kind::name).join(", ")
+                            Kind::ALL
+                                .map(Kind::name)
+                                .into_iter()
+                                .chain([APPROVER])
+                                .collect::<Vec<_>>()
+                                .join(", ")
                         ),
                         kind: "unknown prompt",
                     });

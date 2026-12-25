@@ -1,5 +1,5 @@
-//! The automatic approver's switch, and whether it answers now: while it is on and a device has
-//! confirmed a program under its name.
+//! The automatic approver's switch, and who answers while it is on: the program a device confirmed
+//! under its name, or Bazhen's own.
 
 use bazhen_protocol::ids::DeviceId;
 use bazhen_protocol::programs::APPROVER;
@@ -14,8 +14,33 @@ use crate::{ProgramError, Store};
 pub struct Approver {
     /// The row that switched it on.
     switched: i64,
-    /// The row that confirmed its program.
-    confirmed: i64,
+    /// The row that confirmed its script; none for Bazhen's own.
+    confirmed: Option<i64>,
+}
+
+/// Why the approver answered as it did.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Because {
+    pub words: String,
+    /// The rules Bazhen's own answered by, as `AttentionAnswered` names them.
+    pub rules: Option<String>,
+}
+
+impl std::fmt::Debug for Because {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Because")
+            .field("words", &self.words.len())
+            .field("rules", &self.rules)
+            .finish()
+    }
+}
+
+impl Approver {
+    /// Whether it is a script the human confirmed, and not Bazhen's own.
+    #[must_use]
+    pub const fn is_script(self) -> bool {
+        self.confirmed.is_some()
+    }
 }
 
 impl Reads<'_> {
@@ -30,7 +55,9 @@ impl Reads<'_> {
         Ok(on.unwrap_or(false))
     }
 
-    /// The approver, while it is switched on and its program is confirmed.
+    /// The approver, while it is switched on: the script confirmed, or Bazhen's own where there is
+    /// none. Once a script was stopped nothing answers until the switch is put on anew: a stop
+    /// never sets another to answer.
     ///
     /// # Errors
     ///
@@ -38,11 +65,14 @@ impl Reads<'_> {
     pub fn approver(self) -> rusqlite::Result<Option<Approver>> {
         self.0
             .query_row(
-                "SELECT switch.id, program.id FROM
-                   (SELECT id, is_on FROM approver_switch ORDER BY id DESC LIMIT 1) AS switch,
+                "SELECT switch.id, iif(program.text IS NULL, NULL, program.id) FROM
+                   (SELECT id, is_on, script FROM approver_switch ORDER BY id DESC LIMIT 1)
+                     AS switch
+                   LEFT JOIN
                    (SELECT id, text FROM program_confirmations WHERE name = ?
                     ORDER BY id DESC LIMIT 1) AS program
-                 WHERE switch.is_on AND program.text IS NOT NULL",
+                 WHERE switch.is_on
+                   AND (program.id IS NULL OR program.text IS NOT NULL OR program.id = switch.script)",
                 [APPROVER],
                 |row| {
                     Ok(Approver {
@@ -73,8 +103,9 @@ impl Store {
                     .ok_or_else(|| ProgramError::NotPaired(device.clone()))?;
             }
             w.connection().execute(
-                "INSERT INTO approver_switch (is_on, at) VALUES (?, ?)",
-                (on_from.is_some(), crate::now()),
+                "INSERT INTO approver_switch (is_on, at, script) VALUES
+                   (?, ?, (SELECT max(id) FROM program_confirmations WHERE name = ?))",
+                (on_from.is_some(), crate::now(), APPROVER),
             )?;
             Ok(())
         })
@@ -118,45 +149,6 @@ mod tests {
             .unwrap()
             .collect::<rusqlite::Result<_>>()
             .unwrap()
-    }
-
-    #[test]
-    fn answers_only_while_it_is_on_and_a_program_of_its_name_is_confirmed() {
-        let dir = TempDir::new("approver-in-force");
-        let mut store = Store::open(&dir.db("a.db")).unwrap();
-        let phone = paired(&mut store);
-        let answers = |store: &Store| {
-            let reads = store.reads();
-            (
-                reads.approver_on().unwrap(),
-                reads.approver().unwrap().is_some(),
-            )
-        };
-        let mut seen = vec![answers(&store)];
-        store
-            .confirm_program(&script("other", "x"), &phone)
-            .unwrap();
-        store.switch_approver(Some(&phone)).unwrap();
-        seen.push(answers(&store));
-        store
-            .confirm_program(&script(APPROVER, "x"), &phone)
-            .unwrap();
-        seen.push(answers(&store));
-        store.switch_approver(None).unwrap();
-        seen.push(answers(&store));
-        store.switch_approver(Some(&phone)).unwrap();
-        store.stop_program(APPROVER, &phone).unwrap();
-        seen.push(answers(&store));
-        assert_eq!(
-            seen,
-            [
-                (false, false),
-                (true, false),
-                (true, true),
-                (false, false),
-                (true, false)
-            ]
-        );
     }
 
     #[test]
@@ -221,6 +213,48 @@ mod tests {
         assert_eq!(
             (notices(&store), store.reads().approver_on().unwrap()),
             (told, false)
+        );
+    }
+
+    #[test]
+    fn is_nobody_after_a_stop_though_the_clock_went_back_since_the_switch() {
+        let dir = TempDir::new("approver-clock");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let phone = paired(&mut store);
+        let one = script(APPROVER, "one");
+        store.confirm_program(&one, &phone).unwrap();
+        store.switch_approver(Some(&phone)).unwrap();
+        let ahead = "UPDATE approver_switch SET at = '9999-01-01T00:00:00.000Z'";
+        let ahead = store.write_durable(|w| w.connection().execute(ahead, ()));
+        assert_eq!(ahead.unwrap(), 1);
+        store.stop_program(APPROVER, &phone).unwrap();
+        assert_eq!(store.reads().approver().unwrap(), None);
+    }
+
+    #[test]
+    fn is_bazhen_s_own_with_no_script_and_after_a_stop_only_once_switched_on_again() {
+        let dir = TempDir::new("approver-own");
+        let mut store = Store::open(&dir.db("a.db")).unwrap();
+        let phone = paired(&mut store);
+        let by = |store: &Store| store.reads().approver().unwrap().map(Approver::is_script);
+        store
+            .confirm_program(&script("other", "x"), &phone)
+            .unwrap();
+        let off = by(&store);
+        store.switch_approver(Some(&phone)).unwrap();
+        let own = by(&store);
+        store
+            .confirm_program(&script(APPROVER, "one"), &phone)
+            .unwrap();
+        let confirmed = by(&store);
+        store.stop_program(APPROVER, &phone).unwrap();
+        let stopped = by(&store);
+        store.switch_approver(None).unwrap();
+        let off_again = by(&store);
+        store.switch_approver(Some(&phone)).unwrap();
+        assert_eq!(
+            [off, own, confirmed, stopped, off_again, by(&store)],
+            [None, Some(false), Some(true), None, None, Some(false)]
         );
     }
 }
