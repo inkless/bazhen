@@ -223,6 +223,8 @@ fn drops_an_answer_once_the_switch_was_touched_or_another_script_confirmed() {
                 }
             }
             f.go();
+            until(|| held.is_finished() || !open_items(&f).is_empty()).await;
+            assert!(!held.is_finished(), "{touch}: the script answered it");
             let id = opens(&f).await;
             answered(&f, id.as_str(), "k", "allow").await;
             behavior(reply(held).await)
