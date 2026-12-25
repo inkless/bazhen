@@ -411,7 +411,7 @@ fn refuses_the_last_worker_s_done_over_open_subtasks_which_it_cant_cancel_and_sa
 {
     let [a, b, ..] = agents();
     let worker = asgn(&a, "worker", None);
-    let (first, second) = (id(), id());
+    let [first, second] = ["LK-2", "LK-3"].map(str::to_owned);
     let said = format!(
         "the task has open subtasks ({first}, {second}): wait until they are finished, or ask \
          whoever owns them to finish or cancel them"
@@ -495,7 +495,7 @@ fn lets_a_lead_mark_the_humans_task_done_but_not_cancel_it() {
 fn refuses_to_finish_over_open_subtasks_unless_they_are_cancelled_with_it() {
     let [a, ..] = agents();
     let view = TaskView {
-        open_subtasks: vec![id()],
+        open_subtasks: vec!["LK-2".to_owned()],
         ..open(Vec::new(), Some(&a))
     };
     assert_eq!(
@@ -592,7 +592,7 @@ fn lets_the_human_and_the_owner_open_a_task_again_but_not_the_worker_that_finish
 #[test]
 fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_asks() {
     let [a, b, ..] = agents();
-    let parent = id::<bazhen_protocol::ids::kind::Task>();
+    let parent = "LK-1";
     let said = |state, caller, parent_state| {
         let on = match state {
             TaskState::Open => vec![asgn(&b, "worker", None)],
@@ -602,7 +602,7 @@ fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_ask
             state,
             ..open(on, Some(&a))
         };
-        check_reopen(&view, caller, Some((&parent, parent_state)))
+        check_reopen(&view, caller, Some((parent, parent_state)))
             .map_err(|e| (e.refusal, e.message))
     };
     let conflict = |message: String| Err((Refusal::Conflict, message));
@@ -639,7 +639,7 @@ fn gives_an_owner_whose_subtask_moved_up_no_say_on_it() {
 #[test]
 fn words_each_refusal_naming_the_agents_and_the_role() {
     let [a, b, c, _] = agents();
-    let sub = id::<bazhen_protocol::ids::kind::Task>();
+    let sub = "LK-2".to_owned();
     let worker = asgn(&b, "worker", None);
     let view = open(vec![asgn(&a, "lead", None), worker.clone()], None);
     let message = |checked: Result<(), TaskRefused>| checked.err().map(|e| e.to_string());

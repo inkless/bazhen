@@ -707,7 +707,7 @@ impl Finishing<'_> {
             for id in &subtasks {
                 let sub = reads.task(id)?.ok_or_else(|| no_such(id))?;
                 if sub.owner_agent_id.is_none() {
-                    human.push(id.as_str());
+                    human.push(called(sub.short_id.as_ref(), id));
                 }
             }
             if !human.is_empty() {

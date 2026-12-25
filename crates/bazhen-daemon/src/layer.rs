@@ -661,7 +661,7 @@ impl fmt::Debug for MailWording {
     }
 }
 
-/// One agent's message to another: who sent it, whom else it was said to, and its words.
+/// One agent's message to another: who sent it, and its words.
 #[derive(Clone, Copy)]
 pub struct PeerMail<'a> {
     pub from: &'a AgentId,
@@ -670,8 +670,6 @@ pub struct PeerMail<'a> {
     pub harness: &'a str,
     /// The folder the sender was started in.
     pub cwd: &'a str,
-    /// Whom else it was said to, for a message said to several.
-    pub to: Option<&'a str>,
     pub body: &'a str,
 }
 
@@ -682,7 +680,6 @@ impl fmt::Debug for PeerMail<'_> {
         f.debug_struct("PeerMail")
             .field("from", &self.from)
             .field("harness", &self.harness)
-            .field("to", &self.to.is_some())
             .field("body", &self.body.len())
             .finish_non_exhaustive()
     }
@@ -3069,7 +3066,6 @@ mod tests {
             name: "ada",
             harness: "codex",
             cwd: "/w",
-            to: None,
             body: "hi",
         };
         let word = |layers: &[Layer]| {

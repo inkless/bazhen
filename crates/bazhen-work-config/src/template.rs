@@ -12,14 +12,12 @@ pub enum Kind {
     Fleet,
     /// What an agent launched in a role is told: the fleet's text, then its role.
     Role,
-    /// What an agent given a role it wasn't launched in is sent, as a message of its own.
-    RoleMail,
     /// What an agent is sent when another sends it a message: the sender, then its words.
     AgentMail,
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [Self::Fleet, Self::Role, Self::RoleMail, Self::AgentMail];
+    pub const ALL: [Self; 3] = [Self::Fleet, Self::Role, Self::AgentMail];
 
     /// Its file's name in the config folder's `prompts/`, less `.md`.
     #[must_use]
@@ -27,7 +25,6 @@ impl Kind {
         match self {
             Self::Fleet => "fleet",
             Self::Role => "role",
-            Self::RoleMail => "role-mail",
             Self::AgentMail => "agent-mail",
         }
     }
@@ -38,8 +35,7 @@ impl Kind {
         match self {
             Self::Fleet => &["folder"],
             Self::Role => &["fleet", "title", "prompt"],
-            Self::RoleMail => &["task", "title", "prompt"],
-            Self::AgentMail => &["sender", "from", "to", "message"],
+            Self::AgentMail => &["sender", "from", "message"],
         }
     }
 
@@ -48,7 +44,7 @@ impl Kind {
     #[must_use]
     pub const fn required(self) -> &'static [&'static str] {
         match self {
-            Self::Fleet | Self::Role | Self::RoleMail => &[],
+            Self::Fleet | Self::Role => &[],
             Self::AgentMail => &["sender", "message"],
         }
     }
@@ -238,10 +234,10 @@ mod tests {
     #[test]
     fn refuses_a_placeholder_its_kind_doesn_t_take_by_its_line_naming_those_it_does() {
         let refused =
-            Template::parse(Kind::RoleMail, b"\n\n## {{task}}\n\nthen {{fleet}}").unwrap_err();
+            Template::parse(Kind::Role, b"\n\n## {{title}}\n\nthen {{task}}").unwrap_err();
         assert_eq!(
-            refused.problem(Kind::RoleMail),
-            "line 5: a placeholder this template doesn't take; it takes {{task}}, {{title}} and \
+            refused.problem(Kind::Role),
+            "line 5: a placeholder this template doesn't take; it takes {{fleet}}, {{title}} and \
              {{prompt}}"
         );
         assert_eq!(

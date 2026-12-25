@@ -139,10 +139,11 @@ impl TaskReads<'_, '_> {
         else {
             return Ok(None);
         };
-        let open_subtasks: Vec<TaskRow> = rows(
+        let open_subtasks: Vec<Task> = rows(
             self.0,
-            "SELECT id FROM tasks WHERE parent_task_id = ? AND state = 'open'
-             ORDER BY created_event_id",
+            &format!(
+                "{TASK} WHERE parent_task_id = ? AND state = 'open' ORDER BY created_event_id"
+            ),
             [task.as_str()],
         )?;
         let active: Vec<Assignment> = rows(
@@ -157,7 +158,10 @@ impl TaskReads<'_, '_> {
             owner_agent_id: row.owner_agent_id,
             owner_holds: row.stranded != Some(1),
             active: active.into_iter().map(active_of).collect(),
-            open_subtasks: open_subtasks.into_iter().map(|t| t.id).collect(),
+            open_subtasks: open_subtasks
+                .iter()
+                .map(|t| called(t.short_id.as_ref(), &t.id))
+                .collect(),
         }))
     }
 

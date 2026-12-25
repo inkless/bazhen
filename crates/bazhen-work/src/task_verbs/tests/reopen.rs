@@ -606,7 +606,10 @@ fn refuses_an_agent_that_neither_gave_the_task_nor_leads_what_it_is_part_of() {
     ];
     let first = (
         409,
-        format!("it is part of task {parent}, which is done: open that one again first"),
+        format!(
+            "it is part of task {}, which is done: open that one again first",
+            f.called(&parent)
+        ),
     );
     assert_eq!(
         (worker, lost, closed, events(&f)),
