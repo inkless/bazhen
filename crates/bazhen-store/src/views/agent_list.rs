@@ -115,9 +115,8 @@ impl Reads<'_> {
         })
     }
 
-    /// `live` by environment, as registered, then by project: those holding an agent that needs
-    /// the human first, then by name; in each, those agents first, then as launched. The groups,
-    /// and the agents in the order they list them.
+    /// `live` by environment, as registered, then by project, by name; in each, those that need the
+    /// human first, then as launched. The groups, and the agents in the order they list them.
     fn grouped(
         self,
         live: Vec<Listed>,
@@ -152,10 +151,7 @@ impl Reads<'_> {
             for (_, rows) in &mut projects {
                 rows.sort_by_key(|row| !row.needs_you);
             }
-            projects.sort_by(|(a, x), (b, y)| {
-                let urgent = |rows: &[AgentListRow]| rows.iter().any(|row| row.needs_you);
-                urgent(y).cmp(&urgent(x)).then_with(|| a.cmp(b))
-            });
+            projects.sort_by(|(a, _), (b, _)| a.cmp(b));
             for (project, rows) in projects {
                 groups.push(AgentListGroup {
                     id: group_id(&environment, &project),

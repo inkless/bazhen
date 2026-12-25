@@ -2713,6 +2713,33 @@
     {
       "properties": {
         "payload": {
+          "properties": {
+            "before": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "before"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "project.moved",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "payload"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "payload": {
           "type": "object"
         },
         "type": {

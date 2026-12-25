@@ -1776,6 +1776,23 @@
       "type": "object"
     }
   },
+  "project.moved": {
+    "entity": "project",
+    "payload": {
+      "properties": {
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "before"
+      ],
+      "type": "object"
+    }
+  },
   "project.prefix_chosen": {
     "entity": "project",
     "payload": {

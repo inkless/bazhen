@@ -97,6 +97,10 @@ pub(crate) fn routes(core: RouteCore) -> Routes {
             post(crate::projects::choose_prefix).with_state(core.clone()),
         )
         .both(
+            "/projects/{id}/move",
+            post(crate::projects::move_before).with_state(core.clone()),
+        )
+        .both(
             "/projects/{id}/forget",
             post(crate::projects::forget).with_state(core),
         )

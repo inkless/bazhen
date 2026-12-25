@@ -149,6 +149,7 @@ pub const PAYLOADS: &[(&str, Payload)] = &[
     ("project.created", of::<super::FolderNamed>()),
     ("project.folder_changed", of::<super::FolderChanged>()),
     ("project.prefix_chosen", of::<super::PrefixChosen>()),
+    ("project.moved", of::<super::PlaceChanged>()),
     ("project.forgotten", of::<super::Noted>()),
 ];
 

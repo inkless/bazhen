@@ -186,7 +186,7 @@ fn body(view: &AgentListView) -> ViewBody {
 }
 
 #[test]
-fn groups_by_environment_then_urgent_project_then_name_and_agents_urgent_first_then_as_launched() {
+fn groups_by_environment_then_project_by_name_whoever_needs_the_human_and_agents_urgent_first() {
     let f = Fixture::new("agents-order");
     let b1 = f.agent(1, 1, "beta", "running", 1);
     let a2 = f.agent(2, 1, "alpha", "running", 2);
@@ -218,16 +218,16 @@ fn groups_by_environment_then_urgent_project_then_name_and_agents_urgent_first_t
     assert_eq!(
         groups,
         [
+            (e1.clone(), "alpha".to_owned(), vec![a2.clone()]),
             (e1.clone(), "beta".to_owned(), vec![b3.clone(), b1.clone()]),
-            (e1.clone(), "gamma".to_owned(), vec![c4.clone()]),
-            (e1, "alpha".to_owned(), vec![a2.clone()]),
-            (e2.clone(), "zeta".to_owned(), vec![z5.clone()]),
-            (e2, "alpha".to_owned(), vec![a6.clone()]),
+            (e1, "gamma".to_owned(), vec![c4.clone()]),
+            (e2.clone(), "alpha".to_owned(), vec![a6.clone()]),
+            (e2, "zeta".to_owned(), vec![z5.clone()]),
         ]
     );
-    assert_eq!(ids(&view.lists.agents), [b3, b1, c4, a2, z5, a6]);
+    assert_eq!(ids(&view.lists.agents), [a2, b3, b1, c4, a6, z5]);
     let needs: Vec<bool> = view.lists.agents.iter().map(|a| a.needs_you).collect();
-    assert_eq!(needs, [true, false, true, false, true, false]);
+    assert_eq!(needs, [false, true, false, true, false, true]);
 }
 
 #[test]

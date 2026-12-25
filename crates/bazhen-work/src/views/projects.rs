@@ -49,7 +49,7 @@ pub struct ProjectsFields {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ProjectsLists {
-    /// The projects, by name, in any case.
+    /// The projects, in the order the human keeps them in.
     #[cfg_attr(feature = "schema", schemars(length(max = PROJECTS_SHOWN)))]
     pub projects: Vec<ProjectRow>,
 }
@@ -94,7 +94,7 @@ fn projects(
     let projects = gated.query_map(
         "SELECT id, name, folder, created_at,
            (SELECT prefix FROM task_prefixes WHERE project_key = name_key AND current = 1)
-         FROM projects ORDER BY name_key LIMIT ?",
+         FROM projects ORDER BY place, name_key LIMIT ?",
         [shown],
         |row| {
             let name: String = row.get(1)?;

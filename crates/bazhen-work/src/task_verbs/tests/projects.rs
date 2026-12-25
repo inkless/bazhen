@@ -264,7 +264,7 @@ fn forgets_a_project_leaving_its_agents_as_they_were_and_its_name_free() {
 }
 
 #[test]
-fn shows_the_projects_by_name_each_with_the_id_of_its_agents_group() {
+fn shows_each_project_with_the_id_of_its_agents_group() {
     let f = fixture();
     let groups = view(&f, "agents")["lists"]["groups"].clone();
     let label = groups[0]["project"].as_str().unwrap();
@@ -272,13 +272,139 @@ fn shows_the_projects_by_name_each_with_the_id_of_its_agents_group() {
         assert_eq!(make(&f, key, name, "~/repo").0, 200);
     }
     let rows = shown(&f);
-    let mut names = ["zeta", label, "Alpha"];
-    names.sort_by_key(|name| name.to_lowercase());
-    let order: Vec<&str> = rows.iter().map(|r| r["name"].as_str().unwrap()).collect();
     let of = |name: &str| rows.iter().find(|r| r["name"] == name).unwrap()["groupId"].clone();
-    assert_eq!(order, names);
     assert_eq!(of(label), groups[0]["id"]);
     assert_ne!(of("zeta"), of("Alpha"));
+}
+
+/// The names of the projects shown, in their order.
+fn order(f: &Fixture) -> Vec<String> {
+    named(f).into_iter().map(|(name, _)| name).collect()
+}
+
+/// Makes a project of each of `names`, in their order.
+fn make_all(f: &Fixture, names: &[&str]) {
+    for name in names {
+        let made = make(f, &format!("make-{name}"), name, "~/repo");
+        assert_eq!(made.0, 200, "{}", made.1);
+    }
+}
+
+/// The id of the project named `name`.
+fn id_of(f: &Fixture, name: &str) -> String {
+    let rows = shown(f);
+    let row = rows.iter().find(|row| row["name"] == name).unwrap();
+    row["id"].as_str().unwrap().to_owned()
+}
+
+/// Moves `project` before the one named `before`, or to the end, under `key`.
+fn move_to(f: &Fixture, key: &str, project: &str, before: Option<&str>) -> (u16, Value) {
+    let mut body = json!({ "idempotencyKey": key });
+    if let Some(before) = before {
+        body["before"] = json!(id_of(f, before));
+    }
+    post(f, &format!("/v1/projects/{project}/move"), &body)
+}
+
+#[test]
+fn puts_a_new_project_after_the_others_whatever_its_name_even_once_one_is_forgotten() {
+    let f = fixture();
+    make_all(&f, &["zeta", "mid", "alpha"]);
+    let made = order(&f);
+    let forget = post(
+        &f,
+        "/v1/projects/mid/forget",
+        &json!({ "idempotencyKey": "x" }),
+    );
+    make_all(&f, &["able"]);
+    assert_eq!(
+        (made, forget.0, order(&f)),
+        (
+            vec!["zeta".to_owned(), "mid".to_owned(), "alpha".to_owned()],
+            200,
+            vec!["zeta".to_owned(), "alpha".to_owned(), "able".to_owned()],
+        )
+    );
+}
+
+#[test]
+fn moves_a_project_before_another_or_to_the_end_by_name_or_id_and_answers_it() {
+    let f = fixture();
+    make_all(&f, &["a", "b", "c", "d"]);
+    let id = shown(&f)[3]["id"].as_str().unwrap().to_owned();
+    let up = move_to(&f, "1", &id, Some("b"));
+    let after_up = order(&f).concat();
+    let down = move_to(&f, "2", "A", Some("c"));
+    let after_down = order(&f).concat();
+    let last = move_to(&f, "3", "d", None);
+    assert_eq!(
+        (up.0, after_up.as_str(), down.0, after_down.as_str()),
+        (200, "adbc", 200, "dbac")
+    );
+    assert_eq!((last.0, order(&f).concat().as_str()), (200, "bacd"));
+    assert_eq!(
+        (&up.1["projectId"], &up.1["name"], &up.1["folder"]),
+        (&json!(id), &json!("d"), &shown(&f)[3]["folder"])
+    );
+}
+
+#[test]
+fn records_a_move_with_what_it_went_before_and_none_where_it_stays() {
+    let f = fixture();
+    make_all(&f, &["a", "b", "c"]);
+    let ids: Vec<Value> = shown(&f).iter().map(|row| row["id"].clone()).collect();
+    let events = |answer: &(u16, Value)| answer.1["eventIds"].as_array().map(Vec::len);
+    let stays = [
+        move_to(&f, "1", "a", Some("b")),
+        move_to(&f, "2", "c", None),
+        move_to(&f, "3", "b", Some("b")),
+    ];
+    let moved = move_to(&f, "4", "c", Some("a"));
+    let again = move_to(&f, "4", "c", Some("a"));
+    let last = move_to(&f, "5", "a", None);
+    let recorded = sql(&f, |db| {
+        db.prepare(
+            "SELECT entity_id, payload FROM events WHERE type = 'project.moved' ORDER BY id",
+        )?
+        .query_map((), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()
+    });
+    let recorded: Vec<(Value, Value)> = recorded
+        .into_iter()
+        .map(|(id, payload)| (json!(id), serde_json::from_str(&payload).unwrap()))
+        .collect();
+    assert_eq!(stays.each_ref().map(events), [Some(0); 3]);
+    assert_eq!((events(&moved), &again), (Some(1), &moved));
+    assert_eq!(
+        (events(&last), order(&f).concat().as_str()),
+        (Some(1), "cba")
+    );
+    assert_eq!(
+        recorded,
+        [
+            (ids[2].clone(), json!({ "before": ids[0] })),
+            (ids[0].clone(), json!({ "before": null })),
+        ]
+    );
+}
+
+#[test]
+fn moves_nothing_for_a_project_there_isnt_on_either_side_or_a_before_that_is_no_id() {
+    let f = fixture();
+    make_all(&f, &["a", "b"]);
+    let none = |name: &str| {
+        let message = format!("no project {name}");
+        (404, json!({ "error": "not_found", "message": message }))
+    };
+    let gone = "proj_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d";
+    let before_gone = json!({ "idempotencyKey": "2", "before": gone });
+    let before_name = json!({ "idempotencyKey": "3", "before": "a" });
+    assert_eq!(move_to(&f, "1", "x", Some("a")), none("x"));
+    assert_eq!(post(&f, "/v1/projects/b/move", &before_gone), none(gone));
+    assert_eq!(post(&f, "/v1/projects/b/move", &before_name).0, 400);
+    assert_eq!(order(&f).concat(), "ab");
 }
 
 #[test]

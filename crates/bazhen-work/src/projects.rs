@@ -74,6 +74,26 @@ pub struct ChangeProjectFolderRequest {
     pub folder: String,
 }
 
+/// `POST /v1/projects/{id}/move`, of the project with that id or name: to right before `before` in
+/// the order the human keeps their projects in, or to its end without one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct MoveProjectRequest {
+    #[cfg_attr(feature = "schema", schemars(length(min = 1, max = 200)))]
+    pub idempotency_key: String,
+    #[serde(
+        default,
+        deserialize_with = "bazhen_protocol::nullable::optional",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::views::id_schema::<Project>")
+    )]
+    pub before: Option<ProjectId>,
+}
+
 /// `POST /v1/projects/{id}/forget`, of the project with that id or name. Its agents, its folder
 /// and what is in it stay as they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,6 +178,13 @@ impl EdgeCheck for ChooseProjectPrefixRequest {
     }
 }
 
+impl EdgeCheck for MoveProjectRequest {
+    fn checked(self) -> Result<Self, Refused> {
+        keyed(&self.idempotency_key)?;
+        Ok(self)
+    }
+}
+
 impl EdgeCheck for ForgetProjectRequest {
     fn checked(self) -> Result<Self, Refused> {
         keyed(&self.idempotency_key)?;
@@ -237,6 +264,11 @@ enum Asked {
         project: String,
         prefix: String,
     },
+    Move {
+        project: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+    },
     Forget {
         project: String,
     },
@@ -272,6 +304,7 @@ async fn run(core: &RouteCore, caller: &Caller, key: &str, asked: Asked) -> Resp
         Asked::ChoosePrefix { project, prefix } => {
             Ok(ProjectChange::ChoosePrefix { project, prefix })
         }
+        Asked::Move { project, before } => Ok(ProjectChange::Move { project, before }),
         Asked::Forget { project } => Ok(ProjectChange::Forget { project }),
     };
     let wanted = match wanted {
@@ -334,6 +367,24 @@ pub(crate) async fn choose_prefix(
     let asked = Asked::ChoosePrefix {
         project,
         prefix: req.prefix,
+    };
+    run(&core, &caller, &req.idempotency_key, asked).await
+}
+
+/// `POST /projects/{id}/move`.
+pub(crate) async fn move_before(
+    State(core): State<RouteCore>,
+    Extension(caller): Extension<Caller>,
+    PathId(project): PathId,
+    body: Bytes,
+) -> Response {
+    let req = match edge::<MoveProjectRequest>(&body) {
+        Ok(req) => req,
+        Err(refused) => return invalid(&refused.0),
+    };
+    let asked = Asked::Move {
+        project,
+        before: req.before.map(|id| id.as_str().to_owned()),
     };
     run(&core, &caller, &req.idempotency_key, asked).await
 }

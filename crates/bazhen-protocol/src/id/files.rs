@@ -811,6 +811,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ModelName.json"),
     ),
     (
+        "MoveProjectRequest.json",
+        include_str!("../../../../packages/protocol/schema/MoveProjectRequest.json"),
+    ),
+    (
         "NameOrNone.json",
         include_str!("../../../../packages/protocol/schema/NameOrNone.json"),
     ),
