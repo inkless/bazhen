@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { selectionFailures } from "./selection-marks.ts";
 
 const failing = (css: string, filled: string[] = []) =>
-  selectionFailures({ "a.css": css }, filled).length;
+  selectionFailures({ "a.css": css }, filled, {}).length;
 
 const EDGE = "box-shadow: var(--selection-edge);";
 const FILL = "background: var(--selection-fill);";
@@ -18,7 +18,7 @@ describe("selectionFailures", () => {
   it("fails a tint, a bar on one side or an edge of its own, and names the state", () => {
     const bar = "border-inline-start: 3px solid var(--color-accent);";
     const own = "box-shadow: inset 0 0 0 2px var(--color-accent);";
-    expect(selectionFailures({ "a.css": `${ROW} { ${TINT} }` }, [])).toEqual([
+    expect(selectionFailures({ "a.css": `${ROW} { ${TINT} }` }, [], {})).toEqual([
       expect.stringMatching(/^a\.css: `\.row\[data-selected\]` is a selected state/),
     ]);
     expect(failing(`${ROW} { ${TINT} ${bar} }`)).toBe(1);
@@ -56,7 +56,19 @@ describe("selectionFailures", () => {
     expect(failing(`.command-palette-item[data-focused] { ${TINT} }`)).toBe(1);
   });
 
-  it("names a control in FILLED that no stylesheet draws", () => {
+  it("holds a control in TONED to its own fill, also under the pointer", () => {
+    const toned = { ".t[data-selected]": "var(--ok)" };
+    const count = (css: string) => selectionFailures({ "a.css": css }, [], toned).length;
+    const own = ".t[data-selected] { background: var(--ok); }";
+    expect(count(own)).toBe(0);
+    expect(count(`.t[data-selected] { ${FILL} }`)).toBe(1);
+    expect(count(`.t[data-selected] { ${EDGE} }`)).toBe(1);
+    expect(count(`${own} .t[data-selected][data-hovered] { ${TINT} }`)).toBe(1);
+  });
+
+  it("names a control in FILLED or TONED that no stylesheet draws", () => {
     expect(failing(`.a { ${TINT} }`, [".gone[data-selected]"])).toBe(1);
+    const toned = { ".gone[data-selected]": "var(--ok)" };
+    expect(selectionFailures({ "a.css": `.a { ${TINT} }` }, [], toned)).toHaveLength(1);
   });
 });

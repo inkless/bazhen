@@ -294,9 +294,9 @@
 }
 
 [data-terminal] .shells-button .toggle-button[data-selected] {
-  border-color: var(--color-terminal-tone-accent);
-  background: var(--selection-fill);
-  color: var(--color-terminal-bg);
+  border-color: var(--color-terminal-banner-positive-line);
+  background: var(--color-terminal-banner-positive-bg);
+  color: var(--color-terminal-banner-positive-text);
 }
 
 /* As tall as its bar for a finger, a tab has no room round it: the ring lies within its edge. */
