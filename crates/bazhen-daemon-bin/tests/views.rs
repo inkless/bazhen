@@ -31,6 +31,7 @@ fn refuses_an_agent_every_view_the_daemon_serves_beside_the_layers_it_ships() {
         ("agent", format!("?id={}", f.to.as_str())),
         ("shell", format!("?id={shell}")),
         ("work.task", format!("?id={task}")),
+        ("work.asked", "?name=plan".to_owned()),
     ];
     let read = f.try_views_read(&LAYERS, &args).unwrap();
     let layered: Vec<String> = LAYERS

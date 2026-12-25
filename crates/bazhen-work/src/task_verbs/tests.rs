@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::testing::{acting, on_store};
 
+mod asked;
 mod broadcast;
 mod delegate;
 mod delegate_launch;

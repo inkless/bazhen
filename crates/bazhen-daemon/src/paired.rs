@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{Request, State};
+use axum::extract::{FromRequestParts, Request, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, header::SET_COOKIE};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -53,6 +54,41 @@ pub(crate) enum Viewer {
         forwarded: bool,
     },
     OwnerLoopback,
+}
+
+/// The paired device a request is from, for a route that takes no one else, as what only the human
+/// may decide: a program that runs as them can call loopback and the socket, but holds no device's
+/// cookie. Only the gate finds one, so a layer has one only from such a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedDevice(pub(crate) DeviceId);
+
+/// Why a request has no [`PairedDevice`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("only a paired device can do this: pair this browser first")]
+pub struct NotPaired;
+
+impl IntoResponse for NotPaired {
+    fn into_response(self) -> Response {
+        fail(
+            StatusCode::FORBIDDEN,
+            ErrorCode::Forbidden,
+            &self.to_string(),
+        )
+    }
+}
+
+impl<S: Sync> FromRequestParts<S> for PairedDevice {
+    type Rejection = NotPaired;
+
+    fn from_request_parts(
+        parts: &mut Parts,
+        _: &S,
+    ) -> impl Future<Output = Result<Self, NotPaired>> {
+        std::future::ready(match parts.extensions.get::<Viewer>() {
+            Some(Viewer::Device { id, .. }) => Ok(Self(id.clone())),
+            _ => Err(NotPaired),
+        })
+    }
 }
 
 /// Marks a pairing request as one whose caller is a forwarder's: a loopback TCP caller whose
@@ -1285,6 +1321,30 @@ mod tests {
                 ),
                 &json!("closed"),
             )
+        );
+    }
+
+    #[test]
+    fn finds_a_paired_device_only_in_a_request_the_gate_let_through_as_one() {
+        let id = DeviceId::parse("dev_0190a7b2c3d47e8f9a0b1c2d3e4f5a6b").unwrap();
+        let device = Viewer::Device {
+            id: id.clone(),
+            name: "Phone".to_owned(),
+            required: true,
+            forwarded: false,
+        };
+        let runtime = crate::testing::try_runtime().unwrap();
+        let found = [Some(device), Some(Viewer::OwnerLoopback), None].map(|viewer| {
+            let mut request = Request::new(Body::empty());
+            if let Some(viewer) = viewer {
+                request.extensions_mut().insert(viewer);
+            }
+            let (mut parts, _) = request.into_parts();
+            runtime.block_on(PairedDevice::from_request_parts(&mut parts, &()))
+        });
+        assert_eq!(
+            found,
+            [Ok(PairedDevice(id)), Err(NotPaired), Err(NotPaired)]
         );
     }
 

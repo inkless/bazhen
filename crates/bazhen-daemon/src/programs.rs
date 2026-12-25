@@ -33,6 +33,7 @@ use crate::config::{NamedProgram, NamedPrograms};
 use crate::devices::{sha256_hex, unprintable};
 use crate::env::Env;
 use crate::keys::shown;
+use crate::paired::NotPaired;
 use crate::private_dir::ensure_private_dir;
 use crate::writer::Writer;
 
@@ -61,8 +62,8 @@ pub(crate) enum ProgramError {
     NotConfirmed(String),
     #[error("what was confirmed of {0} was changed in the daemon's database: confirm it again")]
     Altered(String),
-    #[error("only a paired device can do this: pair this browser first")]
-    NotPaired,
+    #[error(transparent)]
+    NotPaired(#[from] NotPaired),
     #[error("{0} is running already")]
     Running(String),
     #[error("{0} isn't a program")]
@@ -81,7 +82,7 @@ fn of_the_store(err: bazhen_store::ProgramError) -> ProgramError {
     match err {
         bazhen_store::ProgramError::NotConfirmed(name) => ProgramError::NotConfirmed(name),
         // Revoked since the gate let it through.
-        bazhen_store::ProgramError::NotPaired(_) => ProgramError::NotPaired,
+        bazhen_store::ProgramError::NotPaired(_) => NotPaired.into(),
         err => internal(err),
     }
 }

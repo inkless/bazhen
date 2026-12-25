@@ -1,0 +1,38 @@
+{
+  "$id": "AskedLists",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "projects": {
+      "items": {
+        "properties": {
+          "first": {
+            "oneOf": [
+              {
+                "const": "human",
+                "type": "string"
+              },
+              {
+                "const": "agent",
+                "type": "string"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "first"
+        ],
+        "type": "object"
+      },
+      "maxItems": 500,
+      "type": "array"
+    }
+  },
+  "required": [
+    "projects"
+  ],
+  "type": "object"
+}

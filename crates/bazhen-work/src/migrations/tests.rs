@@ -489,3 +489,8 @@ fn keeps_each_question_an_agent_has_at_the_upgrade_with_its_time_and_the_human_n
         [[Some(ASKED), Some("lead"), Some("60000"), None].map(|s| s.map(str::to_owned))]
     );
 }
+
+#[test]
+fn upgrades_through_who_is_asked_first() {
+    upgrades_through("2026-12-25-asked-first");
+}

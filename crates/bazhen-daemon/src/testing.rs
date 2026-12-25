@@ -243,6 +243,11 @@ impl Drop for Core {
     }
 }
 
+/// `device` as the gate finds it for a request from it.
+pub fn paired_device(device: bazhen_protocol::ids::DeviceId) -> crate::layer::PairedDevice {
+    crate::layer::PairedDevice(device)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;

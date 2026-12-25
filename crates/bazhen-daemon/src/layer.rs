@@ -56,6 +56,7 @@ pub use crate::callers::Caller;
 pub use crate::devices::whole;
 pub use crate::mail::{CLOSED_CALLER, GONE, MAIL_LIMIT, length};
 use crate::mail::{Queued, Sending};
+pub use crate::paired::{NotPaired, PairedDevice};
 pub use crate::routes::path_id::PathId;
 use crate::routes::{Gate, Shared, Stop, http_router_with, socket_router_with};
 pub use crate::routes::{fail, internal};
@@ -307,6 +308,27 @@ impl<'a, 'c> ViewReads<'a, 'c> {
     pub fn group_id(self, label: &str) -> rusqlite::Result<Option<String>> {
         self.gated.reads().group_id(label)
     }
+
+    /// As [`LayerTx::turns`].
+    ///
+    /// # Errors
+    ///
+    /// `SQLite`'s.
+    pub fn turns(self, table: &AskTable, name: Option<&str>) -> rusqlite::Result<Vec<Turn>> {
+        turns_confirmed(self.gated, table, name)
+    }
+}
+
+/// The agents the lists of `table` the human confirmed have asked what is asked under `name`.
+fn turns_confirmed(
+    gated: &Gated<'_>,
+    table: &AskTable,
+    name: Option<&str>,
+) -> rusqlite::Result<Vec<Turn>> {
+    let held = gated
+        .reads()
+        .program_in_force(crate::answers::ANSWERS_FILE)?;
+    Ok(crate::programs::asks_by(held.as_ref(), Some(table)).turns(table, name))
 }
 
 impl fmt::Debug for ViewReads<'_, '_> {
@@ -1459,11 +1481,25 @@ impl LayerTx<'_> {
     ///
     /// `SQLite`'s.
     pub fn turns(&self, table: &AskTable, name: Option<&str>) -> rusqlite::Result<Vec<Turn>> {
-        let held = self
-            .writer
-            .reads()
-            .program_in_force(crate::answers::ANSWERS_FILE)?;
-        Ok(crate::programs::asks_by(held.as_ref(), Some(table)).turns(table, name))
+        turns_confirmed(&self.gated, table, name)
+    }
+
+    /// Opens the notice "Who is asked", saying `change`, that `device` made it and how lately that
+    /// was paired; answers its event's id, or none, and opens none, where the device was revoked
+    /// since it called: the layer then refuses the change.
+    ///
+    /// `change` is in Bazhen's own words, and reads on into "on a paired device: Phone". What a
+    /// person typed in it is quoted as [`bazhen_protocol::text::literal`] writes it.
+    ///
+    /// # Errors
+    ///
+    /// [`AppendError`].
+    pub fn asked_changed(
+        &self,
+        device: &PairedDevice,
+        change: &str,
+    ) -> Result<Option<u64>, AppendError> {
+        self.writer.asked_changed(&device.0, change)
     }
 
     /// A new id of kind `K` for an entity the layer makes, minted now as the core mints its own.

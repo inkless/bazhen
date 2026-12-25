@@ -1,0 +1,26 @@
+{
+  "$id": "AskedRow",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "first": {
+      "oneOf": [
+        {
+          "const": "human",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "type": "string"
+        }
+      ]
+    },
+    "id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "first"
+  ],
+  "type": "object"
+}

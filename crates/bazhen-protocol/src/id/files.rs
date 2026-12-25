@@ -163,6 +163,30 @@ pub(super) const FILES: &[(&str, &str)] = &[
         include_str!("../../../../packages/protocol/schema/ApprovalFiles.json"),
     ),
     (
+        "AskedArgs.json",
+        include_str!("../../../../packages/protocol/schema/AskedArgs.json"),
+    ),
+    (
+        "AskedFields.json",
+        include_str!("../../../../packages/protocol/schema/AskedFields.json"),
+    ),
+    (
+        "AskedFirst.json",
+        include_str!("../../../../packages/protocol/schema/AskedFirst.json"),
+    ),
+    (
+        "AskedLists.json",
+        include_str!("../../../../packages/protocol/schema/AskedLists.json"),
+    ),
+    (
+        "AskedRow.json",
+        include_str!("../../../../packages/protocol/schema/AskedRow.json"),
+    ),
+    (
+        "AskedView.json",
+        include_str!("../../../../packages/protocol/schema/AskedView.json"),
+    ),
+    (
         "AssignTaskRequest.json",
         include_str!("../../../../packages/protocol/schema/AssignTaskRequest.json"),
     ),
@@ -261,6 +285,10 @@ pub(super) const FILES: &[(&str, &str)] = &[
     (
         "ChangeProjectFolderRequest.json",
         include_str!("../../../../packages/protocol/schema/ChangeProjectFolderRequest.json"),
+    ),
+    (
+        "ChooseAskedRequest.json",
+        include_str!("../../../../packages/protocol/schema/ChooseAskedRequest.json"),
     ),
     (
         "ClientEventFrame.json",

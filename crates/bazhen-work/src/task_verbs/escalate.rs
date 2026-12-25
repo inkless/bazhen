@@ -19,6 +19,7 @@ use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
 use super::{Granting, answer, check_caller, once_in};
+use crate::asked::turns_for;
 use crate::questions::{self, Asking, First};
 use crate::store::task_reads::TaskReads;
 
@@ -114,7 +115,7 @@ impl Escalating<'_> {
             }
             about = Some(task);
         }
-        let turns = tx.turns(&questions::LISTS, self.name)?;
+        let turns = turns_for(tx, caller, self.name)?;
         let first = questions::first(tx, caller, about.as_ref(), &turns)?;
         if let First::Agent(_, task) = &first {
             about.clone_from(task);

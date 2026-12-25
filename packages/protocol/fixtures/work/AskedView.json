@@ -1,0 +1,149 @@
+[
+  {
+    "name": "example 1",
+    "parsed": {
+      "fields": {
+        "first": "agent"
+      },
+      "lists": {
+        "projects": [
+          {
+            "first": "human",
+            "id": "grp_0a1b2c3d4e5f6071"
+          },
+          {
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "first": "agent"
+      },
+      "lists": {
+        "projects": [
+          {
+            "first": "human",
+            "id": "grp_0a1b2c3d4e5f6071"
+          },
+          {
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "example 2",
+    "parsed": {
+      "fields": {
+        "first": "human"
+      },
+      "lists": {
+        "projects": [
+          {
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "first": "human"
+      },
+      "lists": {
+        "projects": [
+          {
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nothing chosen",
+    "parsed": {
+      "fields": {
+        "first": "human"
+      },
+      "lists": {
+        "projects": []
+      }
+    },
+    "wire": {
+      "fields": {
+        "first": "human"
+      },
+      "lists": {
+        "projects": []
+      }
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "parsed": {
+      "fields": {
+        "first": "agent"
+      },
+      "lists": {
+        "projects": [
+          {
+            "first": "human",
+            "id": "grp_0a1b2c3d4e5f6071"
+          },
+          {
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      },
+      "fields": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "first": "agent"
+      },
+      "lists": {
+        "fieldFromANewerDaemon": {
+          "any": [
+            1
+          ]
+        },
+        "projects": [
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "first": "human",
+            "id": "grp_0a1b2c3d4e5f6071"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "first": "agent",
+            "id": "grp_0a1b2c3d4e5f6072"
+          }
+        ]
+      }
+    }
+  }
+]

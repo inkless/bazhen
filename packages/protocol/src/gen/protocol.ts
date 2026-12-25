@@ -66,6 +66,12 @@ export type ApprovalDetailField = z.infer<typeof ApprovalDetailField>;
 export const ApprovalFiles = z.object({ names: z.array(z.string()), total: z.number().int().min(0).max(9007199254740991).nullable() });
 export type ApprovalFiles = z.infer<typeof ApprovalFiles>;
 
+export const AskedArgs = z.object({ name: z.string() });
+export type AskedArgs = z.infer<typeof AskedArgs>;
+
+export const AskedFirst = z.enum(["human", "agent"]);
+export type AskedFirst = z.infer<typeof AskedFirst>;
+
 export const AssignmentEndReason = z.enum(["unassigned", "completed", "task_finished", "agent_closed", "parent_ended"]);
 export type AssignmentEndReason = z.infer<typeof AssignmentEndReason>;
 
@@ -687,6 +693,12 @@ export type AnswerAttentionResponse = z.infer<typeof AnswerAttentionResponse>;
 export const ApprovalDetail = z.object({ command: z.string().nullable(), cut: z.array(ApprovalDetailField), cwd: z.string().nullable(), files: ApprovalFiles.nullable().default(null), path: z.string().nullable(), tool: z.string() });
 export type ApprovalDetail = z.infer<typeof ApprovalDetail>;
 
+export const AskedFields = z.object({ first: AskedFirst });
+export type AskedFields = z.infer<typeof AskedFields>;
+
+export const AskedRow = z.object({ first: AskedFirst, id: z.string() });
+export type AskedRow = z.infer<typeof AskedRow>;
+
 export const AssignTaskResponse = z.object({ assignmentId: z.string().regex(new RegExp("^asgn_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), eventIds: z.array(EventId) });
 export type AssignTaskResponse = z.infer<typeof AssignTaskResponse>;
 
@@ -704,6 +716,9 @@ export type BroadcastMessageResponse = z.infer<typeof BroadcastMessageResponse>;
 
 export const CapturedEnv = z.object({ capturedAt: z.string(), kept: z.number().int().min(0).max(9007199254740991), removed: z.record(z.string(), z.number().int().min(0).max(9007199254740991)), source: EnvSource });
 export type CapturedEnv = z.infer<typeof CapturedEnv>;
+
+export const ChooseAskedRequest = z.object({ first: AskedFirst, idempotencyKey: z.string().min(1).max(200), name: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,31}$")), project: z.string().min(1).max(255) });
+export type ChooseAskedRequest = z.infer<typeof ChooseAskedRequest>;
 
 export const CloseAgentRequest = z.object({ confirmBusy: z.boolean().optional(), confirmedBusy: z.array(BusyShell).optional(), force: z.boolean().optional(), generation: z.number().int().min(0).max(9007199254740991), idempotencyKey: IdempotencyKey, keepShells: z.array(z.string().regex(new RegExp("^term_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$"))).optional() });
 export type CloseAgentRequest = z.infer<typeof CloseAgentRequest>;
@@ -999,6 +1014,9 @@ export type AgentListRow = z.infer<typeof AgentListRow>;
 export const AgentMessagesResponse = z.object({ messages: z.array(AgentMessage) });
 export type AgentMessagesResponse = z.infer<typeof AgentMessagesResponse>;
 
+export const AskedLists = z.object({ projects: z.array(AskedRow).max(500) });
+export type AskedLists = z.infer<typeof AskedLists>;
+
 export const AssignTaskRequest = z.object({ agentId: AgentRef, idempotencyKey: IdempotencyKey, role: Role });
 export type AssignTaskRequest = z.infer<typeof AssignTaskRequest>;
 
@@ -1103,6 +1121,9 @@ export type AgentListLists = z.infer<typeof AgentListLists>;
 
 export const AgentLive = z.object({ activity: Activity.nullable(), id: z.string().regex(new RegExp("^agent_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")), listening: z.boolean(), usage: Usage.nullable() });
 export type AgentLive = z.infer<typeof AgentLive>;
+
+export const AskedView = z.object({ fields: AskedFields, lists: AskedLists });
+export type AskedView = z.infer<typeof AskedView>;
 
 export const CreateTaskRequest = z.object({ assign: Grant.optional(), brief: NewTaskBrief, idempotencyKey: IdempotencyKey, parentTaskId: z.string().regex(new RegExp("^task_[0-9a-f]{12}7[0-9a-f]{3}[89ab][0-9a-f]{15}$")).optional(), title: NewTaskTitle });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;
