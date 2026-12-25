@@ -71,6 +71,22 @@ function hasFewAttributes(all: HTMLCollectionOf<Element>): boolean {
   return true;
 }
 
+/** Gives each picture of `page` the address `srcOf` has for it, and answers whether one had one. */
+function placed(page: Document, srcOf: (src: string) => string | undefined): boolean {
+  let had = false;
+  for (const image of page.querySelectorAll("img[src]")) {
+    const src = srcOf(image.getAttribute("src") ?? "");
+    if (src === undefined) continue;
+    image.setAttribute("src", src);
+    // Either would be drawn in its place, and loads nothing.
+    image.removeAttribute("srcset");
+    for (const source of image.closest("picture")?.querySelectorAll("source") ?? [])
+      source.remove();
+    had = true;
+  }
+  return had;
+}
+
 /** Takes every way out of `page` but for what is `ours`, and answers whether it had one. */
 function closed(page: Document, ours: readonly (Element | null)[]): boolean {
   let had = false;
@@ -97,10 +113,15 @@ function closed(page: Document, ours: readonly (Element | null)[]): boolean {
  * can't be made safe or would hold the app up. A link out of it is left as plain words. One to a
  * place in the page goes there; opened in a tab of its own, it shows nothing of the file.
  *
+ * `srcOf` may give a picture another address, by the one it has.
+ *
  * What is handed out is the very string that was read and found to have nothing to take: the same
  * text after another start, or written out again, may be read as other elements.
  */
-export function framed(text: string): string | undefined {
+export function framed(
+  text: string,
+  srcOf: (src: string) => string | undefined = () => undefined,
+): string | undefined {
   const until = performance.now() + MOST_MS;
   let html = FRONT + text;
   for (let round = 0; round < MOST_ROUNDS; round += 1) {
@@ -108,7 +129,8 @@ export function framed(text: string): string | undefined {
     const page = new DOMParser().parseFromString(html, "text/html");
     // The first of each, as nothing of the file's can come before them.
     const ours = [page.querySelector("meta"), page.querySelector("base")];
-    if (!closed(page, ours)) return html;
+    const hadPicture = placed(page, srcOf);
+    if (!closed(page, ours) && !hadPicture) return html;
     for (const element of ours) element?.remove();
     html = FRONT + page.documentElement.outerHTML;
   }

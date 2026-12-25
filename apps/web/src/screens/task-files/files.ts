@@ -1,5 +1,3 @@
-import type { FolderFile } from "../../subjects/task-files.ts";
-
 /** How a file is shown: Markdown drawn, HTML in a frame closed off, any other as its text. */
 export type Shown = "markdown" | "html" | "text";
 
@@ -26,12 +24,6 @@ export function sizeOf(bytes: number): string {
   }
   return `${size < 9.95 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
-
-/** The files every task's agents are told to write, in the order they are offered. */
-const MAIN: readonly string[] = ["plan.md", "notes.md", "handoff.md"];
-
-export const mainFiles = (files: readonly FolderFile[]) =>
-  files.filter(({ path }) => MAIN.includes(path));
 
 /** `part` of an address with its escapes read, or as it is when they can't be. */
 export function unescaped(part: string): string {

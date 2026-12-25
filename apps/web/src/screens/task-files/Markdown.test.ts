@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Markdown } from "./Markdown.tsx";
 import { readMarkdown } from "./page.ts";
+import { type InPage, type InPages, PicturesContext } from "./pictures.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -11,7 +12,7 @@ let unmount = () => {};
 afterEach(() => unmount());
 
 /** `text` drawn as the file `docs/plan.md` of a folder that has `docs/notes.md` too. */
-function drawn(text: string) {
+function drawn(text: string, pictures: InPages = new Map()) {
   const page = readMarkdown(text);
   if (page === undefined) throw new Error("it isn't drawn");
   const element = document.createElement("div");
@@ -19,14 +20,18 @@ function drawn(text: string) {
   const onHeading = vi.fn<(slug: string) => void>();
   act(() =>
     root.render(
-      createElement(Markdown, {
-        page,
-        path: "docs/plan.md",
-        idOf: (slug) => `h-${slug}`,
-        routeTo: (path) =>
-          path === "docs/notes.md" ? { name: "task-file", id: "task_1", path } : undefined,
-        onHeading,
-      }),
+      createElement(
+        PicturesContext,
+        { value: pictures },
+        createElement(Markdown, {
+          page,
+          path: "docs/plan.md",
+          idOf: (slug) => `h-${slug}`,
+          routeTo: (path) =>
+            path === "docs/notes.md" ? { name: "task-file", id: "task_1", path } : undefined,
+          onHeading,
+        }),
+      ),
     ),
   );
   unmount = () => act(() => root.unmount());
@@ -124,14 +129,43 @@ describe("Markdown", () => {
     expect(element.textContent).toBe("Picture: A cart Picture: data:image/png,x");
   });
 
-  it("leads to a picture of the same folder, but not from within another link", () => {
+  it("shows a picture of the same folder, in a link too, and its words until it is read", () => {
+    const text = "![A &amp; b](notes.md) [![c](notes.md)](https://a.example)";
+    const image = Object.defineProperties(new Image(), {
+      naturalWidth: { value: 30 },
+      naturalHeight: { value: 20 },
+    });
+    const picture: InPage = { is: "shown", blob: new Blob([]), url: "blob:x", image };
+    const { element, links } = drawn(text, new Map([["docs/notes.md", picture]]));
+    const seen = [...element.querySelectorAll("img")].map(({ alt, src, width, height }) => [
+      alt,
+      src,
+      width,
+      height,
+    ]);
+    expect(seen).toEqual([
+      ["A & b", "blob:x", 30, 20],
+      ["c", "blob:x", 30, 20],
+    ]);
+    expect(links()).toEqual([["", "https://a.example/"]]);
+    unmount();
+    const coming = drawn(text);
+    expect(coming.element.textContent).toBe("Picture: A & b Picture: c");
+    expect(coming.element.querySelectorAll(".md-picture-coming")).toHaveLength(2);
+  });
+
+  it("says why it doesn't show a picture, and leads to it, but not from within another link", () => {
     const { links, element } = drawn(
       "![A &amp; b](notes.md) ![](notes.md) ![gone](x.png) [![c](notes.md)](https://a.example)",
+      new Map([["docs/notes.md", { is: "damaged" }]]),
+    );
+    expect(element.textContent).toBe(
+      "Picture: A & b (damaged) Picture: notes.md (damaged) Picture: gone Picture: c (damaged)",
     );
     expect(links()).toEqual([
       ["A & b", "/tasks/task_1/files/docs/notes.md"],
       ["notes.md", "/tasks/task_1/files/docs/notes.md"],
-      ["Picture: c", "https://a.example/"],
+      ["Picture: c (damaged)", "https://a.example/"],
     ]);
     expect(element.querySelector("a a, img")).toBeNull();
   });

@@ -353,20 +353,26 @@ there; that pick is kept for the page's life (`screens/tasks/choices.tsx`), not 
 agents aren't narrowed by it.
 
 **A task's files.** The task's page lists what its folder holds, and each file opens in the reader
-(`screens/task-files/`), in the centre. Agents write these files, so what one holds is never
+(`screens/task-files/`), in the centre. In a room too narrow for the list beside it, the file's name
+opens the list. Agents write these files, so what one holds is never
 trusted. The reader opens only a path in the task's current list, at the address the list gives, and
 reads at most 1 MiB, or 10 MiB of a picture. A PNG, JPEG, GIF or WebP is one by its first bytes,
 whatever its name, and is drawn from a blob of that type (`Picture.tsx`), if it has no more than 50
 million pixels and, where less motion is asked for, at its first frame alone. Markdown is read by
 `marked`'s lexer alone and drawn as the app's own elements (`Markdown.tsx`): HTML in it shows as it
-is written, no picture loads, though one of the same folder is a link to it, and only an http(s)
-address, a file of the same folder or a heading of the page is a link. HTML is drawn in a frame with
+is written, and only an http(s) address, a file of the same folder or a heading of the page is a
+link. HTML is drawn in a frame with
 an empty `sandbox`, from its text (`framed.ts`): what could load or open an address is taken out of
 it first, and a policy of ours in front lets only its own styles and written-in pictures show, so a
 link out of it is plain words. One to a place in the page goes there, and opened in a tab of its own
 shows nothing of the file. A button shows the file as its text. `index.html`'s own
 `frame-src 'none'` holds a frame to what the app writes in it. Any other text shows as it is, and so
 does Markdown or HTML that would come to more than the app can draw at once, as a few kilobytes can.
+A page of either kind shows the pictures its text names that are in the task's current list, and
+loads no other (`pictures.ts`). The app reads each as it does one opened by itself, in the page's
+order, until the page has 50, or 20 MiB or 100 million pixels of them. An HTML page has them written
+in as data before it is drawn, so its frame still loads nothing. In Markdown one that can't be shown
+is a link to it that says why; above an HTML page a line says how many it is without.
 
 **The device's settings.** `shell/device-settings.ts` keeps them for the page's life: `app.tsx` makes
 one store over the host's storage and hands it down, and the Settings screen reads and changes it.

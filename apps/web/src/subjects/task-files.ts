@@ -1,5 +1,5 @@
 import { type FolderFile, FolderFiles } from "@bazhen/protocol/web";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FileContent } from "../store/async.ts";
 import { useStores } from "../store/hooks.ts";
 
@@ -80,6 +80,24 @@ export function useTaskFiles(id: string): Read<FolderFiles> {
     };
   }, [client, id]);
   return held.id === id ? held.read : READING;
+}
+
+/** Calls `ask`, which stays the same, at the pace a file that can't be read is asked for again. */
+export function useAskingAgain(ask: () => void, isWanted: boolean): void {
+  const { client } = useStores();
+  useEffect(() => (isWanted ? keepAsking(client, ask) : undefined), [client, ask, isWanted]);
+}
+
+/** Reads a file of a task's list once, but none listed as larger than a picture may be. */
+export function useReadFile(): (file: FolderFile, signal: AbortSignal) => Promise<FileContent> {
+  const { client } = useStores();
+  return useCallback(
+    ({ address, bytes }, signal) =>
+      bytes > MOST.picture
+        ? Promise.resolve({ is: "too-large" })
+        : client.file(`/v1/files/${address}`, MOST, { signal }),
+    [client],
+  );
 }
 
 /**

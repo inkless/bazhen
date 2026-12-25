@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { appPage, expect, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
@@ -67,6 +67,19 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await finish();
 });
 
+/**
+ * Waits until `sheet` rests at the bottom of a window `height` high. Playwright scrolls to what it
+ * presses, which can push a sheet off as it slides in; a person presses it once it rests.
+ */
+async function toRest(sheet: Locator, height: number) {
+  await expect
+    .poll(async () => {
+      const box = await sheet.boundingBox();
+      return box === null ? Infinity : Math.abs(box.y + box.height - height);
+    })
+    .toBeLessThanOrEqual(1);
+}
+
 test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
@@ -85,23 +98,28 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
 
   await page.getByRole("button", { name: "Outline" }).click();
   const outline = page.getByRole("dialog", { name: "On this page" });
-  // Playwright scrolls to what it presses, which can push a sheet off as it slides in; a person
-  // presses it once it rests.
-  await expect
-    .poll(async () => {
-      const box = await outline.boundingBox();
-      return box === null ? Infinity : Math.abs(box.y + box.height - 844);
-    })
-    .toBeLessThanOrEqual(1);
+  await toRest(outline, 844);
   await outline.getByRole("button", { name: "The end" }).click();
   await expect(outline).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
   await expect(page.getByRole("heading", { name: "The end" })).toBeFocused();
 
-  const main = page.getByRole("navigation", { name: "Main files" });
-  await main.getByRole("link", { name: "handoff.md" }).click();
+  const choose = page.getByRole("button", { name: "plan.md, choose another file" });
+  await choose.click();
+  const files = page.getByRole("dialog", { name: "All 2 files" });
+  await expect(files.locator("[aria-current]")).toHaveText(/plan\.md$/);
+  await toRest(files, 844);
+  await files.getByRole("button", { name: "plan.md" }).click();
+  await expect(files).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "The end" })).toBeInViewport();
+  await expect(choose).toBeFocused();
+  await choose.click();
+  await toRest(files, 844);
+  await files.getByRole("link", { name: "handoff.md" }).click();
+  await expect(files).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
-  await main.getByRole("link", { name: "All 2 files" }).click();
+  await expect(page.getByRole("region", { name: "handoff.md" })).toBeFocused();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });
@@ -112,14 +130,12 @@ const PNG = Buffer.from(
   "base64",
 );
 
-test("shows a picture a page leads to, and takes no page for one by its name", async ({ page }) => {
+test("shows a picture on its own, and takes no page for one by its name", async ({ page }) => {
   const { taskId, finish } = await taskWith(page, {
-    "plan.md": "# The plan\n\n![How it looks](files/look.png)\n",
     "files/look.png": PNG,
     "files/page.png": "<script>document.title = 'It ran'</script>",
   });
-  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
-  await page.getByRole("link", { name: "How it looks" }).click();
+  await page.goto(appPage(`/tasks/${taskId}/files/files/look.png`));
   await expect(page.getByText("2 × 1 pixels")).toBeVisible();
   const picture = page.getByRole("img", { name: "files/look.png" });
   await expect(picture).toHaveJSProperty("naturalWidth", 2);
@@ -153,6 +169,44 @@ async function outside() {
     },
   };
 }
+
+test("shows the pictures beside a page in it, and asks no one outside for any", async ({
+  page,
+}) => {
+  const server = await outside();
+  const { taskId, finish } = await taskWith(page, {
+    "plan.md":
+      `# The plan\n\n![How it looks](files/look.png)\n\n![Cut short](files/cut.png)\n\n` +
+      `![Far away](${server.url}/markdown.png)\n`,
+    "files/page.html":
+      `<img src="look.png" srcset="${server.url}/set 2x" alt="How it looks">` +
+      `<img src="cut.png" alt="Cut short"><img src="${server.url}/html.png" alt="Far away">`,
+    "files/look.png": PNG,
+    "files/cut.png": PNG.subarray(0, 20),
+  });
+  await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
+  const plan = page.getByRole("article", { name: "plan.md" });
+  await expect(plan.getByRole("img", { name: "How it looks" })).toHaveJSProperty("naturalWidth", 2);
+  await expect(plan.getByText("Picture: Far away")).toBeVisible();
+  await expect(plan.getByText("Picture: Cut short (damaged)")).toBeVisible();
+  await expect(plan.getByRole("img")).toHaveCount(1);
+
+  await page
+    .getByRole("navigation", { name: "Files of the task" })
+    .getByRole("link", { name: "files/page.html" })
+    .click();
+  const look = page.frameLocator("iframe").getByRole("img", { name: "How it looks" });
+  await expect(look).toHaveJSProperty("naturalWidth", 2);
+  await expect(page.getByText("1 picture isn't shown: it is too large or damaged.")).toBeVisible();
+  expect(server.asked()).toEqual({ asked: [], connections: 0 });
+  await page.request.get(`${server.url}/heard`);
+  expect(server.asked().asked).toEqual(["/heard"]);
+  server.close();
+  await page.goBack();
+  await plan.getByRole("link", { name: "Cut short" }).click();
+  await expect(page.getByText("This picture is damaged, so it can't be shown.")).toBeVisible();
+  await finish();
+});
 
 const TALL = '<div style="height: 3000px"></div>';
 

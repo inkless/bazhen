@@ -1,55 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-
-/**
- * The most pixels a picture may have, which lets a photo of 48 megapixels through: a file of a few
- * hundred kilobytes can be drawn as hundreds of millions.
- */
-const MOST_PIXELS = 50_000_000;
-
-/** The most pixels of a canvas on an iPhone before iOS 18: a larger one stays blank, with no error. */
-const MOST_CANVAS_PIXELS = 4096 * 4096;
-
-const onMotion = (changed: () => void) => {
-  const query = matchMedia("(prefers-reduced-motion: reduce)");
-  query.addEventListener("change", changed);
-  return () => query.removeEventListener("change", changed);
-};
-
-/** A picture the browser has read, which it draws only once it is on the page. */
-type Seen = { readonly url: string; readonly image: HTMLImageElement };
+import { useEffect, useRef, useState } from "react";
+import { type Opened, canMove, canvasSize, openPicture, useLessMotion } from "./pictures.ts";
 
 /**
  * The picture `blob` is, of the file `name`, never wider than its room, and its size in pixels.
  * For a person who asked for less motion an animated one stands still at its first frame.
  */
 export function Picture({ blob, name }: { blob: Blob; name: string }) {
-  const [seen, setSeen] = useState<Seen | "broken" | "too-many" | null>(null);
-  const isStill = useSyncExternalStore(
-    onMotion,
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
-  useEffect(() => {
-    const gone = new AbortController();
-    const url = URL.createObjectURL(blob);
-    const image = new Image();
-    const { signal } = gone;
-    const onLoad = () => {
-      const pixels = image.naturalWidth * image.naturalHeight;
-      setSeen(pixels > MOST_PIXELS ? "too-many" : { url, image });
-    };
-    image.addEventListener("load", onLoad, { signal });
-    image.addEventListener("error", () => setSeen("broken"), { signal });
-    image.src = url;
-    return () => {
-      gone.abort();
-      // One still loading would report its address gone, on the console.
-      if (!image.complete) image.removeAttribute("src");
-      URL.revokeObjectURL(url);
-    };
-  }, [blob]);
+  const [seen, setSeen] = useState<Opened | "damaged" | "too-many" | null>(null);
+  useEffect(() => openPicture(blob, setSeen), [blob]);
   if (seen === null) return null;
-  if (seen === "broken")
+  if (seen === "damaged") {
     return <p className="reader-said">This picture is damaged, so it can't be shown.</p>;
+  }
   if (seen === "too-many") {
     return (
       <p className="reader-said">
@@ -58,17 +20,21 @@ export function Picture({ blob, name }: { blob: Blob; name: string }) {
     );
   }
   const { naturalWidth, naturalHeight } = seen.image;
-  const canMove = blob.type !== "image/jpeg";
   return (
     <figure>
-      {isStill && canMove ? (
-        <Still image={seen.image} name={name} />
-      ) : (
-        <img src={seen.url} alt={name} />
-      )}
+      <Drawn opened={seen} type={blob.type} name={name} />
       <figcaption>{`${naturalWidth} × ${naturalHeight} pixels`}</figcaption>
     </figure>
   );
+}
+
+type DrawnProps = { opened: Opened; type: string; name: string };
+
+/** A picture that is read, of `type`; its room is its own from the start. */
+export function Drawn({ opened: { url, image }, type, name }: DrawnProps) {
+  const isStill = useLessMotion() && canMove(type);
+  if (isStill) return <Still image={image} name={name} />;
+  return <img src={url} alt={name} width={image.naturalWidth} height={image.naturalHeight} />;
 }
 
 /**
@@ -77,10 +43,7 @@ export function Picture({ blob, name }: { blob: Blob; name: string }) {
  */
 function Still({ image, name }: { image: HTMLImageElement; name: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { naturalWidth, naturalHeight } = image;
-  const scale = Math.min(1, Math.sqrt(MOST_CANVAS_PIXELS / (naturalWidth * naturalHeight)));
-  const width = Math.max(1, Math.floor(naturalWidth * scale));
-  const height = Math.max(1, Math.floor(naturalHeight * scale));
+  const { width, height } = canvasSize(image);
   useEffect(
     () => ref.current?.getContext("2d")?.drawImage(image, 0, 0, width, height),
     [image, width, height],

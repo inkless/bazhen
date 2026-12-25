@@ -70,8 +70,11 @@
 }
 
 .reader-title {
+  position: relative;
   flex: 1;
+  align-content: center;
   min-inline-size: 0;
+  min-block-size: var(--size-hit-min);
 }
 
 .reader-title h1 {
@@ -79,6 +82,51 @@
   overflow-wrap: anywhere;
   font: var(--typography-title);
   letter-spacing: var(--typography-title-letter-spacing);
+}
+
+.reader-choice {
+  display: flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-block-size: var(--space-24);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The whole title opens the list, as a finger needs more room than its name has. */
+.reader-choice::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.reader-choice > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The folder's name gives way before the file's. */
+.reader-choice > .reader-folder {
+  flex-shrink: 1000;
+}
+
+.reader-choice > .icon {
+  flex: none;
+  margin-inline-start: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.reader-choice:hover > .icon {
+  color: var(--color-text);
 }
 
 .reader-title p {
@@ -91,14 +139,13 @@
   letter-spacing: var(--typography-caption-letter-spacing);
 }
 
-.reader-task {
+.reader-title p > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .reader-facts {
-  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
@@ -112,43 +159,10 @@
   display: none;
 }
 
-:is(.reader-files, .reader-outline, .reader-outline-sheet) > ul {
+:is(.reader-files, .reader-files-sheet, .reader-outline, .reader-outline-sheet) > ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.reader-main {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-16);
-  border-block-end: var(--stroke-hairline) solid var(--color-border);
-  background: var(--color-surface);
-}
-
-.reader-main:empty {
-  display: none;
-}
-
-.reader-chip {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-block-size: var(--size-control);
-  padding-inline: var(--space-12);
-  border: var(--stroke-hairline) solid var(--color-border);
-  border-radius: var(--radius-m);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-  text-decoration: none;
-}
-
-.reader-chip:hover {
-  background: var(--color-surface-hover);
 }
 
 .reader-file {
@@ -166,6 +180,14 @@
   text-decoration: none;
 }
 
+button.reader-file {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
 .reader-file > span:last-child {
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -175,12 +197,12 @@
   background: var(--color-surface-hover);
 }
 
-:is(.reader-file, .reader-chip)[aria-current="page"] {
+.reader-file[aria-current="page"] {
   box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
 }
 
-:is(.reader-file, .reader-chip)[aria-current="page"]:hover {
+.reader-file[aria-current="page"]:hover {
   background: var(--color-surface-selected-hover);
 }
 
@@ -192,7 +214,7 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.reader-files p {
+:is(.reader-files, .reader-files-sheet) p {
   margin: 0;
   padding: var(--space-8);
   color: var(--color-text-muted);
@@ -252,6 +274,11 @@
   border: 0;
 }
 
+.reader-waits {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+}
+
 .reader-picture {
   padding: var(--space-16) var(--space-16) var(--space-24);
 }
@@ -294,7 +321,7 @@
 }
 
 @container reader (width >= 840px) {
-  .reader :is(.reader-main, .reader-narrow) {
+  .reader .reader-narrow {
     display: none;
   }
 
@@ -327,12 +354,12 @@
 }
 
 @media (forced-colors: active) {
-  :is(.reader-file, .reader-chip)[aria-current="page"] {
+  .reader-file[aria-current="page"] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
 
-  :is(.reader-file, .reader-chip)[aria-current="page"]:focus-visible {
+  .reader-file[aria-current="page"]:focus-visible {
     outline: calc(3 * var(--focus-ring-width)) double Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }
