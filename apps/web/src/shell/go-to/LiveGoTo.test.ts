@@ -84,14 +84,17 @@ function twoProjects(opensAgent = true) {
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
-const said = (row: HTMLElement, part: string) =>
-  row.querySelector(`.command-palette-${part}`)?.textContent;
-const labels = () => rows().map((row) => said(row, "label"));
-const listed = () => rows().map((row) => [said(row, "label"), said(row, "detail")]);
+/** A part of a row as it is drawn, where it is read out in other words. */
+const drawn = (row: HTMLElement, part: string) => {
+  const all = row.querySelector(`.command-palette-${part}`);
+  return (all?.querySelector("[aria-hidden]") ?? all)?.textContent;
+};
+const labels = () => rows().map((row) => drawn(row, "label"));
+const listed = () => rows().map((row) => [drawn(row, "label"), drawn(row, "detail")]);
 const pick = (label: string) =>
   act(() =>
     rows()
-      .find((row) => said(row, "label") === label)
+      .find((row) => drawn(row, "label") === label)
       ?.click(),
   );
 
@@ -119,7 +122,7 @@ const shell = (n: number, over: Partial<ShellListRow>): ShellListRow => ({
 /** The agents view's `n`th row. */
 const agent = (n: number, over: Partial<AgentListRow> = {}): AgentListRow => ({
   id: wireId("agent", n),
-  label: `lark-${n}`,
+  label: `@lark-${n}`,
   name: `lark-${n}`,
   project: "lark",
   harness: "claude-code",
@@ -159,6 +162,34 @@ const SHELLS = {
   },
 };
 
+/** What every row of the tasks view has, of the `n`th task. */
+const task = (n: number, title: string) => ({
+  id: wireId("task", n),
+  shortId: `LK-${n}`,
+  title,
+  project: "lark",
+});
+
+const FREE = { ownerAgentId: null, createdAt: "2026-12-20T10:00:00.000Z", waitsOn: [] };
+
+const TASKS = {
+  fields: { heldCount: 1, availableCount: 1, putOffCount: 1, finishedCount: 1 },
+  lists: {
+    held: [
+      {
+        ...task(1, "Sync"),
+        holders: [],
+        holderCount: 0,
+        heldSince: "2026-12-20T10:00:00.000Z",
+        parentShortId: null,
+      },
+    ],
+    available: [{ ...task(2, "Merge"), ...FREE, waitsOnCount: 0 }],
+    putOff: [{ ...task(3, "Ship"), ...FREE, waitsOnCount: 0 }],
+    finished: [{ ...task(4, "Trim"), outcome: "done", finishedAt: "2026-12-20T10:00:00.000Z" }],
+  },
+};
+
 describe("LiveGoTo", () => {
   it("adds no read to the rail's until it is first opened, then reads once however often it opens", () => {
     const { fake, open, close } = goTo();
@@ -172,7 +203,10 @@ describe("LiveGoTo", () => {
         { type: "get", path: "/v1/roles" },
         expect.objectContaining({ view: "work.projects" }),
       ],
-      [expect.objectContaining({ view: "shells", args: { shown: 100 } })],
+      [
+        expect.objectContaining({ view: "work.tasks" }),
+        expect.objectContaining({ view: "shells", args: { shown: 100 } }),
+      ],
     ]);
   });
 
@@ -200,14 +234,32 @@ describe("LiveGoTo", () => {
     act(() => fake.view(subOf(fake, "shells"), SHELLS));
     type("@");
     const agents = listed();
-    pick("lark-2");
+    pick("@lark-2");
     const path = window.location.pathname;
     expect([agents, path]).toEqual([
       [
-        ["lark-2", "lark · Waiting on CI"],
-        ["lark-1", "lark"],
+        ["@lark-2", "lark · Waiting on CI"],
+        ["@lark-1", "lark"],
       ],
       `/agents/${wireId("agent", 2)}`,
+    ]);
+  });
+
+  it("lists the tasks the daemon does, those held first, and goes to the one picked", () => {
+    const { fake, open } = goTo();
+    open();
+    act(() => fake.view(subOf(fake, "work.tasks"), TASKS));
+    type("#");
+    const tasks = listed();
+    pick("LK-3");
+    expect([tasks, window.location.pathname]).toEqual([
+      [
+        ["LK-1", "Sync"],
+        ["LK-2", "Merge"],
+        ["LK-3", "Ship"],
+        ["LK-4", "Trim"],
+      ],
+      "/tasks/LK-3",
     ]);
   });
 
@@ -217,7 +269,7 @@ describe("LiveGoTo", () => {
     act(() => fake.view(subOf(fake, "agents"), AGENTS));
     act(() => fake.view(subOf(fake, "shells"), SHELLS));
     type("$");
-    expect(listed()[1]).toEqual(["tests", "with lark-1"]);
+    expect(listed()[1]).toEqual(["tests", "with @lark-1"]);
   });
 
   it("drops an agent that leaves the daemon's list, and a shell that closes", () => {
@@ -234,8 +286,8 @@ describe("LiveGoTo", () => {
       fake.changes(subOf(fake, "shells"), [{ op: "drop", list: "shells", id: wireId("term", 1) }]),
     );
     expect([before, labels()]).toEqual([
-      ["lark-2", "lark-1", "notes", "tests"],
-      ["lark-1", "tests"],
+      ["@lark-2", "@lark-1", "notes", "tests"],
+      ["@lark-1", "tests"],
     ]);
   });
 

@@ -7,7 +7,7 @@ import { RailLists } from "../../shell/RailLists.tsx";
 import type { Serve } from "../../subjects/subjects.fixture.ts";
 import { LEAD, roleDefinition, rolesAnswer } from "../../subjects/roles.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
-import { NOW, ago, fleetBody, tasksBody, wireAgent } from "./fleet.fixture.ts";
+import { NOW, ago, fleetBody, wireAgent } from "./fleet.fixture.ts";
 import { RailFleet } from "./RailFleet.tsx";
 
 export default { title: "Rail fleet", component: RailFleet } satisfies StoryMeta;
@@ -38,12 +38,11 @@ const Surface = ({ children }: { children: ReactNode }) => (
 );
 
 const AGENTS = [
-  wireAgent(2, { needsYou: true, activity: "needs_approval" }),
-  wireAgent(1, { label: "lark-lead", labels: { role: "lead" } }),
-  wireAgent(3, { activity: "idle", headline: null, stateChangedAt: ago(7200) }),
-  wireAgent(4, { label: "fern-1", project: "fernhill", state: "starting", headline: null }),
+  wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
+  wireAgent(1, { name: "lark-lead", labels: { role: "lead" } }),
+  wireAgent(3, { name: "LK-198", activity: "idle", headline: null, stateChangedAt: ago(7200) }),
+  wireAgent(4, { name: "fern-1", project: "fernhill", state: "starting", headline: null }),
   wireAgent(5, {
-    label: "lark-5",
     harness: "codex",
     state: "starting",
     startPhase: "installing",
@@ -56,14 +55,12 @@ const ENDED = [
   wireAgent(9, { state: "failed", stateChangedAt: ago(90_000), headline: null }),
 ];
 
-const TASKS = tasksBody({ 2: "Sync conflicts resolve without a reload", 3: "Merge the log" });
-
-/** Answers the fleet as `body` makes it, and the tasks. */
+/** Answers the fleet as `body` makes it. */
 const serving =
   (body: ReturnType<typeof fleetBody>): Serve =>
-  ({ view }) => ({ body: view === "agents" ? body : TASKS });
+  () => ({ body });
 
-/** The first of two projects: a lead by its name, above a worker that moved later, workers by their tasks, one waiting on the person. */
+/** The first of two projects: a lead above workers that moved later, one waiting on the person. */
 export const Listed = () => <Rail serve={serving(fleetBody(AGENTS, ENDED))} />;
 
 /** The ended agents, shown on request under the live ones. */

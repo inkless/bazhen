@@ -741,20 +741,20 @@ test("a dialog's long body scrolls inside it, and the page doesn't", async ({ pa
   await expect(page.getByRole("dialog").locator(".dialog-body")).not.toHaveAttribute("tabindex");
 });
 
-for (const [long, story] of [
-  ["project", "long-project"],
-  ["task", "tasks"],
+for (const [long, story, where] of [
+  ["project", "long-project", ".need-meta"],
+  ["task", "tasks", ".need-task"],
 ] as const) {
-  test(`a need's meta line wraps a ${long} with nowhere to break inside its card, 390 wide`, async ({
+  test(`a need wraps a ${long} with nowhere to break inside its card, 390 wide`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/gallery.html?frame=need-row--${story}&scheme=light`);
-    const metas = page.locator("[data-need] .need-meta");
-    await expect(metas).toHaveCount(2);
-    // How far each part of a meta line reaches past the line's own right edge, in whole pixels.
-    const spills = await metas.evaluateAll((lines) =>
-      lines.map((line) => {
+    const lines = page.locator(`[data-need] ${where}`);
+    await expect(lines).toHaveCount(2);
+    // How far each part of the line reaches past the line's own right edge, in whole pixels.
+    const spills = await lines.evaluateAll((all) =>
+      all.map((line) => {
         const right = line.getBoundingClientRect().right;
         return [...line.children].map((part) =>
           Math.max(0, Math.ceil(part.getBoundingClientRect().right - right)),
@@ -792,7 +792,9 @@ for (const size of SIZES) {
       [0, 0],
       [0, 0],
     ]);
-    await expect(cards.first().getByRole("textbox")).toHaveAccessibleName("Your answer to lark-3");
+    await expect(cards.first().getByRole("textbox")).toHaveAccessibleName(
+      "Your answer to agent lark-3",
+    );
     expect(await read(page, "document.scrollingElement.scrollWidth")).toBeLessThanOrEqual(
       size.width,
     );

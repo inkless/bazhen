@@ -111,7 +111,7 @@ const ONE_AGENT = {
     agents: [
       {
         id: wireId("agent", 1),
-        label: "lark-3",
+        label: "@lark-3",
         name: "lark-3",
         project: "lark",
         harness: "claude-code",
@@ -938,7 +938,9 @@ const goTo = () => {
   const palette = document.querySelector(".command-palette:not([data-exiting])");
   return palette === null
     ? null
-    : [...palette.querySelectorAll(".command-palette-label")].map((label) => label.textContent);
+    : [...palette.querySelectorAll(".command-palette-label")].map(
+        (label) => (label.querySelector("[aria-hidden]") ?? label).textContent,
+      );
 };
 
 /** Picks Go to's row labelled `label`, as a press on it does. */
@@ -1152,7 +1154,7 @@ describe("the shell's keys", () => {
     const { fake } = openShell("/tasks");
     chord("KeyK", "K");
     listOneAgent(fake);
-    expect(goTo()).toContain("lark-3");
+    expect(goTo()).toContain("@lark-3");
   });
 
   it("goes where a row picked in Go to leads", () => {

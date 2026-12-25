@@ -102,11 +102,6 @@
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }
 
-.task-section-count[data-tone="attention"] {
-  background: var(--tone-solid);
-  color: var(--tone-on-solid);
-}
-
 .task-rows {
   margin: 0;
   padding: 0;
@@ -133,8 +128,8 @@
   padding-left: 0;
 }
 
-/* The title is over the line that says more; the age is beside both. Only the title is in the
-   link, which a pseudo-element stretches over the row. */
+/* The short id is beside both lines, then the title over the line that says more, then the age. Only
+   the title is in the link, which a pseudo-element stretches over the row. */
 .task-row {
   position: relative;
   display: grid;
@@ -147,6 +142,33 @@
   background: var(--color-surface-raised);
 }
 
+.task-row:has(> .task-row-id) {
+  grid-template-columns: minmax(68px, max-content) minmax(0, 1fr) auto;
+}
+
+@media (width < 600px) {
+  .task-row:has(> .task-row-id) {
+    grid-template-columns: minmax(62px, max-content) minmax(0, 1fr) auto;
+  }
+}
+
+.task-row-id {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  color: var(--color-text);
+  font: var(--typography-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-label-letter-spacing);
+}
+
+/* One click selects all of it, to copy. */
+.task-id {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: all;
+}
+
 .task-row:has(.task-row-title:hover) {
   background: var(--color-surface-hover);
 }
@@ -157,6 +179,7 @@
 }
 
 .task-row-title {
+  grid-column: -3;
   overflow: hidden;
   color: var(--color-text);
   font: var(--typography-body-strong);
@@ -180,6 +203,7 @@ a.task-row-title::after {
   display: flex;
   flex-wrap: wrap;
   grid-row: 2;
+  grid-column: -3;
   align-items: center;
   gap: var(--space-4) var(--space-8);
   min-width: 0;
@@ -209,7 +233,7 @@ a.task-row-title::after {
 
 .task-row-age {
   grid-row: 1 / span 2;
-  grid-column: 2;
+  grid-column: -2;
   font: var(--typography-caption);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--typography-caption-letter-spacing);

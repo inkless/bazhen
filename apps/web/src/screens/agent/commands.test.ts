@@ -67,7 +67,7 @@ describe("useAgentCommands", () => {
     const between = last().pending;
     await retry();
     expect([
-      said?.includes("Respawn didn't go through for lark-3."),
+      said?.includes("Respawn didn't go through for agent @lark-3."),
       said?.includes("The runtime is away."),
       between,
       posts().map((post) => post.key),
@@ -163,7 +163,7 @@ describe("useAgentCommands", () => {
         .onRename("wren")
         .catch(() => outcomes.push("rejected"));
     });
-    outcomes.push(toasts().length);
-    expect(outcomes).toEqual(["wren is taken", 0, "rejected", 1]);
+    outcomes.push(toasts().map((said) => said.includes("for agent @lark-3.")));
+    expect(outcomes).toEqual(["wren is taken", 0, "rejected", [true]]);
   });
 });

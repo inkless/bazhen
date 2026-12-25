@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { ToastQueue } from "react-stately";
 
 /** What a toast says, and the one thing it lets the person do about it. */
 export interface ToastContent {
-  readonly message: string;
+  readonly message: ReactNode;
   /** Said after the message, which leads in bold on a failure. An empty one is none. */
   readonly detail?: string | undefined;
   readonly action?: { readonly label: string; readonly onAction: () => void } | undefined;
@@ -33,7 +34,7 @@ export const toasts = toastQueue();
  * it is closed, since it asks for something; the rest close after `TOAST_TIMEOUT`.
  */
 export function toast(
-  message: string,
+  message: ReactNode,
   { detail, action, failure, onClose }: ToastOptions = {},
   queue: ToastQueue<ToastContent> = toasts,
 ): string {

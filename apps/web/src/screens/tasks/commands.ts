@@ -66,7 +66,8 @@ export function useTaskCommands(task: ReadTask): TaskCommands {
   const said = useRef<string | null>(null);
   const tries = useTryKey(() => actions.newKey());
   const place = placeOf(task);
-  const { id, title } = task.card;
+  const { id } = task.card;
+  const called = task.card.shortId ?? task.card.title;
   const isPending = sent !== null && (sent.flying || sent.from === place);
   const pending = useRef(false);
   useEffect(() => {
@@ -125,7 +126,7 @@ export function useTaskCommands(task: ReadTask): TaskCommands {
         // Only one with no answer can be tried again, just as it was asked: a refusal is the
         // daemon's last word on it.
         failed: (error, again) => {
-          said.current = show(`Couldn't cancel ${title}.`, {
+          said.current = show(`Couldn't cancel ${called}.`, {
             failure: true,
             detail: failureOf(error),
             ...(mayBeDone(error) ? { action: { label: "Try again", onAction: again } } : {}),

@@ -6,13 +6,13 @@ import type { Page } from "@playwright/test";
 import { appPage, expect, test, uniqueName } from "./page.ts";
 import { actOf, startOn } from "./tasks.ts";
 
-/** Makes an open task whose folder holds `files`, by their paths, and answers its id and title. */
+/** Makes an open task whose folder holds `files`, by their paths, and answers its ids and title. */
 async function taskWith(page: Page, files: Readonly<Record<string, string>>) {
   const name = uniqueName("files");
   const title = `Read what ${name} wrote`;
   await page.goto(appPage("/tasks"));
   const act = actOf(page);
-  const { taskId } = await act("/v1/tasks", { title, brief: "Write it down." });
+  const { taskId, shortId } = await act("/v1/tasks", { title, brief: "Write it down." });
   await startOn(page, taskId, name);
   const shown: unknown = await (await page.request.get(appPage(`/v1/tasks/${taskId}`))).json();
   const folder = String(Reflect.get(Object(shown), "folder"));
@@ -22,14 +22,14 @@ async function taskWith(page: Page, files: Readonly<Record<string, string>>) {
   }
   // Every spec shares the daemon, and one of them expects no open task.
   const finish = () => act(`/v1/tasks/${taskId}/finish`, { outcome: "done" });
-  return { taskId: String(taskId), title, finish };
+  return { taskId: String(taskId), shortId: String(shortId), title, finish };
 }
 
 const LONG = Array.from({ length: 80 }, (_, i) => `Line ${i}.`).join("\n\n");
 
 test("opens a task's file from its page, goes about in it, and back", async ({ page }) => {
   const odd = "files/a b#c%2e?.txt";
-  const { taskId, title, finish } = await taskWith(page, {
+  const { taskId, shortId, title, finish } = await taskWith(page, {
     "plan.md": `# The plan\n\nSee [the notes](notes.md).\n\n${LONG}\n\n## The end\n`,
     "notes.md": "# The notes\n",
     [odd]: "<b>as it is</b>",
@@ -63,19 +63,20 @@ test("opens a task's file from its page, goes about in it, and back", async ({ p
   await files.getByRole("link", { name: "files/a.bin" }).click();
   await expect(page.getByText("It isn't text, so it can't be shown here.")).toBeVisible();
   await page.getByRole("link", { name: "Back to the task" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });
 
 test("shows a file alone in a narrow window, never wider than it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const wide = `| ${"a".repeat(90)} | b |\n| - | - |\n| c | ${"d".repeat(90)} |`;
-  const { taskId, finish } = await taskWith(page, {
+  const { taskId, shortId, finish } = await taskWith(page, {
     "plan.md": `# The plan\n\n${"w".repeat(300)}\n\n${wide}\n\n${LONG}\n\n## The end\n`,
     "handoff.md": "# Where it stands\n",
   });
   await page.goto(appPage(`/tasks/${taskId}/files/plan.md`));
   await expect(page.getByRole("heading", { name: "The plan" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}/files/plan\\.md$`));
   await expect(page.getByRole("navigation", { name: "Files of the task" })).toBeHidden();
   const past = await page
     .locator("html, .bz-scroll-pane")
@@ -101,7 +102,7 @@ test("shows a file alone in a narrow window, never wider than it", async ({ page
   await main.getByRole("link", { name: "handoff.md" }).click();
   await expect(page.getByRole("heading", { name: "Where it stands" })).toBeVisible();
   await main.getByRole("link", { name: "All 2 files" }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await finish();
 });
 
@@ -172,11 +173,11 @@ test("draws an HTML file that can run nothing, load nothing and take no one anyw
   test.slow();
   const server = await outside();
   const files = hostile(server.url);
-  const { taskId, finish } = await taskWith(page, files);
+  const { shortId, finish } = await taskWith(page, files);
   const opened: Page[] = [];
   context.on("page", (other) => opened.push(other));
   for (const path of Object.keys(files)) {
-    const address = appPage(`/tasks/${taskId}/files/${path}`);
+    const address = appPage(`/tasks/${shortId}/files/${path}`);
     await page.goto(address);
     const drawn = page.frameLocator("iframe");
     await expect(drawn.locator("body")).toContainText("Drawn");

@@ -100,13 +100,21 @@
 }
 
 /* A project or a task's title can be 200 bytes with nowhere to break: it wraps inside the card. */
-.need-where {
+.need-where,
+.need-task {
   overflow-wrap: anywhere;
 }
 
-/* A title is anyone's words, so it is drawn apart from what Bazhen says beside it. */
 .need-task {
-  color: var(--color-text);
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+/* A title is anyone's words, so it is drawn apart from what Bazhen says beside it. */
+.need-task a {
+  color: var(--color-link);
   font: var(--typography-caption-bold);
   letter-spacing: var(--typography-caption-bold-letter-spacing);
 }

@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
-import { fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import { fleetBody, tasksBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import {
   NOW,
   ago,
@@ -72,6 +72,10 @@ const launcherReads = ({ fake }: ReturnType<typeof mount>) =>
 const mailReads = ({ fake }: ReturnType<typeof mount>) =>
   fake.sent.filter((s) => s.type === "get" && s.path.endsWith("/messages"));
 
+/** The subscription Details opened for who holds which task. */
+const assignmentsSub = ({ sent }: ReturnType<typeof mount>["fake"]) =>
+  sent.flatMap((s) => (s.type === "open" && s.view === "work.assignments" ? [s.sub] : []))[0] ?? 0;
+
 describe("AgentPanel", () => {
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
     const shells = [
@@ -98,8 +102,18 @@ describe("AgentPanel", () => {
     });
     const href = `/agents/${wireId("agent", 2)}`;
     expect(said).toEqual([
-      ["lark-lead", href],
+      ["agent @lark-lead", href],
       ["Another agent", href],
+    ]);
+  });
+
+  it("links to the task the agent holds, and to none of another's", () => {
+    const { fake } = panel();
+    const titles = { 1: "Merge the log", 2: "Tag the release" };
+    act(() => fake.view(assignmentsSub(fake), tasksBody(titles)));
+    const links = [...document.querySelectorAll('.agent-facts a[href^="/tasks/"]')];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Merge the log", `/tasks/${wireId("task", 1)}`],
     ]);
   });
 
@@ -249,7 +263,7 @@ describe("AgentPanel", () => {
     await act(async () => page.fake.view(2, fleetBody([wireAgent(2, { name: "lark-lead" })])));
     press("Agent messages 2 · last 30s");
     expect([...document.querySelectorAll(".agent-message-head")].map((h) => h.textContent)).toEqual(
-      ["From lark-lead30s", "To lark-lead45sWaiting"],
+      ["From agent @lark-lead30s", "To agent @lark-lead45sWaiting"],
     );
   });
 

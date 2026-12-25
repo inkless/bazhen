@@ -10,7 +10,7 @@ use bazhen_protocol::tasks::{AssignmentEndReason, TaskState};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
-use super::tasks::{limit, minted_at, unreadable};
+use super::tasks::{HELD, TaskStands, limit, minted_at, unreadable};
 use super::{TITLE_MAX_BYTES, id_at, short_id_at};
 use crate::store::short_ids::BY_SHORT_ID;
 use crate::store::task_reads::LAST_ON;
@@ -115,6 +115,9 @@ pub struct TaskCard {
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
     pub state: TaskState,
+    /// Where it stands while it is open; null once it has finished.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "stands_schema"))]
+    pub stands: Option<TaskStands>,
     /// Its brief as it was written, line breaks kept, cut to [`BRIEF_MAX_BYTES`].
     pub brief: String,
     /// Whether `brief` was cut.
@@ -161,6 +164,7 @@ impl std::fmt::Debug for TaskCard {
             .field("short_id", &self.short_id)
             .field("title", &self.title.len())
             .field("state", &self.state)
+            .field("stands", &self.stands)
             .field("brief", &self.brief.len())
             .field("brief_cut", &self.brief_cut)
             .field("note", &self.note.as_ref().map(String::len))
@@ -233,6 +237,9 @@ pub struct SubtaskRow {
     pub title: String,
     #[cfg_attr(feature = "schema", schemars(schema_with = "state_schema"))]
     pub state: TaskState,
+    /// Where it stands while it is open; null once it has finished.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "stands_schema"))]
+    pub stands: Option<TaskStands>,
 }
 
 /// An open task somewhere under the page's.
@@ -245,6 +252,9 @@ pub struct OpenBelowRow {
         schemars(schema_with = "super::id_schema::<bazhen_protocol::ids::kind::Task>")
     )]
     pub id: TaskId,
+    /// Its short id; null only where the daemon couldn't give it one as it started.
+    #[cfg_attr(feature = "schema", schemars(schema_with = "super::short_id_schema"))]
+    pub short_id: Option<ShortId>,
     /// Its title, cut to [`TITLE_MAX_BYTES`] as [`row_text`] cuts it.
     pub title: String,
 }
@@ -297,6 +307,14 @@ fn state_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({ "type": "string", "enum": STATES.map(TaskState::as_str) })
 }
 
+/// Where an open task stands, or null: required, as an `Option`'s own schema isn't.
+#[cfg(feature = "schema")]
+fn stands_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [generator.subschema_for::<TaskStands>(), { "type": "null" }],
+    })
+}
+
 /// Text, or null: required, as an `Option`'s own schema isn't.
 #[cfg(feature = "schema")]
 fn text_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -342,6 +360,19 @@ fn state_at(row: &rusqlite::Row<'_>, at: usize) -> rusqlite::Result<TaskState> {
         .ok_or_else(|| unreadable(at, "not a task's state"))
 }
 
+/// Where the task in `state` stands, by whether column `at` of `row` says it is held and the next
+/// that it is put off; none for one that has finished.
+fn stands_at(
+    row: &rusqlite::Row<'_>,
+    at: usize,
+    state: TaskState,
+) -> rusqlite::Result<Option<TaskStands>> {
+    if state != TaskState::Open {
+        return Ok(None);
+    }
+    Ok(Some(TaskStands::of(row.get(at)?, row.get(at + 1)?)))
+}
+
 /// The id in column `at` of `row`; none for a null.
 fn maybe_id_at<K: bazhen_protocol::ids::Kind>(
     row: &rusqlite::Row<'_>,
@@ -367,9 +398,12 @@ fn card(
 ) -> rusqlite::Result<Option<TaskCard>> {
     gated
         .query_row(
-            "SELECT t.id, t.title, t.state, t.brief, t.note, t.owner_agent_id, t.parent_task_id,
-                    t.finished_at, t.short_prefix, t.short_number, p.short_prefix, p.short_number
-               FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id WHERE t.id = ?",
+            &format!(
+                "SELECT t.id, t.title, t.state, t.brief, t.note, t.owner_agent_id,
+                        t.parent_task_id, t.finished_at, t.short_prefix, t.short_number,
+                        p.short_prefix, p.short_number, {HELD}, t.put_off
+                   FROM tasks t LEFT JOIN tasks p ON p.id = t.parent_task_id WHERE t.id = ?"
+            ),
             [id.as_str()],
             |row| {
                 let id: TaskId = id_at(row, 0)?;
@@ -378,12 +412,14 @@ fn card(
                     .get::<_, Option<String>>(4)?
                     .map(|note| shown(note, FINISH_NOTE_MAX_BYTES));
                 let note_cut = note.as_ref().is_some_and(|(_, cut)| *cut);
+                let state = state_at(row, 2)?;
                 Ok(TaskCard {
                     created_at: minted_at(&id).ok_or_else(|| unreadable(0, "minted at no time"))?,
                     id,
                     short_id: short_id_at(row, 8)?,
                     title: row_text(&row.get::<_, String>(1)?, TASK_TITLE_MAX_BYTES),
-                    state: state_at(row, 2)?,
+                    state,
+                    stands: stands_at(row, 12, state)?,
                     brief,
                     brief_cut,
                     note: note.map(|(text, _)| text),
@@ -436,15 +472,20 @@ fn past(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<TaskPastR
 
 fn subtasks(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<SubtaskRow>> {
     gated.query_map(
-        "SELECT id, title, state, short_prefix, short_number FROM tasks WHERE parent_task_id = ?
-          ORDER BY created_event_id, id LIMIT ?",
+        &format!(
+            "SELECT t.id, t.title, t.state, t.short_prefix, t.short_number, {HELD}, t.put_off
+               FROM tasks t WHERE t.parent_task_id = ?
+              ORDER BY t.created_event_id, t.id LIMIT ?"
+        ),
         (id.as_str(), limit(TASK_ROWS_SHOWN)),
         |row| {
+            let state = state_at(row, 2)?;
             Ok(SubtaskRow {
                 id: id_at(row, 0)?,
                 short_id: short_id_at(row, 3)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
-                state: state_at(row, 2)?,
+                state,
+                stands: stands_at(row, 5, state)?,
             })
         },
     )
@@ -461,13 +502,14 @@ const BELOW: &str = "WITH RECURSIVE work_down (id) AS (
 fn open_below(gated: ViewReads<'_, '_>, id: &TaskId) -> rusqlite::Result<Vec<OpenBelowRow>> {
     gated.query_map(
         &format!(
-            "{BELOW} SELECT t.id, t.title FROM work_down d JOIN tasks t ON t.id = d.id
+            "{BELOW} SELECT t.id, t.title, t.short_prefix, t.short_number FROM work_down d JOIN tasks t ON t.id = d.id
               WHERE t.state = 'open' ORDER BY t.created_event_id, t.id LIMIT ?"
         ),
         (id.as_str(), limit(TASK_ROWS_SHOWN)),
         |row| {
             Ok(OpenBelowRow {
                 id: id_at(row, 0)?,
+                short_id: short_id_at(row, 2)?,
                 title: row_text(&row.get::<_, String>(1)?, TITLE_MAX_BYTES),
             })
         },
@@ -573,6 +615,7 @@ mod tests {
             short_id: None,
             title: text(),
             state: TaskState::Open,
+            stands: None,
             brief: text(),
             brief_cut: false,
             note: Some(text()),
@@ -596,7 +639,7 @@ mod tests {
             [format!("{card:?}"), format!("{note:?}")],
             [
                 "TaskCard { id: task_019b45d24da87000a000000000000001, short_id: None, \
-                 title: 18, state: Open, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
+                 title: 18, state: Open, stands: None, brief: 18, brief_cut: false, note: Some(18), note_cut: false, \
                  owner_agent_id: None, parent_task_id: None, parent_short_id: None, \
                  last_agent_id: None, created_at: \"\", finished_at: None }",
                 "TaskNoteRow { id: \"1\", agent_id: None, role: None, text: 18, \

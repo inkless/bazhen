@@ -297,7 +297,7 @@ test("notifies of an item that opens only while the page is hidden, titled by ag
   await raiseApproval(home, agentId, "ship hidden");
   await expect
     .poll(() => notificationsMade(page))
-    .toEqual([{ title: name, body: "Approval: needs you" }]);
+    .toEqual([{ title: `@${name}`, body: "Approval: needs you" }]);
 });
 
 test("tells nothing of an item's summary outside the page: not in a notification, nor the title", async ({

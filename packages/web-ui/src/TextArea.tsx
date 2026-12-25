@@ -1,9 +1,9 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Label, TextArea as AriaTextArea, TextField } from "react-aria-components";
 
 export interface TextAreaProps {
   /** What its words are for, drawn above it: "Your answer to api". */
-  label: string;
+  label: ReactNode;
   value: string;
   onChange: (value: string) => void;
   /** How many lines it shows before it scrolls; a person can drag it taller. */

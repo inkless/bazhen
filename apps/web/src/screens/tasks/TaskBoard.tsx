@@ -4,6 +4,7 @@ import type { Tone } from "@bazhen/web-ui/tone.ts";
 import { type ReactNode, useId, useMemo } from "react";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { stepRows } from "../row-keys.ts";
+import { taskName } from "../../subjects/tasks.ts";
 import { useBoardChoices } from "./choices.tsx";
 import {
   type BoardSection,
@@ -31,12 +32,6 @@ type Heading = {
 };
 
 const HEADINGS: Readonly<Record<Exclude<SectionId, "backlog">, Heading>> = {
-  needs: {
-    title: "Needs you",
-    hint: "A person decides next",
-    tone: "attention",
-    empty: "No task waits on you.",
-  },
   progress: {
     title: "In progress",
     hint: "An agent holds it",
@@ -79,8 +74,6 @@ export type TaskBoardProps = {
   tasks?: TaskLists | undefined;
   /** The fleet's agents; left out while they can't be read. */
   agents?: readonly TaskAgent[] | undefined;
-  /** The tasks or the fleet may have changed since they were read. */
-  isStale?: boolean;
   /** The project it draws until the person picks: the one the rest of the app is at. */
   startsIn?: string | undefined;
   /** The clock the rows' ages are counted to. */
@@ -93,20 +86,13 @@ export type TaskBoardProps = {
  * The Tasks screen: every task by where it stands, of all projects or of one. J, K and the arrows
  * move among the tasks.
  */
-export function TaskBoard({
-  tasks,
-  agents,
-  isStale = false,
-  startsIn,
-  now,
-  children,
-}: TaskBoardProps) {
+export function TaskBoard({ tasks, agents, startsIn, now, children }: TaskBoardProps) {
   const id = useId();
   const focus = useFocusKept(sameTask);
   const { picked, pick, isUnfolded, unfold } = useBoardChoices();
   const sections = useMemo(
-    () => (tasks === undefined ? [] : boardSections(tasks, agents, isStale)),
-    [tasks, agents, isStale],
+    () => (tasks === undefined ? [] : boardSections(tasks, agents)),
+    [tasks, agents],
   );
   const projects = useMemo(
     () => (tasks === undefined ? [] : projectsOf(sections, startsIn)),
@@ -172,7 +158,7 @@ function Groups({ groups, now, withProject }: GroupsProps) {
     <li key={row.id}>
       <TaskRow row={row} now={now} withProject={withProject} />
       {under.length > 0 && (
-        <ul className="task-subrows" aria-label={`Subtasks of ${row.title}`}>
+        <ul className="task-subrows" aria-label={`Subtasks of ${taskName(row)}`}>
           <Groups groups={under} now={now} withProject={withProject} />
         </ul>
       )}
@@ -207,7 +193,7 @@ function Section({
   const unfolded = isUnfolded ? backlog : undefined;
   const { cut } = section;
   const rows = [...section.rows, ...(unfolded?.rows ?? [])];
-  const isWhole = section.isWhole && unfolded?.isWhole !== false;
+  const isWhole = cut === null && !unfolded?.cut;
   const unplaced = section.unplaced + (unfolded?.unplaced ?? 0);
   const { title, hint, tone, empty, end = "oldest", of = "" } = heading;
   const among = scoped ? " in all projects" : "";
@@ -231,9 +217,6 @@ function Section({
         </ul>
       )}
       {rows.length === 0 && left === 0 && isWhole && <p>{empty}</p>}
-      {rows.length === 0 && !section.isWhole && cut === null && (
-        <p>Not every task could be checked.</p>
-      )}
       {left > 0 && (
         <p>{`${left} with no project ${left === 1 ? "is" : "are"} under All projects.`}</p>
       )}
@@ -248,7 +231,7 @@ function Section({
             {!isUnfolded &&
               (more === 0
                 ? "Show the backlog"
-                : `Show ${more}${backlog?.isWhole ? "" : "+"} more in the backlog`)}
+                : `Show ${more}${backlog?.cut ? "+" : ""} more in the backlog`)}
           </Button>
         </p>
       )}

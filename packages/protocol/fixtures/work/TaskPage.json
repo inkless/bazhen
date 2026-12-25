@@ -7,7 +7,7 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 3
+        "subtaskCount": 5
       },
       "lists": {
         "holders": [
@@ -38,10 +38,12 @@
         "openBelow": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Find the flake"
           }
         ],
@@ -87,18 +89,35 @@
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-2",
+            "stands": "put_off",
             "state": "open",
             "title": "Fix the build"
           },
           {
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-3",
+            "stands": "held",
+            "state": "open",
+            "title": "Write the docs"
+          },
+          {
+            "id": "task_01a29b14fb587e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-5",
+            "stands": "available",
+            "state": "open",
+            "title": "Sign the build"
+          },
+          {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-4",
+            "stands": null,
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -117,6 +136,7 @@
             "parentShortId": null,
             "parentTaskId": null,
             "shortId": "LK-214",
+            "stands": "held",
             "state": "open",
             "title": "Ship the release"
           }
@@ -129,7 +149,7 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 3
+        "subtaskCount": 5
       },
       "lists": {
         "holders": [
@@ -160,10 +180,12 @@
         "openBelow": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Find the flake"
           }
         ],
@@ -209,18 +231,35 @@
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-2",
+            "stands": "put_off",
             "state": "open",
             "title": "Fix the build"
           },
           {
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-3",
+            "stands": "held",
+            "state": "open",
+            "title": "Write the docs"
+          },
+          {
+            "id": "task_01a29b14fb587e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-5",
+            "stands": "available",
+            "state": "open",
+            "title": "Sign the build"
+          },
+          {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-4",
+            "stands": null,
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -239,6 +278,7 @@
             "parentShortId": null,
             "parentTaskId": null,
             "shortId": "LK-214",
+            "stands": "held",
             "state": "open",
             "title": "Ship the release"
           }
@@ -276,6 +316,7 @@
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
             "title": "Bump the version"
           }
@@ -310,7 +351,154 @@
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
+            "title": "Bump the version"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a subtask no agent holds",
+    "parsed": {
+      "fields": {
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0
+      },
+      "lists": {
+        "holders": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null,
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "available",
+            "state": "open",
+            "title": "Bump the version"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0
+      },
+      "lists": {
+        "holders": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null,
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "available",
+            "state": "open",
+            "title": "Bump the version"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "a subtask put off",
+    "parsed": {
+      "fields": {
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0
+      },
+      "lists": {
+        "holders": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null,
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "state": "open",
+            "title": "Bump the version"
+          }
+        ]
+      }
+    },
+    "wire": {
+      "fields": {
+        "holderCount": 0,
+        "noteCount": 0,
+        "openBelowCount": 0,
+        "pastCount": 0,
+        "subtaskCount": 0
+      },
+      "lists": {
+        "holders": [],
+        "notes": [],
+        "openBelow": [],
+        "past": [],
+        "subtasks": [],
+        "task": [
+          {
+            "brief": "Bump it",
+            "briefCut": true,
+            "createdAt": "2026-12-22T11:29:29.000Z",
+            "finishedAt": null,
+            "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
+            "lastAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "note": null,
+            "noteCut": false,
+            "ownerAgentId": "agent_01a29b14fb5f740a94032adf71c37177",
+            "parentShortId": "LK-9",
+            "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
+            "stands": "put_off",
+            "state": "open",
             "title": "Bump the version"
           }
         ]
@@ -347,6 +535,7 @@
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
@@ -381,6 +570,7 @@
             "parentShortId": "LK-9",
             "parentTaskId": "task_01a29b14fb5c7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "cancelled",
             "title": "Bump the version"
           }
@@ -396,7 +586,7 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 3
+        "subtaskCount": 5
       },
       "lists": {
         "holders": [
@@ -427,10 +617,12 @@
         "openBelow": [
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build"
           },
           {
             "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Find the flake"
           }
         ],
@@ -476,18 +668,35 @@
           {
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-2",
+            "stands": "put_off",
             "state": "open",
             "title": "Fix the build"
           },
           {
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-3",
+            "stands": "held",
+            "state": "open",
+            "title": "Write the docs"
+          },
+          {
+            "id": "task_01a29b14fb587e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-5",
+            "stands": "available",
+            "state": "open",
+            "title": "Sign the build"
+          },
+          {
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
             "title": "Bump the version"
           },
           {
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-4",
+            "stands": null,
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -506,6 +715,7 @@
             "parentShortId": null,
             "parentTaskId": null,
             "shortId": "LK-214",
+            "stands": "held",
             "state": "open",
             "title": "Ship the release"
           }
@@ -528,7 +738,7 @@
         "noteCount": 2,
         "openBelowCount": 2,
         "pastCount": 6,
-        "subtaskCount": 3
+        "subtaskCount": 5
       },
       "lists": {
         "fieldFromANewerDaemon": {
@@ -584,6 +794,7 @@
               ]
             },
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-2",
             "title": "Fix the build"
           },
           {
@@ -593,6 +804,7 @@
               ]
             },
             "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": null,
             "title": "Find the flake"
           }
         ],
@@ -673,6 +885,7 @@
             },
             "id": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-2",
+            "stands": "put_off",
             "state": "open",
             "title": "Fix the build"
           },
@@ -682,8 +895,33 @@
                 1
               ]
             },
+            "id": "task_01a29b14fb597e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-3",
+            "stands": "held",
+            "state": "open",
+            "title": "Write the docs"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
+            "id": "task_01a29b14fb587e3f8a7c9e1b3d5f7a9c",
+            "shortId": "LK-5",
+            "stands": "available",
+            "state": "open",
+            "title": "Sign the build"
+          },
+          {
+            "fieldFromANewerDaemon": {
+              "any": [
+                1
+              ]
+            },
             "id": "task_01a29b14fb5e7e3f8a7c9e1b3d5f7a9c",
             "shortId": null,
+            "stands": null,
             "state": "done",
             "title": "Bump the version"
           },
@@ -695,6 +933,7 @@
             },
             "id": "task_01a29b14fb5f7e3f8a7c9e1b3d5f7a9c",
             "shortId": "LK-4",
+            "stands": null,
             "state": "cancelled",
             "title": "Try the other way"
           }
@@ -718,6 +957,7 @@
             "parentShortId": null,
             "parentTaskId": null,
             "shortId": "LK-214",
+            "stands": "held",
             "state": "open",
             "title": "Ship the release"
           }

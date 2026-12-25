@@ -86,6 +86,7 @@ fn lists_a_task_as_held_while_an_assignment_is_in_force_and_as_available_with_no
                             { "agentId": f.peer.as_str(), "role": "worker" },
                         ],
                         "holderCount": 2,
+                        "heldSince": view["lists"]["held"][0]["heldSince"],
                         "parentShortId": null,
                         "project": "repo",
                     }],
@@ -145,6 +146,38 @@ fn says_an_available_task_was_made_when_its_id_was_minted() {
     // 0x019b45d24da8 milliseconds.
     assert_eq!(
         tasks(&f).1["lists"]["available"][0]["createdAt"],
+        "2025-12-22T11:29:29.000Z"
+    );
+}
+
+#[test]
+fn says_a_task_is_held_since_the_first_of_its_assignments_in_force_was_given() {
+    let f = fixture();
+    let task = made(&f, "a", "b");
+    let held = task.clone();
+    sql(&f, move |db| {
+        // 0x019b45d24da8 milliseconds, less one for the ended and with one more for the last.
+        for (nth, at, state) in [
+            (1, "019b45d24da7", "ended"),
+            (2, "019b45d24da8", "active"),
+            (3, "019b45d24da9", "active"),
+        ] {
+            db.execute(
+                "INSERT INTO assignments (id, task_id, agent_session_id, role, state,
+                   created_event_id, updated_event_id) VALUES (?, ?, ?, 'worker', ?, ?, 1)",
+                (
+                    format!("asgn_{at}7000a000000000000001"),
+                    &held,
+                    format!("agent_{at}7000a000000000000001"),
+                    state,
+                    nth,
+                ),
+            )?;
+        }
+        Ok(())
+    });
+    assert_eq!(
+        tasks(&f).1["lists"]["held"][0]["heldSince"],
         "2025-12-22T11:29:29.000Z"
     );
 }

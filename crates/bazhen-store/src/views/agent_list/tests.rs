@@ -282,7 +282,7 @@ fn shows_the_newest_ended_agents_as_many_as_asked_and_counts_every_ended_one() {
     let first = twenty.lists.ended.first().unwrap();
     assert_eq!(
         first.label,
-        format!("a26 ({})", id("agent", 26).split_off(32))
+        format!("@a26 ({})", id("agent", 26).split_off(32))
     );
 }
 

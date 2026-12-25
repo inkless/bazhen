@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PaletteGroup } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
-import { goToProject, goToShell, goToSources } from "./go-to.fixture.ts";
+import { goToAgent, goToProject, goToShell, goToSources, goToTask } from "./go-to.fixture.ts";
 import { GO_TO_SCOPES, goToResults, targetOf } from "./sources.ts";
 
 const scope = (key: string): PaletteScope | undefined => GO_TO_SCOPES.find((s) => s.key === key);
@@ -28,7 +28,7 @@ describe("goToResults", () => {
           "Show or hide Details",
         ],
       ],
-      ["agents", ["lark-lead", "lark-worker", "fern-reviewer"]],
+      ["agents", ["@lark-lead", "@lark-worker", "@fern-reviewer"]],
     ]);
   });
 
@@ -36,7 +36,8 @@ describe("goToResults", () => {
     const sources = goToSources({ projects: [goToProject("lark", 2), goToProject("fern", 1)] });
     expect(shown(goToResults(sources, "LARK", undefined))).toEqual([
       ["projects", ["lark"]],
-      ["agents", ["lark-lead", "lark-worker"]],
+      ["agents", ["@lark-lead", "@lark-worker"]],
+      ["tasks", []],
       ["shells", ["lark · pnpm test"]],
       ["actions", []],
     ]);
@@ -47,10 +48,10 @@ describe("goToResults", () => {
     expect([
       shown(goToResults(sources, "fern", undefined))[1],
       shown(goToResults(sources, "second round", undefined))[1],
-      shown(goToResults(sources, "details", undefined))[3],
+      shown(goToResults(sources, "details", undefined)).at(-1),
     ]).toEqual([
-      ["agents", ["fern-reviewer"]],
-      ["agents", ["lark-lead"]],
+      ["agents", ["@fern-reviewer"]],
+      ["agents", ["@lark-lead"]],
       ["actions", ["Show or hide Details"]],
     ]);
   });
@@ -96,13 +97,13 @@ describe("goToResults", () => {
 
   it("describes an agent by its project and headline, and a shell by its agent or its folder", () => {
     expect(details(goToResults(goToSources(), "", scope("agents")))).toEqual([
-      ["lark-lead", "lark · Reviewing the sync PR's second round"],
-      ["lark-worker", "lark · Writing the merge step's tests; two of five pass."],
-      ["fern-reviewer", "fern · Waiting on CI for the last push"],
+      ["@lark-lead", "lark · Reviewing the sync PR's second round"],
+      ["@lark-worker", "lark · Writing the merge step's tests; two of five pass."],
+      ["@fern-reviewer", "fern · Waiting on CI for the last push"],
     ]);
     expect(details(goToResults(goToSources(), "", scope("shells")))).toEqual([
       ["notes", "~/workspace/notes"],
-      ["lark · pnpm test", "with lark-worker"],
+      ["lark · pnpm test", "with @lark-worker"],
     ]);
   });
 
@@ -120,6 +121,68 @@ describe("goToResults", () => {
   it("lists no project while nothing is typed and no scope is chosen", () => {
     const sources = goToSources({ projects: [goToProject("lark", 2)] });
     expect(goToResults(sources, "", undefined).map((g) => g.id)).toEqual(["actions", "agents"]);
+  });
+
+  it("finds a task by its short id in any case, or its title, the id typed in full first", () => {
+    const tasks = [
+      goToTask(214, { title: "Sync" }),
+      goToTask(21, { title: "Trim" }),
+      goToTask(7, { shortId: null, title: "Merge lk-21" }),
+      goToTask(9, { title: "Ship" }),
+    ];
+    const found = (query: string) =>
+      details(goToResults(goToSources({ tasks }), query, scope("tasks")));
+    expect([found("lk-21"), found("SHIP")]).toEqual([
+      [
+        ["LK-21", "Trim"],
+        ["LK-214", "Sync"],
+        ["Merge lk-21", undefined],
+      ],
+      [["LK-9", "Ship"]],
+    ]);
+  });
+
+  it("lists five tasks among other finds, thirty in their scope, and none while nothing is typed", () => {
+    const sources = goToSources({ tasks: Array.from({ length: 40 }, (_, n) => goToTask(n + 1)) });
+    const counts = [
+      goToResults(sources, "task", undefined),
+      goToResults(sources, "", scope("tasks")),
+      goToResults(sources, "", undefined),
+    ].map((groups) => groups.find((g) => g.id === "tasks")?.items.length);
+    expect(counts).toEqual([5, 30, undefined]);
+  });
+
+  it("puts the task of the short id typed before everything, and the agent of that name after it", () => {
+    const sources = goToSources({
+      agents: [goToAgent("LK-214"), goToAgent("lark-rev"), goToAgent("LK-21")],
+      tasks: [goToTask(214), goToTask(21)],
+      projects: [goToProject("lk-21-tools", 1)],
+    });
+    expect(shown(goToResults(sources, "lk-21", undefined)).slice(0, 3)).toEqual([
+      ["tasks", ["LK-21", "LK-214"]],
+      ["projects", ["lk-21-tools"]],
+      ["agents", ["@LK-21", "@LK-214"]],
+    ]);
+  });
+
+  it("reads an agent out as one, in its own row and in its shell's", () => {
+    const [agents] = goToResults(goToSources(), "lark-worker", scope("agents"));
+    const [shells] = goToResults(goToSources(), "pnpm", scope("shells"));
+    expect([agents, shells].map((group) => group?.items.map(({ said }) => said))).toEqual([
+      [{ label: "agent lark-worker" }],
+      [{ detail: "with agent lark-worker" }],
+    ]);
+  });
+
+  it("puts the agent whose name is typed in full first, and none out of turn with nothing typed", () => {
+    const nameless = goToAgent("a", { name: "", label: "lark (00000a)" });
+    const sources = goToSources({ agents: [goToAgent("lark-10"), goToAgent("lark-1"), nameless] });
+    expect(
+      ["lark-1", " "].map((query) => shown(goToResults(sources, query, scope("agents")))),
+    ).toEqual([
+      [["agents", ["@lark-1", "@lark-10"]]],
+      [["agents", ["@lark-10", "@lark-1", "lark (00000a)"]]],
+    ]);
   });
 
   it("gives an action its key", () => {
@@ -141,6 +204,15 @@ describe("targetOf", () => {
       { kind: "route", route: { name: "agent", id: "agent_lark-lead" } },
       { kind: "route", route: { name: "shell", id: "term_notes" } },
       { kind: "shell", id: "term_tests", agentId: "agent_lark-worker" },
+    ]);
+  });
+
+  it("goes to a task's page by its short id, and by its long one where it has none", () => {
+    const tasks = [goToTask(214), goToTask(7, { shortId: null })];
+    const [group] = goToResults(goToSources({ tasks }), "", scope("tasks"));
+    expect(group?.items.map(({ id }) => targetOf(id, goToSources()))).toEqual([
+      { kind: "route", route: { name: "task", id: "LK-214" } },
+      { kind: "route", route: { name: "task", id: "task_7" } },
     ]);
   });
 

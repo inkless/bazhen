@@ -30,7 +30,7 @@ product and `apps/electron` for the folder.
   the right for its keys to reach the program (§7).
 - **Rail, centre, Details, dock:** the shell's regions: the list down the side, the main pane, the
   panel of the selected item's details, and the strip of an agent's terminals.
-- **Go to:** the command palette, which finds agents, shells and actions by name.
+- **Go to:** the command palette, which finds agents, tasks, shells and actions by name.
 - **`Problem`:** the app's error value (`apps/web/src/client/problem.ts`): what failed, in plain
   words, from the daemon's error, and whether Retry can help.
 - **zod:** the schema library that parses every frame and response at the network boundary.
@@ -154,12 +154,19 @@ reopens every view with a new generation, and each whole body replaces what was 
 ## 4. Subjects and views
 
 A **subject hook** is what a screen reads: `useFleet()`, `useAgent(id)`, `useNeedsYou()`,
-`useShells()`, `useShell(id)`, `useTasks()`, `useTask(id)`, `useTaskTitles()` and `useKeys()`, the
-person's app keys. Each returns an `Async` (§8) of a view-shaped value, with selectors for one row
-(`useNeedRow(id, closed)`); `useTaskTitles()` alone returns a plain map, empty until the titles are
-known, as a missing one is no error to show. A subject picks its view and args, adds the actions
-(send, interrupt, answer), joins two views where a screen shows both, and is what a story or a test
-fakes.
+`useShells()`, `useShell(id)`, `useTasks()`, `useTask(id)`, `useAgentTasks(beside)`,
+`useTasksHeld(by)` and `useKeys()`, the person's app keys. Each returns an `Async` (§8) of a
+view-shaped value, with selectors for one row (`useNeedRow(id, closed)`); `useAgentTasks(beside)`
+and `useTasksHeld(by)` alone return a plain map and list, empty until the tasks are known, as a
+missing one is no error to show. A subject picks its view and args, adds the actions (send,
+interrupt, answer), joins two views where a screen shows both, and is what a story or a test fakes.
+
+**Names.** An agent is always shown by its own name and state, and a task by its short id and where
+it stands; where one says the other it says which it is, though the two may have one name, and links
+to it, save in a row that is a link itself. An `@` before the name tells an agent (`@LK-203`) from a
+task (`LK-203`): the daemon's labels have it, `atName()` and `<AgentLabel>` in
+`subjects/agent-name.tsx` draw it, and a screen reader hears "agent LK-203". It is drawn only: a
+name is typed, sent and stored without it.
 
 **Views only.** The app reads the daemon's views and never `/v1/state`, the whole snapshot. A
 screen lands once its view does. What no view holds is read beside them: the messages an agent sent
@@ -314,23 +321,24 @@ the packaged build on a stock machine.
 
 ## 7. Routes, sizes, focus
 
-**Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed
-search params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to
-`/needs-you`): `/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`,
-`/tasks/:id`, `/tasks/:id/files/*path`, `/settings`; later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`,
-`/assets` or `/files`. The daemon never answers a path under `/v1` or `/files` with the page,
-so `/files/…` _(planned, with `/v1/files`)_ is its sandboxed-file route's alone: a grant URL
-reaches its file or a 404, never the app. Under `/assets` a path is the bundle's file or a 404.
-The daemon serves the page for every other GET, a path with dots included, so
-`/notebook/notes/plan.md` reaches the app. The three names are matched as sent: `/V1/…` and
-`/%66iles/…` reach no route, and load the page. Deep links and notifications open the same paths.
-A screen moves the page with `navigate(route)` or a `RouteLink`, a real link that a plain click
-follows in place; `app.tsx` hands the shell each route's screen, as what fills the centre and, if it
-has any, what fills Details: a route without shows no Details, no button for it, and its key does
-nothing. It hands it the rail's lists the same way (`rail`), drawn in the rail, its drawer and a
-compact window's Fleet tab. While a pointer is over those lists (`useRailPointed()`), or the
-keyboard is in the agents', they hold their order, so no line moves under a press; the agents' new
-one waits behind a button. A path no route takes shows a not-found state in the centre.
+**Routes.** One typed table, `shell/routes.ts`, each route with a parser, a builder and typed search
+params _(planned)_, read through one hook, `useRoute()`, on path URLs (`/` goes to `/needs-you`):
+`/needs-you`, `/agents/:id`, `/shells/:id`, `/tasks`, `/tasks/:id`, `/tasks/:id/files/*path`, both
+by the task's short id (`/tasks/LK-214`), which one opened by its long id turns into, `/settings`;
+later `/projects/:id`, `/notebook/*path`. Routes never take `/v1`, `/assets` or `/files`. The daemon
+never answers a path under `/v1` or `/files` with the page, so `/files/…` _(planned, with
+`/v1/files`)_ is its sandboxed-file route's alone: a grant URL reaches its file or a 404, never the
+app. Under `/assets` a path is the bundle's file or a 404. The daemon serves the page for every
+other GET, a path with dots included, so `/notebook/notes/plan.md` reaches the app. The three names
+are matched as sent: `/V1/…` and `/%66iles/…` reach no route, and load the page. Deep links and
+notifications open the same paths. A screen moves the page with `navigate(route)` or a `RouteLink`,
+a real link that a plain click follows in place; `app.tsx` hands the shell each route's screen, as
+what fills the centre and, if it has any, what fills Details: a route without shows no Details, no
+button for it, and its key does nothing. It hands it the rail's lists the same way (`rail`), drawn
+in the rail, its drawer and a compact window's Fleet tab. While a pointer is over those lists
+(`useRailPointed()`), or the keyboard is in the agents', they hold their order, so no line moves
+under a press; the agents' new one waits behind a button. A path no route takes shows a not-found
+state in the centre.
 
 **The current project.** `shell/project.tsx` keeps one project current, for the rail, the agent keys
 and the switcher (`useProjects()`). Opening a live agent makes its project current, once a move, so

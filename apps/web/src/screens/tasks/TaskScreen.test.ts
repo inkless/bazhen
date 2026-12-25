@@ -9,15 +9,18 @@ import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, pastRow, taskBody, readTask } from "./tasks.fixture.ts";
 
 const { mount, unmount } = mounted();
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  window.history.replaceState(null, "", "/");
+});
 
 const ID = wireId("task", 1);
 const TASK = taskBody(readTask({ card: { title: "Sync" }, holders: [holderRow(1)] }));
 const FLEET = fleetBody([wireAgent(1)]);
 
-function screen() {
+function screen(id = ID) {
   const page = mount(taken);
-  page.render(createElement(TaskScreen, { id: ID, now: NOW }));
+  page.render(createElement(TaskScreen, { id, now: NOW }));
   const subOf = (view: string) => {
     const open = page.fake.sent.find((sent) => sent.type === "open" && sent.view === view);
     if (open?.type !== "open") throw new Error(`${view} wasn't opened`);
@@ -45,7 +48,28 @@ describe("TaskScreen", () => {
     act(() => fake.view(task, TASK));
     expect(drawn()).toEqual([[], [], []]);
     act(() => fake.view(fleet, FLEET));
-    expect(drawn()).toEqual([["Sync"], ["lark-1"], []]);
+    expect(drawn()).toEqual([["Sync"], ["@lark-1"], []]);
+  });
+
+  it("goes from the long id in an old address to the short one, with no step back to it", () => {
+    const card = { title: "Sync", shortId: "LK-214" };
+    window.history.replaceState(null, "", `/tasks/${ID}`);
+    const steps = window.history.length;
+    const { fake, task, fleet, drawn } = screen();
+    act(() => fake.view(fleet, FLEET));
+    act(() => fake.view(task, taskBody(readTask({ card }))));
+    expect([window.location.pathname, window.history.length - steps, drawn()[0]]).toEqual([
+      "/tasks/LK-214",
+      0,
+      [],
+    ]);
+  });
+
+  it("draws the task at the address of its short id", () => {
+    const { fake, task, fleet, drawn } = screen("LK-214");
+    act(() => fake.view(fleet, FLEET));
+    act(() => fake.view(task, taskBody(readTask({ card: { title: "Sync", shortId: "LK-214" } }))));
+    expect(drawn()[0]).toEqual(["LK-214 Sync"]);
   });
 
   it.each(["not_found", "bad_args"] as const)(
@@ -72,7 +96,7 @@ describe("TaskScreen", () => {
     act(() => fake.view(fleet, FLEET));
     act(() => fake.view(task, TASK));
     act(() => fake.gone(task, "too_large"));
-    expect(drawn()).toEqual([["Sync"], ["lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
+    expect(drawn()).toEqual([["Sync"], ["@lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
   });
 
   it("offers what can be done to an open task or an ended one only while it can be read", () => {

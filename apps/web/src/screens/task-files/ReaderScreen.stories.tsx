@@ -1,5 +1,4 @@
 import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
-import { wireId } from "../../subjects/subjects.fixture.ts";
 import { FakeApp } from "../app.fixture.tsx";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { readTask, taskBody } from "../tasks/tasks.fixture.ts";
@@ -8,7 +7,9 @@ import { PAGE, PLAN, fileAt, holding } from "./task-files.fixture.ts";
 
 export default { title: "Task's file", component: ReaderScreen } satisfies StoryMeta;
 
-const TASK = taskBody(readTask({ card: { title: "Keep the cart when a payment fails" } }));
+const TASK = taskBody(
+  readTask({ card: { shortId: "LK-214", title: "Keep the cart when a payment fails" } }),
+);
 const FILES = [
   fileAt("plan.md", { modifiedAt: ago(240) }),
   fileAt("notes.md", { bytes: 6_540 }),
@@ -28,7 +29,7 @@ const TEXTS = {
 const Shown = ({ path, more = false }: { path: string; more?: boolean }) => (
   <FakeApp answer={holding(FILES, TEXTS, more)} serve={() => ({ body: TASK })}>
     <div style={{ display: "flex", flexDirection: "column", height: "90vh" }}>
-      <ReaderScreen id={wireId("task", 1)} path={path} now={NOW} />
+      <ReaderScreen id="LK-214" path={path} now={NOW} />
     </div>
   </FakeApp>
 );

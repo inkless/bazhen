@@ -2,14 +2,13 @@ import { type ReactNode, createElement } from "react";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import type { mounted } from "../needs-you/needs.fixture.ts";
 import { settle, taken } from "./forms.fixture.ts";
-import type { TaskAgent } from "./sections.ts";
-import type { ReadTask } from "./TaskPage.tsx";
-import { holderRow, pastRow, readTask, taskAgent } from "./tasks.fixture.ts";
+import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
+import { holderRow, pageAgent, pastRow, readTask } from "./tasks.fixture.ts";
 
 type Task = NonNullable<Parameters<typeof readTask>[0]>;
 
 /** What a test's component is drawn with: the task, and the fleet's agents. */
-export type Acting = { task: ReadTask; agents: readonly TaskAgent[] };
+export type Acting = { task: ReadTask; agents: readonly TaskPageAgent[] };
 
 /** "Sync", which agent 1 is on, and once that agent is taken off. */
 export const HELD = { card: { title: "Sync" }, holders: [holderRow(1)] } satisfies Task;
@@ -29,7 +28,7 @@ export const actingOn =
       render(
         createElement(Component, {
           task: readTask(shown),
-          agents: live.map((n) => taskAgent(wireId("agent", n), { name: `lark-${n}` })),
+          agents: live.map((n) => pageAgent(wireId("agent", n), { label: `@lark-${n}` })),
         }),
       );
     draw();

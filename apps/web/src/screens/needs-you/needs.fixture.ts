@@ -21,11 +21,11 @@ export const DEVICE = {
   address: "192.168.1.20",
 };
 
-/** The fields of a row about agent `name`, of `project`. */
+/** The fields of a row about the agent named `name`, of `project`. */
 export const agentOf = (name: string, project = "web") => ({
   agentId: wireId("agent", 1),
-  agentLabel: name,
-  agentShortLabel: name,
+  agentLabel: `@${name}`,
+  agentShortLabel: `@${name}`,
   project,
 });
 

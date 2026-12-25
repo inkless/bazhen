@@ -10,35 +10,50 @@ import { holderRow, noteRow, pastRow, readTask, subtaskRow, taskBody } from "./t
 export default { title: "Task screen", component: TaskScreen } satisfies StoryMeta;
 
 const FLEET = fleetBody([
-  wireAgent(1),
-  wireAgent(2, { needsYou: true, activity: "needs_approval" }),
+  wireAgent(1, { name: "lark-lead" }),
+  wireAgent(2, { name: "LK-214", needsYou: true, activity: "needs_approval" }),
 ]);
 
 /** The screen, with the task's view answered by `task`, and the fleet's by `fleet`. */
 const Shown = ({
   task,
+  id = wireId("task", 1),
   fleet = { body: FLEET },
   answer = taken,
 }: {
   task: ReturnType<Serve>;
+  /** What the address names it by: its short id where it has one, or the screen goes there. */
+  id?: string;
   fleet?: ReturnType<Serve>;
   answer?: (path: string) => unknown;
 }) => (
   <FakeApp answer={answer} serve={({ view }) => (view === "agents" ? fleet : task)}>
-    <TaskScreen id={wireId("task", 1)} now={NOW} />
+    <TaskScreen id={id} now={NOW} />
   </FakeApp>
 );
 
 const FULL = readTask({
-  card: { ownerAgentId: wireId("agent", 1), parentTaskId: wireId("task", 9) },
+  card: {
+    shortId: "LK-214",
+    stands: "held",
+    ownerAgentId: wireId("agent", 1),
+    parentTaskId: wireId("task", 9),
+    parentShortId: "LK-207",
+  },
   holders: [holderRow(1, "lead"), holderRow(2), holderRow(7, "reviewer")],
   past: [pastRow(1, "unassigned"), pastRow(8, "agent_closed")],
   subtasks: [
-    subtaskRow(2, { title: "Merge step by step", state: "done" }),
-    subtaskRow(3, { title: "Say which window won" }),
-    subtaskRow(4, { title: "Lock the note while it saves", state: "cancelled" }),
+    subtaskRow(2, { shortId: "LK-215", title: "Merge step by step", state: "done", stands: null }),
+    subtaskRow(3, { shortId: "LK-216", title: "Say which window won" }),
+    subtaskRow(4, {
+      shortId: "LK-217",
+      title: "Lock the note while it saves",
+      state: "cancelled",
+      stands: null,
+    }),
+    subtaskRow(5, { shortId: "LK-218", title: "Try it on two phones", stands: "put_off" }),
   ],
-  openBelow: [{ id: wireId("task", 3), title: "Say which window won" }],
+  openBelow: [{ id: wireId("task", 3), shortId: "LK-216", title: "Say which window won" }],
   notes: [
     noteRow(1, {
       agentId: wireId("agent", 1),
@@ -59,7 +74,7 @@ const FILES = [
 
 /** An open task with everything a task can have, and more files than are listed. */
 export const Open = () => (
-  <Shown task={{ body: taskBody(FULL) }} answer={holding(FILES, {}, true)} />
+  <Shown task={{ body: taskBody(FULL) }} id="LK-214" answer={holding(FILES, {}, true)} />
 );
 
 /** One just made: nobody on it, no notes. */
@@ -73,7 +88,12 @@ export const Finished = () => (
     task={{
       body: taskBody(
         readTask({
-          card: { state: "done", finishedAt: ago(600), note: "Merged; both windows keep up." },
+          card: {
+            state: "done",
+            stands: null,
+            finishedAt: ago(600),
+            note: "Merged; both windows keep up.",
+          },
           past: [pastRow(1, "task_finished"), pastRow(2, "unassigned")],
         }),
       ),
@@ -102,7 +122,7 @@ export const CutShort = () => (
 
 /** The task read, the fleet not: its agents have no names. */
 export const FleetFailed = () => (
-  <Shown task={{ body: taskBody(FULL) }} fleet={{ gone: "too_large" }} />
+  <Shown task={{ body: taskBody(FULL) }} id="LK-214" fleet={{ gone: "too_large" }} />
 );
 
 /** An address of no task. */

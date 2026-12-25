@@ -240,9 +240,9 @@ fn calls_its_launcher_what_a_row_calls_it_now() {
         labels,
         [
             None,
-            Some("a1".to_owned()),
-            Some("lead".to_owned()),
-            Some("lead (000001)".to_owned()),
+            Some("@a1".to_owned()),
+            Some("@lead".to_owned()),
+            Some("@lead (000001)".to_owned()),
             Some(format!("{} (000001)", "p".repeat(200))),
         ]
     );
@@ -298,15 +298,15 @@ fn shows_the_newest_messages_either_way_as_many_as_asked_each_once_and_counts_ev
     assert_eq!(
         rows,
         [
-            ("latest", ObservedDirection::Sent, two.as_str(), "a2"),
+            ("latest", ObservedDirection::Sent, two.as_str(), "@a2"),
             (
                 "from one forgotten",
                 ObservedDirection::Received,
                 gone.as_str(),
                 "000009"
             ),
-            ("to itself", ObservedDirection::Sent, one.as_str(), "a1"),
-            ("reply", ObservedDirection::Received, two.as_str(), "a2"),
+            ("to itself", ObservedDirection::Sent, one.as_str(), "@a1"),
+            ("reply", ObservedDirection::Received, two.as_str(), "@a2"),
         ]
     );
     assert_eq!(page.fields.observed_count, 5);
@@ -350,7 +350,7 @@ fn calls_each_of_its_shells_agent_what_a_row_calls_it() {
         .map(|row| row.linked_agent_label)
         .collect();
 
-    let own = Some("a1 (000001)".to_owned());
+    let own = Some("@a1 (000001)".to_owned());
     assert_eq!(labels, [own.clone(), own]);
 }
 

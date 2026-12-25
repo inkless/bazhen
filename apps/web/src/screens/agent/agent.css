@@ -74,6 +74,13 @@
   overflow-wrap: anywhere;
 }
 
+.agent-task-id {
+  font: var(--typography-label);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typography-label-letter-spacing);
+  white-space: nowrap;
+}
+
 .agent-actions {
   display: flex;
   flex-wrap: wrap;

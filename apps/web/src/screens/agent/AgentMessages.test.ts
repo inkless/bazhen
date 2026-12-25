@@ -18,7 +18,10 @@ describe("AgentMessages", () => {
     seen.push(shown());
     expect(seen).toEqual([
       ["Agent messages 14 · last 30s", []],
-      ["Agent messages 14 · last 30s", ["From lark-lead30s", "To lark-rev10mNot accepted"]],
+      [
+        "Agent messages 14 · last 30s",
+        ["From agent @lark-lead30s", "To agent @lark-rev10mNot accepted"],
+      ],
     ]);
   });
 
@@ -43,7 +46,7 @@ describe("AgentMessages", () => {
       [...box.querySelectorAll(".agent-message-head")].map((head) =>
         [...head.children].map((part) => part.textContent),
       ),
-    ).toEqual([["From lark-lead"], ["To lark-rev", "Not accepted"]]);
+    ).toEqual([["From agent @lark-lead"], ["To agent @lark-rev", "Not accepted"]]);
   });
 
   it("says who each message is with, and which may not have got there", () => {
@@ -52,11 +55,11 @@ describe("AgentMessages", () => {
     expect(
       [...box.querySelectorAll(".agent-message-head")].map((head) => head.textContent),
     ).toEqual([
-      "From lark-lead10sWaiting",
+      "From agent @lark-lead10sWaiting",
       "From Bazhen1m",
-      "From lark-lead30s",
-      "To lark-rev10mNot accepted",
-      "To lark-old (3f9a2c)1hNot delivered",
+      "From agent @lark-lead30s",
+      "To agent @lark-rev10mNot accepted",
+      "To agent @lark-old (3f9a2c)1hNot delivered",
       "Note to itself2h",
     ]);
   });

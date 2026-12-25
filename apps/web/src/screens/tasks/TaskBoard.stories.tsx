@@ -8,33 +8,30 @@ import { availableTask, finishedTask, heldTask, taskAgent, taskLists } from "./t
 
 export default { title: "Tasks", component: TaskBoard } satisfies StoryMeta;
 
-const titled = <T extends { title: string }>(title: string, row: T): T => ({ ...row, title });
+/** The short id of the task `id` in a story: a project's letters, and its number. */
+const shortIdOf = (id: string, project: string | null) =>
+  `${project === "fern" ? "FN" : "LK"}-${200 + Number(id)}`;
+
+const titled = <T extends { id: string; title: string; project: string | null }>(
+  title: string,
+  row: T,
+): T => ({ ...row, title, shortId: shortIdOf(row.id, row.project) });
 
 const AGENTS: readonly TaskAgent[] = [
-  taskAgent("lark-3"),
-  taskAgent("lark-6", {
-    needsYou: true,
-    activity: "needs_approval",
-    headline: { text: "Wants to run the migration against staging.", at: ago(40) },
-  }),
-  taskAgent("lark-7", {
-    activity: "failed",
-    headline: { text: "The e2e suite fails on the rail's width.", at: ago(300) },
-  }),
-  taskAgent("fern-2", {
-    activity: "idle",
-    headline: null,
-    stateChangedAt: ago(7200),
-  }),
+  taskAgent("LK-202"),
+  taskAgent("lark-rev"),
+  taskAgent("LK-201"),
+  taskAgent("LK-203"),
+  taskAgent("FN-204"),
 ];
 
 const TASKS = taskLists({
   held: [
-    titled("Move the sync tables to the new schema", heldTask("1", ["lark-6", "lark-3"])),
-    titled("Sync conflicts resolve without a reload", heldTask("2", ["lark-3"])),
-    titled("The rail keeps its width", heldTask("3", ["lark-7", "lark-3", "lark-6"], 2)),
+    titled("Move the sync tables to the new schema", heldTask("1", ["LK-201"])),
+    titled("Sync conflicts resolve without a reload", heldTask("2", ["LK-202"])),
+    titled("The rail keeps its width", heldTask("3", ["LK-203", "lark-rev"], 2)),
     titled("Import: resume after a failed file", {
-      ...heldTask("4", ["fern-2"]),
+      ...heldTask("4", ["FN-204"]),
       project: "fern",
     }),
     titled("Trim the cache on startup", heldTask("5", ["ended"])),
@@ -49,13 +46,13 @@ const TASKS = taskLists({
         waitsOn: [
           {
             id: "1",
-            shortId: null,
+            shortId: "LK-201",
             title: "Move the sync tables to the new schema",
             stands: "held",
           },
           {
             id: "2",
-            shortId: null,
+            shortId: "LK-202",
             title: "Sync conflicts resolve without a reload",
             stands: "held",
           },
@@ -74,7 +71,7 @@ const TASKS = taskLists({
       availableTask("12", {
         project: "fern",
         waitsOn: [
-          { id: "6", shortId: null, title: "Import: drop a whole folder", stands: "available" },
+          { id: "6", shortId: "FN-206", title: "Import: drop a whole folder", stands: "available" },
         ],
         waitsOnCount: 1,
       }),
@@ -107,19 +104,19 @@ export const Backlog = () => (
 /** No task in any section. */
 export const Empty = () => <TaskBoard tasks={taskLists()} agents={[]} now={NOW} />;
 
-/** Subtasks under their parent, but where one needs you and its parent doesn't. */
+/** Subtasks under their parent. */
 export const Subtasks = () => (
   <TaskBoard
     tasks={taskLists({
       held: [
-        titled("The rail keeps its width", heldTask("1", ["lark-7"])),
-        titled("Sync works offline", heldTask("2", ["lark-3"])),
+        titled("The rail keeps its width", heldTask("1", ["lark-rev"])),
+        titled("Sync works offline", heldTask("2", ["LK-202"])),
         titled("Resolve conflicts without a reload", {
-          ...heldTask("3", ["lark-3"]),
+          ...heldTask("3", ["LK-203"]),
           parentTaskId: "2",
         }),
-        titled("Move the sync tables", { ...heldTask("4", ["lark-6"]), parentTaskId: "2" }),
-        titled("Try it on a copy of staging", { ...heldTask("5", ["lark-6"]), parentTaskId: "4" }),
+        titled("Move the sync tables", { ...heldTask("4", ["LK-201"]), parentTaskId: "2" }),
+        titled("Try it on a copy of staging", { ...heldTask("5", ["LK-201"]), parentTaskId: "4" }),
       ],
     })}
     agents={AGENTS}
@@ -155,20 +152,14 @@ const LONG: TaskLists = taskLists({
   available: [titled("x".repeat(200), availableTask("2", { project: "lark" }))],
 });
 
-/** Titles, a name, a headline and a project longer than their row. */
+/** Titles, a name and a project longer than their row. */
 export const LongWords = () => (
   <TaskBoard
     tasks={LONG}
     agents={[
       taskAgent("lark-3"),
       taskAgent("long", {
-        name: "an-agent-whose-name-was-typed-by-somebody-with-a-lot-to-say-about-it",
-        headline: {
-          text: "Reading how the holder keeps its buffer, then the client's reconnect, to find where the lines between the last frame and the new attach go. ".repeat(
-            2,
-          ),
-          at: ago(90),
-        },
+        label: "@an-agent-whose-name-was-typed-by-somebody-with-a-lot-to-say-about-it",
       }),
     ]}
     now={NOW}
@@ -191,7 +182,7 @@ export const Loading = () => (
   </TaskBoard>
 );
 
-/** The tasks read, the fleet not: none can be said to need you, under what went wrong. */
+/** The tasks read, the fleet not: no agent has a name, under what went wrong. */
 export const FleetFailed = () => (
   <TaskBoard tasks={TASKS} now={NOW}>
     <ErrorState message="Can't read the fleet: this view is too large for the daemon to send" />

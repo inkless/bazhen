@@ -29,6 +29,16 @@ export interface Tasks {
   readonly finishedCount: number | null;
 }
 
+/** What a task is called by: its short id, as LK-214, null where the daemon could give none. */
+export interface NamedTask {
+  readonly shortId: string | null;
+  readonly title: string;
+}
+
+/** A task as it is named in a line of text: its short id before its title. */
+export const taskName = ({ shortId, title }: NamedTask): string =>
+  shortId === null ? title : `${shortId} ${title}`;
+
 const VIEW = "work.tasks";
 const REF = viewRef(VIEW, {});
 const heldReader = rowReader(VIEW, HeldTaskRow);

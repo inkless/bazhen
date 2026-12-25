@@ -150,13 +150,24 @@ describe("ReaderScreen", () => {
     expect(texts(".empty-state-title")).toEqual(["There's no such task."]);
   });
 
-  it("names the task once it can be read", async () => {
+  it("goes from the task's long id in its address to the short one, with no step back to it", async () => {
+    window.history.replaceState(null, "", `/tasks/${ID}/files/files/a%20b.txt`);
+    const steps = window.history.length;
+    const { fake, sub } = await reader("files/a b.txt", holding([fileAt("files/a b.txt")]));
+    act(() => fake.view(sub, taskBody(readTask({ card: { shortId: "LK-214" } }))));
+    expect([window.location.pathname, window.history.length - steps]).toEqual([
+      "/tasks/LK-214/files/files/a%20b.txt",
+      0,
+    ]);
+  });
+
+  it("names the task once it can be read, by its short id and its title", async () => {
     const { fake, sub, texts } = await reader(
       "a.txt",
       holding([fileAt("a.txt")], { "a.txt": "x" }),
     );
-    const task = readTask({ card: { title: "Keep the cart" } });
+    const task = readTask({ card: { shortId: "LK-214", title: "Keep the cart" } });
     act(() => fake.view(sub, taskBody(task)));
-    expect(texts(".reader-title p")).toEqual(["Keep the cart2.1 KB · written 1h ago"]);
+    expect(texts(".reader-title p")).toEqual(["LK-214 Keep the cart2.1 KB · written 1h ago"]);
   });
 });

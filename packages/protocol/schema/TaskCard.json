@@ -95,6 +95,21 @@
         }
       ]
     },
+    "stands": {
+      "anyOf": [
+        {
+          "enum": [
+            "held",
+            "available",
+            "put_off"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "state": {
       "enum": [
         "open",
@@ -112,6 +127,7 @@
     "shortId",
     "title",
     "state",
+    "stands",
     "brief",
     "briefCut",
     "note",

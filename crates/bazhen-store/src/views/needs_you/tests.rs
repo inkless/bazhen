@@ -455,9 +455,9 @@ fn labels_each_item_s_agent_by_name_with_its_short_id_once_ended_and_one_the_sto
             .map(|id| row(&view.lists.open, id).agent_label.clone().unwrap())
             .collect::<Vec<_>>(),
         [
-            "lead",
-            "lead (000002)",
-            "tester (000003)",
+            "@lead",
+            "@lead (000002)",
+            "@tester (000003)",
             "p (000004)",
             "agent 000009"
         ]
@@ -650,7 +650,7 @@ fn gives_each_item_its_agent_s_project_cut_to_the_row_bound_and_labels_it_by_the
             })
             .collect::<Vec<_>>(),
         [
-            (Some("web".to_owned()), Some("lead".to_owned())),
+            (Some("web".to_owned()), Some("@lead".to_owned())),
             (Some(cut.clone()), Some(format!("{cut} (000002)"))),
         ]
     );
@@ -672,7 +672,7 @@ fn gives_an_item_of_an_agent_in_no_project_none_to_show_before_its_name() {
     let row = row(&view.lists.open, &item);
     assert_eq!(
         (row.project.as_deref(), row.agent_short_label.as_deref()),
-        (None, Some("lead"))
+        (None, Some("@lead"))
     );
 }
 
@@ -701,8 +701,8 @@ fn calls_each_item_s_agent_beside_its_project_by_name_and_a_nameless_one_by_its_
             })
             .collect::<Vec<_>>(),
         [
-            (some("lead"), some("p")),
-            (some("lead (000002)"), some("p")),
+            (some("@lead"), some("p")),
+            (some("@lead (000002)"), some("p")),
             (some("000003"), some("p")),
             (some("agent 000009"), None),
             (None, None),

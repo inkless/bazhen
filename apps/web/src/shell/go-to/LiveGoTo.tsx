@@ -1,19 +1,28 @@
 import { useState } from "react";
 import { useFleet } from "../../subjects/fleet.ts";
 import { SHELLS_SHOWN, useShells } from "../../subjects/shells.ts";
+import { type Tasks, useTasks } from "../../subjects/tasks.ts";
 import { useAwaitShell } from "../../subjects/dock.ts";
 import { useProjects, useSwitchProject } from "../project.tsx";
 import { navigate } from "../router.tsx";
 import { focusTerminal, inputOf, pressesNow } from "../terminal-focus.ts";
 import { GoTo, type GoToProps } from "./GoTo.tsx";
-import type { GoToAgent, GoToShell } from "./sources.ts";
+import type { GoToAgent, GoToShell, GoToTask } from "./sources.ts";
 
 const NO_AGENTS: readonly GoToAgent[] = [];
 const NO_SHELLS: readonly GoToShell[] = [];
+const NO_TASKS: readonly GoToTask[] = [];
+
+const everyTask = ({ held, available, putOff, finished }: Tasks): readonly GoToTask[] => [
+  ...held,
+  ...available,
+  ...putOff,
+  ...finished,
+];
 
 export type LiveGoToProps = Omit<
   GoToProps,
-  "agents" | "shells" | "projects" | "onProject" | "onShell"
+  "agents" | "tasks" | "shells" | "projects" | "onProject" | "onShell"
 > & {
   /** Whether a switch of project opens its first agent, as the switcher's does at this size. */
   readonly opensAgent: boolean;
@@ -34,13 +43,16 @@ function Read({ opensAgent, ...props }: LiveGoToProps) {
   const switchTo = useSwitchProject(opensAgent);
   const awaitShell = useAwaitShell();
   const fleet = useFleet();
+  const work = useTasks();
   const shells = useShells(SHELLS_SHOWN);
   const agents = fleet.status === "loading" ? undefined : fleet.data?.agents;
   const open = shells.status === "loading" ? undefined : shells.data?.shells;
+  const tasks = work.status === "loading" ? undefined : work.data;
   return (
     <GoTo
       {...props}
       agents={agents ?? NO_AGENTS}
+      tasks={tasks === undefined ? NO_TASKS : everyTask(tasks)}
       shells={open ?? NO_SHELLS}
       projects={projects}
       onProject={(id) => {

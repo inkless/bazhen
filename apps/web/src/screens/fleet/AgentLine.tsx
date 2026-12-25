@@ -3,13 +3,12 @@ import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
 import { memo, useId } from "react";
+import { saidAgent } from "../../subjects/agent-name.tsx";
 import { type FleetLine, contextTone, ended, lampOf, roleNameOf } from "./line.ts";
 import { RoleIcon } from "./RoleIcon.tsx";
 
 export type AgentLineProps = {
   line: FleetLine;
-  /** The title of the task it works on, when it has one to show. */
-  taskTitle?: string | undefined;
   /** The role it was started in, if the daemon still has it. */
   role?: RoleDefinition | undefined;
   /** Its project, where the list holds more than one's. */
@@ -25,16 +24,15 @@ export type AgentLineProps = {
 };
 
 /**
- * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, what it works on,
- * how long since it last said something new, its headline, its role, and how full its context is.
- * Its button's label is the title it shows, then the agent, its project and its state in words, so
- * what a speech user reads off the line names it; the button stretches over the whole line, and the
- * role, the headline and the context are its description. The context in words is hidden, as the
- * meter is named on its own; a description still reads it.
+ * One agent in the fleet, at a glance: its lamp, its role's icon if that has one, its name, how long
+ * since it last said something new, its headline, its role, and how full its context is.
+ * Its button's label is the name it shows, then its project and its state in words, so what a speech
+ * user reads off the line names it; the button stretches over the whole line, and the role, the
+ * headline and the context are its description. The context in words is hidden, as the meter is
+ * named on its own; a description still reads it.
  */
 export const AgentLine = memo(function AgentLine({
   line,
-  taskTitle: task,
   role,
   project,
   delta,
@@ -46,9 +44,6 @@ export const AgentLine = memo(function AgentLine({
   const { lamp, word } = lampOf(line);
   const roleName = roleNameOf(line, role);
   const context = line.contextUsedPercent;
-  const place = [task === undefined ? null : line.label, project ?? null].filter(
-    (part) => part !== null,
-  );
   const described = [
     roleName === null ? null : `${id}-role`,
     line.headline === null ? null : `${id}-headline`,
@@ -70,11 +65,11 @@ export const AgentLine = memo(function AgentLine({
           className="agent-line-open"
           tabIndex={tabStop ? 0 : -1}
           aria-current={current ? "page" : undefined}
-          aria-label={[task ?? line.label, ...place, word].join(", ")}
+          aria-label={[saidAgent(line.label), project ?? [], word].flat().join(", ")}
           aria-describedby={described.length === 0 ? undefined : described.join(" ")}
           onClick={() => onOpen?.(line.id)}
         >
-          <span className="agent-line-title">{task ?? line.label}</span>
+          <span className="agent-line-title">{line.label}</span>
         </button>
         <span className="agent-line-delta">{delta}</span>
       </span>
@@ -87,10 +82,10 @@ export const AgentLine = memo(function AgentLine({
         <span className="agent-line-word" data-tone={LAMP_TONES[lamp]}>
           {word}
         </span>
-        {(place.length > 0 || roleName !== null) && (
+        {(project !== undefined || roleName !== null) && (
           <span className="agent-line-sub">
-            {place.join(" · ")}
-            {place.length > 0 && roleName !== null && " · "}
+            {project}
+            {project !== undefined && roleName !== null && " · "}
             {roleName !== null && <span id={`${id}-role`}>{roleName}</span>}
           </span>
         )}

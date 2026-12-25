@@ -1,6 +1,7 @@
 import type { AgentState, BusyShell, TerminalState } from "@bazhen/protocol/web";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { useState } from "react";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 
 /** A shell opened from the agent, which closes with it unless kept. */
 export type LinkedShell = {
@@ -77,7 +78,11 @@ export function CloseAgent({
       key={String(removing)}
       isDisabled={isDisabled}
       trigger={removing ? "Remove…" : "Close…"}
-      title={removing ? `Remove ${agent.name}?` : `Close ${agent.name}?`}
+      title={
+        <>
+          {removing ? "Remove" : "Close"} <AgentLabel label={atName(agent.name)} />?
+        </>
+      }
       confirm={removing ? "Remove" : "Close agent"}
       destructive
       onOpen={opened}

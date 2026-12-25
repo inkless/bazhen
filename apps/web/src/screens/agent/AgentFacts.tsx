@@ -2,6 +2,8 @@ import { Meter } from "@bazhen/web-ui/Meter.tsx";
 import type { AgentState, HarnessId } from "@bazhen/protocol/web";
 import type { ReactNode } from "react";
 import { RouteLink } from "../../shell/router.tsx";
+import { taskRoute } from "../../shell/routes.ts";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import { AttachCommand } from "../attach/AttachCommand.tsx";
 import { contextTone, since } from "../fleet/line.ts";
 import { harnessName, roleName } from "./agent.ts";
@@ -20,6 +22,8 @@ export type AgentFactsProps = {
     role: string | null;
     /** The agent that launched it, or null when the person did. */
     startedBy: { id: string; label: string } | null;
+    /** The tasks it holds. */
+    tasks: readonly { taskId: string; shortId: string | null; title: string }[];
     contextUsedPercent: number | null;
     lastStartedAt: string | null;
     cwd: string;
@@ -49,11 +53,25 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
     <dl className="agent-facts">
       <Fact name="Name">
         {onRename === undefined ? (
-          <span className="agent-name-shown">{agent.name}</span>
+          <span className="agent-name-shown">
+            <AgentLabel label={atName(agent.name)} />
+          </span>
         ) : (
           <RenameAgent name={agent.name} harness={agent.harness} onRename={onRename} />
         )}
       </Fact>
+      {agent.tasks.map((task) => (
+        <Fact key={task.taskId} name="Task">
+          <RouteLink to={taskRoute(task.taskId, task.shortId)} className="agent-link">
+            {task.shortId !== null && (
+              <>
+                <span className="agent-task-id">{task.shortId}</span>{" "}
+              </>
+            )}
+            {task.title}
+          </RouteLink>
+        </Fact>
+      ))}
       <Fact name="Harness">{harness.filter((part) => part !== null).join(" · ")}</Fact>
       <Fact name="Role">{roleName(agent.role)}</Fact>
       <Fact name="Started by">
@@ -61,7 +79,7 @@ export function AgentFacts({ agent, now, onRename }: AgentFactsProps) {
           "You"
         ) : (
           <RouteLink to={{ name: "agent", id: startedBy.id }} className="agent-link">
-            {startedBy.label}
+            <AgentLabel label={startedBy.label} />
           </RouteLink>
         )}
       </Fact>

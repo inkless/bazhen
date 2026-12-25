@@ -70,6 +70,7 @@
         ],
         "held": [
           {
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 4,
             "holders": [
               {
@@ -84,6 +85,7 @@
             "title": "Ship the release"
           },
           {
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 1,
             "holders": [
               {
@@ -211,6 +213,7 @@
         ],
         "held": [
           {
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 4,
             "holders": [
               {
@@ -225,6 +228,7 @@
             "title": "Ship the release"
           },
           {
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 1,
             "holders": [
               {
@@ -386,6 +390,7 @@
         ],
         "held": [
           {
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 4,
             "holders": [
               {
@@ -567,6 +572,7 @@
                 1
               ]
             },
+            "heldSince": "2026-12-22T11:29:29.000Z",
             "holderCount": 4,
             "holders": [
               {

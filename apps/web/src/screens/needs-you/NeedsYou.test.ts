@@ -5,7 +5,7 @@ import { wireId } from "../../subjects/subjects.fixture.ts";
 import { tasksBody } from "../fleet/fleet.fixture.ts";
 import { failureOf } from "./NeedRowView.tsx";
 import { NeedsYouScreen } from "./NeedsYou.tsx";
-import { DEVICE, NOTICE, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
+import { DEVICE, NOTICE, agentOf, answered, mounted, needRow, needsBody } from "./needs.fixture.ts";
 import { becomesNo } from "./waited.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -161,13 +161,25 @@ function working() {
   const { fake, sub, tasks, text } = page;
   act(() => fake.view(sub(1), needsBody([needRow("a")])));
   act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
-  return { ...page, where: () => text(".need-where") };
+  return { ...page, named: () => text(".need-task") };
 }
 
-const NAMED = ["web \u00b7 api \u00b7 Merge the log"];
-const UNNAMED = ["web \u00b7 api"];
+const NAMED = ["Task Merge the log"];
 
 describe("NeedsYouScreen", () => {
+  it("names the task of a row's agent apart from it, whole and as a link, though both are one name", () => {
+    const { fake, sub, tasks, text, element } = screen();
+    const rows = [needRow("a", agentOf("LK-214")), needRow("b", { agentId: wireId("agent", 2) })];
+    act(() => fake.view(sub(1), needsBody(rows)));
+    act(() => fake.view(tasks(), tasksBody({ 1: "Sync", 2: "Merge" }, { 1: "LK-214" })));
+    const links = [...element.querySelectorAll(".need-task a")].map((a) => a.getAttribute("href"));
+    expect([text(".need-where"), text(".need-task"), links]).toEqual([
+      ["web \u00b7 agent @LK-214", "web \u00b7 agent @api"],
+      ["Task LK-214 Sync", "Task Merge"],
+      ["/tasks/LK-214", `/tasks/${wireId("task", 2)}`],
+    ]);
+  });
+
   it("moves by J and K among its open rows, and opens on Enter the agent of the one it is on", () => {
     const { fake, sub, element, row } = screen();
     const [first, second] = [wireId("agent", 1), wireId("agent", 2)];
@@ -373,7 +385,7 @@ describe("NeedsYouScreen", () => {
   it("opens a message to the agent of a row that isn't a question by R, and goes back to the row on Cancel", async () => {
     const { fake, sub, row, press } = screen();
     const actions = ["reply" as const, "dismiss" as const];
-    const failed = needRow("a", { kind: "failed", agentLabel: "lark-3", actions });
+    const failed = needRow("a", { kind: "failed", agentLabel: "@lark-3", actions });
     act(() => fake.view(sub(1), needsBody([failed])));
     act(() => row("a").focus());
     pressKey("r");
@@ -383,7 +395,7 @@ describe("NeedsYouScreen", () => {
     await press("Cancel");
     expect([field, name, posted(fake.sent), document.activeElement === row("a")]).toEqual([
       true,
-      "Your message to lark-3",
+      "Your message to agent @lark-3",
       [],
       true,
     ]);
@@ -412,7 +424,7 @@ describe("NeedsYouScreen", () => {
       [],
     ]);
     expect(buttonIn(row("a"), "Open terminal").getAttribute("aria-label")).toBe(
-      "Open terminal, api",
+      "Open terminal, agent api",
     );
     await press("Open terminal", row("a"));
     expect(window.location.pathname).toBe(`/agents/${id}`);
@@ -427,8 +439,8 @@ describe("NeedsYouScreen", () => {
       ),
     );
     expect(text("[data-need]")).toEqual([
-      "Questionweb \u00b7 api5 minAllow bOpen terminal",
-      "Approvalweb \u00b7 api5 minAllow aOpen terminal",
+      "Questionweb \u00b7 agent @api5 minAllow bOpen terminal",
+      "Approvalweb \u00b7 agent @api5 minAllow aOpen terminal",
     ]);
   });
 
@@ -441,57 +453,53 @@ describe("NeedsYouScreen", () => {
     const notice = needRow("n", { ...NOTICE, device: DEVICE });
     act(() => fake.view(sub(1), needsBody([needRow("a"), nameless, notice])));
     expect(text("[data-need] .need-where")).toEqual([
-      "web \u00b7 api",
+      "web \u00b7 agent @api",
       "web \u00b7 3f9a2c",
       "http://bazhen.local:7900 from 192.168.1.20",
     ]);
   });
 
-  it("names the task of a row's agent after it, once known, and the next as the agent's changes", () => {
+  it("names the task of a row's agent once known, and the next as the agent's changes", () => {
     const { fake, sub, tasks, text } = screen();
     act(() => fake.view(sub(1), needsBody([needRow("a")])));
-    const where = [text(".need-where")];
+    const named = [text(".need-task")];
     for (const title of ["Merge the log", "Tag the release"]) {
       act(() => fake.view(tasks(), tasksBody({ 1: title })));
-      where.push(text(".need-where"));
+      named.push(text(".need-task"));
     }
-    expect(where).toEqual([
-      ["web \u00b7 api"],
-      ["web \u00b7 api \u00b7 Merge the log"],
-      ["web \u00b7 api \u00b7 Tag the release"],
-    ]);
+    expect(named).toEqual([[], ["Task Merge the log"], ["Task Tag the release"]]);
   });
 
   it("names no task while the tasks can't be read, as the one it had may be over, and again after", () => {
-    const { fake, tasks, where } = working();
-    const seen = [where()];
+    const { fake, tasks, named } = working();
+    const seen = [named()];
     act(() => fake.gone(tasks(), "unavailable"));
-    seen.push(where());
+    seen.push(named());
     act(() => fake.up());
     act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
-    expect([...seen, where()]).toEqual([NAMED, UNNAMED, NAMED]);
+    expect([...seen, named()]).toEqual([NAMED, [], NAMED]);
   });
 
   it("names no task while the tasks alone lost track of their changes", () => {
-    const { fake, tasks, where } = working();
-    const before = where();
+    const { fake, tasks, named } = working();
+    const before = named();
     act(() => fake.changes(tasks(), [{ op: "drop", list: "assignments", id: "none" }]));
-    expect([before, where()]).toEqual([NAMED, UNNAMED]);
+    expect([before, named()]).toEqual([NAMED, []]);
   });
 
   it("goes on naming a task while the connection is down, as old as the card it is on", () => {
-    const { fake, where } = working();
+    const { fake, named } = working();
     act(() => fake.down());
-    expect(where()).toEqual(NAMED);
+    expect(named()).toEqual(NAMED);
   });
 
   it("names no task from before the connection dropped on a card read since", () => {
-    const { fake, sub, where } = working();
+    const { fake, sub, named } = working();
     act(() => fake.down());
     act(() => fake.up());
-    const before = where();
+    const before = named();
     act(() => fake.view(sub(1), needsBody([needRow("a")])));
-    expect([before, where()]).toEqual([NAMED, UNNAMED]);
+    expect([before, named()]).toEqual([NAMED, []]);
   });
 
   it("keeps a task's title in an element of its own, however it is worded", () => {
@@ -499,7 +507,7 @@ describe("NeedsYouScreen", () => {
     const title = "Merge \u00b7 http://host from 10.0.0.1";
     act(() => fake.view(sub(1), needsBody([needRow("a")])));
     act(() => fake.view(tasks(), tasksBody({ 1: title })));
-    expect(text(".need-where bdi")).toEqual([title]);
+    expect(text(".need-task bdi")).toEqual([title]);
   });
 
   it("describes a row by whose it is and its task, for a move to it to say", () => {
@@ -507,10 +515,10 @@ describe("NeedsYouScreen", () => {
     act(() => fake.view(sub(1), needsBody([needRow("a"), needRow("bare", NOTICE)])));
     act(() => fake.view(tasks(), tasksBody({ 1: "Merge the log" })));
     const described = ["a", "bare"].map((id) => row(id).getAttribute("aria-describedby"));
-    const where = element.querySelector(".need-where");
-    expect([where?.textContent, described]).toEqual([
-      "web \u00b7 api \u00b7 Merge the log",
-      [where?.id, null],
+    const said = [".need-where", ".need-task"].map((part) => element.querySelector(part));
+    expect([said.map((each) => each?.textContent), described]).toEqual([
+      ["web \u00b7 agent @api", "Task Merge the log"],
+      [said.map((each) => each?.id).join(" "), null],
     ]);
   });
 
@@ -530,7 +538,7 @@ describe("NeedsYouScreen", () => {
         .map((of) => element.querySelector(`[id="${of}"]`)?.textContent),
     );
     const no = becomesNo(refusesAt, Date.parse("2026-12-20T10:05:00Z"));
-    expect(described).toEqual([["web \u00b7 api", no], [no]]);
+    expect(described).toEqual([["web \u00b7 agent @api", no], [no]]);
   });
 
   it("names no task on a row of no agent, or of an agent that holds none or several", () => {
@@ -550,17 +558,13 @@ describe("NeedsYouScreen", () => {
       id: wireId("asgn", n),
       agentId: wireId("agent", agent),
       taskId: wireId("task", n),
+      shortId: null,
       title,
       role: "worker",
     }));
     const fields = { openTasks: 3, assignmentCount: 3 };
     act(() => fake.view(tasks(), { fields, lists: { assignments } }));
-    expect(text(".need-where")).toEqual([
-      "web \u00b7 api \u00b7 Merge",
-      "web \u00b7 api",
-      "web \u00b7 api",
-      "http://bazhen.local:7900 from 192.168.1.20",
-    ]);
+    expect(text(".need-task")).toEqual(["Task Merge"]);
   });
 
   it("counts the open rows in its head, and counts again as one goes", () => {
@@ -705,7 +709,7 @@ describe("NeedsYouScreen", () => {
     await press("Try again", toastRegion());
     const keys = keysOf(fake.sent);
     expect([said, offered, keys.length, new Set(keys).size]).toEqual([
-      ["Dismiss didn't go through for api."],
+      ["Dismiss didn't go through for agent @api."],
       false,
       2,
       1,
@@ -718,7 +722,7 @@ describe("NeedsYouScreen", () => {
     await press("Dismiss");
     const said = refusals();
     act(() => fake.changes(sub(1), [{ op: "drop", list: "open", id: "a" }]));
-    expect([said, refusals()]).toEqual([["Dismiss didn't go through for api."], []]);
+    expect([said, refusals()]).toEqual([["Dismiss didn't go through for agent @api."], []]);
   });
 
   it("sends a reply's text", async () => {
@@ -1008,7 +1012,7 @@ describe("NeedsYouScreen", () => {
     const shown = text("[data-closed]");
     await press("Hide closed");
     expect([shown, opensOf(fake.sent).at(-1), text("[data-closed]")]).toEqual([
-      ["\u2713 answered hereAllow c0web \u00b7 api", "Allow c1web \u00b7 api"],
+      ["\u2713 answered hereAllow c0web \u00b7 agent @api", "Allow c1web \u00b7 agent @api"],
       { closed: 0 },
       [],
     ]);
@@ -1044,8 +1048,8 @@ describe("NeedsYouScreen", () => {
     ];
     act(() => fake.view(sub(2), needsBody([], closed, 3)));
     expect(text(".need-closed-where")).toEqual([
-      "web \u00b7 api \u00b7 just now",
-      "web \u00b7 api \u00b7 7 h ago",
+      "web \u00b7 agent @api \u00b7 just now",
+      "web \u00b7 agent @api \u00b7 7 h ago",
       "2 d ago",
     ]);
   });
@@ -1087,7 +1091,7 @@ describe("NeedsYouScreen", () => {
       ["Undo"],
       [["/v1/needs/c0/reopen", {}]],
       "Undo",
-      ["\u2713 answered hereAllow c1web \u00b7 api"],
+      ["\u2713 answered hereAllow c1web \u00b7 agent @api"],
     ]);
   });
 
@@ -1097,7 +1101,7 @@ describe("NeedsYouScreen", () => {
     await press("Show closed");
     act(() => fake.view(sub(2), needsBody([], [needRow("c0", { reopenable: true })], 1)));
     await press("Undo");
-    expect(refusals()).toEqual(["Undo didn't go through for api."]);
+    expect(refusals()).toEqual(["Undo didn't go through for agent @api."]);
   });
 
   it("offers to notify only while the browser hasn't been asked", async () => {
@@ -1135,14 +1139,14 @@ describe("a question's reply", () => {
   it("shows its box from the start, named for its agent, and takes no focus", () => {
     const { fake, sub, row } = screen();
     const rows = [
-      question("a", { agentLabel: "lark-3" }),
+      question("a", { agentLabel: "@lark-3" }),
       question("b", { kind: "question", agentLabel: null, agentId: null }),
       needRow("c", { kind: "failed", actions: ["reply", "dismiss"] }),
     ];
     act(() => fake.view(sub(1), needsBody(rows)));
     const labels = ["a", "b"].map((id) => fieldOf(row(id)).labels[0]?.textContent);
     expect([labels, row("c").querySelector("textarea"), document.activeElement]).toEqual([
-      ["Your answer to lark-3", "Your answer"],
+      ["Your answer to agent @lark-3", "Your answer"],
       null,
       document.body,
     ]);
@@ -1258,7 +1262,7 @@ describe("a question's reply", () => {
     expect([doubt, toast]).toEqual([
       "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
       expect.stringMatching(
-        /^It isn't known whether your answer reached api\..*Try again sends the words you sent/,
+        /^It isn't known whether your answer reached agent @api\..*Try again sends the words you sent/,
       ),
     ]);
     expect(keysSent(fake.sent)).toEqual(["key-1", "key-1"]);
@@ -1350,9 +1354,9 @@ describe("a question's reply", () => {
 
   it("stays as its agent is called when it closes, not as when its words were begun", () => {
     const { fake, sub, row } = typing([question("a", { agentLabel: "api" })], "main");
-    act(() => fake.view(sub(1), needsBody([question("a", { agentLabel: "lark-3" })])));
+    act(() => fake.view(sub(1), needsBody([question("a", { agentLabel: "@lark-3" })])));
     act(() => fake.view(sub(1), needsBody([])));
-    expect(fieldOf(row("a")).labels[0]?.textContent).toBe("Your answer to lark-3");
+    expect(fieldOf(row("a")).labels[0]?.textContent).toBe("Your answer to agent @lark-3");
   });
 
   it("dismisses nothing by D on its Send", async () => {
@@ -1575,7 +1579,7 @@ describe("a denial's reason", () => {
     const [first, second] = keysSent(fake.sent);
     expect([doubt, first === second, row("a").querySelector(".need-over")?.textContent]).toEqual([
       [
-        "It isn't known whether your denial reached api. Try again sends the words you sent, not any written since.",
+        "It isn't known whether your denial reached agent @api. Try again sends the words you sent, not any written since.",
         "This has closed, and it isn't known whether your answer arrived. Look in the agent's terminal before you send it again.",
       ],
       true,

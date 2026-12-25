@@ -12,6 +12,7 @@
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
             "role": "worker",
+            "shortId": "LK-214",
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
           },
@@ -19,6 +20,7 @@
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "asgn_01a29b14fb7a7c51b1d0e2f4a6c8e0b2",
             "role": "lead",
+            "shortId": null,
             "taskId": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "title": "Fix the build"
           }
@@ -36,6 +38,7 @@
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
             "role": "worker",
+            "shortId": "LK-214",
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
           },
@@ -43,6 +46,7 @@
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "asgn_01a29b14fb7a7c51b1d0e2f4a6c8e0b2",
             "role": "lead",
+            "shortId": null,
             "taskId": "task_01a29b14fb5d7e3f8a7c9e1b3d5f7a9c",
             "title": "Fix the build"
           }
@@ -84,6 +88,7 @@
             "agentId": "agent_01a29b14fb5f740a94032adf71c37177",
             "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
             "role": "worker",
+            "shortId": "LK-214",
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
           }
@@ -116,6 +121,7 @@
             },
             "id": "asgn_01a29b14fb667dcc9ca4bfa06814e42d",
             "role": "worker",
+            "shortId": "LK-214",
             "taskId": "task_01a29b14fb5c7d27a3f2b6b0e2b2c8a1",
             "title": "Ship the release"
           }

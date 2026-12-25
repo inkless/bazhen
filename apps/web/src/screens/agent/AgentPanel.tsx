@@ -4,6 +4,7 @@ import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
 import { useHost } from "../../host/hooks.ts";
 import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
+import { useTasksHeld } from "../../subjects/fleet.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { roleOf } from "../../subjects/roles.ts";
 import { ended } from "../fleet/line.ts";
@@ -58,6 +59,7 @@ function Panel({ agent, now, gone }: PanelProps) {
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
   const { error, isReading, ...mail } = useAgentMail(agent, gone, useHost());
+  const tasks = useTasksHeld(card.id);
   const unread = isReading && gone ? "it no longer exists" : null;
   const listed = read.status === "ready" ? read.launchers : [];
   return (
@@ -73,6 +75,7 @@ function Panel({ agent, now, gone }: PanelProps) {
           launchedBy === null
             ? null
             : { id: launchedBy, label: launchedByLabel ?? "Another agent" },
+        tasks,
         contextUsedPercent: live?.usage?.contextUsedPercent ?? null,
         lastStartedAt: card.lastStartedAt,
         cwd: card.cwd,

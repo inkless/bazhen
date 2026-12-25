@@ -6,10 +6,10 @@ import { fakeHost } from "../../host/host.fixture.ts";
 import { HostContext } from "../../host/hooks.ts";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { ProjectsProvider } from "../../shell/project.tsx";
-import { NOW } from "../fleet/fleet.fixture.ts";
+import { NOW, ago } from "../fleet/fleet.fixture.ts";
 import { BoardChoicesProvider } from "./choices.tsx";
 import { TasksScreen } from "./TasksScreen.tsx";
-import { availableTask, heldTask, taskAgent } from "./tasks.fixture.ts";
+import { availableTask, heldTask, pageAgent } from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -27,8 +27,9 @@ const TASKS = {
   },
 };
 const AGENT = {
-  ...taskAgent(LARK, { name: "lark-1", needsYou: true }),
-  label: "lark-1",
+  ...pageAgent(LARK, { label: "@lark-1", needsYou: true }),
+  name: "lark-1",
+  stateChangedAt: ago(240),
   project: "lark",
   harness: "claude-code",
   shells: { total: 0, busy: 0 },
@@ -79,8 +80,8 @@ function screen() {
       ...[...section.querySelectorAll(".task-row-title")].map((e) => e.textContent),
     ]);
   const errors = () => [...element.querySelectorAll("[role=alert]")].map((e) => e.textContent);
-  const notes = () => [...element.querySelectorAll(".task-section > p")].map((e) => e.textContent);
-  return { element, fake, draw, subOf, drawn, errors, notes };
+  const who = () => [...element.querySelectorAll(".task-row-who")].map((e) => e.textContent);
+  return { element, fake, draw, subOf, drawn, errors, who };
 }
 
 /** The titles the screen opens with while its one agent, and so the rail, is in `project`. */
@@ -101,13 +102,14 @@ const startIn = (project: string) => {
 };
 
 describe("TasksScreen", () => {
-  it("draws no task until it has both the tasks and the fleet, then each where it stands", () => {
-    const { fake, subOf, drawn, errors } = screen();
+  it("draws no task until it can name the agents on it, then each where it stands", () => {
+    const { fake, subOf, drawn, errors, who } = screen();
     act(() => fake.view(subOf("work.tasks"), TASKS));
     expect(drawn()).toEqual([]);
     act(() => fake.view(subOf("agents"), FLEET));
-    expect([drawn(), errors()]).toEqual([
-      [["Needs you", "Sync"], ["In progress"], ["Available", "Import"], ["Done, last 24 hours"]],
+    expect([drawn(), who(), errors()]).toEqual([
+      [["In progress", "Sync"], ["Available", "Import"], ["Done, last 24 hours"]],
+      ["@lark-1"],
       [],
     ]);
   });
@@ -153,7 +155,6 @@ describe("TasksScreen", () => {
     act(() => fake.view(subOf("work.tasks"), TASKS));
     act(() => fake.gone(subOf("agents"), "too_large"));
     expect(drawn()).toEqual([
-      ["Needs you"],
       ["In progress", "Sync"],
       ["Available", "Import"],
       ["Done, last 24 hours"],
@@ -175,24 +176,11 @@ describe("TasksScreen", () => {
     expect(errors()).toEqual([`Can't read the tasks: ${TOO_LARGE}`, FLEET_FAILED]);
   });
 
-  it("doesn't say that no task waits on you once the fleet it had read fails", () => {
-    const { fake, subOf, notes } = screen();
-    const calm = { ...AGENT, needsYou: false };
-    act(() => fake.view(subOf("work.tasks"), TASKS));
-    act(() => fake.view(subOf("agents"), { ...FLEET, lists: { ...FLEET.lists, agents: [calm] } }));
-    const before = notes()[0];
-    act(() => fake.gone(subOf("agents"), "too_large"));
-    expect([before, notes()[0]]).toEqual([
-      "No task waits on you.",
-      "Not every task could be checked.",
-    ]);
-  });
-
-  it("keeps the tasks where it last put them once the fleet it had read fails, and says so", () => {
-    const { fake, subOf, drawn, errors } = screen();
+  it("keeps the names of the agents once the fleet it had read fails, and says so", () => {
+    const { fake, subOf, who, errors } = screen();
     act(() => fake.view(subOf("work.tasks"), TASKS));
     act(() => fake.view(subOf("agents"), FLEET));
     act(() => fake.gone(subOf("agents"), "too_large"));
-    expect([drawn()[0], errors()]).toEqual([["Needs you", "Sync"], [FLEET_FAILED]]);
+    expect([who(), errors()]).toEqual([["@lark-1"], [FLEET_FAILED]]);
   });
 });

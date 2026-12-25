@@ -2,7 +2,9 @@ import type { AppKey } from "@bazhen/protocol/web";
 import type { PaletteGroup, PaletteItem } from "@bazhen/web-ui/CommandPalette.tsx";
 import type { PaletteScope } from "@bazhen/web-ui/palette-scope.ts";
 import { APP_KEY_TABLE, type AppAction, chordFor, isProjectAction } from "../keys/table.ts";
-import type { Route } from "../routes.ts";
+import { saidAgent } from "../../subjects/agent-name.tsx";
+import { type NamedTask, taskName } from "../../subjects/tasks.ts";
+import { type Route, taskRoute } from "../routes.ts";
 
 /** An agent as Go to finds it: the fields of the agents view's row it reads. */
 export interface GoToAgent {
@@ -11,6 +13,11 @@ export interface GoToAgent {
   readonly name: string;
   readonly project: string | null;
   readonly headline: { readonly text: string } | null;
+}
+
+/** A task as Go to finds it: the fields of the tasks view's rows it reads. */
+export interface GoToTask extends NamedTask {
+  readonly id: string;
 }
 
 /** A shell as Go to finds it: the fields of the shells view's row it reads. */
@@ -34,6 +41,7 @@ export interface GoToProject {
 export interface GoToSources {
   /** In the fleet's order. */
   readonly agents: readonly GoToAgent[];
+  readonly tasks: readonly GoToTask[];
   readonly shells: readonly GoToShell[];
   /** Those the project switcher offers, in its order. */
   readonly projects: readonly GoToProject[];
@@ -47,12 +55,23 @@ export interface GoToSources {
 export const GO_TO_SCOPES: readonly PaletteScope[] = [
   { key: "actions", char: ">", word: "action", name: "Actions", what: "Actions and commands" },
   { key: "agents", char: "@", word: "agent", name: "Agents", what: "Agents in every project" },
+  {
+    key: "tasks",
+    char: "#",
+    word: "task",
+    name: "Tasks",
+    what: "Open tasks, and any finished in the last 24 hours",
+  },
   { key: "projects", char: "!", word: "project", name: "Projects", what: "Projects" },
   { key: "shells", char: "$", word: "shell", name: "Shells", what: "Shells, yours and agents'" },
 ];
 
 /** How many actions show before the agents while nothing is typed. */
 const FIRST_ACTIONS = 6;
+
+/** How many tasks show among other finds, and in their own scope. */
+const TASKS_AMONG = 5;
+const TASKS_SCOPED = 30;
 
 /** Shells that can't be gone to: lost with their holder, or closed. */
 const GONE: ReadonlySet<string> = new Set(["lost", "closed"]);
@@ -63,14 +82,42 @@ const holds = (query: string) => {
     texts.some((text) => text?.toLowerCase().includes(wanted) === true);
 };
 
+/** Whether a name is all that was typed, in capitals or not; an agent's empty name never is. */
+const isTyped = (query: string) => {
+  const typed = query.trim().toUpperCase();
+  return (name: string | null) => typed !== "" && name?.toUpperCase() === typed;
+};
+
+/** Those `isFirst` holds for before the rest, each in the order they came. */
+const firstOf = <T>(items: readonly T[], isFirst: (item: T) => boolean): T[] => [
+  ...items.filter(isFirst),
+  ...items.filter((item) => !isFirst(item)),
+];
+
+/** The agents found by their name, project or headline, those named by what was typed first. */
 function agentItems(sources: GoToSources, query: string): PaletteItem[] {
   const hit = holds(query);
-  return sources.agents
-    .filter((a) => hit(a.label, a.name, a.project, a.headline?.text))
-    .map((a) => {
-      const detail = [a.project, a.headline?.text].filter((part) => part != null).join(" · ");
-      return { id: `agent:${a.id}`, label: a.label, ...(detail !== "" && { detail }) };
-    });
+  const typed = isTyped(query);
+  const found = sources.agents.filter(({ label, name, project, headline }) =>
+    hit(label, name, project, headline?.text),
+  );
+  return firstOf(found, ({ name }) => typed(name)).map(({ id, label, project, headline }) => {
+    const detail = [project, headline?.text].filter((part) => part != null).join(" · ");
+    const said = { label: saidAgent(label) };
+    return { id: `agent:${id}`, label, said, ...(detail !== "" && { detail }) };
+  });
+}
+
+/** The tasks found, the one whose short id is all that was typed first: Enter opens the first. */
+function taskItems(sources: GoToSources, query: string): PaletteItem[] {
+  const hit = holds(query);
+  const typed = isTyped(query);
+  const found = sources.tasks.filter((task) => hit(taskName(task)));
+  return firstOf(found, ({ shortId }) => typed(shortId)).map(({ id, shortId, title }) => ({
+    id: `task:${shortId ?? id}`,
+    label: shortId ?? title,
+    ...(shortId !== null && { detail: title }),
+  }));
 }
 
 function shellItems(sources: GoToSources, query: string): PaletteItem[] {
@@ -78,11 +125,16 @@ function shellItems(sources: GoToSources, query: string): PaletteItem[] {
   const labelOf = (id: string) => sources.agents.find((a) => a.id === id)?.label ?? "an agent";
   return sources.shells
     .filter((s) => !GONE.has(s.state) && hit(s.label, s.cwd))
-    .map((s) => ({
-      id: `shell:${s.id}`,
-      label: s.label,
-      detail: s.linkedAgentId === null ? s.cwd : `with ${labelOf(s.linkedAgentId)}`,
-    }));
+    .map(({ id, label, cwd, linkedAgentId }) => {
+      const shell = { id: `shell:${id}`, label };
+      if (linkedAgentId === null) return { ...shell, detail: cwd };
+      const agent = labelOf(linkedAgentId);
+      return {
+        ...shell,
+        detail: `with ${agent}`,
+        said: { detail: `with ${saidAgent(agent)}` },
+      };
+    });
 }
 
 const agentCount = ({ agents }: GoToProject) =>
@@ -119,7 +171,8 @@ const group = (id: string, label: string, items: readonly PaletteItem[]): Palett
 
 /**
  * What Go to shows for `query` in `scope`. With nothing typed and no scope, the first few actions
- * and then the agents; projects and shells only once something is typed, or in their scope.
+ * and then the agents; projects, tasks and shells only once something is typed, or in their scope.
+ * A task whose short id is all that was typed comes before everything else.
  */
 export function goToResults(
   sources: GoToSources,
@@ -128,14 +181,22 @@ export function goToResults(
 ): PaletteGroup[] {
   const projects = group("projects", "Project", projectItems(sources, query));
   const agents = group("agents", "Agent", agentItems(sources, query));
+  const found = taskItems(sources, query);
+  const tasks = group(
+    "tasks",
+    "Task",
+    found.slice(0, scope === undefined ? TASKS_AMONG : TASKS_SCOPED),
+  );
   const shells = group("shells", "Shell", shellItems(sources, query));
   const actions = group("actions", "Action", actionItems(sources, query));
   if (scope !== undefined)
-    return [projects, agents, shells, actions].filter((g) => g.id === scope.key);
+    return [projects, agents, tasks, shells, actions].filter((g) => g.id === scope.key);
   if (query.trim() === "") {
     return [group("actions", "Action", actions.items.slice(0, FIRST_ACTIONS)), agents];
   }
-  return [projects, agents, shells, actions];
+  const typed = isTyped(query);
+  const isTask = sources.tasks.some(({ shortId }) => typed(shortId));
+  return firstOf([projects, agents, tasks, shells, actions], (g) => isTask && g === tasks);
 }
 
 /** What picking an item does: an action, as its key does it, a move, a switch, or an agent's shell. */
@@ -149,15 +210,16 @@ const isAction = (name: string): name is AppAction =>
   APP_KEY_TABLE.some((row) => row.action === name);
 
 /**
- * Where the item `id` goes: an agent to its page, a standalone shell to its own, and an agent's
- * shell to that agent's room, a project to itself; undefined for an id Go to didn't make, or a shell or
- * project no longer there.
+ * Where the item `id` goes: an agent or a task to its page, a standalone shell to its own, and an
+ * agent's shell to that agent's room, a project to itself; undefined for an id Go to didn't make, or
+ * a shell or project no longer there.
  */
 export function targetOf(id: string, sources: GoToSources): GoToTarget | undefined {
   const [kind = "", ...rest] = id.split(":");
   const name = rest.join(":");
   if (kind === "action") return isAction(name) ? { kind, action: name } : undefined;
   if (kind === "agent") return { kind: "route", route: { name: "agent", id: name } };
+  if (kind === "task") return { kind: "route", route: taskRoute(name, null) };
   if (kind === "project") {
     const project = sources.projects.find((p) => p.id === name);
     return project && { kind, project };

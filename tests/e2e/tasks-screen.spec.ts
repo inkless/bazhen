@@ -10,7 +10,7 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   // agent opened first makes its own current, not one that another spec saved.
   await launch(page);
   const act = actOf(page);
-  const { taskId } = await act("/v1/tasks", { title, brief: "It fails on Node 26." });
+  const { taskId, shortId } = await act("/v1/tasks", { title, brief: "It fails on Node 26." });
 
   await page.goto(appPage());
   await page.getByRole("banner").getByRole("link", { name: "Tasks", exact: true }).click();
@@ -22,19 +22,19 @@ test("the Tasks screen moves a task as an agent takes it and it is finished, and
   await expect(available).not.toContainText(title);
   await available.getByRole("button", { name: /more in the backlog$/ }).click();
   await available.getByRole("link", { name: title }).click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await page.goBack();
   await expect(available).toContainText(title);
 
   const agentId = await startOn(page, taskId, name);
-  const held = page.getByRole("main").getByRole("link", { name: `${title}, ${name}, ` });
+  const held = page.getByRole("main").getByRole("link", { name: `${title}, agent ${name}` });
   await expect(held).toBeVisible();
   await expect(available).not.toContainText(title);
   await held.click();
-  await expect(page).toHaveURL(new RegExp(`/tasks/${taskId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tasks/${shortId}$`));
   await page
     .getByRole("main")
-    .getByRole("link", { name: `${name}, worker, ` })
+    .getByRole("link", { name: `agent ${name}, worker, ` })
     .click();
   await expect(page).toHaveURL(new RegExp(`/agents/${agentId}$`));
 

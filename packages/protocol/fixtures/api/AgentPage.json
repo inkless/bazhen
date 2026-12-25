@@ -45,7 +45,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": "gateway",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -107,7 +107,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -138,8 +138,8 @@
             "label": "Approval",
             "tone": "attention",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": true,
@@ -183,7 +183,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
             "direction": "sent",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -234,7 +234,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -322,7 +322,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -335,8 +335,8 @@
             "label": "Approval",
             "tone": "attention",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": true,
@@ -380,7 +380,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
             "direction": "sent",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -476,8 +476,8 @@
             "label": "Not started",
             "tone": "caution",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -506,7 +506,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
             "direction": "received",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -610,8 +610,8 @@
             "label": "Not started",
             "tone": "caution",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -640,7 +640,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
             "direction": "received",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -733,8 +733,8 @@
             "label": "Question",
             "tone": "neutral",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -851,8 +851,8 @@
             "label": "Question",
             "tone": "neutral",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -958,8 +958,8 @@
             "label": "Not delivered",
             "tone": "positive",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -1069,8 +1069,8 @@
             "label": "Not delivered",
             "tone": "positive",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -1175,8 +1175,8 @@
             "label": "Task done",
             "tone": "accent",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -1287,8 +1287,8 @@
             "label": "Task done",
             "tone": "accent",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -1372,7 +1372,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1517,7 +1517,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -1622,7 +1622,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1765,7 +1765,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -1868,7 +1868,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -1981,7 +1981,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2054,7 +2054,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2167,7 +2167,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2240,7 +2240,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2353,7 +2353,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2426,7 +2426,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2539,7 +2539,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2612,7 +2612,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2725,7 +2725,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -2781,7 +2781,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2840,7 +2840,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -2910,7 +2910,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -2995,7 +2995,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3051,7 +3051,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3110,7 +3110,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3180,7 +3180,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3265,7 +3265,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3321,7 +3321,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3380,7 +3380,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3450,7 +3450,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3535,7 +3535,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3591,7 +3591,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3650,7 +3650,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3720,7 +3720,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3805,7 +3805,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -3861,7 +3861,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -3920,7 +3920,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -3990,7 +3990,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4075,7 +4075,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4131,7 +4131,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4190,7 +4190,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4263,7 +4263,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4348,7 +4348,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4404,7 +4404,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4463,7 +4463,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4535,7 +4535,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4619,7 +4619,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4675,7 +4675,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4734,7 +4734,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -4807,7 +4807,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -4892,7 +4892,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -4948,7 +4948,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5007,7 +5007,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -5083,7 +5083,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5168,7 +5168,7 @@
             "started": true,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -5224,7 +5224,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5283,7 +5283,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -5351,7 +5351,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5429,7 +5429,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -5485,7 +5485,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5544,7 +5544,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -5611,7 +5611,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5689,7 +5689,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -5745,7 +5745,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -5869,7 +5869,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6003,7 +6003,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6125,7 +6125,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6257,7 +6257,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6356,7 +6356,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6460,7 +6460,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6559,7 +6559,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6663,7 +6663,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6762,7 +6762,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6866,7 +6866,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -6965,7 +6965,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7069,7 +7069,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -7168,7 +7168,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -8245,7 +8245,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -8352,7 +8352,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -8398,8 +8398,8 @@
             "label": "Approval",
             "tone": "attention",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -8455,7 +8455,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
             "direction": "sent",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z",
@@ -8521,7 +8521,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -8609,7 +8609,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -8622,8 +8622,8 @@
             "label": "Approval",
             "tone": "attention",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -8664,7 +8664,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
             "direction": "sent",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -8782,8 +8782,8 @@
             "label": "Not started",
             "tone": "caution",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -8821,7 +8821,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
             "direction": "received",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z",
@@ -8937,8 +8937,8 @@
             "label": "Not started",
             "tone": "caution",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -8967,7 +8967,7 @@
             "id": "obs_0190c3b2a1d47a3b8c1d2e3f4a5b6c7f",
             "direction": "received",
             "otherId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "otherLabel": "review",
+            "otherLabel": "@review",
             "summary": "ping",
             "accepted": true,
             "at": "2026-11-16T12:00:00.000Z"
@@ -9096,8 +9096,8 @@
             "label": "Question",
             "tone": "neutral",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9229,8 +9229,8 @@
             "label": "Question",
             "tone": "neutral",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9361,8 +9361,8 @@
             "label": "Not delivered",
             "tone": "positive",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9487,8 +9487,8 @@
             "label": "Not delivered",
             "tone": "positive",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9623,8 +9623,8 @@
             "label": "Task done",
             "tone": "accent",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9750,8 +9750,8 @@
             "label": "Task done",
             "tone": "accent",
             "agentId": "agent_019000000000700080000000000000a1",
-            "agentLabel": "dev",
-            "agentShortLabel": "dev",
+            "agentLabel": "@dev",
+            "agentShortLabel": "@dev",
             "project": "bazhen",
             "summary": "Allow Bash: cargo test",
             "summaryCut": false,
@@ -9855,7 +9855,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10035,7 +10035,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10160,7 +10160,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10338,7 +10338,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10461,7 +10461,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10599,7 +10599,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10692,7 +10692,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -10830,7 +10830,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -10923,7 +10923,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11061,7 +11061,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11154,7 +11154,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11292,7 +11292,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11385,7 +11385,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11523,7 +11523,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11594,7 +11594,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11701,7 +11701,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -11796,7 +11796,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -11884,7 +11884,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -11955,7 +11955,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12062,7 +12062,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12157,7 +12157,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12245,7 +12245,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -12316,7 +12316,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12423,7 +12423,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12518,7 +12518,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12606,7 +12606,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -12677,7 +12677,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12784,7 +12784,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -12879,7 +12879,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -12967,7 +12967,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -13038,7 +13038,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13145,7 +13145,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13240,7 +13240,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13328,7 +13328,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -13399,7 +13399,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13506,7 +13506,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13604,7 +13604,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13692,7 +13692,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -13763,7 +13763,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -13870,7 +13870,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -13967,7 +13967,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14054,7 +14054,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -14125,7 +14125,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14232,7 +14232,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -14330,7 +14330,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14418,7 +14418,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -14489,7 +14489,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14596,7 +14596,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": {
               "command": "make",
@@ -14697,7 +14697,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14785,7 +14785,7 @@
             "started": true,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build · make",
             "busy": true
           }
@@ -14856,7 +14856,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -14963,7 +14963,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -15051,7 +15051,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -15132,7 +15132,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -15203,7 +15203,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -15310,7 +15310,7 @@
             "generation": 1,
             "cwd": "/w",
             "linkedAgentId": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "name": "build",
             "foreground": null,
             "theme": "dark",
@@ -15397,7 +15397,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -15478,7 +15478,7 @@
             "started": null,
             "givesUpAt": null,
             "givenUp": false,
-            "linkedAgentLabel": "larkspur-lead",
+            "linkedAgentLabel": "@larkspur-lead",
             "label": "build",
             "busy": false
           }
@@ -15549,7 +15549,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -15736,7 +15736,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -15888,7 +15888,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16073,7 +16073,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16223,7 +16223,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16380,7 +16380,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16502,7 +16502,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16659,7 +16659,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16781,7 +16781,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -16938,7 +16938,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -17060,7 +17060,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -17217,7 +17217,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -17339,7 +17339,7 @@
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
             "launcher": null,
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",
@@ -17496,7 +17496,7 @@
             "resumable": true,
             "canOpenShell": true,
             "launchedBy": "agent_0190c3b2a1d47a3b8c1d2e3f4a5b6c8d",
-            "launchedByLabel": "lead",
+            "launchedByLabel": "@lead",
             "headline": {
               "text": "Halfway.",
               "taskId": "task_0190c3b2a1d47a3b8c1d2e3f4a5b6c7d",

@@ -1,6 +1,7 @@
 import type { AgentCommand, ListedLauncher } from "@bazhen/protocol/web";
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
+import { AgentLabel, atName } from "../../subjects/agent-name.tsx";
 import type { SeenLauncher } from "../../subjects/agent.ts";
 import { CloseAgent, type CloseAgentProps } from "./CloseAgent.tsx";
 import { FirstStart, isFirstStart } from "./LauncherWords.tsx";
@@ -61,7 +62,11 @@ export function AgentActions({
           key={String(resumable)}
           isDisabled={pending || isReadingLauncher}
           trigger="Relaunch…"
-          title={`Relaunch ${agent.name}?`}
+          title={
+            <>
+              Relaunch <AgentLabel label={atName(agent.name)} />?
+            </>
+          }
           message={
             <>
               {resumable
@@ -93,7 +98,11 @@ export function AgentActions({
         <ConfirmDialog
           isDisabled={pending}
           trigger="Force close…"
-          title={`Force close ${agent.name}?`}
+          title={
+            <>
+              Force close <AgentLabel label={atName(agent.name)} />?
+            </>
+          }
           message="Bazhen can't show that the process holding its terminal has ended. It is recorded closed, and that process may still be running it."
           confirm="Force close"
           destructive

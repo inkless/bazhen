@@ -1,10 +1,12 @@
-import type { AssignmentEndReason, TaskState } from "@bazhen/protocol/web";
+import type { AgentListRow, AssignmentEndReason, TaskStands } from "@bazhen/protocol/web";
 import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
 import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
 import type { Tone } from "@bazhen/web-ui/tone.ts";
 import { Fragment, type ReactNode, useId } from "react";
 import { RouteLink } from "../../shell/router.tsx";
+import { taskRoute } from "../../shell/routes.ts";
 import { ScrollPane } from "../../shell/ScrollPane.tsx";
+import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
 import type {
   SubtaskRow,
   TaskHolderRow,
@@ -13,19 +15,33 @@ import type {
   TaskPastRow,
 } from "../../subjects/task.ts";
 import type { FolderFiles, Read } from "../../subjects/task-files.ts";
+import { taskName } from "../../subjects/tasks.ts";
 import { ago, lampOf, since } from "../fleet/line.ts";
 import { FilesSection } from "../task-files/FilesSection.tsx";
 import type { TaskCommands } from "./commands.ts";
 import { useFocusKept } from "./focus-kept.ts";
-import type { TaskAgent } from "./sections.ts";
 import { CancelTask, OpenAgain } from "./TaskActs.tsx";
 import "./tasks.css";
 
-const STATES: Readonly<Record<TaskState, { tone: Tone; label: string }>> = {
-  open: { tone: "accent", label: "Open" },
+type Chip = { tone: Tone; label: string };
+
+/** Where an open task stands, in the Tasks screen's words. */
+const STANDS: Readonly<Record<TaskStands, Chip>> = {
+  held: { tone: "accent", label: "In progress" },
+  available: { tone: "neutral", label: "Available" },
+  put_off: { tone: "neutral", label: "Backlog" },
+};
+
+const ENDS: Readonly<Record<Exclude<SubtaskRow["state"], "open">, Chip>> = {
   done: { tone: "positive", label: "Done" },
   cancelled: { tone: "neutral", label: "Cancelled" },
 };
+
+/** What a task's chip says; none for an open one that doesn't say where it stands. */
+function chipOf({ state, stands }: Pick<SubtaskRow, "state" | "stands">): Chip | null {
+  if (state !== "open") return ENDS[state];
+  return stands === null ? null : STANDS[stands];
+}
 
 /** Why an agent is no longer on a task. */
 const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
@@ -36,8 +52,14 @@ const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
   parent_ended: "ended with its parent",
 };
 
+/** What the page says of an agent on the task: the fleet view's row. */
+export type TaskPageAgent = Pick<
+  AgentListRow,
+  "id" | "label" | "state" | "startPhase" | "activity" | "needsYou" | "headline" | "labels"
+>;
+
 /** The fleet's agents by id, or undefined while they can't be read. */
-type Agents = ReadonlyMap<string, TaskAgent> | undefined;
+type Agents = ReadonlyMap<string, TaskPageAgent> | undefined;
 
 /** A task whose own row this build could read. */
 export type ReadTask = TaskInFull & { readonly card: NonNullable<TaskInFull["card"]> };
@@ -45,7 +67,7 @@ export type ReadTask = TaskInFull & { readonly card: NonNullable<TaskInFull["car
 export type TaskPageProps = {
   task: ReadTask;
   /** The fleet's agents, which name those on the task; left out while they can't be read. */
-  agents?: readonly TaskAgent[] | undefined;
+  agents?: readonly TaskPageAgent[] | undefined;
   /** The files in its folder; left out where they aren't read. */
   files?: Read<FolderFiles>;
   /** The clock the page's ages are counted to. */
@@ -63,6 +85,7 @@ export function TaskPage({ task, agents, files, now, commands, children }: TaskP
   const { subtasks, subtaskCount, notes, noteCount } = task;
   const byId = agents && new Map(agents.map((agent) => [agent.id, agent]));
   const open = card.state === "open";
+  const chip = chipOf(card);
   const focus = useFocusKept();
   return (
     <article className="task-page" aria-labelledby={id} {...focus}>
@@ -70,8 +93,15 @@ export function TaskPage({ task, agents, files, now, commands, children }: TaskP
         <RouteLink to={{ name: "tasks" }} className="task-link">
           Tasks
         </RouteLink>
-        <h1 id={id}>{card.title}</h1>
-        {open && <StatusChip {...STATES[card.state]} />}
+        <h1 id={id}>
+          {card.shortId !== null && (
+            <>
+              <span className="task-id">{card.shortId}</span>{" "}
+            </>
+          )}
+          {card.title}
+        </h1>
+        {open && chip && <StatusChip {...chip} />}
         {!open && commands && <OpenAgain commands={commands} />}
         {open && commands && <CancelTask task={task} commands={commands} />}
       </header>
@@ -85,7 +115,7 @@ export function TaskPage({ task, agents, files, now, commands, children }: TaskP
             {card.briefCut && <Cut what="brief" />}
           </Section>
           {open && (
-            <Section title="On it">
+            <Section title="Agents">
               <Rows
                 rows={holders}
                 count={holderCount}
@@ -104,7 +134,9 @@ export function TaskPage({ task, agents, files, now, commands, children }: TaskP
               </Rows>
             </Section>
           )}
-          {files && <FilesSection taskId={card.id} read={files} saysNone={open} now={now} />}
+          {files && (
+            <FilesSection taskId={card.shortId ?? card.id} read={files} saysNone={open} now={now} />
+          )}
           {(open || notes.length > 0 || (noteCount ?? 0) > 0) && (
             <Section title="Notes">
               <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet.">
@@ -130,11 +162,12 @@ function Result({ task, agents, now }: { task: ReadTask; agents: Agents; now: nu
   const { card, past, pastCount } = task;
   const last = past[0]?.endReason === "task_finished" ? past[0] : undefined;
   const before = last === undefined ? past : past.slice(1);
+  const chip = chipOf(card);
   const count = pastCount === null || last === undefined ? pastCount : pastCount - 1;
   return (
     <section className="task-result" aria-label="How it ended">
       <p className="task-result-head">
-        <StatusChip {...STATES[card.state]} />
+        {chip && <StatusChip {...chip} />}
         <span>
           {last !== undefined && (
             <>
@@ -154,7 +187,7 @@ function Result({ task, agents, now }: { task: ReadTask; agents: Agents; now: nu
 
 /** Whose it is, what it is part of, and when it was made. */
 function Facts({ card, agents, now }: { card: ReadTask["card"]; agents: Agents; now: number }) {
-  const { ownerAgentId, parentTaskId, createdAt } = card;
+  const { ownerAgentId, parentTaskId, parentShortId, createdAt } = card;
   return (
     <ul className="task-facts" aria-label="About it">
       <li>
@@ -169,8 +202,8 @@ function Facts({ card, agents, now }: { card: ReadTask["card"]; agents: Agents; 
       {parentTaskId !== null && (
         <li>
           Part of{" "}
-          <RouteLink to={{ name: "task", id: parentTaskId }} className="task-link">
-            its parent task
+          <RouteLink to={taskRoute(parentTaskId, parentShortId)} className="task-link">
+            {parentShortId ?? "its parent task"}
           </RouteLink>
         </li>
       )}
@@ -231,16 +264,18 @@ function Rows<T extends { id: string }>({ rows, count, cut, empty, children }: R
 /** An agent on the task: the row opens it. */
 function Holder({ row, agents }: { row: TaskHolderRow; agents: Agents }) {
   const agent = agents?.get(row.agentId);
-  const name = agent?.name ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
+  const label = agent?.label ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
   const state = agent && lampOf(agent);
   return (
     <div className="task-row">
       <RouteLink
         to={{ name: "agent", id: row.agentId }}
         className="task-row-title"
-        label={[name, row.role, state?.word].filter((part) => part !== undefined).join(", ")}
+        label={[saidAgent(label), row.role, state?.word]
+          .filter((part) => part !== undefined)
+          .join(", ")}
       >
-        {name}
+        {label}
       </RouteLink>
       <span className="task-row-under">
         <span className="task-row-who">
@@ -279,17 +314,18 @@ function Past({
 }
 
 function Subtask({ row }: { row: SubtaskRow }) {
-  const { label, tone } = STATES[row.state];
+  const chip = chipOf(row);
   return (
     <div className="task-row">
+      {row.shortId !== null && <span className="task-row-id">{row.shortId}</span>}
       <RouteLink
-        to={{ name: "task", id: row.id }}
+        to={taskRoute(row.id, row.shortId)}
         className="task-row-title"
-        label={`${row.title}, ${label.toLowerCase()}`}
+        label={[taskName(row), chip?.label.toLowerCase() ?? []].flat().join(", ")}
       >
         {row.title}
       </RouteLink>
-      <StatusChip tone={tone} label={label} />
+      {chip && <StatusChip {...chip} />}
     </div>
   );
 }
@@ -312,13 +348,13 @@ function Note({ row, agents, now }: { row: TaskNoteRow; agents: Agents; now: num
 function AgentLink({ id, agents }: { id: string; agents: Agents }) {
   return (
     <RouteLink to={{ name: "agent", id }} className="task-link">
-      {nameOf(id, agents)}
+      <AgentLabel label={labelOf(id, agents)} />
     </RouteLink>
   );
 }
 
 /** An agent by name, or what can be said of one the fleet doesn't list, or that isn't read. */
-function nameOf(id: string, agents: Agents): string {
+function labelOf(id: string, agents: Agents): string {
   if (agents === undefined) return "an agent";
-  return agents.get(id)?.name ?? "an agent that isn't listed";
+  return agents.get(id)?.label ?? "an agent that isn't listed";
 }

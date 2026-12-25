@@ -3,13 +3,11 @@ import type { StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { type RoleBook, definitionOf } from "../../subjects/roles.ts";
 import { LEAD, roleDefinition } from "../../subjects/roles.fixture.ts";
 import { AgentLine } from "./AgentLine.tsx";
-import { NOW, TASK, ago, fleetLine } from "./fleet.fixture.ts";
+import { NOW, ago, fleetLine } from "./fleet.fixture.ts";
 import { type FleetLine, changedAt, since } from "./line.ts";
 import "./fleet.css";
 
 export default { title: "Agent line", component: AgentLine } satisfies StoryMeta;
-
-type Shown = FleetLine & { taskTitle?: string | undefined };
 
 /** The roles the lines are drawn with: the lead's icon is the one that ships. */
 const ROLES = new Map(
@@ -22,7 +20,7 @@ function Rail({
   current,
   roles = ROLES,
 }: {
-  lines: Shown[];
+  lines: FleetLine[];
   current?: string;
   roles?: RoleBook;
 }) {
@@ -41,7 +39,6 @@ function Rail({
           <AgentLine
             line={line}
             role={definitionOf(line, roles)}
-            taskTitle={"taskTitle" in line ? line.taskTitle : TASK}
             delta={since(changedAt(line), NOW)}
             current={line.id === current}
           />
@@ -55,23 +52,23 @@ function Rail({
 export const Running = () => (
   <Rail
     lines={[
-      fleetLine("lark-3"),
-      fleetLine("lark-6", {
+      fleetLine("LK-203"),
+      fleetLine("LK-206", {
         needsYou: true,
         activity: "needs_approval",
         headline: { text: "Wants to run the migration against staging.", at: ago(40) },
       }),
-      fleetLine("lark-7", {
+      fleetLine("LK-207", {
         activity: "done",
         headline: { text: "Opened the pull request; CI is green.", at: ago(1800) },
         stateChangedAt: ago(1800),
       }),
-      fleetLine("lark-8", { activity: "idle", headline: null, stateChangedAt: ago(7200) }),
-      fleetLine("lark-9", {
+      fleetLine("LK-208", { activity: "idle", headline: null, stateChangedAt: ago(7200) }),
+      fleetLine("LK-209", {
         activity: "failed",
         headline: { text: "The e2e suite fails on the rail's width.", at: ago(300) },
       }),
-      fleetLine("lark-10", { activity: "limited", stateChangedAt: ago(5) }),
+      fleetLine("LK-210", { activity: "limited", stateChangedAt: ago(5) }),
     ]}
   />
 );
@@ -81,7 +78,7 @@ export const Lifecycle = () => (
   <Rail
     lines={(["starting", "closing", "lost", "exited", "unknown", "closed", "failed"] as const).map(
       (state, i) =>
-        fleetLine(`fern-${i + 1}`, {
+        fleetLine(`FN-${i + 1}`, {
           state,
           headline: null,
           stateChangedAt: ago(30 * (i + 1)),
@@ -95,36 +92,31 @@ export const Lifecycle = () => (
 export const Context = () => (
   <Rail
     lines={[41, 85, 97, 100, null].map((contextUsedPercent, i) =>
-      fleetLine(`ctx-${i + 1}`, { contextUsedPercent, headline: null }),
+      fleetLine(`LK-${i + 1}`, { contextUsedPercent, headline: null }),
     )}
   />
 );
 
-/** A lead marked, a reviewer and workers named; a one-off with no task, titled by its name; long text cut. */
+/** A lead marked, a reviewer, a one-off with no role, one with no name, and long text cut. */
 export const Roles = () => (
   <Rail
     lines={[
-      {
-        ...fleetLine("lark-lead", {
-          labels: { role: "lead" },
-          headline: {
-            text: "Watching five tasks. One pull request is green and approved.",
-            at: ago(12),
-          },
-        }),
-        taskTitle: "Sync and storage",
-      },
+      fleetLine("lark-lead", {
+        labels: { role: "lead" },
+        headline: {
+          text: "Watching five tasks. One pull request is green and approved.",
+          at: ago(12),
+        },
+      }),
       fleetLine("lark-rev", { labels: { role: "reviewer" } }),
-      { ...fleetLine("scratch", { labels: {} }), taskTitle: undefined },
-      {
-        ...fleetLine("lark-long", {
-          headline: {
-            text: "Tried the three-way merge first; it loses a deletion when both sides moved the same block, so the step now replays the log in order and asks only on a true clash.",
-            at: ago(90),
-          },
-        }),
-        taskTitle: "Conflicts between two devices' edits resolve without a reload or a prompt",
-      },
+      fleetLine("scratch", { labels: {} }),
+      fleetLine("nameless", { name: "", label: "lark (3f9a2c)" }),
+      fleetLine("an-agent-whose-name-was-typed-by-somebody-with-a-lot-to-say", {
+        headline: {
+          text: "Tried the three-way merge first; it loses a deletion when both sides moved the same block, so the step now replays the log in order and asks only on a true clash.",
+          at: ago(90),
+        },
+      }),
     ]}
   />
 );
@@ -132,11 +124,11 @@ export const Roles = () => (
 /** The open agent: the selected fill and the start-edge bar, beside lines that aren't. */
 export const Current = () => (
   <Rail
-    current="lark-6"
+    current="LK-206"
     lines={[
-      fleetLine("lark-3"),
-      fleetLine("lark-6", { contextUsedPercent: 85 }),
-      fleetLine("lark-7", { activity: "done", contextUsedPercent: 97 }),
+      fleetLine("LK-203"),
+      fleetLine("LK-206", { contextUsedPercent: 85 }),
+      fleetLine("LK-207", { activity: "done", contextUsedPercent: 97 }),
     ]}
   />
 );

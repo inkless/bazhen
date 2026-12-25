@@ -23,7 +23,7 @@ export function ConfirmDialog({
    * `isDisabled` then says whether it opens.
    */
   trigger: string | ReactElement;
-  title: string;
+  title: ReactNode;
   /** What the confirm does, in words, or a body of its own, as a list of what it takes with it. */
   message: ReactNode;
   confirm: string;
