@@ -123,7 +123,7 @@ describe("useNeedsYou", () => {
           openings: [9, 5],
           closedCount: 4,
           unansweredAt: BODY.fields.unansweredAt,
-          approver: { isOn: true },
+          approver: { isOn: true, by: null, problem: null },
           open: BODY.lists.open,
           closed: [],
         },
@@ -150,6 +150,17 @@ describe("useNeedsYou", () => {
       }),
       ["the fields of needs_you couldn't be read"],
     ]);
+  });
+
+  it("gives whose rules the approver answers by, and why the person's can't be used", () => {
+    const { fake, render } = mount();
+    const seen: Async<NeedsYou>[] = [];
+    render(createElement(Seen, { seen, closed: 0 }));
+    const fields = { ...BODY.fields, approverBy: "user_rules", approverProblem: "it is empty" };
+    act(() => fake.view(1, { ...BODY, fields }));
+    expect(seen.at(-1)).toMatchObject({
+      data: { approver: { isOn: true, by: "user_rules", problem: "it is empty" } },
+    });
   });
 
   it("leaves out a row it can't read, and logs it", () => {

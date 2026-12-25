@@ -77,6 +77,12 @@
   align-items: start;
 }
 
+/* As far from the switch and as wide as a program's own part is. */
+.program-setting > .program {
+  align-self: stretch;
+  margin-block: var(--space-8) var(--space-16);
+}
+
 .program-pair {
   display: flex;
   flex-direction: column;

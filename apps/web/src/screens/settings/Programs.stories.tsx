@@ -138,11 +138,15 @@ export const Unpaired = () => (
 
 interface ApproverProps {
   readonly on: boolean;
+  /** Whose rules it answers by. */
+  readonly by?: "bazhen_rules" | "user_rules";
+  /** Why the person's own rules can't be used. */
+  readonly problem?: string;
   readonly paired?: boolean;
 }
 
 /** The approver's switch, over the programs. */
-function Approver({ on, paired = true }: ApproverProps) {
+function Approver({ on, by = "bazhen_rules", problem, paired = true }: ApproverProps) {
   const programs = programsBody([CONFIRMED], [], { asked: ASKED, mayAct: paired });
   const needs = {
     fields: {
@@ -151,6 +155,8 @@ function Approver({ on, paired = true }: ApproverProps) {
       openings: [],
       unansweredAt: [],
       approverOn: on,
+      approverBy: by,
+      ...(problem === undefined ? {} : { approverProblem: problem }),
     },
     lists: { open: [], closed: [] },
   };
@@ -168,6 +174,14 @@ function Approver({ on, paired = true }: ApproverProps) {
 export const ApproverOff = () => <Approver on={false} />;
 
 export const ApproverOn = () => <Approver on />;
+
+/** On, by the person's rules. */
+export const ApproverByYourRules = () => <Approver on by="user_rules" />;
+
+/** On, but the person's rules can't be used. */
+export const ApproverRulesUnusable = () => (
+  <Approver on by="user_rules" problem="prompts/approver.md can't be used: it is empty" />
+);
 
 /** On, in a browser that can only turn it off. */
 export const ApproverOnUnpaired = () => <Approver on paired={false} />;

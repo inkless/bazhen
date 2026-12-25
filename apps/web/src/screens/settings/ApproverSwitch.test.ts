@@ -16,16 +16,22 @@ afterEach(() => {
 
 interface Approver {
   readonly on: boolean;
+  /** Whose rules it answers by. */
+  readonly by?: "bazhen_rules" | "user_rules";
+  /** Why the person's own rules can't be used. */
+  readonly problem?: string;
 }
 
 /** The view of what needs the person, which says how the approver stands. */
-const needsBody = ({ on }: Approver) => ({
+const needsBody = ({ on, by = "bazhen_rules", problem }: Approver) => ({
   fields: {
     closedCount: 0,
     openCount: 0,
     openings: [],
     unansweredAt: [],
     approverOn: on,
+    approverBy: by,
+    ...(problem === undefined ? {} : { approverProblem: problem }),
   },
   lists: { open: [], closed: [] },
 });
@@ -73,6 +79,13 @@ const press = (name: "On" | "Off") =>
       ?.click(),
   );
 
+/** What answers, as the approver's section heads it, and the button that tries it. */
+const around = () => group()?.closest("section");
+const headings = () =>
+  [...(around()?.querySelectorAll(".program h3") ?? [])].map((h) => h.textContent);
+const tryButton = () =>
+  [...(around()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Try");
+
 const alerts = () => [...document.querySelectorAll("[role=alert]")].map((el) => el.textContent);
 
 /** The daemon's own no, in its words. */
@@ -104,7 +117,7 @@ describe("the approver in Settings", () => {
       [...section.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
     ]);
     expect(sections).toEqual([
-      ["Approver", true, []],
+      ["Approver", true, ["Try, Claude Code, by Bazhen's rules"]],
       ["Programs", false, ["Read and confirm, notify"]],
     ]);
   });
@@ -114,6 +127,62 @@ describe("the approver in Settings", () => {
     const before = choices();
     isNow({ on: true });
     expect([before, choices(), described()]).toEqual([OFF, ON, undefined]);
+  });
+
+  it("says whose rules it answers by, beside its switch", async () => {
+    const seen = [];
+    for (const by of ["bazhen_rules", "user_rules"] as const) {
+      await open({ on: false, by });
+      seen.push([headings(), choices(), described()]);
+      document.body.replaceChildren();
+    }
+    expect(seen).toEqual([
+      [["Claude Code, by Bazhen's rules"], OFF, undefined],
+      [["Claude Code, by your approver.md"], OFF, undefined],
+    ]);
+  });
+
+  it("says why the person's rules can't be used, that requests come to them, and offers no Try", async () => {
+    const problem = "prompts/approver.md can't be used: it is empty";
+    await open({ on: true, by: "user_rules", problem });
+    expect([headings(), alerts(), tryButton()]).toEqual([
+      ["Claude Code, by your approver.md"],
+      [`${problem}. Requests come to you.`],
+      undefined,
+    ]);
+  });
+
+  it("tries it once pressed, saying first that each request is a call", async () => {
+    const ran = { exitCode: 0, problem: null, stdout: "yes\nit only lists", stderr: "" };
+    const { posts } = await open({ on: false, by: "bazhen_rules" }, { answer: () => ran });
+    const said = document.body.textContent?.includes(
+      "Each request is a call to Claude on your account. Try asks about a sample one.",
+    );
+    const before = posts();
+    await act(async () => tryButton()?.click());
+    expect([
+      said,
+      before,
+      posts(),
+      document.querySelector("[role=group][aria-label=Output]")?.textContent,
+    ]).toEqual([true, [], [["/v1/approver/try", {}]], ran.stdout]);
+  });
+
+  it("says which file holds rules of the person's own, where there is none yet", async () => {
+    await open({ on: false, by: "bazhen_rules" });
+    expect(around()?.textContent).toContain(
+      "To use rules of your own, write ~/.config/bazhen/prompts/approver.md. Bazhen's README says how.",
+    );
+  });
+
+  it("offers no Try in a browser that isn't paired", async () => {
+    await open({ on: true, by: "bazhen_rules" }, { paired: false });
+    expect([
+      headings(),
+      tryButton(),
+      around()?.textContent?.includes("Each request is a call to Claude on your account."),
+      around()?.textContent?.includes("Try asks"),
+    ]).toEqual([["Claude Code, by Bazhen's rules"], undefined, true, false]);
   });
 
   it("asks the daemon to switch it, and shows the change only once the daemon does", async () => {

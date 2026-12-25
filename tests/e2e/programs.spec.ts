@@ -81,6 +81,9 @@ test("the approver is off until the person presses On, and stays on until they p
     const toggle = page.getByRole("radiogroup", { name: "Approver" });
     await page.goto(`${appOrigin(daemon)}/settings`);
     await expect(toggle.getByRole("radio", { name: "Off" })).toBeChecked();
+    await expect(page.getByRole("region", { name: "Approver" })).toContainText(
+      "Claude Code, by Bazhen's rules",
+    );
     await toggle.getByText("On", { exact: true }).tap();
     await expect(toggle.getByRole("radio", { name: "On" })).toBeChecked();
     await page.reload();
