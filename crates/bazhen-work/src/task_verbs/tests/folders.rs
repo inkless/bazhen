@@ -108,8 +108,8 @@ fn gives_no_task_whose_folder_can_t_be_made_and_makes_none_where_a_link_leads() 
         (
             409,
             format!(
-                "task T-1's folder can't be made: {} is a link or a file",
-                project.join("tasks").display()
+                "task T-1's folder can't be made: a part of {} is a link or a file",
+                project.join("tasks/T-1").display()
             )
         )
     );

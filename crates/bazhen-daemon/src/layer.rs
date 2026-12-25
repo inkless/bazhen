@@ -23,6 +23,7 @@ use std::sync::{Arc, OnceLock};
 use axum::Router;
 use axum::response::Response;
 use axum::routing::MethodRouter;
+use bazhen_fs_trust::folder_beneath;
 use bazhen_harness::Harnesses;
 use bazhen_protocol::agents::LaunchAgentRequest;
 use bazhen_protocol::agents::StateSnapshot;
@@ -498,27 +499,26 @@ impl Folders {
 
 /// The folder at `below` in the one `of` names under `served`, made if it isn't there. `served` may
 /// be a link, as the user may keep it elsewhere, but no part below it: whoever can write there could
-/// point one anywhere. So each part is checked before anything is made in it.
+/// point one anywhere.
 fn made(of: FolderOf, served: &Path, project: &str, below: &Path) -> std::io::Result<String> {
     use std::io::{Error, ErrorKind};
     std::fs::create_dir_all(served)?;
     let served = served.canonicalize()?;
-    let folder = of(&served, project).join(below);
-    let below = folder.strip_prefix(&served).map_err(Error::other)?;
-    let mut at = served.clone();
-    for part in below.components() {
-        at.push(part);
-        match std::fs::create_dir(&at) {
-            Err(err) if err.kind() != ErrorKind::AlreadyExists => return Err(err),
-            _ => {}
+    // An empty `below` would leave a slash at the end.
+    let at: PathBuf = of(&served, project).join(below).components().collect();
+    let below = at.strip_prefix(&served).map_err(Error::other)?;
+    folder_beneath(&served, below).map_err(|err| {
+        let link = err.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
+        if link || err.kind() == ErrorKind::NotADirectory {
+            let barred = format!("a part of {} is a link or a file", at.display());
+            return Error::other(barred);
         }
-        if !at.symlink_metadata()?.is_dir() {
-            return Err(Error::other(format!(
-                "{} is a link or a file",
-                at.display()
-            )));
+        if err.kind() == ErrorKind::CrossesDevices {
+            let apart = format!("a part of {} is on another disk", at.display());
+            return Error::other(apart);
         }
-    }
+        err
+    })?;
     // A disk may take capitals and small letters for the same, as macOS's does.
     if at.canonicalize()? != at {
         let taken = format!("{} is there in other capitals", at.display());
@@ -2141,14 +2141,16 @@ pub(crate) fn reminds(layers: &[Layer], config: &Path) -> Result<Option<Reminds>
 }
 
 /// The folders agents may use beyond their own, from `served`, the folder whose files the daemon
-/// serves, for the one of `layers` that names them, if one does.
+/// serves, for the one of `layers` that names them, if one does. None on a system that isn't
+/// `linkless`, which can't make one without following a link an agent put there
+/// ([`bazhen_fs_trust::beneath_supported`]): its agents do their work without.
 ///
 /// # Errors
 ///
 /// A line naming the first two layers that both give it.
-pub(crate) fn folders(layers: &[Layer], served: &Path) -> Result<Folders, String> {
+pub(crate) fn folders(layers: &[Layer], served: &Path, linkless: bool) -> Result<Folders, String> {
     given_by_one(layers, "an agent's folder", |layer| layer.folder)
-        .map(|of| Folders(of.map(|of| (of, served.to_owned()))))
+        .map(|of| Folders(of.filter(|_| linkless).map(|of| (of, served.to_owned()))))
 }
 
 /// The table of `answers.toml` the one of `layers` that gives it reads.
@@ -2988,10 +2990,37 @@ mod tests {
             folder: Some(|served, project| served.join(project)),
             ..Layer::named("work")
         };
-        let folders = folders(&[layer], served.path()).unwrap();
+        let folders = folders(&[layer], served.path(), true).unwrap();
         let given = ["Larkspur", "larkspur"].map(|project| folders.of(project).is_some());
         let one_on_this_disk = served.path().join("LARKSPUR").exists();
         assert_eq!(given, [true, !one_on_this_disk]);
+    }
+
+    #[test]
+    fn makes_no_folder_on_a_system_that_could_follow_a_link_there() {
+        let served = crate::testing::TempDir::new("served");
+        let layer = || Layer {
+            folder: Some(|served, project| served.join(project)),
+            ..Layer::named("work")
+        };
+        let made = [true, false].map(|linkless| {
+            let folders = folders(&[layer()], served.path(), linkless).unwrap();
+            folders.make("p", Path::new("t")).unwrap().is_some()
+        });
+        assert_eq!(made, [true, false]);
+    }
+
+    // Each Linux has a disk of its own at /dev. macOS doesn't tell a mount from a folder here.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn says_so_where_a_part_of_a_folder_is_on_another_disk() {
+        let layer = Layer {
+            folder: Some(|served, project| served.join(project)),
+            ..Layer::named("work")
+        };
+        let folders = folders(&[layer], Path::new("/"), true).unwrap();
+        let refused = folders.make("dev", Path::new("t")).unwrap_err();
+        assert_eq!(refused.to_string(), "a part of /dev/t is on another disk");
     }
 
     #[test]
@@ -3003,7 +3032,7 @@ mod tests {
             }
         }
         assert_eq!(
-            folders(&[layer("a"), layer("b")], Path::new("/served")).map(drop),
+            folders(&[layer("a"), layer("b")], Path::new("/served"), true).map(drop),
             Err("layers a and b both give an agent's folder, which one layer gives".to_owned())
         );
     }
