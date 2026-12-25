@@ -1,0 +1,100 @@
+.programs > .project-order {
+  margin: 0;
+  padding: 0;
+  border: var(--stroke-hairline) solid var(--color-border);
+  border-radius: var(--radius-m);
+  list-style: none;
+}
+
+.project-order-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+}
+
+.project-order-row + .project-order-row {
+  border-block-start: var(--stroke-hairline) solid var(--color-border);
+}
+
+.project-order-row[data-dragged] {
+  background: var(--color-surface-hover);
+}
+
+/* Where the dragged row would land: a line on that edge of the row already there. */
+.project-order-row[data-landing]::after {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--color-focus-ring);
+  content: "";
+  pointer-events: none;
+}
+
+.project-order-row[data-landing="before"]::after {
+  inset-block-start: -1px;
+}
+
+.project-order-row[data-landing="after"]::after {
+  inset-block-end: -1px;
+}
+
+.project-order-handle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.project-order-row[data-dragged] > .project-order-handle {
+  cursor: grabbing;
+}
+
+.project-order-place {
+  flex: none;
+  min-inline-size: 20px;
+  font: var(--typography-body-strong);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.project-order-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  font: var(--typography-body-strong);
+  letter-spacing: var(--typography-body-strong-letter-spacing);
+  overflow-wrap: anywhere;
+}
+
+.project-order-folder {
+  color: var(--color-text-muted);
+  font: var(--typography-caption);
+  letter-spacing: var(--typography-caption-letter-spacing);
+}
+
+.project-order-elsewhere {
+  display: none;
+}
+
+/* A finger's drag scrolls the page, so there the buttons alone move a project. */
+@media (pointer: coarse) {
+  .project-order-elsewhere {
+    display: inline;
+  }
+
+  .project-order-handle {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .project-order-row[data-landing]::after {
+    background: Highlight;
+  }
+}

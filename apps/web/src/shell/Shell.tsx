@@ -43,6 +43,7 @@ import { PageKeys } from "./keys/PageKeys.tsx";
 import { ProjectKeys } from "./keys/ProjectKeys.tsx";
 import { ShortcutList } from "./keys/ShortcutList.tsx";
 import { type AppAction, chordFor } from "./keys/table.ts";
+import { NewProjectContext, type ProjectStart } from "./new-project.ts";
 import { type Project, ProjectsProvider, useProjects } from "./project.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 import { RailLists } from "./RailLists.tsx";
@@ -74,6 +75,8 @@ export interface Opening {
 
 /** The form that makes a project, as the shell opens it. */
 export interface Making extends Opening {
+  /** What it has in it as it opens, where a screen asked for it; else it opens empty. */
+  readonly start?: ProjectStart | undefined;
   /** Closes it for the project made, which becomes the current one. */
   readonly onMade: (project: SavedProject) => void;
 }
@@ -213,16 +216,17 @@ interface TopBarProps {
   readonly openGoTo: () => void;
   readonly openKeys: () => void;
   readonly onNewProject: (() => void) | undefined;
+  readonly switching: Opening;
 }
 
 /** The bar over the regions, at every size but compact: the project, Needs you, Tasks, Go to, the keys and Settings. */
-function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject }: TopBarProps) {
+function TopBar({ goTo, keys, openGoTo, openKeys, onNewProject, switching }: TopBarProps) {
   const hintFor = useHintFor();
   return (
     <Landmark as="header" role="banner" className="bz-shell-top">
       <Mark />
       <span className="bz-shell-name">bazhen</span>
-      <ProjectSwitcher isCompact={false} onNew={onNewProject} />
+      <ProjectSwitcher isCompact={false} {...switching} onNew={onNewProject} />
       <NeedsYouLink />
       <TopLink to={{ name: "tasks" }} action="tasks">
         Tasks
@@ -493,6 +497,8 @@ function Frame({
   const [goToOpen, setGoToOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switching: Opening = { isOpen: switcherOpen, onOpenChange: setSwitcherOpen };
   const { current, add } = useProjects();
   const [startIn, setStartIn] = useState<Project | undefined>();
   const openStart = (project: Project | undefined) => {
@@ -546,6 +552,12 @@ function Frame({
   }, [path, route]);
 
   const compact = size === "compact";
+  // A window that grows or shrinks past compact draws another switcher, with its dialog closed.
+  const [wasCompact, setWasCompact] = useState(compact);
+  if (wasCompact !== compact) {
+    setWasCompact(compact);
+    setSwitcherOpen(false);
+  }
   const railInDrawer = size === "medium";
   const detailsInSheet = size === "medium" || size === "expanded";
   const railShown = railInDrawer || !railHidden;
@@ -591,7 +603,14 @@ function Frame({
     // Else React Aria gives it back to what opened the dialog.
     landOn(centreRef);
   };
-  const openNew = NewProject && (() => setNewOpen(true));
+  const [newStart, setNewStart] = useState<ProjectStart | undefined>();
+  const openNewWith =
+    NewProject &&
+    ((start?: ProjectStart) => {
+      setNewStart(start);
+      setNewOpen(true);
+    });
+  const openNew = openNewWith && (() => openNewWith());
   const leaveNew: Making["onMade"] = (project) => {
     flushSync(() => {
       setNewOpen(false);
@@ -643,7 +662,9 @@ function Frame({
         <RouteLink to={HOME}>Go to Needs you</RouteLink>
       </EmptyState>
     ) : (
-      screens[route.name].centre(route, size)
+      <NewProjectContext value={openNewWith ?? null}>
+        {screens[route.name].centre(route, size)}
+      </NewProjectContext>
     );
   const shortcuts = (
     <ShortcutList isOpen={keysOpen} onOpenChange={setKeysOpen} side={compact ? "bottom" : "end"} />
@@ -652,7 +673,11 @@ function Frame({
     <>
       {shortcuts}
       <PageKeys show={showScreen} backRef={backToTerminal} />
-      <ProjectKeys opensAgent={!compact} />
+      <ProjectKeys
+        opensAgent={!compact}
+        isSwitching={switcherOpen}
+        endSwitching={() => setSwitcherOpen(false)}
+      />
       <LiveGoTo
         isOpen={goToOpen}
         onOpenChange={setGoToOpen}
@@ -667,7 +692,9 @@ function Frame({
           project={startIn}
         />
       )}
-      {NewProject && <NewProject isOpen={newOpen} onOpenChange={setNewOpen} onMade={leaveNew} />}
+      {NewProject && (
+        <NewProject isOpen={newOpen} onOpenChange={setNewOpen} start={newStart} onMade={leaveNew} />
+      )}
     </>
   );
 
@@ -722,7 +749,7 @@ function Frame({
               className="bz-shell-rail"
             >
               <div className="bz-shell-rail-ways">
-                <ProjectSwitcher isCompact onNew={openNew} />
+                <ProjectSwitcher isCompact {...switching} onNew={openNew} />
                 <SettingsLink />
               </div>
               <RailLists {...(starts && { ways: starts })}>{rail}</RailLists>
@@ -805,6 +832,7 @@ function Frame({
         openGoTo={() => openFrom(goToButton, setGoToOpen)}
         openKeys={() => openFrom(keysButton, setKeysOpen)}
         onNewProject={openNew}
+        switching={switching}
       />
       {railInDrawer && <Strip openFleet={() => setRailAsked(true)} fleet={stripFleet} />}
       {railInDrawer ? (

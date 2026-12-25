@@ -1,7 +1,7 @@
 import { Button } from "@bazhen/web-ui/Button.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
-import { useProjects } from "../../shell/project.tsx";
+import { type Project, useProjects } from "../../shell/project.tsx";
 import type { Making } from "../../shell/Shell.tsx";
 import { mayBeDone } from "../../subjects/launch.ts";
 import {
@@ -16,7 +16,7 @@ import { LastUsed, Problem } from "../start-agent/fields.tsx";
 import { checkProjectName, lettersProblem } from "./checks.ts";
 import "./new-project.css";
 
-/** The form that makes a project. Each opening starts from an empty one. */
+/** The form that makes a project. Each opening starts afresh, from `start` or empty. */
 export function NewProject({ isOpen, ...making }: Making) {
   const [opening, setOpening] = useState({ isOpen, count: 0 });
   if (opening.isOpen !== isOpen) {
@@ -59,11 +59,11 @@ function useSave(onMade: Making["onMade"]) {
 
 type Field = "name" | "folder" | "letters";
 
-function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
+function NewProjectForm({ isOpen, onOpenChange, start, onMade }: Making) {
   const id = useId();
   const { projects } = useProjects();
-  const [name, setName] = useState("");
-  const [folder, setFolder] = useState("");
+  const [name, setName] = useState(start?.name ?? "");
+  const [folder, setFolder] = useState(start?.folder ?? "");
   /** The letters the person typed; null while they follow the name. */
   const [typed, setTyped] = useState<string | null>(null);
   /** The fields whose own mistakes are said: those left, and not typed in since. */
@@ -77,7 +77,9 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
   const letters = typed ?? suggested.letters;
   /** Emptied, they follow the name again. */
   const own = typed === "" ? null : typed;
-  const others = projects.filter((project) => project.name !== unsure);
+  /** The name it opened with is in the list, for its agents, until it is saved. */
+  const isOwn = (project: Project) => project.savedId === undefined && project.name === start?.name;
+  const others = projects.filter((project) => project.name !== unsure && !isOwn(project));
   const checked = checkProjectName(name, others);
   const problems = {
     name: "problem" in checked ? checked.problem : null,
@@ -87,7 +89,8 @@ function NewProjectForm({ isOpen, onOpenChange, onMade }: Making) {
   const refusedFor = (): Field | null => {
     if (refused?.code === "invalid_request") return "folder";
     if (refused?.code !== "conflict") return null;
-    const isListed = "problem" in checkProjectName(refused.asked.name, projects);
+    const listed = projects.filter((project) => !isOwn(project));
+    const isListed = "problem" in checkProjectName(refused.asked.name, listed);
     return isListed || refused.asked.prefix === undefined ? "name" : "letters";
   };
   const about = refusedFor();

@@ -91,7 +91,7 @@
   background: var(--color-surface-hover);
 }
 
-:is(.project-row[aria-current], .project-held > [data-current]) {
+.project-row[aria-current] {
   box-shadow: var(--selection-edge);
   background: var(--color-surface-selected);
 }
@@ -168,7 +168,7 @@
     outline-color: Highlight;
   }
 
-  :is(.project-row[aria-current], .project-held > [data-current]) {
+  .project-row[aria-current] {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: calc(-1 * var(--focus-ring-width));
   }

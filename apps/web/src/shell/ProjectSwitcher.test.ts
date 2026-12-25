@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHost } from "../host/host.fixture.ts";
@@ -8,7 +8,7 @@ import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
 import { HOLD_MS } from "./keys/hold.ts";
 import { ProjectsProvider } from "./project.tsx";
 import { type Groups, projectsBody, type Saved, savedBody } from "./projects.fixture.ts";
-import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
+import { ProjectSwitcher, type ProjectSwitcherProps } from "./ProjectSwitcher.tsx";
 import { navigate } from "./router.tsx";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -30,6 +30,12 @@ const dialog = () => document.querySelector("[role=dialog]");
 const rows = () => [...document.querySelectorAll<HTMLElement>(".project-row")];
 const names = () => rows().map((row) => row.textContent.trim());
 
+/** The switcher, its dialog opened and closed as the shell does. */
+function Switcher(props: Pick<ProjectSwitcherProps, "isCompact" | "onNew">) {
+  const [isOpen, onOpenChange] = useState(false);
+  return createElement(ProjectSwitcher, { ...props, isOpen, onOpenChange });
+}
+
 /** The switcher over `groups`, agent 2 waiting on the person, on agent 1's page, and what a person does with it. */
 function open(groups = FLEET, isCompact = false, onNew?: () => void) {
   act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
@@ -37,7 +43,7 @@ function open(groups = FLEET, isCompact = false, onNew?: () => void) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   roots.push(root);
-  const switcher = createElement(ProjectSwitcher, { isCompact, onNew });
+  const switcher = createElement(Switcher, { isCompact, onNew });
   const projects = createElement(ProjectsProvider, null, switcher);
   const page = createElement(fake.Provide, null, projects);
   act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
@@ -68,14 +74,6 @@ function open(groups = FLEET, isCompact = false, onNew?: () => void) {
 
 /** Focus moves into the dialog, and back out of it, a frame after it opens or closes. */
 const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
-
-/** Presses Mod with a digit, giving whether it was taken. */
-function mod(digit: number) {
-  const init = { code: `Digit${digit}`, key: String(digit), ctrlKey: true, shiftKey: true };
-  const event = new KeyboardEvent("keydown", { ...init, cancelable: true });
-  act(() => void window.dispatchEvent(event));
-  return event.defaultPrevented;
-}
 
 const at = (n: number) => `/agents/${wireId("agent", n)}`;
 
@@ -247,15 +245,6 @@ describe("the project switcher", () => {
     ]);
   });
 
-  it("picks the project of a key pressed while it is open, whatever is filtered for", () => {
-    const { label, saved, press, filter } = open();
-    saved([1, "lark", "grp_lark"], [2, "Fern", "grp_Fern"]);
-    press();
-    filter("lark");
-    const taken = [mod(3), dialog() === null, mod(2), dialog() === null];
-    expect([...taken, label()]).toEqual([true, false, true, true, "Project: Fern 2 agents"]);
-  });
-
   it("lists the projects that have a key while Mod is held, to the eye alone", () => {
     vi.useFakeTimers();
     const { saved } = open();
@@ -263,7 +252,7 @@ describe("the project switcher", () => {
     hold("keydown");
     const seen = [
       heldNames(),
-      held()?.querySelector("[data-current]")?.firstElementChild?.textContent,
+      held()?.querySelector("[aria-current]")?.firstElementChild?.textContent,
       held()?.getAttribute("aria-hidden"),
     ];
     hold("keyup");

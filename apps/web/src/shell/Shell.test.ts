@@ -9,8 +9,10 @@ import { HostContext } from "../host/hooks.ts";
 import { DetailsButton } from "./DetailsButton.tsx";
 import { programRow, programsBody } from "../subjects/programs.fixture.ts";
 import { fakeSubjects, wireId } from "../subjects/subjects.fixture.ts";
+import { savedBody } from "./projects.fixture.ts";
 import { RailHead, useStartFirst } from "./RailLists.tsx";
 import { navigate } from "./router.tsx";
+import { useNewProject } from "./new-project.ts";
 import type { Route } from "./routes.ts";
 import { ScrollPane } from "./ScrollPane.tsx";
 import {
@@ -132,6 +134,14 @@ const ONE_AGENT = {
 function listOneAgent(fake: ReturnType<typeof fakeSubjects>) {
   const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view === "agents");
   for (const { sub } of opened) act(() => fake.view(sub, ONE_AGENT));
+}
+
+/** Answers the saved projects' view with willow, which has no agents. */
+function listSaved(fake: ReturnType<typeof fakeSubjects>) {
+  const opened = fake.sent.filter((s) => s.type === "open").filter((s) => s.view !== "agents");
+  for (const { sub, view } of opened) {
+    if (view === "work.projects") act(() => fake.view(sub, savedBody([[1, "willow"]])));
+  }
 }
 
 describe("the shell", () => {
@@ -450,7 +460,38 @@ function MakingForm({ onMade, ...opening }: Making) {
   return createElement(Dialog, props);
 }
 
+/** A form that says what it opened with. */
+function StartedForm({ start, isOpen, onOpenChange }: Making) {
+  const leave: ButtonProps = { onPress: () => onOpenChange(false), children: "Leave" };
+  const text = createElement("p", { className: "start" }, JSON.stringify(start) ?? "empty");
+  const children = createElement(Fragment, null, text, createElement(Button, leave));
+  const props = { title: "New project", isOpen, onOpenChange, children };
+  return createElement(Dialog, props);
+}
+const startOf = () => document.querySelector("[role=dialog] .start")?.textContent;
+
+/** A screen that asks for the form on birch. */
+function Asks() {
+  const openNew = useNewProject();
+  const start = { name: "birch", folder: "/birch" };
+  const ask: ButtonProps = { onPress: () => openNew?.(start), children: "Add" };
+  return createElement(Button, ask);
+}
+
 describe("making a project from the shell", () => {
+  it("opens the form for a screen on the name and folder it gives, and on none from the switcher", () => {
+    resize(1280, 800);
+    const screens = everywhere({ centre: () => createElement(Asks) });
+    const { container, fake } = openShell("/settings", screens, undefined, undefined, StartedForm);
+    listOneAgent(fake);
+    act(() => press(container, "main button", "Add"));
+    const asked = startOf();
+    act(() => press(document.body, "[role=dialog] button", "Leave"));
+    act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
+    act(() => press(document.body, "[role=dialog] button", "+ New project"));
+    expect([asked, startOf()]).toEqual(['{"name":"birch","folder":"/birch"}', "empty"]);
+  });
+
   it("makes it current, with focus on the button that starts its first agent there", async () => {
     resize(1280, 800);
     const rail = createElement(Emptied);
@@ -1244,6 +1285,35 @@ describe("the page's own keys", () => {
       [[], ["/agents/a1", false]],
       ["/agents/a1", true],
     ]);
+  });
+
+  it("picks a project by its key in the switcher's dialog, which closes with focus on its button", async () => {
+    resize(1280, 800);
+    const { container, fake } = openShell("/settings");
+    listOneAgent(fake);
+    listSaved(fake);
+    const switcher = () => container.querySelector<HTMLElement>(".project-switcher button");
+    act(() => switcher()?.click());
+    const before = [dialogs(), said(switcher())];
+    chord("Digit1", "!");
+    await settle();
+    expect([before, dialogs(), said(switcher()), document.activeElement === switcher()]).toEqual([
+      [1, "Project: lark 1 agent "],
+      0,
+      "Project: willow 0 agents ",
+      true,
+    ]);
+  });
+
+  it("closes the project switcher's dialog as the window shrinks to another switcher", async () => {
+    resize(1280, 800);
+    const { container, fake } = openShell("/settings");
+    listOneAgent(fake);
+    act(() => container.querySelector<HTMLElement>(".project-switcher button")?.click());
+    act(() => resize(390, 844));
+    act(() => press(container, '[role="tab"]', "Fleet"));
+    await settle();
+    expect([dialogs(), container.querySelectorAll(".project-switcher").length]).toEqual([0, 1]);
   });
 
   it("only closes the project switcher's menu on its Escape, over a compact window's Fleet tab", async () => {

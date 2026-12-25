@@ -21,7 +21,8 @@ afterEach(() => {
 });
 
 /** The keys over fern, willow with no agents and lark, saved in that order, and birch, not saved. */
-function open(app: { id: string; chords: string[] }[] = []) {
+function open(app: { id: string; chords: string[] }[] = [], isSwitching = false) {
+  let ended = 0;
   act(() => navigate({ name: "agent", id: wireId("agent", 1) }));
   const fake = fakeSubjects();
   const root = createRoot(document.createElement("div"));
@@ -31,7 +32,13 @@ function open(app: { id: string; chords: string[] }[] = []) {
     seen.push(useProjects());
     return null;
   };
-  const keys = createElement(ProjectKeys, { opensAgent: true });
+  const keys = createElement(ProjectKeys, {
+    opensAgent: true,
+    isSwitching,
+    endSwitching: () => {
+      ended++;
+    },
+  });
   const projects = createElement(ProjectsProvider, null, keys, createElement(Probe));
   const served = createElement(
     AppKeysProvider,
@@ -65,7 +72,7 @@ function open(app: { id: string; chords: string[] }[] = []) {
     act(() => void window.dispatchEvent(event));
     return [event.defaultPrevented, seen.at(-1)?.current?.name, window.location.pathname];
   };
-  return press;
+  return Object.assign(press, { ended: () => ended });
 }
 
 const ALT = { ctrlKey: false, shiftKey: false, altKey: true };
@@ -95,6 +102,28 @@ describe("ProjectKeys", () => {
     expect([own, press(7, ALT)]).toEqual([
       [false, "lark", at(1)],
       [true, "fern", at(3)],
+    ]);
+  });
+
+  it("answers behind the switcher's dialog, which it closes, and behind no other modal", () => {
+    const root = document.body.appendChild(document.createElement("div"));
+    root.id = "root";
+    root.inert = true;
+    const behind = open();
+    const seen = behind(1);
+    act(() => roots.pop()?.unmount());
+    const inSwitcher = open([], true);
+    const answered = inSwitcher(1);
+    const ended = inSwitcher.ended();
+    const none = inSwitcher(4);
+    root.remove();
+    expect([seen, behind.ended(), answered, ended, none, inSwitcher.ended()]).toEqual([
+      [false, "lark", at(1)],
+      0,
+      [true, "fern", at(3)],
+      1,
+      [true, "fern", at(3)],
+      1,
     ]);
   });
 });

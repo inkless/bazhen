@@ -13,6 +13,7 @@ import { ScrollPane } from "../../shell/ScrollPane.tsx";
 import { defaultFontSize } from "../../terminal/font-size.ts";
 import { FONT_SIZES } from "../../terminal/settings.ts";
 import { Programs } from "./Programs.tsx";
+import { ProjectOrder } from "./ProjectOrder.tsx";
 import { useShellsTheme } from "./shells-theme.ts";
 
 /** The choice that stores nothing, and so leaves the default. */
@@ -38,7 +39,7 @@ const OPTION_KEY = [
 const KEYS_EXAMPLE = String.raw`{"shift+enter": "\u001b\r"}`;
 
 /**
- * The programs the person confirms, and what this device keeps for itself, each setting applied as
+ * The order of the person's projects, the programs they confirm, and what this device keeps for itself, each setting applied as
  * it is chosen or saved.
  */
 export function SettingsScreen() {
@@ -51,6 +52,7 @@ export function SettingsScreen() {
       </header>
       <ScrollPane label="Settings">
         <div className="settings-body">
+          <ProjectOrder />
           <Programs />
           <p>The settings below are kept in this browser, and each device has its own.</p>
           {!isKept && (

@@ -31,10 +31,12 @@ export interface NewProject extends Pick<SavedProject, "name" | "folder"> {
   readonly prefix?: string;
 }
 
-/** Saving a project. It posts once under the key given, and rejects with a ProblemError. */
+/** Saving and moving projects. Each posts once under the key given, and rejects with a ProblemError. */
 export interface ProjectActions {
   newKey(): string;
   save(project: NewProject, key: string): Promise<SavedProject>;
+  /** Puts the project of `id` before the one of `before`, or last, in the person's order. */
+  move(id: string, before: string | null, key: string): Promise<void>;
 }
 
 export function useProjectActions(): ProjectActions {
@@ -45,6 +47,10 @@ export function useProjectActions(): ProjectActions {
       save: async (project, key) => {
         const made = await client.act("/v1/projects", project, key, ProjectCommandResponse);
         return { id: made.projectId, name: made.name, folder: made.folder };
+      },
+      move: async (id, before, key) => {
+        const asked = before === null ? {} : { before };
+        await client.act(`/v1/projects/${id}/move`, asked, key, ProjectCommandResponse);
       },
     }),
     [client],

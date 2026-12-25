@@ -35,6 +35,7 @@ interface SwitcherProps {
  * whose saved projects are `saved`.
  */
 function Switcher({ groups, saved = [], selector = "button", children }: SwitcherProps) {
+  const [isOpen, setOpen] = useState(false);
   const [{ host, Provide }] = useState(() => ({
     host: fakeHost().host,
     Provide: fakeSubjects(undefined, ({ view }) => ({
@@ -46,7 +47,12 @@ function Switcher({ groups, saved = [], selector = "button", children }: Switche
       <Provide>
         <ProjectsProvider>
           <ShownOnce selector={selector}>
-            <ProjectSwitcher isCompact={false} onNew={() => undefined} />
+            <ProjectSwitcher
+              isCompact={false}
+              isOpen={isOpen}
+              onOpenChange={setOpen}
+              onNew={() => undefined}
+            />
             {children}
           </ShownOnce>
         </ProjectsProvider>

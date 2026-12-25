@@ -4,6 +4,9 @@ import { type Root, createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeviceContext } from "../../shell/device-settings.ts";
 import { fakeDevice } from "../../shell/device-settings.fixture.ts";
+import { fakeHost } from "../../host/host.fixture.ts";
+import { HostContext } from "../../host/hooks.ts";
+import { ProjectsProvider } from "../../shell/project.tsx";
 import { fakeSubjects, wireId } from "../../subjects/subjects.fixture.ts";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 
@@ -32,7 +35,8 @@ function open(
     { value: device.store },
     createElement(SettingsScreen),
   );
-  act(() => root.render(createElement(Provide, null, screen)));
+  const page = createElement(Provide, null, createElement(ProjectsProvider, null, screen));
+  act(() => root.render(createElement(HostContext, { value: fakeHost().host }, page)));
   return { ...device, sent };
 }
 

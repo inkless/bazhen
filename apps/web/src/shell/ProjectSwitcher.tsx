@@ -4,13 +4,12 @@ import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
 import { Icon } from "@bazhen/web-ui/Icon.tsx";
 import { Kbd } from "@bazhen/web-ui/Kbd.tsx";
 import { SearchField } from "@bazhen/web-ui/SearchField.tsx";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useAppBindings } from "./keys/AppKeys.tsx";
 import { listenForHold } from "./keys/hold.ts";
 import { behindModal } from "./keys/listen.ts";
-import { matchAppKey, typesText } from "./keys/match.ts";
-import { chordFor, isProjectAction, projectActionAt } from "./keys/table.ts";
+import { chordFor, projectActionAt } from "./keys/table.ts";
 import { type Project, useProjects, useSwitchProject } from "./project.tsx";
 import "./project-switcher.css";
 
@@ -71,7 +70,7 @@ function HeldProjects({ current }: { current: Project }) {
         <li
           key={project.id}
           className="project-row"
-          data-current={project.id === current.id ? "" : undefined}
+          aria-current={project.id === current.id ? "true" : undefined}
         >
           <span className="project-row-name">{project.name}</span>
           <Needs project={project} />
@@ -80,27 +79,6 @@ function HeldProjects({ current }: { current: Project }) {
       ))}
     </ul>
   );
-}
-
-/** While the dialog is open: a project's key picks it there, as the app's keys wait on a modal. */
-function useKeysInDialog(isOpen: boolean, pick: (project: Project | undefined) => void) {
-  const { projects } = useProjects();
-  const { keys } = useAppBindings();
-  const pressed = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented) return;
-    const typing = typesText(document.activeElement);
-    const action = matchAppKey(event, keys, isApple(navigator.userAgent), typing);
-    if (action === null || !isProjectAction(action)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) pick(projects.find(({ place }) => projectActionAt(place) === action));
-  });
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const listener = (event: KeyboardEvent) => pressed(event);
-    window.addEventListener("keydown", listener, { capture: true });
-    return () => window.removeEventListener("keydown", listener, { capture: true });
-  }, [isOpen]);
 }
 
 /** The other way to switch, with Go to's key as it is bound now. */
@@ -125,6 +103,9 @@ export interface ProjectSwitcherProps {
    * the picked project's first one in its place, and each project shows its key.
    */
   readonly isCompact: boolean;
+  /** Whether its dialog is open, which the shell keeps, as the projects' keys answer in it too. */
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
   /** Opens the form that makes a project; without it nothing offers one. */
   readonly onNew?: (() => void) | undefined;
 }
@@ -133,11 +114,15 @@ export interface ProjectSwitcherProps {
  * The current project, and the way to another or to a new one. With no project at all, it is the
  * way to make the first; it draws nothing until that is known.
  */
-export function ProjectSwitcher({ isCompact, onNew }: ProjectSwitcherProps) {
+export function ProjectSwitcher({
+  isCompact,
+  isOpen,
+  onOpenChange: setOpen,
+  onNew,
+}: ProjectSwitcherProps) {
   const { projects, current, isRead } = useProjects();
   const switchTo = useSwitchProject(!isCompact);
   const button = useRef<HTMLButtonElement>(null);
-  const [isOpen, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const makeNew = () => {
     flushSync(() => setOpen(false));
@@ -151,7 +136,6 @@ export function ProjectSwitcher({ isCompact, onNew }: ProjectSwitcherProps) {
     button.current?.focus();
     switchTo(project);
   };
-  useKeysInDialog(isOpen, choose);
   if (current === undefined) {
     if (onNew === undefined || !isRead || projects.length > 0) return null;
     return (
