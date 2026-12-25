@@ -1,0 +1,351 @@
+use std::path::PathBuf;
+
+use super::*;
+use crate::config::load_settings;
+use crate::env::Env;
+use crate::shells::tests::Said;
+use crate::testing::stub_harness::production_for_test;
+use crate::testing::{TempDir, runtime};
+
+/// An environment that sets nothing of Bazhen's.
+fn env(name: &str) -> Option<String> {
+    (name == "SHELL").then(|| "/bin/bash".to_owned())
+}
+
+/// What applies the `config.toml` of a home of its own to a daemon started on it.
+struct Home {
+    dir: TempDir,
+    file: PathBuf,
+    applier: Applier,
+}
+
+impl Home {
+    fn started_on(name: &str, toml: &str) -> Self {
+        let dir = TempDir::new(name);
+        let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        let inputs = Inputs {
+            home_flag: Some(at("bazhen")),
+            home: at("home"),
+            tmp: at("tmp"),
+            uid: rustix::process::getuid().as_raw(),
+            ..Inputs::default()
+        };
+        let file = PathBuf::from(load_settings(&inputs, &env).unwrap().config_file.path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, toml).unwrap();
+        let started = load_settings(&inputs, &env).unwrap();
+        let harnesses = Arc::new(production_for_test());
+        let launchers = Launchers::new(
+            &started.config.launchers,
+            &harnesses,
+            &Env::new(),
+            true,
+            &dir.path().join("launchers"),
+            inputs.uid,
+        );
+        let applier = Applier {
+            live: Live::new(InForce::of(&started.config, true, launchers)),
+            inputs,
+            env,
+            started,
+            harnesses,
+            applying: Mutex::default(),
+        };
+        Self { dir, file, applier }
+    }
+
+    /// What applying `toml` answers.
+    fn applying(&self, toml: &str) -> ApplyConfigResponse {
+        std::fs::write(&self.file, toml).unwrap();
+        self.applier.apply()
+    }
+
+    fn now(&self) -> Arc<InForce> {
+        self.applier.live.now()
+    }
+
+    /// The command launcher `name` runs now, or why none can be started through it.
+    fn command(&self, name: &str, tool: HarnessId) -> Result<Vec<String>, String> {
+        let name = LauncherName::parse(name).unwrap();
+        let found = self.now().launchers.find(&name, tool);
+        found.map(|found| found.launcher.command)
+    }
+}
+
+fn answer(applied: &[&str], after_restart: &[&str]) -> ApplyConfigResponse {
+    let names = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
+    ApplyConfigResponse {
+        applied: names(applied),
+        after_restart: names(after_restart),
+        mistakes: Vec::new(),
+    }
+}
+
+const BEFORE: &str = r#"
+[memory]
+remind_at = "100k"
+shorten_at = "300k"
+[programs.gone]
+file = "~/gone.sh"
+[programs.kept]
+file = "~/kept.sh"
+[launchers.gone]
+tool = "claude-code"
+command = ["gone"]
+[launchers.kept]
+tool = "claude-code"
+command = ["kept"]
+"#;
+
+const AFTER: &str = r#"
+[memory]
+shorten_at = "400k"
+[notifications]
+desktop = false
+[programs.kept]
+file = "~/kept.sh"
+[programs.new]
+file = "~/new.sh"
+[launchers.kept]
+tool = "claude-code"
+command = ["kept", "now"]
+"#;
+
+#[test]
+fn puts_every_setting_that_counts_at_once_into_force_and_names_those_that_changed() {
+    let home = Home::started_on("apply-now", BEFORE);
+    let before = home.now();
+    assert_eq!(
+        home.applying(AFTER),
+        answer(
+            &[
+                "memory.remind_at",
+                "memory.shorten_at",
+                "notifications.desktop",
+                "programs.gone",
+                "programs.new",
+                "launchers.gone",
+                "launchers.kept",
+            ],
+            &[]
+        )
+    );
+    let now = home.now();
+    let programs: Vec<_> = now.programs.named.keys().map(String::as_str).collect();
+    assert_eq!(
+        (now.remind_at, now.shorten_at, now.desktop_notifications),
+        (RemindAt::default(), Some(400_000), false)
+    );
+    assert_eq!(programs, ["kept", "new"]);
+    assert_eq!(
+        home.command("kept", HarnessId::ClaudeCode),
+        Ok(vec!["kept".to_owned(), "now".to_owned()])
+    );
+    assert!(home.command("gone", HarnessId::ClaudeCode).is_err());
+    assert_eq!(
+        (before.remind_at, before.programs.named.len()),
+        (RemindAt::Tokens(100_000), 2),
+        "one that was reading them reads on as they were"
+    );
+    assert_eq!(home.applying(AFTER), answer(&[], &[]), "applied already");
+}
+
+#[test]
+fn changes_nothing_with_a_mistake_in_the_file_saying_it_and_logging_no_value() {
+    let home = Home::started_on("apply-mistake", BEFORE);
+    let before = home.now();
+    let said = Said::default();
+    let _logging = said.logging_everything();
+    let wrong = [
+        "[memory]\nremind_at = \"SECRET\"\n",
+        "[launchers.kept]\ntool = \"SECRET\"\ncommand = [\"x\"]\n",
+        "[programs.kept]\nfile = \"SECRET\"\n",
+        "[launchers.kept]\ncommand = [\"SECRET\n",
+    ];
+    for tail in wrong {
+        let answer = home.applying(&format!("[notifications]\ndesktop = false\n{tail}"));
+        assert_eq!(answer.mistakes.len(), 1, "{answer:?}");
+        assert!(
+            answer.mistakes[0].starts_with(&*home.file.to_string_lossy()),
+            "{answer:?}"
+        );
+        assert_eq!(
+            answer.mistakes[0].contains("SECRET"),
+            tail.starts_with("[memory]"),
+            "only a size is quoted, and to the caller alone: {answer:?}"
+        );
+        assert_eq!((answer.applied.len(), answer.after_restart.len()), (0, 0));
+        assert!(Arc::ptr_eq(&before, &home.now()));
+    }
+    assert_eq!(
+        (
+            said.times("nothing of it was applied"),
+            said.times("SECRET")
+        ),
+        (wrong.len(), 0)
+    );
+}
+
+#[test]
+fn keeps_old_versions_by_the_rules_applied_and_by_the_layers_own_where_the_file_has_none() {
+    const MINE: &str = "[[keep]]\nfiles = \"a.md\"\nto = \"mine/{date}.md\"\nwhen = \"daily\"\n";
+    let home = Home::started_on("apply-keep", "");
+    let rule = |to: &str| Rule::new("a.md", to, crate::keep::When::Daily).unwrap();
+    let shipped = rule("shipped/{date}.md");
+    let rules = home.applier.live.clone().keeping([shipped.clone()].into());
+    let mut kept_by = vec![rules().to_vec()];
+    let changed: &[&str] = &["keep"];
+    for (toml, applied) in [
+        (MINE, changed),
+        (MINE, &[]),
+        ("keep = []\n", changed),
+        ("", changed),
+    ] {
+        assert_eq!(home.applying(toml), answer(applied, &[]), "{toml}");
+        kept_by.push(rules().to_vec());
+    }
+    let mine = || vec![rule("mine/{date}.md")];
+    let shipped = || vec![shipped.clone()];
+    assert_eq!(kept_by, [shipped(), mine(), mine(), vec![], shipped()]);
+}
+
+/// A pipe never ends, and a read of one would hold up every apply after it, and the daemon's stop.
+#[test]
+fn refuses_a_file_that_isnt_one_at_once() {
+    let home = Home::started_on("apply-pipe", BEFORE);
+    let most = usize::try_from(crate::config::APPLIED_MAX).unwrap();
+    let mistakes = |size| home.applying(&"#".repeat(size)).mistakes.len();
+    assert_eq!([most, most + 1].map(mistakes), [0, 1]);
+    let before = home.now();
+    std::fs::remove_file(&home.file).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&home.file)
+        .status()
+        .unwrap();
+    assert!(made.success(), "mkfifo: {made}");
+    let answer = home.applier.apply();
+    assert_eq!(answer.mistakes.len(), 1, "{answer:?}");
+    assert!(answer.mistakes[0].starts_with(&*home.file.to_string_lossy()));
+    assert!(Arc::ptr_eq(&before, &home.now()));
+}
+
+#[test]
+fn names_each_setting_that_waits_for_a_restart_until_it_is_as_the_daemon_started() {
+    let home = Home::started_on("apply-waits", "");
+    let notebook = home.dir.path().join("notes");
+    let cases = [
+        ("daemon.port", "[daemon]\nport = 7001".to_owned()),
+        ("notebook.path", format!("[notebook]\npath = {notebook:?}")),
+        ("agents.env", "[agents.env]\ndeny = [\"FOO\"]".to_owned()),
+        ("agents.shell", "[agents]\nshell = \"login\"".to_owned()),
+        (
+            "agents.max_launched",
+            "[agents]\nmax_launched = 2".to_owned(),
+        ),
+        (
+            "agents.max_launch_depth",
+            "[agents]\nmax_launch_depth = 2".to_owned(),
+        ),
+        (
+            "agents.start_deadline_seconds",
+            "[agents]\nstart_deadline_seconds = 77".to_owned(),
+        ),
+        ("terminals.max_open", "[terminals]\nmax_open = 7".to_owned()),
+        (
+            "terminals.memory_max",
+            "[terminals]\nmemory_max = \"3G\"".to_owned(),
+        ),
+        (
+            "terminals.total_memory_max",
+            "[terminals]\ntotal_memory_max = \"33%\"".to_owned(),
+        ),
+        (
+            "terminals.swap_max",
+            "[terminals]\nswap_max = \"3G\"".to_owned(),
+        ),
+        (
+            "terminals.history_lines",
+            "[terminals]\nhistory_lines = 1234".to_owned(),
+        ),
+        (
+            "web.external_origins",
+            "[web]\nexternal_origins = [\"https://b.example.com\"]".to_owned(),
+        ),
+        (
+            "web.allow_insecure_origins",
+            "[web]\nallow_insecure_origins = true".to_owned(),
+        ),
+        ("web.pairing", "[web]\npairing = \"always\"".to_owned()),
+        (
+            "shells.retype_last_command",
+            "[shells]\nretype_last_command = true".to_owned(),
+        ),
+    ];
+    for (name, toml) in &cases {
+        assert_eq!(home.applying(toml), answer(&[], &[name]), "{toml}");
+        assert_eq!(home.applying(toml), answer(&[], &[name]), "again: {toml}");
+    }
+    assert_eq!(home.applying(""), answer(&[], &[]));
+}
+
+const CODEX: &str = "[launchers.gate]\ntool = \"codex\"\ncommand = [\"started\"]\n";
+
+#[test]
+fn holds_a_codex_launcher_back_whole_for_the_server_its_first_command_started() {
+    let home = Home::started_on("apply-codex", CODEX);
+    let started = Ok(vec!["started".to_owned()]);
+    for changed in [
+        "[launchers.gate]\ntool = \"codex\"\ncommand = [\"other\"]\n",
+        "[launchers.gate]\ntool = \"claude-code\"\ncommand = [\"other\"]\n",
+        "",
+    ] {
+        assert_eq!(
+            (
+                home.applying(changed),
+                home.command("gate", HarnessId::Codex)
+            ),
+            (answer(&[], &["launchers.gate"]), started.clone()),
+            "{changed}"
+        );
+    }
+    assert_eq!(home.applying(CODEX), answer(&[], &[]));
+}
+
+#[test]
+fn starts_no_codex_agent_through_a_launcher_the_daemon_has_no_server_of() {
+    let claude = CODEX.replace("codex", "claude-code");
+    for (name, before) in [("apply-codex-new", ""), ("apply-codex-was", &claude)] {
+        let home = Home::started_on(name, before);
+        assert_eq!(home.applying(CODEX), answer(&[], &["launchers.gate"]));
+        for tool in [HarnessId::Codex, HarnessId::ClaudeCode] {
+            assert_eq!(
+                home.command("gate", tool),
+                Err(
+                    "the launcher gate in config.toml can't be used: it counts once Bazhen is \
+                     started again"
+                        .to_owned()
+                )
+            );
+        }
+    }
+}
+
+#[test]
+fn applies_and_has_the_open_pages_read_again_where_the_daemon_runs_terminals_alone() {
+    let dir = TempDir::new("apply-none");
+    let path = dir.path().join("bazhen.db");
+    let (store, thread) =
+        crate::writer::start(bazhen_store::Store::open(&path).unwrap(), &path).unwrap();
+    let shared = Shared::new(&"f".repeat(64), crate::routes::Stop::default(), store);
+    let nudge = shared.hooks.approvals.nudge.clone();
+    let asked = async |shared: &Shared| {
+        let status = apply(State(shared.clone())).await.status();
+        (status.as_u16(), nudge.was_nudged())
+    };
+    let refused = runtime().block_on(asked(&shared));
+    let home = Home::started_on("apply-route", "");
+    let shared = shared.with_applier(home.applier);
+    let applied = runtime().block_on(asked(&shared));
+    thread.finish();
+    assert_eq!((refused, applied), ((500, false), (200, true)));
+}

@@ -1514,7 +1514,7 @@ pub(crate) mod tests {
         let was = f.last("agent.launched")["launcherDigest"].clone();
         let later = f
             .agents
-            .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+            .restarted_naming(true, gateway(&["moved", "claude"]));
         runtime()
             .block_on(later.relaunch(
                 agent.as_str(),
@@ -1576,7 +1576,7 @@ pub(crate) mod tests {
             let (f, agent, generation) = lost_behind_gateway(&stub);
             let later = f
                 .agents
-                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+                .restarted_naming(true, gateway(&["moved", "claude"]));
             let before = f.types().len();
             let relaunched = runtime().block_on(later.relaunch(
                 agent.as_str(),
@@ -1607,7 +1607,7 @@ pub(crate) mod tests {
             let (f, agent, generation) = ended(f, launched.agent_id, exit);
             let later = f
                 .agents
-                .restarted_naming(true, Arc::new(gateway(&["moved", "claude"])));
+                .restarted_naming(true, gateway(&["moved", "claude"]));
             let before = f.types().len();
             let respawned = runtime().block_on(later.respawn(
                 agent.as_str(),
@@ -1627,7 +1627,7 @@ pub(crate) mod tests {
         let stub = StubHarness::new(pull()).resuming();
         let (f, agent, generation) = lost_behind_gateway(&stub);
         let before = f.types().len();
-        let later = f.agents.restarted_naming(true, Arc::new(Launchers::none()));
+        let later = f.agents.restarted_naming(true, Launchers::default());
         let id = agent.as_str();
         let refused = runtime().block_on(later.relaunch(
             id,
@@ -1639,7 +1639,7 @@ pub(crate) mod tests {
             (
                 Err(AgentError::Conflict(format!(
                     "agent {id} can't be started again: config.toml names no launcher gateway: \
-                     add it there, then restart the daemon"
+                     add it there, then run `bazhen config apply`"
                 ))),
                 before
             )

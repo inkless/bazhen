@@ -18,6 +18,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::in_force::Live;
 use crate::presence::Presence;
 use crate::writer::Writer;
 
@@ -269,6 +270,7 @@ pub(crate) async fn start(
     show: Arc<dyn Show>,
     store: &Writer,
     presence: Arc<Presence>,
+    live: Live,
     tracker: &TaskTracker,
     stop: CancellationToken,
 ) -> bool {
@@ -296,22 +298,22 @@ pub(crate) async fn start(
         store.clone(),
         committed,
         cursor,
-        presence,
+        (presence, live),
         desktop,
         stop,
     ));
     true
 }
 
-/// Tells `desktop` of each notice, and of each item for the human while no page is in sight, that
-/// opens after `cursor`, read again on each commit `committed` says of, until `stop`. Nothing is
-/// kept across a restart, so nothing is told twice, and what opened while the daemon was down
-/// isn't news.
+/// While `live` has notifications on, tells `desktop` of each notice, and of each item for the human
+/// while no page is in sight, that opens after `cursor`, read again on each commit `committed` says
+/// of, until `stop`. Nothing is kept across a restart, so nothing is told twice, and what opened
+/// while the daemon was down isn't news.
 pub(crate) async fn watch(
     store: Writer,
     mut committed: watch::Receiver<u64>,
     mut cursor: u64,
-    presence: Arc<Presence>,
+    (presence, live): (Arc<Presence>, Live),
     desktop: Desktop,
     stop: CancellationToken,
 ) {
@@ -362,6 +364,9 @@ pub(crate) async fn watch(
             };
             cursor = last;
             for (_, opened) in read {
+                if !live.now().desktop_notifications {
+                    continue;
+                }
                 match opened {
                     // Not held back while a page is in sight: the page of the device that just
                     // paired is, the moment it loads.

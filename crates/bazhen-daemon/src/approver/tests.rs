@@ -8,7 +8,7 @@ use bazhen_store::{Confirmation, NewDevice};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::config::NamedPrograms;
+use crate::in_force::Live;
 use crate::programs::{Programs, World};
 use crate::routes::Shared;
 use crate::writer::Writer;
@@ -17,7 +17,7 @@ use crate::writer::Writer;
 /// approver, which a run may take `seconds` over, and switched it on.
 pub(crate) async fn put_on(shared: &Shared, dir: &Path, text: &str, seconds: u32) -> Shared {
     let programs = Programs::new(
-        NamedPrograms::default(),
+        Live::default(),
         World {
             home: dir.join("home"),
             config: None,

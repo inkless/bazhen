@@ -8,6 +8,7 @@ use bazhen_store::{Confirmation, NewDevice, Store, ViewerClass};
 use super::view;
 use crate::answers::ANSWERS_FILE;
 use crate::config::{NamedProgram, NamedPrograms};
+use crate::in_force::{InForce, Live};
 use crate::programs::{Programs, World};
 use crate::testing::TempDir;
 
@@ -67,13 +68,16 @@ fn seen_beside(
         .device_id;
     done(&mut store, &phone);
     let programs = Programs::new(
-        NamedPrograms {
-            named: entries
-                .into_iter()
-                .map(|(name, entry)| (name.to_owned(), entry))
-                .collect(),
-            problem: Some("of the table".to_owned()),
-        },
+        Live::new(InForce {
+            programs: NamedPrograms {
+                named: entries
+                    .into_iter()
+                    .map(|(name, entry)| (name.to_owned(), entry))
+                    .collect(),
+                problem: Some("of the table".to_owned()),
+            },
+            ..InForce::default()
+        }),
         World {
             home: dir.path().to_owned(),
             config: Some(dir.path().to_owned()),

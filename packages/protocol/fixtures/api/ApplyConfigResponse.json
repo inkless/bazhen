@@ -1,0 +1,57 @@
+[
+  {
+    "name": "example 1",
+    "wire": {
+      "applied": [
+        "memory.remind_at"
+      ],
+      "afterRestart": [
+        "daemon.port"
+      ],
+      "mistakes": [
+        "/c/config.toml:2: daemon.port: Too small: expected number to be >=1"
+      ]
+    },
+    "parsed": {
+      "applied": [
+        "memory.remind_at"
+      ],
+      "afterRestart": [
+        "daemon.port"
+      ],
+      "mistakes": [
+        "/c/config.toml:2: daemon.port: Too small: expected number to be >=1"
+      ]
+    }
+  },
+  {
+    "name": "example 1, with a field no version defines in each of its objects",
+    "wire": {
+      "applied": [
+        "memory.remind_at"
+      ],
+      "afterRestart": [
+        "daemon.port"
+      ],
+      "mistakes": [
+        "/c/config.toml:2: daemon.port: Too small: expected number to be >=1"
+      ],
+      "fieldFromANewerDaemon": {
+        "any": [
+          1
+        ]
+      }
+    },
+    "parsed": {
+      "applied": [
+        "memory.remind_at"
+      ],
+      "afterRestart": [
+        "daemon.port"
+      ],
+      "mistakes": [
+        "/c/config.toml:2: daemon.port: Too small: expected number to be >=1"
+      ]
+    }
+  }
+]

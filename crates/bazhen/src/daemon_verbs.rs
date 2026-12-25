@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use bazhen_client::paths::LOCK_WAIT;
 use bazhen_protocol::agents::StateSnapshot;
 use bazhen_protocol::daemon::{
-    DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse, StopResponse,
+    ApplyConfigResponse, DoctorResponse, EnvRefreshRequest, EnvRefreshResponse, HealthResponse,
+    StopResponse,
 };
 use bazhen_protocol::notices::{
     DevicesResponse, DismissNoticeRequest, DismissNoticeResponse, NoticeState, PairingCodeResponse,
@@ -43,6 +44,47 @@ pub(crate) fn start(p: &Parsed, out: &mut Out) -> Exit {
 /// starting needn't run.
 pub(crate) fn config_check(p: &Parsed, out: &mut Out) -> Exit {
     run_daemon("check", "bazhen config check", p, out)
+}
+
+/// Has the running daemon take the config file as it is now, and says what became of it.
+pub(crate) fn config_apply(daemon: &Daemon, out: &mut Out) -> Result<Exit, Failed> {
+    let answer: ApplyConfigResponse = daemon.post_empty("/v1/config/apply", SLOW_CALL)?;
+    if !answer.mistakes.is_empty() {
+        for mistake in &answer.mistakes {
+            out.line(mistake);
+        }
+        out.err("nothing changed: put that right, then run it again");
+        return Ok(Exit::Failed);
+    }
+    if answer.applied.is_empty() && answer.after_restart.is_empty() {
+        out.line("nothing to change: Bazhen runs with config.toml as it is");
+    }
+    if !answer.applied.is_empty() {
+        out.line(&format!("counts now: {}", answer.applied.join(", ")));
+    }
+    if !answer.after_restart.is_empty() {
+        let names = answer.after_restart.join(", ");
+        out.line(&format!(
+            "counts after `bazhen stop`, then `bazhen start`: {names}"
+        ));
+    }
+    let any = |names: &[String], table: &str| names.iter().any(|name| name.starts_with(table));
+    if any(&answer.applied, "programs.") {
+        out.line(
+            "a program runs as you last confirmed it until you confirm the change or press Stop in \
+             Settings",
+        );
+    }
+    if any(&answer.applied, "launchers.") {
+        out.line("a launcher that changed starts nothing until you start it yourself");
+    }
+    if any(&answer.after_restart, "launchers.") {
+        out.line(
+            "until that restart, such a launcher runs its old command, or nothing if it is new or \
+             its tool changed",
+        );
+    }
+    Ok(Exit::Done)
 }
 
 /// Runs the daemon's program with `verb` for `command`, and exits as it does.

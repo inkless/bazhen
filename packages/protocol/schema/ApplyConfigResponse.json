@@ -1,0 +1,30 @@
+{
+  "$id": "ApplyConfigResponse",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "afterRestart": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "applied": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "mistakes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "applied",
+    "afterRestart",
+    "mistakes"
+  ],
+  "type": "object"
+}

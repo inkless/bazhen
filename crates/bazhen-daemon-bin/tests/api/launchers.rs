@@ -11,7 +11,7 @@ use bazhen_protocol::mail::{AttentionKind, MailboxState};
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::json;
 
-use crate::support::{Daemon, Res, UP, terminal, wait_within};
+use crate::support::{Daemon, Res, UP, printed_after, terminal, wait_within};
 
 /// Past a turn that runs a tool once allowed.
 const TURN: Duration = Duration::from_secs(60);
@@ -229,4 +229,78 @@ fn an_agent_whose_wrapper_stays_as_its_parent_is_said_stuck_with_what_the_comman
             .is_some_and(|said| said.contains("the launcher gateway must end by replacing itself")),
         "{said:?}"
     );
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_apply_starts_nothing_through_a_changed_launcher_until_a_person_who_saw_it_does() {
+    bazhen_test_signal::require_sandbox().unwrap();
+    let model = FakeAnthropic::start().unwrap();
+    let daemon = daemon(&model, "exec").unwrap();
+    let run = || -> Res<_> {
+        let launch = |key: &str, digest: Option<&str>| -> Res<u16> {
+            let mut request = json!({
+                "harness": "claude-code",
+                "cwd": daemon.work(),
+                "idempotencyKey": key,
+                "launcher": "gateway",
+            });
+            if let Some(digest) = digest {
+                request["launcherDigest"] = json!(digest);
+            }
+            let answered = daemon.call_within("POST", "/v1/agents", Some(&request), UP)?;
+            Ok(answered.status)
+        };
+        let first = shown(&daemon)?;
+        let agent = daemon
+            .launch_agent_with(json!({ "idempotencyKey": "first", "launcher": "gateway", "launcherDigest": first }))?
+            .agent_id
+            .to_string();
+        assert_eq!(started(&daemon, &agent)?, AgentState::Running);
+        let made = daemon.as_agent(&agent, &["tasks", "create", "--title", "t", "--brief", "b"])?;
+        let task = printed_after(&made.out(), "created ")?;
+
+        let moved = daemon.home.join("moved");
+        fs::copy(daemon.home.join("wrapper"), &moved)?;
+        daemon.write_config(&format!(
+            "[agents]\nstart_deadline_seconds = 10\n\
+             [launchers.gateway]\ntool = \"claude-code\"\ncommand = [{:?}, \"claude\"]\n",
+            moved.display().to_string()
+        ))?;
+        // An agent may apply the file, and gets no further with what it changed there.
+        let applied = daemon.as_agent(&agent, &["config", "apply"])?;
+        assert_eq!(applied.code, Some(0), "{}", applied.stderr);
+        assert!(
+            applied
+                .stdout
+                .starts_with("counts now: launchers.gateway\n"),
+            "{}",
+            applied.stdout
+        );
+        let start = [
+            "tasks",
+            "start",
+            &task,
+            "--launch",
+            "claude-code",
+            "--launcher",
+            "gateway",
+        ];
+        let theirs = daemon.as_agent(&agent, &start)?;
+        let before = daemon.state()?.agents.len();
+        let refused = [launch("unseen", None)?, launch("as-before", Some(&first))?];
+        let after = daemon.state()?.agents.len();
+        let seen = launch("seen", Some(&shown(&daemon)?))?;
+        Ok((theirs, refused, (before, after), seen))
+    };
+    let (theirs, refused, agents, seen) = daemon.explained(run()).unwrap();
+    assert_ne!(theirs.code, Some(0));
+    assert!(
+        theirs
+            .stderr
+            .contains("no person has started an agent through the launcher gateway"),
+        "{}",
+        theirs.stderr
+    );
+    assert_eq!((refused, agents, seen), ([409, 409], (1, 1), 200));
 }

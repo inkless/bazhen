@@ -2,6 +2,8 @@ use std::os::unix::fs::symlink;
 
 use super::*;
 use crate::alert::Ran;
+use crate::config::NamedPrograms;
+use crate::in_force::InForce;
 use crate::testing::{TempDir, runtime};
 
 mod list;
@@ -43,7 +45,10 @@ impl Fixture {
             problem: None,
         };
         let programs = Programs::new(
-            named,
+            Live::new(InForce {
+                programs: named,
+                ..InForce::default()
+            }),
             World {
                 config: Some(home.join("config")),
                 home,

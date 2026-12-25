@@ -422,6 +422,8 @@ pub(crate) const AGENT_OPEN: &[(&str, &str)] = &[
     ("GET", "/v1/state"),
     ("GET", "/v1/caller"),
     ("GET", "/v1/daemon/doctor"),
+    // Agents edit the file too. What the human confirms, they still confirm.
+    ("POST", "/v1/config/apply"),
     ("POST", "/v1/agents/:id/messages"),
     ("POST", "/v1/agents/:id/rename"),
     ("POST", "/v1/agents/:id/close"),

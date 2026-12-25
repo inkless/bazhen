@@ -36,18 +36,18 @@ arguments on to the target's command, which reads them as its shell would.
 
 ## Commands
 
-| Command                            | Does                                                                                                                                                     |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                     |
-| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                                  |
-| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config check`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
-| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                         |
-| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                     |
-| `make test`                        | Small tests                                                                                                                                              |
-| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                                    |
-| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                      |
-| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                                |
-| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                     |
+| Command                            | Does                                                                                                                                                                |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`   | Install exactly what the lockfile records, and the git hooks (husky)                                                                                                |
+| `make dev`                         | Start the daemon (`http://127.0.0.1:7900`) and the web dev server (`http://127.0.0.1:7901`); no vite keyboard shortcuts                                             |
+| `make bazhen ARGS='<noun> <verb>'` | The CLI: `start`, `stop`, `status`, `doctor`, `env refresh`, `config [check \| apply]`, `devices [list \| pair \| revoke <id> \| dismiss <id>]`, and the rest below |
+| `make check-pr`                    | The branch's `Control:` and `Guard:` lines, then the gates its change can affect, by CI's selection: before a PR                                                    |
+| `make check`                       | Standards check, lint, format check, type-check, small and medium tests, clippy, cargo-deny, nextest                                                                |
+| `make test`                        | Small tests                                                                                                                                                         |
+| `make test-real ARGS='[suite…]'`   | The tests that need a sandbox, in a throwaway Linux container: api, e2e, holder, rust                                                                               |
+| `make test-falsify`                | Run the branch's new tests against the base's source, Rust ones against mutants of the change, in a sandbox only; CI runs it on PRs                                 |
+| `make build`                       | Install the dependencies, build the packages, the web bundle the daemon serves at `http://127.0.0.1:7900`, and the holder                                           |
+| `make format`                      | Rewrite files with oxfmt and rustfmt                                                                                                                                |
 
 Contributing, for people and agents: [AGENTS.md](AGENTS.md) and [docs/standards/](docs/standards/).
 
@@ -85,7 +85,12 @@ value stops the daemon with a message naming the file and the key, except in `[p
 mistakes Settings shows; `bazhen doctor` shows what it runs with. `bazhen config check` names the
 mistakes in the file, each with its line or its setting, whether or not the daemon runs: run it
 after an edit, before a restart, until it finds none. It doesn't look at whether the port is free or
-a folder can be made.
+a folder can be made. `bazhen config apply` then has the running daemon take the file: `[memory]`,
+`[notifications]`, `[[keep]]`, `[programs]` and the launchers for Claude Code count at once, and it
+names what else changed, which counts after a restart. With a mistake in the file nothing changes,
+and it names each as `config check` does, in words that can quote a wrong size or address. A script
+you confirmed goes on running as it was until you confirm the change or press Stop in Settings, and
+a launcher for Claude Code that changed starts nothing until you start it yourself.
 
 ```toml
 [daemon]
@@ -150,18 +155,18 @@ A launcher starts Claude Code through a command of your own, such as a wrapper t
 `bazhen agents launch gateway`. Bazhen adds Claude Code's own arguments after `command`'s, so the
 command must pass them on, and must end by replacing itself with Claude Code (`exec` in a shell
 script), or Bazhen can't tell the agent is up. Put no secret in `command`: it is shown in
-`bazhen doctor` and to other programs on this machine. The file is read when the daemon starts, so
-restart the daemon after a change. An agent keeps its launcher for every later start, and one whose
-launcher is gone from the file doesn't start until it is back. An agent can start others through a
-launcher only once you have asked for a start through it yourself, whether or not that start then
-worked, and again after its entry changes. A respawn or relaunch of yours counts once it has
-worked. It runs the entry as it is now, after showing you its command if you haven't started it as
-it is, and a start of yours is refused if the entry isn't as you were shown it. An agent running
-through a launcher that starts others with a plain `--launch claude-code` gets Claude Code by
-itself: it names the launcher with `--launcher` to use it. A Claude Code agent started through a
-launcher doesn't report its cost or how full its memory is, and isn't given Bazhen's light or dark
-theme. Bazhen checks the entry, not the program it names: whoever can change that file changes what
-runs.
+`bazhen doctor` and to other programs on this machine. After a change, run `bazhen config apply`; a
+launcher for Codex counts once the daemon is restarted. An agent keeps its launcher for every later
+start, and one whose launcher is gone from the file doesn't start until it is back. An agent can
+start others through a launcher only once you have asked for a start through it yourself, whether or
+not that start then worked, and again after its entry changes. A respawn or relaunch of yours counts
+once it has worked. It runs the entry as it is now, after showing you its command if you haven't
+started it as it is, and a start of yours is refused if the entry isn't as you were shown it. An
+agent running through a launcher that starts others with a plain `--launch claude-code` gets Claude
+Code by itself: it names the launcher with `--launcher` to use it. A Claude Code agent started
+through a launcher doesn't report its cost or how full its memory is, and isn't given Bazhen's light
+or dark theme. Bazhen checks the entry, not the program it names: whoever can change that file
+changes what runs.
 
 With `tool = "codex"`, the command starts only Codex's server, which holds the sign-in and talks to
 the model; Bazhen starts Codex's screen itself, with the `codex` on your `PATH`, joined to that
@@ -484,8 +489,8 @@ confirmed on a paired device. Try, in Settings, starts any of them; the one name
 when something needs you, as "An alert on your phone" says, and the one named `approver` when an
 agent asks for permission, as "A script that answers permission requests" says.
 
-1. Name it in `config.toml`, as `[programs.notify]` above does, and restart the daemon: it reads
-   `config.toml` only as it starts. The script is a UTF-8 text file of at most 64 KiB that starts
+1. Name it in `config.toml`, as `[programs.notify]` above does, and run `bazhen config apply`.
+   The script is a UTF-8 text file of at most 64 KiB that starts
    with `#!` and holds no character that doesn't show.
 2. Open Settings in a paired browser, and press **Read and confirm** under Programs. Confirm can be
    pressed once the end of the text has been on screen.
@@ -686,7 +691,8 @@ can be seen. Your own `[[keep]]` rules in `config.toml` replace both, and `keep 
 The files are looked through once a minute, and a version is kept once it is five minutes old: one
 written over sooner isn't. A file over 1 MiB isn't kept, nor is a version that would take its day's
 file over 16 MiB; the daemon's log says so. Nothing is ever deleted from these folders. A changed
-rule takes effect when the daemon starts again, and one that can't be used stops it from starting.
+rule takes effect with `bazhen config apply`, or when the daemon starts again; one that can't be used
+is refused, and stops the daemon from starting.
 
 A runtime directory whose socket path would be too long moves to `/tmp/bazhen-<uid>-<hash>`.
 
@@ -999,9 +1005,9 @@ Each is sent as it is written, up to 8,000 characters, and takes effect at its n
 gets it as mail from Bazhen, and Codex as an instruction on its thread, which it reads at its next
 request to the model and which is no message of yours: Codex's own screen doesn't show it. The
 daemon's log says which agent was sent which reminder and when, and why one couldn't be, never what
-it says. An agent already past `remind_at` when the daemon starts isn't sent `nearly-full.md` until
-its memory was shortened and filled up again. A Claude Code agent started through a launcher of yours
-doesn't say how full it is, so it gets only `shortened.md`.
+it says. An agent already past `remind_at` when the daemon starts, or when you apply a new one,
+isn't sent `nearly-full.md` until its memory was shortened and filled up again. A Claude Code agent
+started through a launcher of yours doesn't say how full it is, so it gets only `shortened.md`.
 
 `remind_at` is a share from 1% to 99%, 70% unless you set it, or a number of tokens. A share is of the
 size the agent's memory is shortened at, or of its model's window where that is smaller or no size is

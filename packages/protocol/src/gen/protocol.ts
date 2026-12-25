@@ -57,6 +57,9 @@ export type AnswerEscalationRequest = z.infer<typeof AnswerEscalationRequest>;
 export const AppKey = z.object({ action: z.string().max(64), chords: z.array(z.string().max(64)).max(4) });
 export type AppKey = z.infer<typeof AppKey>;
 
+export const ApplyConfigResponse = z.object({ afterRestart: z.array(z.string()), applied: z.array(z.string()), mistakes: z.array(z.string()) });
+export type ApplyConfigResponse = z.infer<typeof ApplyConfigResponse>;
+
 export const ApprovalDecision = z.enum(["allow", "deny"]);
 export type ApprovalDecision = z.infer<typeof ApprovalDecision>;
 

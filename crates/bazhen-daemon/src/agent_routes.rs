@@ -157,10 +157,12 @@ pub(crate) async fn models(State(shared): State<Shared>, PathId(harness): PathId
 /// through it now, if none can.
 pub(crate) async fn launchers(State(shared): State<Shared>) -> Response {
     let listed = async {
-        let launchers = Arc::clone(agents_of(&shared)?.launchers());
-        let of = Arc::clone(&launchers);
-        let started = shared.store.run(move |store| of.started(store.reads()));
-        Ok::<_, AgentError>(launchers.listed(&started.await??))
+        let now = agents_of(&shared)?.in_force();
+        let of = Arc::clone(&now);
+        let started = shared
+            .store
+            .run(move |store| of.launchers.started(store.reads()));
+        Ok::<_, AgentError>(now.launchers.listed(&started.await??))
     };
     match listed.await {
         Ok(listed) => axum::Json(listed).into_response(),

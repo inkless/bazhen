@@ -162,6 +162,47 @@ fn runs_only_the_copy_a_phone_confirmed_until_the_phone_confirms_the_edit() -> R
     Ok(())
 }
 
+/// Applies `toml` as the config file, by the command a person or an agent runs.
+fn applied(daemon: &Daemon, toml: &str) -> Res<(Option<i32>, String)> {
+    daemon.write_config(toml)?;
+    let ran = daemon.bazhen(&["config", "apply"])?;
+    Ok((ran.code, ran.stdout))
+}
+
+#[test]
+#[ignore = "signals processes; runs in make test-real ARGS=rust"]
+fn an_apply_runs_no_program_whose_entry_or_file_changed_until_the_phone_confirms_it() -> Res<()> {
+    bazhen_test_signal::require_sandbox()?;
+    let (daemon, phone) = named("")?;
+    let count = |name: &str| {
+        let unused = "a program runs as you last confirmed it until you confirm the change or press \
+                      Stop in Settings";
+        (Some(0), format!("counts now: {name}\n{unused}\n"))
+    };
+    assert_eq!(applied(&daemon, CONFIG)?, count("programs.notify"));
+    assert_eq!(tried(&daemon, &phone)?, Err(409), "new, so not confirmed");
+    let digest = offer(&daemon, &phone)?.digest;
+    assert_eq!(confirm(&daemon, &phone, &digest)?, 204);
+    assert_eq!(tried(&daemon, &phone)?, Ok("one\n".to_owned()));
+
+    fs::write(daemon.home.join("other.sh"), TWO)?;
+    let moved = "[programs.notify]\nfile = \"~/other.sh\"\n";
+    assert_eq!(applied(&daemon, moved)?, count("programs.notify"));
+    let changed = vec![state("notify", "changed")];
+    assert_eq!(states(&daemon)?, changed);
+    assert_eq!(tried(&daemon, &phone)?, Ok("one\n".to_owned()));
+    assert_eq!(confirm(&daemon, &phone, &digest)?, 409);
+
+    write(&daemon, TWO)?;
+    applied(&daemon, CONFIG)?;
+    assert_eq!(states(&daemon)?, changed, "its file changed");
+    assert_eq!(tried(&daemon, &phone)?, Ok("one\n".to_owned()));
+    let digest = offer(&daemon, &phone)?.digest;
+    assert_eq!(confirm(&daemon, &phone, &digest)?, 204);
+    assert_eq!(tried(&daemon, &phone)?, Ok("two\n".to_owned()));
+    Ok(())
+}
+
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
 fn keeps_what_was_confirmed_or_stopped_when_started_again_with_another_config_after_a_crash()

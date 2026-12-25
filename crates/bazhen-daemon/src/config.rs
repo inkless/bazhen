@@ -14,8 +14,10 @@ mod sizes;
 mod fixture;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use bazhen_client::paths::{self, Inputs, Paths};
+use bazhen_client::{Unread, read_regular};
 use bazhen_protocol::stream::HISTORY_LINES;
 use bazhen_protocol::text::{is_origin, is_plain_remote};
 use toml::de::DeTable;
@@ -308,9 +310,29 @@ fn document(text: &str) -> Result<DeTable<'_>, toml::de::Error> {
 
 /// The file's settings, or `None` when there is no file.
 fn read_config_file(file: &str) -> Result<Option<FileConfig>, InvalidConfig> {
+    config_bytes(file)?
+        .map(|bytes| parse_config(file, &bytes))
+        .transpose()
+}
+
+/// What the file holds, or `None` when there is none.
+fn config_bytes(file: &str) -> Result<Option<Vec<u8>>, InvalidConfig> {
     match std::fs::read(file) {
-        Ok(bytes) => parse_config(file, &bytes).map(Some),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(InvalidConfig(format!("{file}: {err}"))),
+    }
+}
+
+/// The largest `config.toml` a running daemon applies, in bytes; a larger one is refused whole.
+pub(crate) const APPLIED_MAX: u64 = 1024 * 1024;
+
+/// The same for a daemon that runs. Only a regular file is read, so one that never ends, or never
+/// answers, can't hold it up.
+pub(crate) fn regular_config_bytes(file: &str) -> Result<Option<Vec<u8>>, InvalidConfig> {
+    match read_regular(Path::new(file), APPLIED_MAX) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(Unread::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(InvalidConfig(format!("{file}: {err}"))),
     }
 }
@@ -516,6 +538,15 @@ fn login_shell(shell: Shell, user_shell: Option<String>) -> Result<Option<String
 
 fn locate(inputs: &Inputs) -> Result<Paths, InvalidConfig> {
     paths::resolve(inputs).map_err(|e| InvalidConfig(e.to_string()))
+}
+
+/// Where the notebook is with `config` read.
+pub(crate) fn notebook_of(inputs: &Inputs, config: &Config) -> Result<String, InvalidConfig> {
+    let located = locate(&Inputs {
+        config_notebook: config.notebook.clone(),
+        ..inputs.clone()
+    });
+    Ok(located?.notebook)
 }
 
 /// Where everything lives before the config file is read, and that file's path.

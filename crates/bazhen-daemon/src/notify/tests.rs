@@ -8,6 +8,7 @@ use serde_json::json;
 use tokio::sync::Semaphore;
 
 use super::*;
+use crate::in_force::InForce;
 use crate::shells::tests::Said;
 use crate::testing::{TempDir, runtime};
 
@@ -280,7 +281,7 @@ fn tells_the_desktop_what_opens_after_it_starts_never_an_items_own_words_and_non
             store.clone(),
             committed,
             cursor,
-            Arc::clone(&presence),
+            (Arc::clone(&presence), notifying(true)),
             desktop,
             stop.clone(),
         ));
@@ -441,6 +442,7 @@ fn tells_the_desktop_from_its_start_on_through_what_shows_it() {
         Arc::clone(&fake) as Arc<dyn Show>,
         &store,
         Arc::new(Presence::default()),
+        notifying(true),
         &tracker,
         stop.clone(),
     ));
@@ -455,6 +457,47 @@ fn tells_the_desktop_from_its_start_on_through_what_shows_it() {
 }
 
 #[test]
+fn tells_the_desktop_only_of_what_opens_while_notifications_are_on() {
+    let dir = TempDir::new("notify-off");
+    let (store, thread) = store(&dir);
+    let fake = Arc::new(Fake::default());
+    let tracker = TaskTracker::new();
+    let stop = CancellationToken::new();
+    let live = notifying(false);
+    let rt = runtime();
+    rt.block_on(start(
+        Arc::clone(&fake) as Arc<dyn Show>,
+        &store,
+        Arc::new(Presence::default()),
+        live.clone(),
+        &tracker,
+        stop.clone(),
+    ));
+    let turn = |on| live.replace(notified(on));
+    turn(true);
+    opens(&store, "notice.opened", notice("while on", "d"));
+    rt.block_on(fake.showing(1));
+    turn(false);
+    opens(&store, "notice.opened", notice("while off", "d"));
+    rt.block_on(settle());
+    stop.cancel();
+    thread.finish();
+    assert_eq!(fake.shown(), vec![said("Bazhen", "while on")]);
+}
+
+/// The settings in force with desktop notifications `on`.
+fn notified(on: bool) -> InForce {
+    InForce {
+        desktop_notifications: on,
+        ..InForce::default()
+    }
+}
+
+fn notifying(on: bool) -> Live {
+    Live::new(notified(on))
+}
+
+#[test]
 fn tells_the_desktop_nothing_and_says_so_where_the_log_cant_be_read_at_start() {
     let dir = TempDir::new("notify-start-unread");
     let (store, thread) = store(&dir);
@@ -465,6 +508,7 @@ fn tells_the_desktop_nothing_and_says_so_where_the_log_cant_be_read_at_start() {
         Arc::new(Fake::default()) as Arc<dyn Show>,
         &store,
         Arc::new(Presence::default()),
+        notifying(true),
         &TaskTracker::new(),
         CancellationToken::new(),
     ));
@@ -490,7 +534,7 @@ fn watching(
         store.clone(),
         committed,
         cursor,
-        Arc::new(Presence::default()),
+        (Arc::new(Presence::default()), notifying(true)),
         desktop,
         stop.clone(),
     ));

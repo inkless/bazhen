@@ -95,7 +95,7 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         harnesses: Arc::new(production_for_test()),
-        launchers: Arc::new(crate::launchers::Launchers::none()),
+        live: crate::in_force::Live::default(),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -106,7 +106,6 @@ fn fixture_on(deadlines: Deadlines, runtime: tokio::runtime::Runtime) -> Fixture
         on_close: crate::layer::OnCloses::default(),
         asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
-        shorten_at: None,
     }));
     let launched = runtime
         .block_on(agents.launch(&LaunchAgentRequest {
@@ -629,10 +628,12 @@ fn status_line(session: &str, tokens: u64) -> Value {
 #[test]
 fn mails_the_agent_its_reminder_as_its_memory_fills_up_and_once_it_was_shortened() {
     let mut f = fixture(long());
-    f.shared = f
-        .shared
-        .clone()
-        .with_reminders(crate::testing::reminders(RemindAt::Percent(26)));
+    f.shared =
+        f.shared
+            .clone()
+            .with_reminders(crate::testing::reminders(crate::testing::reminding(
+                RemindAt::Percent(26),
+            )));
     let bodies = || {
         let mail = rusqlite::Connection::open(f.dir.path().join("bazhen.db")).unwrap();
         let mut read = mail

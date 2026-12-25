@@ -11,8 +11,8 @@ export type ReadLaunchers =
 const READING: ReadLaunchers = { status: "reading" };
 
 /**
- * The launchers, read once `isWanted`, and again each time the daemon is reached, as it reads its
- * file when it starts. What was read at another `at` isn't given: an agent's start, which moves its
+ * The launchers, read once `isWanted`, and again each time the daemon is reached, as it may have
+ * read its file again. What was read at another `at` isn't given: an agent's start, which moves its
  * generation, changes which launchers a person has started. `readAgain` is for a start refused as
  * its launcher wasn't as it was read; what was read stands until it is read again.
  *

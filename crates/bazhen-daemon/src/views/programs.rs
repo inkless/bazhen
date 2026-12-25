@@ -29,7 +29,7 @@ fn view(
 ) -> Result<ProgramsView, BuildError> {
     let newest = reads.newest_program_changes()?;
     let of = |name: &str| newest.iter().find(|change| change.name == name);
-    let entries = programs.entries();
+    let (entries, problem) = programs.read();
     let named = entries
         .iter()
         .map(|(name, entry)| named_row(programs, name, entry, of(name)))
@@ -66,7 +66,7 @@ fn view(
         .collect::<Result<_, _>>()?;
     Ok(ProgramsView {
         fields: ProgramsFields {
-            problem: programs.problem().cloned(),
+            problem,
             may_act: viewer == ViewerClass::Device,
             asked: Some(
                 asks_by(

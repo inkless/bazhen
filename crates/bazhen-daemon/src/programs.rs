@@ -29,9 +29,10 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::answers::{ANSWERS_FILE, Answers, AskTable, Asks, parse_answers};
-use crate::config::{NamedProgram, NamedPrograms};
+use crate::config::NamedProgram;
 use crate::devices::{sha256_hex, unprintable};
 use crate::env::Env;
+use crate::in_force::Live;
 use crate::keys::shown;
 use crate::paired::NotPaired;
 use crate::private_dir::ensure_private_dir;
@@ -119,7 +120,7 @@ type LastRead = (String, Result<String, String>);
 
 #[derive(Default)]
 pub(crate) struct Programs {
-    named: NamedPrograms,
+    live: Live,
     world: World,
     read: Mutex<BTreeMap<String, LastRead>>,
     /// Held while a copy is written.
@@ -132,7 +133,10 @@ pub(crate) struct Programs {
 impl std::fmt::Debug for Programs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Programs")
-            .field("named", &self.named.named.keys().collect::<Vec<_>>())
+            .field(
+                "named",
+                &self.live.now().programs.named.keys().collect::<Vec<_>>(),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -324,32 +328,38 @@ fn answer(limit: Duration, ran: Result<Ran, bazhen_host_guard::Error>) -> TryPro
 pub(crate) type Turn = tokio::sync::OwnedMutexGuard<()>;
 
 impl Programs {
-    pub(crate) fn new(named: NamedPrograms, mut world: World) -> Self {
+    pub(crate) fn new(live: Live, mut world: World) -> Self {
         world.env.retain(|name, _| {
             name.to_str().is_some_and(|name| {
                 KEPT.contains(&name) || KEPT_PREFIXES.iter().any(|kept| name.starts_with(kept))
             })
         });
         Self {
-            named,
+            live,
             world,
             ..Self::default()
         }
     }
 
-    /// What is wrong with `[programs]` itself.
-    pub(crate) fn problem(&self) -> Option<&String> {
-        self.named.problem.as_ref()
+    /// What can be confirmed by each name now, or why it can't: the programs, and `answers.toml`
+    /// while it is there.
+    pub(crate) fn entries(&self) -> BTreeMap<String, Result<NamedProgram, String>> {
+        self.read().0
     }
 
-    /// What can be confirmed by each name, or why it can't: the programs, and `answers.toml` while
-    /// it is there.
-    pub(crate) fn entries(&self) -> BTreeMap<String, Result<NamedProgram, String>> {
-        let mut entries = self.named.named.clone();
+    /// The [`entries`](Self::entries), and what is wrong with `[programs]` itself, of one moment.
+    pub(crate) fn read(
+        &self,
+    ) -> (
+        BTreeMap<String, Result<NamedProgram, String>>,
+        Option<String>,
+    ) {
+        let now = self.live.now();
+        let mut entries = now.programs.named.clone();
         if let Some(list) = self.world.config.as_deref().and_then(|at| self.list(at)) {
             entries.insert(ANSWERS_FILE.to_owned(), list);
         }
-        entries
+        (entries, now.programs.problem.clone())
     }
 
     /// The `answers.toml` in the config directory `config`, if there is one, or why none can be

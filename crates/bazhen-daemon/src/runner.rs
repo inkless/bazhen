@@ -16,6 +16,7 @@ use crate::env::{self, Env};
 use crate::harnesses::{self, World};
 use crate::holder::{self, Holder, holder_source, no_holder_refusal, runtime_env};
 use crate::hook_link;
+use crate::in_force::{InForce, Live};
 use crate::launchers::Launchers;
 use crate::serve::{Refused, Startup};
 use crate::starting::Step;
@@ -45,7 +46,8 @@ pub(crate) struct Runner {
     pub(crate) hook: Option<String>,
     /// The harnesses agents run in, over that hook client, or over where its link would be.
     pub(crate) harnesses: bazhen_harness::Harnesses,
-    pub(crate) launchers: Arc<Launchers>,
+    /// The settings that count at once, those the daemon started with.
+    pub(crate) live: Live,
     /// What runs the harnesses' own commands, in the environment captured for agents.
     pub(crate) commands: Arc<Commands>,
     /// The desktop notifier found at start, or none where there is none.
@@ -120,20 +122,21 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         },
         &config.launchers,
     );
-    let launchers = Arc::new(Launchers::new(
+    let launchers = Launchers::new(
         &config.launchers,
         &harnesses,
         &captured.env,
         config.login_shell.is_some(),
         &state.join("launchers"),
         startup.uid,
-    ));
+    );
+    let live = Live::new(InForce::of(config, settings.config_file.found, launchers));
     let doctor = Settled::of(doctor::Settings {
         exe: &exe,
         config: settings,
         install,
         capture: &captured,
-        launchers: Arc::clone(&launchers),
+        live: live.clone(),
         hook: hook.as_ref(),
         notifier: notifier
             .as_ref()
@@ -148,7 +151,7 @@ pub(crate) async fn holders(startup: &Startup) -> Result<Runner, Refused> {
         shell: login_shell(&captured.env),
         hook: hook_path,
         harnesses,
-        launchers,
+        live,
         notifier,
     })
 }

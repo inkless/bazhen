@@ -88,7 +88,10 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         harnesses: Arc::new(production_for_test()),
-        launchers: Arc::new(crate::agents::tests::gateway(&["wrapper", "claude"])),
+        live: crate::in_force::Live::new(crate::in_force::InForce {
+            launchers: crate::agents::tests::gateway(&["wrapper", "claude"]),
+            ..Default::default()
+        }),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -99,7 +102,6 @@ fn unlaunched(start_wait: Duration, fake: Fake) -> (Shared, Arc<Agents>, TempDir
         on_close: crate::layer::OnCloses::default(),
         asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
-        shorten_at: None,
     }));
     let shared = Shared::new(&"f".repeat(64), Stop::default(), store)
         .with_hooks(hooks)

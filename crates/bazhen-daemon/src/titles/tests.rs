@@ -105,7 +105,7 @@ fn agents_over(
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         harnesses: Arc::new(harnesses),
-        launchers: Arc::new(crate::launchers::Launchers::none()),
+        live: crate::in_force::Live::default(),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -116,7 +116,6 @@ fn agents_over(
         on_close: crate::layer::OnCloses::default(),
         asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
-        shorten_at: None,
     })
 }
 

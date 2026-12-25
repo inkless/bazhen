@@ -103,7 +103,7 @@ fn agents_over(
         told: crate::testing::told(),
         folders: crate::layer::Folders::default(),
         harnesses: Arc::new(harnesses),
-        launchers: Arc::new(crate::launchers::Launchers::none()),
+        live: crate::in_force::Live::default(),
         hook_built: true,
         turns: Arc::default(),
         tokens: AgentTokens::new(run.join("agents"), uid, store.clone()),
@@ -114,7 +114,6 @@ fn agents_over(
         on_close: crate::layer::OnCloses::default(),
         asked: None,
         launch_limits: crate::config::LaunchLimits::default(),
-        shorten_at: None,
     })
 }
 
@@ -2294,22 +2293,22 @@ async fn filled(server: &mut Server, thread: &str, tokens: u64, window: u64) {
 
 /// The fixture's agent reminded of its memory, nearly full at 100 tokens.
 fn reminded_fixture() -> Fixture {
-    reminded_at(RemindAt::Tokens(100))
+    reminded_by(crate::testing::reminding(RemindAt::Tokens(100)))
 }
 
-/// The fixture's agent reminded of its memory, nearly full `at`.
-fn reminded_at(at: RemindAt) -> Fixture {
+/// The fixture's agent reminded of its memory, nearly full as `live` says.
+fn reminded_by(live: crate::in_force::Live) -> Fixture {
     let mut f = fixture();
     f.shared = f
         .shared
         .clone()
-        .with_reminders(crate::testing::reminders(at));
+        .with_reminders(crate::testing::reminders(live));
     f
 }
 
 #[test]
 fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
-    let f = reminded_at(RemindAt::Percent(70));
+    let f = reminded_by(crate::testing::reminding(RemindAt::Percent(70)));
     f.set("compact_window = 200");
     let nearly = runtime().block_on(async {
         let (mut server, _) = f.picked_up().await;
@@ -2321,6 +2320,31 @@ fn reminds_an_agent_at_a_share_of_the_size_its_launch_has_it_shortened_at() {
         instructed(&mut server).await
     });
     assert_eq!(nearly, (json!(STUB_SESSION), "write it down".to_owned()));
+}
+
+#[test]
+fn reminds_an_agent_at_a_share_set_since_of_the_size_its_launch_has_it_shortened_at() {
+    let live = crate::testing::reminding(RemindAt::Tokens(2000));
+    let f = reminded_by(live.clone());
+    let said = crate::shells::tests::Said::default();
+    let _logging = said.logging();
+    f.set("compact_window = 200");
+    let (early, nearly) = runtime().block_on(async {
+        let (mut server, _) = f.picked_up().await;
+        filled(&mut server, STUB_SESSION, 1, 1000).await;
+        let measured = || said.text().contains("ends before memory.remind_at, 2000");
+        until("it was never measured in tokens", measured).await;
+        live.replace(crate::testing::in_force(RemindAt::Percent(70)));
+        for tokens in [1, 139] {
+            filled(&mut server, STUB_SESSION, tokens, 1000).await;
+        }
+        let early = !hears_nothing(&mut server, QUIET).await;
+        filled(&mut server, STUB_SESSION, 140, 1000).await;
+        let nearly = tokio::time::timeout(Duration::from_secs(2), instructed(&mut server)).await;
+        (early, nearly.ok())
+    });
+    let told = (json!(STUB_SESSION), "write it down".to_owned());
+    assert_eq!((early, nearly), (false, Some(told)));
 }
 
 #[test]
