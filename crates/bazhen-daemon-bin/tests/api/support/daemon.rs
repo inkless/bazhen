@@ -1368,6 +1368,13 @@ const CLAUDE: &str = concat!(
     "/tests/api/node_modules/.bin/claude"
 );
 
+/// Keeps Claude Code to the stand-in: it asks Anthropic's own servers about the account too, and
+/// gives up once they refuse a made-up one.
+pub(crate) const NO_WAY_OUT: [(&str, &str); 2] = [
+    ("HTTPS_PROXY", "http://127.0.0.1:9"),
+    ("NO_PROXY", "127.0.0.1"),
+];
+
 /// The key Claude Code is given, which no model server checks.
 const DUMMY_KEY: &str = "sk-ant-api-tests-00000000000000000000000000";
 

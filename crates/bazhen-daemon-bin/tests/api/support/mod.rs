@@ -27,7 +27,7 @@ pub(crate) use codex::{
     CODEX, CODEX_BANNER, CODEX_READY, input_items, shell_prompt, shows_thread, tool_outputs,
     turn_over_on_screen,
 };
-pub(crate) use daemon::{Daemon, Ran, ran};
+pub(crate) use daemon::{Daemon, NO_WAY_OUT, Ran, ran};
 pub(crate) use events::{Cursor, EventStream, Outcome, Refused, Upgrade};
 pub(crate) use http::Reply;
 pub(crate) use keys::{KEY_PROBE, KeyLog, PROBE_READY, now_ms};

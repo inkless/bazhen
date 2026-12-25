@@ -9,7 +9,7 @@ use bazhen_harness::{Output, one_answer_argv, one_answer_question, read_one_answ
 use bazhen_testkit::fake_anthropic::FakeAnthropic;
 use serde_json::{Value, json};
 
-use crate::support::{Daemon, Ran, Res, ran};
+use crate::support::{Daemon, NO_WAY_OUT, Ran, Res, ran};
 
 /// Past what a run takes to start and be answered on a loaded runner.
 const RUN: Duration = Duration::from_secs(60);
@@ -113,7 +113,7 @@ fn run_on(
     fs::write(&input, question)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut command = daemon.claude_command(Path::new(&daemon.work()), &args, &input);
-    command.envs(env.iter().copied());
+    command.envs(NO_WAY_OUT).envs(env.iter().copied());
     for name in without {
         command.env_remove(name);
     }
