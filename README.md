@@ -768,7 +768,8 @@ folder is called, or in none if that one is in none. You, outside any agent, rea
 anywhere. An agent that messages another with Claude Code's own SendMessage instead of `bazhen agents send` shows the
 message on both agents' pages, as sent and with delivery not tracked: Bazhen sees it leave, never
 arrive. It is matched to the agent whose session answers to the name it was sent to, the name
-that agent was last started with.
+that agent was last started with. The web app lists both kinds under Agent messages in an agent's
+Details, with what Bazhen told it, but not what you sent it.
 
 A Codex agent calls the same verbs as tools (`agents_list`, `tasks_send`, …) of `bazhen mcp`, an
 MCP server Bazhen gives each of its threads: a command in Codex's `workspace-write` sandbox can't

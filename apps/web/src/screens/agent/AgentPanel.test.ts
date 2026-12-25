@@ -3,7 +3,17 @@ import { act, createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mounted } from "../needs-you/needs.fixture.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
-import { NOW, agentBody, listedLauncher, wireCard, wireId, wireShell } from "./agent.fixture.ts";
+import { fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
+import {
+  NOW,
+  ago,
+  agentBody,
+  listedLauncher,
+  wireCard,
+  wireId,
+  wireMessage,
+  wireShell,
+} from "./agent.fixture.ts";
 import { buttons, press } from "./page.fixture.ts";
 
 const { mount, unmount } = mounted();
@@ -49,6 +59,19 @@ const respawn = () =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === "Respawn")?.click(),
   );
 
+/** Answers each read of the launchers with the next of `lists`, beside one of another name. */
+const starting = (lists: object[]) => (path: string) =>
+  path === "/v1/launchers"
+    ? { launchers: [listedLauncher({ name: "x" }), lists.shift()], problem: null }
+    : { messages: [] };
+
+const launcherReads = ({ fake }: ReturnType<typeof mount>) =>
+  fake.sent.filter((s) => s.type === "get" && s.path === "/v1/launchers").length;
+
+/** The mailbox reads `page` made. */
+const mailReads = ({ fake }: ReturnType<typeof mount>) =>
+  fake.sent.filter((s) => s.type === "get" && s.path.endsWith("/messages"));
+
 describe("AgentPanel", () => {
   it("names each shell a close would end, by its label if it has no name, leaving out one already closing", () => {
     const shells = [
@@ -82,10 +105,7 @@ describe("AgentPanel", () => {
 
   it("reads an agent's launcher anew at each start, and reads none for an agent without one", async () => {
     const lists = [listedLauncher(), listedLauncher({ started: "yes" })];
-    const page = mount(() => ({
-      launchers: [listedLauncher({ name: "x" }), lists.shift()],
-      problem: null,
-    }));
+    const page = mount(starting(lists));
     const show = (over: object) =>
       act(async () => page.fake.view(1, agentBody({ card: wireCard(over) })));
     page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
@@ -96,8 +116,7 @@ describe("AgentPanel", () => {
       { launcher: "claude-gateway", generation: 4 },
     ]) {
       await show(over);
-      const reads = page.fake.sent.filter((s) => s.type === "get").length;
-      seen.push([reads, document.querySelector(".agent-launcher")?.textContent]);
+      seen.push([launcherReads(page), document.querySelector(".agent-launcher")?.textContent]);
     }
     expect(seen).toEqual([
       [0, undefined],
@@ -155,7 +174,7 @@ describe("AgentPanel", () => {
     panel(
       agentBody({ card: wireCard({ generation: null, terminalId: null, terminalState: null }) }),
     );
-    expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages none"]);
+    expect(named().filter((name) => name !== "Rename")).toEqual(["Agent messages "]);
   });
 
   it("says why its view failed over what it had, and offers nothing of an agent that is gone", () => {
@@ -163,15 +182,25 @@ describe("AgentPanel", () => {
       [
         "the daemon can't build this view now",
         true,
-        ["Rename", "Respawn", "Close…", "Agent messages none"],
+        ["Rename", "Respawn", "Close…", "Agent messages "],
       ],
-      ["what this view shows no longer exists", true, ["Agent messages none"]],
+      ["what this view shows no longer exists", true, ["Agent messages "]],
+    ]);
+  });
+
+  it("says the messages of an agent gone before they were read can't be, not that it reads them", () => {
+    const { fake } = panel();
+    act(() => fake.gone(1, "not_found"));
+    press("Agent messages");
+    const said = [...document.querySelectorAll(".agent-messages-body p")].map((p) => p.textContent);
+    expect(said.slice(1)).toEqual([
+      "Couldn't read the latest messages sent through Bazhen: it no longer exists",
     ]);
   });
 
   it("offers no Rename once the agent has ended", () => {
     panel(agentBody({ card: wireCard({ state: "closed", commands: [] }) }));
-    expect(named()).toEqual(["Agent messages none"]);
+    expect(named()).toEqual(["Agent messages "]);
   });
 
   it("says how to attach to its terminal after its directory, unless it can't be or is gone", () => {
@@ -202,5 +231,39 @@ describe("AgentPanel", () => {
         key: "key-1",
       },
     ]);
+  });
+
+  it("lists what went through Bazhen among what its view has, under how many there are", async () => {
+    const message = {
+      id: wireId("msg", 1),
+      sender: { kind: "agent", agentId: wireId("agent", 1) },
+      to: wireId("agent", 2),
+      text: "Ready for review.",
+      state: "queued",
+      sentAt: ago(45),
+      settledAt: null,
+    };
+    const page = mount(() => ({ messages: [message] }));
+    page.render(createElement(AgentPanel, { id: wireId("agent", 1), now: NOW }));
+    await act(async () => page.fake.view(1, agentBody({ messages: [wireMessage(1)] })));
+    await act(async () => page.fake.view(2, fleetBody([wireAgent(2, { name: "lark-lead" })])));
+    press("Agent messages 2 · last 30s");
+    expect([...document.querySelectorAll(".agent-message-head")].map((h) => h.textContent)).toEqual(
+      ["From lark-lead30s", "To lark-lead45sWaiting"],
+    );
+  });
+
+  it("reads no messages while the page is hidden, for an agent that is gone, or once closed", () => {
+    const page = panel();
+    const before = mailReads(page).length;
+    page.host.page.shown = false;
+    act(() => page.fake.up());
+    const hidden = mailReads(page).length;
+    act(() => page.fake.gone(1, "not_found"));
+    act(() => page.host.show());
+    const gone = mailReads(page).length;
+    page.render(null);
+    act(() => page.fake.up());
+    expect([before, hidden, gone, mailReads(page).length]).toEqual([1, 1, 1, 1]);
   });
 });

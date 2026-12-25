@@ -1,6 +1,8 @@
 import { EmptyState } from "@bazhen/web-ui/EmptyState.tsx";
 import { ErrorState } from "@bazhen/web-ui/ErrorState.tsx";
 import { Skeleton } from "@bazhen/web-ui/Skeleton.tsx";
+import { useHost } from "../../host/hooks.ts";
+import { useAgentMail } from "../../subjects/agent-mail.ts";
 import { type ShellRow, useAgent } from "../../subjects/agent.ts";
 import { useLaunchers } from "../../subjects/launchers.ts";
 import { roleOf } from "../../subjects/roles.ts";
@@ -50,11 +52,13 @@ type PanelProps = {
 };
 
 function Panel({ agent, now, gone }: PanelProps) {
-  const { card, live, shells, shellCount, messages, messageCount } = agent;
+  const { card, live, shells, shellCount } = agent;
   const clock = useClock(TICK_MS, now);
   const { launchedBy, launchedByLabel, generation } = card;
   const { read, readAgain } = useLaunchers(card.launcher !== null, generation);
   const { onRename, ...commands } = useAgentCommands(card, shells, readAgain);
+  const { error, isReading, ...mail } = useAgentMail(agent, gone, useHost());
+  const unread = isReading && gone ? "it no longer exists" : null;
   const listed = read.status === "ready" ? read.launchers : [];
   return (
     <AgentDetails
@@ -84,8 +88,11 @@ function Panel({ agent, now, gone }: PanelProps) {
       isReadingLauncher={card.launcher !== null && read.status === "reading"}
       launcherUnread={read.status === "failed" ? failureOf(read.error) : null}
       resumable={card.resumable}
-      messages={messages}
-      messageCount={messageCount ?? messages.length}
+      mail={{
+        ...mail,
+        isReading: isReading && !gone,
+        unread: error === null ? unread : failureOf(error),
+      }}
       {...commands}
     />
   );

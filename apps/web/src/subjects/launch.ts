@@ -32,7 +32,7 @@ export type AgentLaunch = Pick<
 };
 
 /** A read of the `agent` view for its card. */
-const cardRead = {
+export const cardRead = {
   parse: (data: unknown) => AgentCard.parse(ViewResponse.parse(data).body.lists.agent?.[0]),
 };
 

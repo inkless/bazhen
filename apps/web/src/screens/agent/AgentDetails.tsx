@@ -4,18 +4,10 @@ import { AgentMessages, type AgentMessagesProps } from "./AgentMessages.tsx";
 import "./agent.css";
 
 export type AgentDetailsProps = AgentFactsProps &
-  Omit<AgentActionsProps, "agent"> &
-  Pick<AgentMessagesProps, "messages"> & { messageCount: number };
+  Omit<AgentActionsProps, "agent"> & { mail: Omit<AgentMessagesProps, "now"> };
 
 /** What fills Details for an agent: its facts, what can be done with it, and its messages. */
-export function AgentDetails({
-  agent,
-  now,
-  onRename,
-  messages,
-  messageCount,
-  ...actions
-}: AgentDetailsProps) {
+export function AgentDetails({ agent, now, onRename, mail, ...actions }: AgentDetailsProps) {
   return (
     <div className="agent-details">
       <section className="agent-section">
@@ -23,7 +15,7 @@ export function AgentDetails({
         <AgentFacts agent={agent} now={now} onRename={onRename} />
         <AgentActions agent={agent} {...actions} />
       </section>
-      <AgentMessages messages={messages} count={messageCount} now={now} />
+      <AgentMessages {...mail} now={now} />
     </div>
   );
 }

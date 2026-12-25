@@ -24,7 +24,7 @@ function Shown({
 }) {
   const [streams] = useState(() => fakeStreams({ screen }));
   return (
-    <FakeApp serve={serve}>
+    <FakeApp serve={serve} answer={() => ({ messages: [] })}>
       <StreamsContext value={streams}>
         <div style={{ display: "flex", flexWrap: "wrap", minHeight: 420 }}>
           <div

@@ -1,7 +1,7 @@
 import { Pressed, type StoryMeta } from "@bazhen/web-ui/story-kit.tsx";
 import { FakeApp } from "../app.fixture.tsx";
 import { AgentDetails, type AgentDetailsProps } from "./AgentDetails.tsx";
-import { MESSAGES, agentDetails, listedLauncher } from "./agent.fixture.ts";
+import { EVERY_MESSAGE, MESSAGES, agentDetails, listedLauncher, mailOf } from "./agent.fixture.ts";
 
 export default { title: "Agent details", component: AgentDetails } satisfies StoryMeta;
 
@@ -15,7 +15,9 @@ function Panel(props: AgentDetailsProps) {
 }
 
 /** Everything reported, and its messages folded under how many there are. */
-export const Reported = () => <Panel {...agentDetails({ messages: MESSAGES, messageCount: 14 })} />;
+export const Reported = () => (
+  <Panel {...agentDetails({ mail: mailOf(MESSAGES, { count: 14 }) })} />
+);
 
 /** A one-off you started, which has reported nothing yet: no line for what isn't known. */
 export const Unreported = () => (
@@ -76,10 +78,17 @@ export const Renaming = () => (
   </Pressed>
 );
 
-/** The messages open, one refused. */
+/** The messages open: from Bazhen, to itself, and one each waiting, refused and not delivered. */
 export const Messages = () => (
-  <Pressed names={["Agent messages 14 · last 30s"]}>
-    <Panel {...agentDetails({ messages: MESSAGES, messageCount: 14 })} />
+  <Pressed names={["Agent messages 6 · last 10s"]}>
+    <Panel {...agentDetails({ mail: mailOf(EVERY_MESSAGE) })} />
+  </Pressed>
+);
+
+/** The messages open, those sent through Bazhen not read. */
+export const MessagesUnread = () => (
+  <Pressed names={["Agent messages 2+ · last 30s"]}>
+    <Panel {...agentDetails({ mail: mailOf(MESSAGES, { unread: "the daemon is busy" }) })} />
   </Pressed>
 );
 
