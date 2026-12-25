@@ -123,3 +123,24 @@ fn passes_over_a_name_or_a_folder_no_project_can_have_and_one_there_is_in_other_
         (pairs(&[("Lark", "/first"), ("wren", "/wren")]), 2, 0)
     );
 }
+
+#[test]
+fn passes_over_the_home_folder_and_each_above_it_and_takes_one_under_it() {
+    let held = holding(&[]);
+    let home = std::env::home_dir().unwrap();
+    let home = home.to_str().unwrap();
+    let under = format!("{home}/lark");
+    let mut kept = vec![("lark", under.as_str()), ("both", home), ("both", "/w/x")];
+    kept.extend(
+        std::path::Path::new(home)
+            .ancestors()
+            .zip(["home", "above", "higher", "highest"])
+            .map(|(folder, name)| (name, folder.to_str().unwrap())),
+    );
+    aside(&held.daemon, &kept);
+    held.daemon.try_start_hooks(&[crate::layer()]).unwrap();
+    assert_eq!(
+        left(&held.daemon),
+        (pairs(&[("both", "/w/x"), ("lark", &under)]), 2, 0)
+    );
+}

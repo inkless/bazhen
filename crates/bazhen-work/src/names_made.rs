@@ -2,6 +2,7 @@
 //! aside, and the daemon's start makes a project of each.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use bazhen_daemon::layer::{HookError, StartTx};
 
@@ -9,7 +10,8 @@ use crate::projects::{PROJECT_FOLDER_MAX_BYTES, is_project_name};
 use crate::store::projects::{ProjectError, create, name_key};
 
 /// Makes a project of each name kept aside, in the order of the names, and keeps none aside after.
-/// One that is a project already, or can't be one, is passed over.
+/// One that is a project already, or can't be one, is passed over, and so is one whose agents all ran
+/// in the human's home folder or above it, which would hold the folder of every other.
 ///
 /// # Errors
 ///
@@ -23,8 +25,12 @@ pub(crate) fn make(tx: &StartTx<'_, '_>) -> Result<(), HookError> {
     if kept.is_empty() {
         return Ok(());
     }
+    let homes = homes();
     let mut names = BTreeMap::<(String, String), Vec<String>>::new();
     for (name, folder) in kept {
+        if homes.iter().any(|home| home.starts_with(&folder)) {
+            continue;
+        }
         let folders = names.entry((name_key(&name), name)).or_default();
         let folder = match folder.trim_end_matches('/') {
             "" => "/".to_owned(),
@@ -48,6 +54,13 @@ pub(crate) fn make(tx: &StartTx<'_, '_>) -> Result<(), HookError> {
     }
     tx.execute("DELETE FROM project_names_to_make", ())?;
     Ok(())
+}
+
+/// The human's home folder, as it is written and with its links followed.
+fn homes() -> Vec<PathBuf> {
+    let written = std::env::home_dir().filter(|home| home.is_absolute());
+    let real = written.as_ref().and_then(|home| home.canonicalize().ok());
+    written.into_iter().chain(real).collect()
 }
 
 /// The one of `folders` the name came from, the only one called by it, else the first.
