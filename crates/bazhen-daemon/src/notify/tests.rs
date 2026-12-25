@@ -618,7 +618,7 @@ fn opens_nothing_for_an_item_the_approver_answered_as_it_opened() {
     let (store, thread) = store(&dir);
     commit(&store, |w| {
         let agent = bazhen_protocol::ids::AgentId::parse(AGENT).unwrap();
-        for answered in [true, false] {
+        for answered in [true, true, false] {
             let id = bazhen_store::mint_attention()?;
             let asked = bazhen_store::Asked {
                 kind: bazhen_protocol::mail::AttentionKind::Approval,

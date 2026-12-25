@@ -178,6 +178,7 @@ mod tests {
         store
             .confirm_program(&script(APPROVER, "x"), &phone)
             .unwrap();
+        let anew = store.reads().approver().unwrap();
         store.switch_approver(None).unwrap();
         store.switch_approver(Some(&phone)).unwrap();
         let after_off = store.reads().approver().unwrap();
@@ -186,9 +187,10 @@ mod tests {
                 first.is_some(),
                 on_again == first,
                 edited == first,
-                after_off == first
+                anew == first,
+                after_off == anew
             ],
-            [true, true, false, false]
+            [true, true, false, false, false]
         );
     }
 
