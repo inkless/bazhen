@@ -14,6 +14,11 @@
   container-name: none;
 }
 
+/* Over the file list's button, whose click area is the whole title. */
+.agent-file .reader-title > p > .task-link {
+  position: relative;
+}
+
 .agent-task {
   display: flex;
   flex-direction: column;
@@ -65,9 +70,14 @@
 
 /* A link's room for a finger is over what is around it, and moves nothing. */
 @media (pointer: coarse) {
-  :is(.agent-task .task-part-head, .agent-task-title > div, .agent-file .reader-title > p)
-    > .task-link {
+  :is(.agent-task .task-part-head, .agent-task-title > div) > .task-link {
     margin-block: calc(-1 * var(--space-14));
+  }
+
+  /* All of it is under the words, as over them is the file's name, which opens the list. */
+  .agent-file .reader-title > p > .task-link {
+    margin-block-end: calc(-2 * var(--space-14));
+    padding-block: 0 calc(2 * var(--space-14));
   }
 }
 
