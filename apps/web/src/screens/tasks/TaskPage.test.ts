@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, ago } from "../fleet/fleet.fixture.ts";
+import { mounted } from "../needs-you/needs.fixture.ts";
 import { fileAt } from "../task-files/task-files.fixture.ts";
 import { TaskPage, type TaskPageProps } from "./TaskPage.tsx";
 import {
@@ -14,35 +14,30 @@ import {
   pastRow,
   readTask,
   subtaskRow,
+  waitRow,
 } from "./tasks.fixture.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-let unmount = () => {};
-afterEach(() => unmount());
+const { mount, unmount } = mounted();
+afterEach(unmount);
 
 const LARK = pageAgent(wireId("agent", 1), { label: "@lark-1", needsYou: true });
 
+type Around = Partial<Pick<TaskPageProps, "agents" | "files" | "size">>;
+
 function page(
   task: TaskPageProps["task"],
-  { agents, files }: Pick<TaskPageProps, "agents" | "files"> = { agents: [LARK] },
+  { size = "large", ...around }: Around = { agents: [LARK] },
 ) {
-  const element = document.createElement("div");
-  document.body.append(element);
-  const root = createRoot(element);
-  act(() =>
-    root.render(createElement(TaskPage, { task, agents, ...(files && { files }), now: NOW })),
-  );
-  unmount = () => {
-    act(() => root.unmount());
-    element.remove();
-  };
+  const { element, render, host } = mount();
+  render(createElement(TaskPage, { task, size, ...around, now: NOW }));
   const texts = (selector: string) =>
     [...element.querySelectorAll(selector)].map((e) => e.textContent ?? "");
-  /** The section headed `title`: each line said in it, and where its links go, by name. */
+  /** The section headed or named `title`: each line said in it, and where its links go, by name. */
   const section = (title: string) => {
-    const found = [...element.querySelectorAll(".task-section")].find(
-      (e) => e.querySelector("h2")?.textContent === title,
+    const found = [...element.querySelectorAll("section")].find(
+      (e) => (e.getAttribute("aria-label") ?? e.querySelector("h2")?.textContent) === title,
     );
     const links = [...(found?.querySelectorAll("a") ?? [])];
     return {
@@ -53,18 +48,42 @@ function page(
       ]),
     };
   };
-  return { element, texts, section };
+  /** Each pane by its name, with what is in it from top to bottom. */
+  const order = () =>
+    [...element.querySelectorAll("[role=region]")].map((pane) => [
+      pane.getAttribute("aria-label"),
+      ...[...pane.querySelectorAll("h1, section, dl, .task-facts-line")].map(
+        (e) => e.getAttribute("aria-label") ?? e.querySelector("h2")?.textContent ?? e.textContent,
+      ),
+    ]);
+  return { element, host, texts, section, order };
 }
 
 const agentPath = (n: number) => `/agents/${wireId("agent", n)}`;
 const address = (n: number) => linkRow(n).address;
+const shown = (n: number) => address(n).replace("https://", "");
 const taskPath = (n: number) => `/tasks/${wireId("task", n)}`;
+
+/** What the page's bar says of its parent, and where its links go. */
+function bar(over: Partial<TaskPageProps["task"]["card"]>) {
+  const { texts, element } = page(readTask({ card: over }));
+  const links = [...element.querySelectorAll(".task-page-bar a")];
+  return [texts(".task-page-parent"), links.map((a) => a.getAttribute("href"))];
+}
+
+const COMMANDS = {
+  isPending: false,
+  refused: null,
+  forgetRefusal: () => {},
+  onCancel: () => {},
+  onReopen: () => {},
+};
 
 describe("TaskPage", () => {
   it("shows a brief as it was written, its markup as text", () => {
     const brief = "First.\n\n<b>Then</b> **this**.";
     const { section, element } = page(readTask({ card: { brief } }));
-    expect(section("What you asked for").says).toEqual([brief]);
+    expect(section("What was asked for").says).toEqual([brief]);
     expect(element.querySelector("b")).toBeNull();
   });
 
@@ -79,16 +98,53 @@ describe("TaskPage", () => {
         ["files/a b.png", "/tasks/LK-214/files/files/a%20b.png"],
       ],
     });
-    expect(texts(".file-facts")).toEqual(["2.1 KB1h", "212 KB1h"]);
+    expect(texts(".task-age")).toEqual(["2.1 KB · 1h", "212 KB · 1h"]);
   });
 
-  it("says an open task has no files yet, and nothing of files on an ended one without", () => {
+  it("leaves out links, subtasks, files, a project and waits where there are none", () => {
     const files = { status: "ready" as const, data: { files: [], more: false } };
-    expect(page(readTask(), { files }).section("Files").says).toEqual(["No files yet."]);
-    unmount();
-    expect(page(readTask({ card: { state: "done" } }), { files }).texts("h2")).not.toContain(
-      "Files",
-    );
+    const { order, texts } = page(readTask(), { files });
+    expect([order(), texts("dt")]).toEqual([
+      [
+        ["The task", "Sync conflicts resolve without a reload", "What was asked for", "Notes"],
+        ["About the task", "About it", "Agents"],
+      ],
+      ["Made"],
+    ]);
+  });
+
+  it("puts what is beside the text on a large window under it on any other, in the order it is seen", () => {
+    const task = readTask({
+      card: { title: "Sync", state: "done", project: "lark" },
+      links: [linkRow(1)],
+      past: [pastRow(1, "task_finished")],
+      subtasks: [subtaskRow(2)],
+      notes: [noteRow(1)],
+    });
+    const files = {
+      status: "ready" as const,
+      data: { files: [fileAt("plan.md")], more: false },
+    };
+    const middle = ["How it ended", "Links"];
+    const text = ["What was asked for", "Notes"];
+    expect(page(task, { files }).order()).toEqual([
+      ["The task", "Sync", ...middle, ...text],
+      ["About the task", "About it", "Agents", "Subtasks", "Files"],
+    ]);
+    for (const size of ["compact", "medium", "expanded"] as const) {
+      expect(page(task, { files, size }).order()).toEqual([
+        [
+          "The task",
+          "Sync",
+          "lark · made 2h ago",
+          ...middle,
+          "Agents",
+          ...text,
+          "Subtasks",
+          "Files",
+        ],
+      ]);
+    }
   });
 
   it("says why its files can't be listed, over those listed before", () => {
@@ -112,47 +168,85 @@ describe("TaskPage", () => {
     ]);
   });
 
-  it("says whose it is, what it is part of and when it was made, not again when it ended", () => {
-    const { texts, element } = page(
-      readTask({
-        card: {
-          state: "done",
-          ownerAgentId: LARK.id,
-          parentTaskId: wireId("task", 9),
-          finishedAt: ago(0),
-        },
-      }),
-    );
-    expect(texts(".task-facts li")).toEqual([
-      "Owned by agent @lark-1",
-      "Part of its parent task",
-      "Made 2h ago",
-    ]);
-    expect(element.querySelector(`.task-facts a[href="${taskPath(9)}"]`)).not.toBeNull();
+  it("moves focus to the task's own pane as its menu goes with focus in it, and leaves it elsewhere", () => {
+    const { element, render } = mount();
+    const draw = (commands?: TaskPageProps["commands"]) =>
+      render(createElement(TaskPage, { task: readTask(), size: "large", now: NOW, commands }));
+    const focus = (selector: string) =>
+      act(() => element.querySelector<HTMLElement>(selector)?.focus());
+    draw(COMMANDS);
+    focus("[aria-label=More]");
+    draw();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("The task");
+    draw(COMMANDS);
+    focus(".task-page-back");
+    draw();
+    expect(document.activeElement?.textContent).toBe("Tasks");
   });
 
-  it("names it, its parent and its subtasks by their short ids, and by none where one has none", () => {
+  it("leads back to the tasks and up to its parent, by its short id and title or what it has", () => {
+    const parentTaskId = wireId("task", 9);
+    expect([
+      bar({}),
+      bar({ parentTaskId, parentShortId: "LK-207", parentTitle: "Two windows" }),
+      bar({ parentTaskId, parentTitle: "Two windows" }),
+      bar({ parentTaskId }),
+    ]).toEqual([
+      [[], ["/tasks"]],
+      [["/Part of LK-207 Two windows"], ["/tasks", "/tasks/LK-207"]],
+      [["/Part of Two windows"], ["/tasks", taskPath(9)]],
+      [["/Part of its parent task"], ["/tasks", taskPath(9)]],
+    ]);
+  });
+
+  it("says its project, when it was made and what it waits for, but not once it has ended", () => {
+    const waiting = {
+      waitsOn: [
+        waitRow(3, { shortId: "LK-216", title: "Say which won", stands: "held" }),
+        waitRow(4),
+      ],
+      waitsOnCount: 5,
+    };
+    const open = readTask({ ...waiting, card: { project: "lark" } });
+    const done = readTask({ ...waiting, card: { project: "lark", state: "done" } });
+    expect([
+      page(open).texts(".task-facts > :is(dt, dd)"),
+      page(open, { size: "compact" }).texts(".task-facts-line"),
+      page(done).texts("dt"),
+      page(done, { size: "compact" }).texts(".task-facts-line"),
+    ]).toEqual([
+      [
+        "Project",
+        "lark",
+        "Made",
+        "2h ago",
+        "Waits on",
+        "LK-216 Say which won In progressTask 4 Availableand 3 more",
+      ],
+      ["lark · made 2h ago", "Waits on LK-216 Say which won In progressTask 4 Availableand 3 more"],
+      ["Project", "Made"],
+      ["lark · made 2h ago"],
+    ]);
+  });
+
+  it("names it and its subtasks by their short ids, and by none where one has none", () => {
     const { texts, section } = page(
       readTask({
         card: {
           shortId: "LK-214",
           title: "Sync",
-          parentTaskId: wireId("task", 9),
-          parentShortId: "LK-207",
         },
         subtasks: [subtaskRow(2, { shortId: "LK-215" }), subtaskRow(3)],
       }),
     );
     expect([
       texts("h1"),
-      texts("h1 .task-id"),
-      texts(".task-facts a"),
-      texts(".task-row-id"),
+      texts(".task-id"),
+      texts(".task-line-id"),
       section("Subtasks").links,
     ]).toEqual([
       ["LK-214 Sync"],
       ["LK-214"],
-      ["LK-207"],
       ["LK-215"],
       [
         ["LK-215 Task 2, available", "/tasks/LK-215"],
@@ -165,7 +259,7 @@ describe("TaskPage", () => {
     const stands = ["held", "available", "put_off", null] as const;
     const said = stands.map((each) => {
       const { texts } = page(readTask({ card: { stands: each } }));
-      const chips = texts(".task-board-head .status-chip");
+      const chips = texts(".task-page-title .status-chip");
       unmount();
       return chips;
     });
@@ -173,52 +267,59 @@ describe("TaskPage", () => {
       ...stands.map((each, n) => subtaskRow(n + 2, { stands: each })),
       subtaskRow(6, { state: "done", stands: null }),
     ];
-    expect([said, page(readTask({ subtasks })).texts(".task-rows .status-chip")]).toEqual([
+    expect([said, page(readTask({ subtasks })).texts(".task-word")]).toEqual([
       [["In progress"], ["Available"], ["Backlog"], []],
       ["In progress", "Available", "Backlog", "Done"],
     ]);
   });
 
-  it("starts an ended task with who was on it to the end, when, its note and who left before", () => {
-    const { texts, element } = page(
+  it("says who finished an ended task, when, its note, and who was on it", () => {
+    const { texts, element, section } = page(
       readTask({
         card: { state: "done", note: "Merged.", finishedAt: ago(120) },
         past: [pastRow(1, "task_finished"), pastRow(2, "unassigned")],
         pastCount: 4,
       }),
     );
-    expect([texts(".task-result p"), texts("h2")]).toEqual([
+    expect([texts(".task-result p"), section("Agents").says, texts("h2")]).toEqual([
+      ["Finished by agent @lark-1, 2m ago", "Merged."],
       [
-        "Doneagent @lark-1, 2m ago",
-        "Merged.",
-        "Before: an agent that isn't listed (worker, taken off) and 2 more",
+        "Before: agent @lark-1 (worker, on it to the end), an agent that isn't listed (worker, taken off) and 2 more",
       ],
-      ["What you asked for"],
+      ["What was asked for", "Agents"],
     ]);
     expect(element.querySelector(`.task-result a[href="${agentPath(1)}"]`)).not.toBeNull();
   });
 
-  it("names only who ended it last, where it was opened again before", () => {
-    const { texts } = page(
-      readTask({
-        card: { state: "done", finishedAt: ago(120) },
-        past: [pastRow(1, "task_finished"), { ...pastRow(1, "task_finished"), id: "earlier" }],
-      }),
+  it("names who finished it only where the last on it was on it to the end", () => {
+    const card = { state: "done", finishedAt: ago(120) } as const;
+    const earlier = { ...pastRow(1, "task_finished"), id: "earlier" };
+    const ends = [[], [pastRow(2, "unassigned"), earlier]].map((past) =>
+      page(readTask({ card, past })).texts(".task-result p"),
     );
-    expect(texts(".task-result p")).toEqual([
-      "Doneagent @lark-1, 2m ago",
-      "Before: agent @lark-1 (worker, on it to the end)",
-    ]);
+    expect(ends).toEqual([["Finished 2m ago"], ["Finished 2m ago"]]);
   });
 
-  it("says only when a task ended that no one was on, and asks for by whom it was made", () => {
+  it("says only when a task was cancelled, and names no one for it", () => {
     const { texts } = page(
-      readTask({ card: { state: "cancelled", finishedAt: ago(0), ownerAgentId: LARK.id } }),
+      readTask({
+        card: { state: "cancelled", finishedAt: ago(0) },
+        past: [pastRow(1, "task_finished")],
+      }),
     );
-    expect([texts(".task-result p"), texts("h2")]).toEqual([
-      ["Cancelledjust now"],
-      ["What was asked for"],
+    expect(texts(".task-result p")).toEqual(["Cancelled just now"]);
+  });
+
+  it("copies its short id, and has nothing to copy where it has none", async () => {
+    const { element, host } = page(readTask({ card: { shortId: "LK-214" } }));
+    const copy = () => element.querySelector<HTMLElement>("[aria-label='Copy LK-214']");
+    await act(async () => copy()?.click());
+    expect([host.copied, document.body.textContent]).toEqual([
+      ["LK-214"],
+      expect.stringContaining("Copied LK-214."),
     ]);
+    unmount();
+    expect(page(readTask()).texts(".task-page-id")).toEqual([]);
   });
 
   it("links to each agent on it, by its name, role and state, and to one the fleet doesn't list", () => {
@@ -244,20 +345,24 @@ describe("TaskPage", () => {
     ]);
   });
 
-  it("lists its subtasks with their states, each a link, and no section where it has none", () => {
+  it("lists its subtasks with their states, each a link", () => {
     const subtasks = [subtaskRow(2), subtaskRow(3, { state: "cancelled" })];
     expect(page(readTask({ subtasks })).section("Subtasks").links).toEqual([
       ["Task 2, available", taskPath(2)],
       ["Task 3, cancelled", taskPath(3)],
     ]);
-    unmount();
-    const asked = [null, wireId("agent", 1)].map((ownerAgentId) =>
-      page(readTask({ card: { ownerAgentId } })).texts("h2"),
+  });
+
+  it("counts the subtasks that are done, or all of them where not all are shown", () => {
+    const subtasks = [
+      subtaskRow(2, { state: "done", stands: null }),
+      subtaskRow(3),
+      subtaskRow(4, { state: "cancelled", stands: null }),
+    ];
+    const heads = [subtasks.length, 40].map((subtaskCount) =>
+      page(readTask({ subtasks, subtaskCount })).texts(".task-part-head").at(-1),
     );
-    expect(asked).toEqual([
-      ["What you asked for", "Agents", "Notes"],
-      ["What was asked for", "Agents", "Notes"],
-    ]);
+    expect(heads).toEqual(["Subtasks1 of 3 done", "Subtasks40"]);
   });
 
   it("links to each address in a new tab, by its name where it has one, with all its labels", () => {
@@ -278,8 +383,8 @@ describe("TaskPage", () => {
     );
     expect(section("Links").links).toEqual([
       ["#1", address(1)],
-      [address(2), address(2)],
-      [address(3), address(3)],
+      [shown(2), address(2)],
+      [shown(3), address(3)],
     ]);
     const rows = [...element.querySelectorAll(".task-row")];
     expect(
@@ -290,7 +395,7 @@ describe("TaskPage", () => {
           chip.getAttribute("data-tone"),
           chip.textContent,
         ]),
-        row.querySelector(".task-row-says")?.textContent,
+        row.querySelector(".task-outside-address")?.textContent,
       ]),
     ).toEqual([
       [
@@ -300,7 +405,7 @@ describe("TaskPage", () => {
           ["danger", "CI failing"],
           ["neutral", "p1"],
         ],
-        address(1),
+        shown(1),
       ],
       ["_blank", "noopener noreferrer", [["positive", "merged"]], undefined],
       ["_blank", "noopener noreferrer", [], undefined],
@@ -308,12 +413,8 @@ describe("TaskPage", () => {
   });
 
   it("says when a link was last read once the script no longer answers for it", () => {
-    const { element } = page(
-      readTask({ links: [linkRow(1, { name: "#1", notReadSince: ago(20 * 60) })] }),
-    );
-    expect(element.querySelector(".task-row-says")?.textContent).toBe(
-      `Last read 20m ago · ${address(1)}`,
-    );
+    const { texts } = page(readTask({ links: [linkRow(1, { notReadSince: ago(20 * 60) })] }));
+    expect(texts(".task-outside-read")).toEqual(["Last read 20m ago"]);
   });
 
   it("says who wrote each note, in what role, which hands it over, and how long ago", () => {
@@ -325,8 +426,9 @@ describe("TaskPage", () => {
         ],
       }),
     );
-    expect([texts(".task-note-head"), texts(".task-note .task-text")]).toEqual([
-      ["agent @lark-1worker1m", "You2m"],
+    expect([texts(".task-note-who"), texts(".task-age"), texts(".task-note .task-text")]).toEqual([
+      ["agent @lark-1 worker", "You"],
+      ["1m", "2m"],
       ["Over\nto you.", "Note 2"],
     ]);
   });

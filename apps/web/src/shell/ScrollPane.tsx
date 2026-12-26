@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 /**
  * The pane a screen scrolls its content in, under a head that stays put, filling what the head
  * leaves of a column. It takes focus, as Page Down and Space scroll only what holds focus or
- * contains it, and the shell puts focus here when it would otherwise put it on the centre. One per
- * screen: the shell takes the first it finds.
+ * contains it, and the shell puts focus here when it would otherwise put it on the centre: on the
+ * first it finds, so a screen of two draws the one to read first.
  */
 export function ScrollPane({ label, children }: { label: string; children?: ReactNode }) {
   return (

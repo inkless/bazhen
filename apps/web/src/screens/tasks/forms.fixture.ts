@@ -52,6 +52,33 @@ export async function press(label: string) {
   await settle();
 }
 
+const items = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+
+/** Picks `label` in the page's menu, and lets what it opened settle. */
+export async function choose(label: string) {
+  await press("More");
+  const found = items().find((item) => item.textContent === label);
+  if (found === undefined) throw new Error(`nothing in the menu says "${label}"`);
+  act(() => found.click());
+  await settle();
+}
+
+/** What the page's menu has, and whether each is off; undefined where there is no menu. */
+export async function acts() {
+  if (button("More") === undefined) return undefined;
+  await press("More");
+  const found = items().map((item) => [
+    item.textContent,
+    item.getAttribute("aria-disabled") === "true",
+  ]);
+  act(() => {
+    const key = { key: "Escape", bubbles: true };
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", key));
+  });
+  await settle();
+  return found;
+}
+
 export function field(label: string): HTMLTextAreaElement {
   const found = [...document.querySelectorAll(".task-field")]
     .find((l) => l.querySelector("span")?.textContent === label)

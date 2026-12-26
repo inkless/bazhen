@@ -1,0 +1,61 @@
+import { type ReactNode, useId } from "react";
+
+export type PageSectionProps = {
+  title: string;
+  /** How many it lists, or how far they are, beside its title. */
+  count?: ReactNode;
+  children: ReactNode;
+};
+
+/** A part of a task's page under its own small heading. */
+export function PageSection({ title, count, children }: PageSectionProps) {
+  const id = useId();
+  return (
+    <section className="task-part" aria-labelledby={id}>
+      <header className="task-part-head">
+        <h2 id={id}>{title}</h2>
+        {count !== undefined && <span>{count}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export type RowsProps<T> = {
+  rows: readonly T[];
+  /** How many there are, shown or not; null when that can't be read. */
+  count: number | null;
+  /** Which end of the list is shown when it is cut short, and what it lists. */
+  cut: readonly [end: string, what: string];
+  /** Said where there are none. */
+  empty?: string | undefined;
+  /** Draws them apart from each other with no box around them, as texts to read. */
+  plain?: boolean;
+  children: (row: T) => ReactNode;
+};
+
+/** A section's rows, and how many there are when not all are shown. */
+export function Rows<T extends { id: string }>({
+  rows,
+  count,
+  cut,
+  empty,
+  plain = false,
+  children,
+}: RowsProps<T>) {
+  const [end, what] = cut;
+  const more = count !== null && count > rows.length;
+  return (
+    <>
+      {rows.length > 0 && (
+        <ul className={plain ? "task-notes" : "task-rows"}>
+          {rows.map((row) => (
+            <li key={row.id}>{children(row)}</li>
+          ))}
+        </ul>
+      )}
+      {rows.length === 0 && !more && empty !== undefined && <p>{empty}</p>}
+      {more && <p>{`Only the ${end} ${rows.length} of ${count} ${what} are shown.`}</p>}
+    </>
+  );
+}

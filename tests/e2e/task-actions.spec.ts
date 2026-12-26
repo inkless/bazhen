@@ -25,7 +25,8 @@ test("cancels a task with every open subtask below it, listed first and only on 
   await page.goto(appPage(`/tasks/${parent.id}`));
   await expect(page).toHaveURL(new RegExp(`/tasks/${parent.shortId}$`));
   const task = page.getByRole("article", { name: "Ship it" });
-  await task.getByRole("button", { name: "Cancel task…" }).click();
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Cancel task…" }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByRole("listitem")).toHaveText([
     `${child.shortId} Write the notes`,
@@ -33,9 +34,11 @@ test("cancels a task with every open subtask below it, listed first and only on 
   ]);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(task.getByRole("button", { name: "More" })).toBeFocused();
   expect(await stateOf(page, grandchild.id)).toBe("open");
 
-  await task.getByRole("button", { name: "Cancel task…" }).click();
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Cancel task…" }).click();
   await dialog.getByRole("button", { name: "Cancel task and 2 open subtasks" }).click();
   await expect(task.getByText("Cancelled", { exact: true }).first()).toBeVisible();
   expect(await Promise.all([parent, child, grandchild].map(({ id }) => stateOf(page, id)))).toEqual(

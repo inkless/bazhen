@@ -42,7 +42,8 @@ test("opens an ended task again, saying what should change, and gives it back to
 
   await page.goto(appPage(`/tasks/${taskId}`));
   const task = page.getByRole("article", { name: title });
-  await task.getByRole("button", { name: "Open again" }).click();
+  await task.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Open again" }).click();
   const form = page.getByRole("dialog", { name: "Open again" });
   await expect(form.getByText("It goes back to the agent last on it.")).toBeVisible();
   await form.getByLabel("What should change?").fill("Make it rhyme.");

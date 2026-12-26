@@ -1,6 +1,7 @@
-import { Button } from "@bazhen/web-ui/Button.tsx";
+import { Button, IconButton } from "@bazhen/web-ui/Button.tsx";
 import { ConfirmDialog } from "@bazhen/web-ui/ConfirmDialog.tsx";
 import { Dialog } from "@bazhen/web-ui/Dialog.tsx";
+import { Menu } from "@bazhen/web-ui/Menu.tsx";
 import { type SubmitEvent, useId, useState } from "react";
 import { taskName } from "../../subjects/tasks.ts";
 import type { TaskCommands } from "./commands.ts";
@@ -10,48 +11,50 @@ import type { ReadTask } from "./TaskPage.tsx";
 const openUnder = ({ openBelow, openBelowCount }: ReadTask): number =>
   Math.max(openBelow.length, openBelowCount ?? 0);
 
-export type CancelTaskProps = { task: ReadTask; commands: TaskCommands };
+type CancelDialogProps = {
+  /** The task as it was when the dialog was opened. */
+  asked: ReadTask;
+  isPending: boolean;
+  onCancel: TaskCommands["onCancel"];
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
 
 /**
  * Cancels the task with every open task under it, asking first, as everyone on them is told to
- * stop. It does what its dialog said as it opened, whatever comes after.
+ * stop. It does what it said as it opened, whatever comes after.
  */
-export function CancelTask({ task, commands }: CancelTaskProps) {
-  const { isPending, onCancel } = commands;
-  const [asked, setAsked] = useState(task);
+function CancelDialog({ asked, isPending, onCancel, ...opening }: CancelDialogProps) {
   const { card, openBelow } = asked;
   const under = openUnder(asked);
   const rest = under - openBelow.length;
   const subtasks = `${under} open subtask${under === 1 ? "" : "s"}`;
   return (
-    <div className="task-actions">
-      <ConfirmDialog
-        trigger="Cancel task…"
-        title="Cancel this task?"
-        isDisabled={isPending}
-        confirm={under === 0 ? "Cancel task" : `Cancel task and ${subtasks}`}
-        destructive
-        onOpen={() => setAsked(task)}
-        onConfirm={() => onCancel(under > 0)}
-        message={
-          <div className="task-cancel">
-            <p>
-              {under === 0
-                ? `\u201c${taskName(card)}\u201d ends, and everyone on it is told to stop.`
-                : `\u201c${taskName(card)}\u201d ends with its ${subtasks}, and everyone on them is told to stop:`}
-            </p>
-            {under > 0 && (
-              <ul>
-                {openBelow.map((each) => (
-                  <li key={each.id}>{taskName(each)}</li>
-                ))}
-                {rest > 0 && <li>{`and ${rest} more`}</li>}
-              </ul>
-            )}
-          </div>
-        }
-      />
-    </div>
+    <ConfirmDialog
+      {...opening}
+      title="Cancel this task?"
+      isDisabled={isPending}
+      confirm={under === 0 ? "Cancel task" : `Cancel task and ${subtasks}`}
+      destructive
+      onConfirm={() => onCancel(under > 0)}
+      message={
+        <div className="task-cancel">
+          <p>
+            {under === 0
+              ? `\u201c${taskName(card)}\u201d ends, and everyone on it is told to stop.`
+              : `\u201c${taskName(card)}\u201d ends with its ${subtasks}, and everyone on them is told to stop:`}
+          </p>
+          {under > 0 && (
+            <ul>
+              {openBelow.map((each) => (
+                <li key={each.id}>{taskName(each)}</li>
+              ))}
+              {rest > 0 && <li>{`and ${rest} more`}</li>}
+            </ul>
+          )}
+        </div>
+      }
+    />
   );
 }
 
@@ -133,30 +136,42 @@ export function OpenAgainDialog({
   );
 }
 
-/** Opens an ended task again, asking what should change. */
-export function OpenAgain({ commands }: { commands: TaskCommands }) {
-  const { isPending, refused, forgetRefusal, onReopen } = commands;
-  const [isOpen, setOpen] = useState(false);
+const CANCEL = { id: "cancel", label: "Cancel task…" };
+const AGAIN = { id: "again", label: "Open again" };
+
+/**
+ * The menu of what can be done to a task: cancel an open one, or open an ended one again, each
+ * asking first. A dialog closes once the task has moved on under it, and focus goes back to the menu.
+ */
+export function TaskActs({ task, commands }: { task: ReadTask; commands: TaskCommands }) {
+  const { isPending, refused, forgetRefusal, onCancel, onReopen } = commands;
+  const [asking, setAsking] = useState<string | null>(null);
+  const [asked, setAsked] = useState(task);
+  const act = task.card.state === "open" ? CANCEL : AGAIN;
+  if (asking !== null && asking !== act.id) setAsking(null);
+  const opening = ({ id }: typeof act) => ({
+    isOpen: asking === id,
+    onOpenChange: (isOpen: boolean) => setAsking(isOpen ? id : null),
+  });
   return (
     <>
-      <div className="task-actions">
-        <Button
-          isDisabled={isPending}
-          onPress={() => {
-            forgetRefusal();
-            setOpen(true);
-          }}
-        >
-          Open again
-        </Button>
-      </div>
+      <Menu
+        trigger={<IconButton icon="ellipsis" aria-label="More" />}
+        placement="bottom end"
+        items={[{ ...act, isDisabled: isPending }]}
+        onAction={(id) => {
+          setAsked(task);
+          forgetRefusal();
+          setAsking(id);
+        }}
+      />
+      <CancelDialog {...opening(CANCEL)} asked={asked} isPending={isPending} onCancel={onCancel} />
       <OpenAgainDialog
+        {...opening(AGAIN)}
         isPending={isPending}
         refused={refused}
         forgetRefusal={forgetRefusal}
-        onSend={(note) => onReopen(note === "" ? {} : { note }, () => setOpen(false))}
-        isOpen={isOpen}
-        onOpenChange={setOpen}
+        onSend={(note) => onReopen(note === "" ? {} : { note }, () => setAsking(null))}
       />
     </>
   );

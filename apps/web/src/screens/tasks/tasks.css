@@ -1,5 +1,4 @@
-.task-board,
-.task-page {
+.task-board {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -20,29 +19,6 @@
   margin: 0;
   font: var(--typography-display);
   letter-spacing: var(--typography-display-letter-spacing);
-}
-
-/* Wide enough to read beside what follows it; what no longer fits goes under it. */
-.task-page h1 {
-  flex: 1 1 10rem;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* On a phone the title has the width to itself, under the way back and what can be done. */
-@media (width < 600px) {
-  .task-page h1 {
-    flex-basis: 100%;
-    order: 1;
-  }
-
-  .task-page .task-board-head > .task-link {
-    margin-right: auto;
-  }
-
-  .task-page .task-board-head > .task-actions {
-    margin-left: 0;
-  }
 }
 
 /* As many projects as there are, their names as long as they come: the switch wraps in the head. */
@@ -161,14 +137,6 @@
   letter-spacing: var(--typography-label-letter-spacing);
 }
 
-/* One click selects all of it, to copy. */
-.task-id {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  user-select: all;
-}
-
 .task-row:has(.task-row-title:hover) {
   background: var(--color-surface-hover);
 }
@@ -245,109 +213,6 @@ a.task-row-title::after {
   font: var(--typography-caption);
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--typography-caption-letter-spacing);
-}
-
-.task-link {
-  color: var(--color-link);
-  font: var(--typography-label);
-  letter-spacing: var(--typography-label-letter-spacing);
-}
-
-/* A finger needs the height even where the link is in a line of words, which then grows. */
-@media (pointer: coarse) {
-  .task-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--size-hit-min);
-  }
-}
-
-/* How a task ended, over the rest of its page. */
-.task-result {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-10);
-  margin-block-start: var(--space-12);
-  padding: var(--space-14) var(--space-16) var(--space-16);
-  border: var(--stroke-hairline) solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface-raised);
-  color: var(--color-text-muted);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-}
-
-.task-result p {
-  margin: 0;
-}
-
-.task-result-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-}
-
-.task-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-16);
-  margin: var(--space-8) var(--space-4) 0;
-  padding: 0;
-  color: var(--color-text-secondary);
-  font: var(--typography-body-sm);
-  letter-spacing: var(--typography-body-sm-letter-spacing);
-  list-style: none;
-}
-
-/* What a person or an agent wrote, as they wrote it: its line breaks kept, and never as markup. */
-.task-section .task-text {
-  margin: 0 var(--space-4);
-}
-
-:is(.task-section, .task-result) .task-text {
-  color: var(--color-text);
-  font: var(--typography-body-prose);
-  letter-spacing: var(--typography-body-prose-letter-spacing);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.task-note {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-10) var(--space-12);
-  background: var(--color-surface-raised);
-}
-
-.task-note p,
-.task-section .task-note .task-text {
-  margin: 0;
-}
-
-.task-note-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-8);
-}
-
-.task-note-head .task-row-age {
-  margin-inline-start: auto;
-}
-
-:is(.task-section, .task-result) .task-cut {
-  color: var(--tone-fg);
-  font: var(--typography-caption-bold);
-  letter-spacing: var(--typography-caption-bold-letter-spacing);
-}
-
-.task-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  margin-inline-start: auto;
 }
 
 .task-form {

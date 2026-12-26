@@ -51,4 +51,33 @@ describe("ConfirmDialog", () => {
     press("Finish\u2026");
     expect([asks(), button("Finish")?.disabled]).toEqual([true, true]);
   });
+
+  it("opens and closes as the screen says, without a button of its own, and confirms each time", () => {
+    const onConfirm = vi.fn<() => void>();
+    const onOpenChange = vi.fn<(isOpen: boolean) => void>();
+    const words = { title: "Finish it?", message: "It ends.", confirm: "Finish" };
+    const show = (isOpen: boolean) =>
+      act(() =>
+        root.render(
+          createElement(ConfirmDialog, {
+            ...words,
+            isOpen,
+            onOpenChange,
+            onConfirm,
+            isDisabled: false,
+          }),
+        ),
+      );
+    show(false);
+    expect([asks(), document.querySelector("button")]).toEqual([false, null]);
+    for (const times of [1, 2]) {
+      show(true);
+      press("Finish");
+      press("Finish");
+      expect(onConfirm).toHaveBeenCalledTimes(times);
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      show(false);
+      expect(asks()).toBe(false);
+    }
+  });
 });

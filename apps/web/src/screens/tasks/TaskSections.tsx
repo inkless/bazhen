@@ -1,0 +1,333 @@
+import type { AssignmentEndReason } from "@bazhen/protocol/web";
+import { Icon } from "@bazhen/web-ui/Icon.tsx";
+import { Lamp } from "@bazhen/web-ui/Lamp.tsx";
+import { StatusChip } from "@bazhen/web-ui/StatusChip.tsx";
+import { LAMP_TONES } from "@bazhen/web-ui/tone.ts";
+import { Fragment } from "react";
+import { RouteLink } from "../../shell/router.tsx";
+import { taskRoute } from "../../shell/routes.ts";
+import { AgentLabel, saidAgent } from "../../subjects/agent-name.tsx";
+import type {
+  SubtaskRow,
+  TaskHolderRow,
+  TaskLinkRow,
+  TaskNoteRow,
+  TaskPastRow,
+  TaskWait,
+} from "../../subjects/task.ts";
+import { taskName } from "../../subjects/tasks.ts";
+import { ago, lampOf, since } from "../fleet/line.ts";
+import { PageSection, Rows } from "./PageSection.tsx";
+import { STANDS, Word, chipOf } from "./stands.tsx";
+import type { ReadTask, TaskPageAgent } from "./TaskPage.tsx";
+
+/** The fleet's agents by id, or undefined while they can't be read. */
+type ById = ReadonlyMap<string, TaskPageAgent> | undefined;
+
+type Shown = { task: ReadTask; agents: ById; now: number };
+
+/** Why an agent is no longer on a task. */
+const LEFT: Readonly<Record<AssignmentEndReason, string>> = {
+  unassigned: "taken off",
+  completed: "finished its part",
+  task_finished: "on it to the end",
+  agent_closed: "closed",
+  parent_ended: "ended with its parent",
+};
+
+/** How an ended task ended: by whom it was finished, when, and the note it ended with. */
+export function Result({ task: { card, past }, agents, now }: Shown) {
+  const when = card.finishedAt === null ? "" : ago(card.finishedAt, now);
+  const by = past[0]?.endReason === "task_finished" ? past[0] : undefined;
+  return (
+    <section className="task-result" aria-label="How it ended">
+      <p>
+        {card.state === "cancelled" ? (
+          `Cancelled ${when}`.trim()
+        ) : by === undefined ? (
+          `Finished ${when}`.trim()
+        ) : (
+          <>
+            Finished by <AgentLink id={by.agentId} agents={agents} />
+            {when !== "" && `, ${when}`}
+          </>
+        )}
+      </p>
+      {card.note !== null && <p className="task-text">{card.note}</p>}
+      {card.noteCut && <Cut what="note" />}
+    </section>
+  );
+}
+
+/** What the page says of the task beside its text: its project, its age, and what it waits for. */
+export function About({ task, now }: { task: ReadTask; now: number }) {
+  const { project, createdAt } = task.card;
+  return (
+    <dl className="task-facts" aria-label="About it">
+      {project !== null && (
+        <>
+          <dt>Project</dt>
+          <dd>{project}</dd>
+        </>
+      )}
+      <dt>Made</dt>
+      <dd>{ago(createdAt, now)}</dd>
+      {isWaiting(task) && (
+        <>
+          <dt>Waits on</dt>
+          <dd>
+            <Waits task={task} />
+          </dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
+/** The same under the title, where there is no column beside the text. */
+export function AboutLine({ task, now }: { task: ReadTask; now: number }) {
+  const { project, createdAt } = task.card;
+  const made = ago(createdAt, now);
+  return (
+    <>
+      <p className="task-facts-line">
+        {project === null ? `Made ${made}` : `${project} · made ${made}`}
+      </p>
+      {isWaiting(task) && (
+        <div className="task-facts-line">
+          Waits on <Waits task={task} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** An ended task waits for nothing, whatever it was told to wait for. */
+const isWaiting = ({ card, waitsOn, waitsOnCount }: ReadTask) =>
+  card.state === "open" && (waitsOn.length > 0 || (waitsOnCount ?? 0) > 0);
+
+function Waits({ task: { waitsOn, waitsOnCount } }: { task: ReadTask }) {
+  const more = (waitsOnCount ?? 0) - waitsOn.length;
+  return (
+    <ul className="task-waits">
+      {waitsOn.map((row) => (
+        <li key={row.id}>
+          <WaitedFor row={row} />
+        </li>
+      ))}
+      {more > 0 && <li>{waitsOn.length === 0 ? `${more} tasks` : `and ${more} more`}</li>}
+    </ul>
+  );
+}
+
+function WaitedFor({ row }: { row: TaskWait }) {
+  const { id, shortId, title, stands } = row;
+  return (
+    <>
+      <RouteLink to={taskRoute(id, shortId)} className="task-link">
+        {shortId ?? title}
+      </RouteLink>
+      {shortId !== null && ` ${title}`} <Word {...STANDS[stands]} />
+    </>
+  );
+}
+
+export function Links({ task: { links }, now }: Shown) {
+  if (links.length === 0) return null;
+  return (
+    <section aria-label="Links">
+      <Rows rows={links} count={null} cut={["first", "links"]}>
+        {(row) => <OutsideLink row={row} now={now} />}
+      </Rows>
+    </section>
+  );
+}
+
+/** A pull request's address, as the sites that host code write one. */
+const PULL = /\/(?:pull|pulls|pull-requests|merge_requests)\/\d+/;
+
+/**
+ * An address outside Bazhen: the row opens it in a new tab. One the person's script no longer
+ * answers for says when it last did, as what it shows may be old.
+ */
+function OutsideLink({ row, now }: { row: TaskLinkRow; now: number }) {
+  const { address, name, labels, notReadSince } = row;
+  const short = address.replace(/^https:\/\//, "");
+  return (
+    <div className="task-row task-outside">
+      <Icon name={PULL.test(address) ? "git-pull-request" : "external-link"} size="md" />
+      <div className="task-outside-says">
+        <a href={address} target="_blank" rel="noopener noreferrer" className="task-row-title">
+          {name ?? short}
+        </a>
+        {labels.map(({ text, tone }, i) => (
+          <StatusChip key={i} tone={tone} label={text} />
+        ))}
+        {notReadSince !== null && (
+          <span className="task-outside-read">{`Last read ${ago(notReadSince, now)}`}</span>
+        )}
+        {name !== null && <span className="task-outside-address">{short}</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Asked({ card }: { card: ReadTask["card"] }) {
+  return (
+    <PageSection title="What was asked for">
+      <p className="task-text">{card.brief}</p>
+      {card.briefCut && <Cut what="brief" />}
+    </PageSection>
+  );
+}
+
+/** Who is on it and who was. */
+export function Agents({ task, agents, now }: Shown) {
+  const { card, holders, holderCount, past, pastCount } = task;
+  const isOpen = card.state === "open";
+  if (!isOpen && past.length === 0) return null;
+  return (
+    <PageSection title="Agents">
+      <Rows
+        rows={holders}
+        count={holderCount}
+        cut={["first", "agents on it"]}
+        empty={isOpen ? "No one is on it." : undefined}
+      >
+        {(row) => <Holder row={row} agents={agents} now={now} />}
+      </Rows>
+      {past.length > 0 && <Past past={past} count={pastCount} agents={agents} />}
+    </PageSection>
+  );
+}
+
+/** An agent on the task: the row opens it. */
+function Holder({ row, agents, now }: { row: TaskHolderRow; agents: ById; now: number }) {
+  const agent = agents?.get(row.agentId);
+  const label = agent?.label ?? (agents === undefined ? "An agent" : "An agent that isn't listed");
+  const state = agent && lampOf(agent);
+  return (
+    <div className="task-row task-agent">
+      {state && <Lamp state={state.lamp} />}
+      <span className="task-agent-who">
+        <RouteLink
+          to={{ name: "agent", id: row.agentId }}
+          className="task-row-title"
+          label={[saidAgent(label), row.role, state?.word]
+            .filter((part) => part !== undefined)
+            .join(", ")}
+        >
+          {label}
+        </RouteLink>
+        <span>{row.role}</span>
+      </span>
+      {agent?.headline && <span className="task-age">{since(agent.headline.at, now)}</span>}
+      {state && (
+        <span className="task-agent-says">
+          <Word tone={LAMP_TONES[state.lamp]} label={state.word} /> {agent?.headline?.text}
+        </span>
+      )}
+    </div>
+  );
+}
+
+type PastProps = { past: readonly TaskPastRow[]; count: number | null; agents: ById };
+
+function Past({ past, count, agents }: PastProps) {
+  const more = (count ?? 0) - past.length;
+  return (
+    <p>
+      {"Before: "}
+      {past.map(({ id, agentId, role, endReason }, i) => (
+        <Fragment key={id}>
+          {i > 0 && ", "}
+          <AgentLink id={agentId} agents={agents} />
+          {` (${endReason === null ? role : `${role}, ${LEFT[endReason]}`})`}
+        </Fragment>
+      ))}
+      {more > 0 && ` and ${more} more`}
+    </p>
+  );
+}
+
+export function Subtasks({ task: { subtasks, subtaskCount } }: { task: ReadTask }) {
+  const count = subtaskCount ?? subtasks.length;
+  if (count === 0) return null;
+  const done = subtasks.filter(({ state }) => state === "done").length;
+  return (
+    <PageSection
+      title="Subtasks"
+      count={count > subtasks.length ? count : `${done} of ${count} done`}
+    >
+      <Rows rows={subtasks} count={subtaskCount} cut={["oldest", "subtasks"]}>
+        {(row) => <Subtask row={row} />}
+      </Rows>
+    </PageSection>
+  );
+}
+
+function Subtask({ row }: { row: SubtaskRow }) {
+  const chip = chipOf(row);
+  return (
+    <div className="task-row task-line">
+      {row.shortId !== null && <span className="task-line-id">{row.shortId}</span>}
+      <RouteLink
+        to={taskRoute(row.id, row.shortId)}
+        className="task-row-title"
+        label={[taskName(row), chip?.label.toLowerCase() ?? []].flat().join(", ")}
+      >
+        {row.title}
+      </RouteLink>
+      {chip && <Word {...chip} />}
+    </div>
+  );
+}
+
+/** Its notes, the newest first. An ended task without any says nothing of them. */
+export function Notes({ task: { card, notes, noteCount }, agents, now }: Shown) {
+  const count = noteCount ?? notes.length;
+  if (card.state !== "open" && count === 0) return null;
+  return (
+    <PageSection title="Notes" count={count === 0 ? undefined : count}>
+      <Rows rows={notes} count={noteCount} cut={["newest", "notes"]} empty="No notes yet." plain>
+        {(row) => <Note row={row} agents={agents} now={now} />}
+      </Rows>
+    </PageSection>
+  );
+}
+
+function Note({ row, agents, now }: { row: TaskNoteRow; agents: ById; now: number }) {
+  const { agentId, role, text, textCut, at } = row;
+  return (
+    <div className="task-note">
+      <span className="task-age">{since(at, now)}</span>
+      <p className="task-note-who">
+        {agentId === null ? <b>You</b> : <AgentLink id={agentId} agents={agents} />}
+        {role !== null && ` ${role}`}
+      </p>
+      <p className="task-text">{text}</p>
+      {textCut && <Cut what="note" />}
+    </div>
+  );
+}
+
+/** Ends a text the daemon cut, as nothing else tells it from a whole one. */
+const Cut = ({ what }: { what: "brief" | "note" }) => (
+  <p className="task-cut" data-tone="caution">
+    {`Cut here: the ${what} is longer than this page can show.`}
+  </p>
+);
+
+function AgentLink({ id, agents }: { id: string; agents: ById }) {
+  return (
+    <RouteLink to={{ name: "agent", id }} className="task-link">
+      <AgentLabel label={labelOf(id, agents)} />
+    </RouteLink>
+  );
+}
+
+/** An agent by name, or what can be said of one the fleet doesn't list, or that isn't read. */
+function labelOf(id: string, agents: ById): string {
+  if (agents === undefined) return "an agent";
+  return agents.get(id)?.label ?? "an agent that isn't listed";
+}

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { wireId } from "../../subjects/subjects.fixture.ts";
 import { NOW, fleetBody, wireAgent } from "../fleet/fleet.fixture.ts";
 import { mounted } from "../needs-you/needs.fixture.ts";
-import { isOff, taken } from "./forms.fixture.ts";
+import { acts, taken } from "./forms.fixture.ts";
 import { TaskScreen } from "./TaskScreen.tsx";
 import { holderRow, pastRow, taskBody, readTask } from "./tasks.fixture.ts";
 
@@ -20,7 +20,7 @@ const FLEET = fleetBody([wireAgent(1)]);
 
 function screen(id = ID) {
   const page = mount(taken);
-  page.render(createElement(TaskScreen, { id, now: NOW }));
+  page.render(createElement(TaskScreen, { id, size: "large", now: NOW }));
   const subOf = (view: string) => {
     const open = page.fake.sent.find((sent) => sent.type === "open" && sent.view === view);
     if (open?.type !== "open") throw new Error(`${view} wasn't opened`);
@@ -38,9 +38,6 @@ function screen(id = ID) {
 }
 
 const TOO_LARGE = "this view is too large for the daemon to send";
-
-/** Whether each thing that can be done to the task is off; undefined for one not offered. */
-const acts = () => ["Cancel task…", "Open again"].map(isOff);
 
 describe("TaskScreen", () => {
   it("draws nothing of the task until the agents on it can be named", () => {
@@ -99,13 +96,13 @@ describe("TaskScreen", () => {
     expect(drawn()).toEqual([["Sync"], ["@lark-1"], [`Can't read the task: ${TOO_LARGE}`]]);
   });
 
-  it("offers what can be done to an open task or an ended one only while it can be read", () => {
+  it("offers what can be done to an open task or an ended one only while it can be read", async () => {
     const { fake, task, fleet } = screen();
     act(() => fake.view(fleet, FLEET));
     act(() => fake.view(task, TASK));
-    expect(acts()).toEqual([false, undefined]);
+    expect(await acts()).toEqual([["Cancel task…", false]]);
     act(() => fake.gone(task, "too_large"));
-    expect(acts()).toEqual([undefined, undefined]);
+    expect(await acts()).toBeUndefined();
     act(() =>
       fake.view(
         task,
@@ -113,7 +110,7 @@ describe("TaskScreen", () => {
         2,
       ),
     );
-    expect(acts()).toEqual([undefined, false]);
+    expect(await acts()).toEqual([["Open again", false]]);
   });
 
   it("says it can't read a task of a shape this build doesn't know", () => {
