@@ -30,6 +30,7 @@ mod heartbeat;
 mod holder;
 mod hook_link;
 mod hooks;
+mod images;
 mod in_force;
 mod joined;
 mod keep;

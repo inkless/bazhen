@@ -789,6 +789,13 @@ async fn run_on(
         shared = shared.with_permission(notifier);
     }
     shared.streams = crate::stream::on_holders(store, streaming, &watched.shells, tracker, stop);
+    let images = Arc::new(crate::images::Images::new(
+        Path::new(&startup.paths.run),
+        startup.uid,
+    ));
+    images.clear();
+    tracker.spawn(crate::images::forget(Arc::clone(&images), stop.clone()));
+    shared.images = Some(images);
     // A harness that takes mail by push runs a command of its own to hand it over.
     shared.push = Some(crate::mail::PushTo(
         Arc::clone(&commands) as Arc<dyn bazhen_harness::RunPort>
@@ -3276,6 +3283,14 @@ mod tests {
         }
 
         fn write(&self, _: &bazhen_protocol::ids::TerminalId, _: &AttachmentId, _: &[u8]) {}
+
+        fn may_type(
+            &self,
+            _: &bazhen_protocol::ids::TerminalId,
+            _: &bazhen_protocol::ids::AttachmentId,
+        ) -> bool {
+            false
+        }
 
         fn engage(&self, _: &bazhen_protocol::ids::TerminalId, _: &AttachmentId) {}
 

@@ -48,7 +48,7 @@ use crate::tasks::{
     AddTaskNoteRequest, CreateTaskRequest, CreateTaskResponse, EscalateRequest, EscalateResponse,
     FinishTaskRequest, TaskCommandResponse, TaskDetail,
 };
-use crate::terminals::TerminalScreen;
+use crate::terminals::{TerminalImage, TerminalScreen};
 use crate::time::TIMESTAMP_PATTERN;
 use crate::views::{
     AgentArgs, AgentListArgs, AgentListView, AgentPage, ConfigArgs, ConfigView, KeysArgs, KeysView,
@@ -183,6 +183,7 @@ pub fn add_messages(generator: &mut SchemaGenerator) -> Result<Vec<String>, Stri
         generator.subschema_for::<ShellPrompt>(),
         generator.subschema_for::<ShellReport>(),
         generator.subschema_for::<SignalAgentRequest>(),
+        generator.subschema_for::<TerminalImage>(),
         generator.subschema_for::<TerminalScreen>(),
         generator.subschema_for::<StateSnapshot>(),
         generator.subschema_for::<ApplyConfigResponse>(),

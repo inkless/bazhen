@@ -47,6 +47,7 @@
         "text": "#15171a"
       }
     },
+    "TERMINAL_IMAGE_MAX_BYTES": 33554432,
     "VIEW_SUBS_PER_SOCKET": 64,
     "VISIBILITY_HEARTBEAT_MS": 30000
   },

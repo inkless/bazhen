@@ -669,6 +669,9 @@ export type TerminalClosedReason = z.infer<typeof TerminalClosedReason>;
 export const TerminalFailedReason = z.enum(["open_rejected", "daemon_restart"]);
 export type TerminalFailedReason = z.infer<typeof TerminalFailedReason>;
 
+export const TerminalImage = z.object({ path: z.string() });
+export type TerminalImage = z.infer<typeof TerminalImage>;
+
 export const TerminalKey = z.object({ chord: z.string().max(64), text: z.string().max(256).nullable() });
 export type TerminalKey = z.infer<typeof TerminalKey>;
 
