@@ -5,18 +5,17 @@ use axum::Extension;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::response::Response;
-use bazhen_core::roles::RoleBook;
-use bazhen_core::task::{Refusal, TaskRefused, granting_assignment};
+use bazhen_core::task::{Refusal, TaskRefused, check_open};
 use bazhen_daemon::layer::{Caller, LayerTx, PathId, RouteCore, Undelivered};
 use bazhen_protocol::edge::{EdgeCheck, KEY_RULE, Refused, edge, is_key};
 use bazhen_protocol::ids::{AgentId, TaskId, kind};
 use bazhen_protocol::short_ids::Named;
 use bazhen_protocol::task_events::WaitsSet;
-use bazhen_protocol::tasks::{TaskCommandResponse, TaskState};
+use bazhen_protocol::tasks::TaskCommandResponse;
 use bazhen_store::Gated;
 use serde::{Deserialize, Serialize};
 
-use super::{Granting, answer, check_caller, given, no_such, once_in, roles, task_of};
+use super::{Granting, answer, check_caller, given, no_such, once_in, task_of};
 use crate::store::task_reads::TaskReads;
 use crate::store::task_verbs::set_task;
 
@@ -96,8 +95,7 @@ struct KeptSet<'a> {
     put_off: Option<bool>,
 }
 
-/// `POST /v1/tasks/:id/set`: says what the task waits for and whether it is put off, for whoever
-/// may start an agent on it.
+/// `POST /v1/tasks/:id/set`: says what the task waits for and whether it is put off.
 pub(crate) async fn set(
     State(core): State<RouteCore>,
     Extension(caller): Extension<Caller>,
@@ -116,7 +114,6 @@ async fn was_set(
     let req = edge::<SetTaskRequest>(body).map_err(|refused| Undelivered::invalid(refused.0))?;
     let given = given(id)?;
     let by = caller.agent().cloned();
-    let roles = roles(core).await?;
     core.acting_for(caller)
         .write(move |tx| {
             let task = task_of(tx, &given)?;
@@ -136,7 +133,6 @@ async fn was_set(
                     task: &task,
                     waits_on: waits_on.as_deref(),
                     put_off: req.put_off,
-                    book: roles.book(),
                 }
                 .record(tx)
             })
@@ -162,7 +158,6 @@ struct Setting<'a> {
     task: &'a TaskId,
     waits_on: Option<&'a [TaskId]>,
     put_off: Option<bool>,
-    book: &'a RoleBook,
 }
 
 impl Setting<'_> {
@@ -172,15 +167,7 @@ impl Setting<'_> {
         let view = reads
             .task_view(self.task)?
             .ok_or_else(|| no_such(self.task))?;
-        if view.state != TaskState::Open {
-            return Err(conflict(format!("the task is {}", view.state.as_str())));
-        }
-        granting_assignment(&view, self.caller, self.book).map_err(|refused| {
-            Granting::Refused(TaskRefused {
-                message: "only the task's lead or owner can set it".to_owned(),
-                ..refused
-            })
-        })?;
+        check_open(&view)?;
         for on in self.waits_on.unwrap_or_default() {
             if on == self.task {
                 return Err(conflict("a task can't wait for itself".to_owned()));

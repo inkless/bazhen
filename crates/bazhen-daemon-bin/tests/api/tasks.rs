@@ -89,7 +89,7 @@ fn starts_a_part_elsewhere(daemon: &Daemon, leading: &Started) -> Res<(Option<i3
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn starts_each_part_on_a_new_agent_tells_the_lead_once_done_and_refuses_a_worker() {
+fn starts_each_part_on_a_new_agent_and_tells_the_lead_once_it_is_done() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
@@ -98,22 +98,6 @@ fn starts_each_part_on_a_new_agent_tells_the_lead_once_done_and_refuses_a_worker
         let (lead, worker) = (leading.id(), part.id());
         let (parent, subtask) = (&leading.task, &part.task);
         let listed = daemon.as_agent(worker, &["tasks", "list"])?;
-        // While it holds the part as a worker, a role that lets it start nobody on it.
-        let refused = daemon.as_agent(
-            worker,
-            &[
-                "tasks",
-                "create",
-                "--parent",
-                subtask,
-                "--title",
-                "t",
-                "--brief",
-                "b",
-                "--launch",
-                "claude-code",
-            ],
-        )?;
         let before = mail_to(&daemon, lead)?;
         let done = daemon.as_agent(worker, &["tasks", "done", "--note", "Pinned."])?;
         wait_within("the lead told", UP, || {
@@ -133,12 +117,6 @@ fn starts_each_part_on_a_new_agent_tells_the_lead_once_done_and_refuses_a_worker
                 .into_iter()
                 .map(|a| (a.agent_id.as_str() == worker, a.end_reason))
                 .collect::<Vec<_>>(),
-            (
-                refused.code,
-                refused
-                    .out()
-                    .contains("only the task's lead or owner can do that"),
-            ),
             starts_a_part_elsewhere(&daemon, &leading)?,
         ))
     };
@@ -147,10 +125,9 @@ fn starts_each_part_on_a_new_agent_tells_the_lead_once_done_and_refuses_a_worker
         (
             (Some(0), true, Some(0)),
             vec![(true, Some(AssignmentEndReason::TaskFinished))],
-            (Some(1), true),
             (Some(0), true, true),
         ),
-        "listed to the worker, named as its part is, and done, completed, refused a worker, and started another part on \
+        "listed to the worker, named as its part is, and done, completed, and started another part on \
          an agent that got its brief, in its lead's project"
     );
 }
@@ -234,7 +211,6 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
         let (leading, part) = fleet(&daemon)?;
         let (lead, worker, subtask) = (leading.id(), part.id(), &part.task);
         daemon.as_agent(worker, &["tasks", "done", "--note", "Pinned."])?;
-        let refused = daemon.as_agent(worker, &["tasks", "reopen", subtask])?;
         let before = mail_to(&daemon, worker)?;
         let opened = daemon.as_agent(lead, &["tasks", "reopen", subtask, "--note", note])?;
         wait_within("what to change in the worker's prompt", UP, || {
@@ -248,24 +224,17 @@ fn opens_a_finished_subtask_again_for_its_lead_and_gives_it_back_with_what_to_ch
             .collect();
         let again = daemon.as_agent(worker, &["tasks", "done", "--note", "Both pinned."])?;
         Ok((
-            (
-                refused.code,
-                refused
-                    .out()
-                    .contains("only its owner or the human can open the task again"),
-            ),
             (opened.code, opened.out().contains("is open again")),
             mail_to(&daemon, worker)? - before,
             held,
             again.code,
         ))
     };
-    let (refused, opened, mailed, mut held, again) = daemon.explained(run()).unwrap();
+    let (opened, mailed, mut held, again) = daemon.explained(run()).unwrap();
     held.sort_by_key(|(_, ended)| ended.is_none());
     assert_eq!(
-        (refused, opened, mailed, held, again),
+        (opened, mailed, held, again),
         (
-            (Some(1), true),
             (Some(0), true),
             1,
             vec![
@@ -591,7 +560,7 @@ fn starts_a_task_made_with_no_one_and_a_brief_too_long_to_carry_cutting_it_short
 
 #[test]
 #[ignore = "signals processes; runs in make test-real ARGS=rust"]
-fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_agent() {
+fn says_what_a_task_waits_for_and_puts_it_off_for_its_maker_and_for_another_agent() {
     bazhen_test_signal::require_sandbox().unwrap();
     let model = FakeAnthropic::start().unwrap();
     let daemon = Daemon::start_with(&[("ANTHROPIC_BASE_URL", model.url())]).unwrap();
@@ -604,22 +573,15 @@ fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_
             &["tasks", "create", "--title", "Then", "--brief", "b"],
         )?;
         let then = printed_after(&made.out(), "created ")?;
-        let set = ["tasks", "set", &then, "--waits-on", first, "--later"];
-        let refused = daemon.as_agent(worker, &set)?;
-        let done = daemon.as_agent(&lead, &set)?;
+        let waits = daemon.as_agent(worker, &["tasks", "set", &then, "--waits-on", first])?;
+        let later = daemon.as_agent(&lead, &["tasks", "set", &then, "--later"])?;
         let shown = daemon.as_agent(&lead, &["tasks", "show", &then])?.out();
         let view: serde_json::Value = daemon
             .call("GET", "/v1/views/work.tasks", None::<&()>)?
             .json()?;
         let row = &view["body"]["lists"]["putOff"][0];
         Ok((
-            (
-                refused.code,
-                refused
-                    .out()
-                    .contains("only the task's lead or owner can set it"),
-            ),
-            done.code,
+            (waits.code, later.code),
             shown.contains("; put off") && shown.contains(&format!("waits for {first}")),
             row["shortId"] == *then && row["waitsOn"][0]["shortId"] == *first,
             row["waitsOn"][0]["stands"].clone(),
@@ -627,14 +589,8 @@ fn says_what_a_task_waits_for_and_puts_it_off_for_its_owner_and_refuses_another_
     };
     assert_eq!(
         daemon.explained(run()).unwrap(),
-        (
-            (Some(1), true),
-            Some(0),
-            true,
-            true,
-            serde_json::json!("held")
-        ),
-        "refused the worker, set for the owner, shown, and listed as put off with what it waits for"
+        ((Some(0), Some(0)), true, true, serde_json::json!("held")),
+        "set by the worker and by its maker, shown, and listed as put off with what it waits for"
     );
 }
 

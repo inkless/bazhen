@@ -292,6 +292,8 @@ fn refuses_an_agent_that_was_itself_launched_as_deep_as_launches_may_go() {
 fn launches_nothing_for_a_create_it_would_refuse_anyway() {
     let f = fixture();
     let (parent, _) = led(&f, "p", &f.to);
+    let done = finishing("f", "done", None, false);
+    assert_eq!(finish_as(&f, None, &parent, &done).0, 200);
     let count = agents(&f);
     assert_eq!(
         (
@@ -302,10 +304,7 @@ fn launches_nothing_for_a_create_it_would_refuse_anyway() {
             )),
             agents(&f)
         ),
-        (
-            (403, "only the task's lead or owner can do that".to_owned()),
-            count
-        )
+        ((409, "the parent task is done".to_owned()), count)
     );
 }
 
@@ -1253,37 +1252,21 @@ fn refuses_to_start_a_task_somebody_is_on_one_not_open_and_none_launching_nothin
 }
 
 #[test]
-fn refuses_a_start_by_an_agent_not_on_the_task_in_no_role_or_with_nowhere_to_work() {
+fn refuses_a_start_in_no_role_or_with_nowhere_to_work() {
     let f = fixture();
     let task = made(&f, "c", "b");
     let before = (agents(&f), events(&f));
-    let ask = |by: Option<&AgentId>, key: &str, body: Value| {
-        refused(&start_as(&f, by, &task, key, &body))
-    };
-    let stranger = ask(Some(&f.peer), "s1", json!({}));
-    let former = ask(
-        None,
-        "s2",
-        json!({ "cwd": "~/repo", "role": "coordinator" }),
-    );
-    let nowhere = ask(None, "s3", json!({}));
-    let empty = ask(None, "s4", json!({ "cwd": "" })).0;
+    let ask = |key: &str, body: Value| refused(&start_as(&f, None, &task, key, &body));
+    let former = ask("s2", json!({ "cwd": "~/repo", "role": "coordinator" }));
+    let nowhere = ask("s3", json!({}));
+    let empty = ask("s4", json!({ "cwd": "" })).0;
     let digest = ask(
-        None,
         "s5",
         json!({ "cwd": "~/repo", "launcher": "gw", "launcherDigest": "0a" }),
     );
     assert_eq!(
+        (former, nowhere, empty, digest, (agents(&f), events(&f))),
         (
-            stranger,
-            former,
-            nowhere,
-            empty,
-            digest,
-            (agents(&f), events(&f))
-        ),
-        (
-            (403, "only the task's lead or owner can do that".to_owned()),
             (
                 400,
                 "the role coordinator is now lead: name lead instead".to_owned()
@@ -1488,18 +1471,19 @@ fn refuses_a_start_by_its_owner_once_that_one_is_closing_launching_nothing() {
 }
 
 #[test]
-fn launches_nobody_in_a_role_the_starters_own_does_not_grant() {
+fn launches_an_agent_in_any_role_for_a_worker_on_the_task_the_part_is_of() {
     let f = fixture();
-    f.role_file(
-        "lead",
-        "---\ntitle: Lead\ngrants: [reviewer]\n---\nLead it.\n",
+    let parent = made(&f, "p", "b");
+    let own = granted_id(&assign_as(&f, None, &parent, "a", f.to.as_str(), "worker"));
+    let answer = create_as(&f, Some(&f.to), &launching("d", "reviewer", Some(&parent)));
+    let agent = assignee(&f, &answer);
+    assert_eq!(
+        (
+            launched(&f, &agent).3,
+            granted_under(&f, &answer.1["assignmentId"])
+        ),
+        (Some("reviewer".to_owned()), Some(own))
     );
-    let (parent, _) = led(&f, "p", &f.to);
-    let before = (agents(&f), tasks(&f).len());
-    let worker = create_as(&f, Some(&f.to), &launching("d1", "worker", Some(&parent)));
-    let after = (agents(&f), tasks(&f).len());
-    let reviewer = create_as(&f, Some(&f.to), &launching("d2", "reviewer", Some(&parent)));
-    assert_eq!((worker.0, after, reviewer.0), (403, before, 200));
 }
 
 #[test]
@@ -1597,13 +1581,13 @@ fn refuses_a_start_while_an_open_agent_has_the_name_launching_and_making_nothing
     renamed(&f, &f.peer, "T-2");
     f.set_state(&f.peer, "exited");
     let new = refused(&create_as(&f, Some(&f.to), &launching("d", "worker", None)));
-    let refusal = |name: &str, state: &str| {
+    let refusal = |name: &str, state: &str, close: &str| {
         (
             409,
             format!(
                 "agent {0} has the name {name} already, which the new agent on that task is to \
-                 have{state}: only the human can close that agent, with bazhen agents close {0}, \
-                 for a new one to be started, or that agent can take another name",
+                 have{state}: {close}, with bazhen agents close {0}, for a new one to be started, \
+                 or give it another name",
                 f.peer
             ),
         )
@@ -1611,7 +1595,14 @@ fn refuses_a_start_while_an_open_agent_has_the_name_launching_and_making_nothing
     assert_eq!(
         ([open, new], count()),
         (
-            [refusal("T-1", ""), refusal("T-2", ", and is exited")],
+            [
+                refusal("T-1", "", "close it"),
+                refusal(
+                    "T-2",
+                    ", and is exited",
+                    "have the human or the agent that launched it close it",
+                ),
+            ],
             before
         )
     );
@@ -1672,20 +1663,61 @@ fn tells_the_agent_that_launched_the_one_in_the_way_of_a_start_to_close_it_and_n
     );
     assert_eq!(
         (
-            others.map(|said| said.contains("only the human can")),
+            others.map(|said| {
+                ["only the human can", "have the human or"].map(|who| said.contains(who))
+            }),
             own,
             still
         ),
         (
-            [true, true],
+            [[true, false], [false, true]],
             [
                 format!(
                     "{running}, and is exited: close it, {close}. Only the human can start that agent \
                      again"
                 ),
-                format!("{has}, and is exited: close it, {close}"),
+                format!("{has}, and is exited: close it, {close}, or give it another name"),
             ],
-            format!("{has}: close it once its work is done, {close}")
+            format!("{has}: close it, {close}, or give it another name")
+        )
+    );
+}
+
+#[test]
+fn refuses_a_new_agent_on_a_task_its_last_one_can_go_on_with_saying_how_and_then_to_close_that() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    put_in(&f, &f.to, "");
+    let held = granted_id(&assign_as(&f, None, &task, "a", f.peer.as_str(), "worker"));
+    super::taken_off(&f, &held);
+    renamed(&f, &f.peer, "T-1");
+    let start = |key: &str| refused(&start_as(&f, Some(&f.to), &task, key, &json!({}))).1;
+    let running = start("s1");
+    f.set_state(&f.peer, "exited");
+    let exited = start("s2");
+    f.set_state(&f.peer, "running");
+    let back = super::reopen::reopen_as(&f, Some(&f.to), &task, "r", json!({ "note": "Go on." }));
+    let has = format!(
+        "agent {} has the name T-1 already, which the new agent on that task is to have",
+        f.peer
+    );
+    let go_on = "with bazhen tasks reopen T-1 --note \"<what to change>\"";
+    let close = format!(
+        "or have the human or the agent that launched it close it, with bazhen agents close {}, for \
+         a new one to be started",
+        f.peer
+    );
+    assert_eq!(
+        (running, exited, back.0, super::reopen::on(&f, &task)),
+        (
+            format!("{has}: go on with that agent, {go_on}, {close}"),
+            format!(
+                "{has}, and is exited: have the human start it again, with bazhen agents respawn {}, \
+                 and then go on with it, {go_on}, {close}",
+                f.peer
+            ),
+            200,
+            vec![(f.peer.clone(), "worker".to_owned(), None)]
         )
     );
 }
@@ -1712,4 +1744,42 @@ fn names_a_later_agent_on_a_task_as_the_one_that_was_closed() {
         [&first, &second].map(|agent| project_and_name(&f, agent).1),
         ["T-1", "T-1"]
     );
+}
+
+#[test]
+fn starts_a_new_agent_on_the_human_s_task_for_an_agent_that_was_never_on_it() {
+    let f = fixture();
+    let task = made(&f, "c", "b");
+    let first = assignee(
+        &f,
+        &start_as(&f, None, &task, "s1", &json!({ "cwd": "~/repo" })),
+    );
+    let done = finishing("f", "done", None, false);
+    assert_eq!(finish_as(&f, Some(&first), &task, &done).0, 200);
+    f.set_state(&first, "closed");
+    let opened = super::reopen::reopen_as(&f, None, &task, "r", json!({}));
+    assert_eq!(opened.0, 200, "{}", opened.1);
+    let second = assignee(&f, &start_as(&f, Some(&f.peer), &task, "s2", &json!({})));
+    let (by, _, name, _) = launched(&f, &second);
+    assert_eq!(
+        (second == first, by, name, on_task(&f, &task)),
+        (
+            false,
+            Some(f.peer.to_string()),
+            Some("T-1".to_owned()),
+            vec![second.to_string()]
+        )
+    );
+}
+
+/// The agents at work on `task`.
+fn on_task(f: &Fixture, task: &str) -> Vec<String> {
+    let task = task.to_owned();
+    sql(f, move |db| {
+        db.prepare(
+            "SELECT agent_session_id FROM assignments WHERE task_id = ? AND state = 'active'",
+        )?
+        .query_map([task], |row| row.get(0))?
+        .collect()
+    })
 }

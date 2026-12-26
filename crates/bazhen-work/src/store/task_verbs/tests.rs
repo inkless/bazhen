@@ -156,15 +156,15 @@ fn files_each_note_an_agent_writes_with_the_core_as_its_headline_and_none_of_the
 }
 
 #[test]
-fn refuses_a_note_from_an_agent_off_the_task_or_on_a_finished_one_and_records_nothing() {
+fn takes_a_note_from_an_agent_off_the_task_and_none_on_a_finished_one() {
     let store = holding(&tasks());
     let refused = [
         store.note(&note(Some(3), 1, "k1", "x")),
         store.note(&note(None, 2, "k2", "x")),
     ]
     .map(refusal);
-    assert_eq!(refused, [Some(Refusal::Forbidden), Some(Refusal::Conflict)]);
-    assert_eq!(store.count("SELECT count(*) FROM task_notes"), 0);
+    assert_eq!(refused, [None, Some(Refusal::Conflict)]);
+    assert_eq!(store.count("SELECT count(*) FROM task_notes"), 1);
 }
 
 #[test]

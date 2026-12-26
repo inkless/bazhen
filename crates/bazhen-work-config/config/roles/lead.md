@@ -65,7 +65,9 @@ bazhen agents send <agent> "Bring handoff.md up to date, then say so." --reply. 
 go on without. Check the file's date and close the agent, which frees the task. Then run
 bazhen tasks start <task> --launch <harness>. The new agent begins from the file: if work was
 done after it was written, tell the agent so. When you are the one who takes over, the parts may have
-agents at work already: bazhen tasks show <task> lists the parts. You are told when each is done.
+agents at work already: bazhen tasks show <task> lists the parts. They are yours now, whoever made
+them. You are told when each is done, but not of one nobody is on: start a new agent on that one, or
+cancel it.
 
 Report up concisely. Lead with what needs a decision, then what changed. Use short, scannable
 lines, and leave out what doesn't change what the reader does next. Finish with

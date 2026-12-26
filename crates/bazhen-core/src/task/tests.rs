@@ -1,4 +1,4 @@
-//! Who may do what to a task, and the invariants that hold over any sequence of commands.
+//! What may be done to a task as it stands, and the invariants that hold over any sequence of commands.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -74,16 +74,9 @@ fn refusal<T>(checked: Result<T, TaskRefused>) -> &'static str {
     }
 }
 
-fn grant(
-    view: &TaskView,
-    caller: Caller<'_>,
-    agent: &AgentId,
-    key: &str,
-    held: u64,
-) -> &'static str {
+fn grant(view: &TaskView, agent: &AgentId, key: &str, held: u64) -> &'static str {
     refusal(check_grant(
         view,
-        caller,
         agent,
         &role(key),
         &roles(),
@@ -92,49 +85,11 @@ fn grant(
 }
 
 #[test]
-fn lets_a_lead_delegate_to_another_lead_a_worker_and_a_reviewer() {
-    let [a, ..] = agents();
-    let lead = asgn(&a, "lead", None);
-    let view = open(vec![lead.clone()], None);
-    let from =
-        ["lead", "worker", "reviewer"].map(|key| check_delegate(&view, &a, &role(key), &roles()));
-    assert_eq!(from, [0, 1, 2].map(|_| Ok(Some(lead.id.clone()))));
-}
-
-#[test]
-fn lets_a_lead_grant_no_second_lead_on_its_own_task_and_a_worker_nothing() {
-    let [a, b, c, _] = agents();
-    let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
-    assert_eq!(
-        [
-            grant(&view, Some(&a), &c, "worker", 0),
-            grant(&view, Some(&a), &c, "lead", 0),
-            grant(&view, Some(&b), &c, "worker", 0),
-        ],
-        ["allowed", "conflict", "forbidden"]
-    );
-}
-
-#[test]
-fn lets_the_agent_that_created_a_task_grant_as_its_lead_would_from_no_assignment() {
-    let [a, b, ..] = agents();
-    let view = open(Vec::new(), Some(&a));
-    assert_eq!(
-        check_grant(&view, Some(&a), &b, &role("lead"), &roles(), TasksHeld(0)),
-        Ok(None)
-    );
-    assert_eq!(grant(&view, Some(&a), &b, "auditor", 0), "forbidden");
-}
-
-#[test]
 fn refuses_a_second_lead_while_one_is_active_but_takes_any_number_of_workers() {
     let [a, b, c, _] = agents();
     let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
     assert_eq!(
-        [
-            grant(&view, None, &c, "lead", 0),
-            grant(&view, None, &c, "worker", 0)
-        ],
+        [grant(&view, &c, "lead", 0), grant(&view, &c, "worker", 0)],
         ["conflict", "allowed"]
     );
 }
@@ -154,12 +109,12 @@ fn refuses_a_lead_on_a_task_whose_lead_holds_the_role_by_its_earlier_key() {
         RoleBook::new(own).with_renames(renames()),
     ]
     .map(|book| {
-        check_grant(&view, None, &b, &role("lead"), &book, TasksHeld(0))
+        check_grant(&view, &b, &role("lead"), &book, TasksHeld(0))
             .map_err(|refused| refused.to_string())
     });
     assert_eq!(
         answers,
-        [Err(format!("{a} is already the task's lead")), Ok(None)]
+        [Err(format!("{a} is already the task's lead")), Ok(())]
     );
 }
 
@@ -170,14 +125,14 @@ fn refuses_to_assign_anyone_to_a_finished_task() {
         state: TaskState::Done,
         ..open(Vec::new(), None)
     };
-    assert_eq!(grant(&view, None, &a, "worker", 0), "conflict");
+    assert_eq!(grant(&view, &a, "worker", 0), "conflict");
 }
 
 #[test]
 fn refuses_an_agent_already_on_the_task_in_another_role() {
     let [a, ..] = agents();
     let view = open(vec![asgn(&a, "reviewer", None)], None);
-    assert_eq!(grant(&view, None, &a, "worker", 0), "conflict");
+    assert_eq!(grant(&view, &a, "worker", 0), "conflict");
 }
 
 #[test]
@@ -186,58 +141,19 @@ fn refuses_a_worker_a_second_task_the_most_a_worker_holds_and_limits_no_lead() {
     let view = open(Vec::new(), None);
     assert_eq!(
         [
-            grant(&view, None, &a, "worker", 0),
-            grant(&view, None, &a, "worker", 1),
-            grant(&view, None, &a, "lead", 9),
+            grant(&view, &a, "worker", 0),
+            grant(&view, &a, "worker", 1),
+            grant(&view, &a, "lead", 9),
         ],
         ["allowed", "conflict", "allowed"]
     );
 }
 
 #[test]
-fn hands_on_what_the_holders_definition_grants_not_what_the_builtin_would() {
-    let [a, b, c, _] = agents();
-    let flat = RoleBook::new(vec![
-        definition("lead", &["worker"], false, None),
-        definition("worker", &["worker2"], false, None),
-        definition("worker2", &[], false, None),
-    ]);
-    let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
-    let flat_grant = |caller: &AgentId, key: &str| {
-        refusal(check_grant(
-            &view,
-            Some(caller),
-            &c,
-            &role(key),
-            &flat,
-            TasksHeld(0),
-        ))
-    };
-    assert_eq!(
-        [
-            flat_grant(&a, "worker"),
-            flat_grant(&b, "worker2"),
-            flat_grant(&a, "worker2")
-        ],
-        ["allowed", "allowed", "forbidden"]
-    );
-}
-
-#[test]
-fn lets_nobody_grant_a_role_no_definition_has_the_human_included() {
-    let [a, ..] = agents();
-    assert_eq!(
-        grant(&open(Vec::new(), None), None, &a, "auditor", 0),
-        "forbidden"
-    );
-}
-
-#[test]
 fn lets_an_assignment_whose_role_is_no_longer_defined_finish_only_its_part_while_others_are_on() {
-    let [a, b, c, _] = agents();
+    let [a, _, c, _] = agents();
     let orphan = asgn(&a, "auditor", None);
     let view = open(vec![orphan.clone(), asgn(&c, "worker", None)], None);
-    assert_eq!(grant(&view, Some(&a), &b, "worker", 0), "forbidden");
     assert_eq!(
         check_finish(
             &view,
@@ -264,43 +180,6 @@ fn makes_a_reviewers_done_complete_only_its_own_part_as_a_workers_does() {
             &roles()
         ),
         Ok(Finish::Assignment(&reviewer))
-    );
-}
-
-#[test]
-fn refuses_a_worker_that_would_own_the_subtask_it_hands_on() {
-    let [a, ..] = agents();
-    let view = open(vec![asgn(&a, "worker", None)], None);
-    assert_eq!(
-        refusal(check_delegate(&view, &a, &role("worker"), &roles())),
-        "forbidden"
-    );
-}
-
-#[test]
-fn delegates_from_the_leads_own_assignment_so_the_subtasks_worker_answers_to_it() {
-    let [a, ..] = agents();
-    let lead = asgn(&a, "lead", None);
-    let view = open(vec![lead.clone()], None);
-    assert_eq!(
-        check_delegate(&view, &a, &role("worker"), &roles()),
-        Ok(Some(lead.id))
-    );
-}
-
-#[test]
-fn delegates_from_the_lead_assignment_of_an_agent_holding_two_granting_roles() {
-    let [a, ..] = agents();
-    let book = RoleBook::new(vec![
-        definition("manager", &["worker"], false, None),
-        definition("lead", &["worker"], false, None),
-        definition("worker", &[], false, None),
-    ]);
-    let lead = asgn(&a, "lead", None);
-    let view = open(vec![asgn(&a, "manager", None), lead.clone()], None);
-    assert_eq!(
-        check_delegate(&view, &a, &role("worker"), &book),
-        Ok(Some(lead.id))
     );
 }
 
@@ -384,17 +263,11 @@ fn counts_no_agent_given_its_part_under_the_one_that_is_done_however_far_down() 
 }
 
 #[test]
-fn refuses_the_last_worker_s_done_over_open_subtasks_which_it_cant_cancel_and_says_what_it_can_do()
-{
+fn holds_the_last_worker_s_done_to_the_open_subtasks_as_anyone_s_and_not_its_own_part_s() {
     let [a, b, ..] = agents();
     let worker = asgn(&a, "worker", None);
-    let [first, second] = ["LK-2", "LK-3"].map(str::to_owned);
-    let said = format!(
-        "the task has open subtasks ({first}, {second}): wait until they are finished, or ask \
-         whoever owns them to finish or cancel them"
-    );
     let over = |active| TaskView {
-        open_subtasks: vec![first.clone(), second.clone()],
+        open_subtasks: vec!["LK-2".to_owned(), "LK-3".to_owned()],
         ..open(active, None)
     };
     let alone = over(vec![worker.clone()]);
@@ -406,65 +279,49 @@ fn refuses_the_last_worker_s_done_over_open_subtasks_which_it_cant_cancel_and_sa
             done_by(&pair, &a, Subtasks::Refuse),
         ],
         [
-            Err(conflict(said.clone())),
-            Err(conflict(said)),
+            Err(conflict(
+                "the task has open subtasks (LK-2, LK-3): finish them first, or cancel them with \
+                 it"
+            )),
+            Ok(Finish::Task),
             Ok(Finish::Assignment(&worker))
         ]
     );
 }
 
 #[test]
-fn refuses_a_worker_that_cancels_and_an_agent_with_no_part_in_the_task() {
+fn finishes_and_cancels_the_task_for_the_human_and_any_agent_whoever_is_on_it_or_made_it() {
     let [a, b, c, _] = agents();
-    let view = open(vec![asgn(&b, "worker", None)], Some(&a));
-    assert_eq!(
-        [
-            refusal(check_finish(
-                &view,
-                Some(&b),
-                TaskOutcome::Cancelled,
-                Subtasks::Refuse,
-                &roles()
-            )),
-            refusal(check_finish(
-                &view,
-                Some(&c),
-                TaskOutcome::Done,
-                Subtasks::Refuse,
-                &roles()
-            )),
-            refusal(check_finish(
-                &view,
-                Some(&a),
-                TaskOutcome::Cancelled,
-                Subtasks::Refuse,
-                &roles()
-            )),
-        ],
-        ["forbidden", "forbidden", "allowed"]
-    );
-}
-
-#[test]
-fn lets_a_lead_mark_the_humans_task_done_but_not_cancel_it() {
-    let [a, ..] = agents();
-    let view = open(vec![asgn(&a, "lead", None)], None);
-    let finish = |caller: Caller<'_>, outcome| {
-        refusal(check_finish(
-            &view,
+    let on = || vec![asgn(&b, "worker", None), asgn(&a, "reviewer", None)];
+    let ended = |owner, caller, outcome| {
+        check_finish(
+            &open(on(), owner),
             caller,
             outcome,
             Subtasks::Refuse,
             &roles(),
-        ))
+        )
+        .map(|finish| finish == Finish::Task)
     };
     assert_eq!(
         [
-            finish(Some(&a), TaskOutcome::Done),
-            finish(Some(&a), TaskOutcome::Cancelled),
-            finish(None, TaskOutcome::Cancelled),
+            ended(None, None, TaskOutcome::Cancelled),
+            ended(None, Some(&c), TaskOutcome::Done),
+            ended(None, Some(&c), TaskOutcome::Cancelled),
+            ended(None, Some(&b), TaskOutcome::Cancelled),
+            ended(Some(&a), Some(&c), TaskOutcome::Cancelled),
+            ended(Some(&b), Some(&b), TaskOutcome::Done),
+            ended(None, Some(&b), TaskOutcome::Done),
         ],
-        ["allowed", "forbidden", "allowed"]
+        [
+            Ok(true),
+            Ok(true),
+            Ok(true),
+            Ok(true),
+            Ok(true),
+            Ok(true),
+            Ok(false)
+        ]
     );
 }
 
@@ -516,38 +373,21 @@ fn refuses_to_finish_a_task_twice() {
 }
 
 #[test]
-fn lets_an_agent_on_the_task_its_owner_and_the_human_note_it_and_no_one_else() {
-    let [a, b, c, _] = agents();
-    let view = open(vec![asgn(&a, "worker", None)], Some(&b));
+fn takes_an_open_task_and_no_finished_one_for_what_only_an_open_one_takes() {
+    let checked = [TaskState::Open, TaskState::Done, TaskState::Cancelled].map(|state| {
+        check_open(&TaskView {
+            state,
+            ..open(Vec::new(), None)
+        })
+    });
     assert_eq!(
-        [Some(&a), Some(&b), None, Some(&c)].map(|caller| refusal(check_note(&view, caller))),
-        ["allowed", "allowed", "allowed", "forbidden"]
+        checked,
+        [
+            Ok(()),
+            Err(conflict("the task is done")),
+            Err(conflict("the task is cancelled"))
+        ]
     );
-}
-
-#[test]
-fn lets_the_human_and_the_owner_start_another_agent_in_a_tasks_worktree_and_not_the_one_on_it() {
-    let [a, b, c, _] = agents();
-    let view = open(vec![asgn(&a, "worker", None)], Some(&b));
-    let done = TaskView {
-        state: TaskState::Done,
-        ..open(Vec::new(), Some(&b))
-    };
-    let start = |view, caller| refusal(check_start_in_worktree(view, caller));
-    assert_eq!(
-        [None, Some(&b), Some(&a), Some(&c)].map(|caller| start(&view, caller)),
-        ["allowed", "allowed", "forbidden", "forbidden"]
-    );
-    assert_eq!(start(&done, Some(&b)), "allowed");
-}
-
-#[test]
-fn refuses_a_note_on_a_finished_task_even_from_the_human() {
-    let view = TaskView {
-        state: TaskState::Done,
-        ..open(Vec::new(), None)
-    };
-    assert_eq!(refusal(check_note(&view, None)), "conflict");
 }
 
 #[test]
@@ -564,29 +404,10 @@ fn opens_a_done_and_a_cancelled_task_again_and_no_open_one() {
 }
 
 #[test]
-fn lets_the_human_and_the_owner_open_a_task_again_but_not_the_worker_that_finished_it() {
-    let [a, b, ..] = agents();
-    let finished = |owner: Option<&AgentId>| TaskView {
-        state: TaskState::Done,
-        ..open(Vec::new(), owner)
-    };
-    let asked = |owner, caller| refusal(check_reopen(&finished(owner), caller, None));
-    assert_eq!(
-        [
-            asked(Some(&a), None),
-            asked(Some(&a), Some(&a)),
-            asked(Some(&a), Some(&b)),
-            asked(None, Some(&b)),
-        ],
-        ["allowed", "allowed", "forbidden", "forbidden"]
-    );
-}
-
-#[test]
-fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_asks() {
+fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one() {
     let [a, b, ..] = agents();
     let parent = "LK-1";
-    let said = |state, caller, parent_state| {
+    let said = |state, parent_state| {
         let on = match state {
             TaskState::Open => vec![asgn(&b, "worker", None)],
             _ => Vec::new(),
@@ -595,16 +416,15 @@ fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_ask
             state,
             ..open(on, Some(&a))
         };
-        check_reopen(&view, caller, Some((parent, parent_state)))
-            .map_err(|e| (e.refusal, e.message))
+        check_reopen(&view, Some((parent, parent_state))).map_err(|e| (e.refusal, e.message))
     };
     let conflict = |message: String| Err((Refusal::Conflict, message));
     assert_eq!(
         [
-            said(TaskState::Done, Some(&a), TaskState::Open),
-            said(TaskState::Open, None, TaskState::Open),
-            said(TaskState::Done, None, TaskState::Cancelled),
-            said(TaskState::Cancelled, Some(&a), TaskState::Done),
+            said(TaskState::Done, TaskState::Open),
+            said(TaskState::Open, TaskState::Open),
+            said(TaskState::Done, TaskState::Cancelled),
+            said(TaskState::Cancelled, TaskState::Done),
         ],
         [
             Ok(()),
@@ -620,79 +440,25 @@ fn opens_no_task_again_that_somebody_is_on_or_part_of_a_finished_one_whoever_ask
 }
 
 #[test]
-fn words_each_refusal_naming_the_agents_and_the_role() {
+fn words_each_refusal_of_a_role_naming_the_agents_and_the_role() {
     let [a, b, c, _] = agents();
-    let sub = "LK-2".to_owned();
-    let worker = asgn(&b, "worker", None);
-    let view = open(vec![asgn(&a, "lead", None), worker.clone()], None);
-    let message = |checked: Result<(), TaskRefused>| checked.err().map(|e| e.to_string());
-    let granting = |view: &TaskView, by: Option<&AgentId>, to: &AgentId, as_role: &str, held| {
-        message(check_grant(view, by, to, &role(as_role), &roles(), TasksHeld(held)).map(drop))
-    };
+    let view = open(vec![asgn(&a, "lead", None), asgn(&b, "worker", None)], None);
     let finished = TaskView {
         state: TaskState::Done,
         ..open(Vec::new(), None)
     };
-    let with_sub = TaskView {
-        open_subtasks: vec![sub.clone()],
-        ..open(Vec::new(), None)
-    };
     let said = [
-        granting(&view, Some(&c), &c, "worker", 0),
-        granting(&view, Some(&a), &c, "auditor", 0),
-        granting(&view, None, &c, "auditor", 0),
-        granting(&view, None, &b, "reviewer", 0),
-        granting(&view, None, &c, "lead", 0),
-        granting(&view, None, &c, "worker", 1),
-        granting(&finished, None, &c, "worker", 0),
-        message(
-            check_finish(
-                &view,
-                Some(&c),
-                TaskOutcome::Done,
-                Subtasks::Refuse,
-                &roles(),
-            )
-            .map(drop),
-        ),
-        message(
-            check_finish(
-                &view,
-                Some(&a),
-                TaskOutcome::Cancelled,
-                Subtasks::Refuse,
-                &roles(),
-            )
-            .map(drop),
-        ),
-        message(
-            check_finish(
-                &finished,
-                None,
-                TaskOutcome::Done,
-                Subtasks::Refuse,
-                &roles(),
-            )
-            .map(drop),
-        ),
-        message(
-            check_finish(
-                &with_sub,
-                None,
-                TaskOutcome::Done,
-                Subtasks::Refuse,
-                &roles(),
-            )
-            .map(drop),
-        ),
-        message(check_note(&view, Some(&c))),
-    ];
+        (&view, &b, "reviewer", 0),
+        (&view, &c, "lead", 0),
+        (&view, &c, "worker", 1),
+        (&finished, &c, "worker", 0),
+    ]
+    .map(|(view, to, key, held)| {
+        check_grant(view, to, &role(key), &roles(), TasksHeld(held)).map_err(|e| e.to_string())
+    });
     assert_eq!(
-        said.map(Option::unwrap_or_default),
+        said,
         [
-            "only the task's lead or owner can do that".to_owned(),
-            format!("agent {a} can't make an agent auditor"),
-            "the human can't make an agent auditor".to_owned(),
             format!("{b} is already assigned to the task"),
             format!("{a} is already the task's lead"),
             format!(
@@ -700,14 +466,8 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
                  one first"
             ),
             "the task is done".to_owned(),
-            "only its owner, lead or the human can mark the task done".to_owned(),
-            "the human's task: only the human cancels it".to_owned(),
-            "the task is already done".to_owned(),
-            format!(
-                "the task has open subtasks ({sub}): finish them first, or cancel them with it"
-            ),
-            "only an agent on the task, its owner or the human notes it".to_owned(),
         ]
+        .map(Err)
     );
 }
 
@@ -715,100 +475,49 @@ fn words_each_refusal_naming_the_agents_and_the_role() {
 /// agent's close ends it.
 #[derive(Debug, Clone)]
 enum Command {
-    Grant {
-        caller: Option<usize>,
-        agent: usize,
-        role: &'static str,
-    },
-    End {
-        index: usize,
-    },
+    Grant { agent: usize, role: &'static str },
+    End { index: usize },
 }
 
 fn commands() -> impl Strategy<Value = Vec<Command>> {
-    let caller = prop::option::of(0..4usize);
     let grant = (
-        caller,
         0..4usize,
         prop::sample::select(vec!["lead", "worker", "reviewer"]),
     )
-        .prop_map(|(caller, agent, role)| Command::Grant {
-            caller,
-            agent,
-            role,
-        });
+        .prop_map(|(agent, role)| Command::Grant { agent, role });
     let end = (0..=5usize).prop_map(|index| Command::End { index });
     prop::collection::vec(prop_oneof![3 => grant, 1 => end], 0..=30)
 }
 
-/// An active assignment, with who granted it.
-#[derive(Debug, Clone)]
-struct Granted {
-    active: ActiveAssignment,
-    by: Option<AgentId>,
-}
-
-/// Removes `a` and everything granted under it, as ending an assignment does.
-fn without_line(active: Vec<Granted>, a: &ActiveAssignment) -> Vec<Granted> {
-    let under: Vec<ActiveAssignment> = active
-        .iter()
-        .filter(|x| x.active.parent_assignment_id.as_ref() == Some(&a.id))
-        .map(|x| x.active.clone())
-        .collect();
-    let rest = active.into_iter().filter(|x| x.active.id != a.id).collect();
-    under.iter().fold(rest, without_line)
-}
-
 /// Applies each command the rules allow, as the daemon would, and returns every state seen.
-fn run(owner: Option<&AgentId>, list: &[Command]) -> Vec<Vec<Granted>> {
+fn run(list: &[Command]) -> Vec<Vec<ActiveAssignment>> {
     let agents = agents();
-    let pick = |n: Option<usize>| n.map(|n| &agents[n]);
-    let mut active: Vec<Granted> = Vec::new();
+    let mut active: Vec<ActiveAssignment> = Vec::new();
     let mut seen = Vec::new();
     for command in list {
-        let view = open(active.iter().map(|g| g.active.clone()).collect(), owner);
         match command {
-            Command::Grant {
-                caller,
-                agent,
-                role: key,
-            } => {
+            Command::Grant { agent, role: key } => {
                 let agent = &agents[*agent];
-                if let Ok(parent) = check_grant(
-                    &view,
-                    pick(*caller),
-                    agent,
-                    &role(key),
-                    &roles(),
-                    TasksHeld(0),
-                ) {
-                    active.push(Granted {
-                        active: asgn(agent, key, parent.as_ref()),
-                        by: pick(*caller).cloned(),
-                    });
+                if grant(&open(active.clone(), None), agent, key, 0) == "allowed" {
+                    active.push(asgn(agent, key, None));
                 }
             }
-            Command::End { index } => {
-                if let Some(target) = active.get(index % active.len().max(1)).cloned() {
-                    active = without_line(active, &target.active);
-                }
+            Command::End { index } if !active.is_empty() => {
+                active.remove(index % active.len());
             }
+            Command::End { .. } => {}
         }
         seen.push(active.clone());
     }
     seen
 }
 
-fn at_most_one(active: &[Granted], key: &str) -> bool {
-    active
-        .iter()
-        .filter(|g| g.active.role.as_str() == key)
-        .count()
-        <= 1
+fn at_most_one(active: &[ActiveAssignment], key: &str) -> bool {
+    active.iter().filter(|a| a.role.as_str() == key).count() <= 1
 }
 
-fn each_agent_once(active: &[Granted]) -> bool {
-    let mut agents: Vec<&AgentId> = active.iter().map(|g| &g.active.agent_id).collect();
+fn each_agent_once(active: &[ActiveAssignment]) -> bool {
+    let mut agents: Vec<&AgentId> = active.iter().map(|a| &a.agent_id).collect();
     agents.sort_by_key(|a| a.as_str());
     agents.dedup();
     agents.len() == active.len()
@@ -816,29 +525,10 @@ fn each_agent_once(active: &[Granted]) -> bool {
 
 proptest! {
     #[test]
-    fn never_holds_two_leads_or_one_agent_twice(
-        owned in any::<bool>(),
-        list in commands(),
-    ) {
-        let [a, ..] = agents();
-        for active in run(owned.then_some(&a), &list) {
+    fn never_holds_two_leads_or_one_agent_twice(list in commands()) {
+        for active in run(&list) {
             prop_assert!(at_most_one(&active, "lead"));
             prop_assert!(each_agent_once(&active));
-        }
-    }
-
-    #[test]
-    fn grants_only_on_the_word_of_the_human_the_owner_or_a_lead(list in commands()) {
-        let [.., d] = agents();
-        let states = run(Some(&d), &list);
-        for (before, after) in states.iter().zip(states.iter().skip(1)) {
-            let leads = |agent: &AgentId| {
-                before.iter().any(|g| g.active.agent_id == *agent && g.active.role.as_str() == "lead")
-            };
-            let granted = after.iter().filter(|g| before.iter().all(|b| b.active.id != g.active.id));
-            for by in granted.filter_map(|g| g.by.as_ref()) {
-                prop_assert!(*by == d || leads(by));
-            }
         }
     }
 }

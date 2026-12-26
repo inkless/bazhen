@@ -254,7 +254,6 @@ pub(super) fn assign_as(
             .acting_for(&caller(by.clone()))
             .write(move |tx| {
                 check_role(roles.book(), &role)?;
-                let row = TaskReads(tx).task(&task)?.ok_or_else(|| no_such(&task))?;
                 Grant {
                     caller: by.as_ref(),
                     task: &task,
@@ -262,7 +261,7 @@ pub(super) fn assign_as(
                     role: &role,
                     roles: &roles,
                     key: &key,
-                    under: Under::of(&row, by.as_ref()),
+                    giver: by.as_ref(),
                     reopening: None,
                     folders: &folders,
                 }
@@ -889,7 +888,7 @@ fn tells_only_the_owner_of_a_done_task_how_to_open_it_again() {
         (
             200,
             vec![
-                owner_told(&named, TaskOutcome::Done, None, None),
+                giver_told(&named, TaskOutcome::Done, None, None),
                 finished_mail(&named, TaskOutcome::Done, None, None),
             ]
         )
@@ -1040,7 +1039,7 @@ fn tells_the_agent_that_gave_the_task_that_its_only_worker_finished_it_and_how_t
         (answer.0, bodies(&f)[before..].to_vec()),
         (
             200,
-            vec![owner_told(
+            vec![giver_told(
                 &named(&f, &task),
                 TaskOutcome::Done,
                 Some(by),
@@ -1051,7 +1050,7 @@ fn tells_the_agent_that_gave_the_task_that_its_only_worker_finished_it_and_how_t
 }
 
 #[test]
-fn refuses_the_only_worker_s_done_over_open_subtasks_even_to_cancel_them_recording_nothing() {
+fn holds_the_only_worker_s_done_to_the_open_subtasks_until_it_cancels_them_with_it() {
     let f = fixture();
     let task = given_to(&f, None, &f.to);
     let own = assignments(&f)[0].0.clone();
@@ -1065,16 +1064,21 @@ fn refuses_the_only_worker_s_done_over_open_subtasks_even_to_cancel_them_recordi
             &finishing(key, "done", None, cascade),
         ))
     };
-    let said = (
-        409,
-        format!(
-            "the task has open subtasks ({UNDER_WORKER}): wait until they are finished, or ask \
-             whoever owns them to finish or cancel them"
-        ),
-    );
+    let over = done("f1", false);
+    let after = events(&f);
     assert_eq!(
-        ([done("f1", false), done("f2", true)], events(&f)),
-        ([said.clone(), said], before)
+        (over, after, done("f2", true).0),
+        (
+            (
+                409,
+                format!(
+                    "the task has open subtasks ({UNDER_WORKER}): finish them first, or cancel \
+                     them with it"
+                )
+            ),
+            before,
+            200
+        )
     );
 }
 
@@ -1342,30 +1346,10 @@ fn refuses_what_it_cant_finish_recording_nothing() {
         finish_as(&f, None, &gone, &finishing("f0", "done", None, false)).0,
         200
     );
-    let (_, theirs) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let theirs = theirs["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &theirs,
-        "a3",
-        f.to.as_str(),
-        "worker",
-    ));
     let before = events(&f);
     let long = "n".repeat(bazhen_protocol::edge::FINISH_NOTE_MAX_CHARS + 1);
     assert_eq!(
         [
-            refused(&finish_as(
-                &f,
-                Some(&f.to),
-                &theirs,
-                &finishing("f1", "cancelled", None, false)
-            )),
             refused(&finish_as(
                 &f,
                 None,
@@ -1377,18 +1361,6 @@ fn refuses_what_it_cant_finish_recording_nothing() {
                 None,
                 &task,
                 &finishing("f3", "done", None, false)
-            )),
-            refused(&finish_as(
-                &f,
-                Some(&f.peer),
-                &task,
-                &finishing("f4", "cancelled", None, true)
-            )),
-            refused(&finish_as(
-                &f,
-                Some(&f.peer),
-                &task,
-                &finishing("f5", "done", None, true)
             )),
             (
                 finish_as(
@@ -1402,26 +1374,11 @@ fn refuses_what_it_cant_finish_recording_nothing() {
             ),
         ],
         [
-            (
-                403,
-                "only its owner, lead or the human can mark the task cancelled".to_owned()
-            ),
             (409, "the task is already done".to_owned()),
             (
                 409,
                 format!(
                     "the task has open subtasks ({}): finish them first, or cancel them with it",
-                    f.called(&sub)
-                )
-            ),
-            (
-                403,
-                "the human's task: only the human cancels it".to_owned()
-            ),
-            (
-                403,
-                format!(
-                    "subtasks {} are the human's: only the human cancels them",
                     f.called(&sub)
                 )
             ),
@@ -1482,40 +1439,19 @@ fn finishes_nothing_when_a_tell_in_its_write_fails_and_hands_nothing_over() {
 }
 
 #[test]
-fn refuses_an_agent_that_cant_finish_where_the_human_can() {
+fn cancels_the_human_s_task_and_its_parts_for_an_agent_on_none_of_them() {
     let f = fixture();
-    let (_, task) = create_as(
-        &f,
-        Some(&f.peer),
-        &json!({ "idempotencyKey": "o", "title": "T", "brief": "b" }),
-    );
-    let task = task["taskId"].as_str().unwrap().to_owned();
-    granted_id(&assign_as(
-        &f,
-        Some(&f.peer),
-        &task,
-        "a",
-        f.to.as_str(),
-        "worker",
-    ));
-    let worker = f.to.clone();
-    let ask = |key: &str, by: Option<&AgentId>| {
-        refusal_of(&finish_as(
-            &f,
-            by,
-            &task,
-            &finishing(key, "cancelled", None, false),
-        ))
-    };
+    let task = made(&f, "c", "b");
+    let (_, sub) = create_as(&f, None, &under("s", &task));
+    let sub = sub["taskId"].as_str().unwrap().to_owned();
+    let cancel = finishing("k", "cancelled", None, true);
+    let answer = finish_as(&f, Some(&f.peer), &task, &cancel);
     assert_eq!(
-        [ask("k1", Some(&worker)), ask("k2", None)],
-        [
-            (
-                403,
-                Some("only its owner, lead or the human can mark the task cancelled".to_owned())
-            ),
-            (200, None)
-        ]
+        (
+            refusal_of(&answer),
+            [&task, &sub].map(|task| f.detail(task).state.as_str())
+        ),
+        ((200, None), ["cancelled"; 2])
     );
 }
 

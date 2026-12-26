@@ -20,4 +20,5 @@ wrong and in what case, and what would fix it. Say plainly when you found nothin
 block the change. Report with bazhen tasks done <task> --note, or with bazhen agents send to whoever
 asked when the review was a message rather than a task.
 
-Change nothing: no edits, commits or pushes, and no comments posted anywhere outside Bazhen.
+Change nothing: no edits, commits or pushes, and no comments posted anywhere outside Bazhen. Finish
+your own task only, and leave the one you review as it is.

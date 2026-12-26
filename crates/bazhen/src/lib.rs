@@ -135,30 +135,30 @@ pub(crate) const TASKS_USAGE: &str = "usage:
   bazhen tasks links <example | check>
   bazhen tasks note [<task>] <text>
   bazhen tasks wait <task> done [--timeout <seconds>] [--json]
-<role> is one of the roles bazhen roles lists. start launches a new agent for an open task nobody is
-on, and create --launch does so for the task it makes. Bazhen names the agent by the task's short
-id, as LK-214, and it works on that task alone. In a git repository it gets a worktree of its own,
-~/.bazhen/worktrees/LK-214/<repository>, on a new branch LK-214 from the repository's main branch,
-and what start prints says so. The task's next agent goes on in it. bazhen projects worktrees turns
-that off for a project; --worktree and --no-worktree say it for one start. --in starts the agent in
-the worktree of another task, as to review it, and is for the human and that task's owner; --from
-starts a new worktree from what another task's has committed. --dir names the directory, else it is
-where the command runs; an agent's starts in that agent's own, and --dir must lie in or under it.
-An agent starts others in worktrees only of the repository it was launched in. --launcher starts it through a command config.toml names, which an agent may use once a person has started an agent
-through it. Both wait for the harness to start, as agents launch, and exit 5 if the launch is under
-way still. done from a worker ends only its own part while others are on the task. reopen opens a
-done or cancelled task again, with the note as what to change, and gives it back to its agent if
-that one is still there and on no other task, else leaves nobody on it; only the human or the task's
-owner may. set says what the task waits for, in place of what was said before, and with --later puts
-it off until --now or until an agent is given it; it holds nothing back, and only whoever may start
-the task may. link puts an address on the task, such as a pull request's, with a name and labels
-people see beside it, all its labels in place of those before; Bazhen tells no one of them. <tone>
-is neutral, accent, positive, caution, attention or danger. links is for whoever writes the script
-that keeps the labels up to date: example prints one for GitHub, and check reads what a script
-printed on stdin, says why each line that can't be used can't be, and exits 1 if there is one. It
-looks only at an id's form, not at whether a link has it. wait exits 0 once the task is done, 1 if
-it is cancelled, or open with the last agent on it closed or failed to start, and 5 if the timeout
-runs out, as agents wait.";
+You and any agent may do each of these to any task. <role> is one of the roles bazhen roles lists.
+start launches a new agent for an open task nobody is on, and create --launch does so for the task
+it makes. Bazhen names the agent by the task's short id, as LK-214, and it works on that task alone.
+In a git repository it gets a worktree of its own, ~/.bazhen/worktrees/LK-214/<repository>, on a new
+branch LK-214 from the repository's main branch, and what start prints says so. The task's next
+agent goes on in it. bazhen projects worktrees turns that off for a project; --worktree and
+--no-worktree say it for one start. --in starts the agent in the worktree of another task, as to
+review it; --from starts a new worktree from what another task's has committed. --dir names the
+directory, else it is where the command runs; an agent's starts in that agent's own, and --dir must
+lie in or under it. An agent starts others in worktrees only of the repository it was launched in.
+--launcher starts it through a command config.toml names, which an agent may use once a person has
+started an agent through it. Both wait for the harness to start, as agents launch, and exit 5 if the
+launch is under way still. done from a worker ends only its own part while others are on the task.
+reopen opens a done or cancelled task again, with the note as what to change, and gives it back to
+its agent if that one is still there and on no other task, else leaves nobody on it. set says what
+the task waits for, in place of what was said before, and with --later puts it off until --now or
+until an agent is given it; it holds nothing back. link puts an address on the task, such as a pull
+request's, with a name and labels people see beside it, all its labels in place of those before;
+Bazhen tells no one of them. <tone> is neutral, accent, positive, caution, attention or danger.
+links is for whoever writes the script that keeps the labels up to date: example prints one for
+GitHub, and check reads what a script printed on stdin, says why each line that can't be used can't
+be, and exits 1 if there is one. It looks only at an id's form, not at whether a link has it. wait
+exits 0 once the task is done, 1 if it is cancelled, or open with the last agent on it closed or
+failed to start, and 5 if the timeout runs out, as agents wait.";
 
 pub(crate) const INBOX_USAGE: &str = "usage:
   bazhen inbox escalate <question>

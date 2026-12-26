@@ -43,7 +43,7 @@ fn done(f: &Fixture, task: &str) {
 }
 
 /// Who is on `task` now, in which role and under which assignment.
-fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String, Option<String>)> {
+pub(super) fn on(f: &Fixture, task: &str) -> Vec<(AgentId, String, Option<String>)> {
     f.detail(task)
         .assignments
         .into_iter()
@@ -184,7 +184,7 @@ fn lets_a_lead_whose_own_task_was_opened_again_open_its_subtask_and_keep_it() {
 }
 
 #[test]
-fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_it_leads() {
+fn leaves_a_lead_the_subtask_the_human_opens_and_tells_it_so_once_it_leads_no_more_too() {
     let f = fixture();
     let (parent, leading, sub) = done_under_a_lead(&f);
     let before = bodies(&f).len();
@@ -228,9 +228,9 @@ fn leaves_a_lead_the_giver_of_the_subtask_the_human_opens_and_tells_it_so_while_
             items(&f)
         ),
         (
-            (sub.clone(), None, Some(parent), None),
+            (sub.clone(), Some(f.to.to_string()), Some(parent), None),
             vec![(f.peer.clone(), "worker".to_owned(), None)],
-            1,
+            2,
             Vec::new()
         )
     );
@@ -588,16 +588,9 @@ fn refuses_a_malformed_request_and_leaves_the_task_finished() {
 }
 
 #[test]
-fn refuses_an_agent_that_neither_gave_the_task_nor_leads_what_it_is_part_of() {
+fn refuses_to_open_a_part_of_a_finished_task_whoever_asks() {
     let f = fixture();
-    let (parent, leading, sub) = done_under_a_lead(&f);
-    let before = events(&f);
-    let worker = refused(&reopen_as(&f, Some(&f.peer), &sub, "r1", json!({})));
-    assert_eq!(events(&f), before);
-    taken_off(&f, &leading);
-    let before = events(&f);
-    let lost = refused(&reopen_as(&f, Some(&f.to), &sub, "r3", json!({})));
-    assert_eq!(events(&f), before);
+    let (parent, _, sub) = done_under_a_lead(&f);
     done(&f, &parent);
     let before = events(&f);
     let closed = [
@@ -611,17 +604,30 @@ fn refuses_an_agent_that_neither_gave_the_task_nor_leads_what_it_is_part_of() {
             f.called(&parent)
         ),
     );
+    assert_eq!((closed, events(&f)), ([first.clone(), first], before));
+}
+
+#[test]
+fn gives_a_gone_agent_s_part_to_the_agent_that_opens_it_and_a_running_one_s_and_the_human_s_not() {
+    let f = fixture();
+    let (_, _, sub) = done_under_a_lead(&f);
+    let next = f.launched_alone("next");
+    let human = made(&f, "h", "b");
+    done(&f, &human);
+    let mut owners = Vec::new();
+    for (key, task) in [("r1", &sub), ("r2", &human)] {
+        let answer = reopen_as(&f, Some(&next), task, key, json!({}));
+        assert_eq!(answer.0, 200, "{}", answer.1);
+        owners.push(row(&f, task).1);
+    }
+    done(&f, &sub);
+    f.set_state(&f.to.clone(), "closed");
+    let answer = reopen_as(&f, Some(&next), &sub, "r3", json!({}));
+    assert_eq!(answer.0, 200, "{}", answer.1);
+    owners.push(row(&f, &sub).1);
     assert_eq!(
-        (worker, lost, closed, events(&f)),
-        (
-            (
-                403,
-                "only its owner or the human can open the task again".to_owned()
-            ),
-            (403, "only the task's lead or owner can do that".to_owned()),
-            [first.clone(), first],
-            before,
-        )
+        owners,
+        [Some(f.to.to_string()), None, Some(next.to_string())]
     );
 }
 
